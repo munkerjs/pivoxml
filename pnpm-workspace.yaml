@@ -1,3 +1,12 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Build-script approvals. esbuild fetches its platform binary and protobufjs
+# runs a harmless postinstall — both required. cpu-features/ssh2 are optional
+# native builds (need a C toolchain); Testcontainers works fine without them.
+allowBuilds:
+  esbuild: true
+  protobufjs: true
+  cpu-features: false
+  ssh2: false
