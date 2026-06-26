@@ -1,11 +1,15 @@
 import { eq } from "drizzle-orm";
+import { hash } from "@node-rs/argon2";
 import { getDb, closeDb } from "./client";
 import * as schema from "./schema";
+
+// Hash directly with argon2 (same algorithm @velocity/auth uses) to avoid a
+// workspace dependency cycle between @velocity/db and @velocity/auth.
+const hashPassword = (plain: string): Promise<string> => hash(plain);
 
 /** Dev seed: one tenant (acme) + an owner user (boss@acme.com / pw12345). Idempotent. */
 async function seed(): Promise<void> {
   const db = getDb();
-  const { hashPassword } = await import("@velocity/auth");
 
   let tenant = await db.query.tenants.findFirst({ where: eq(schema.tenants.slug, "acme") });
   if (!tenant) {
