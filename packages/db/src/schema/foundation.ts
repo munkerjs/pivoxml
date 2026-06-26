@@ -1,5 +1,5 @@
 import {
-  pgTable, uuid, text, timestamp, jsonb, boolean, pgEnum, uniqueIndex, index,
+  pgTable, uuid, text, timestamp, jsonb, boolean, integer, pgEnum, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
 
 export const tenantStatus = pgEnum("tenant_status", ["active", "suspended"]);
@@ -106,3 +106,22 @@ export const consents = pgTable("consents", {
   byTenant: index("consents_tenant_idx").on(t.tenantId),
   byUser: index("consents_user_idx").on(t.userId),
 }));
+
+export const platformSettings = pgTable("platform_settings", {
+  id: uuid("id").primaryKey(),
+  siteName: text("site_name").notNull().default("Velocity"),
+  logoUrl: text("logo_url"),
+  contactEmail: text("contact_email"),
+  registrationOpen: boolean("registration_open").notNull().default(true),
+  requireEmailVerification: boolean("require_email_verification").notNull().default(false),
+  defaultLocale: text("default_locale").notNull().default("tr"),
+  defaultCurrency: text("default_currency").notNull().default("TRY"),
+  exchangeRateSource: text("exchange_rate_source").notNull().default("tcmb"),
+  anthropicApiKeyEnc: text("anthropic_api_key_enc"),
+  smtpHost: text("smtp_host"),
+  smtpPort: integer("smtp_port"),
+  smtpUser: text("smtp_user"),
+  smtpPassEnc: text("smtp_pass_enc"),
+  smtpFrom: text("smtp_from"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
