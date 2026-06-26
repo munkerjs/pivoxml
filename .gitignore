@@ -8,6 +8,8 @@ dist/
 build/
 out/
 .turbo/
+next-env.d.ts
+*.tsbuildinfo
 
 # Env & secrets
 .env

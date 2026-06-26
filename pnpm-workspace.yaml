@@ -10,3 +10,4 @@ allowBuilds:
   protobufjs: true
   cpu-features: false
   ssh2: false
+  sharp: true
