@@ -10,7 +10,7 @@ export default function AdminToggleButton() {
   if (!isPlatformAdmin) return null;
 
   const inAdmin = pathname.startsWith("/admin");
-  const href = inAdmin ? "/dashboard" : "/admin/tenants";
+  const href = inAdmin ? "/dashboard" : "/admin";
   const label = inAdmin ? "Panele Geri Dön" : "Yönetim";
 
   return (
