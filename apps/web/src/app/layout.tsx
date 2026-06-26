@@ -11,8 +11,8 @@ import "swiper/css/navigation";
 import "swiper/css/pagination";
 
 export const metadata: Metadata = {
-  title: "Velzon - Next.js TypeScript Admin & Dashboard Template",
-  description: "Admin dashboard template",
+  title: "Velocity",
+  description: "Çok tedarikçili e-ticaret orkestrasyon platformu",
 };
 
 export default function RootLayout({
@@ -21,7 +21,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning data-qb-installed="true">
+    // Fixed product theme: Classic skin, Horizontal layout, light mode. Setting
+    // these statically here applies the Velzon theme CSS variables (incl. the
+    // Poppins font) on EVERY page — public, auth, and panel — from first paint,
+    // independent of the Redux Layout component (which only mounts in the panel).
+    <html
+      lang="tr"
+      suppressHydrationWarning
+      data-qb-installed="true"
+      data-layout="horizontal"
+      data-theme="classic"
+      data-bs-theme="light"
+    >
       <head>
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" />
       </head>
