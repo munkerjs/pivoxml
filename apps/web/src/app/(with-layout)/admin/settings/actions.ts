@@ -20,7 +20,14 @@ export async function saveSettings(formData: FormData): Promise<void> {
     smtpUser: str("smtpUser") || null,
     smtpFrom: str("smtpFrom") || null,
     anthropicApiKey: str("anthropicApiKey"),
+    anthropicModel: str("anthropicModel") || "claude-sonnet-4-6",
     smtpPass: str("smtpPass"),
+    gaMeasurementId: str("gaMeasurementId") || null,
+    recaptchaSiteKey: str("recaptchaSiteKey") || null,
+    recaptchaSecretKey: str("recaptchaSecretKey"),
+    paymentProvider: str("paymentProvider") || "none",
+    paymentPublicKey: str("paymentPublicKey") || null,
+    paymentSecretKey: str("paymentSecretKey"),
   });
   revalidatePath("/admin/settings");
 }

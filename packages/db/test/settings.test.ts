@@ -32,3 +32,24 @@ test("blank secret keeps the existing one", async () => {
   await updatePlatformSettings({ anthropicApiKey: "" }, h.db);
   expect(await getDecryptedSecret("anthropicApiKey", h.db)).toBe("sk-abc");
 });
+
+test("google + payment fields: plain stored, secrets encrypted, flags set", async () => {
+  const { updatePlatformSettings, getPlatformSettings, getDecryptedSecret } = await import("../src/settings");
+  await updatePlatformSettings({
+    gaMeasurementId: "G-123",
+    recaptchaSiteKey: "site-key",
+    recaptchaSecretKey: "recap-secret",
+    paymentProvider: "iyzico",
+    paymentPublicKey: "pub-1",
+    paymentSecretKey: "pay-secret",
+  }, h.db);
+  const s = await getPlatformSettings(h.db);
+  expect(s.gaMeasurementId).toBe("G-123");
+  expect(s.recaptchaSiteKey).toBe("site-key");
+  expect(s.paymentProvider).toBe("iyzico");
+  expect(s.paymentPublicKey).toBe("pub-1");
+  expect(s.recaptchaSecretSet).toBe(true);
+  expect(s.paymentSecretSet).toBe(true);
+  expect(await getDecryptedSecret("recaptchaSecret", h.db)).toBe("recap-secret");
+  expect(await getDecryptedSecret("paymentSecret", h.db)).toBe("pay-secret");
+});

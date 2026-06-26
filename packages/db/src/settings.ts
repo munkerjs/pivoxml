@@ -18,8 +18,15 @@ export interface PlatformSettingsView {
   smtpPort: number | null;
   smtpUser: string | null;
   smtpFrom: string | null;
+  anthropicModel: string;
+  gaMeasurementId: string | null;
+  recaptchaSiteKey: string | null;
+  paymentProvider: string;
+  paymentPublicKey: string | null;
   anthropicKeySet: boolean;
   smtpPassSet: boolean;
+  recaptchaSecretSet: boolean;
+  paymentSecretSet: boolean;
 }
 
 export interface PlatformSettingsPatch {
@@ -35,8 +42,15 @@ export interface PlatformSettingsPatch {
   smtpPort?: number | null;
   smtpUser?: string | null;
   smtpFrom?: string | null;
+  anthropicModel?: string;
+  gaMeasurementId?: string | null;
+  recaptchaSiteKey?: string | null;
+  paymentProvider?: string;
+  paymentPublicKey?: string | null;
   anthropicApiKey?: string; // plaintext; empty/undefined keeps existing
   smtpPass?: string;
+  recaptchaSecretKey?: string;
+  paymentSecretKey?: string;
 }
 
 async function ensureRow(db: Database) {
@@ -66,8 +80,15 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     smtpPort: r.smtpPort,
     smtpUser: r.smtpUser,
     smtpFrom: r.smtpFrom,
+    anthropicModel: r.anthropicModel,
+    gaMeasurementId: r.gaMeasurementId,
+    recaptchaSiteKey: r.recaptchaSiteKey,
+    paymentProvider: r.paymentProvider,
+    paymentPublicKey: r.paymentPublicKey,
     anthropicKeySet: !!r.anthropicApiKeyEnc,
     smtpPassSet: !!r.smtpPassEnc,
+    recaptchaSecretSet: !!r.recaptchaSecretKeyEnc,
+    paymentSecretSet: !!r.paymentSecretKeyEnc,
   };
 }
 
@@ -81,18 +102,26 @@ export async function updatePlatformSettings(
     "siteName", "logoUrl", "contactEmail", "registrationOpen", "requireEmailVerification",
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
+    "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
+    "paymentProvider", "paymentPublicKey",
   ];
   for (const f of plain) if (patch[f] !== undefined) set[f] = patch[f];
   if (patch.anthropicApiKey) set.anthropicApiKeyEnc = encryptSecret(patch.anthropicApiKey);
   if (patch.smtpPass) set.smtpPassEnc = encryptSecret(patch.smtpPass);
+  if (patch.recaptchaSecretKey) set.recaptchaSecretKeyEnc = encryptSecret(patch.recaptchaSecretKey);
+  if (patch.paymentSecretKey) set.paymentSecretKeyEnc = encryptSecret(patch.paymentSecretKey);
   await db.update(schema.platformSettings).set(set).where(eq(schema.platformSettings.id, SINGLETON_ID));
 }
 
 export async function getDecryptedSecret(
-  field: "anthropicApiKey" | "smtpPass",
+  field: "anthropicApiKey" | "smtpPass" | "recaptchaSecret" | "paymentSecret",
   db: Database = getDb(),
 ): Promise<string | null> {
   const r = await ensureRow(db);
-  const enc = field === "anthropicApiKey" ? r.anthropicApiKeyEnc : r.smtpPassEnc;
+  const enc =
+    field === "anthropicApiKey" ? r.anthropicApiKeyEnc
+    : field === "smtpPass" ? r.smtpPassEnc
+    : field === "recaptchaSecret" ? r.recaptchaSecretKeyEnc
+    : r.paymentSecretKeyEnc;
   return enc ? decryptSecret(enc) : null;
 }
