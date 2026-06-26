@@ -1,26 +1,57 @@
-import NextAuth from "next-auth";
-import { NextResponse } from "next/server";
-import { authConfig } from "./auth.config";
-import type { MembershipInfo } from "@velocity/auth";
+// middleware.ts
+import { NextRequest, NextResponse } from "next/server";
+import { parse } from "cookie";
 
-// Edge-safe auth instance (no DB/argon2). Do NOT import runtime values from
-// @velocity/auth here — that would pull the native argon2 module into the Edge
-// bundle. The tenant-membership check is inlined for the same reason.
-const { auth } = NextAuth(authConfig);
+// List all public (non-protected) paths here
+const publicPaths = ["/auth", "/auth/login", "/auth/register"];
 
-export default auth((req) => {
+export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (!pathname.startsWith("/t/")) return NextResponse.next();
 
-  if (!req.auth) {
-    return NextResponse.redirect(new URL("/login", req.nextUrl));
+  // Check for auth cookie
+  const cookies = parse(req.headers.get("cookie") || "");
+  const authUser = cookies["authUser"];
+
+  // If the path is public
+  if (publicPaths.some(path => pathname.startsWith(path))) {
+    // If already authorized, redirect to dashboard
+    if (authUser) {
+      return NextResponse.redirect(new URL("/dashboard", req.url));
+    }
+    // Otherwise, allow
+    return NextResponse.next();
   }
-  const slug = pathname.split("/")[2];
-  const memberships = (req.auth.user as { memberships?: MembershipInfo[] }).memberships ?? [];
-  if (!memberships.some((m) => m.tenantSlug === slug)) {
-    return NextResponse.redirect(new URL("/", req.nextUrl));
+
+  // If the path is protected and not authorized, redirect to login
+  if (!authUser) {
+    return NextResponse.redirect(new URL("/auth/login", req.url));
   }
+
+  // Otherwise, allow
   return NextResponse.next();
-});
+}
 
-export const config = { matcher: ["/t/:path*"] };
+// Only match protected routes (as seen in the browser URL)
+export const config = {
+  matcher: [
+    "/dashboard/:path*",
+    "/dashboard-analytics/:path*",
+    "/dashboard-blog/:path*",
+    "/dashboard-crm/:path*",
+    "/dashboard-job/:path*",
+    "/dashboard-nft/:path*",
+    "/dashboard-projects/:path*",
+    "/profile/:path*",
+    "/profile-settings/:path*",
+    "/starter/:path*",
+    "/terms-condition/:path*",
+    "/privacy-policy/:path*",
+    "/search-results/:path*",
+    "/gallery/:path*",
+    "/pricing/:path*",
+    "/faqs/:path*",
+    "/timeline/:path*",
+    "/team/:path*",
+    // Add more as needed
+  ],
+};
