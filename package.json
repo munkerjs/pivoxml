@@ -4,6 +4,7 @@
   "packageManager": "pnpm@11.8.0",
   "engines": { "node": ">=20" },
   "scripts": {
+    "dev": "pnpm --filter @velocity/web dev",
     "build": "turbo run build",
     "test": "turbo run test",
     "lint": "turbo run lint",
