@@ -20,6 +20,7 @@ const Navdata = () => {
 
   const adminMenu: any = [
     { label: "Yönetim", isHeader: true },
+    { id: "admin-dashboard", label: "Yönetim Paneli", icon: "ri-dashboard-line", link: "/admin" },
     { id: "admin-tenants", label: "Tenant'lar", icon: "ri-building-2-line", link: "/admin/tenants" },
     { id: "admin-users", label: "Kullanıcılar", icon: "ri-team-line", link: "/admin/users" },
     { id: "admin-settings", label: "Genel Ayarlar", icon: "ri-settings-3-line", link: "/admin/settings" },

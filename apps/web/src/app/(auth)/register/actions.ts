@@ -1,6 +1,6 @@
 "use server";
 import { headers } from "next/headers";
-import { getDb } from "@velocity/db";
+import { getDb, getPlatformSettings } from "@velocity/db";
 import { registerTenantOwner } from "@velocity/auth";
 
 export interface RegisterResult {
@@ -17,6 +17,9 @@ export async function registerAction(formData: FormData): Promise<RegisterResult
   const kvkk = formData.get("kvkk") === "on";
   const membershipAgreement = formData.get("membershipAgreement") === "on";
   const commercialMessage = formData.get("commercialMessage") === "on";
+
+  const settings = await getPlatformSettings();
+  if (!settings.registrationOpen) return { ok: false, error: "Kayıt şu anda kapalı." };
 
   if (!fullName || !email || !password) return { ok: false, error: "Zorunlu alanları doldurun." };
   if (password.length < 6) return { ok: false, error: "Şifre en az 6 karakter olmalı." };
