@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import type { UserRow } from "@velocity/db";
 import PageHeader from "@/components/layout/PageHeader";
 import { DataGrid } from "@/components/common/DataGrid";
+import type { RowAction } from "@/components/common/DataGrid";
 import { fetchUsersPage, togglePlatformAdmin, bulkDeleteUsers } from "./actions";
 
 export default function AdminUsersPage() {
@@ -14,34 +15,43 @@ export default function AdminUsersPage() {
   const columns = useMemo<ColumnDef<UserRow, unknown>[]>(() => [
     { accessorKey: "email", header: "E-posta" },
     { accessorKey: "name", header: "Ad", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "memberCount", header: "Tenant", enableSorting: false },
+    { accessorKey: "memberCount", header: "İşletme", enableSorting: false },
     {
       accessorKey: "isPlatformAdmin", header: "Platform Admin", enableSorting: false,
       cell: ({ getValue }) => getValue()
         ? <span className="badge bg-success">Evet</span>
         : <span className="badge bg-secondary">Hayır</span>,
     },
+  ], []);
+
+  const rowActions = (u: UserRow): RowAction[] => [
     {
-      id: "actions", header: "", enableSorting: false,
-      cell: ({ row }) => {
-        const u = row.original;
-        return (
-          <button type="button" className="btn btn-sm btn-outline-primary"
-            onClick={async () => {
-              try {
-                await togglePlatformAdmin(u.id, !u.isPlatformAdmin);
-                toast.success("Güncellendi");
-                refetch();
-              } catch {
-                toast.error("İşlem başarısız");
-              }
-            }}>
-            {u.isPlatformAdmin ? "Admin'i kaldır" : "Admin yap"}
-          </button>
-        );
+      label: u.isPlatformAdmin ? "Admin'i kaldır" : "Admin yap",
+      onClick: async () => {
+        try {
+          await togglePlatformAdmin(u.id, !u.isPlatformAdmin);
+          toast.success("Güncellendi");
+          refetch();
+        } catch {
+          toast.error("İşlem başarısız");
+        }
       },
     },
-  ], []);
+    {
+      label: "Sil",
+      danger: true,
+      onClick: async () => {
+        if (!window.confirm(`${u.email} silinsin mi?`)) return;
+        try {
+          await bulkDeleteUsers([u.id]);
+          toast.success("Silindi");
+          refetch();
+        } catch {
+          toast.error("İşlem başarısız");
+        }
+      },
+    },
+  ];
 
   return (
     <div className="page-content">
@@ -54,6 +64,7 @@ export default function AdminUsersPage() {
               fetcher={fetchUsersPage}
               getRowId={(u) => u.id}
               enableSelection
+              rowActions={rowActions}
               reloadKey={reloadKey}
               searchPlaceholder="E-posta veya ad ara…"
               bulkActions={[{ label: "Seçilenleri sil", run: bulkDeleteUsers, confirm: "Seçili kullanıcılar silinsin mi?" }]}
