@@ -9,6 +9,7 @@ import "apexcharts/dist/apexcharts.css";
 import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/pagination";
+import "react-toastify/dist/ReactToastify.css";
 
 export const metadata: Metadata = {
   title: "Velocity",

@@ -2,19 +2,15 @@
 
 import React from "react";
 import { SessionProvider } from "next-auth/react";
+import { ToastContainer } from "react-toastify";
 import { Providers } from "@/providers";
-import { Toaster } from "react-hot-toast";
 
-export default function ClientProviders({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function ClientProviders({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
       <Providers>
         {children}
-        <Toaster position="top-right" />
+        <ToastContainer position="top-right" autoClose={3000} newestOnTop />
       </Providers>
     </SessionProvider>
   );
