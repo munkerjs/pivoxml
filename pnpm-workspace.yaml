@@ -2,6 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
 
+# Velzon (and many admin themes) assume a flat node_modules and use bare imports
+# of transitive packages (e.g. `nouislider/distribute/nouislider.css`). A hoisted
+# node-linker lays node_modules out like npm/yarn so those resolve.
+nodeLinker: hoisted
+
 # Build-script approvals. esbuild fetches its platform binary and protobufjs
 # runs a harmless postinstall — both required. cpu-features/ssh2 are optional
 # native builds (need a C toolchain); Testcontainers works fine without them.
@@ -11,3 +16,6 @@ allowBuilds:
   cpu-features: false
   ssh2: false
   sharp: true
+  '@firebase/util': false
+  '@parcel/watcher': false
+  unrs-resolver: false

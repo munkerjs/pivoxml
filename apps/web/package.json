@@ -1,11 +1,11 @@
 {
-  "name": "velzon-nextjs-master",
+  "name": "@velocity/web",
   "version": "4.4.3",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack",
+    "dev": "next dev --webpack -p 3100",
     "build": "next build --webpack",
-    "start": "next start",
+    "start": "next start -p 3100",
     "lint": "next lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -17,6 +17,10 @@
     "legacy-peer-deps": true
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.0.2",
+    "@velocity/auth": "workspace:*",
+    "@velocity/db": "workspace:*",
+    "next-auth": "5.0.0-beta.25",
     "@ckeditor/ckeditor5-build-classic": "44.3.0",
     "@ckeditor/ckeditor5-react": "^9.5.0",
     "@fullcalendar/bootstrap": "^6.1.17",

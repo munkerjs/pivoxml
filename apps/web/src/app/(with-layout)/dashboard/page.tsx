@@ -1,52 +1,10 @@
-"use client";
-
-import React, { useState } from "react";
-import { Container, Row, Col } from "reactstrap";
-import Widget from "@components/DashboardEcommerce/Widgets";
-import BestSellingProducts from "@components/DashboardEcommerce/BestSellingProducts";
-import RecentActivity from "@components/DashboardEcommerce/RecentActivity";
-import RecentOrders from "@components/DashboardEcommerce/RecentOrders";
-import Revenue from "@components/DashboardEcommerce/Revenue";
-import SalesByLocations from "@components/DashboardEcommerce/SalesByLocations";
-import Section from "@components/DashboardEcommerce/Section";
-import StoreVisits from "@components/DashboardEcommerce/StoreVisits";
-import TopSellers from "@components/DashboardEcommerce/TopSellers";
-
-const Dashboard = () => {
-  const [rightColumn, setRightColumn] = useState<boolean>(true);
-  const toggleRightColumn = () => {
-    setRightColumn(!rightColumn);
-  };
+export default function DashboardPage() {
   return (
-    <Row>
-      <Col>
-        <div className="h-100">
-          <Section rightClickBtn={toggleRightColumn} />
-          <Row>
-            <Widget />
-          </Row>
-          <Row>
-            <Col xl={8}>
-              <Revenue />
-            </Col>
-            <SalesByLocations />
-          </Row>
-          <Row>
-            <BestSellingProducts />
-            <TopSellers />
-          </Row>
-          <Row>
-            <StoreVisits />
-            <RecentOrders />
-          </Row>
-        </div>
-      </Col>
-      <RecentActivity
-        rightColumn={rightColumn}
-        hideRightColumn={toggleRightColumn}
-      />
-    </Row>
+    <div className="page-content">
+      <div className="container-fluid">
+        <h4 className="mb-3">Kontrol Paneli</h4>
+        <p className="text-muted">Velocity paneline hoş geldiniz.</p>
+      </div>
+    </div>
   );
-};
-
-export default Dashboard;
+}
