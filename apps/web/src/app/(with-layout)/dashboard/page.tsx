@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { withTenant, schema } from "@velocity/db";
+import PageHeader from "@/components/layout/PageHeader";
 
 type Membership = { tenantId: string; tenantSlug: string; role: string };
 
@@ -20,7 +21,7 @@ export default async function DashboardPage() {
   return (
     <div className="page-content">
       <div className="container-fluid">
-        <h4 className="mb-3">Kontrol Paneli</h4>
+        <PageHeader title="Kontrol Paneli" />
         <p className="text-muted">
           Aktif tenant: <strong>{active?.tenantSlug ?? "—"}</strong> · Rol:{" "}
           {active?.role ?? "—"}

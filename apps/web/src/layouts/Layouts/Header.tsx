@@ -12,7 +12,6 @@ const logoLight = "/images/logo-light.png";
 import SearchOption from "@common/SearchOption";
 import ProfileDropdown from "@common/ProfileDropdown";
 import LightDark from "@common/LightDark";
-import TenantSwitcher from "@/components/layout/TenantSwitcher";
 import AdminToggleButton from "@/components/layout/AdminToggleButton";
 
 import { changeSidebarVisibility } from "@slices/thunks";
@@ -158,17 +157,14 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }: any) => {
                 </DropdownMenu>
               </Dropdown>
 
+              {/* AdminToggleButton */}
+              <AdminToggleButton />
+
               {/* Dark/Light Mode set */}
               <LightDark
                 layoutMode={layoutModeType}
                 onChangeLayoutMode={onChangeLayoutMode}
               />
-
-              {/* AdminToggleButton */}
-              <AdminToggleButton />
-
-              {/* TenantSwitcher */}
-              <TenantSwitcher />
 
               {/* ProfileDropdown */}
               <ProfileDropdown />

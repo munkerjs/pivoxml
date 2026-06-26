@@ -116,11 +116,12 @@ const SearchOption = () => {
           <Input
             type="text"
             className="form-control"
-            placeholder="Search..."
+            placeholder="Ürün ara..."
             id="search-options"
             value={searchTerm}
             onKeyDown={onKeyDownPress}
             onChange={handleChange}
+            style={{ width: 420 }}
           />
           <span className="mdi mdi-magnify search-widget-icon"></span>
           <span

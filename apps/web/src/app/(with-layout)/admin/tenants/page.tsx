@@ -1,8 +1,10 @@
+import PageHeader from "@/components/layout/PageHeader";
+
 export default function AdminTenantsPage() {
   return (
     <div className="page-content">
       <div className="container-fluid">
-        <h4 className="mb-3">Tenant&apos;lar</h4>
+        <PageHeader title="Tenant'lar" parent="Yönetim" parentHref="/admin/tenants" />
         <p className="text-muted">Platform genelindeki kiracıların yönetimi (yakında).</p>
       </div>
     </div>

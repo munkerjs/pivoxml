@@ -82,7 +82,7 @@ export const initialState: LayoutState = {
   leftSidebarType: LAYOUT_SIDEBAR_TYPES.DARK,
   layoutWidthType: LAYOUT_WIDTH_TYPES.FLUID,
   layoutPositionType: LAYOUT_POSITION_TYPES.FIXED,
-  topbarThemeType: LAYOUT_TOPBAR_THEME_TYPES.LIGHT,
+  topbarThemeType: LAYOUT_TOPBAR_THEME_TYPES.DARK,
   leftsidbarSizeType: LEFT_SIDEBAR_SIZE_TYPES.DEFAULT,
   leftSidebarViewType: LEFT_SIDEBAR_VIEW_TYPES.DEFAULT,
   leftSidebarImageType: LEFT_SIDEBAR_IMAGE_TYPES.NONE,
