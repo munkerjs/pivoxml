@@ -17,7 +17,7 @@ export default async function AdminDashboardPage() {
     .limit(5);
 
   const cards = [
-    { label: "Tenant", value: tenantCount, icon: "ri-building-2-line" },
+    { label: "Müşteri", value: tenantCount, icon: "ri-building-2-line" },
     { label: "Kullanıcı", value: userCount, icon: "ri-team-line" },
     { label: "Platform Admin", value: adminCount, icon: "ri-shield-user-line" },
   ];

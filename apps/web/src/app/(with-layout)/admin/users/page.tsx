@@ -15,7 +15,7 @@ export default function AdminUsersPage() {
   const columns = useMemo<ColumnDef<UserRow, unknown>[]>(() => [
     { accessorKey: "email", header: "E-posta" },
     { accessorKey: "name", header: "Ad", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "memberCount", header: "İşletme", enableSorting: false },
+    { accessorKey: "memberCount", header: "Müşteri", enableSorting: false },
     {
       accessorKey: "isPlatformAdmin", header: "Platform Admin", enableSorting: false,
       cell: ({ getValue }) => getValue()

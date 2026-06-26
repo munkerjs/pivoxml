@@ -23,7 +23,7 @@ export default async function DashboardPage() {
       <div className="container-fluid">
         <PageHeader title="Kontrol Paneli" />
         <p className="text-muted">
-          Aktif tenant: <strong>{active?.tenantSlug ?? "—"}</strong> · Rol:{" "}
+          Hesap: <strong>{active?.tenantSlug ?? "—"}</strong> · Rol:{" "}
           {active?.role ?? "—"}
         </p>
         <p className="text-muted">
