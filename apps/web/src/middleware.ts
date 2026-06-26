@@ -5,15 +5,37 @@ import type { MembershipInfo } from "@velocity/auth";
 
 const { auth } = NextAuth(authConfig);
 
-// Public (no session required). Slice 2 adds the marketing + register + legal paths.
-const PUBLIC_PREFIXES = ["/login", "/api/auth"];
+const PUBLIC_EXACT = ["/"];
+const PUBLIC_PREFIXES = [
+  "/hakkimizda",
+  "/fiyatlandirma",
+  "/iletisim",
+  "/kvkk",
+  "/gizlilik",
+  "/ticari-ileti",
+  "/uyelik-sozlesmesi",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/api/auth",
+];
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
-  if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
+  const isPublic =
+    PUBLIC_EXACT.includes(pathname) || PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
+  if (isPublic) return NextResponse.next();
+
   if (!req.auth) return NextResponse.redirect(new URL("/login", req.nextUrl));
-  const memberships = (req.auth.user as { memberships?: MembershipInfo[] }).memberships ?? [];
-  if (memberships.length === 0) return NextResponse.redirect(new URL("/login", req.nextUrl));
+  const user = req.auth.user as { memberships?: MembershipInfo[]; isPlatformAdmin?: boolean };
+  if ((user.memberships ?? []).length === 0) {
+    return NextResponse.redirect(new URL("/login", req.nextUrl));
+  }
+
+  // Admin area is gated to platform admins.
+  if (pathname.startsWith("/admin") && !user.isPlatformAdmin) {
+    return NextResponse.redirect(new URL("/dashboard", req.nextUrl));
+  }
   return NextResponse.next();
 });
 
