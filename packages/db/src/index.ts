@@ -4,3 +4,5 @@ export type { Database } from "./client";
 export { encryptSecret, decryptSecret } from "./crypto";
 export { getPlatformSettings, updatePlatformSettings, getDecryptedSecret } from "./settings";
 export type { PlatformSettingsView, PlatformSettingsPatch } from "./settings";
+export { listUsersPage, deleteUsers } from "./users";
+export type { UsersPageQuery, UserRow } from "./users";
