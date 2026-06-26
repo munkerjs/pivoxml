@@ -1,0 +1,85 @@
+import {
+  pgTable, uuid, text, timestamp, jsonb, boolean, pgEnum, uniqueIndex, index,
+} from "drizzle-orm/pg-core";
+
+export const tenantStatus = pgEnum("tenant_status", ["active", "suspended"]);
+export const memberRole = pgEnum("member_role", ["owner", "admin", "operator", "viewer"]);
+export const membershipStatus = pgEnum("membership_status", ["active", "invited", "disabled"]);
+export const jobStatus = pgEnum("job_status", ["queued", "running", "succeeded", "failed"]);
+
+export const tenants = pgTable("tenants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull(),
+  status: tenantStatus("status").notNull().default("active"),
+  settings: jsonb("settings").notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  slugUq: uniqueIndex("tenants_slug_uq").on(t.slug),
+}));
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  name: text("name"),
+  passwordHash: text("password_hash"),
+  isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  emailUq: uniqueIndex("users_email_uq").on(t.email),
+}));
+
+export const memberships = pgTable("memberships", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: memberRole("role").notNull().default("viewer"),
+  status: membershipStatus("status").notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uniqMember: uniqueIndex("memberships_tenant_user_uq").on(t.tenantId, t.userId),
+  byUser: index("memberships_user_idx").on(t.userId),
+}));
+
+export const invitations = pgTable("invitations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  role: memberRole("role").notNull().default("viewer"),
+  token: text("token").notNull(),
+  invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tokenUq: uniqueIndex("invitations_token_uq").on(t.token),
+  byTenant: index("invitations_tenant_idx").on(t.tenantId),
+}));
+
+export const auditLogs = pgTable("audit_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  action: text("action").notNull(),
+  entity: text("entity"),
+  entityId: text("entity_id"),
+  meta: jsonb("meta").notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byTenant: index("audit_logs_tenant_idx").on(t.tenantId),
+}));
+
+export const jobRuns = pgTable("job_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  status: jobStatus("status").notNull().default("queued"),
+  stats: jsonb("stats").notNull().default({}),
+  error: text("error"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byTenant: index("job_runs_tenant_idx").on(t.tenantId),
+}));

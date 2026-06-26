@@ -1,0 +1,47 @@
+-- Tenant isolation via Row-Level Security.
+--
+-- Postgres superusers (and BYPASSRLS roles) ignore RLS policies entirely, so a
+-- policy alone is not enough: the application must run tenant queries under a
+-- restricted role. We create `velocity_app` (no login, no superuser, no
+-- bypass) and the scoped client switches to it per transaction via
+-- `SET LOCAL ROLE velocity_app` together with `app.current_tenant_id`.
+--
+-- Tables WITHOUT a tenant_id (tenants, users) are intentionally excluded:
+--   * `tenants` is filtered by application/admin logic.
+--   * `users` are global accounts (a user can belong to many tenants).
+--
+-- This script is idempotent so it can be re-applied safely.
+
+-- 1. Restricted application role (RLS applies to it).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'velocity_app') THEN
+    CREATE ROLE velocity_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+  END IF;
+END $$;
+
+GRANT USAGE ON SCHEMA public TO velocity_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO velocity_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO velocity_app;
+
+-- 2. Enable + force RLS and (re)create the tenant-isolation policy.
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['memberships','invitations','audit_logs','job_runs']
+  LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I;', t);
+    -- NULLIF(...,'') guards against a pooled connection where the custom GUC was
+    -- registered by an earlier transaction and now reads back as '' (empty string),
+    -- which would raise "invalid input syntax for type uuid" on the ::uuid cast.
+    EXECUTE format($f$
+      CREATE POLICY tenant_isolation ON %I
+      USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
+      WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+    $f$, t);
+  END LOOP;
+END $$;
