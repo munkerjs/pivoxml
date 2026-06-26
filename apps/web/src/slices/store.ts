@@ -79,11 +79,12 @@ export interface RootState {
 
 // Persist configuration
 const persistConfig = {
-  // Bumped key so previously persisted layout defaults (vertical/default) are
-  // discarded and the new Horizontal/Classic initialState takes effect.
   key: "velocity_root_v1",
   storage,
-  whitelist: ["Layout"], // Only persist layout/theme settings
+  // Persist nothing: the product has a fixed Horizontal/Classic layout, so the
+  // Layout slice must always come from initialState (deterministic). Persisting
+  // it let a stale localStorage value override the fixed layout.
+  whitelist: [] as string[],
   stateReconciler: autoMergeLevel1, // Handle frozen objects properly
 };
 
