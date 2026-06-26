@@ -1,7 +1,7 @@
 @use 'sass:color';
 @if $theme-classic {
-  //Google Font
-  @import url('https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600;700&display=swap');
+  //Google Font (Velocity uses Poppins)
+  @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
 
   [data-theme='classic'] {
     $primary: #7c4baf;
@@ -45,8 +45,8 @@
     );
 
     // Font Family
-    --#{$prefix}font-family-primary: 'Jost', sans-serif;
-    --#{$prefix}font-family-secondary: 'Jost', sans-serif;
+    --#{$prefix}font-family-primary: 'Poppins', sans-serif;
+    --#{$prefix}font-family-secondary: 'Poppins', sans-serif;
 
     --#{$prefix}grid-gutter-width: 1.5rem;
 

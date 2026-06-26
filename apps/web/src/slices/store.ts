@@ -79,9 +79,11 @@ export interface RootState {
 
 // Persist configuration
 const persistConfig = {
-  key: "root",
+  // Bumped key so previously persisted layout defaults (vertical/default) are
+  // discarded and the new Horizontal/Classic initialState takes effect.
+  key: "velocity_root_v1",
   storage,
-  whitelist: ["Login", "Profile", "Layout"], // Only persist essential data
+  whitelist: ["Layout"], // Only persist layout/theme settings
   stateReconciler: autoMergeLevel1, // Handle frozen objects properly
 };
 
