@@ -17,6 +17,8 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  transpilePackages: ["@velocity/db", "@velocity/auth"],
+  serverExternalPackages: ["postgres"],
   // Use webpack instead of Turbopack for better Sass support
   // turbopack: {},
   webpack: config => {
@@ -69,6 +71,12 @@ const nextConfig = {
         });
       }
     });
+
+    // Keep the native argon2 addon out of the bundle; require it at runtime.
+    config.externals = config.externals || [];
+    if (Array.isArray(config.externals)) {
+      config.externals.push("@node-rs/argon2");
+    }
 
     return config;
   },
