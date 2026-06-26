@@ -1,22 +1,47 @@
-import { count, eq } from "drizzle-orm";
-import { getDb, schema } from "@velocity/db";
+"use client";
+import React, { useMemo, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { toast } from "react-toastify";
+import type { UserRow } from "@velocity/db";
 import PageHeader from "@/components/layout/PageHeader";
-import { togglePlatformAdmin } from "./actions";
+import { DataGrid } from "@/components/common/DataGrid";
+import { fetchUsersPage, togglePlatformAdmin, bulkDeleteUsers } from "./actions";
 
-export default async function AdminUsersPage() {
-  const db = getDb();
-  const rows = await db
-    .select({
-      id: schema.users.id,
-      email: schema.users.email,
-      name: schema.users.name,
-      isPlatformAdmin: schema.users.isPlatformAdmin,
-      createdAt: schema.users.createdAt,
-      memberCount: count(schema.memberships.id),
-    })
-    .from(schema.users)
-    .leftJoin(schema.memberships, eq(schema.memberships.userId, schema.users.id))
-    .groupBy(schema.users.id);
+export default function AdminUsersPage() {
+  const [reloadKey, setReloadKey] = useState(0);
+  const refetch = () => setReloadKey((k) => k + 1);
+
+  const columns = useMemo<ColumnDef<UserRow, unknown>[]>(() => [
+    { accessorKey: "email", header: "E-posta" },
+    { accessorKey: "name", header: "Ad", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "memberCount", header: "Tenant", enableSorting: false },
+    {
+      accessorKey: "isPlatformAdmin", header: "Platform Admin", enableSorting: false,
+      cell: ({ getValue }) => getValue()
+        ? <span className="badge bg-success">Evet</span>
+        : <span className="badge bg-secondary">Hayır</span>,
+    },
+    {
+      id: "actions", header: "", enableSorting: false,
+      cell: ({ row }) => {
+        const u = row.original;
+        return (
+          <button type="button" className="btn btn-sm btn-outline-primary"
+            onClick={async () => {
+              try {
+                await togglePlatformAdmin(u.id, !u.isPlatformAdmin);
+                toast.success("Güncellendi");
+                refetch();
+              } catch {
+                toast.error("İşlem başarısız");
+              }
+            }}>
+            {u.isPlatformAdmin ? "Admin'i kaldır" : "Admin yap"}
+          </button>
+        );
+      },
+    },
+  ], []);
 
   return (
     <div className="page-content">
@@ -24,45 +49,15 @@ export default async function AdminUsersPage() {
         <PageHeader title="Kullanıcılar" parent="Yönetim" parentHref="/admin" />
         <div className="card">
           <div className="card-body">
-            <table className="table table-hover align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>E-posta</th>
-                  <th>Ad</th>
-                  <th>Tenant</th>
-                  <th>Platform Admin</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((u) => (
-                  <tr key={u.id}>
-                    <td>{u.email}</td>
-                    <td>{u.name ?? "—"}</td>
-                    <td>{u.memberCount}</td>
-                    <td>
-                      {u.isPlatformAdmin ? (
-                        <span className="badge bg-success">Evet</span>
-                      ) : (
-                        <span className="badge bg-secondary">Hayır</span>
-                      )}
-                    </td>
-                    <td className="text-end">
-                      <form
-                        action={async () => {
-                          "use server";
-                          await togglePlatformAdmin(u.id, !u.isPlatformAdmin);
-                        }}
-                      >
-                        <button className="btn btn-sm btn-outline-primary" type="submit">
-                          {u.isPlatformAdmin ? "Admin'i kaldır" : "Admin yap"}
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataGrid<UserRow>
+              columns={columns}
+              fetcher={fetchUsersPage}
+              getRowId={(u) => u.id}
+              enableSelection
+              reloadKey={reloadKey}
+              searchPlaceholder="E-posta veya ad ara…"
+              bulkActions={[{ label: "Seçilenleri sil", run: bulkDeleteUsers, confirm: "Seçili kullanıcılar silinsin mi?" }]}
+            />
           </div>
         </div>
       </div>
