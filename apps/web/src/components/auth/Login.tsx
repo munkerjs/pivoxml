@@ -1,27 +1,35 @@
 "use client";
 import React, { useState } from "react";
-import { signIn } from "next-auth/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
+import {
+  Card,
+  Col,
+  Container,
+  Input,
+  Label,
+  Row,
+  Button,
+  Form,
+  Alert,
+  Spinner,
+} from "reactstrap";
+import AuthSlider from "@/components/auth/AuthSlider";
 
 const Login = () => {
   const router = useRouter();
-  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordShow, setPasswordShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
-    const res = await signIn("credentials", {
-      email: formData.email,
-      password: formData.password,
-      redirect: false,
-    });
+    const res = await signIn("credentials", { email, password, redirect: false });
     setLoading(false);
     if (res?.error) {
       setError("Geçersiz e-posta veya şifre.");
@@ -31,42 +39,101 @@ const Login = () => {
   };
 
   return (
-    <div className="auth-form-container">
-      <h2 className="text-2xl font-bold mb-6">Giriş</h2>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && <p style={{ color: "#dc3545" }}>{error}</p>}
-        <div>
-          <label htmlFor="email" className="block text-sm font-medium mb-1">E-posta</label>
-          <input
-            type="email"
-            id="email"
-            name="email"
-            value={formData.email}
-            onChange={handleChange}
-            className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="password" className="block text-sm font-medium mb-1">Şifre</label>
-          <input
-            type="password"
-            id="password"
-            name="password"
-            value={formData.password}
-            onChange={handleChange}
-            className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            required
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors"
-        >
-          {loading ? "Giriş yapılıyor…" : "Giriş yap"}
-        </button>
-      </form>
+    <div className="auth-page-wrapper auth-bg-cover py-5 d-flex justify-content-center align-items-center min-vh-100">
+      <div className="bg-overlay"></div>
+      <div className="auth-page-content overflow-hidden pt-lg-5">
+        <Container>
+          <Row>
+            <Col lg={12}>
+              <Card className="overflow-hidden card-bg-fill galaxy-border-none">
+                <Row className="g-0">
+                  <AuthSlider />
+                  <Col lg={6}>
+                    <div className="p-lg-5 p-4">
+                      <div>
+                        <h5 className="text-primary">Tekrar hoş geldiniz!</h5>
+                        <p className="text-muted">Velocity&apos;ye giriş yapın.</p>
+                      </div>
+                      <div className="mt-4">
+                        {error && <Alert color="danger">{error}</Alert>}
+                        <Form onSubmit={handleSubmit}>
+                          <div className="mb-3">
+                            <Label htmlFor="email" className="form-label">
+                              E-posta
+                            </Label>
+                            <Input
+                              type="email"
+                              className="form-control"
+                              id="email"
+                              placeholder="E-posta girin"
+                              value={email}
+                              onChange={(e) => setEmail(e.target.value)}
+                              required
+                            />
+                          </div>
+                          <div className="mb-3">
+                            <div className="float-end">
+                              <Link href="/forgot-password" className="text-muted">
+                                Şifremi unuttum?
+                              </Link>
+                            </div>
+                            <Label className="form-label" htmlFor="password-input">
+                              Şifre
+                            </Label>
+                            <div className="position-relative auth-pass-inputgroup mb-3">
+                              <Input
+                                type={passwordShow ? "text" : "password"}
+                                className="form-control pe-5 password-input"
+                                placeholder="Şifre girin"
+                                id="password-input"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                required
+                              />
+                              <Button
+                                color="link"
+                                onClick={() => setPasswordShow(!passwordShow)}
+                                className="position-absolute end-0 top-0 text-decoration-none text-muted password-addon"
+                                type="button"
+                              >
+                                <i className="ri-eye-fill align-middle"></i>
+                              </Button>
+                            </div>
+                          </div>
+                          <div className="mt-4">
+                            <Button
+                              color="success"
+                              className="w-100"
+                              type="submit"
+                              disabled={loading}
+                            >
+                              {loading ? (
+                                <Spinner size="sm" className="me-2" />
+                              ) : null}
+                              Giriş yap
+                            </Button>
+                          </div>
+                        </Form>
+                      </div>
+                      <div className="mt-5 text-center">
+                        <p className="mb-0">
+                          Hesabın yok mu?{" "}
+                          <Link
+                            href="/register"
+                            className="fw-semibold text-primary text-decoration-underline"
+                          >
+                            Kayıt ol
+                          </Link>
+                        </p>
+                      </div>
+                    </div>
+                  </Col>
+                </Row>
+              </Card>
+            </Col>
+          </Row>
+        </Container>
+      </div>
     </div>
   );
 };
