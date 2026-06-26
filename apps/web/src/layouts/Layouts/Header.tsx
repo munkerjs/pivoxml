@@ -17,6 +17,7 @@ import FullScreenDropdown from "@common/FullScreenDropdown";
 import NotificationDropdown from "@common/NotificationDropdown";
 import ProfileDropdown from "@common/ProfileDropdown";
 import LightDark from "@common/LightDark";
+import TenantSwitcher from "@/components/layout/TenantSwitcher";
 
 import { changeSidebarVisibility } from "@slices/thunks";
 import { useSelector, useDispatch } from "react-redux";
@@ -181,6 +182,9 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }: any) => {
 
               {/* NotificationDropdown */}
               <NotificationDropdown />
+
+              {/* TenantSwitcher */}
+              <TenantSwitcher />
 
               {/* ProfileDropdown */}
               <ProfileDropdown />
