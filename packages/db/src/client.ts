@@ -24,14 +24,17 @@ export function getDb(url: string = connectionUrl()): Database {
   return db;
 }
 
-/** Run `fn` inside a transaction scoped to `tenantId`. Sets app.current_tenant_id
- * locally so Postgres RLS policies filter every query to that tenant. */
+/** Run `fn` inside a transaction scoped to `tenantId`. Switches to the restricted
+ * `velocity_app` role (so superuser RLS bypass does not apply) and sets
+ * app.current_tenant_id locally, so Postgres RLS policies filter every query to
+ * that tenant. Both settings are transaction-local and reset on commit/rollback. */
 export async function withTenant<T>(
   tenantId: string,
   fn: (tx: Database) => Promise<T>,
   database: Database = getDb(),
 ): Promise<T> {
   return database.transaction(async (tx) => {
+    await tx.execute(sql`set local role velocity_app`);
     await tx.execute(
       sql`select set_config('app.current_tenant_id', ${tenantId}, true)`,
     );

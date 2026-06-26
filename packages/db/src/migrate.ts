@@ -9,7 +9,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Apply Drizzle schema migrations, then the hand-written RLS migration. */
 export async function runMigrations(url: string): Promise<void> {
-  const client = postgres(url, { max: 1 });
+  const client = postgres(url, { max: 1, onnotice: () => {} });
   const db = drizzle(client);
   await migrate(db, { migrationsFolder: join(__dirname, "../migrations") });
   const rls = readFileSync(join(__dirname, "../migrations/rls/0000_rls.sql"), "utf8");
