@@ -1,11 +1,11 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { getDb } from "@velocity/db";
-import { authenticate, type MembershipInfo } from "@velocity/auth";
+import { authenticate } from "@velocity/auth";
+import { authConfig } from "./auth.config";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: { strategy: "jwt" },
-  pages: { signIn: "/login" },
+  ...authConfig,
   providers: [
     Credentials({
       credentials: { email: {}, password: {} },
@@ -24,21 +24,4 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
-  callbacks: {
-    jwt: ({ token, user }) => {
-      if (user) {
-        token.isPlatformAdmin = (user as { isPlatformAdmin: boolean }).isPlatformAdmin;
-        token.memberships = (user as { memberships: MembershipInfo[] }).memberships;
-      }
-      return token;
-    },
-    session: ({ session, token }) => {
-      (session.user as { id?: string }).id = token.sub as string;
-      (session.user as { isPlatformAdmin?: boolean }).isPlatformAdmin =
-        token.isPlatformAdmin as boolean;
-      (session.user as { memberships?: MembershipInfo[] }).memberships =
-        (token.memberships as MembershipInfo[]) ?? [];
-      return session;
-    },
-  },
 });
