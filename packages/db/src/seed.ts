@@ -25,6 +25,10 @@ async function seed(): Promise<void> {
     }).returning();
   }
 
+  if (user && !user.isPlatformAdmin) {
+    await db.update(schema.users).set({ isPlatformAdmin: true }).where(eq(schema.users.id, user.id));
+  }
+
   const membership = await db.query.memberships.findFirst({
     where: eq(schema.memberships.userId, user.id),
   });

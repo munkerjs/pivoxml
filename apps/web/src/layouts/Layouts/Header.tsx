@@ -13,6 +13,7 @@ import SearchOption from "@common/SearchOption";
 import ProfileDropdown from "@common/ProfileDropdown";
 import LightDark from "@common/LightDark";
 import TenantSwitcher from "@/components/layout/TenantSwitcher";
+import AdminToggleButton from "@/components/layout/AdminToggleButton";
 
 import { changeSidebarVisibility } from "@slices/thunks";
 import { useSelector, useDispatch } from "react-redux";
@@ -162,6 +163,9 @@ const Header = ({ onChangeLayoutMode, layoutModeType, headerClass }: any) => {
                 layoutMode={layoutModeType}
                 onChangeLayoutMode={onChangeLayoutMode}
               />
+
+              {/* AdminToggleButton */}
+              <AdminToggleButton />
 
               {/* TenantSwitcher */}
               <TenantSwitcher />
