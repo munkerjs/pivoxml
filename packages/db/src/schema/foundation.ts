@@ -23,6 +23,7 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull(),
   name: text("name"),
+  phone: text("phone"),
   passwordHash: text("password_hash"),
   isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -82,4 +83,26 @@ export const jobRuns = pgTable("job_runs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   byTenant: index("job_runs_tenant_idx").on(t.tenantId),
+}));
+
+export const consentDocType = pgEnum("consent_doc_type", [
+  "kvkk",
+  "privacy",
+  "commercial_message",
+  "membership_agreement",
+]);
+
+export const consents = pgTable("consents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  documentType: consentDocType("document_type").notNull(),
+  documentVersion: text("document_version").notNull(),
+  accepted: boolean("accepted").notNull().default(false),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
+  ip: text("ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byTenant: index("consents_tenant_idx").on(t.tenantId),
+  byUser: index("consents_user_idx").on(t.userId),
 }));
