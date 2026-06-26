@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
 import Footer from "./Footer";
-import RightSidebar from "@common/RightSidebar";
 
 //import actions
 import {
@@ -158,7 +157,6 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
           <Footer />
         </div>
       </div>
-      <RightSidebar />
     </>
   );
 };
