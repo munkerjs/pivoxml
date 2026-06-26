@@ -75,8 +75,8 @@ export interface LayoutState {
 }
 
 export const initialState: LayoutState = {
-  layoutType: LAYOUT_TYPES.VERTICAL,
-  layoutThemeType: LAYOUT_THEME.DEFAULT,
+  layoutType: LAYOUT_TYPES.HORIZONTAL,
+  layoutThemeType: LAYOUT_THEME.CLASSIC,
   layoutThemeColorType: LAYOUT_THEME_COLOR.DEFAULT,
   layoutModeType: LAYOUT_MODE_TYPES.LIGHTMODE,
   leftSidebarType: LAYOUT_SIDEBAR_TYPES.DARK,
