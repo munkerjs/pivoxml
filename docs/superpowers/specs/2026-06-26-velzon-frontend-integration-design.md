@@ -146,6 +146,22 @@ Detailed plan produced when we reach this slice. Captured requirements:
   `accepted = true` to complete registration; commercial-message may be false.
 - After registration the user is signed in and lands on the dashboard of their new tenant.
 
+### 4.5 Approved deltas (2026-06-26)
+
+- **Register fields:** Ad Soyad, E-posta, **Telefon**, Şifre, Şifre Tekrar + the three
+  consent checkboxes. Add **`phone`** (nullable text) to the `users` table. The register
+  form has no company field; the tenant is auto-named from the full name and gets a unique
+  auto-generated slug. Registered users are tenant **owners**, never platform admins.
+- **Theme customizer removed:** the auto-opening `RightSidebar` panel is removed from the
+  layout so it no longer appears after login.
+- **Admin mode (uses existing `users.is_platform_admin`):** when the session user is a
+  platform admin, the topbar shows a **"Yönetim"** button → navigates to `/admin`. In the
+  admin area the sidebar switches to an **admin menu** (Tenant'lar, Kullanıcılar, Genel
+  Ayarlar — placeholder pages this slice) and the button becomes **"Panele Geri Dön"**
+  (→ `/dashboard`). `/admin/*` is gated to platform admins in middleware (non-admins
+  redirected to `/dashboard`). Platform-admin status is set manually (seed/DB), not via
+  registration.
+
 ---
 
 ## 5. Non-Goals (this design)
