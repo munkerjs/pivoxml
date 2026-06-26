@@ -1,57 +1,22 @@
-// middleware.ts
-import { NextRequest, NextResponse } from "next/server";
-import { parse } from "cookie";
+import NextAuth from "next-auth";
+import { NextResponse } from "next/server";
+import { authConfig } from "@/auth.config";
+import type { MembershipInfo } from "@velocity/auth";
 
-// List all public (non-protected) paths here
-const publicPaths = ["/auth", "/auth/login", "/auth/register"];
+const { auth } = NextAuth(authConfig);
 
-export function middleware(req: NextRequest) {
+// Public (no session required). Slice 2 adds the marketing + register + legal paths.
+const PUBLIC_PREFIXES = ["/login", "/api/auth"];
+
+export default auth((req) => {
   const { pathname } = req.nextUrl;
-
-  // Check for auth cookie
-  const cookies = parse(req.headers.get("cookie") || "");
-  const authUser = cookies["authUser"];
-
-  // If the path is public
-  if (publicPaths.some(path => pathname.startsWith(path))) {
-    // If already authorized, redirect to dashboard
-    if (authUser) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
-    }
-    // Otherwise, allow
-    return NextResponse.next();
-  }
-
-  // If the path is protected and not authorized, redirect to login
-  if (!authUser) {
-    return NextResponse.redirect(new URL("/auth/login", req.url));
-  }
-
-  // Otherwise, allow
+  if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) return NextResponse.next();
+  if (!req.auth) return NextResponse.redirect(new URL("/login", req.nextUrl));
+  const memberships = (req.auth.user as { memberships?: MembershipInfo[] }).memberships ?? [];
+  if (memberships.length === 0) return NextResponse.redirect(new URL("/login", req.nextUrl));
   return NextResponse.next();
-}
+});
 
-// Only match protected routes (as seen in the browser URL)
 export const config = {
-  matcher: [
-    "/dashboard/:path*",
-    "/dashboard-analytics/:path*",
-    "/dashboard-blog/:path*",
-    "/dashboard-crm/:path*",
-    "/dashboard-job/:path*",
-    "/dashboard-nft/:path*",
-    "/dashboard-projects/:path*",
-    "/profile/:path*",
-    "/profile-settings/:path*",
-    "/starter/:path*",
-    "/terms-condition/:path*",
-    "/privacy-policy/:path*",
-    "/search-results/:path*",
-    "/gallery/:path*",
-    "/pricing/:path*",
-    "/faqs/:path*",
-    "/timeline/:path*",
-    "/team/:path*",
-    // Add more as needed
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|assets|.*\\..*).*)"],
 };
