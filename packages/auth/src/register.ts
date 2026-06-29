@@ -7,10 +7,11 @@ const DOC_VERSION = "1.0";
 
 export interface RegisterInput {
   fullName: string;
+  companyName: string;
   email: string;
   phone?: string;
   password: string;
-  consents: { kvkk: boolean; membershipAgreement: boolean; commercialMessage: boolean };
+  consents: { kvkk: boolean; privacy: boolean; commercialMessage: boolean };
   ip?: string;
 }
 
@@ -32,14 +33,14 @@ export function slugify(input: string): string {
 /** Create a new tenant + owner user + consent records in one transaction.
  * Uses the admin (superuser) db handle, which bypasses RLS, for the initial writes. */
 export async function registerTenantOwner(db: Database, input: RegisterInput): Promise<Principal> {
-  if (!input.consents.kvkk || !input.consents.membershipAgreement) {
+  if (!input.consents.kvkk || !input.consents.privacy) {
     throw new Error("REQUIRED_CONSENT_MISSING");
   }
 
   const existing = await db.query.users.findFirst({ where: eq(schema.users.email, input.email) });
   if (existing) throw new Error("EMAIL_TAKEN");
 
-  const baseSlug = slugify(input.fullName);
+  const baseSlug = slugify(input.companyName);
   let slug = baseSlug;
   for (let i = 0; i < 5; i++) {
     const clash = await db.query.tenants.findFirst({ where: eq(schema.tenants.slug, slug) });
@@ -52,7 +53,7 @@ export async function registerTenantOwner(db: Database, input: RegisterInput): P
   return db.transaction(async (tx) => {
     const [tenant] = await tx
       .insert(schema.tenants)
-      .values({ name: input.fullName, slug })
+      .values({ name: input.companyName, slug, status: "onboarding" })
       .returning();
     const [user] = await tx
       .insert(schema.users)
@@ -61,7 +62,7 @@ export async function registerTenantOwner(db: Database, input: RegisterInput): P
     await tx.insert(schema.memberships).values({ tenantId: tenant.id, userId: user.id, role: "owner" });
     await tx.insert(schema.consents).values([
       { tenantId: tenant.id, userId: user.id, documentType: "kvkk", documentVersion: DOC_VERSION, accepted: true, ip: input.ip ?? null },
-      { tenantId: tenant.id, userId: user.id, documentType: "membership_agreement", documentVersion: DOC_VERSION, accepted: true, ip: input.ip ?? null },
+      { tenantId: tenant.id, userId: user.id, documentType: "privacy", documentVersion: DOC_VERSION, accepted: true, ip: input.ip ?? null },
       { tenantId: tenant.id, userId: user.id, documentType: "commercial_message", documentVersion: DOC_VERSION, accepted: input.consents.commercialMessage, ip: input.ip ?? null },
     ]);
     return {
