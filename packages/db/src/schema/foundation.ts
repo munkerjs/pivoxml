@@ -2,7 +2,7 @@ import {
   pgTable, uuid, text, timestamp, jsonb, boolean, integer, pgEnum, uniqueIndex, index,
 } from "drizzle-orm/pg-core";
 
-export const tenantStatus = pgEnum("tenant_status", ["active", "suspended"]);
+export const tenantStatus = pgEnum("tenant_status", ["onboarding", "active", "suspended"]);
 export const memberRole = pgEnum("member_role", ["owner", "admin", "operator", "viewer"]);
 export const membershipStatus = pgEnum("membership_status", ["active", "invited", "disabled"]);
 export const jobStatus = pgEnum("job_status", ["queued", "running", "succeeded", "failed"]);
