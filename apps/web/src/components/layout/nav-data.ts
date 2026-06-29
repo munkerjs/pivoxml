@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Truck, CloudDownload, GitBranch, Link2, Tags, Store, Settings,
-  Building2, Users, ShieldCheck, Package, FileText,
+  Building2, Users, ShieldCheck, Package, FileText, Receipt,
 } from "lucide-react";
 
 export interface NavItem {
@@ -27,5 +27,6 @@ export const adminNav: NavItem[] = [
   { label: "Kullanıcılar", href: "/admin/users", icon: Users },
   { label: "Paketler", href: "/admin/packages", icon: Package },
   { label: "İçerikler", href: "/admin/content", icon: FileText },
+  { label: "Provizyonlar", href: "/admin/provisions", icon: Receipt },
   { label: "Genel Ayarlar", href: "/admin/settings", icon: Settings },
 ];
