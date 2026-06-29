@@ -13,6 +13,10 @@ export const packages = pgTable("packages", {
   priceYearlyUsd: numeric("price_yearly_usd", { precision: 10, scale: 2 }).notNull().default("0"),
   modules: jsonb("modules").$type<ModuleKey[]>().notNull().default([]),
   limits: jsonb("limits").$type<PackageLimits>().notNull().default({}),
+  discountMonthlyPct: numeric("discount_monthly_pct", { precision: 5, scale: 2 }),
+  discountYearlyPct: numeric("discount_yearly_pct", { precision: 5, scale: 2 }),
+  discountStartsAt: timestamp("discount_starts_at", { withTimezone: true }),
+  discountEndsAt: timestamp("discount_ends_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

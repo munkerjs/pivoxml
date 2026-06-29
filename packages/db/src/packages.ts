@@ -14,6 +14,10 @@ export interface PackageRow {
   priceYearlyUsd: string;
   modules: ModuleKey[];
   limits: PackageLimits;
+  discountMonthlyPct: string | null;
+  discountYearlyPct: string | null;
+  discountStartsAt: Date | null;
+  discountEndsAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -28,6 +32,10 @@ export interface PackageInput {
   priceYearlyUsd?: string;
   modules?: ModuleKey[];
   limits?: PackageLimits;
+  discountMonthlyPct?: string | null;
+  discountYearlyPct?: string | null;
+  discountStartsAt?: Date | null;
+  discountEndsAt?: Date | null;
 }
 
 export interface PackagesPageQuery {
@@ -48,6 +56,10 @@ export async function createPackage(input: PackageInput, db: Database = getDb())
     priceYearlyUsd: input.priceYearlyUsd ?? "0",
     modules: input.modules ?? [],
     limits: input.limits ?? {},
+    discountMonthlyPct: input.discountMonthlyPct ?? null,
+    discountYearlyPct: input.discountYearlyPct ?? null,
+    discountStartsAt: input.discountStartsAt ?? null,
+    discountEndsAt: input.discountEndsAt ?? null,
   }).returning();
   return row as PackageRow;
 }
@@ -59,7 +71,7 @@ export async function getPackage(id: string, db: Database = getDb()): Promise<Pa
 
 export async function updatePackage(id: string, patch: Partial<PackageInput>, db: Database = getDb()): Promise<void> {
   const set: Record<string, unknown> = { updatedAt: new Date() };
-  for (const k of ["name", "slug", "description", "isActive", "sortOrder", "priceMonthlyUsd", "priceYearlyUsd", "modules", "limits"] as const) {
+  for (const k of ["name", "slug", "description", "isActive", "sortOrder", "priceMonthlyUsd", "priceYearlyUsd", "modules", "limits", "discountMonthlyPct", "discountYearlyPct", "discountStartsAt", "discountEndsAt"] as const) {
     if (patch[k] !== undefined) set[k] = patch[k];
   }
   await db.update(schema.packages).set(set).where(eq(schema.packages.id, id));
