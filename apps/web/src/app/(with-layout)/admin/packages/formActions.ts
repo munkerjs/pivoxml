@@ -1,0 +1,35 @@
+"use server";
+import { redirect } from "next/navigation";
+import { createPackage, updatePackage, MODULES, LIMITS, type ModuleKey, type PackageLimits } from "@velocity/db";
+import { requirePlatformAdmin } from "@/lib/adminGuard";
+
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/ı/g, "i").replace(/[ğ]/g, "g").replace(/[ü]/g, "u")
+    .replace(/[ş]/g, "s").replace(/[ö]/g, "o").replace(/[ç]/g, "c")
+    .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
+
+export async function savePackage(formData: FormData): Promise<void> {
+  await requirePlatformAdmin();
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const modules = MODULES.map((m) => m.key).filter((k) => formData.get(`mod_${k}`) === "on") as ModuleKey[];
+  const limits: PackageLimits = {};
+  for (const l of LIMITS) {
+    const v = String(formData.get(`lim_${l.key}`) ?? "").trim();
+    limits[l.key] = v === "" ? null : Number(v);
+  }
+  const data = {
+    name,
+    slug: slugify(name),
+    description: String(formData.get("description") ?? "") || null,
+    isActive: formData.get("isActive") === "on",
+    priceMonthlyUsd: String(formData.get("priceMonthlyUsd") ?? "0") || "0",
+    priceYearlyUsd: String(formData.get("priceYearlyUsd") ?? "0") || "0",
+    modules,
+    limits,
+  };
+  if (id) await updatePackage(id, data);
+  else await createPackage(data);
+  redirect("/admin/packages");
+}
