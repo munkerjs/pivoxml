@@ -42,16 +42,22 @@ export function RegisterForm() {
     });
     setLoading(false);
     if (login?.error) { router.push("/login"); return; }
-    router.push("/dashboard");
+    router.push("/onboarding/packages");
     router.refresh();
   };
 
   return (
     <AuthShell title="Hesap oluştur" subtitle="Velocity'yi kullanmaya başlayın">
       <form onSubmit={onSubmit} className="space-y-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="fullName">Ad Soyad</Label>
-          <Input id="fullName" name="fullName" required />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="fullName">Ad Soyad</Label>
+            <Input id="fullName" name="fullName" required />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="companyName">Şirket Adı</Label>
+            <Input id="companyName" name="companyName" required />
+          </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -74,9 +80,9 @@ export function RegisterForm() {
           </div>
         </div>
         <div className="space-y-2 pt-1">
-          <Consent name="kvkk"><Link href="/legal/kvkk" target="_blank" className="text-foreground hover:underline">KVKK Aydınlatma Metni</Link>&apos;ni okudum, onaylıyorum.</Consent>
-          <Consent name="membershipAgreement"><Link href="/legal/membership" target="_blank" className="text-foreground hover:underline">Üyelik Sözleşmesi</Link>&apos;ni kabul ediyorum.</Consent>
-          <Consent name="commercialMessage">Ticari ileti almayı kabul ediyorum. (isteğe bağlı)</Consent>
+          <Consent name="kvkk"><Link href="/kvkk" target="_blank" className="text-foreground hover:underline">KVKK Aydınlatma Metni</Link>&apos;ni okudum, onaylıyorum.</Consent>
+          <Consent name="privacy"><Link href="/gizlilik" target="_blank" className="text-foreground hover:underline">Gizlilik Politikası</Link>&apos;nı kabul ediyorum.</Consent>
+          <Consent name="commercialMessage">Kampanyalar için SMS/E-posta ile iletişimi kabul ediyorum. (isteğe bağlı)</Consent>
         </div>
         <Button type="submit" className="w-full" disabled={loading}>{loading ? "Oluşturuluyor…" : "Kayıt Ol"}</Button>
       </form>
