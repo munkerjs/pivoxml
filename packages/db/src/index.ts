@@ -26,6 +26,8 @@ export {
 export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember } from "./tenantsAdmin";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
+export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
+export type { MailTemplateRow, MailTemplateInput } from "./mail";
 export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription } from "./subscriptions";
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
 export { createOrder, updateOrderStatus, listOrdersPage } from "./orders";

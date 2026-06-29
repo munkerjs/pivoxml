@@ -99,6 +99,13 @@
       "when": 1782761544849,
       "tag": "0013_spicy_grey_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1782761881526,
+      "tag": "0014_stiff_shadow_king",
+      "breakpoints": true
     }
   ]
 }
