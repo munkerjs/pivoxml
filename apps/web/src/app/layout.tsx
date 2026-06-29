@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
 import { Toaster } from "sonner";
 import ClientProviders from "@/components/ClientProviders";
+import { ThemeStyle } from "@/components/ThemeStyle";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -16,6 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="tr" suppressHydrationWarning>
       <body className={`${inter.className} antialiased`}>
+        <ThemeStyle />
         <ClientProviders>{children}</ClientProviders>
         <Toaster richColors position="top-right" />
       </body>
