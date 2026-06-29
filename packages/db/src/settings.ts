@@ -27,6 +27,13 @@ export interface PlatformSettingsView {
   themeSecondary: string;
   whatsappNumber: string | null;
   faviconUrl: string | null;
+  seoMetaTitle: string | null;
+  seoMetaDescription: string | null;
+  seoKeywords: string | null;
+  ogTitle: string | null;
+  ogDescription: string | null;
+  ogImageUrl: string | null;
+  twitterSite: string | null;
   anthropicKeySet: boolean;
   smtpPassSet: boolean;
   recaptchaSecretSet: boolean;
@@ -55,6 +62,13 @@ export interface PlatformSettingsPatch {
   themeSecondary?: string;
   whatsappNumber?: string | null;
   faviconUrl?: string | null;
+  seoMetaTitle?: string | null;
+  seoMetaDescription?: string | null;
+  seoKeywords?: string | null;
+  ogTitle?: string | null;
+  ogDescription?: string | null;
+  ogImageUrl?: string | null;
+  twitterSite?: string | null;
   anthropicApiKey?: string; // plaintext; empty/undefined keeps existing
   smtpPass?: string;
   recaptchaSecretKey?: string;
@@ -97,6 +111,13 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     themeSecondary: r.themeSecondary,
     whatsappNumber: r.whatsappNumber,
     faviconUrl: r.faviconUrl,
+    seoMetaTitle: r.seoMetaTitle,
+    seoMetaDescription: r.seoMetaDescription,
+    seoKeywords: r.seoKeywords,
+    ogTitle: r.ogTitle,
+    ogDescription: r.ogDescription,
+    ogImageUrl: r.ogImageUrl,
+    twitterSite: r.twitterSite,
     anthropicKeySet: !!r.anthropicApiKeyEnc,
     smtpPassSet: !!r.smtpPassEnc,
     recaptchaSecretSet: !!r.recaptchaSecretKeyEnc,
@@ -116,6 +137,7 @@ export async function updatePlatformSettings(
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
     "paymentProvider", "paymentPublicKey", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
+    "seoMetaTitle", "seoMetaDescription", "seoKeywords", "ogTitle", "ogDescription", "ogImageUrl", "twitterSite",
   ];
   for (const f of plain) if (patch[f] !== undefined) set[f] = patch[f];
   if (patch.anthropicApiKey) set.anthropicApiKeyEnc = encryptSecret(patch.anthropicApiKey);

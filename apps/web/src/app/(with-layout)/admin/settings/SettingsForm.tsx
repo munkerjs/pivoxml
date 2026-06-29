@@ -109,6 +109,20 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
                   <Input name="recaptchaSecretKey" type="password" placeholder={s.recaptchaSecretSet ? "Değiştirmek için yeni anahtar girin" : ""} />
                 </Field>
               </div>
+
+              <h3 className="mt-6 mb-3 font-medium">SEO / Meta & Open Graph</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Meta Başlık (title)"><Input name="seoMetaTitle" defaultValue={s.seoMetaTitle ?? ""} placeholder="Boşsa Site Adı kullanılır" /></Field>
+                <Field label="Meta Anahtar Kelimeler"><Input name="seoKeywords" defaultValue={s.seoKeywords ?? ""} placeholder="virgülle ayırın" /></Field>
+                <div className="sm:col-span-2"><Field label="Meta Açıklama (description)"><Input name="seoMetaDescription" defaultValue={s.seoMetaDescription ?? ""} /></Field></div>
+                <Field label="OG Başlık"><Input name="ogTitle" defaultValue={s.ogTitle ?? ""} /></Field>
+                <Field label="Twitter Hesabı"><Input name="twitterSite" defaultValue={s.twitterSite ?? ""} placeholder="@kullaniciadi" /></Field>
+                <div className="sm:col-span-2"><Field label="OG Açıklama"><Input name="ogDescription" defaultValue={s.ogDescription ?? ""} /></Field></div>
+                <Field label="OG Görseli">
+                  <input type="file" name="ogImageFile" accept="image/*" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm hover:file:bg-accent" />
+                  {s.ogImageUrl && <img src={s.ogImageUrl} alt="og" className="mt-2 h-16 rounded border bg-white object-contain p-1" />}
+                </Field>
+              </div>
             </TabsContent>
 
             <TabsContent value="mail">

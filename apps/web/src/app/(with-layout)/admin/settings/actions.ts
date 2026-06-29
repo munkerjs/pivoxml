@@ -9,8 +9,10 @@ export async function saveSettings(formData: FormData): Promise<void> {
   const str = (k: string) => String(formData.get(k) ?? "");
   const logoFile = formData.get("logoFile");
   const faviconFile = formData.get("faviconFile");
+  const ogImageFile = formData.get("ogImageFile");
   const logoUrl = logoFile instanceof File && logoFile.size > 0 ? await saveUploadedImage(logoFile, "logo") : undefined;
   const faviconUrl = faviconFile instanceof File && faviconFile.size > 0 ? await saveUploadedImage(faviconFile, "favicon") : undefined;
+  const ogImageUrl = ogImageFile instanceof File && ogImageFile.size > 0 ? await saveUploadedImage(ogImageFile, "og") : undefined;
   await updatePlatformSettings({
     siteName: str("siteName") || "Velocity",
     logoUrl,
@@ -37,6 +39,13 @@ export async function saveSettings(formData: FormData): Promise<void> {
     themePrimary: str("themePrimary") || "#4f46e5",
     themeSecondary: str("themeSecondary") || "#64748b",
     whatsappNumber: str("whatsappNumber") || null,
+    seoMetaTitle: str("seoMetaTitle") || null,
+    seoMetaDescription: str("seoMetaDescription") || null,
+    seoKeywords: str("seoKeywords") || null,
+    ogTitle: str("ogTitle") || null,
+    ogDescription: str("ogDescription") || null,
+    ogImageUrl,
+    twitterSite: str("twitterSite") || null,
   });
   revalidatePath("/admin/settings");
 }

@@ -12,18 +12,39 @@ const inter = Inter({ subsets: ["latin"] });
 
 export async function generateMetadata(): Promise<Metadata> {
   let title = "Velocity";
+  let description = "Çok tedarikçili e-ticaret orkestrasyon platformu";
   let icon: string | undefined;
+  let keywords: string[] | undefined;
+  let ogTitle: string | undefined;
+  let ogDescription: string | undefined;
+  let ogImage: string | undefined;
+  let twitterSite: string | undefined;
   try {
     const s = await getCachedSettings();
-    title = s.siteName || "Velocity";
+    title = s.seoMetaTitle || s.siteName || "Velocity";
+    description = s.seoMetaDescription || description;
     icon = s.faviconUrl ?? undefined;
+    keywords = s.seoKeywords ? s.seoKeywords.split(",").map((k) => k.trim()).filter(Boolean) : undefined;
+    ogTitle = s.ogTitle ?? title;
+    ogDescription = s.ogDescription ?? description;
+    ogImage = s.ogImageUrl ?? undefined;
+    twitterSite = s.twitterSite ?? undefined;
   } catch {
     // DB hazır değilse varsayılan
   }
   return {
     title,
-    description: "Çok tedarikçili e-ticaret orkestrasyon platformu",
+    description,
+    keywords,
     icons: icon ? { icon } : undefined,
+    openGraph: { title: ogTitle, description: ogDescription, images: ogImage ? [ogImage] : undefined },
+    twitter: {
+      card: ogImage ? "summary_large_image" : "summary",
+      site: twitterSite,
+      title: ogTitle,
+      description: ogDescription,
+      images: ogImage ? [ogImage] : undefined,
+    },
   };
 }
 
