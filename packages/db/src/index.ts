@@ -16,7 +16,7 @@ export type { PackageRow, PackageInput, PackagesPageQuery } from "./packages";
 export { parseTcmbUsdTry, convertUsdToTry, getTryRate } from "./fx";
 export { isDiscountActive, priceForCycle } from "./pricing";
 export type { CyclePricing } from "./pricing";
-export { listSuppliersPage, createSupplier, deleteSuppliers, getSupplier } from "./suppliers";
+export { listSuppliersPage, createSupplier, updateSupplier, deleteSuppliers, getSupplier } from "./suppliers";
 export type { SupplierRow, SupplierInput, SuppliersPageQuery, CompanyTypeKind } from "./suppliers";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";

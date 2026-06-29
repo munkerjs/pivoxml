@@ -118,6 +118,20 @@ export async function createSupplier(tenantId: string, input: SupplierInput): Pr
   });
 }
 
+export async function updateSupplier(tenantId: string, id: string, patch: Partial<SupplierInput>): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const set: Record<string, unknown> = { updatedAt: new Date() };
+    const keys: (keyof SupplierInput)[] = [
+      "name", "legalTitle", "ownerName", "taxOffice", "taxNumber", "companyType", "website",
+      "companyAddress", "returnWarehouseAddress", "about", "phone1", "phone2", "email",
+      "techContactName", "techContactEmail", "techContactPhone", "status", "xmlIntegrationActive",
+      "priority", "defaultProfitMargin", "avgDeliveryDays", "employeeCount",
+    ];
+    for (const k of keys) if (patch[k] !== undefined) set[k] = patch[k];
+    await tx.update(schema.suppliers).set(set).where(eq(schema.suppliers.id, id));
+  });
+}
+
 export async function deleteSuppliers(tenantId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await withTenant(tenantId, async (tx) => {

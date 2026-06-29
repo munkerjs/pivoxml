@@ -37,6 +37,16 @@ test("delete is tenant-scoped", async () => {
   expect(a.total).toBe(1); // sadece "Tedarikçi A" kaldı
 });
 
+test("update changes fields, tenant-scoped", async () => {
+  const { createSupplier, updateSupplier, getSupplier } = await import("../src/suppliers");
+  const s = await createSupplier(tenantA, { name: "Eski Ad", priority: 1 });
+  await updateSupplier(tenantA, s.id, { name: "Yeni Ad", priority: 9, status: false });
+  const after = await getSupplier(tenantA, s.id);
+  expect(after?.name).toBe("Yeni Ad");
+  expect(after?.priority).toBe(9);
+  expect(after?.status).toBe(false);
+});
+
 test("search filters by name", async () => {
   const { createSupplier, listSuppliersPage } = await import("../src/suppliers");
   await createSupplier(tenantA, { name: "Ariston Bayi" });

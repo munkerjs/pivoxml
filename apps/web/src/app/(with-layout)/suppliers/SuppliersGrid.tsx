@@ -22,6 +22,7 @@ export function SuppliersGrid() {
   ], []);
 
   const rowActions = (s: SupplierRow): RowAction[] => [
+    { label: "Düzenle", onClick: () => router.push(`/suppliers/${s.id}`) },
     { label: "Sil", danger: true, onClick: async () => {
       if (!(await confirmDialog({ text: `${s.name} silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return;
       try { await deleteSuppliers([s.id]); toast.success("Silindi"); setReloadKey((k) => k + 1); }
