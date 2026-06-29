@@ -2,10 +2,11 @@
 import * as React from "react";
 import {
   type ColumnDef, flexRender, getCoreRowModel, useReactTable,
-  type SortingState, type PaginationState, type RowSelectionState,
+  type SortingState, type PaginationState, type RowSelectionState, type VisibilityState,
 } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, ArrowUpDown, Check } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +45,9 @@ export interface DataGridProps<T> {
   rowActions?: (row: T) => RowAction[];
   searchPlaceholder?: string;
   reloadKey?: number;
+  enableColumnToggle?: boolean;
+  enableSortMenu?: boolean;
+  defaultSort?: SortingState;
 }
 
 function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -59,13 +63,15 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
+  enableColumnToggle, enableSortMenu, defaultSort,
 }: DataGridProps<T>) {
   const [rows, setRows] = React.useState<T[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
-  const [sorting, setSorting] = React.useState<SortingState>([]);
+  const [sorting, setSorting] = React.useState<SortingState>(defaultSort ?? []);
   const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
+  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
   const [globalFilter, setGlobalFilter] = React.useState("");
   const [search, setSearch] = React.useState("");
 
@@ -124,7 +130,7 @@ export function DataGrid<T>({
   const table = useReactTable({
     data: rows,
     columns: [...selectionColumn, ...columns, ...actionsColumn],
-    state: { sorting, pagination, rowSelection, globalFilter },
+    state: { sorting, pagination, rowSelection, globalFilter, columnVisibility },
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,
@@ -134,6 +140,7 @@ export function DataGrid<T>({
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
     onRowSelectionChange: setRowSelection,
+    onColumnVisibilityChange: setColumnVisibility,
     onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
   });
@@ -165,13 +172,48 @@ export function DataGrid<T>({
   const from = total === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1;
   const to = Math.min(total, (pagination.pageIndex + 1) * pagination.pageSize);
   const colCount = table.getAllLeafColumns().length;
+  const sortableCols = table.getAllLeafColumns().filter((c) => c.getCanSort() && !c.id.startsWith("__"));
+  const toggleableCols = table.getAllLeafColumns().filter((c) => c.getCanHide() && !c.id.startsWith("__"));
+  const colLabel = (c: { id: string; columnDef: { header?: unknown } }) =>
+    typeof c.columnDef.header === "string" ? c.columnDef.header : c.id;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="relative w-full max-w-xs">
-          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-          <Input className="pl-8" placeholder={searchPlaceholder ?? "Ara..."} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full max-w-xs">
+            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Input className="pl-8" placeholder={searchPlaceholder ?? "Ara..."} value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          {enableSortMenu && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm"><ArrowUpDown className="size-4" /> Sıralama</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {sortableCols.map((c) => (
+                  <React.Fragment key={c.id}>
+                    <DropdownMenuItem onClick={() => setSorting([{ id: c.id, desc: false }])}>{colLabel(c)} — Artan</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setSorting([{ id: c.id, desc: true }])}>{colLabel(c)} — Azalan</DropdownMenuItem>
+                  </React.Fragment>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {enableColumnToggle && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm"><Columns3 className="size-4" /> Sütunlar</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {toggleableCols.map((c) => (
+                  <DropdownMenuItem key={c.id} onSelect={(e) => e.preventDefault()} onClick={() => c.toggleVisibility()}>
+                    <Check className={cn("size-4", c.getIsVisible() ? "opacity-100" : "opacity-0")} /> {colLabel(c)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
         {enableSelection && selectedIds.length > 0 && bulkActions?.length ? (
           <div className="flex items-center gap-2">
