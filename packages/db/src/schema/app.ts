@@ -1,7 +1,8 @@
-import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index } from "drizzle-orm/pg-core";
-import { tenants } from "./foundation";
+import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { tenants, users } from "./foundation";
 
 export const companyType = pgEnum("company_type", ["sahis", "kurumsal"]);
+export const aiProvider = pgEnum("ai_provider", ["anthropic", "openai", "gemini"]);
 
 export const suppliers = pgTable("suppliers", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -43,4 +44,32 @@ export const devNotes = pgTable("dev_notes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   dateIdx: index("dev_notes_date_idx").on(t.noteDate),
+}));
+
+export const aiModels = pgTable("ai_models", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  provider: aiProvider("provider").notNull(),
+  modelId: text("model_id").notNull(),
+  label: text("label").notNull(),
+  inputCostPer1m: numeric("input_cost_per_1m", { precision: 12, scale: 4 }).notNull().default("0"),
+  outputCostPer1m: numeric("output_cost_per_1m", { precision: 12, scale: 4 }).notNull().default("0"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  modelIdx: uniqueIndex("ai_models_model_idx").on(t.modelId),
+}));
+
+export const aiUsageLogs = pgTable("ai_usage_logs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  provider: text("provider").notNull(),
+  modelId: text("model_id").notNull(),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  createdIdx: index("ai_usage_created_idx").on(t.createdAt),
 }));

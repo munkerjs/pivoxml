@@ -24,6 +24,11 @@ export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";
 export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember } from "./tenantsAdmin";
+export {
+  createAiModel, updateAiModel, getAiModel, listAiModels, deleteAiModels,
+  logAiUsage, getAiTotalCostUsd, listAiUsageRecent, costByModel,
+} from "./ai";
+export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiCostByModel } from "./ai";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
