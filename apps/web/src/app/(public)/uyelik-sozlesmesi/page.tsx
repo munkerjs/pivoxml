@@ -1,10 +1,17 @@
-export default function MembershipAgreementPage() {
+import { getPublishedLegalDocument } from "@velocity/db";
+
+export const dynamic = "force-dynamic";
+
+export default async function MembershipAgreementPage() {
+  const doc = await getPublishedLegalDocument("membership_agreement");
   return (
-    <section className="mx-auto max-w-3xl space-y-4 px-4 py-16">
-      <h1 className="text-2xl font-bold tracking-tight">Üyelik Sözleşmesi</h1>
-      <p className="text-muted-foreground">
-        Bu metin bir şablondur (sürüm 1.0). Nihai üyelik sözleşmesi buraya eklenecektir.
-      </p>
+    <section className="mx-auto max-w-3xl px-4 py-16">
+      <h1 className="mb-4 text-2xl font-bold tracking-tight">{doc?.title ?? "Üyelik Sözleşmesi"}</h1>
+      {doc ? (
+        <div className="prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: doc.bodyHtml }} />
+      ) : (
+        <p className="text-muted-foreground">Bu metin henüz yayınlanmadı.</p>
+      )}
     </section>
   );
 }

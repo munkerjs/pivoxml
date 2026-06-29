@@ -1,11 +1,17 @@
-export default function CommercialMessagePage() {
+import { getPublishedLegalDocument } from "@velocity/db";
+
+export const dynamic = "force-dynamic";
+
+export default async function CommercialMessagePage() {
+  const doc = await getPublishedLegalDocument("commercial_message");
   return (
-    <section className="mx-auto max-w-3xl space-y-4 px-4 py-16">
-      <h1 className="text-2xl font-bold tracking-tight">Ticari İleti Onayı</h1>
-      <p className="text-muted-foreground">
-        Bu metin bir şablondur (sürüm 1.0). Nihai ticari ileti / izin metni buraya
-        eklenecektir.
-      </p>
+    <section className="mx-auto max-w-3xl px-4 py-16">
+      <h1 className="mb-4 text-2xl font-bold tracking-tight">{doc?.title ?? "Ticari İleti Onayı"}</h1>
+      {doc ? (
+        <div className="prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: doc.bodyHtml }} />
+      ) : (
+        <p className="text-muted-foreground">Bu metin henüz yayınlanmadı.</p>
+      )}
     </section>
   );
 }
