@@ -4,6 +4,7 @@ import { Inter } from "next/font/google";
 import { Toaster } from "sonner";
 import ClientProviders from "@/components/ClientProviders";
 import { ThemeStyle } from "@/components/ThemeStyle";
+import { WhatsAppBubble } from "@/components/WhatsAppBubble";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className={`${inter.className} antialiased`}>
         <ThemeStyle />
         <ClientProviders>{children}</ClientProviders>
+        <WhatsAppBubble />
         <Toaster richColors position="top-right" />
       </body>
     </html>

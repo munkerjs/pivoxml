@@ -25,6 +25,7 @@ export interface PlatformSettingsView {
   paymentPublicKey: string | null;
   themePrimary: string;
   themeSecondary: string;
+  whatsappNumber: string | null;
   anthropicKeySet: boolean;
   smtpPassSet: boolean;
   recaptchaSecretSet: boolean;
@@ -51,6 +52,7 @@ export interface PlatformSettingsPatch {
   paymentPublicKey?: string | null;
   themePrimary?: string;
   themeSecondary?: string;
+  whatsappNumber?: string | null;
   anthropicApiKey?: string; // plaintext; empty/undefined keeps existing
   smtpPass?: string;
   recaptchaSecretKey?: string;
@@ -91,6 +93,7 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     paymentPublicKey: r.paymentPublicKey,
     themePrimary: r.themePrimary,
     themeSecondary: r.themeSecondary,
+    whatsappNumber: r.whatsappNumber,
     anthropicKeySet: !!r.anthropicApiKeyEnc,
     smtpPassSet: !!r.smtpPassEnc,
     recaptchaSecretSet: !!r.recaptchaSecretKeyEnc,
@@ -109,7 +112,7 @@ export async function updatePlatformSettings(
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
-    "paymentProvider", "paymentPublicKey", "themePrimary", "themeSecondary",
+    "paymentProvider", "paymentPublicKey", "themePrimary", "themeSecondary", "whatsappNumber",
   ];
   for (const f of plain) if (patch[f] !== undefined) set[f] = patch[f];
   if (patch.anthropicApiKey) set.anthropicApiKeyEnc = encryptSecret(patch.anthropicApiKey);

@@ -75,6 +75,7 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
                 <Field label="Site Adı"><Input name="siteName" defaultValue={s.siteName} /></Field>
                 <Field label="Logo URL"><Input name="logoUrl" defaultValue={s.logoUrl ?? ""} /></Field>
                 <Field label="İletişim E-postası"><Input name="contactEmail" defaultValue={s.contactEmail ?? ""} /></Field>
+                <Field label="WhatsApp Destek No"><Input name="whatsappNumber" defaultValue={s.whatsappNumber ?? ""} placeholder="+905551112233" /></Field>
               </div>
               <div className="flex items-center gap-3">
                 <Switch id="registrationOpen" name="registrationOpen" defaultChecked={s.registrationOpen} />
@@ -127,7 +128,7 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
             <TabsContent value="payment">
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Sağlayıcı">
-                  <Select name="paymentProvider" defaultValue={s.paymentProvider} options={[["none", "Yok"], ["iyzico", "iyzico"], ["stripe", "Stripe"]]} />
+                  <Select name="paymentProvider" defaultValue={s.paymentProvider} options={[["none", "Yok"], ["iyzico", "iyzico"], ["paytr", "PayTR"]]} />
                 </Field>
                 <Field label="Public Key"><Input name="paymentPublicKey" defaultValue={s.paymentPublicKey ?? ""} /></Field>
                 <Field label="Secret Key" badge={secretBadge(s.paymentSecretSet)}>

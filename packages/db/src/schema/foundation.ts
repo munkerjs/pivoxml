@@ -132,5 +132,6 @@ export const platformSettings = pgTable("platform_settings", {
   paymentSecretKeyEnc: text("payment_secret_key_enc"),
   themePrimary: text("theme_primary").notNull().default("#4f46e5"),
   themeSecondary: text("theme_secondary").notNull().default("#64748b"),
+  whatsappNumber: text("whatsapp_number"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
