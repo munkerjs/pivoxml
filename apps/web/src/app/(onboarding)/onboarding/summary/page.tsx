@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getPackage, getTryRate, convertUsdToTry, MODULES, type ModuleKey } from "@velocity/db";
+import { getPackage, getTryRate, convertUsdToTry, priceForCycle, MODULES, type ModuleKey } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { startPayment } from "../actions";
@@ -7,14 +7,16 @@ import { startPayment } from "../actions";
 export const dynamic = "force-dynamic";
 
 export default async function SummaryPage({ searchParams }: { searchParams: Promise<{ pkg?: string; cycle?: string }> }) {
-  const { pkg: pkgId, cycle = "monthly" } = await searchParams;
+  const { pkg: pkgId, cycle: cycleRaw = "monthly" } = await searchParams;
+  const cycle = cycleRaw === "yearly" ? "yearly" : "monthly";
   if (!pkgId) notFound();
   const pkg = await getPackage(pkgId);
   if (!pkg) notFound();
-  const usd = cycle === "yearly" ? pkg.priceYearlyUsd : pkg.priceMonthlyUsd;
+
+  const pricing = priceForCycle(pkg, cycle);
   let rate = 0;
   try { rate = (await getTryRate()).rate; } catch { rate = 0; }
-  const tryAmount = rate ? convertUsdToTry(Number(usd), rate) : null;
+  const tryAmount = rate ? convertUsdToTry(pricing.effectiveTotalUsd, rate) : null;
   const moduleLabel = (k: ModuleKey) => MODULES.find((m) => m.key === k)?.label ?? k;
 
   return (
@@ -23,7 +25,14 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
       <Card>
         <CardHeader><CardTitle>{pkg.name} — {cycle === "yearly" ? "Yıllık" : "Aylık"}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex justify-between"><span className="text-muted-foreground">Fiyat (USD)</span><span>${usd}</span></div>
+          {pricing.discountActive && (
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">İndirim</span>
+              <span className="text-emerald-600">%{pricing.discountPct} (taban ${pricing.baseTotalUsd})</span>
+            </div>
+          )}
+          <div className="flex justify-between"><span className="text-muted-foreground">Fiyat (USD)</span><span>${pricing.effectiveTotalUsd}</span></div>
+          <div className="flex justify-between text-sm"><span className="text-muted-foreground">Aylık baz</span><span>${pricing.effectivePerMonthUsd}/ay</span></div>
           <div className="flex justify-between font-semibold"><span>Ödenecek (TRY)</span><span>{tryAmount !== null ? `₺${tryAmount.toLocaleString("tr-TR")}` : "Kur alınamadı"}</span></div>
           <div className="flex justify-between text-sm"><span className="text-muted-foreground">Kullanım süresi</span><span>{cycle === "yearly" ? "12 ay" : "1 ay"}</span></div>
           <div>

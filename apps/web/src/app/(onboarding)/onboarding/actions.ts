@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { auth } from "@/auth";
 import {
-  getDb, schema, getPackage, getTryRate, convertUsdToTry,
+  getDb, schema, getPackage, getTryRate, convertUsdToTry, priceForCycle,
   createPendingSubscription, createOrder, updateOrderStatus, activateSubscription,
   upsertCompanyProfile,
 } from "@velocity/db";
@@ -32,7 +32,7 @@ export async function startPayment(formData: FormData): Promise<void> {
   const pkg = await getPackage(packageId);
   if (!pkg) redirect("/onboarding/packages");
 
-  const usd = cycle === "yearly" ? pkg.priceYearlyUsd : pkg.priceMonthlyUsd;
+  const usd = priceForCycle(pkg, cycle).effectiveTotalUsd.toFixed(2);
   let rate = 0;
   try { rate = (await getTryRate()).rate; } catch { rate = 0; }
   if (!rate) redirect(`/onboarding/summary?pkg=${packageId}&cycle=${cycle}&err=fx`);
