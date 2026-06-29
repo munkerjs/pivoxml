@@ -130,5 +130,7 @@ export const platformSettings = pgTable("platform_settings", {
   paymentProvider: text("payment_provider").notNull().default("none"),
   paymentPublicKey: text("payment_public_key"),
   paymentSecretKeyEnc: text("payment_secret_key_enc"),
+  themePrimary: text("theme_primary").notNull().default("#4f46e5"),
+  themeSecondary: text("theme_secondary").notNull().default("#64748b"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

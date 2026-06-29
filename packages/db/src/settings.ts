@@ -23,6 +23,8 @@ export interface PlatformSettingsView {
   recaptchaSiteKey: string | null;
   paymentProvider: string;
   paymentPublicKey: string | null;
+  themePrimary: string;
+  themeSecondary: string;
   anthropicKeySet: boolean;
   smtpPassSet: boolean;
   recaptchaSecretSet: boolean;
@@ -47,6 +49,8 @@ export interface PlatformSettingsPatch {
   recaptchaSiteKey?: string | null;
   paymentProvider?: string;
   paymentPublicKey?: string | null;
+  themePrimary?: string;
+  themeSecondary?: string;
   anthropicApiKey?: string; // plaintext; empty/undefined keeps existing
   smtpPass?: string;
   recaptchaSecretKey?: string;
@@ -85,6 +89,8 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     recaptchaSiteKey: r.recaptchaSiteKey,
     paymentProvider: r.paymentProvider,
     paymentPublicKey: r.paymentPublicKey,
+    themePrimary: r.themePrimary,
+    themeSecondary: r.themeSecondary,
     anthropicKeySet: !!r.anthropicApiKeyEnc,
     smtpPassSet: !!r.smtpPassEnc,
     recaptchaSecretSet: !!r.recaptchaSecretKeyEnc,
@@ -103,7 +109,7 @@ export async function updatePlatformSettings(
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
-    "paymentProvider", "paymentPublicKey",
+    "paymentProvider", "paymentPublicKey", "themePrimary", "themeSecondary",
   ];
   for (const f of plain) if (patch[f] !== undefined) set[f] = patch[f];
   if (patch.anthropicApiKey) set.anthropicApiKeyEnc = encryptSecret(patch.anthropicApiKey);

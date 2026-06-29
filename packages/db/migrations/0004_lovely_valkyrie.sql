@@ -1,0 +1,2 @@
+ALTER TABLE "platform_settings" ADD COLUMN "theme_primary" text DEFAULT '#4f46e5' NOT NULL;--> statement-breakpoint
+ALTER TABLE "platform_settings" ADD COLUMN "theme_secondary" text DEFAULT '#64748b' NOT NULL;

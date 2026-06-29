@@ -53,3 +53,14 @@ test("google + payment fields: plain stored, secrets encrypted, flags set", asyn
   expect(await getDecryptedSecret("recaptchaSecret", h.db)).toBe("recap-secret");
   expect(await getDecryptedSecret("paymentSecret", h.db)).toBe("pay-secret");
 });
+
+test("theme colors default and persist", async () => {
+  const { getPlatformSettings, updatePlatformSettings } = await import("../src/settings");
+  const before = await getPlatformSettings(h.db);
+  expect(before.themePrimary).toBe("#4f46e5");
+  expect(before.themeSecondary).toBe("#64748b");
+  await updatePlatformSettings({ themePrimary: "#16a34a", themeSecondary: "#0ea5e9" }, h.db);
+  const after = await getPlatformSettings(h.db);
+  expect(after.themePrimary).toBe("#16a34a");
+  expect(after.themeSecondary).toBe("#0ea5e9");
+});
