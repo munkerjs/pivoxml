@@ -28,6 +28,8 @@ export async function saveSettings(formData: FormData): Promise<void> {
     paymentProvider: str("paymentProvider") || "none",
     paymentPublicKey: str("paymentPublicKey") || null,
     paymentSecretKey: str("paymentSecretKey"),
+    themePrimary: str("themePrimary") || "#4f46e5",
+    themeSecondary: str("themeSecondary") || "#64748b",
   });
   revalidatePath("/admin/settings");
 }

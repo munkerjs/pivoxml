@@ -58,6 +58,7 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
     ["mail", "Mail Ayarları"],
     ["ai", "Yapay Zeka Ayarları"],
     ["payment", "Ödeme Ayarları"],
+    ["theme", "Tema Ayarları"],
   ] as const;
 
   return (
@@ -133,6 +134,24 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
                   <Input name="paymentSecretKey" type="password" placeholder={s.paymentSecretSet ? "Değiştirmek için yeni anahtar girin" : ""} />
                 </Field>
               </div>
+            </TabsContent>
+
+            <TabsContent value="theme">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Primary Renk">
+                  <div className="flex items-center gap-2">
+                    <input type="color" name="themePrimary" defaultValue={s.themePrimary} className="h-9 w-12 cursor-pointer rounded border border-input bg-transparent" />
+                    <Input name="themePrimaryHex" defaultValue={s.themePrimary} readOnly className="w-32" />
+                  </div>
+                </Field>
+                <Field label="Secondary Renk">
+                  <div className="flex items-center gap-2">
+                    <input type="color" name="themeSecondary" defaultValue={s.themeSecondary} className="h-9 w-12 cursor-pointer rounded border border-input bg-transparent" />
+                    <Input name="themeSecondaryHex" defaultValue={s.themeSecondary} readOnly className="w-32" />
+                  </div>
+                </Field>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">Aktif menü, butonlar ve vurgular primary renkten türetilir. Kaydettikten sonra sayfayı yenileyin.</p>
             </TabsContent>
           </Tabs>
 
