@@ -1,9 +1,9 @@
-import { getPlatformSettings } from "@velocity/db";
 import { MessageCircle } from "lucide-react";
+import { getCachedSettings } from "@/lib/settings-cache";
 
 export async function WhatsAppBubble() {
   let num = "";
-  try { num = (await getPlatformSettings()).whatsappNumber ?? ""; } catch { num = ""; }
+  try { num = (await getCachedSettings()).whatsappNumber ?? ""; } catch { num = ""; }
   if (!num) return null;
   const clean = num.replace(/[^0-9]/g, "");
   return (

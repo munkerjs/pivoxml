@@ -14,6 +14,10 @@ export const metadata: Metadata = {
   description: "Çok tedarikçili e-ticaret orkestrasyon platformu",
 };
 
+// Uygulama ayar-odaklı (tema/whatsapp) ve büyük ölçüde dinamik; build sırasında
+// DB'ye bağlanan statik prerender'ı kapatıyoruz (bağlantı tükenmesini önler).
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="tr" suppressHydrationWarning>

@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { getPlatformSettings } from "@velocity/db";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/button";
 import { RegisterForm } from "@/components/auth/RegisterForm";
+import { getCachedSettings } from "@/lib/settings-cache";
 
 export default async function RegisterPage() {
-  const { registrationOpen } = await getPlatformSettings();
+  const { registrationOpen } = await getCachedSettings();
   if (!registrationOpen) {
     return (
       <AuthShell title="Kayıt şu anda kapalı" subtitle="Daha sonra tekrar deneyin.">

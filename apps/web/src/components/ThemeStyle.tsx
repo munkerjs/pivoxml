@@ -1,11 +1,11 @@
-import { getPlatformSettings } from "@velocity/db";
+import { getCachedSettings } from "@/lib/settings-cache";
 import { themeCss } from "@/lib/theme";
 
 export async function ThemeStyle() {
   let primary = "#4f46e5";
   let secondary = "#64748b";
   try {
-    const s = await getPlatformSettings();
+    const s = await getCachedSettings();
     primary = s.themePrimary;
     secondary = s.themeSecondary;
   } catch {
