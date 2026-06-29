@@ -78,6 +78,13 @@
       "when": 1782757595626,
       "tag": "0010_magical_boomer",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1782758540426,
+      "tag": "0011_supreme_winter_soldier",
+      "breakpoints": true
     }
   ]
 }

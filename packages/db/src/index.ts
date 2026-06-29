@@ -18,6 +18,8 @@ export { isDiscountActive, priceForCycle } from "./pricing";
 export type { CyclePricing } from "./pricing";
 export { listSuppliersPage, createSupplier, updateSupplier, deleteSuppliers, getSupplier } from "./suppliers";
 export type { SupplierRow, SupplierInput, SuppliersPageQuery, CompanyTypeKind } from "./suppliers";
+export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
+export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription } from "./subscriptions";

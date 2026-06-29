@@ -33,3 +33,14 @@ export const suppliers = pgTable("suppliers", {
 }, (t) => ({
   tenantIdx: index("suppliers_tenant_idx").on(t.tenantId),
 }));
+
+export const devNotes = pgTable("dev_notes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  noteDate: timestamp("note_date", { withTimezone: true }).notNull().defaultNow(),
+  title: text("title").notNull(),
+  category: text("category").notNull().default("genel"),
+  body: text("body").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  dateIdx: index("dev_notes_date_idx").on(t.noteDate),
+}));

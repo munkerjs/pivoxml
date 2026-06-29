@@ -18,7 +18,7 @@ function connectionUrl(): string {
  * unless a tenant context is set, so use `withTenant` for tenant data. */
 export function getDb(url: string = connectionUrl()): Database {
   if (!db) {
-    sqlClient = postgres(url, { max: 10 });
+    sqlClient = postgres(url, { max: 5 });
     db = drizzle(sqlClient, { schema });
   }
   return db;
