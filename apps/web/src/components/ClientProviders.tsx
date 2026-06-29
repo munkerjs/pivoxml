@@ -1,17 +1,15 @@
 "use client";
 
-import React from "react";
+import type { ReactNode } from "react";
 import { SessionProvider } from "next-auth/react";
-import { ToastContainer } from "react-toastify";
-import { Providers } from "@/providers";
+import { ThemeProvider } from "next-themes";
 
-export default function ClientProviders({ children }: { children: React.ReactNode }) {
+export default function ClientProviders({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
-      <Providers>
+      <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} disableTransitionOnChange>
         {children}
-        <ToastContainer position="top-right" autoClose={3000} newestOnTop />
-      </Providers>
+      </ThemeProvider>
     </SessionProvider>
   );
 }

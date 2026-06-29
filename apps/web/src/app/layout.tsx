@@ -1,45 +1,23 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { Inter } from "next/font/google";
+import { Toaster } from "sonner";
 import ClientProviders from "@/components/ClientProviders";
-import { Metadata } from "next";
-import React from "react";
-// import { hkGrotesk } from '@/config/fonts';
-import "../assets/scss/themes.scss";
-// ApexCharts default styles
-import "apexcharts/dist/apexcharts.css";
-// Swiper styles
-import "swiper/css";
-import "swiper/css/navigation";
-import "swiper/css/pagination";
-import "react-toastify/dist/ReactToastify.css";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Velocity",
   description: "Çok tedarikçili e-ticaret orkestrasyon platformu",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    // Fixed product theme: Classic skin, Horizontal layout, light mode. Setting
-    // these statically here applies the Velzon theme CSS variables (incl. the
-    // Poppins font) on EVERY page — public, auth, and panel — from first paint,
-    // independent of the Redux Layout component (which only mounts in the panel).
-    <html
-      lang="tr"
-      suppressHydrationWarning
-      data-qb-installed="true"
-      data-layout="horizontal"
-      data-theme="classic"
-      data-bs-theme="light"
-      data-topbar="dark"
-    >
-      <head>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" />
-      </head>
-      <body suppressHydrationWarning={true}>
+    <html lang="tr" suppressHydrationWarning>
+      <body className={`${inter.className} antialiased`}>
         <ClientProviders>{children}</ClientProviders>
+        <Toaster richColors position="top-right" />
       </body>
     </html>
   );

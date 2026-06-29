@@ -1,17 +1,41 @@
 "use client";
 import React, { useState } from "react";
-import {
-  Nav, NavItem, NavLink, TabContent, TabPane, Form, Input, Label, Button, Row, Col, Card, CardBody,
-} from "reactstrap";
-import { toast } from "react-toastify";
+import { toast } from "sonner";
 import type { PlatformSettingsView } from "@velocity/db";
+import { Card, CardContent } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import { saveSettings } from "./actions";
 
 const secretBadge = (set: boolean) =>
-  set ? <span className="badge bg-success ms-1">kayıtlı</span> : <span className="badge bg-secondary ms-1">boş</span>;
+  set ? <Badge variant="success">kayıtlı</Badge> : <Badge variant="secondary">boş</Badge>;
+
+function Field({ label, children, badge }: { label: string; children: React.ReactNode; badge?: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="flex items-center gap-1.5">{label}{badge}</Label>
+      {children}
+    </div>
+  );
+}
+
+function Select({ name, defaultValue, options }: { name: string; defaultValue: string; options: [string, string][] }) {
+  return (
+    <select
+      name={name}
+      defaultValue={defaultValue}
+      className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
+}
 
 export default function SettingsForm({ settings: s }: { settings: PlatformSettingsView }) {
-  const [tab, setTab] = useState("site");
   const [saving, setSaving] = useState(false);
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -29,118 +53,94 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
   };
 
   const tabs = [
-    { id: "site", label: "Site Ayarları" },
-    { id: "google", label: "Google Ayarları" },
-    { id: "mail", label: "Mail Ayarları" },
-    { id: "ai", label: "Yapay Zeka Ayarları" },
-    { id: "payment", label: "Ödeme Ayarları" },
-  ];
+    ["site", "Site Ayarları"],
+    ["google", "Google Ayarları"],
+    ["mail", "Mail Ayarları"],
+    ["ai", "Yapay Zeka Ayarları"],
+    ["payment", "Ödeme Ayarları"],
+  ] as const;
 
   return (
     <Card>
-      <CardBody>
-        <Form onSubmit={onSubmit}>
-          <Nav tabs className="mb-3">
-            {tabs.map((t) => (
-              <NavItem key={t.id}>
-                <NavLink tag="button" type="button" className={tab === t.id ? "active" : ""} onClick={() => setTab(t.id)}>
-                  {t.label}
-                </NavLink>
-              </NavItem>
-            ))}
-          </Nav>
+      <CardContent>
+        <form onSubmit={onSubmit}>
+          <Tabs defaultValue="site">
+            <TabsList className="mb-4 flex-wrap">
+              {tabs.map(([id, label]) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}
+            </TabsList>
 
-          <TabContent activeTab={tab}>
-            {/* Site */}
-            <TabPane tabId="site">
-              <Row className="g-3">
-                <Col md={4}><Label className="form-label">Site Adı</Label><Input name="siteName" defaultValue={s.siteName} /></Col>
-                <Col md={4}><Label className="form-label">Logo URL</Label><Input name="logoUrl" defaultValue={s.logoUrl ?? ""} /></Col>
-                <Col md={4}><Label className="form-label">İletişim E-postası</Label><Input name="contactEmail" defaultValue={s.contactEmail ?? ""} /></Col>
-                <Col md={12}>
-                  <div className="form-check form-switch mb-2">
-                    <Input className="form-check-input" type="checkbox" id="registrationOpen" name="registrationOpen" defaultChecked={s.registrationOpen} />
-                    <Label className="form-check-label" htmlFor="registrationOpen">Self-serve kayıt açık</Label>
-                  </div>
-                  <div className="form-check form-switch">
-                    <Input className="form-check-input" type="checkbox" id="requireEmailVerification" name="requireEmailVerification" defaultChecked={s.requireEmailVerification} />
-                    <Label className="form-check-label" htmlFor="requireEmailVerification">E-posta doğrulaması zorunlu</Label>
-                  </div>
-                </Col>
-                <Col md={4}><Label className="form-label">Dil</Label><Input name="defaultLocale" defaultValue={s.defaultLocale} /></Col>
-                <Col md={4}><Label className="form-label">Para Birimi</Label><Input name="defaultCurrency" defaultValue={s.defaultCurrency} /></Col>
-                <Col md={4}>
-                  <Label className="form-label">Kur Kaynağı</Label>
-                  <Input type="select" name="exchangeRateSource" defaultValue={s.exchangeRateSource}>
-                    <option value="tcmb">TCMB</option>
-                    <option value="manuel">Manuel</option>
-                  </Input>
-                </Col>
-              </Row>
-            </TabPane>
+            <TabsContent value="site" className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Site Adı"><Input name="siteName" defaultValue={s.siteName} /></Field>
+                <Field label="Logo URL"><Input name="logoUrl" defaultValue={s.logoUrl ?? ""} /></Field>
+                <Field label="İletişim E-postası"><Input name="contactEmail" defaultValue={s.contactEmail ?? ""} /></Field>
+              </div>
+              <div className="flex items-center gap-3">
+                <Switch id="registrationOpen" name="registrationOpen" defaultChecked={s.registrationOpen} />
+                <Label htmlFor="registrationOpen">Self-serve kayıt açık</Label>
+              </div>
+              <div className="flex items-center gap-3">
+                <Switch id="requireEmailVerification" name="requireEmailVerification" defaultChecked={s.requireEmailVerification} />
+                <Label htmlFor="requireEmailVerification">E-posta doğrulaması zorunlu</Label>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Dil"><Input name="defaultLocale" defaultValue={s.defaultLocale} /></Field>
+                <Field label="Para Birimi"><Input name="defaultCurrency" defaultValue={s.defaultCurrency} /></Field>
+                <Field label="Kur Kaynağı">
+                  <Select name="exchangeRateSource" defaultValue={s.exchangeRateSource} options={[["tcmb", "TCMB"], ["manuel", "Manuel"]]} />
+                </Field>
+              </div>
+            </TabsContent>
 
-            {/* Google */}
-            <TabPane tabId="google">
-              <Row className="g-3">
-                <Col md={6}><Label className="form-label">Google Analytics Ölçüm ID</Label><Input name="gaMeasurementId" placeholder="G-XXXXXXX" defaultValue={s.gaMeasurementId ?? ""} /></Col>
-                <Col md={6}><Label className="form-label">reCAPTCHA Site Key</Label><Input name="recaptchaSiteKey" defaultValue={s.recaptchaSiteKey ?? ""} /></Col>
-                <Col md={6}>
-                  <Label className="form-label">reCAPTCHA Secret Key {secretBadge(s.recaptchaSecretSet)}</Label>
+            <TabsContent value="google">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Google Analytics Ölçüm ID"><Input name="gaMeasurementId" placeholder="G-XXXXXXX" defaultValue={s.gaMeasurementId ?? ""} /></Field>
+                <Field label="reCAPTCHA Site Key"><Input name="recaptchaSiteKey" defaultValue={s.recaptchaSiteKey ?? ""} /></Field>
+                <Field label="reCAPTCHA Secret Key" badge={secretBadge(s.recaptchaSecretSet)}>
                   <Input name="recaptchaSecretKey" type="password" placeholder={s.recaptchaSecretSet ? "Değiştirmek için yeni anahtar girin" : ""} />
-                </Col>
-              </Row>
-            </TabPane>
+                </Field>
+              </div>
+            </TabsContent>
 
-            {/* Mail */}
-            <TabPane tabId="mail">
-              <Row className="g-3">
-                <Col md={4}><Label className="form-label">SMTP Host</Label><Input name="smtpHost" defaultValue={s.smtpHost ?? ""} /></Col>
-                <Col md={2}><Label className="form-label">Port</Label><Input name="smtpPort" type="number" defaultValue={s.smtpPort ?? ""} /></Col>
-                <Col md={3}><Label className="form-label">Kullanıcı</Label><Input name="smtpUser" defaultValue={s.smtpUser ?? ""} /></Col>
-                <Col md={3}><Label className="form-label">Gönderen (From)</Label><Input name="smtpFrom" defaultValue={s.smtpFrom ?? ""} /></Col>
-                <Col md={6}>
-                  <Label className="form-label">SMTP Şifresi {secretBadge(s.smtpPassSet)}</Label>
+            <TabsContent value="mail">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="SMTP Host"><Input name="smtpHost" defaultValue={s.smtpHost ?? ""} /></Field>
+                <Field label="Port"><Input name="smtpPort" type="number" defaultValue={s.smtpPort ?? ""} /></Field>
+                <Field label="Kullanıcı"><Input name="smtpUser" defaultValue={s.smtpUser ?? ""} /></Field>
+                <Field label="Gönderen (From)"><Input name="smtpFrom" defaultValue={s.smtpFrom ?? ""} /></Field>
+                <Field label="SMTP Şifresi" badge={secretBadge(s.smtpPassSet)}>
                   <Input name="smtpPass" type="password" placeholder={s.smtpPassSet ? "Değiştirmek için yeni şifre girin" : ""} />
-                </Col>
-              </Row>
-            </TabPane>
+                </Field>
+              </div>
+            </TabsContent>
 
-            {/* AI */}
-            <TabPane tabId="ai">
-              <Row className="g-3">
-                <Col md={6}>
-                  <Label className="form-label">Anthropic API Anahtarı {secretBadge(s.anthropicKeySet)}</Label>
+            <TabsContent value="ai">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Anthropic API Anahtarı" badge={secretBadge(s.anthropicKeySet)}>
                   <Input name="anthropicApiKey" type="password" placeholder={s.anthropicKeySet ? "Değiştirmek için yeni anahtar girin" : "sk-ant-..."} />
-                </Col>
-                <Col md={6}><Label className="form-label">Model</Label><Input name="anthropicModel" defaultValue={s.anthropicModel} /></Col>
-              </Row>
-            </TabPane>
+                </Field>
+                <Field label="Model"><Input name="anthropicModel" defaultValue={s.anthropicModel} /></Field>
+              </div>
+            </TabsContent>
 
-            {/* Payment */}
-            <TabPane tabId="payment">
-              <Row className="g-3">
-                <Col md={4}>
-                  <Label className="form-label">Sağlayıcı</Label>
-                  <Input type="select" name="paymentProvider" defaultValue={s.paymentProvider}>
-                    <option value="none">Yok</option>
-                    <option value="iyzico">iyzico</option>
-                    <option value="stripe">Stripe</option>
-                  </Input>
-                </Col>
-                <Col md={4}><Label className="form-label">Public Key</Label><Input name="paymentPublicKey" defaultValue={s.paymentPublicKey ?? ""} /></Col>
-                <Col md={4}>
-                  <Label className="form-label">Secret Key {secretBadge(s.paymentSecretSet)}</Label>
+            <TabsContent value="payment">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Sağlayıcı">
+                  <Select name="paymentProvider" defaultValue={s.paymentProvider} options={[["none", "Yok"], ["iyzico", "iyzico"], ["stripe", "Stripe"]]} />
+                </Field>
+                <Field label="Public Key"><Input name="paymentPublicKey" defaultValue={s.paymentPublicKey ?? ""} /></Field>
+                <Field label="Secret Key" badge={secretBadge(s.paymentSecretSet)}>
                   <Input name="paymentSecretKey" type="password" placeholder={s.paymentSecretSet ? "Değiştirmek için yeni anahtar girin" : ""} />
-                </Col>
-              </Row>
-            </TabPane>
-          </TabContent>
+                </Field>
+              </div>
+            </TabsContent>
+          </Tabs>
 
-          <div className="text-end mt-4">
-            <Button color="primary" type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Kaydet"}</Button>
+          <div className="mt-6 flex justify-end">
+            <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Kaydet"}</Button>
           </div>
-        </Form>
-      </CardBody>
+        </form>
+      </CardContent>
     </Card>
   );
 }

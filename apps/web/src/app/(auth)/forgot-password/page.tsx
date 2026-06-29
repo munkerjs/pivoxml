@@ -1,57 +1,31 @@
 "use client";
 import React, { useState } from "react";
 import Link from "next/link";
-import { Card, Col, Container, Input, Label, Row, Button, Form, Alert } from "reactstrap";
-import AuthSlider from "@/components/auth/AuthSlider";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 
 export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
   return (
-    <div className="auth-page-wrapper auth-bg-cover py-5 d-flex justify-content-center align-items-center min-vh-100">
-      <div className="bg-overlay"></div>
-      <div className="auth-page-content overflow-hidden pt-lg-5">
-        <Container>
-          <Row>
-            <Col lg={12}>
-              <Card className="overflow-hidden card-bg-fill galaxy-border-none">
-                <Row className="g-0">
-                  <AuthSlider />
-                  <Col lg={6}>
-                    <div className="p-lg-5 p-4">
-                      <h5 className="text-primary">Şifremi unuttum</h5>
-                      <p className="text-muted">E-postanı gir, sıfırlama bağlantısı gönderelim.</p>
-                      {sent ? (
-                        <Alert color="success">
-                          Eğer bu e-posta kayıtlıysa, sıfırlama bağlantısı gönderildi. (E-posta
-                          gönderimi yakında aktifleşecek.)
-                        </Alert>
-                      ) : (
-                        <Form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            setSent(true);
-                          }}
-                        >
-                          <div className="mb-3">
-                            <Label htmlFor="email" className="form-label">E-posta</Label>
-                            <Input id="email" name="email" type="email" required />
-                          </div>
-                          <Button color="success" className="w-100" type="submit">
-                            Sıfırlama bağlantısı gönder
-                          </Button>
-                        </Form>
-                      )}
-                      <div className="mt-4 text-center">
-                        <Link href="/login" className="text-primary">Girişe dön</Link>
-                      </div>
-                    </div>
-                  </Col>
-                </Row>
-              </Card>
-            </Col>
-          </Row>
-        </Container>
-      </div>
-    </div>
+    <AuthShell title="Şifremi unuttum" subtitle="E-postanı gir, sıfırlama bağlantısı gönderelim">
+      {sent ? (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+          Eğer bu e-posta kayıtlıysa, sıfırlama bağlantısı gönderildi. (E-posta gönderimi yakında aktifleşecek.)
+        </div>
+      ) : (
+        <form onSubmit={(e) => { e.preventDefault(); setSent(true); }} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="email">E-posta</Label>
+            <Input id="email" name="email" type="email" required />
+          </div>
+          <Button type="submit" className="w-full">Sıfırlama bağlantısı gönder</Button>
+        </form>
+      )}
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        <Link href="/login" className="font-medium text-foreground hover:underline">Girişe dön</Link>
+      </p>
+    </AuthShell>
   );
 }

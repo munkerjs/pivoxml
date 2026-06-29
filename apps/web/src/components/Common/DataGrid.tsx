@@ -1,19 +1,20 @@
 "use client";
-import React, { useEffect, useRef, useState } from "react";
-import {
-  Table, UncontrolledDropdown, DropdownToggle, DropdownMenu, DropdownItem,
-} from "reactstrap";
+import * as React from "react";
 import {
   type ColumnDef, flexRender, getCoreRowModel, useReactTable,
   type SortingState, type PaginationState, type RowSelectionState,
 } from "@tanstack/react-table";
-import { toast } from "react-toastify";
-
-export interface RowAction {
-  label: string;
-  onClick: () => void | Promise<void>;
-  danger?: boolean;
-}
+import { toast } from "sonner";
+import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  Table, TableHeader, TableBody, TableHead, TableRow, TableCell,
+} from "@/components/ui/table";
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { confirmDialog } from "@/lib/confirm";
 
 export interface DataGridQuery {
   pageIndex: number;
@@ -28,6 +29,12 @@ export interface BulkAction {
   confirm?: string;
 }
 
+export interface RowAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+  danger?: boolean;
+}
+
 export interface DataGridProps<T> {
   columns: ColumnDef<T, unknown>[];
   fetcher: (q: DataGridQuery) => Promise<{ rows: T[]; total: number }>;
@@ -39,22 +46,33 @@ export interface DataGridProps<T> {
   reloadKey?: number;
 }
 
+function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      className="size-4 cursor-pointer rounded border-input accent-primary"
+    />
+  );
+}
+
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
 }: DataGridProps<T>) {
-  const [rows, setRows] = useState<T[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const [globalFilter, setGlobalFilter] = useState("");
-  const [search, setSearch] = useState("");
+  const [rows, setRows] = React.useState<T[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [loading, setLoading] = React.useState(false);
+  const [sorting, setSorting] = React.useState<SortingState>([]);
+  const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
+  const [globalFilter, setGlobalFilter] = React.useState("");
+  const [search, setSearch] = React.useState("");
 
-  const fetcherRef = useRef(fetcher);
+  const fetcherRef = React.useRef(fetcher);
   fetcherRef.current = fetcher;
 
-  useEffect(() => {
+  React.useEffect(() => {
     const t = setTimeout(() => {
       setGlobalFilter(search);
       setPagination((p) => ({ ...p, pageIndex: 0 }));
@@ -66,14 +84,9 @@ export function DataGrid<T>({
     ? [{
         id: "__select",
         header: ({ table }) => (
-          <input type="checkbox" className="form-check-input"
-            checked={table.getIsAllRowsSelected()}
-            onChange={table.getToggleAllRowsSelectedHandler()} />
+          <Checkbox checked={table.getIsAllRowsSelected()} onChange={() => table.toggleAllRowsSelected()} />
         ),
-        cell: ({ row }) => (
-          <input type="checkbox" className="form-check-input"
-            checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} />
-        ),
+        cell: ({ row }) => <Checkbox checked={row.getIsSelected()} onChange={() => row.toggleSelected()} />,
         enableSorting: false,
       }]
     : [];
@@ -87,18 +100,22 @@ export function DataGrid<T>({
           const actions = rowActions(row.original);
           if (actions.length === 0) return null;
           return (
-            <UncontrolledDropdown>
-              <DropdownToggle tag="button" type="button" className="btn btn-soft-secondary btn-sm">
-                <i className="ri-more-2-fill"></i>
-              </DropdownToggle>
-              <DropdownMenu end>
-                {actions.map((a) => (
-                  <DropdownItem key={a.label} onClick={() => a.onClick()} className={a.danger ? "text-danger" : undefined}>
-                    {a.label}
-                  </DropdownItem>
-                ))}
+            <div className="text-right">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="size-8">
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {actions.map((a) => (
+                    <DropdownMenuItem key={a.label} variant={a.danger ? "destructive" : "default"} onClick={() => a.onClick()}>
+                      {a.label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
               </DropdownMenu>
-            </UncontrolledDropdown>
+            </div>
           );
         },
       }]
@@ -121,33 +138,25 @@ export function DataGrid<T>({
     getCoreRowModel: getCoreRowModel(),
   });
 
-  const refetch = () => {
+  const load = React.useCallback(() => {
     setLoading(true);
     fetcherRef.current({ pageIndex: pagination.pageIndex, pageSize: pagination.pageSize, sorting, globalFilter })
       .then((res) => { setRows(res.rows); setTotal(res.total); })
       .catch(() => toast.error("Veri yüklenemedi"))
       .finally(() => setLoading(false));
-  };
+  }, [pagination.pageIndex, pagination.pageSize, sorting, globalFilter]);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetcherRef.current({ pageIndex: pagination.pageIndex, pageSize: pagination.pageSize, sorting, globalFilter })
-      .then((res) => { if (!cancelled) { setRows(res.rows); setTotal(res.total); } })
-      .catch(() => { if (!cancelled) toast.error("Veri yüklenemedi"); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [pagination.pageIndex, pagination.pageSize, sorting, globalFilter, reloadKey]);
+  React.useEffect(() => { load(); }, [load, reloadKey]);
 
   const selectedIds = Object.keys(rowSelection).filter((k) => rowSelection[k]);
 
   const runBulk = async (a: BulkAction) => {
-    if (a.confirm && !window.confirm(a.confirm)) return;
+    if (a.confirm && !(await confirmDialog({ text: a.confirm, danger: true, confirmText: "Evet" }))) return;
     try {
       await a.run(selectedIds);
       toast.success("İşlem tamamlandı");
       setRowSelection({});
-      refetch();
+      load();
     } catch {
       toast.error("İşlem başarısız");
     }
@@ -158,64 +167,80 @@ export function DataGrid<T>({
   const colCount = table.getAllLeafColumns().length;
 
   return (
-    <div>
-      <div className="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
-        <input className="form-control" style={{ maxWidth: 320 }}
-          placeholder={searchPlaceholder ?? "Ara..."} value={search}
-          onChange={(e) => setSearch(e.target.value)} />
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="relative w-full max-w-xs">
+          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Input className="pl-8" placeholder={searchPlaceholder ?? "Ara..."} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
         {enableSelection && selectedIds.length > 0 && bulkActions?.length ? (
-          <div className="d-flex gap-2 align-items-center">
-            <span className="text-muted">{selectedIds.length} seçili</span>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">{selectedIds.length} seçili</span>
             {bulkActions.map((a) => (
-              <button key={a.label} type="button" className="btn btn-sm btn-danger" onClick={() => runBulk(a)}>{a.label}</button>
+              <Button key={a.label} variant="destructive" size="sm" onClick={() => runBulk(a)}>{a.label}</Button>
             ))}
           </div>
         ) : null}
       </div>
 
-      <div className="table-responsive">
-        <Table className="table-bordered table-hover align-middle table-nowrap mb-0">
-          <thead className="table-light">
+      <div className="rounded-md border">
+        <Table>
+          <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id}>
-                {hg.headers.map((h) => (
-                  <th key={h.id} style={{ cursor: h.column.getCanSort() ? "pointer" : undefined }}
-                    onClick={h.column.getToggleSortingHandler()}>
-                    {flexRender(h.column.columnDef.header, h.getContext())}
-                    {({ asc: " ▲", desc: " ▼" } as Record<string, string>)[h.column.getIsSorted() as string] ?? ""}
-                  </th>
-                ))}
-              </tr>
+              <TableRow key={hg.id}>
+                {hg.headers.map((h) => {
+                  const canSort = h.column.getCanSort();
+                  const sorted = h.column.getIsSorted();
+                  return (
+                    <TableHead key={h.id}>
+                      {canSort ? (
+                        <button className="inline-flex items-center gap-1 hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
+                          {flexRender(h.column.columnDef.header, h.getContext())}
+                          {sorted === "asc" ? <ChevronUp className="size-3.5" /> : sorted === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronsUpDown className="size-3.5 opacity-50" />}
+                        </button>
+                      ) : (
+                        flexRender(h.column.columnDef.header, h.getContext())
+                      )}
+                    </TableHead>
+                  );
+                })}
+              </TableRow>
             ))}
-          </thead>
-          <tbody>
+          </TableHeader>
+          <TableBody>
             {loading ? (
-              <tr><td colSpan={colCount} className="text-center py-4 text-muted">Yükleniyor…</td></tr>
+              <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Yükleniyor…</TableCell></TableRow>
             ) : total === 0 ? (
-              <tr><td colSpan={colCount} className="text-center py-4 text-muted">Kayıt yok</td></tr>
+              <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Kayıt yok</TableCell></TableRow>
             ) : table.getRowModel().rows.map((row) => (
-              <tr key={row.id}>
+              <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}>
                 {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+                  <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
+          </TableBody>
         </Table>
       </div>
 
-      <div className="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
-        <div className="d-flex align-items-center gap-2">
-          <span className="text-muted">{from}–{to} / {total}</span>
-          <select className="form-select form-select-sm" style={{ width: "auto" }}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span>{from}–{to} / {total}</span>
+          <select
+            className="h-8 rounded-md border border-input bg-background px-2 text-sm"
             value={pagination.pageSize}
-            onChange={(e) => setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}>
+            onChange={(e) => setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}
+          >
             {[10, 25, 50].map((s) => <option key={s} value={s}>{s}/sayfa</option>)}
           </select>
         </div>
-        <div className="btn-group">
-          <button type="button" className="btn btn-sm btn-outline-secondary" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>Önceki</button>
-          <button type="button" className="btn btn-sm btn-outline-secondary" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>Sonraki</button>
+        <div className="flex gap-1">
+          <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
+            <ChevronLeft className="size-4" /> Önceki
+          </Button>
+          <Button variant="outline" size="sm" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
+            Sonraki <ChevronRight className="size-4" />
+          </Button>
         </div>
       </div>
     </div>

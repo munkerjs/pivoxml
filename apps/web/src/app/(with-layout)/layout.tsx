@@ -1,11 +1,6 @@
-// app/(with-layout)/layout.tsx
-import React from "react";
-import Layout from "@/layouts/Layouts";
+import type { ReactNode } from "react";
+import { AppShell } from "@/components/layout/app-shell";
 
-export default function WithLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return <Layout>{children}</Layout>;
+export default function WithLayout({ children }: { children: ReactNode }) {
+  return <AppShell>{children}</AppShell>;
 }

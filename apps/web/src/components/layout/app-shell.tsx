@@ -1,0 +1,144 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useSession, signOut } from "next-auth/react";
+import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuLabel, DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { appNav, adminNav, type NavItem } from "@/components/layout/nav-data";
+
+function NavLinks({ items, pathname, onNavigate }: { items: NavItem[]; pathname: string; onNavigate?: () => void }) {
+  return (
+    <nav className="flex flex-col gap-1 px-3 py-2">
+      {items.map((item) => {
+        const active = pathname === item.href || (item.href !== "/dashboard" && item.href !== "/admin" && pathname.startsWith(item.href));
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            className={cn(
+              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              active
+                ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <Icon className="size-4 shrink-0" />
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() ?? "";
+  const { data } = useSession();
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+
+  const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;
+  const inAdmin = pathname.startsWith("/admin");
+  const items = inAdmin ? adminNav : appNav;
+  const activeItem = items.find((i) => pathname === i.href || (i.href !== "/dashboard" && i.href !== "/admin" && pathname.startsWith(i.href)));
+  const title = activeItem?.label ?? (inAdmin ? "Yönetim" : "Velocity");
+  const email = user?.email ?? "";
+  const role = user?.memberships?.[0]?.role ?? "";
+  const initials = (email[0] ?? "V").toUpperCase();
+
+  const SidebarBody = (
+    <div className="flex h-full flex-col">
+      <div className="flex h-14 items-center gap-2 border-b border-sidebar-border px-5">
+        <Link href={inAdmin ? "/admin" : "/dashboard"} className="flex items-center gap-2 font-bold text-lg text-sidebar-foreground">
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground text-sm">V</span>
+          Velocity
+        </Link>
+        <Button variant="ghost" size="icon" className="ml-auto md:hidden" onClick={() => setMobileOpen(false)}>
+          <X className="size-5" />
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto py-2">
+        {inAdmin && <p className="px-5 pb-1 pt-2 text-xs font-semibold uppercase text-sidebar-foreground/50">Yönetim</p>}
+        <NavLinks items={items} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Desktop sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-sidebar-border bg-sidebar md:block">
+        {SidebarBody}
+      </aside>
+
+      {/* Mobile sidebar */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-64 border-r border-sidebar-border bg-sidebar">{SidebarBody}</aside>
+        </div>
+      )}
+
+      <div className="md:pl-64">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
+          <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileOpen(true)}>
+            <Menu className="size-5" />
+          </Button>
+          <h1 className="text-base font-semibold">{title}</h1>
+
+          <div className="ml-auto flex items-center gap-2">
+            <div className="relative hidden sm:block">
+              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+              <Input placeholder="Ürün ara..." className="w-56 pl-8 lg:w-72" />
+            </div>
+
+            {user?.isPlatformAdmin && (
+              <Button variant={inAdmin ? "secondary" : "outline"} size="sm" asChild>
+                <Link href={inAdmin ? "/dashboard" : "/admin"}>
+                  {inAdmin ? <ArrowLeft className="size-4" /> : <ShieldCheck className="size-4" />}
+                  {inAdmin ? "Panele Geri Dön" : "Yönetim"}
+                </Link>
+              </Button>
+            )}
+
+            <ThemeToggle />
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="gap-2 px-2">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{initials}</span>
+                  <span className="hidden text-left text-sm leading-tight lg:block">
+                    <span className="block font-medium">{email}</span>
+                    <span className="block text-xs text-muted-foreground">{role || "—"}</span>
+                  </span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="truncate">{email}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/settings">Ayarlar</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onClick={() => signOut({ callbackUrl: "/login" })}>
+                  <LogOut className="size-4" /> Çıkış
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </header>
+
+        <main className="p-4 md:p-6">{children}</main>
+      </div>
+    </div>
+  );
+}

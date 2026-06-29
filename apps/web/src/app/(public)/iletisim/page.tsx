@@ -1,25 +1,29 @@
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+
 export default function ContactPage() {
   return (
-    <section className="container py-5" style={{ maxWidth: 640 }}>
-      <h1 className="fw-bold mb-3">İletişim</h1>
-      <p className="text-muted">
-        Sorularınız için: <a href="mailto:info@velocity.app">info@velocity.app</a>
+    <section className="mx-auto max-w-xl px-4 py-16">
+      <h1 className="text-2xl font-bold tracking-tight">İletişim</h1>
+      <p className="mt-2 text-muted-foreground">
+        Sorularınız için: <a href="mailto:info@velocity.app" className="text-foreground hover:underline">info@velocity.app</a>
       </p>
-      <form className="mt-4" action="#">
-        <div className="mb-3">
-          <label className="form-label">Ad Soyad</label>
-          <input className="form-control" name="name" />
+      <form className="mt-6 space-y-4" action="#">
+        <div className="space-y-1.5">
+          <Label htmlFor="name">Ad Soyad</Label>
+          <Input id="name" name="name" />
         </div>
-        <div className="mb-3">
-          <label className="form-label">E-posta</label>
-          <input className="form-control" type="email" name="email" />
+        <div className="space-y-1.5">
+          <Label htmlFor="email">E-posta</Label>
+          <Input id="email" type="email" name="email" />
         </div>
-        <div className="mb-3">
-          <label className="form-label">Mesaj</label>
-          <textarea className="form-control" name="message" rows={4} />
+        <div className="space-y-1.5">
+          <Label htmlFor="message">Mesaj</Label>
+          <textarea id="message" name="message" rows={4} className="w-full rounded-md border border-input bg-transparent p-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" />
         </div>
-        <button className="btn btn-primary" type="submit">Gönder</button>
-        <p className="text-muted small mt-2">Form gönderimi yakında aktifleşecek.</p>
+        <Button type="submit">Gönder</Button>
+        <p className="text-sm text-muted-foreground">Form gönderimi yakında aktifleşecek.</p>
       </form>
     </section>
   );

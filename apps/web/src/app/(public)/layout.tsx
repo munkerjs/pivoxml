@@ -1,30 +1,37 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="d-flex flex-column min-vh-100">
-      <nav className="navbar navbar-expand-lg bg-white border-bottom">
-        <div className="container">
-          <Link href="/" className="navbar-brand fw-bold fs-4">Velocity</Link>
-          <div className="d-flex gap-3 align-items-center">
-            <Link href="/hakkimizda" className="nav-link d-inline">Hakkımızda</Link>
-            <Link href="/fiyatlandirma" className="nav-link d-inline">Fiyatlandırma</Link>
-            <Link href="/iletisim" className="nav-link d-inline">İletişim</Link>
-            <Link href="/login" className="btn btn-outline-primary btn-sm">Giriş</Link>
-            <Link href="/register" className="btn btn-primary btn-sm">Kayıt Ol</Link>
-          </div>
+    <div className="flex min-h-screen flex-col">
+      <header className="border-b bg-background">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+          <Link href="/" className="flex items-center gap-2 font-bold">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Zap className="size-4" />
+            </span>
+            <span className="text-lg tracking-tight">Velocity</span>
+          </Link>
+          <nav className="flex items-center gap-1 sm:gap-4">
+            <Link href="/hakkimizda" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">Hakkımızda</Link>
+            <Link href="/fiyatlandirma" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">Fiyatlandırma</Link>
+            <Link href="/iletisim" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">İletişim</Link>
+            <Button asChild variant="outline" size="sm"><Link href="/login">Giriş</Link></Button>
+            <Button asChild size="sm"><Link href="/register">Kayıt Ol</Link></Button>
+          </nav>
         </div>
-      </nav>
-      <main className="flex-grow-1">{children}</main>
-      <footer className="bg-light border-top py-4 mt-5">
-        <div className="container d-flex flex-wrap justify-content-between gap-2 small text-muted">
+      </header>
+      <main className="flex-1">{children}</main>
+      <footer className="border-t bg-muted/40 py-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-4 text-sm text-muted-foreground">
           <span>© {new Date().getFullYear()} Velocity</span>
-          <span className="d-flex gap-3">
-            <Link href="/kvkk">KVKK</Link>
-            <Link href="/gizlilik">Gizlilik</Link>
-            <Link href="/uyelik-sozlesmesi">Üyelik Sözleşmesi</Link>
-            <Link href="/ticari-ileti">Ticari İleti</Link>
+          <span className="flex gap-4">
+            <Link href="/kvkk" className="hover:text-foreground">KVKK</Link>
+            <Link href="/gizlilik" className="hover:text-foreground">Gizlilik</Link>
+            <Link href="/uyelik-sozlesmesi" className="hover:text-foreground">Üyelik Sözleşmesi</Link>
+            <Link href="/ticari-ileti" className="hover:text-foreground">Ticari İleti</Link>
           </span>
         </div>
       </footer>
