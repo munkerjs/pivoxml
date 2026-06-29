@@ -20,6 +20,10 @@ export { listSuppliersPage, createSupplier, updateSupplier, deleteSuppliers, get
 export type { SupplierRow, SupplierInput, SuppliersPageQuery, CompanyTypeKind } from "./suppliers";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
+export {
+  listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
+} from "./tenantsAdmin";
+export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember } from "./tenantsAdmin";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription } from "./subscriptions";
