@@ -43,6 +43,13 @@
       "when": 1782737385585,
       "tag": "0005_jittery_radioactive_man",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1782740102616,
+      "tag": "0006_salty_christian_walker",
+      "breakpoints": true
     }
   ]
 }
