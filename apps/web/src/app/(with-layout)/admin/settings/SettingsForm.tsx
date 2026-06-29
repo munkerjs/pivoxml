@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { toast } from "sonner";
-import type { PlatformSettingsView } from "@velocity/db";
+import type { PlatformSettingsView, AiModelRow } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -35,7 +35,7 @@ function Select({ name, defaultValue, options }: { name: string; defaultValue: s
   );
 }
 
-export default function SettingsForm({ settings: s }: { settings: PlatformSettingsView }) {
+export default function SettingsForm({ settings: s, aiModels }: { settings: PlatformSettingsView; aiModels: AiModelRow[] }) {
   const [saving, setSaving] = useState(false);
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -137,12 +137,28 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
               </div>
             </TabsContent>
 
-            <TabsContent value="ai">
-              <div className="grid gap-4 sm:grid-cols-2">
+            <TabsContent value="ai" className="space-y-4">
+              <Field label="Aktif Model">
+                <Select
+                  name="activeAiModelId"
+                  defaultValue={s.activeAiModelId ?? ""}
+                  options={[["", "— Seçili değil —"], ...aiModels.filter((m) => m.isActive).map((m) => [m.modelId, `${m.provider} · ${m.label || m.modelId}`] as [string, string])]}
+                />
+              </Field>
+              {aiModels.length === 0 && (
+                <p className="text-sm text-muted-foreground">Henüz model yok. <a href="/admin/ai" className="text-foreground hover:underline">Yapay Zeka</a> sayfasından ücret politikasıyla model ekleyin.</p>
+              )}
+              <p className="text-sm text-muted-foreground">Seçilen modelin sağlayıcısına ait API anahtarı kullanılır; tüm kullanımlar loglanır.</p>
+              <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Anthropic API Anahtarı" badge={secretBadge(s.anthropicKeySet)}>
-                  <Input name="anthropicApiKey" type="password" placeholder={s.anthropicKeySet ? "Değiştirmek için yeni anahtar girin" : "sk-ant-..."} />
+                  <Input name="anthropicApiKey" type="password" placeholder={s.anthropicKeySet ? "Değiştirmek için girin" : "sk-ant-..."} />
                 </Field>
-                <Field label="Model"><Input name="anthropicModel" defaultValue={s.anthropicModel} /></Field>
+                <Field label="OpenAI API Anahtarı" badge={secretBadge(s.openaiKeySet)}>
+                  <Input name="openaiApiKey" type="password" placeholder={s.openaiKeySet ? "Değiştirmek için girin" : "sk-..."} />
+                </Field>
+                <Field label="Gemini API Anahtarı" badge={secretBadge(s.geminiKeySet)}>
+                  <Input name="geminiApiKey" type="password" placeholder={s.geminiKeySet ? "Değiştirmek için girin" : "AIza..."} />
+                </Field>
               </div>
             </TabsContent>
 

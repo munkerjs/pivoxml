@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X } from "lucide-react";
+import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,29 +13,63 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { appNav, adminNav, type NavItem } from "@/components/layout/nav-data";
+import { appNav, adminNav, flattenNav, type NavGroup } from "@/components/layout/nav-data";
 
-function NavLinks({ items, pathname, onNavigate }: { items: NavItem[]; pathname: string; onNavigate?: () => void }) {
+function isActiveHref(pathname: string, href: string): boolean {
+  return pathname === href || (href !== "/dashboard" && href !== "/admin" && pathname.startsWith(href));
+}
+
+function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void }) {
+  const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
+  const toggle = (label: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(label)) next.delete(label);
+      else next.add(label);
+      return next;
+    });
+
   return (
-    <nav className="flex flex-col gap-1 px-3 py-2">
-      {items.map((item) => {
-        const active = pathname === item.href || (item.href !== "/dashboard" && item.href !== "/admin" && pathname.startsWith(item.href));
-        const Icon = item.icon;
+    <nav className="space-y-1 px-3 py-2">
+      {groups.map((g) => {
+        const open = !collapsed.has(g.label);
+        const GroupIcon = g.icon;
         return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-              active
-                ? "bg-primary text-primary-foreground"
-                : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+          <div key={g.label}>
+            <button
+              type="button"
+              onClick={() => toggle(g.label)}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold uppercase tracking-wide text-sidebar-foreground/50 transition-colors hover:text-sidebar-foreground"
+            >
+              <GroupIcon className="size-3.5 shrink-0" />
+              <span className="flex-1 text-left">{g.label}</span>
+              <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
+            </button>
+            {open && (
+              <div className="mt-1 space-y-1">
+                {g.items.map((item) => {
+                  const active = isActiveHref(pathname, item.href);
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={onNavigate}
+                      className={cn(
+                        "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-primary text-primary-foreground"
+                          : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                      )}
+                    >
+                      <Icon className="size-4 shrink-0" />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
             )}
-          >
-            <Icon className="size-4 shrink-0" />
-            {item.label}
-          </Link>
+          </div>
         );
       })}
     </nav>
@@ -49,8 +83,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;
   const inAdmin = pathname.startsWith("/admin");
-  const items = inAdmin ? adminNav : appNav;
-  const activeItem = items.find((i) => pathname === i.href || (i.href !== "/dashboard" && i.href !== "/admin" && pathname.startsWith(i.href)));
+  const groups = inAdmin ? adminNav : appNav;
+  const activeItem = flattenNav(groups).find((i) => isActiveHref(pathname, i.href));
   const title = activeItem?.label ?? (inAdmin ? "Yönetim" : "Velocity");
   const email = user?.email ?? "";
   const role = user?.memberships?.[0]?.role ?? "";
@@ -68,8 +102,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Button>
       </div>
       <div className="flex-1 overflow-y-auto py-2">
-        {inAdmin && <p className="px-5 pb-1 pt-2 text-xs font-semibold uppercase text-sidebar-foreground/50">Yönetim</p>}
-        <NavLinks items={items} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+        <NavAccordion groups={groups} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
       </div>
     </div>
   );

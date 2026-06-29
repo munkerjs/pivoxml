@@ -1,13 +1,13 @@
-import { getPlatformSettings } from "@velocity/db";
+import { getPlatformSettings, listAiModels } from "@velocity/db";
 import PageHeader from "@/components/layout/PageHeader";
 import SettingsForm from "./SettingsForm";
 
 export default async function AdminSettingsPage() {
-  const s = await getPlatformSettings();
+  const [s, aiModels] = await Promise.all([getPlatformSettings(), listAiModels()]);
   return (
     <div>
       <PageHeader title="Genel Ayarlar" parent="Yönetim" parentHref="/admin" />
-      <SettingsForm settings={s} />
+      <SettingsForm settings={s} aiModels={aiModels} />
     </div>
   );
 }

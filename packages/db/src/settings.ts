@@ -34,7 +34,10 @@ export interface PlatformSettingsView {
   ogDescription: string | null;
   ogImageUrl: string | null;
   twitterSite: string | null;
+  activeAiModelId: string | null;
   anthropicKeySet: boolean;
+  openaiKeySet: boolean;
+  geminiKeySet: boolean;
   smtpPassSet: boolean;
   recaptchaSecretSet: boolean;
   paymentSecretSet: boolean;
@@ -69,7 +72,10 @@ export interface PlatformSettingsPatch {
   ogDescription?: string | null;
   ogImageUrl?: string | null;
   twitterSite?: string | null;
+  activeAiModelId?: string | null;
   anthropicApiKey?: string; // plaintext; empty/undefined keeps existing
+  openaiApiKey?: string;
+  geminiApiKey?: string;
   smtpPass?: string;
   recaptchaSecretKey?: string;
   paymentSecretKey?: string;
@@ -118,7 +124,10 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     ogDescription: r.ogDescription,
     ogImageUrl: r.ogImageUrl,
     twitterSite: r.twitterSite,
+    activeAiModelId: r.activeAiModelId,
     anthropicKeySet: !!r.anthropicApiKeyEnc,
+    openaiKeySet: !!r.openaiApiKeyEnc,
+    geminiKeySet: !!r.geminiApiKeyEnc,
     smtpPassSet: !!r.smtpPassEnc,
     recaptchaSecretSet: !!r.recaptchaSecretKeyEnc,
     paymentSecretSet: !!r.paymentSecretKeyEnc,
@@ -138,9 +147,12 @@ export async function updatePlatformSettings(
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
     "paymentProvider", "paymentPublicKey", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
     "seoMetaTitle", "seoMetaDescription", "seoKeywords", "ogTitle", "ogDescription", "ogImageUrl", "twitterSite",
+    "activeAiModelId",
   ];
   for (const f of plain) if (patch[f] !== undefined) set[f] = patch[f];
   if (patch.anthropicApiKey) set.anthropicApiKeyEnc = encryptSecret(patch.anthropicApiKey);
+  if (patch.openaiApiKey) set.openaiApiKeyEnc = encryptSecret(patch.openaiApiKey);
+  if (patch.geminiApiKey) set.geminiApiKeyEnc = encryptSecret(patch.geminiApiKey);
   if (patch.smtpPass) set.smtpPassEnc = encryptSecret(patch.smtpPass);
   if (patch.recaptchaSecretKey) set.recaptchaSecretKeyEnc = encryptSecret(patch.recaptchaSecretKey);
   if (patch.paymentSecretKey) set.paymentSecretKeyEnc = encryptSecret(patch.paymentSecretKey);
@@ -148,12 +160,14 @@ export async function updatePlatformSettings(
 }
 
 export async function getDecryptedSecret(
-  field: "anthropicApiKey" | "smtpPass" | "recaptchaSecret" | "paymentSecret",
+  field: "anthropicApiKey" | "openaiApiKey" | "geminiApiKey" | "smtpPass" | "recaptchaSecret" | "paymentSecret",
   db: Database = getDb(),
 ): Promise<string | null> {
   const r = await ensureRow(db);
   const enc =
     field === "anthropicApiKey" ? r.anthropicApiKeyEnc
+    : field === "openaiApiKey" ? r.openaiApiKeyEnc
+    : field === "geminiApiKey" ? r.geminiApiKeyEnc
     : field === "smtpPass" ? r.smtpPassEnc
     : field === "recaptchaSecret" ? r.recaptchaSecretKeyEnc
     : r.paymentSecretKeyEnc;
