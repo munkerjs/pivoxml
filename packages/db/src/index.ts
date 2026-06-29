@@ -14,3 +14,5 @@ export {
 } from "./packages";
 export type { PackageRow, PackageInput, PackagesPageQuery } from "./packages";
 export { parseTcmbUsdTry, convertUsdToTry, getTryRate } from "./fx";
+export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
+export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
