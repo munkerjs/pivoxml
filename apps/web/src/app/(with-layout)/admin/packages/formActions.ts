@@ -19,6 +19,10 @@ export async function savePackage(formData: FormData): Promise<void> {
     const v = String(formData.get(`lim_${l.key}`) ?? "").trim();
     limits[l.key] = v === "" ? null : Number(v);
   }
+  const dpm = String(formData.get("discountMonthlyPct") ?? "").trim();
+  const dpy = String(formData.get("discountYearlyPct") ?? "").trim();
+  const dstart = String(formData.get("discountStartsAt") ?? "").trim();
+  const dend = String(formData.get("discountEndsAt") ?? "").trim();
   const data = {
     name,
     slug: slugify(name),
@@ -28,6 +32,10 @@ export async function savePackage(formData: FormData): Promise<void> {
     priceYearlyUsd: String(formData.get("priceYearlyUsd") ?? "0") || "0",
     modules,
     limits,
+    discountMonthlyPct: dpm === "" ? null : dpm,
+    discountYearlyPct: dpy === "" ? null : dpy,
+    discountStartsAt: dstart === "" ? null : new Date(dstart),
+    discountEndsAt: dend === "" ? null : new Date(dend),
   };
   if (id) await updatePackage(id, data);
   else await createPackage(data);
