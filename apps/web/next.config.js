@@ -8,6 +8,9 @@ const nextConfig = {
   },
   transpilePackages: ["@velocity/db", "@velocity/auth"],
   serverExternalPackages: ["postgres"],
+  experimental: {
+    serverActions: { bodySizeLimit: "5mb" },
+  },
   webpack: (config) => {
     // Keep the native argon2 addon out of the bundle; require it at runtime.
     config.externals = config.externals || [];

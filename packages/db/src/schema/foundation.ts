@@ -133,5 +133,6 @@ export const platformSettings = pgTable("platform_settings", {
   themePrimary: text("theme_primary").notNull().default("#4f46e5"),
   themeSecondary: text("theme_secondary").notNull().default("#64748b"),
   whatsappNumber: text("whatsapp_number"),
+  faviconUrl: text("favicon_url"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

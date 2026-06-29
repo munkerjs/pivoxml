@@ -2,13 +2,19 @@
 import { updatePlatformSettings } from "@velocity/db";
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
+import { saveUploadedImage } from "@/lib/uploads";
 
 export async function saveSettings(formData: FormData): Promise<void> {
   await requirePlatformAdmin();
   const str = (k: string) => String(formData.get(k) ?? "");
+  const logoFile = formData.get("logoFile");
+  const faviconFile = formData.get("faviconFile");
+  const logoUrl = logoFile instanceof File && logoFile.size > 0 ? await saveUploadedImage(logoFile, "logo") : undefined;
+  const faviconUrl = faviconFile instanceof File && faviconFile.size > 0 ? await saveUploadedImage(faviconFile, "favicon") : undefined;
   await updatePlatformSettings({
     siteName: str("siteName") || "Velocity",
-    logoUrl: str("logoUrl") || null,
+    logoUrl,
+    faviconUrl,
     contactEmail: str("contactEmail") || null,
     registrationOpen: formData.get("registrationOpen") === "on",
     requireEmailVerification: formData.get("requireEmailVerification") === "on",

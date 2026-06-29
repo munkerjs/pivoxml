@@ -5,14 +5,27 @@ import { Toaster } from "sonner";
 import ClientProviders from "@/components/ClientProviders";
 import { ThemeStyle } from "@/components/ThemeStyle";
 import { WhatsAppBubble } from "@/components/WhatsAppBubble";
+import { getCachedSettings } from "@/lib/settings-cache";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
 
-export const metadata: Metadata = {
-  title: "Velocity",
-  description: "Çok tedarikçili e-ticaret orkestrasyon platformu",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let title = "Velocity";
+  let icon: string | undefined;
+  try {
+    const s = await getCachedSettings();
+    title = s.siteName || "Velocity";
+    icon = s.faviconUrl ?? undefined;
+  } catch {
+    // DB hazır değilse varsayılan
+  }
+  return {
+    title,
+    description: "Çok tedarikçili e-ticaret orkestrasyon platformu",
+    icons: icon ? { icon } : undefined,
+  };
+}
 
 // Uygulama ayar-odaklı (tema/whatsapp) ve büyük ölçüde dinamik; build sırasında
 // DB'ye bağlanan statik prerender'ı kapatıyoruz (bağlantı tükenmesini önler).

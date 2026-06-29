@@ -73,9 +73,16 @@ export default function SettingsForm({ settings: s }: { settings: PlatformSettin
             <TabsContent value="site" className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Site Adı"><Input name="siteName" defaultValue={s.siteName} /></Field>
-                <Field label="Logo URL"><Input name="logoUrl" defaultValue={s.logoUrl ?? ""} /></Field>
                 <Field label="İletişim E-postası"><Input name="contactEmail" defaultValue={s.contactEmail ?? ""} /></Field>
                 <Field label="WhatsApp Destek No"><Input name="whatsappNumber" defaultValue={s.whatsappNumber ?? ""} placeholder="+905551112233" /></Field>
+                <Field label="Logo">
+                  <input type="file" name="logoFile" accept="image/*" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm hover:file:bg-accent" />
+                  {s.logoUrl && <img src={s.logoUrl} alt="logo" className="mt-2 h-10 rounded border bg-white object-contain p-1" />}
+                </Field>
+                <Field label="Favicon">
+                  <input type="file" name="faviconFile" accept="image/png,image/x-icon,image/svg+xml" className="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm hover:file:bg-accent" />
+                  {s.faviconUrl && <img src={s.faviconUrl} alt="favicon" className="mt-2 size-8 rounded border bg-white object-contain p-1" />}
+                </Field>
               </div>
               <div className="flex items-center gap-3">
                 <Switch id="registrationOpen" name="registrationOpen" defaultChecked={s.registrationOpen} />
