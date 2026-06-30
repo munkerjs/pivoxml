@@ -11,9 +11,10 @@ import { saveMapping } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
-export function MappingForm({ feedId, targetFields, strategies, transforms, onDone }: {
+export function MappingForm({ feedId, targetFields, requiredKeys = [], strategies, transforms, onDone }: {
   feedId: string;
   targetFields: readonly { key: string; label: string }[];
+  requiredKeys?: readonly string[];
   strategies: readonly { key: string; label: string }[];
   transforms: readonly { key: string; label: string }[];
   onDone?: () => void;
@@ -27,8 +28,9 @@ export function MappingForm({ feedId, targetFields, strategies, transforms, onDo
           <Label className="flex items-center">Hedef Alan<InfoTip text="Verinin sistemimizdeki hangi ürün alanına yazılacağı (ör. Ürün Adı, Fiyat)." /></Label>
           <select name="targetField" required className={sel}>
             <option value="">— Seçiniz —</option>
-            {targetFields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+            {targetFields.map((f) => <option key={f.key} value={f.key}>{requiredKeys.includes(f.key) ? `[ZORUNLU] - ${f.label}` : f.label}</option>)}
           </select>
+          {targetFields.length === 0 && <p className="text-xs text-muted-foreground">Tüm alanlar eşleştirildi.</p>}
         </div>
         <div className="space-y-1.5">
           <Label className="flex items-center">Birden Fazla Değer Gelirse<InfoTip text="Aynı yoldan birden çok değer gelirse nasıl birleştirileceği (ör. ilkini al, topla, ortalama)." /></Label>
