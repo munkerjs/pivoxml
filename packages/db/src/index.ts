@@ -25,6 +25,11 @@ export * from "./feeds-transforms";
 export { listMappings, createMapping, updateMapping, deleteMappings } from "./feeds-mappings";
 export type { MappingRow, MappingInput } from "./feeds-mappings";
 export * from "./feeds-rules-eval";
+export {
+  listRules, getRule, createRule, updateRule, deleteRules,
+  listConditions, createCondition, deleteConditions, getRulesWithConditions,
+} from "./feeds-rules";
+export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {

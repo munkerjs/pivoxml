@@ -51,3 +51,32 @@ export const feedFieldMappings = pgTable("feed_field_mappings", {
 }, (t) => ({
   feedIdx: index("feed_field_mappings_feed_idx").on(t.feedId),
 }));
+
+export const feedFilterRules = pgTable("feed_filter_rules", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => supplierFeeds.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  priority: integer("priority").notNull().default(0),
+  conditionLogic: text("condition_logic").notNull().default("and"),
+  actionType: text("action_type").notNull(),
+  actionConfig: jsonb("action_config").$type<{ field?: string; value?: string }>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  feedIdx: index("feed_filter_rules_feed_idx").on(t.feedId),
+}));
+
+export const feedFilterConditions = pgTable("feed_filter_conditions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  ruleId: uuid("rule_id").notNull().references(() => feedFilterRules.id, { onDelete: "cascade" }),
+  sourcePath: text("source_path").notNull(),
+  operator: text("operator").notNull().default("eq"),
+  compareValue: text("compare_value"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  ruleIdx: index("feed_filter_conditions_rule_idx").on(t.ruleId),
+}));
