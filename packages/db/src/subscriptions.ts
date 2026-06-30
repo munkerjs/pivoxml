@@ -1,6 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
+import { getPackage } from "./packages";
+import type { ModuleKey } from "./catalog";
 
 export interface SubscriptionRow {
   id: string; tenantId: string; packageId: string;
@@ -51,4 +53,12 @@ export async function getLatestSubscription(tenantId: string, db: Database = get
     orderBy: desc(schema.subscriptions.createdAt),
   });
   return row as SubscriptionRow | undefined;
+}
+
+/** Tenant'ın aktif abonelik paketi verilen modülü/özelliği içeriyor mu. */
+export async function tenantHasModule(tenantId: string, moduleKey: ModuleKey, db: Database = getDb()): Promise<boolean> {
+  const sub = await getActiveSubscription(tenantId, db);
+  if (!sub) return false;
+  const pkg = await getPackage(sub.packageId, db);
+  return !!pkg?.modules.includes(moduleKey);
 }

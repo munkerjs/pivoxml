@@ -32,8 +32,12 @@ export {
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
 export { upsertFeedProduct, listFeedProductsPage, countFeedProducts } from "./feeds-products";
 export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult } from "./feeds-products";
-export { getValues, mapProduct, applyRules, applyFinance, dataHash } from "./feeds-pipeline";
-export type { PField } from "./feeds-pipeline";
+export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct } from "./feeds-pipeline";
+export type { PField, EvalOutcome, SkipReason } from "./feeds-pipeline";
+export {
+  createFeedRun, finishFeedRun, addFeedRunEvent, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
+} from "./feeds-runs";
+export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {
@@ -49,7 +53,7 @@ export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listL
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
 export type { MailTemplateRow, MailTemplateInput } from "./mail";
-export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription } from "./subscriptions";
+export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule } from "./subscriptions";
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
 export { createOrder, updateOrderStatus, listOrdersPage } from "./orders";
 export type { OrderRow, CreateOrderInput, OrdersPageQuery } from "./orders";

@@ -3,6 +3,7 @@ import { applyMultiValue, applyTransforms, combineValues, type MultiValueStrateg
 import { ruleMatches, applyRuleAction } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
+import type { FeedProductInput } from "./feeds-products";
 
 export interface PField { path: string; value: string }
 
@@ -71,4 +72,40 @@ export function dataHash(product: Record<string, unknown>, images: string[]): st
   const obj: Record<string, unknown> = { ...product, __images: images };
   const stable = Object.keys(obj).sort().map((k) => `${k}=${JSON.stringify(obj[k])}`).join("|");
   return createHash("sha256").update(stable).digest("hex");
+}
+
+export type SkipReason = "mapping_failed" | "skipped_rule" | "skipped_no_value";
+export type EvalOutcome =
+  | { kind: "ready"; input: FeedProductInput }
+  | { kind: "skip"; reason: SkipReason; ref: string };
+
+const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
+const iOrNull = (v?: string) => (v != null && v !== "" ? Math.trunc(parseFloat(v.replace(",", ".")) || 0) : null);
+
+/** Tek ürünü değerlendirir: upsert'e hazır input veya atlama nedeni döner (saf, IO yok). */
+export function evaluateProduct(
+  fields: PField[],
+  mappings: MappingRow[],
+  rules: RuleWithConditions[],
+  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rate: number },
+): EvalOutcome {
+  const mapped = mapProduct(fields, mappings);
+  if (!mapped) return { kind: "skip", reason: "mapping_failed", ref: "" };
+  const ruled = applyRules(fields, mapped.product, rules);
+  const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
+  if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref };
+  const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rate);
+  const matchValue = (fin.matchValue ?? "").trim();
+  if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref };
+  const input: FeedProductInput = {
+    feedId: opts.feedId, supplierId: opts.supplierId, matchValue,
+    name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
+    description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
+    price: sOrNull(fin.price), priceConverted: sOrNull(fin.priceConverted), currency: sOrNull(fin.currency),
+    vat: sOrNull(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
+    stockUnit: sOrNull(fin.stockUnit), en: sOrNull(fin.en), boy: sOrNull(fin.boy), yukseklik: sOrNull(fin.yukseklik),
+    genislik: sOrNull(fin.genislik), weight: sOrNull(fin.weight), extraShipping: sOrNull(fin.extraShipping),
+    images: mapped.images, status: true, dataHash: dataHash(fin, mapped.images),
+  };
+  return { kind: "ready", input };
 }

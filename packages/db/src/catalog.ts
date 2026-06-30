@@ -5,6 +5,7 @@ export const MODULES = [
   { key: "matching", label: "Eşleştirme" },
   { key: "products", label: "Ürünler" },
   { key: "channels", label: "Kanallar" },
+  { key: "manual_trigger", label: "Manuel Tetikle" },
 ] as const;
 
 export const LIMITS = [

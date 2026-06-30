@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { getValues, mapProduct, applyRules, applyFinance, dataHash } from "../src/feeds-pipeline";
+import { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct } from "../src/feeds-pipeline";
 import type { MappingRow } from "../src/feeds-mappings";
 import type { RuleWithConditions } from "../src/feeds-rules";
 
@@ -80,4 +80,25 @@ test("applyFinance + dataHash stability", () => {
   const a = dataHash({ name: "x", price: "1" }, ["i"]);
   const b = dataHash({ price: "1", name: "x" }, ["i"]);
   expect(a).toBe(b);
+});
+
+test("evaluateProduct ready/skip sonuçları", () => {
+  const f = [
+    { path: "P.Sku", value: "SKU9" },
+    { path: "P.Name", value: "Kupa" },
+    { path: "P.Price", value: "100" },
+  ];
+  const ms = [
+    map({ targetField: "matchValue", sourcePath: "P.Sku" }),
+    map({ targetField: "name", sourcePath: "P.Name" }),
+    map({ targetField: "price", sourcePath: "P.Price" }),
+  ];
+  const opts = { feedId: "f", supplierId: "s", fallbackCurrency: "TRY", rate: 0 };
+  const ok = evaluateProduct(f, ms, [], opts);
+  expect(ok.kind).toBe("ready");
+  if (ok.kind === "ready") { expect(ok.input.matchValue).toBe("SKU9"); expect(ok.input.name).toBe("Kupa"); }
+
+  const noMv = evaluateProduct(f, [map({ targetField: "name", sourcePath: "P.Name" })], [], opts);
+  expect(noMv.kind).toBe("skip");
+  if (noMv.kind === "skip") expect(noMv.reason).toBe("skipped_no_value");
 });

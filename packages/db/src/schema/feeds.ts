@@ -121,3 +121,35 @@ export const feedProducts = pgTable("feed_products", {
   feedIdx: index("feed_products_feed_idx").on(t.feedId),
   matchIdx: index("feed_products_match_idx").on(t.feedId, t.matchValue),
 }));
+
+export const feedRuns = pgTable("feed_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => supplierFeeds.id, { onDelete: "cascade" }),
+  trigger: text("trigger").notNull().default("manual"),
+  status: text("status").notNull().default("running"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  readCount: integer("read_count").notNull().default(0),
+  insertedCount: integer("inserted_count").notNull().default(0),
+  updatedCount: integer("updated_count").notNull().default(0),
+  skippedCount: integer("skipped_count").notNull().default(0),
+  errorCount: integer("error_count").notNull().default(0),
+  errorMessage: text("error_message"),
+}, (t) => ({
+  feedIdx: index("feed_runs_feed_idx").on(t.feedId),
+}));
+
+export const feedRunEvents = pgTable("feed_run_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  runId: uuid("run_id").notNull().references(() => feedRuns.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => supplierFeeds.id, { onDelete: "cascade" }),
+  level: text("level").notNull().default("warn"),
+  type: text("type").notNull(),
+  productRef: text("product_ref"),
+  message: text("message").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  runIdx: index("feed_run_events_run_idx").on(t.runId),
+}));
