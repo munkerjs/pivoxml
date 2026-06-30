@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, jsonb, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, jsonb, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { suppliers } from "./app";
 
@@ -120,7 +120,7 @@ export const feedProducts = pgTable("feed_products", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   feedIdx: index("feed_products_feed_idx").on(t.feedId),
-  matchIdx: index("feed_products_match_idx").on(t.feedId, t.matchValue),
+  matchIdx: uniqueIndex("feed_products_match_uniq").on(t.feedId, t.matchValue),
 }));
 
 export const feedRuns = pgTable("feed_runs", {

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -47,6 +47,54 @@ export async function upsertFeedProduct(tenantId: string, input: FeedProductInpu
       return "updated";
     }
     return "skipped";
+  });
+}
+
+export interface BulkUpsertResult { inserted: number; updated: number; skipped: number }
+
+/** Çok-satırlı ON CONFLICT upsert: dataHash değişmeyen satırlar güncellenmez (atlanır). */
+export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProductInput[]): Promise<BulkUpsertResult> {
+  if (inputs.length === 0) return { inserted: 0, updated: 0, skipped: 0 };
+  // Parti-içi dedupe (aynı matchValue ON CONFLICT'te iki kez satır etkileyemez) — son kazanır.
+  const byMv = new Map<string, FeedProductInput>();
+  for (const i of inputs) byMv.set(i.matchValue, i);
+  const rows = [...byMv.values()];
+  const dupSkipped = inputs.length - rows.length;
+
+  return withTenant(tenantId, async (tx) => {
+    const values = rows.map((r) => ({
+      tenantId, feedId: r.feedId, supplierId: r.supplierId ?? null, matchValue: r.matchValue,
+      gtin: r.gtin ?? null, name: r.name ?? null, sku: r.sku ?? null, mpn: r.mpn ?? null, brand: r.brand ?? null,
+      description: r.description ?? null, shortDescription: r.shortDescription ?? null,
+      price: r.price ?? null, priceConverted: r.priceConverted ?? null, currency: r.currency ?? null, vat: r.vat ?? null,
+      stock: r.stock ?? null, minOrder: r.minOrder ?? null, maxOrder: r.maxOrder ?? null, stockUnit: r.stockUnit ?? null,
+      en: r.en ?? null, boy: r.boy ?? null, yukseklik: r.yukseklik ?? null, genislik: r.genislik ?? null,
+      weight: r.weight ?? null, extraShipping: r.extraShipping ?? null,
+      images: r.images ?? [], status: r.status ?? true, dataHash: r.dataHash ?? null,
+    }));
+
+    const ret = await tx.insert(schema.feedProducts).values(values)
+      .onConflictDoUpdate({
+        target: [schema.feedProducts.feedId, schema.feedProducts.matchValue],
+        set: {
+          supplierId: sql`excluded.supplier_id`, gtin: sql`excluded.gtin`, name: sql`excluded.name`,
+          sku: sql`excluded.sku`, mpn: sql`excluded.mpn`, brand: sql`excluded.brand`,
+          description: sql`excluded.description`, shortDescription: sql`excluded.short_description`,
+          price: sql`excluded.price`, priceConverted: sql`excluded.price_converted`, currency: sql`excluded.currency`,
+          vat: sql`excluded.vat`, stock: sql`excluded.stock`, minOrder: sql`excluded.min_order`,
+          maxOrder: sql`excluded.max_order`, stockUnit: sql`excluded.stock_unit`, en: sql`excluded.en`,
+          boy: sql`excluded.boy`, yukseklik: sql`excluded.yukseklik`, genislik: sql`excluded.genislik`,
+          weight: sql`excluded.weight`, extraShipping: sql`excluded.extra_shipping`, images: sql`excluded.images`,
+          status: sql`excluded.status`, dataHash: sql`excluded.data_hash`, updatedAt: sql`now()`,
+        },
+        setWhere: sql`${schema.feedProducts.dataHash} IS DISTINCT FROM excluded.data_hash`,
+      })
+      .returning({ inserted: sql<boolean>`(xmax = 0)` });
+
+    const inserted = ret.filter((r) => r.inserted).length;
+    const updated = ret.length - inserted;
+    const skipped = rows.length - ret.length + dupSkipped;
+    return { inserted, updated, skipped };
   });
 }
 

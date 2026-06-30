@@ -176,6 +176,13 @@
       "when": 1782841816272,
       "tag": "0024_smooth_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1782843978176,
+      "tag": "0025_light_radioactive_man",
+      "breakpoints": true
     }
   ]
 }

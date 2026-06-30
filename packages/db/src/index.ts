@@ -30,8 +30,8 @@ export {
   listConditions, createCondition, deleteConditions, getRulesWithConditions,
 } from "./feeds-rules";
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
-export { upsertFeedProduct, listFeedProductsPage, countFeedProducts } from "./feeds-products";
-export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult } from "./feeds-products";
+export { upsertFeedProduct, bulkUpsertFeedProducts, listFeedProductsPage, countFeedProducts } from "./feeds-products";
+export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult, BulkUpsertResult } from "./feeds-products";
 export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct } from "./feeds-pipeline";
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot } from "./feeds-pipeline";
 export {
