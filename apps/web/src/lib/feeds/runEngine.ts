@@ -1,10 +1,11 @@
 import {
   getFeed, getFeedAuthPassword, updateFeed, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
+  updateFeedRunProgress,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput,
 } from "@velocity/db";
-import { flatten } from "@/lib/feeds/xml";
-import { streamProducts } from "@/lib/feeds/xmlStream";
+import { flatten } from "./xml";
+import { streamProducts } from "./xmlStream";
 
 export interface RunSummary { total: number; inserted: number; updated: number; skipped: number }
 export type RunProgress =
@@ -61,6 +62,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       const r = await bulkUpsertFeedProducts(tid, buffer);
       inserted += r.inserted; updated += r.updated; skipped += r.skipped;
       buffer = [];
+      await updateFeedRunProgress(tid, runId, { processedCount: processed, totalBytes, lastRef });
       const bytesPct = totalBytes > 0 ? Math.min(99, Math.round((bytesRead / totalBytes) * 100)) : null;
       progressQueue.push({ type: "progress", processed, bytesPct, currentRef: lastRef });
     };

@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, jsonb, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, boolean, integer, bigint, numeric, jsonb, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { suppliers } from "./app";
 
@@ -137,6 +137,9 @@ export const feedRuns = pgTable("feed_runs", {
   skippedCount: integer("skipped_count").notNull().default(0),
   errorCount: integer("error_count").notNull().default(0),
   errorMessage: text("error_message"),
+  processedCount: integer("processed_count").notNull().default(0),
+  totalBytes: bigint("total_bytes", { mode: "number" }).notNull().default(0),
+  lastRef: text("last_ref"),
 }, (t) => ({
   feedIdx: index("feed_runs_feed_idx").on(t.feedId),
 }));

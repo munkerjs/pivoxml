@@ -12,6 +12,7 @@ export interface FeedRunRow {
   id: string; tenantId: string; feedId: string; trigger: RunTrigger; status: RunStatus;
   startedAt: Date; finishedAt: Date | null; readCount: number; insertedCount: number;
   updatedCount: number; skippedCount: number; errorCount: number; errorMessage: string | null;
+  processedCount: number; totalBytes: number; lastRef: string | null;
 }
 export interface FeedRunEventRow {
   id: string; tenantId: string; runId: string; feedId: string; level: "warn" | "error";
@@ -67,6 +68,19 @@ export async function listFeedRunEvents(tenantId: string, runId: string): Promis
       .where(eq(schema.feedRunEvents.runId, runId))
       .orderBy(asc(schema.feedRunEvents.createdAt));
     return rows as FeedRunEventRow[];
+  });
+}
+
+export async function updateFeedRunProgress(tenantId: string, runId: string, p: { processedCount: number; totalBytes: number; lastRef: string }): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.feedRuns).set({ processedCount: p.processedCount, totalBytes: p.totalBytes, lastRef: p.lastRef }).where(eq(schema.feedRuns.id, runId));
+  });
+}
+
+export async function getLatestFeedRun(tenantId: string, feedId: string): Promise<FeedRunRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select().from(schema.feedRuns).where(eq(schema.feedRuns.feedId, feedId)).orderBy(desc(schema.feedRuns.startedAt)).limit(1);
+    return (rows[0] as FeedRunRow) ?? null;
   });
 }
 

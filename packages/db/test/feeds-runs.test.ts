@@ -42,3 +42,12 @@ test("feed run + event yaşam döngüsü ve 14 gün purge", async () => {
   expect((await listFeedRuns(tenantId, feedId)).length).toBe(0);
   expect((await listFeedRunEvents(tenantId, runId)).length).toBe(0);
 });
+
+test("progress yaz + getLatestFeedRun", async () => {
+  const { createFeedRun, updateFeedRunProgress, getLatestFeedRun } = await import("../src/feeds-runs");
+  const runId = await createFeedRun(tenantId, feedId, "manual");
+  await updateFeedRunProgress(tenantId, runId, { processedCount: 42, totalBytes: 1000, lastRef: "SKU42" });
+  const latest = await getLatestFeedRun(tenantId, feedId);
+  expect(latest?.processedCount).toBe(42);
+  expect(latest?.lastRef).toBe("SKU42");
+});
