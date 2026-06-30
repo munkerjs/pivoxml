@@ -1,4 +1,6 @@
 "use server";
+import { getFeed, getFeedAuthPassword } from "@velocity/db";
+import { currentTenantId } from "@/lib/tenant";
 import { parseProducts, type ParsedProduct } from "@/lib/feeds/xml";
 
 export interface FetchSampleInput {
@@ -25,4 +27,21 @@ export async function fetchFeedSample(input: FetchSampleInput): Promise<{ ok: bo
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
+}
+
+/** Kayıtlı bir feed'in config'ini (şifre dahil) sunucuda okuyup örnek çeker — gizli anahtar client'a gitmez. */
+export async function fetchFeedSampleForFeed(feedId: string): Promise<{ ok: boolean; products?: ParsedProduct[]; detectedPath?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  const feed = await getFeed(tid, feedId);
+  if (!feed) return { ok: false, error: "Feed bulunamadı." };
+  const password = (await getFeedAuthPassword(tid, feedId)) ?? undefined;
+  return fetchFeedSample({
+    xmlUrl: feed.xmlUrl,
+    productNodePath: feed.productNodePath ?? undefined,
+    username: feed.authUsername ?? undefined,
+    password,
+    headers: feed.authHeaders,
+    userAgent: feed.userAgent ?? undefined,
+  });
 }

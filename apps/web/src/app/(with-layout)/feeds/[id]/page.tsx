@@ -4,6 +4,7 @@ import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { FeedForm, type FeedCatalogs } from "../FeedForm";
+import { FeedTabs } from "../FeedTabs";
 
 const catalogs: FeedCatalogs = {
   matchMethods: MATCH_METHODS, encodings: ENCODINGS, userAgents: USER_AGENTS,
@@ -20,7 +21,8 @@ export default async function EditFeedPage({ params }: { params: Promise<{ id: s
   const suppliers = rows.map((s) => ({ id: s.id, name: s.name }));
   return (
     <div>
-      <PageHeader title="Feed Düzenle" parent="Tedarikçi Feedleri" parentHref="/feeds" />
+      <PageHeader title={feed.name} parent="Tedarikçi Feedleri" parentHref="/feeds" />
+      <FeedTabs feedId={feed.id} />
       <Card><CardContent><FeedForm feed={feed} suppliers={suppliers} catalogs={catalogs} /></CardContent></Card>
     </div>
   );
