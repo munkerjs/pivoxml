@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, text, boolean, integer, jsonb, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, jsonb, timestamp, index } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { suppliers } from "./app";
 
@@ -79,4 +79,40 @@ export const feedFilterConditions = pgTable("feed_filter_conditions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   ruleIdx: index("feed_filter_conditions_rule_idx").on(t.ruleId),
+}));
+
+export const feedProducts = pgTable("feed_products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => supplierFeeds.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  name: text("name"),
+  sku: text("sku"),
+  matchValue: text("match_value").notNull().default(""),
+  mpn: text("mpn"),
+  brand: text("brand"),
+  description: text("description"),
+  shortDescription: text("short_description"),
+  price: numeric("price", { precision: 14, scale: 4 }),
+  priceConverted: numeric("price_converted", { precision: 14, scale: 4 }),
+  currency: text("currency"),
+  vat: numeric("vat", { precision: 6, scale: 2 }),
+  stock: integer("stock"),
+  minOrder: integer("min_order"),
+  maxOrder: integer("max_order"),
+  stockUnit: text("stock_unit"),
+  en: numeric("en", { precision: 12, scale: 3 }),
+  boy: numeric("boy", { precision: 12, scale: 3 }),
+  yukseklik: numeric("yukseklik", { precision: 12, scale: 3 }),
+  genislik: numeric("genislik", { precision: 12, scale: 3 }),
+  weight: numeric("weight", { precision: 12, scale: 3 }),
+  extraShipping: numeric("extra_shipping", { precision: 12, scale: 2 }),
+  images: jsonb("images").$type<string[]>().notNull().default([]),
+  status: boolean("status").notNull().default(true),
+  dataHash: text("data_hash"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  feedIdx: index("feed_products_feed_idx").on(t.feedId),
+  matchIdx: index("feed_products_match_idx").on(t.feedId, t.matchValue),
 }));

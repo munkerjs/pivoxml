@@ -30,6 +30,8 @@ export {
   listConditions, createCondition, deleteConditions, getRulesWithConditions,
 } from "./feeds-rules";
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
+export { upsertFeedProduct, listFeedProductsPage, countFeedProducts } from "./feeds-products";
+export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult } from "./feeds-products";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {
