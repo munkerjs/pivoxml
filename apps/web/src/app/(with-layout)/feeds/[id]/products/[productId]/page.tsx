@@ -49,6 +49,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 {product.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
                 {product.sku && <span className="text-sm text-muted-foreground">SKU: <span className="font-mono">{product.sku}</span></span>}
               </div>
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+                <span><span className="text-muted-foreground">MatchValue:</span> <span className="font-mono">{product.matchValue}</span></span>
+                <span><span className="text-muted-foreground">Stok:</span> <span className="font-medium">{product.stock ?? "—"}</span></span>
+                <span><span className="text-muted-foreground">Birim:</span> <span className="font-medium">{product.stockUnit ?? "—"}</span></span>
+                <span><span className="text-muted-foreground">KDV:</span> <span className="font-medium">{fmtVat(product.vat)}</span></span>
+              </div>
             </div>
             {/* Sağ üst köşe: işlemler için ayrılmış alan */}
             <ProductActions />
