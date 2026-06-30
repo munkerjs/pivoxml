@@ -1,0 +1,30 @@
+import { expect, test } from "vitest";
+import { applyTransform, applyTransforms, applyMultiValue } from "../src/feeds-transforms";
+
+test("Turkish case transforms", () => {
+  expect(applyTransform("istanbul", "uppercase_tr")).toBe("İSTANBUL");
+  expect(applyTransform("IRMAK", "lowercase_tr")).toBe("ırmak");
+  expect(applyTransform("ahmet yılmaz", "capitalize_words_tr")).toBe("Ahmet Yılmaz");
+});
+
+test("html + numeric transforms", () => {
+  expect(applyTransform("<b>Merhaba</b> dünya", "strip_html")).toBe("Merhaba dünya");
+  expect(applyTransform("12,3456", "round2")).toBe("12.35");
+  expect(applyTransform("₺ 1.234", "strip_currency_symbols")).toBe("1.234");
+  expect(applyTransform("", "default_zero")).toBe("0");
+  expect(applyTransforms(" 12,5 ", ["trim", "comma_to_dot", "to_int"])).toBe("12");
+});
+
+test("slugify", () => {
+  expect(applyTransform("Çelik Şişe Ürünü", "slugify")).toBe("celik-sise-urunu");
+});
+
+test("multi-value strategies", () => {
+  expect(applyMultiValue(["a", "b", "c"], "first")).toBe("a");
+  expect(applyMultiValue(["a", "b", "c"], "last")).toBe("c");
+  expect(applyMultiValue(["a", "b"], "concat")).toBe("a, b");
+  expect(applyMultiValue(["1", "2", "3"], "sum")).toBe("6");
+  expect(applyMultiValue(["2", "4"], "average")).toBe("3");
+  expect(applyMultiValue(["5", "1", "9"], "max")).toBe("9");
+  expect(applyMultiValue(["5", "1", "9"], "count")).toBe("3");
+});

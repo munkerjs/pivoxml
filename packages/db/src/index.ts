@@ -21,6 +21,7 @@ export type { SupplierRow, SupplierInput, SuppliersPageQuery, CompanyTypeKind } 
 export { createFeed, updateFeed, getFeed, getFeedAuthPassword, deleteFeeds, listFeedsPage } from "./feeds";
 export type { FeedRow, FeedListRow, FeedInput, FeedsPageQuery } from "./feeds";
 export * from "./feeds-catalog";
+export * from "./feeds-transforms";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {

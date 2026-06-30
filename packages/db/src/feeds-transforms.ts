@@ -1,0 +1,90 @@
+export const MULTI_VALUE_STRATEGIES = [
+  { key: "direct", label: "Direkt al" },
+  { key: "sum", label: "Topla" },
+  { key: "first", label: "İlk Değeri Al" },
+  { key: "last", label: "Son Değeri Al" },
+  { key: "concat", label: "Birleştir" },
+  { key: "average", label: "Ortalama Al" },
+  { key: "max", label: "En Büyük Değeri Al" },
+  { key: "min", label: "En Küçük Değeri Al" },
+  { key: "count", label: "Sayısını Al" },
+] as const;
+export type MultiValueStrategy = (typeof MULTI_VALUE_STRATEGIES)[number]["key"];
+
+export const TRANSFORMS = [
+  { key: "trim", label: "Boşlukları Kırp" },
+  { key: "collapse_spaces", label: "Fazla Boşlukları Tekle" },
+  { key: "strip_html", label: "HTML Etiketlerini Temizle" },
+  { key: "uppercase_tr", label: "Büyük Harf (TR)" },
+  { key: "lowercase_tr", label: "Küçük Harf (TR)" },
+  { key: "capitalize_words_tr", label: "Baş Harfleri Büyüt (TR)" },
+  { key: "slugify", label: "Slug'a Çevir" },
+  { key: "comma_to_dot", label: "Virgülü Noktaya Çevir (ondalık)" },
+  { key: "dot_to_comma", label: "Noktayı Virgüle Çevir" },
+  { key: "strip_currency_symbols", label: "Para Simgelerini Sök" },
+  { key: "strip_non_numeric", label: "Sayısal Olmayanı Sök" },
+  { key: "to_int", label: "Tam Sayıya Çevir" },
+  { key: "to_float", label: "Ondalığa Çevir" },
+  { key: "round0", label: "Tam Sayıya Yuvarla" },
+  { key: "round2", label: "2 Basamağa Yuvarla" },
+  { key: "ceil", label: "Yukarı Yuvarla" },
+  { key: "floor", label: "Aşağı Yuvarla" },
+  { key: "abs", label: "Mutlak Değer" },
+  { key: "default_zero", label: "Boşsa 0 Yap" },
+] as const;
+export type TransformKey = (typeof TRANSFORMS)[number]["key"];
+
+export const PRODUCT_TARGET_FIELDS = [
+  "name", "sku", "matchValue", "mpn", "brand", "description", "shortDescription", "price", "currency",
+  "vat", "stock", "minOrder", "maxOrder", "stockUnit", "en", "boy", "yukseklik", "genislik", "weight",
+  "extraShipping", "images",
+] as const;
+export type ProductTargetField = (typeof PRODUCT_TARGET_FIELDS)[number];
+
+const trUpper = (s: string) => s.replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
+const trLower = (s: string) => s.replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase();
+const num = (v: string) => parseFloat(v.replace(",", ".")) || 0;
+
+export function applyTransform(value: string, key: TransformKey): string {
+  switch (key) {
+    case "trim": return value.trim();
+    case "collapse_spaces": return value.replace(/\s+/g, " ").trim();
+    case "strip_html": return value.replace(/<[^>]*>/g, "");
+    case "uppercase_tr": return trUpper(value);
+    case "lowercase_tr": return trLower(value);
+    case "capitalize_words_tr": return value.split(/\s+/).map((w) => w ? trUpper(w[0]) + trLower(w.slice(1)) : w).join(" ");
+    case "slugify": return trLower(value).replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    case "comma_to_dot": return value.replace(",", ".");
+    case "dot_to_comma": return value.replace(".", ",");
+    case "strip_currency_symbols": return value.replace(/[₺$€£]/g, "").trim();
+    case "strip_non_numeric": return value.replace(/[^0-9.,-]/g, "");
+    case "to_int": return String(Math.trunc(num(value)));
+    case "to_float": return String(num(value));
+    case "round0": return String(Math.round(num(value)));
+    case "round2": return String(Math.round(num(value) * 100) / 100);
+    case "ceil": return String(Math.ceil(num(value)));
+    case "floor": return String(Math.floor(num(value)));
+    case "abs": return String(Math.abs(num(value)));
+    case "default_zero": return value.trim() === "" ? "0" : value;
+    default: return value;
+  }
+}
+
+export function applyTransforms(value: string, keys: TransformKey[]): string {
+  return keys.reduce((v, k) => applyTransform(v, k), value);
+}
+
+export function applyMultiValue(values: string[], strategy: MultiValueStrategy): string {
+  const nums = () => values.map(num);
+  switch (strategy) {
+    case "direct": case "first": return values[0] ?? "";
+    case "last": return values[values.length - 1] ?? "";
+    case "concat": return values.join(", ");
+    case "count": return String(values.length);
+    case "sum": return String(nums().reduce((a, b) => a + b, 0));
+    case "average": return values.length ? String(nums().reduce((a, b) => a + b, 0) / values.length) : "0";
+    case "max": return values.length ? String(Math.max(...nums())) : "0";
+    case "min": return values.length ? String(Math.min(...nums())) : "0";
+    default: return values[0] ?? "";
+  }
+}
