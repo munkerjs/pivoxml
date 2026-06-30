@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, RefreshCw, Code2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -25,20 +26,20 @@ function buildTree(fields: { path: string; value: string }[]): TreeNode[] {
   return roots;
 }
 
-function TreeRows({ nodes, depth, onPick }: { nodes: TreeNode[]; depth: number; onPick: (p: string) => void }) {
+function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; depth: number; selected: string | null; onSelect: (p: string) => void }) {
   return (
     <>
       {nodes.map((n) => (
         <React.Fragment key={n.fullPath}>
-          <button type="button" onClick={() => onPick(n.fullPath)} title={n.fullPath}
-            className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-accent">
+          <button type="button" onClick={() => onSelect(n.fullPath)} title={n.fullPath}
+            className={cn("flex w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-accent", selected === n.fullPath && "bg-primary/10 ring-1 ring-primary")}>
             <span style={{ paddingLeft: depth * 14 }} />
             <span className={cn("shrink-0 font-mono", n.name.startsWith("@_") ? "text-amber-600" : "text-foreground")}>
               {n.name.startsWith("@_") ? `@${n.name.slice(2)}` : `<${n.name}>`}
             </span>
             {n.value !== undefined && n.value !== "" && <span className="truncate text-muted-foreground">{n.value}</span>}
           </button>
-          {n.children.length > 0 && <TreeRows nodes={n.children} depth={depth + 1} onPick={onPick} />}
+          {n.children.length > 0 && <TreeRows nodes={n.children} depth={depth + 1} selected={selected} onSelect={onSelect} />}
         </React.Fragment>
       ))}
     </>
@@ -46,7 +47,7 @@ function TreeRows({ nodes, depth, onPick }: { nodes: TreeNode[]; depth: number; 
 }
 
 /**
- * XML iskeletini popover içinde ağaç olarak gösterir; bir düğüme tıklayınca yolu seçer.
+ * XML iskeletini ortada bir modalda ağaç olarak gösterir; düğüm seçilir, "Tamam" ile kutuya yazılır.
  * - `feedId` ile kayıtlı feed'den (DB cache'li, kota dostu; Yenile ile tazelenir) çeker.
  * - aksi halde içinde bulunduğu formdan canlı çeker (yeni feed formu).
  */
@@ -59,6 +60,7 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [cachedAt, setCachedAt] = useState<string | undefined>();
+  const [selected, setSelected] = useState<string | null>(null);
   const [formEl, setFormEl] = useState<HTMLFormElement | null>(null);
 
   const readFromForm = (form: HTMLFormElement): FetchSampleInput => {
@@ -80,7 +82,7 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
   const run = async (form: HTMLFormElement | null, force: boolean) => {
     if (form) setFormEl(form);
     const useForm = form ?? formEl;
-    setLoading(true); setErr(null); setOpen(true);
+    setLoading(true); setErr(null); setOpen(true); setSelected(null);
     const res = feedId
       ? await fetchFeedSampleForFeed(feedId, force)
       : useForm ? await fetchFeedSample(readFromForm(useForm)) : { ok: false as const, error: "Form bulunamadı" };
@@ -90,11 +92,12 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
     setCachedAt("cachedAt" in res ? res.cachedAt : undefined);
   };
 
-  const pick = (path: string) => {
-    if (onPick) onPick(path);
+  const confirm = () => {
+    if (!selected) return;
+    if (onPick) onPick(selected);
     else if (targetField && formEl) {
       const inp = formEl.elements.namedItem(targetField) as HTMLInputElement | null;
-      if (inp) inp.value = path;
+      if (inp) inp.value = selected;
     }
     setOpen(false);
   };
@@ -102,37 +105,50 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
   const tree = products[idx] ? buildTree(products[idx].fields) : [];
 
   return (
-    <div className="relative inline-block">
+    <>
       <Button type="button" variant="outline" size="sm" disabled={loading}
         onClick={(e) => run((e.currentTarget as HTMLButtonElement).form, false)}>
-        <Code2 className="size-4" /> {loading ? "Getiriliyor…" : label}
+        <Code2 className="size-4" /> {loading && open ? "Getiriliyor…" : label}
       </Button>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 z-50 mt-1 w-[460px] max-w-[90vw] rounded-md border bg-popover p-2 shadow-md">
-            <div className="mb-2 flex items-center justify-between gap-2">
+      {open && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
+          <div className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col rounded-lg border bg-popover shadow-xl">
+            <div className="flex items-center justify-between gap-2 border-b p-3">
+              <h3 className="text-sm font-semibold">XML Alanı Seç</h3>
               <div className="flex items-center gap-1">
                 <Button type="button" variant="ghost" size="icon" className="size-7" disabled={idx === 0} onClick={() => setIdx((i) => Math.max(0, i - 1))}><ChevronLeft className="size-4" /></Button>
-                <span className="text-xs text-muted-foreground">{products.length ? `Ürün ${idx + 1}/${products.length}` : ""}</span>
+                <span className="min-w-16 text-center text-xs text-muted-foreground">{products.length ? `Ürün ${idx + 1}/${products.length}` : ""}</span>
                 <Button type="button" variant="ghost" size="icon" className="size-7" disabled={idx >= products.length - 1} onClick={() => setIdx((i) => Math.min(products.length - 1, i + 1))}><ChevronRight className="size-4" /></Button>
-              </div>
-              <div className="flex items-center gap-1">
                 {feedId && <Button type="button" variant="ghost" size="sm" disabled={loading} onClick={() => run(null, true)}><RefreshCw className="size-3.5" /> Yenile</Button>}
                 <Button type="button" variant="ghost" size="icon" className="size-7" onClick={() => setOpen(false)}><X className="size-4" /></Button>
               </div>
             </div>
-            {cachedAt && <p className="mb-1 text-[11px] text-muted-foreground">Önbellekten ({new Date(cachedAt).toLocaleString("tr-TR")}). Güncel yapı için “Yenile”.</p>}
-            {err && <p className="text-sm text-destructive">{err}</p>}
-            {tree.length > 0 && (
-              <div className="max-h-72 overflow-auto rounded border p-1">
-                <TreeRows nodes={tree} depth={0} onPick={pick} />
+
+            <div className="min-h-40 flex-1 overflow-auto p-3">
+              {cachedAt && <p className="mb-2 text-[11px] text-muted-foreground">Önbellekten ({new Date(cachedAt).toLocaleString("tr-TR")}). Güncel yapı için “Yenile”.</p>}
+              {loading && <p className="text-sm text-muted-foreground">Getiriliyor…</p>}
+              {err && <p className="text-sm text-destructive">{err}</p>}
+              {!loading && tree.length > 0 && (
+                <div className="rounded border p-1"><TreeRows nodes={tree} depth={0} selected={selected} onSelect={setSelected} /></div>
+              )}
+              {!loading && !err && tree.length === 0 && <p className="text-sm text-muted-foreground">Veri bulunamadı.</p>}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t p-3">
+              <div className="min-w-0 flex-1 text-xs">
+                <span className="text-muted-foreground">Seçilen: </span>
+                <span className="font-mono break-all">{selected ?? "—"}</span>
               </div>
-            )}
-            {!err && !loading && tree.length === 0 && <p className="text-sm text-muted-foreground">Veri bulunamadı.</p>}
+              <div className="flex shrink-0 gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>İptal</Button>
+                <Button type="button" size="sm" disabled={!selected} onClick={confirm}>Tamam</Button>
+              </div>
+            </div>
           </div>
-        </>
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }
