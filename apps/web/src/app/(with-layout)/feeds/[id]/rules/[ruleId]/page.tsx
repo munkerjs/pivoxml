@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import { getFeed, getRule, listConditions, ACTION_TYPES, CONDITION_LOGICS, OPERATORS, PRODUCT_FIELDS } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
@@ -24,6 +25,9 @@ export default async function RuleDetailPage({ params }: { params: Promise<{ id:
 
   return (
     <div>
+      <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
+        <Link href={`/feeds/${id}/rules`}><ArrowLeft className="size-4" /> Filtre Kurallarına Dön</Link>
+      </Button>
       <PageHeader title={`${feed.name} — ${rule.name}`} parent="Filtre Kuralları" parentHref={`/feeds/${id}/rules`} />
       <FeedTabs feedId={id} />
 
