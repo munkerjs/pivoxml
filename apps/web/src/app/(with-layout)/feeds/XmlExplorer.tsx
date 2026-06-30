@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, RefreshCw, Code2, X, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { fetchFeedSample, fetchFeedSampleForFeed, type FetchSampleInput } from "./xmlActions";
 import type { ParsedProduct } from "@/lib/feeds/xml";
 
@@ -57,7 +59,7 @@ function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; dep
  */
 export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = false, label = "XML'den Getir" }: {
   targetField?: string; feedId?: string; onPick?: (path: string) => void;
-  onPickMany?: (paths: string[]) => void; multi?: boolean; label?: string;
+  onPickMany?: (paths: string[], separator: string) => void; multi?: boolean; label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [products, setProducts] = useState<ParsedProduct[]>([]);
@@ -66,6 +68,7 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
   const [err, setErr] = useState<string | null>(null);
   const [cachedAt, setCachedAt] = useState<string | undefined>();
   const [selected, setSelected] = useState<string[]>([]);
+  const [sep, setSep] = useState(",");
   const [formEl, setFormEl] = useState<HTMLFormElement | null>(null);
 
   const toggle = (path: string) =>
@@ -102,7 +105,7 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
 
   const confirm = () => {
     if (selected.length === 0) return;
-    if (multi && onPickMany) onPickMany(selected);
+    if (multi && onPickMany) onPickMany(selected, sep);
     else if (onPick) onPick(selected[0]);
     else if (targetField && formEl) {
       const inp = formEl.elements.namedItem(targetField) as HTMLInputElement | null;
@@ -145,14 +148,23 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
               {!loading && !err && tree.length === 0 && <p className="text-sm text-muted-foreground">Veri bulunamadı.</p>}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t p-3">
-              <div className="min-w-0 flex-1 text-xs">
-                <span className="text-muted-foreground">Seçilen{multi && selected.length ? ` (${selected.length})` : ""}: </span>
-                <span className="font-mono break-all">{selected.length ? selected.join(", ") : "—"}</span>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>İptal</Button>
-                <Button type="button" size="sm" disabled={selected.length === 0} onClick={confirm}>Tamam</Button>
+            <div className="space-y-2 border-t p-3">
+              {multi && selected.length > 1 && (
+                <div className="flex items-center gap-2">
+                  <Label className="shrink-0 text-xs">Ayraç</Label>
+                  <Input value={sep} onChange={(e) => setSep(e.target.value)} placeholder="," className="h-8 w-20" />
+                  <span className="text-[11px] text-muted-foreground">Seçilen yollar bu ayraçla kutuya yazılır.</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 text-xs">
+                  <span className="text-muted-foreground">Seçilen{multi && selected.length ? ` (${selected.length})` : ""}: </span>
+                  <span className="font-mono break-all">{selected.length ? selected.join(multi ? sep : ", ") : "—"}</span>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>İptal</Button>
+                  <Button type="button" size="sm" disabled={selected.length === 0} onClick={confirm}>Tamam</Button>
+                </div>
               </div>
             </div>
           </div>

@@ -1,6 +1,5 @@
 "use client";
 import React, { useState } from "react";
-import { Plus, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -21,18 +20,17 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
   combineModes: readonly { key: string; label: string }[];
   onDone?: () => void;
 }) {
-  const [paths, setPaths] = useState<string[]>([]);
-  const [manual, setManual] = useState("");
+  const [source, setSource] = useState("");
+  const [separator, setSeparator] = useState(",");
   const [combineMode, setCombineMode] = useState("join");
-  const [separator, setSeparator] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const addPath = (p: string) => { const t = p.trim(); if (t && !paths.includes(t)) setPaths((s) => [...s, t]); };
-  const addMany = (arr: string[]) => setPaths((s) => Array.from(new Set([...s, ...arr.map((x) => x.trim()).filter(Boolean)])));
-  const removePath = (p: string) => setPaths((s) => s.filter((x) => x !== p));
+  const paths = source.split(separator).map((s) => s.trim()).filter(Boolean);
+  const multiple = paths.length > 1;
+  const onPickMany = (picked: string[], sep: string) => { setSeparator(sep); setSource(picked.join(sep)); };
 
   return (
-    <form action={async (fd) => { setSaving(true); await saveMapping(feedId, fd); setSaving(false); setPaths([]); setManual(""); onDone?.(); }} className="space-y-4">
+    <form action={async (fd) => { setSaving(true); await saveMapping(feedId, fd); setSaving(false); setSource(""); setSeparator(","); setCombineMode("join"); onDone?.(); }} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label className="flex items-center">Hedef Alan<InfoTip text="Verinin sistemimizdeki hangi ürün alanına yazılacağı (ör. Ürün Adı, Fiyat)." /></Label>
@@ -51,42 +49,23 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
-          <Label className="flex items-center">Kaynak Alan(lar) (XML yolu)<InfoTip text="Bir veya birden çok XML yolu. Örn. farklı depo stoklarını (stok1, stok2…) seçip aşağıdan birleştirme yöntemiyle tek değere indirebilirsiniz." /></Label>
-          {paths.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {paths.map((p) => (
-                <span key={p} className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 font-mono text-xs">
-                  {p}
-                  <button type="button" onClick={() => removePath(p)} className="hover:text-destructive"><X className="size-3" /></button>
-                  <input type="hidden" name="sourcePaths" value={p} />
-                </span>
-              ))}
-            </div>
-          )}
+          <Label className="flex items-center">Kaynak Alan (XML yolu)<InfoTip text="Tek yol veya birden çok yol. 'XML'den Getir' ile çoklu seçip ayraç belirleyince kutuya ör. depolar.depo1,depolar.depo2 şeklinde yazılır." /></Label>
           <div className="flex items-end gap-2">
-            <Input value={manual} onChange={(e) => setManual(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addPath(manual); setManual(""); } }}
-              placeholder="ör. Product.Price (yaz + Ekle veya Enter)" className="flex-1" />
-            <Button type="button" variant="outline" size="sm" onClick={() => { addPath(manual); setManual(""); }}><Plus className="size-4" /> Ekle</Button>
-            <XmlExplorer feedId={feedId} multi onPickMany={addMany} />
+            <Input value={source} onChange={(e) => setSource(e.target.value)} placeholder="ör. Product.Price  (çoklu: depolar.depo1,depolar.depo2)" className="flex-1 font-mono text-xs" />
+            <XmlExplorer feedId={feedId} multi onPickMany={onPickMany} />
           </div>
+          {paths.map((p, i) => <input key={i} type="hidden" name="sourcePaths" value={p} />)}
+          <input type="hidden" name="combineSeparator" value={separator} />
         </div>
 
-        {paths.length > 1 && (
-          <>
-            <div className="space-y-1.5">
-              <Label className="flex items-center">Yolları Birleştirme<InfoTip text="Birden çok yolu tek değere indirir. Topla (sayısal), Ayraçla Birleştir (metin), Ortalama/En Büyük/En Küçük." /></Label>
-              <select name="combineMode" value={combineMode} onChange={(e) => setCombineMode(e.target.value)} className={sel}>
-                {combineModes.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-              </select>
-            </div>
-            {combineMode === "join" && (
-              <div className="space-y-1.5">
-                <Label className="flex items-center">Ayraç<InfoTip text="Değerlerin arasına konacak metin (ör. virgül, tire). Boş bırakılırsa bitişik yazılır." /></Label>
-                <Input name="combineSeparator" value={separator} onChange={(e) => setSeparator(e.target.value)} placeholder="ör. ,  veya  - " />
-              </div>
-            )}
-          </>
+        {multiple && (
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label className="flex items-center">Yolları Birleştirme<InfoTip text="Birden çok yolu tek değere indirir. Topla (sayısal — ör. depo stoklarını topla), Ayraçla Birleştir (metin), Ortalama/En Büyük/En Küçük." /></Label>
+            <select name="combineMode" value={combineMode} onChange={(e) => setCombineMode(e.target.value)} className={sel}>
+              {combineModes.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+            </select>
+            <p className="text-xs text-muted-foreground">{paths.length} yol seçili. Ayraç: <span className="font-mono">{separator || "(boş)"}</span></p>
+          </div>
         )}
 
         <div className="space-y-1.5"><Label className="flex items-center">Varsayılan Değer<InfoTip text="XML'de bu alan boşsa kullanılacak değer." /></Label><Input name="defaultValue" placeholder="XML boşsa kullanılır" /></div>
