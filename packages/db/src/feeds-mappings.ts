@@ -1,21 +1,23 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
-import type { MultiValueStrategy, TransformKey } from "./feeds-transforms";
+import type { MultiValueStrategy, TransformKey, CombineMode } from "./feeds-transforms";
 
 export interface MappingRow {
   id: string; tenantId: string; feedId: string; targetField: string; sourcePath: string;
+  sourcePaths: string[] | null; combineMode: CombineMode; combineSeparator: string;
   isAttribute: boolean; multiValueStrategy: MultiValueStrategy; defaultValue: string | null;
   transforms: TransformKey[]; required: boolean; sortOrder: number; createdAt: Date; updatedAt: Date;
 }
 
 export interface MappingInput {
-  feedId: string; targetField: string; sourcePath?: string; isAttribute?: boolean;
+  feedId: string; targetField: string; sourcePath?: string; sourcePaths?: string[] | null;
+  combineMode?: CombineMode; combineSeparator?: string; isAttribute?: boolean;
   multiValueStrategy?: MultiValueStrategy; defaultValue?: string | null; transforms?: TransformKey[];
   required?: boolean; sortOrder?: number;
 }
 
-const ASSIGNABLE = ["feedId", "targetField", "sourcePath", "isAttribute", "multiValueStrategy", "defaultValue", "transforms", "required", "sortOrder"] as const;
+const ASSIGNABLE = ["feedId", "targetField", "sourcePath", "sourcePaths", "combineMode", "combineSeparator", "isAttribute", "multiValueStrategy", "defaultValue", "transforms", "required", "sortOrder"] as const;
 
 export async function listMappings(tenantId: string, feedId: string): Promise<MappingRow[]> {
   return withTenant(tenantId, async (tx) => {

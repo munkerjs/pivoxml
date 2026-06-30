@@ -120,3 +120,31 @@ export function applyMultiValue(values: string[], strategy: MultiValueStrategy):
     default: return values[0] ?? "";
   }
 }
+
+/** Birden çok XML yolunu tek değere indirme yöntemleri (ör. farklı depo stoklarını topla). */
+export const COMBINE_MODES = [
+  { key: "join", label: "Ayraçla Birleştir" },
+  { key: "sum", label: "Topla" },
+  { key: "average", label: "Ortalama Al" },
+  { key: "max", label: "En Büyük Değeri Al" },
+  { key: "min", label: "En Küçük Değeri Al" },
+] as const;
+export type CombineMode = (typeof COMBINE_MODES)[number]["key"];
+
+/**
+ * Birden fazla kaynak yolundan gelen (her biri tek değere indirgenmiş) değerleri birleştirir.
+ * - join: boş olmayanları ayraçla birleştirir (ör. virgül, " - ").
+ * - sum/average/max/min: sayısal birleştirme.
+ */
+export function combineValues(values: string[], mode: CombineMode, separator = ""): string {
+  if (mode === "join") return values.filter((v) => v.trim() !== "").join(separator);
+  const nums = values.map(num);
+  if (nums.length === 0) return "";
+  switch (mode) {
+    case "sum": return String(nums.reduce((a, b) => a + b, 0));
+    case "average": return String(nums.reduce((a, b) => a + b, 0) / nums.length);
+    case "max": return String(Math.max(...nums));
+    case "min": return String(Math.min(...nums));
+    default: return values[0] ?? "";
+  }
+}

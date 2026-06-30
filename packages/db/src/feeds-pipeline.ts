@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { applyMultiValue, applyTransforms, type MultiValueStrategy, type TransformKey } from "./feeds-transforms";
+import { applyMultiValue, applyTransforms, combineValues, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
 import { ruleMatches, applyRuleAction } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
@@ -19,12 +19,21 @@ export function mapProduct(fields: PField[], mappings: MappingRow[]): { product:
   const product: Record<string, string> = {};
   let images: string[] = [];
   for (const m of mappings) {
-    const vals = getValues(fields, m.sourcePath);
+    const paths = m.sourcePaths && m.sourcePaths.length ? m.sourcePaths : (m.sourcePath ? [m.sourcePath] : []);
     if (m.targetField === "images") {
-      images = vals.length ? vals : (m.defaultValue ? [m.defaultValue] : []);
+      const all = paths.flatMap((p) => getValues(fields, p));
+      images = all.length ? all : (m.defaultValue ? [m.defaultValue] : []);
       continue;
     }
-    let v = vals.length ? applyMultiValue(vals, m.multiValueStrategy as MultiValueStrategy) : "";
+    // Her yol kendi içinde (tekrar eden düğümler) multiValueStrategy ile tek değere indirilir;
+    // birden çok yol varsa combineMode ile birleştirilir (ör. depo stoklarını topla).
+    const perPath = paths.map((p) => {
+      const vals = getValues(fields, p);
+      return vals.length ? applyMultiValue(vals, m.multiValueStrategy as MultiValueStrategy) : "";
+    });
+    let v = perPath.length <= 1
+      ? (perPath[0] ?? "")
+      : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
     v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     if (m.required && v === "") return null;

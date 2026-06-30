@@ -9,13 +9,14 @@ import { DeleteButton } from "@/components/Common/DeleteButton";
 import { MappingForm } from "./MappingForm";
 import { removeMapping } from "./actions";
 
-export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, strategies, transforms, fieldLabels }: {
+export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, strategies, transforms, combineModes, fieldLabels }: {
   feedId: string;
   mappings: MappingRow[];
   targetFields: readonly { key: string; label: string }[];
   requiredKeys: readonly string[];
   strategies: readonly { key: string; label: string }[];
   transforms: readonly { key: string; label: string }[];
+  combineModes: readonly { key: string; label: string }[];
   fieldLabels: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
@@ -25,7 +26,7 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
 
   const columns: SimpleColumn<MappingRow>[] = [
     { id: "target", header: "Hedef Alan", sortValue: (m) => labelOf(m.targetField), cell: (m) => <span className="font-medium">{labelOf(m.targetField)}</span> },
-    { id: "source", header: "Kaynak Alan", sortValue: (m) => m.sourcePath ?? "", cell: (m) => <span className="font-mono text-xs">{m.sourcePath || "—"}</span> },
+    { id: "source", header: "Kaynak Alan", sortValue: (m) => (m.sourcePaths?.length ? m.sourcePaths.join(" + ") : m.sourcePath ?? ""), cell: (m) => <span className="font-mono text-xs">{m.sourcePaths?.length ? m.sourcePaths.join(" + ") : (m.sourcePath || "—")}</span> },
     { id: "default", header: "Varsayılan", cell: (m) => m.defaultValue ?? "—" },
     { id: "attr", header: "XML Özellikli", sortValue: (m) => (m.isAttribute ? 1 : 0), cell: (m) => (m.isAttribute ? "✓" : "—") },
     { id: "req", header: "Zorunlu", sortValue: (m) => (m.required ? 1 : 0), cell: (m) => (m.required ? "✓" : "—") },
@@ -47,7 +48,7 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
         toolbar={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4" /> Yeni Ekle</Button>}
       />
       <Modal open={open} onClose={() => setOpen(false)} title="Yeni Eşleştirme">
-        <MappingForm feedId={feedId} targetFields={availableFields} requiredKeys={requiredKeys} strategies={strategies} transforms={transforms} onDone={() => setOpen(false)} />
+        <MappingForm feedId={feedId} targetFields={availableFields} requiredKeys={requiredKeys} strategies={strategies} transforms={transforms} combineModes={combineModes} onDone={() => setOpen(false)} />
       </Modal>
     </>
   );

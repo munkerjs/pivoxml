@@ -43,6 +43,25 @@ test("mapProduct with transforms, default, images, required-skip", () => {
   expect(req).toBeNull();
 });
 
+test("mapProduct birden çok kaynak yolunu birleştirir (depo stokları)", () => {
+  const stockFields = [
+    { path: "P.stok1", value: "3" },
+    { path: "P.stok2", value: "5" },
+    { path: "P.stok3", value: "2" },
+  ];
+  // Topla → 10
+  const sum = mapProduct(stockFields, [map({ targetField: "stock", sourcePaths: ["P.stok1", "P.stok2", "P.stok3"], combineMode: "sum" })])!;
+  expect(sum.product.stock).toBe("10");
+
+  // Ayraçla birleştir → "3 - 5 - 2"
+  const join = mapProduct(stockFields, [map({ targetField: "stock", sourcePaths: ["P.stok1", "P.stok2", "P.stok3"], combineMode: "join", combineSeparator: " - " })])!;
+  expect(join.product.stock).toBe("3 - 5 - 2");
+
+  // Tek yol (sourcePaths boş) → eski davranış
+  const single = mapProduct(stockFields, [map({ targetField: "stock", sourcePath: "P.stok1" })])!;
+  expect(single.product.stock).toBe("3");
+});
+
 function rule(over: Partial<RuleWithConditions>): RuleWithConditions {
   return { id: "r", tenantId: "t", feedId: "f", name: "r", isActive: true, priority: 0, conditionLogic: "and", actionType: "skip", actionConfig: {}, createdAt: new Date(), updatedAt: new Date(), conditions: [], ...over } as RuleWithConditions;
 }

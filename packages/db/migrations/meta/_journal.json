@@ -155,6 +155,13 @@
       "when": 1782805530773,
       "tag": "0021_modern_scrambler",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1782809417513,
+      "tag": "0022_optimal_maestro",
+      "breakpoints": true
     }
   ]
 }

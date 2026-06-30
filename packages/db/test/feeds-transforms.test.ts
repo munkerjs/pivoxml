@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyTransform, applyTransforms, applyMultiValue } from "../src/feeds-transforms";
+import { applyTransform, applyTransforms, applyMultiValue, combineValues } from "../src/feeds-transforms";
 
 test("Turkish case transforms", () => {
   expect(applyTransform("istanbul", "uppercase_tr")).toBe("İSTANBUL");
@@ -27,4 +27,13 @@ test("multi-value strategies", () => {
   expect(applyMultiValue(["2", "4"], "average")).toBe("3");
   expect(applyMultiValue(["5", "1", "9"], "max")).toBe("9");
   expect(applyMultiValue(["5", "1", "9"], "count")).toBe("3");
+});
+
+test("combineValues — çok yolu birleştirme", () => {
+  expect(combineValues(["3", "5", "2"], "sum")).toBe("10");
+  expect(combineValues(["3", "5", "2"], "average")).toBe("3.3333333333333335");
+  expect(combineValues(["3", "5", "2"], "max")).toBe("5");
+  expect(combineValues(["3", "5", "2"], "min")).toBe("2");
+  expect(combineValues(["a", "b", "c"], "join", " - ")).toBe("a - b - c");
+  expect(combineValues(["a", "", "c"], "join", ",")).toBe("a,c"); // boşlar atlanır
 });

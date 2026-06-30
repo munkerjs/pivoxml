@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { createMapping, updateMapping, deleteMappings as dbDelete, type MappingInput, type MultiValueStrategy, type TransformKey } from "@velocity/db";
+import { createMapping, updateMapping, deleteMappings as dbDelete, type MappingInput, type MultiValueStrategy, type TransformKey, type CombineMode } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 
 export async function saveMapping(feedId: string, formData: FormData): Promise<void> {
@@ -8,10 +8,14 @@ export async function saveMapping(feedId: string, formData: FormData): Promise<v
   if (!tid) return;
   const id = String(formData.get("id") ?? "");
   const transforms = formData.getAll("transforms").map(String) as TransformKey[];
+  const sourcePaths = formData.getAll("sourcePaths").map((s) => String(s).trim()).filter(Boolean);
   const data: MappingInput = {
     feedId,
     targetField: String(formData.get("targetField") ?? ""),
-    sourcePath: String(formData.get("sourcePath") ?? "").trim(),
+    sourcePath: sourcePaths[0] ?? "",
+    sourcePaths: sourcePaths.length > 1 ? sourcePaths : null,
+    combineMode: (String(formData.get("combineMode") ?? "join")) as CombineMode,
+    combineSeparator: String(formData.get("combineSeparator") ?? ""),
     isAttribute: formData.get("isAttribute") === "on",
     multiValueStrategy: (String(formData.get("multiValueStrategy") ?? "direct")) as MultiValueStrategy,
     defaultValue: String(formData.get("defaultValue") ?? "") || null,

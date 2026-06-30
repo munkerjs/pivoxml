@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, RefreshCw, Code2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, Code2, X, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { fetchFeedSample, fetchFeedSampleForFeed, type FetchSampleInput } from "./xmlActions";
@@ -26,22 +26,26 @@ function buildTree(fields: { path: string; value: string }[]): TreeNode[] {
   return roots;
 }
 
-function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; depth: number; selected: string | null; onSelect: (p: string) => void }) {
+function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; depth: number; selected: string[]; onSelect: (p: string) => void }) {
   return (
     <>
-      {nodes.map((n) => (
-        <React.Fragment key={n.fullPath}>
-          <button type="button" onClick={() => onSelect(n.fullPath)} title={n.fullPath}
-            className={cn("flex w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-accent", selected === n.fullPath && "bg-primary/10 ring-1 ring-primary")}>
-            <span style={{ paddingLeft: depth * 14 }} />
-            <span className={cn("shrink-0 font-mono", n.name.startsWith("@_") ? "text-amber-600" : "text-foreground")}>
-              {n.name.startsWith("@_") ? `@${n.name.slice(2)}` : `<${n.name}>`}
-            </span>
-            {n.value !== undefined && n.value !== "" && <span className="truncate text-muted-foreground">{n.value}</span>}
-          </button>
-          {n.children.length > 0 && <TreeRows nodes={n.children} depth={depth + 1} selected={selected} onSelect={onSelect} />}
-        </React.Fragment>
-      ))}
+      {nodes.map((n) => {
+        const on = selected.includes(n.fullPath);
+        return (
+          <React.Fragment key={n.fullPath}>
+            <button type="button" onClick={() => onSelect(n.fullPath)} title={n.fullPath}
+              className={cn("flex w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-accent", on && "bg-primary/10 ring-1 ring-primary")}>
+              <span style={{ paddingLeft: depth * 14 }} />
+              <Check className={cn("size-3.5 shrink-0", on ? "text-primary opacity-100" : "opacity-0")} />
+              <span className={cn("shrink-0 font-mono", n.name.startsWith("@_") ? "text-amber-600" : "text-foreground")}>
+                {n.name.startsWith("@_") ? `@${n.name.slice(2)}` : `<${n.name}>`}
+              </span>
+              {n.value !== undefined && n.value !== "" && <span className="truncate text-muted-foreground">{n.value}</span>}
+            </button>
+            {n.children.length > 0 && <TreeRows nodes={n.children} depth={depth + 1} selected={selected} onSelect={onSelect} />}
+          </React.Fragment>
+        );
+      })}
     </>
   );
 }
@@ -51,8 +55,9 @@ function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; dep
  * - `feedId` ile kayıtlı feed'den (DB cache'li, kota dostu; Yenile ile tazelenir) çeker.
  * - aksi halde içinde bulunduğu formdan canlı çeker (yeni feed formu).
  */
-export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Getir" }: {
-  targetField?: string; feedId?: string; onPick?: (path: string) => void; label?: string;
+export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = false, label = "XML'den Getir" }: {
+  targetField?: string; feedId?: string; onPick?: (path: string) => void;
+  onPickMany?: (paths: string[]) => void; multi?: boolean; label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [products, setProducts] = useState<ParsedProduct[]>([]);
@@ -60,8 +65,11 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [cachedAt, setCachedAt] = useState<string | undefined>();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [formEl, setFormEl] = useState<HTMLFormElement | null>(null);
+
+  const toggle = (path: string) =>
+    setSelected((s) => (multi ? (s.includes(path) ? s.filter((x) => x !== path) : [...s, path]) : [path]));
 
   const readFromForm = (form: HTMLFormElement): FetchSampleInput => {
     const fd = new FormData(form);
@@ -82,7 +90,7 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
   const run = async (form: HTMLFormElement | null, force: boolean) => {
     if (form) setFormEl(form);
     const useForm = form ?? formEl;
-    setLoading(true); setErr(null); setOpen(true); setSelected(null);
+    setLoading(true); setErr(null); setOpen(true); setSelected([]);
     const res = feedId
       ? await fetchFeedSampleForFeed(feedId, force)
       : useForm ? await fetchFeedSample(readFromForm(useForm)) : { ok: false as const, error: "Form bulunamadı" };
@@ -93,11 +101,12 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
   };
 
   const confirm = () => {
-    if (!selected) return;
-    if (onPick) onPick(selected);
+    if (selected.length === 0) return;
+    if (multi && onPickMany) onPickMany(selected);
+    else if (onPick) onPick(selected[0]);
     else if (targetField && formEl) {
       const inp = formEl.elements.namedItem(targetField) as HTMLInputElement | null;
-      if (inp) inp.value = selected;
+      if (inp) inp.value = selected[0];
     }
     setOpen(false);
   };
@@ -129,20 +138,21 @@ export function XmlExplorer({ targetField, feedId, onPick, label = "XML'den Geti
               {cachedAt && <p className="mb-2 text-[11px] text-muted-foreground">Önbellekten ({new Date(cachedAt).toLocaleString("tr-TR")}). Güncel yapı için “Yenile”.</p>}
               {loading && <p className="text-sm text-muted-foreground">Getiriliyor…</p>}
               {err && <p className="text-sm text-destructive">{err}</p>}
+              {multi && !loading && tree.length > 0 && <p className="mb-2 text-[11px] text-muted-foreground">Birden çok alan seçebilirsiniz; “Tamam” hepsini ekler.</p>}
               {!loading && tree.length > 0 && (
-                <div className="rounded border p-1"><TreeRows nodes={tree} depth={0} selected={selected} onSelect={setSelected} /></div>
+                <div className="rounded border p-1"><TreeRows nodes={tree} depth={0} selected={selected} onSelect={toggle} /></div>
               )}
               {!loading && !err && tree.length === 0 && <p className="text-sm text-muted-foreground">Veri bulunamadı.</p>}
             </div>
 
             <div className="flex items-center justify-between gap-3 border-t p-3">
               <div className="min-w-0 flex-1 text-xs">
-                <span className="text-muted-foreground">Seçilen: </span>
-                <span className="font-mono break-all">{selected ?? "—"}</span>
+                <span className="text-muted-foreground">Seçilen{multi && selected.length ? ` (${selected.length})` : ""}: </span>
+                <span className="font-mono break-all">{selected.length ? selected.join(", ") : "—"}</span>
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>İptal</Button>
-                <Button type="button" size="sm" disabled={!selected} onClick={confirm}>Tamam</Button>
+                <Button type="button" size="sm" disabled={selected.length === 0} onClick={confirm}>Tamam</Button>
               </div>
             </div>
           </div>
