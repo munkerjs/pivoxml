@@ -6,31 +6,51 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
 import { fmtPrice, currencySymbol } from "@/lib/feeds/format";
 
 const fmtDate = (d: Date | string) => new Date(d).toLocaleString("tr-TR");
 const fmtDay = (d: Date | string) => new Date(d).toLocaleDateString("tr-TR");
 
 function LineChart({ data, color, valueFmt }: { data: { t: number; v: number }[]; color: string; valueFmt: (n: number) => string }) {
-  const w = 640, h = 180, pad = 36;
-  if (data.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">Veri yok</p>;
+  const [hi, setHi] = useState<number | null>(null);
+  const w = 960, h = 220, pad = 44;
+  if (data.length === 0) return <p className="py-10 text-center text-sm text-muted-foreground">Veri yok</p>;
   const xs = data.map((d) => d.t), ys = data.map((d) => d.v);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
   const minY = Math.min(...ys), maxY = Math.max(...ys);
   const sx = (t: number) => pad + (maxX === minX ? (w - 2 * pad) / 2 : ((t - minX) / (maxX - minX)) * (w - 2 * pad));
   const sy = (v: number) => (h - pad) - (maxY === minY ? (h - 2 * pad) / 2 : ((v - minY) / (maxY - minY)) * (h - 2 * pad));
   const pts = data.map((d) => `${sx(d.t)},${sy(d.v)}`).join(" ");
+
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full" style={{ color }}>
       <line x1={pad} y1={h - pad} x2={w - pad} y2={h - pad} className="stroke-border" />
       <line x1={pad} y1={pad} x2={pad} y2={h - pad} className="stroke-border" />
-      <text x={pad - 4} y={sy(maxY) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{valueFmt(maxY)}</text>
-      <text x={pad - 4} y={sy(minY) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{valueFmt(minY)}</text>
-      <text x={pad} y={h - pad + 14} textAnchor="middle" className="fill-muted-foreground text-[10px]">{fmtDay(new Date(minX))}</text>
-      <text x={w - pad} y={h - pad + 14} textAnchor="end" className="fill-muted-foreground text-[10px]">{fmtDay(new Date(maxX))}</text>
-      {data.length > 1 && <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={2} />}
-      {data.map((d, i) => <circle key={i} cx={sx(d.t)} cy={sy(d.v)} r={3} fill="currentColor" />)}
+      <text x={pad - 6} y={sy(maxY) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{valueFmt(maxY)}</text>
+      <text x={pad - 6} y={sy(minY) + 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{valueFmt(minY)}</text>
+      <text x={pad} y={h - pad + 16} textAnchor="middle" className="fill-muted-foreground text-[11px]">{fmtDay(new Date(minX))}</text>
+      <text x={w - pad} y={h - pad + 16} textAnchor="end" className="fill-muted-foreground text-[11px]">{fmtDay(new Date(maxX))}</text>
+      {data.length > 1 && <polyline points={pts} fill="none" stroke="currentColor" strokeWidth={2.5} />}
+      {data.map((d, i) => (
+        <g key={i}>
+          <circle cx={sx(d.t)} cy={sy(d.v)} r={hi === i ? 5 : 3.5} fill="currentColor" />
+          <circle cx={sx(d.t)} cy={sy(d.v)} r={14} fill="transparent" style={{ cursor: "pointer" }}
+            onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi((c) => (c === i ? null : c))} />
+        </g>
+      ))}
+      {hi != null && (() => {
+        const d = data[hi]; const x = sx(d.t); const y = sy(d.v);
+        const bw = 132, bh = 38; const bx = Math.min(Math.max(x - bw / 2, 2), w - bw - 2); const by = Math.max(y - bh - 12, 2);
+        return (
+          <g pointerEvents="none">
+            <line x1={x} y1={pad} x2={x} y2={h - pad} className="stroke-border" strokeDasharray="3 3" />
+            <rect x={bx} y={by} width={bw} height={bh} rx={6} className="fill-popover stroke-border" />
+            <text x={bx + 8} y={by + 16} className="fill-foreground text-[12px] font-semibold">{valueFmt(d.v)}</text>
+            <text x={bx + 8} y={by + 30} className="fill-muted-foreground text-[11px]">{fmtDate(new Date(d.t))}</text>
+          </g>
+        );
+      })()}
     </svg>
   );
 }
@@ -54,6 +74,12 @@ export function ProductStats({ history, currency, currentPrice, currentStock }: 
   const sym = currencySymbol(currency);
   const prices = priceData.map((d) => d.v);
 
+  const columns: SimpleColumn<ProductHistoryRow>[] = [
+    { id: "date", header: "Tarih", sortValue: (h) => new Date(h.recordedAt).getTime(), cell: (h) => fmtDate(h.recordedAt) },
+    { id: "price", header: "Fiyat", sortValue: (h) => parseFloat(h.price ?? "") || 0, cell: (h) => fmtPrice(h.price, currency) },
+    { id: "stock", header: "Stok", sortValue: (h) => h.stock ?? 0, cell: (h) => h.stock ?? "—" },
+  ];
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -76,31 +102,20 @@ export function ProductStats({ history, currency, currentPrice, currentStock }: 
       </div>
 
       {view === "chart" ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
           <Card>
             <CardHeader className="pb-1"><CardTitle className="text-sm">Fiyat Değişimi</CardTitle></CardHeader>
-            <CardContent><LineChart data={priceData} color="var(--color-primary, #2563eb)" valueFmt={(n) => `${n.toFixed(0)} ${sym}`} /></CardContent>
+            <CardContent><LineChart data={priceData} color="var(--color-primary, #2563eb)" valueFmt={(n) => `${n.toFixed(2)} ${sym}`} /></CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-1"><CardTitle className="text-sm">Stok Değişimi</CardTitle></CardHeader>
-            <CardContent><LineChart data={stockData} color="#0ea5e9" valueFmt={(n) => String(Math.round(n))} /></CardContent>
+            <CardContent><LineChart data={stockData} color="#0ea5e9" valueFmt={(n) => `${Math.round(n)} adet`} /></CardContent>
           </Card>
         </div>
       ) : (
         <Card>
           <CardContent className="pt-4">
-            {asc.length === 0 ? <p className="text-sm text-muted-foreground">Kayıt yok.</p> : (
-              <div className="rounded-md border">
-                <Table>
-                  <TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Fiyat</TableHead><TableHead>Stok</TableHead></TableRow></TableHeader>
-                  <TableBody>
-                    {[...asc].reverse().map((h) => (
-                      <TableRow key={h.id}><TableCell>{fmtDate(h.recordedAt)}</TableCell><TableCell>{fmtPrice(h.price, currency)}</TableCell><TableCell>{h.stock ?? "—"}</TableCell></TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
+            <SimpleGrid rows={[...asc].reverse()} getRowId={(h) => h.id} columns={columns} emptyText="Kayıt yok." />
           </CardContent>
         </Card>
       )}
