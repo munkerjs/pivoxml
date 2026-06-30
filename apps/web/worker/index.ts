@@ -1,5 +1,7 @@
 import { Worker } from "bullmq";
-import { connection, FEED_QUEUE, type FeedRunJob } from "../src/lib/feeds/queue";
+import * as cron from "cron-parser";
+import { listScheduledFeeds } from "@velocity/db";
+import { connection, FEED_QUEUE, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
@@ -51,3 +53,29 @@ const worker = new Worker<FeedRunJob>(
 worker.on("failed", (job, err) => console.error(`[feed-worker] ${job?.data?.feedId} başarısız:`, err.message));
 worker.on("completed", (job) => console.log(`[feed-worker] ${job.data.feedId} tamam`));
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
+
+/** cron-parser v4 (default.parseExpression) ve v5 (CronExpressionParser.parse) uyumlu. */
+function nextAfter(expr: string, from: Date): Date | null {
+  try {
+    const anyCron = cron as unknown as { CronExpressionParser?: { parse: (e: string, o: object) => { next: () => { toDate: () => Date } } }; default?: { parseExpression: (e: string, o: object) => { next: () => { toDate: () => Date } } }; parseExpression?: (e: string, o: object) => { next: () => { toDate: () => Date } } };
+    if (anyCron.CronExpressionParser) return anyCron.CronExpressionParser.parse(expr, { currentDate: from }).next().toDate();
+    const p = anyCron.default ?? anyCron;
+    return p.parseExpression!(expr, { currentDate: from }).next().toDate();
+  } catch { return null; }
+}
+
+// Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
+setInterval(async () => {
+  try {
+    const feeds = await listScheduledFeeds();
+    const now = new Date();
+    for (const f of feeds) {
+      if (!f.cronExpr || f.cronExpr === "manual") continue;
+      const from = f.lastRunAt ?? new Date(now.getTime() - 86400000);
+      const next = nextAfter(f.cronExpr, from);
+      if (next && next.getTime() <= now.getTime()) {
+        await enqueueFeedRun({ tenantId: f.tenantId, feedId: f.id, trigger: "scheduled" });
+      }
+    }
+  } catch (e) { console.error("[feed-scheduler]", (e as Error).message); }
+}, 60_000);

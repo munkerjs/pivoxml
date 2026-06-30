@@ -1,5 +1,5 @@
-import { asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
-import { withTenant } from "./client";
+import { and, asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
+import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 import type { MatchMethod, FeedCurrency } from "./feeds-catalog";
@@ -48,6 +48,25 @@ export async function updateFeed(tenantId: string, id: string, patch: Partial<Fe
     applyInput(set, patch);
     await tx.update(schema.supplierFeeds).set(set).where(eq(schema.supplierFeeds.id, id));
   });
+}
+
+/** Çalıştırma sonrası lastRunAt'i şimdiye çeker (zamanlayıcı tekrarını önler). */
+export async function setFeedLastRun(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.supplierFeeds).set({ lastRunAt: new Date() }).where(eq(schema.supplierFeeds.id, id));
+  });
+}
+
+export interface ScheduledFeed { id: string; tenantId: string; cronExpr: string | null; lastRunAt: Date | null }
+/** Zamanlaması aktif + feed'i aktif tüm feed'ler (global; worker zamanlayıcısı için). */
+export async function listScheduledFeeds(): Promise<ScheduledFeed[]> {
+  const db = getDb();
+  const rows = await db.select({
+    id: schema.supplierFeeds.id, tenantId: schema.supplierFeeds.tenantId,
+    cronExpr: schema.supplierFeeds.cronExpr, lastRunAt: schema.supplierFeeds.lastRunAt,
+  }).from(schema.supplierFeeds)
+    .where(and(eq(schema.supplierFeeds.scheduleStatus, true), eq(schema.supplierFeeds.status, true)));
+  return rows as ScheduledFeed[];
 }
 
 export async function getFeed(tenantId: string, id: string): Promise<FeedRow | undefined> {

@@ -1,5 +1,5 @@
 import {
-  getFeed, getFeedAuthPassword, updateFeed, listMappings, getRulesWithConditions, getTryRate,
+  getFeed, getFeedAuthPassword, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
   updateFeedRunProgress,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput,
@@ -104,7 +104,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     await flush();
     while (progressQueue.length) yield progressQueue.shift()!;
 
-    await updateFeed(tid, feedId, {});
+    await setFeedLastRun(tid, feedId);
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
   } catch (e) {
