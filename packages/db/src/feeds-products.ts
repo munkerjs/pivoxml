@@ -101,13 +101,13 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
 export interface FeedProductFilters {
   name?: string; brand?: string; noImages?: boolean; sku?: string; gtin?: string; mpn?: string;
   priceMin?: number; priceMax?: number; vat?: string; stockMin?: number; stockMax?: number;
-  currency?: string; minOrder?: number; status?: "active" | "passive";
+  currency?: string; minOrder?: number; stockUnit?: string; status?: "active" | "passive";
 }
 export interface FeedProductsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: FeedProductFilters }
 
-export interface FeedProductFacets { brands: string[]; vats: string[]; currencies: string[]; minOrders: number[] }
+export interface FeedProductFacets { brands: string[]; vats: string[]; currencies: string[]; minOrders: number[]; stockUnits: string[] }
 
-/** Bu feed'deki ürünlere göre dinamik filtre seçenekleri (marka, KDV, para birimi, min sipariş). */
+/** Bu feed'deki ürünlere göre dinamik filtre seçenekleri. */
 export async function getFeedProductFacets(tenantId: string, feedId: string): Promise<FeedProductFacets> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.feedProducts;
@@ -116,8 +116,9 @@ export async function getFeedProductFacets(tenantId: string, feedId: string): Pr
     const vats = await tx.selectDistinct({ v: p.vat }).from(p).where(feed).orderBy(asc(p.vat));
     const currencies = await tx.selectDistinct({ v: p.currency }).from(p).where(feed).orderBy(asc(p.currency));
     const minOrders = await tx.selectDistinct({ v: p.minOrder }).from(p).where(feed).orderBy(asc(p.minOrder));
+    const stockUnits = await tx.selectDistinct({ v: p.stockUnit }).from(p).where(feed).orderBy(asc(p.stockUnit));
     const clean = <T,>(rows: { v: T | null }[]) => rows.map((r) => r.v).filter((v): v is T => v != null && v !== "");
-    return { brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders) };
+    return { brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits) };
   });
 }
 
@@ -140,6 +141,7 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     if (f.stockMax != null) conds.push(lte(p.stock, f.stockMax));
     if (f.currency) conds.push(eq(p.currency, f.currency));
     if (f.minOrder != null) conds.push(eq(p.minOrder, f.minOrder));
+    if (f.stockUnit) conds.push(eq(p.stockUnit, f.stockUnit));
     if (f.status) conds.push(eq(p.status, f.status === "active"));
     const where = and(...conds);
     const [{ value: total }] = await tx.select({ value: count() }).from(schema.feedProducts).where(where);

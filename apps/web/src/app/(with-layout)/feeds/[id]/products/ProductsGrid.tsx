@@ -10,32 +10,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Offcanvas } from "@/components/ui/Offcanvas";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { fetchProductsPage } from "./actions";
-
-const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
-
-function fmtPrice(price: string | null, currency: string | null): string {
-  if (price == null || price === "") return "—";
-  const n = parseFloat(price);
-  if (isNaN(n)) return "—";
-  return `${n.toFixed(2)}${currency ? ` ${currency}` : ""}`;
-}
-function fmtVat(vat: string | null): string {
-  if (vat == null || vat === "") return "—";
-  const n = parseFloat(vat);
-  return isNaN(n) ? "—" : `%${n}`;
-}
-function fmtStock(stock: number | null, unit: string | null): string {
-  if (stock == null) return "—";
-  return `${stock}${unit ? ` ${unit}` : ""}`;
-}
 
 interface Draft {
   name: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string;
   priceMin: string; priceMax: string; vat: string; stockMin: string; stockMax: string;
-  currency: string; minOrder: string; status: string;
+  currency: string; minOrder: string; stockUnit: string; status: string;
 }
-const EMPTY: Draft = { name: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", status: "" };
+const EMPTY: Draft = { name: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "" };
 
 function toFilters(d: Draft): FeedProductFilters {
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
@@ -43,7 +27,7 @@ function toFilters(d: Draft): FeedProductFilters {
   return {
     name: str(d.name), brand: str(d.brand), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
     priceMin: num(d.priceMin), priceMax: num(d.priceMax), vat: str(d.vat), stockMin: num(d.stockMin), stockMax: num(d.stockMax),
-    currency: str(d.currency), minOrder: num(d.minOrder), status: (d.status as "active" | "passive") || undefined,
+    currency: str(d.currency), minOrder: num(d.minOrder), stockUnit: str(d.stockUnit), status: (d.status as "active" | "passive") || undefined,
   };
 }
 
@@ -77,7 +61,8 @@ export function ProductsGrid({ feedId, initialData, facets }: {
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "price", header: "Ham Fiyat", cell: ({ row }) => fmtPrice(row.original.price, row.original.currency) },
     { accessorKey: "vat", header: "KDV", cell: ({ row }) => fmtVat(row.original.vat) },
-    { accessorKey: "stock", header: "Stok", cell: ({ row }) => fmtStock(row.original.stock, row.original.stockUnit) },
+    { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? "—" },
+    { accessorKey: "stockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ getValue }) => getValue() ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
   ], [feedId]);
@@ -87,6 +72,8 @@ export function ProductsGrid({ feedId, initialData, facets }: {
       <SlidersHorizontal className="size-4" /> Filtreler{activeCount > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeCount}</span>}
     </Button>
   );
+
+  const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
 
   return (
     <>
@@ -104,17 +91,9 @@ export function ProductsGrid({ feedId, initialData, facets }: {
         footer={<div className="flex justify-between gap-2"><Button variant="outline" size="sm" onClick={clear}>Temizle</Button><Button size="sm" onClick={apply}>Uygula</Button></div>}>
         <div className="space-y-3">
           <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
-          <Field label="Marka">
-            <select className={sel} value={draft.brand} onChange={(e) => set("brand", e.target.value)}>
-              <option value="">Hepsi</option>
-              {facets.brands.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-          </Field>
+          <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
           <Field label="Resimsiz Ürünler">
-            <select className={sel} value={draft.noImages ? "1" : ""} onChange={(e) => set("noImages", e.target.value === "1")}>
-              <option value="">Hepsi</option>
-              <option value="1">Sadece resimsiz</option>
-            </select>
+            <SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
@@ -129,18 +108,8 @@ export function ProductsGrid({ feedId, initialData, facets }: {
             </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="KDV Oranı">
-              <select className={sel} value={draft.vat} onChange={(e) => set("vat", e.target.value)}>
-                <option value="">Hepsi</option>
-                {facets.vats.map((v) => <option key={v} value={v}>%{parseFloat(v)}</option>)}
-              </select>
-            </Field>
-            <Field label="Para Birimi">
-              <select className={sel} value={draft.currency} onChange={(e) => set("currency", e.target.value)}>
-                <option value="">Hepsi</option>
-                {facets.currencies.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </Field>
+            <Field label="KDV Oranı"><SearchSelect value={draft.vat} onChange={(v) => set("vat", v)} options={facets.vats.map((v) => ({ value: v, label: `%${parseFloat(v)}` }))} /></Field>
+            <Field label="Para Birimi"><SearchSelect value={draft.currency} onChange={(v) => set("currency", v)} options={facets.currencies.map((c) => ({ value: c, label: `${currencySymbol(c)} ${c}` }))} /></Field>
           </div>
           <Field label="Stok Sayısı">
             <div className="flex items-center gap-2">
@@ -150,20 +119,12 @@ export function ProductsGrid({ feedId, initialData, facets }: {
             </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Min. Sipariş">
-              <select className={sel} value={draft.minOrder} onChange={(e) => set("minOrder", e.target.value)}>
-                <option value="">Hepsi</option>
-                {facets.minOrders.map((m) => <option key={m} value={String(m)}>{m}</option>)}
-              </select>
-            </Field>
-            <Field label="Durum">
-              <select className={sel} value={draft.status} onChange={(e) => set("status", e.target.value)}>
-                <option value="">Hepsi</option>
-                <option value="active">Aktif</option>
-                <option value="passive">Pasif</option>
-              </select>
-            </Field>
+            <Field label="Stok Birimi"><SearchSelect value={draft.stockUnit} onChange={(v) => set("stockUnit", v)} options={opts(facets.stockUnits)} /></Field>
+            <Field label="Min. Sipariş"><SearchSelect value={draft.minOrder} onChange={(v) => set("minOrder", v)} options={facets.minOrders.map((m) => ({ value: String(m), label: String(m) }))} /></Field>
           </div>
+          <Field label="Durum">
+            <SearchSelect value={draft.status} onChange={(v) => set("status", v)} options={[{ value: "active", label: "Aktif" }, { value: "passive", label: "Pasif" }]} />
+          </Field>
         </div>
       </Offcanvas>
     </>
