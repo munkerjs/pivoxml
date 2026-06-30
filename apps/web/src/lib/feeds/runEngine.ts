@@ -1,13 +1,14 @@
 import {
   getFeed, getFeedAuthPassword, updateFeed, listMappings, getRulesWithConditions, getTryRate,
-  upsertFeedProduct, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
-  type PField, type RunTrigger, type RunEventType,
+  bulkUpsertFeedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
+  type PField, type RunTrigger, type RunEventType, type FeedProductInput,
 } from "@velocity/db";
-import { parseProducts } from "@/lib/feeds/xml";
+import { flatten } from "@/lib/feeds/xml";
+import { streamProducts } from "@/lib/feeds/xmlStream";
 
 export interface RunSummary { total: number; inserted: number; updated: number; skipped: number }
 export type RunProgress =
-  | { type: "progress"; index: number; total: number; currentRef: string }
+  | { type: "progress"; processed: number; bytesPct: number | null; currentRef: string }
   | { type: "done"; summary: RunSummary }
   | { type: "error"; message: string };
 
@@ -16,13 +17,16 @@ const SKIP_MSG: Record<string, string> = {
   skipped_rule: "Filtre kuralı ürünü atladı.",
   skipped_no_value: "Eşleştirme değeri (matchValue) boş.",
 };
+const MAX_EVENTS = 500;
 
-/** XML'i okuyup pipeline'ı çalıştırır; her üründe ilerleme yield eder ve sonucu loglar. */
+/** XML'i akış halinde okuyup pipeline'ı çalıştırır; parti başına ilerleme yield eder, sonucu loglar. */
 export async function* runFeedPipeline(tid: string, feedId: string, trigger: RunTrigger = "manual"): AsyncGenerator<RunProgress> {
   await purgeFeedRunsOlderThan(tid, 14);
   const feed = await getFeed(tid, feedId);
   if (!feed) { yield { type: "error", message: "Feed bulunamadı." }; return; }
   if (!feed.xmlUrl) { yield { type: "error", message: "XML URL tanımlı değil." }; return; }
+  const productTag = (feed.productNodePath ?? "").split(".").pop() ?? "";
+  if (!productTag) { yield { type: "error", message: "Ürün Bloğu yolu tanımlı değil (Eşleştirme sekmesinden seçin)." }; return; }
 
   const runId = await createFeedRun(tid, feedId, trigger);
   const fail = async (etype: RunEventType, message: string) => {
@@ -36,49 +40,71 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     if (feed.userAgent) headers["User-Agent"] = feed.userAgent;
     if (feed.authUsername) headers["Authorization"] = "Basic " + Buffer.from(`${feed.authUsername}:${password ?? ""}`).toString("base64");
 
-    let xml: string;
+    let res: Response;
     try {
-      const res = await fetch(feed.xmlUrl, { headers });
-      if (!res.ok) { await fail("http_error", `HTTP ${res.status}`); yield { type: "error", message: `HTTP ${res.status}` }; return; }
-      xml = await res.text();
+      res = await fetch(feed.xmlUrl, { headers });
+      if (!res.ok || !res.body) { await fail("http_error", `HTTP ${res.status}`); yield { type: "error", message: `HTTP ${res.status}` }; return; }
     } catch (e) { const m = (e as Error).message; await fail("http_error", m); yield { type: "error", message: m }; return; }
-
-    // XML'deki TÜM ürünleri ayrıştır (ilk N değil); yük, aşağıda parti boyutuyla dağıtılır.
-    let products;
-    try { products = parseProducts(xml, feed.productNodePath ?? undefined, Number.POSITIVE_INFINITY).products; }
-    catch (e) { const m = "XML ayrıştırılamadı: " + (e as Error).message; await fail("parse_error", m); yield { type: "error", message: m }; return; }
 
     const mappings = await listMappings(tid, feedId);
     const rules = await getRulesWithConditions(tid, feedId);
     let rate = 0; try { rate = (await getTryRate()).rate; } catch { rate = 0; }
 
-    // Parti boyutu: her bu kadar üründe bir event-loop'a nefes verilir (sürekli yükü dağıtır).
-    const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 500;
-    const total = products.length;
-    let inserted = 0, updated = 0, skipped = 0;
-    for (let i = 0; i < products.length; i++) {
-      const fields = products[i].fields as PField[];
-      const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rate });
-      let currentRef = "";
-      if (out.kind === "skip") {
-        skipped++; currentRef = out.ref || out.snapshot.name || "";
-        await addFeedRunEvent(tid, {
-          runId, feedId, level: "warn", type: out.reason, productRef: out.ref || null,
-          productName: out.snapshot.name, productSku: out.snapshot.sku, productPrice: out.snapshot.price, productStock: out.snapshot.stock,
-          message: SKIP_MSG[out.reason] ?? out.reason,
-        });
-      } else {
-        currentRef = out.input.matchValue;
-        const res = await upsertFeedProduct(tid, out.input);
-        if (res === "inserted") inserted++; else if (res === "updated") updated++; else skipped++;
-      }
-      yield { type: "progress", index: i + 1, total, currentRef };
-      if ((i + 1) % batchSize === 0) await new Promise((r) => setTimeout(r, 0));
+    const totalBytes = Number(res.headers.get("content-length") || 0);
+    const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 1000;
+    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, skipped = 0, eventCount = 0, lastRef = "";
+    let buffer: FeedProductInput[] = [];
+    const progressQueue: RunProgress[] = [];
+
+    const flush = async () => {
+      if (buffer.length === 0) return;
+      const r = await bulkUpsertFeedProducts(tid, buffer);
+      inserted += r.inserted; updated += r.updated; skipped += r.skipped;
+      buffer = [];
+      const bytesPct = totalBytes > 0 ? Math.min(99, Math.round((bytesRead / totalBytes) * 100)) : null;
+      progressQueue.push({ type: "progress", processed, bytesPct, currentRef: lastRef });
+    };
+
+    let streamErr: Error | null = null;
+    const consume = streamProducts(
+      res.body!, productTag,
+      async (obj) => {
+        processed++;
+        const fields = flatten(obj) as PField[];
+        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rate });
+        if (out.kind === "skip") {
+          skipped++; lastRef = out.ref || out.snapshot.name || "";
+          if (eventCount < MAX_EVENTS) {
+            eventCount++;
+            await addFeedRunEvent(tid, {
+              runId, feedId, level: "warn", type: out.reason, productRef: out.ref || null,
+              productName: out.snapshot.name, productSku: out.snapshot.sku, productPrice: out.snapshot.price, productStock: out.snapshot.stock,
+              message: SKIP_MSG[out.reason] ?? out.reason,
+            });
+          }
+        } else {
+          lastRef = out.input.matchValue;
+          buffer.push(out.input);
+          if (buffer.length >= batchSize) await flush();
+        }
+      },
+      (delta) => { bytesRead += delta; },
+    ).catch((e) => { streamErr = e as Error; });
+
+    // Akış ilerledikçe biriken progress olaylarını periyodik yield et.
+    for (;;) {
+      const finished = await Promise.race([consume.then(() => true), new Promise<false>((r) => setTimeout(() => r(false), 250))]);
+      while (progressQueue.length) yield progressQueue.shift()!;
+      if (finished) break;
     }
+    if (streamErr) { const m = "XML ayrıştırılamadı: " + (streamErr as Error).message; await fail("parse_error", m); yield { type: "error", message: m }; return; }
+
+    await flush();
+    while (progressQueue.length) yield progressQueue.shift()!;
 
     await updateFeed(tid, feedId, {});
-    await finishFeedRun(tid, runId, { status: "success", readCount: total, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
-    yield { type: "done", summary: { total, inserted, updated, skipped } };
+    await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
+    yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
   } catch (e) {
     const m = (e as Error).message;
     await finishFeedRun(tid, runId, { status: "error", readCount: 0, insertedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 1, errorMessage: m });
