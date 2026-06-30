@@ -4,8 +4,8 @@ import IORedis from "ioredis";
 export interface FeedRunJob { tenantId: string; feedId: string; trigger: "manual" | "scheduled" }
 
 const url = process.env.REDIS_URL ?? "redis://localhost:6380";
-// BullMQ için maxRetriesPerRequest: null zorunlu.
-export const connection = new IORedis(url, { maxRetriesPerRequest: null });
+// BullMQ için maxRetriesPerRequest: null zorunlu. lazyConnect: build sırasında bağlanma.
+export const connection = new IORedis(url, { maxRetriesPerRequest: null, lazyConnect: true });
 export const FEED_QUEUE = "feed-runs";
 export const feedQueue = new Queue<FeedRunJob>(FEED_QUEUE, { connection });
 
