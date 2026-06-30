@@ -30,13 +30,6 @@ export const appNav: NavGroup[] = [
       { label: "Kanallar", href: "/channels", icon: Store },
     ],
   },
-  {
-    label: "Hesap",
-    icon: Settings,
-    items: [
-      { label: "Ayarlar", href: "/settings", icon: Settings },
-    ],
-  },
 ];
 
 export const adminNav: NavGroup[] = [

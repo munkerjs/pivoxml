@@ -20,7 +20,10 @@ function isActiveHref(pathname: string, href: string): boolean {
 }
 
 function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void }) {
-  const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
+  // Varsayılan: tüm gruplar kapalı; yalnızca aktif sayfanın bulunduğu grup açık.
+  const [collapsed, setCollapsed] = React.useState<Set<string>>(
+    () => new Set(groups.filter((g) => !g.items.some((i) => isActiveHref(pathname, i.href))).map((g) => g.label)),
+  );
   const toggle = (label: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -102,7 +105,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Button>
       </div>
       <div className="flex-1 overflow-y-auto py-2">
-        <NavAccordion groups={groups} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+        <NavAccordion key={inAdmin ? "admin" : "app"} groups={groups} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
       </div>
     </div>
   );
