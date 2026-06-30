@@ -122,6 +122,21 @@ export function applyMultiValue(values: string[], strategy: MultiValueStrategy):
   }
 }
 
+/**
+ * KDV oranını farklı formatlardan otomatik normalize eder: "%20"→"20", "1"→"1",
+ * "20,0"→"20", "0.20"→"20" (0–1 arası ondalık oran yüzdeye çevrilir; 1 ve üzeri
+ * olduğu gibi kalır, çünkü %1 KDV geçerlidir). Geçersiz/boşsa null döner.
+ */
+export function normalizeVatRate(raw?: string | null): string | null {
+  if (raw == null) return null;
+  const cleaned = String(raw).replace(/%/g, "").trim().replace(",", ".");
+  if (cleaned === "") return null;
+  const n = parseFloat(cleaned);
+  if (!isFinite(n)) return null;
+  const pct = n > 0 && n < 1 ? n * 100 : n;
+  return String(Math.round(pct * 100) / 100);
+}
+
 /** Birden çok XML yolunu tek değere indirme yöntemleri (ör. farklı depo stoklarını topla). */
 export const COMBINE_MODES = [
   { key: "join", label: "Ayraçla Birleştir" },

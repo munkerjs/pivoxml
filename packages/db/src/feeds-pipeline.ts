@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { applyMultiValue, applyTransforms, combineValues, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
+import { applyMultiValue, applyTransforms, combineValues, normalizeVatRate, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
 import { ruleMatches, applyRuleAction } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
@@ -105,7 +105,7 @@ export function evaluateProduct(
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     price: sOrNull(fin.price), priceConverted: sOrNull(fin.priceConverted), currency: sOrNull(fin.currency),
-    vat: sOrNull(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
+    vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
     stockUnit: sOrNull(fin.stockUnit), en: sOrNull(fin.en), boy: sOrNull(fin.boy), yukseklik: sOrNull(fin.yukseklik),
     genislik: sOrNull(fin.genislik), weight: sOrNull(fin.weight), extraShipping: sOrNull(fin.extraShipping),
     images: mapped.images, status: true, dataHash: dataHash(fin, mapped.images),

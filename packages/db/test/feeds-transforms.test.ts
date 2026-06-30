@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { applyTransform, applyTransforms, applyMultiValue, combineValues } from "../src/feeds-transforms";
+import { applyTransform, applyTransforms, applyMultiValue, combineValues, normalizeVatRate } from "../src/feeds-transforms";
 
 test("Turkish case transforms", () => {
   expect(applyTransform("istanbul", "uppercase_tr")).toBe("İSTANBUL");
@@ -36,4 +36,18 @@ test("combineValues — çok yolu birleştirme", () => {
   expect(combineValues(["3", "5", "2"], "min")).toBe("2");
   expect(combineValues(["a", "b", "c"], "join", " - ")).toBe("a - b - c");
   expect(combineValues(["a", "", "c"], "join", ",")).toBe("a,c"); // boşlar atlanır
+});
+
+test("normalizeVatRate — farklı formatlar otomatik", () => {
+  expect(normalizeVatRate("%20")).toBe("20");
+  expect(normalizeVatRate("20")).toBe("20");
+  expect(normalizeVatRate("1")).toBe("1");       // %1 KDV geçerli, bozulmaz
+  expect(normalizeVatRate("%1")).toBe("1");
+  expect(normalizeVatRate("20,0")).toBe("20");
+  expect(normalizeVatRate("0.20")).toBe("20");   // 0–1 arası oran → yüzde
+  expect(normalizeVatRate("0,18")).toBe("18");
+  expect(normalizeVatRate(" % 8 ")).toBe("8");
+  expect(normalizeVatRate("")).toBeNull();
+  expect(normalizeVatRate(null)).toBeNull();
+  expect(normalizeVatRate("abc")).toBeNull();
 });
