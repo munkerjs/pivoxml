@@ -32,6 +32,8 @@ export {
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
 export { upsertFeedProduct, listFeedProductsPage, countFeedProducts } from "./feeds-products";
 export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult } from "./feeds-products";
+export { getValues, mapProduct, applyRules, applyFinance, dataHash } from "./feeds-pipeline";
+export type { PField } from "./feeds-pipeline";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {
