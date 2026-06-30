@@ -37,6 +37,7 @@
     "nodemailer": "^9.0.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
+    "saxes": "^6.0.0",
     "sonner": "^2.0.7",
     "sweetalert2": "^11.26.25",
     "tailwind-merge": "^3.6.0",

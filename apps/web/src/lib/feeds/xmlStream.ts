@@ -1,0 +1,68 @@
+import { SaxesParser } from "saxes";
+
+type Frame = { obj: Record<string, unknown>; text: string; rich: boolean };
+
+const newFrame = (attrs: Record<string, string>): Frame => {
+  const obj: Record<string, unknown> = {};
+  let rich = false;
+  for (const [k, v] of Object.entries(attrs)) { obj[`@_${k}`] = v; rich = true; }
+  return { obj, text: "", rich };
+};
+
+const attach = (parent: Frame, key: string, val: unknown) => {
+  if (key in parent.obj) {
+    const ex = parent.obj[key];
+    if (Array.isArray(ex)) ex.push(val); else parent.obj[key] = [ex, val];
+  } else parent.obj[key] = val;
+  parent.rich = true;
+};
+
+/**
+ * XML akışını tek tek ürün düğümüne çözer (sabit bellek). Çıktı nesnesi fast-xml-parser
+ * (ignoreAttributes:false, attributeNamePrefix:"@_", trimValues:true) ile paritedir.
+ * @param productTag Ürün düğümünün etiket adı (productNodePath'in yaprağı, ör. "Product").
+ */
+export async function streamProducts(
+  body: ReadableStream<Uint8Array>,
+  productTag: string,
+  onProduct: (obj: Record<string, unknown>) => void | Promise<void>,
+  onBytes?: (deltaBytes: number) => void,
+): Promise<void> {
+  const parser = new SaxesParser();
+  let capturing = false;
+  let stack: Frame[] = [];
+  const pending: Record<string, unknown>[] = [];
+  let parseErr: Error | null = null;
+
+  parser.on("error", (e) => { parseErr = e as Error; });
+  parser.on("opentag", (tag) => {
+    const attrs = tag.attributes as Record<string, string>;
+    if (!capturing) { if (tag.name === productTag) { capturing = true; stack = [newFrame(attrs)]; } return; }
+    stack.push(newFrame(attrs));
+  });
+  parser.on("text", (t) => { if (capturing && stack.length) stack[stack.length - 1].text += t; });
+  parser.on("closetag", (tag) => {
+    if (!capturing) return;
+    const frame = stack.pop()!;
+    const text = frame.text.trim();
+    if (stack.length === 0) { capturing = false; pending.push(frame.obj); return; }
+    let value: unknown;
+    if (frame.rich) { if (text !== "") frame.obj["#text"] = text; value = frame.obj; } else value = text;
+    attach(stack[stack.length - 1], tag.name, value);
+  });
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onBytes?.(value.byteLength);
+    parser.write(decoder.decode(value, { stream: true }));
+    if (parseErr) throw parseErr;
+    for (const p of pending) await onProduct(p);
+    pending.length = 0;
+  }
+  parser.close();
+  if (parseErr) throw parseErr;
+  for (const p of pending) await onProduct(p);
+}
