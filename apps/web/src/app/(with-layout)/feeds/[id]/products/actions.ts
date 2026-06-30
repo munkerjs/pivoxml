@@ -1,0 +1,10 @@
+"use server";
+import { listFeedProductsPage, type FeedProductRow } from "@velocity/db";
+import { currentTenantId } from "@/lib/tenant";
+import type { DataGridQuery } from "@/components/common/DataGrid";
+
+export async function fetchProductsPage(feedId: string, q: DataGridQuery): Promise<{ rows: FeedProductRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  return listFeedProductsPage(tid, feedId, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined });
+}
