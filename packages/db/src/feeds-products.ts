@@ -156,6 +156,13 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
   });
 }
 
+export async function getFeedProduct(tenantId: string, productId: string): Promise<FeedProductRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const row = await tx.query.feedProducts.findFirst({ where: eq(schema.feedProducts.id, productId) });
+    return (row as FeedProductRow) ?? null;
+  });
+}
+
 export async function countFeedProducts(tenantId: string, feedId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const [{ value }] = await tx.select({ value: count() }).from(schema.feedProducts).where(eq(schema.feedProducts.feedId, feedId));

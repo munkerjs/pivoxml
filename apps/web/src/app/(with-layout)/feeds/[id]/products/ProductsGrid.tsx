@@ -1,5 +1,6 @@
 "use client";
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { SlidersHorizontal } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { FeedProductRow, FeedProductFilters, FeedProductFacets } from "@velocity/db";
@@ -63,19 +64,23 @@ export function ProductsGrid({ feedId, initialData, facets }: {
     {
       id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
         const img = row.original.images?.[0];
-        // eslint-disable-next-line @next/next/no-img-element
-        return img ? <img src={img} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />;
+        return (
+          <Link href={`/feeds/${feedId}/products/${row.original.id}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {img ? <img src={img} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />}
+          </Link>
+        );
       },
     },
     { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "name", header: "Ürün Adı", cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/feeds/${feedId}/products/${row.original.id}`} className="font-medium text-foreground hover:underline">{row.original.name ?? row.original.matchValue}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "price", header: "Ham Fiyat", cell: ({ row }) => fmtPrice(row.original.price, row.original.currency) },
     { accessorKey: "vat", header: "KDV", cell: ({ row }) => fmtVat(row.original.vat) },
     { accessorKey: "stock", header: "Stok", cell: ({ row }) => fmtStock(row.original.stock, row.original.stockUnit) },
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ getValue }) => getValue() ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
-  ], []);
+  ], [feedId]);
 
   const filterBtn = (
     <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
