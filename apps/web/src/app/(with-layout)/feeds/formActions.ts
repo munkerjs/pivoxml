@@ -1,0 +1,42 @@
+"use server";
+import { redirect } from "next/navigation";
+import { createFeed, updateFeed, type MatchMethod, type FeedCurrency } from "@velocity/db";
+import { currentTenantId } from "@/lib/tenant";
+
+export async function saveFeed(formData: FormData): Promise<void> {
+  const tid = await currentTenantId();
+  if (!tid) redirect("/login");
+  const id = String(formData.get("id") ?? "");
+  const str = (k: string) => { const v = String(formData.get(k) ?? "").trim(); return v === "" ? null : v; };
+
+  let headers: Record<string, string> = {};
+  try { const h = String(formData.get("authHeaders") ?? "").trim(); if (h) headers = JSON.parse(h); } catch { headers = {}; }
+
+  const ua = String(formData.get("userAgent") ?? "");
+  const uaManual = String(formData.get("userAgentManual") ?? "").trim();
+  const cron = String(formData.get("cronExpr") ?? "");
+  const cronManual = String(formData.get("cronManual") ?? "").trim();
+
+  const data = {
+    supplierId: String(formData.get("supplierId") ?? ""),
+    name: String(formData.get("name") ?? "").trim(),
+    xmlUrl: String(formData.get("xmlUrl") ?? "").trim(),
+    status: formData.get("status") === "on",
+    productBatchSize: Number(formData.get("productBatchSize") ?? 500) || 500,
+    matchMethod: (String(formData.get("matchMethod") ?? "sku_sku")) as MatchMethod,
+    productNodePath: str("productNodePath"),
+    authUsername: str("authUsername"),
+    authPassword: String(formData.get("authPassword") ?? ""),
+    authHeaders: headers,
+    encoding: String(formData.get("encoding") ?? "UTF-8"),
+    userAgent: ua === "manual" ? (uaManual || null) : (ua || null),
+    proxyIp: str("proxyIp"),
+    fallbackCurrency: (String(formData.get("fallbackCurrency") ?? "TRY")) as FeedCurrency,
+    fxSource: (String(formData.get("fxSource") ?? "tcmb")) as "tcmb" | "manual",
+    scheduleStatus: formData.get("scheduleStatus") === "on",
+    cronExpr: cron === "manual" ? (cronManual || null) : (cron || null),
+  };
+  if (id) await updateFeed(tid, id, data);
+  else await createFeed(tid, data);
+  redirect("/feeds");
+}

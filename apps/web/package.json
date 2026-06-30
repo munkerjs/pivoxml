@@ -29,6 +29,7 @@
     "@velocity/db": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "fast-xml-parser": "^5.9.3",
     "lucide-react": "^1.21.0",
     "next": "16.1.6",
     "next-auth": "5.0.0-beta.25",
