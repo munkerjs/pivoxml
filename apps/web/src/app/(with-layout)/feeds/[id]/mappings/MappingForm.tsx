@@ -28,7 +28,8 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
           <Label className="flex items-center">Hedef Alan<InfoTip text="Verinin sistemimizdeki hangi ürün alanına yazılacağı (ör. Ürün Adı, Fiyat)." /></Label>
           <select name="targetField" required className={sel}>
             <option value="">— Seçiniz —</option>
-            {targetFields.map((f) => <option key={f.key} value={f.key}>{requiredKeys.includes(f.key) ? `[ZORUNLU] - ${f.label}` : f.label}</option>)}
+            {[...targetFields].sort((a, b) => Number(requiredKeys.includes(b.key)) - Number(requiredKeys.includes(a.key)))
+              .map((f) => <option key={f.key} value={f.key}>{requiredKeys.includes(f.key) ? `[ZORUNLU] - ${f.label}` : f.label}</option>)}
           </select>
           {targetFields.length === 0 && <p className="text-xs text-muted-foreground">Tüm alanlar eşleştirildi.</p>}
         </div>
