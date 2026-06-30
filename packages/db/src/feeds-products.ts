@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, lte, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -98,12 +98,49 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
   });
 }
 
-export interface FeedProductsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string }
+export interface FeedProductFilters {
+  name?: string; brand?: string; noImages?: boolean; sku?: string; gtin?: string; mpn?: string;
+  priceMin?: number; priceMax?: number; vat?: string; stockMin?: number; stockMax?: number;
+  currency?: string; minOrder?: number; status?: "active" | "passive";
+}
+export interface FeedProductsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: FeedProductFilters }
+
+export interface FeedProductFacets { brands: string[]; vats: string[]; currencies: string[]; minOrders: number[] }
+
+/** Bu feed'deki ürünlere göre dinamik filtre seçenekleri (marka, KDV, para birimi, min sipariş). */
+export async function getFeedProductFacets(tenantId: string, feedId: string): Promise<FeedProductFacets> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts;
+    const feed = eq(p.feedId, feedId);
+    const brands = await tx.selectDistinct({ v: p.brand }).from(p).where(feed).orderBy(asc(p.brand));
+    const vats = await tx.selectDistinct({ v: p.vat }).from(p).where(feed).orderBy(asc(p.vat));
+    const currencies = await tx.selectDistinct({ v: p.currency }).from(p).where(feed).orderBy(asc(p.currency));
+    const minOrders = await tx.selectDistinct({ v: p.minOrder }).from(p).where(feed).orderBy(asc(p.minOrder));
+    const clean = <T,>(rows: { v: T | null }[]) => rows.map((r) => r.v).filter((v): v is T => v != null && v !== "");
+    return { brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders) };
+  });
+}
 
 export async function listFeedProductsPage(tenantId: string, feedId: string, q: FeedProductsPageQuery): Promise<{ rows: FeedProductRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
-    const conds: SQL[] = [eq(schema.feedProducts.feedId, feedId)];
-    if (q.search) conds.push(ilike(schema.feedProducts.name, `%${q.search}%`));
+    const p = schema.feedProducts;
+    const conds: SQL[] = [eq(p.feedId, feedId)];
+    if (q.search) conds.push(ilike(p.name, `%${q.search}%`));
+    const f = q.filters ?? {};
+    if (f.name) conds.push(ilike(p.name, `%${f.name}%`));
+    if (f.brand) conds.push(eq(p.brand, f.brand));
+    if (f.noImages) conds.push(sql`jsonb_array_length(${p.images}) = 0`);
+    if (f.sku) conds.push(ilike(p.sku, `%${f.sku}%`));
+    if (f.gtin) conds.push(ilike(p.gtin, `%${f.gtin}%`));
+    if (f.mpn) conds.push(ilike(p.mpn, `%${f.mpn}%`));
+    if (f.priceMin != null) conds.push(gte(p.price, String(f.priceMin)));
+    if (f.priceMax != null) conds.push(lte(p.price, String(f.priceMax)));
+    if (f.vat) conds.push(eq(p.vat, f.vat));
+    if (f.stockMin != null) conds.push(gte(p.stock, f.stockMin));
+    if (f.stockMax != null) conds.push(lte(p.stock, f.stockMax));
+    if (f.currency) conds.push(eq(p.currency, f.currency));
+    if (f.minOrder != null) conds.push(eq(p.minOrder, f.minOrder));
+    if (f.status) conds.push(eq(p.status, f.status === "active"));
     const where = and(...conds);
     const [{ value: total }] = await tx.select({ value: count() }).from(schema.feedProducts).where(where);
     const SORT_COLS = {

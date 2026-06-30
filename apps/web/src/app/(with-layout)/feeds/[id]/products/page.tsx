@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getFeed, listFeedProductsPage } from "@velocity/db";
+import { getFeed, listFeedProductsPage, getFeedProductFacets } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,8 +14,11 @@ export default async function FeedProductsPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const feed = await getFeed(tid, id);
   if (!feed) notFound();
-  // İlk sayfayı sunucuda ön-yükle (DataGrid varsayılanı: pageIndex 0, pageSize 10).
-  const first = await listFeedProductsPage(tid, id, { pageIndex: 0, pageSize: 10 });
+  // İlk sayfayı sunucuda ön-yükle (DataGrid varsayılanı: pageIndex 0, pageSize 10) + filtre facet'leri.
+  const [first, facets] = await Promise.all([
+    listFeedProductsPage(tid, id, { pageIndex: 0, pageSize: 10 }),
+    getFeedProductFacets(tid, id),
+  ]);
 
   return (
     <div>
@@ -24,7 +27,7 @@ export default async function FeedProductsPage({ params }: { params: Promise<{ i
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Havuzdaki ürün sayısı: <span className="font-medium text-foreground">{first.total}</span></p>
       </div>
-      <Card><CardContent><ProductsGrid feedId={id} initialData={first} /></CardContent></Card>
+      <Card><CardContent><ProductsGrid feedId={id} initialData={first} facets={facets} /></CardContent></Card>
     </div>
   );
 }
