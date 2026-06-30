@@ -50,6 +50,10 @@ export interface DataGridProps<T> {
   defaultSort?: SortingState;
   /** Sunucuda ön-yüklenmiş ilk sayfa: açılışta client fetch round-trip'i atlanır. */
   initialData?: { rows: T[]; total: number };
+  /** Arama kutusunu gizle (ör. yerine özel filtre paneli kullanılıyorsa). */
+  hideSearch?: boolean;
+  /** Sol araç çubuğuna ek bileşen (ör. Filtreler butonu). */
+  toolbarLeft?: React.ReactNode;
 }
 
 function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -65,7 +69,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
-  enableColumnToggle, enableSortMenu, defaultSort, initialData,
+  enableColumnToggle, enableSortMenu, defaultSort, initialData, hideSearch, toolbarLeft,
 }: DataGridProps<T>) {
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
   const [total, setTotal] = React.useState(initialData?.total ?? 0);
@@ -187,10 +191,13 @@ export function DataGrid<T>({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full max-w-xs">
-            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-            <Input className="pl-8" placeholder={searchPlaceholder ?? "Ara..."} value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
+          {toolbarLeft}
+          {!hideSearch && (
+            <div className="relative w-full max-w-xs">
+              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+              <Input className="pl-8" placeholder={searchPlaceholder ?? "Ara..."} value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+          )}
           {enableSortMenu && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

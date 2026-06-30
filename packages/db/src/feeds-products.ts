@@ -106,7 +106,13 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     if (q.search) conds.push(ilike(schema.feedProducts.name, `%${q.search}%`));
     const where = and(...conds);
     const [{ value: total }] = await tx.select({ value: count() }).from(schema.feedProducts).where(where);
-    const orderCol = q.sort?.id === "name" ? schema.feedProducts.name : schema.feedProducts.updatedAt;
+    const SORT_COLS = {
+      name: schema.feedProducts.name, brand: schema.feedProducts.brand, sku: schema.feedProducts.sku,
+      gtin: schema.feedProducts.gtin, mpn: schema.feedProducts.mpn, price: schema.feedProducts.price,
+      vat: schema.feedProducts.vat, stock: schema.feedProducts.stock, currency: schema.feedProducts.currency,
+      minOrder: schema.feedProducts.minOrder, status: schema.feedProducts.status,
+    } as const;
+    const orderCol = (q.sort && q.sort.id in SORT_COLS) ? SORT_COLS[q.sort.id as keyof typeof SORT_COLS] : schema.feedProducts.updatedAt;
     const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
     const rows = await tx.select().from(schema.feedProducts).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as FeedProductRow[], total };
