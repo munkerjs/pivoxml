@@ -36,9 +36,9 @@ export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProd
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot } from "./feeds-pipeline";
 export {
   createFeedRun, finishFeedRun, addFeedRunEvent, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, getLatestFeedRun,
+  updateFeedRunProgress, getLatestFeedRun, listFeedRunEventsPage,
 } from "./feeds-runs";
-export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch } from "./feeds-runs";
+export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {

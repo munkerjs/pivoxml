@@ -15,8 +15,10 @@ export function getValues(fields: PField[], sourcePath: string): string[] {
   return fields.filter((f) => f.path.startsWith(`${sourcePath}[`) || f.path.startsWith(`${sourcePath}.`)).map((f) => f.value);
 }
 
-/** Alan eşlemelerini uygular. Zorunlu bir alan boşsa null döner (ürün atlanır). */
-export function mapProduct(fields: PField[], mappings: MappingRow[]): { product: Record<string, string>; images: string[] } | null {
+export type MapResult = { product: Record<string, string>; images: string[] } | { missingField: string };
+
+/** Alan eşlemelerini uygular. Zorunlu bir alan boşsa { missingField } döner (ürün atlanır). */
+export function mapProduct(fields: PField[], mappings: MappingRow[]): MapResult {
   const product: Record<string, string> = {};
   let images: string[] = [];
   for (const m of mappings) {
@@ -37,7 +39,7 @@ export function mapProduct(fields: PField[], mappings: MappingRow[]): { product:
       : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
     v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
-    if (m.required && v === "") return null;
+    if (m.required && v === "") return { missingField: m.targetField };
     product[m.targetField] = v;
   }
   return { product, images };
@@ -78,7 +80,7 @@ export type SkipReason = "mapping_failed" | "skipped_rule" | "skipped_no_value";
 export interface ProductSnapshot { name: string | null; sku: string | null; price: string | null; stock: string | null }
 export type EvalOutcome =
   | { kind: "ready"; input: FeedProductInput }
-  | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot };
+  | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot; missingField?: string };
 
 const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
 const iOrNull = (v?: string) => (v != null && v !== "" ? Math.trunc(parseFloat(v.replace(",", ".")) || 0) : null);
@@ -93,7 +95,7 @@ export function evaluateProduct(
   opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rate: number },
 ): EvalOutcome {
   const mapped = mapProduct(fields, mappings);
-  if (!mapped) return { kind: "skip", reason: "mapping_failed", ref: "", snapshot: EMPTY_SNAP };
+  if ("missingField" in mapped) return { kind: "skip", reason: "mapping_failed", ref: "", snapshot: EMPTY_SNAP, missingField: mapped.missingField };
   const ruled = applyRules(fields, mapped.product, rules);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
   if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };

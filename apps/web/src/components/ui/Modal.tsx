@@ -2,6 +2,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 /** Portal tabanlı, ekran ortasında modal. Tüm sistemde form/seçim için ortak kullanılır. */
@@ -16,7 +17,7 @@ export function Modal({ open, onClose, title, children, className }: {
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className={"relative z-10 flex max-h-[88vh] w-full max-w-2xl flex-col rounded-lg border bg-popover shadow-xl " + (className ?? "")}>
+      <div className={cn("relative z-10 flex max-h-[88vh] w-full max-w-2xl flex-col rounded-lg border bg-popover shadow-xl", className)}>
         {title && (
           <div className="flex items-center justify-between gap-2 border-b p-3">
             <h3 className="text-sm font-semibold">{title}</h3>

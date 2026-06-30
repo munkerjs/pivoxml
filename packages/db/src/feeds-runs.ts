@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, lt, or } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -81,6 +81,22 @@ export async function getLatestFeedRun(tenantId: string, feedId: string): Promis
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.select().from(schema.feedRuns).where(eq(schema.feedRuns.feedId, feedId)).orderBy(desc(schema.feedRuns.startedAt)).limit(1);
     return (rows[0] as FeedRunRow) ?? null;
+  });
+}
+
+export interface RunEventsPageQuery { pageIndex: number; pageSize: number; search?: string }
+export async function listFeedRunEventsPage(tenantId: string, runId: string, q: RunEventsPageQuery): Promise<{ rows: FeedRunEventRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const e = schema.feedRunEvents;
+    const conds = [eq(e.runId, runId)];
+    if (q.search) {
+      const s = `%${q.search}%`;
+      conds.push(or(ilike(e.productName, s), ilike(e.productSku, s), ilike(e.productRef, s))!);
+    }
+    const where = and(...conds);
+    const [{ value: total }] = await tx.select({ value: count() }).from(e).where(where);
+    const rows = await tx.select().from(e).where(where).orderBy(asc(e.createdAt)).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    return { rows: rows as FeedRunEventRow[], total };
   });
 }
 

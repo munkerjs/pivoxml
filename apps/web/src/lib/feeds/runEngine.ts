@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
-  updateFeedRunProgress,
+  updateFeedRunProgress, productFieldLabel,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -78,10 +78,13 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
           skipped++; lastRef = out.ref || out.snapshot.name || "";
           if (eventCount < MAX_EVENTS) {
             eventCount++;
+            const message = out.reason === "mapping_failed" && out.missingField
+              ? `Zorunlu alan boş: ${productFieldLabel(out.missingField)}`
+              : (SKIP_MSG[out.reason] ?? out.reason);
             await addFeedRunEvent(tid, {
               runId, feedId, level: "warn", type: out.reason, productRef: out.ref || null,
               productName: out.snapshot.name, productSku: out.snapshot.sku, productPrice: out.snapshot.price, productStock: out.snapshot.stock,
-              message: SKIP_MSG[out.reason] ?? out.reason,
+              message,
             });
           }
         } else {

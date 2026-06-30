@@ -40,7 +40,7 @@ test("mapProduct with transforms, default, images, required-skip", () => {
   expect(r.images).toEqual(["a.jpg", "b.jpg"]);
 
   const req = mapProduct(fields, [map({ targetField: "matchValue", sourcePath: "Product.Missing", required: true })]);
-  expect(req).toBeNull();
+  expect(req).toEqual({ missingField: "matchValue" });
 });
 
 test("mapProduct birden çok kaynak yolunu birleştirir (depo stokları)", () => {
