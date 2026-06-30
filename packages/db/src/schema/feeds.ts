@@ -123,6 +123,18 @@ export const feedProducts = pgTable("feed_products", {
   matchIdx: uniqueIndex("feed_products_match_uniq").on(t.feedId, t.matchValue),
 }));
 
+export const feedProductHistory = pgTable("feed_product_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => supplierFeeds.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").notNull().references(() => feedProducts.id, { onDelete: "cascade" }),
+  price: numeric("price", { precision: 14, scale: 4 }),
+  stock: integer("stock"),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  productIdx: index("feed_product_history_product_idx").on(t.productId),
+}));
+
 export const feedRuns = pgTable("feed_runs", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),

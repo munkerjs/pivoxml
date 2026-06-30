@@ -58,22 +58,17 @@ export function ProductGallery({ images }: { images: string[] }) {
       {images.length > 1 && <Thumbs size="size-14" />}
 
       {lightbox && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-black/85 p-4" onClick={() => setLightbox(false)}>
-          <button type="button" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20" onClick={() => setLightbox(false)}><X className="size-5" /></button>
-          <div className="relative flex max-h-[80vh] w-full max-w-4xl items-center justify-center" onClick={(e) => e.stopPropagation()} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={images[active]} alt="" className="max-h-[80vh] w-auto object-contain" />
-            {images.length > 1 && (
-              <>
-                <button type="button" onClick={() => go(-1)} className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"><ChevronLeft className="size-6" /></button>
-                <button type="button" onClick={() => go(1)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"><ChevronRight className="size-6" /></button>
-              </>
-            )}
-          </div>
+        // Backdrop'a (boş siyah alana) tıklayınca kapanır; görsel/ok/thumbnail tıklamaları yayılmaz.
+        <div className="fixed inset-0 z-[120] flex flex-col items-center justify-center bg-black/85 p-4" onClick={() => setLightbox(false)} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          <button type="button" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20" onClick={(e) => { e.stopPropagation(); setLightbox(false); }}><X className="size-5" /></button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={images[active]} alt="" onClick={(e) => e.stopPropagation()} className="max-h-[80vh] w-auto max-w-full object-contain" />
           {images.length > 1 && (
-            <div className="mt-4 max-w-full overflow-x-auto" onClick={(e) => e.stopPropagation()}>
-              <Thumbs size="size-12" />
-            </div>
+            <>
+              <button type="button" onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"><ChevronLeft className="size-6" /></button>
+              <button type="button" onClick={(e) => { e.stopPropagation(); go(1); }} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"><ChevronRight className="size-6" /></button>
+              <div className="mt-4 max-w-full overflow-x-auto" onClick={(e) => e.stopPropagation()}><Thumbs size="size-12" /></div>
+            </>
           )}
         </div>,
         document.body,

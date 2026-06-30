@@ -89,7 +89,15 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
         },
         setWhere: sql`${schema.feedProducts.dataHash} IS DISTINCT FROM excluded.data_hash`,
       })
-      .returning({ inserted: sql<boolean>`(xmax = 0)` });
+      .returning({ id: schema.feedProducts.id, matchValue: schema.feedProducts.matchValue, inserted: sql<boolean>`(xmax = 0)` });
+
+    // Etkilenen (eklenen/güncellenen) ürünler için fiyat/stok geçmişi yaz.
+    const byMatch = new Map(rows.map((r) => [r.matchValue, r]));
+    const history = ret.map((r) => {
+      const src = byMatch.get(r.matchValue);
+      return { tenantId, feedId: src?.feedId ?? rows[0].feedId, productId: r.id, price: src?.price ?? null, stock: src?.stock ?? null };
+    });
+    if (history.length) await tx.insert(schema.feedProductHistory).values(history);
 
     const inserted = ret.filter((r) => r.inserted).length;
     const updated = ret.length - inserted;
@@ -155,6 +163,16 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
     const rows = await tx.select().from(schema.feedProducts).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as FeedProductRow[], total };
+  });
+}
+
+export interface ProductHistoryRow { id: string; price: string | null; stock: number | null; recordedAt: Date }
+export async function getProductHistory(tenantId: string, productId: string, limit = 200): Promise<ProductHistoryRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const h = schema.feedProductHistory;
+    const rows = await tx.select({ id: h.id, price: h.price, stock: h.stock, recordedAt: h.recordedAt })
+      .from(h).where(eq(h.productId, productId)).orderBy(desc(h.recordedAt)).limit(limit);
+    return rows as ProductHistoryRow[];
   });
 }
 
