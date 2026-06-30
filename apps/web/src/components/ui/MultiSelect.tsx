@@ -37,7 +37,7 @@ export function MultiSelect({ name, options, defaultValue = [], placeholder }: {
         />
       </div>
       {open && available.length > 0 && (
-        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
+        <div className="mt-1 max-h-48 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
           {available.map((o) => (
             <button key={o.key} type="button" onMouseDown={(e) => { e.preventDefault(); add(o.key); }}
               className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent">
