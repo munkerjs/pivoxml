@@ -22,6 +22,8 @@ export { createFeed, updateFeed, getFeed, getFeedAuthPassword, deleteFeeds, list
 export type { FeedRow, FeedListRow, FeedInput, FeedsPageQuery } from "./feeds";
 export * from "./feeds-catalog";
 export * from "./feeds-transforms";
+export { listMappings, createMapping, updateMapping, deleteMappings } from "./feeds-mappings";
+export type { MappingRow, MappingInput } from "./feeds-mappings";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {

@@ -33,3 +33,21 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   tenantIdx: index("supplier_feeds_tenant_idx").on(t.tenantId),
   supplierIdx: index("supplier_feeds_supplier_idx").on(t.supplierId),
 }));
+
+export const feedFieldMappings = pgTable("feed_field_mappings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => supplierFeeds.id, { onDelete: "cascade" }),
+  targetField: text("target_field").notNull(),
+  sourcePath: text("source_path").notNull().default(""),
+  isAttribute: boolean("is_attribute").notNull().default(false),
+  multiValueStrategy: text("multi_value_strategy").notNull().default("direct"),
+  defaultValue: text("default_value"),
+  transforms: jsonb("transforms").$type<string[]>().notNull().default([]),
+  required: boolean("required").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  feedIdx: index("feed_field_mappings_feed_idx").on(t.feedId),
+}));
