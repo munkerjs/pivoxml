@@ -7,13 +7,13 @@ import { InfoTip } from "@/components/ui/InfoTip";
 import { XmlExplorer } from "../../../XmlExplorer";
 import { saveCondition } from "../actions";
 
-export function ConditionForm({ feedId, ruleId, operators }: {
-  feedId: string; ruleId: string; operators: readonly { key: string; label: string }[];
+export function ConditionForm({ feedId, ruleId, operators, onDone }: {
+  feedId: string; ruleId: string; operators: readonly { key: string; label: string }[]; onDone?: () => void;
 }) {
   const [sourcePath, setSourcePath] = useState("");
   const [saving, setSaving] = useState(false);
   return (
-    <form action={async (fd) => { setSaving(true); await saveCondition(feedId, ruleId, fd); setSaving(false); setSourcePath(""); }} className="space-y-3">
+    <form action={async (fd) => { setSaving(true); await saveCondition(feedId, ruleId, fd); setSaving(false); setSourcePath(""); onDone?.(); }} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5 sm:col-span-3">
           <Label className="flex items-center">XML Kaynak Yolu<InfoTip text="Koşulun bakacağı XML düğümü. Sağdaki 'XML'den Getir' ile ağaçtan seçebilirsiniz." /></Label>

@@ -11,16 +11,17 @@ import { saveMapping } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
-export function MappingForm({ feedId, targetFields, strategies, transforms }: {
+export function MappingForm({ feedId, targetFields, strategies, transforms, onDone }: {
   feedId: string;
   targetFields: readonly { key: string; label: string }[];
   strategies: readonly { key: string; label: string }[];
   transforms: readonly { key: string; label: string }[];
+  onDone?: () => void;
 }) {
   const [sourcePath, setSourcePath] = useState("");
   const [saving, setSaving] = useState(false);
   return (
-    <form action={async (fd) => { setSaving(true); await saveMapping(feedId, fd); setSaving(false); setSourcePath(""); }} className="space-y-4">
+    <form action={async (fd) => { setSaving(true); await saveMapping(feedId, fd); setSaving(false); setSourcePath(""); onDone?.(); }} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label className="flex items-center">Hedef Alan<InfoTip text="Verinin sistemimizdeki hangi ürün alanına yazılacağı (ör. Ürün Adı, Fiyat)." /></Label>

@@ -10,16 +10,19 @@ import { saveRule } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
-export function RuleForm({ feedId, rule, actionTypes, logics, targetFields }: {
+export function RuleForm({ feedId, rule, actionTypes, logics, targetFields, onDone }: {
   feedId: string;
   rule?: RuleRow;
   actionTypes: readonly { key: string; label: string }[];
   logics: readonly { key: string; label: string }[];
   targetFields: readonly { key: string; label: string }[];
+  onDone?: () => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [actionType, setActionType] = useState<string>(rule?.actionType ?? "skip");
+  const needsTarget = actionType !== "skip";
   return (
-    <form action={async (fd) => { setSaving(true); await saveRule(feedId, fd); setSaving(false); }} className="space-y-4">
+    <form action={async (fd) => { setSaving(true); await saveRule(feedId, fd); setSaving(false); onDone?.(); }} className="space-y-4">
       {rule && <input type="hidden" name="id" value={rule.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label className="flex items-center">Kural Adı<InfoTip text="Bu kuralı tanımak için verdiğiniz isim." /></Label><Input name="name" defaultValue={rule?.name} required /></div>
@@ -32,18 +35,22 @@ export function RuleForm({ feedId, rule, actionTypes, logics, targetFields }: {
         </div>
         <div className="space-y-1.5">
           <Label className="flex items-center">Aksiyon Tipi<InfoTip text="Koşullar sağlandığında yapılacak işlem (ör. ürünü atla, fiyatı değiştir, bir alanı ayarla)." /></Label>
-          <select name="actionType" defaultValue={rule?.actionType ?? "skip"} className={sel}>
+          <select name="actionType" value={actionType} onChange={(e) => setActionType(e.target.value)} className={sel}>
             {actionTypes.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}
           </select>
         </div>
-        <div className="space-y-1.5">
-          <Label className="flex items-center">Aksiyon Hedef Alanı <span className="text-xs text-muted-foreground">(atla hariç)</span><InfoTip text="Aksiyonun hangi ürün alanına uygulanacağı. 'Atla' aksiyonunda gerekmez." /></Label>
-          <select name="actionField" defaultValue={rule?.actionConfig?.field ?? ""} className={sel}>
-            <option value="">—</option>
-            {targetFields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-          </select>
-        </div>
-        <div className="space-y-1.5"><Label className="flex items-center">Aksiyon Değeri<InfoTip text="Aksiyona göre kullanılacak değer (ör. yüzde/sabit tutar, atanacak metin)." /></Label><Input name="actionValue" defaultValue={rule?.actionConfig?.value ?? ""} placeholder="ör. 10 veya -5 veya 1.2" /></div>
+        {needsTarget && (
+          <>
+            <div className="space-y-1.5">
+              <Label className="flex items-center">Aksiyon Hedef Alanı<InfoTip text="Aksiyonun hangi ürün alanına uygulanacağı." /></Label>
+              <select name="actionField" defaultValue={rule?.actionConfig?.field ?? ""} className={sel}>
+                <option value="">—</option>
+                {targetFields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5"><Label className="flex items-center">Aksiyon Değeri<InfoTip text="Aksiyona göre kullanılacak değer (ör. yüzde/sabit tutar, atanacak metin)." /></Label><Input name="actionValue" defaultValue={rule?.actionConfig?.value ?? ""} placeholder="ör. 10 veya -5 veya 1.2" /></div>
+          </>
+        )}
       </div>
       <div className="flex items-center gap-3"><Switch name="isActive" defaultChecked={rule?.isActive ?? true} /><Label>Aktif</Label></div>
       <div className="flex justify-end"><Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : (rule ? "Güncelle" : "Kural Ekle")}</Button></div>

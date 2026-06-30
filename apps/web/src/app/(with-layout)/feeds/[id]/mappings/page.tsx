@@ -1,14 +1,12 @@
 import { notFound, redirect } from "next/navigation";
-import { Trash2 } from "lucide-react";
-import { getFeed, listMappings, PRODUCT_FIELDS, productFieldLabel, MULTI_VALUE_STRATEGIES, TRANSFORMS } from "@velocity/db";
+import { getFeed, listMappings, PRODUCT_FIELDS, MULTI_VALUE_STRATEGIES, TRANSFORMS } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { FeedTabs } from "../../FeedTabs";
-import { MappingForm } from "./MappingForm";
-import { removeMapping } from "./actions";
+import { MappingsTable } from "./MappingsTable";
+
+const FIELD_LABELS: Record<string, string> = Object.fromEntries(PRODUCT_FIELDS.map((f) => [f.key, f.label]));
 
 export default async function FeedMappingsPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
@@ -23,41 +21,10 @@ export default async function FeedMappingsPage({ params }: { params: Promise<{ i
       <PageHeader title={feed.name} parent="Tedarikçi Feedleri" parentHref="/feeds" />
       <FeedTabs feedId={id} />
 
-      <Card className="mb-4">
+      <Card>
         <CardHeader><CardTitle>Alan Eşleştirmeleri</CardTitle></CardHeader>
         <CardContent>
-          {mappings.length === 0 ? (
-            <p className="text-muted-foreground">Henüz eşleştirme yok. Aşağıdan ekleyin.</p>
-          ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader><TableRow><TableHead>Hedef Alan</TableHead><TableHead>Kaynak Alan</TableHead><TableHead>Varsayılan</TableHead><TableHead>XML Özellikli</TableHead><TableHead>Zorunlu</TableHead><TableHead></TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {mappings.map((m) => (
-                    <TableRow key={m.id}>
-                      <TableCell className="font-medium">{productFieldLabel(m.targetField)}</TableCell>
-                      <TableCell className="font-mono text-xs">{m.sourcePath || "—"}</TableCell>
-                      <TableCell>{m.defaultValue ?? "—"}</TableCell>
-                      <TableCell>{m.isAttribute ? "✓" : "—"}</TableCell>
-                      <TableCell>{m.required ? "✓" : "—"}</TableCell>
-                      <TableCell className="text-right">
-                        <form action={removeMapping.bind(null, id, m.id)}>
-                          <Button type="submit" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></Button>
-                        </form>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader><CardTitle>Yeni Eşleştirme</CardTitle></CardHeader>
-        <CardContent>
-          <MappingForm feedId={id} targetFields={PRODUCT_FIELDS} strategies={MULTI_VALUE_STRATEGIES} transforms={TRANSFORMS} />
+          <MappingsTable feedId={id} mappings={mappings} targetFields={PRODUCT_FIELDS} strategies={MULTI_VALUE_STRATEGIES} transforms={TRANSFORMS} fieldLabels={FIELD_LABELS} />
         </CardContent>
       </Card>
     </div>
