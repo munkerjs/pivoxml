@@ -1,10 +1,11 @@
 "use client";
 import React, { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ConditionRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
+import { DeleteButton } from "@/components/Common/DeleteButton";
 import { ConditionForm } from "./ConditionForm";
 import { removeCondition } from "../actions";
 
@@ -23,11 +24,7 @@ export function ConditionsTable({ feedId, ruleId, conditions, operators, opLabel
     { id: "val", header: "Karşılaştırma", cell: (c) => c.compareValue ?? "—" },
     {
       id: "__act", header: "", className: "text-right",
-      cell: (c) => (
-        <form action={removeCondition.bind(null, feedId, ruleId, c.id)}>
-          <Button type="submit" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></Button>
-        </form>
-      ),
+      cell: (c) => <DeleteButton action={removeCondition.bind(null, feedId, ruleId, c.id)} text="Bu koşul silinecek. Devam edilsin mi?" />,
     },
   ];
 

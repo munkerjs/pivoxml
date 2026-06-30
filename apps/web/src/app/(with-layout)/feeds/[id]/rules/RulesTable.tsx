@@ -1,12 +1,13 @@
 "use client";
 import React, { useState } from "react";
 import Link from "next/link";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { RuleListRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
+import { DeleteButton } from "@/components/Common/DeleteButton";
 import { RuleForm } from "./RuleForm";
 import { removeRule } from "./actions";
 
@@ -31,9 +32,7 @@ export function RulesTable({ feedId, rules, actionTypes, logics, targetFields, a
       cell: (r) => (
         <div className="flex justify-end gap-2">
           <Button asChild variant="outline" size="sm"><Link href={`/feeds/${feedId}/rules/${r.id}`}>Düzenle</Link></Button>
-          <form action={removeRule.bind(null, feedId, r.id)}>
-            <Button type="submit" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></Button>
-          </form>
+          <DeleteButton action={removeRule.bind(null, feedId, r.id)} text={`"${r.name}" kuralı ve koşulları silinecek. Devam edilsin mi?`} />
         </div>
       ),
     },

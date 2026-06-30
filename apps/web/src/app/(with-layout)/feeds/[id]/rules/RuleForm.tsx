@@ -42,9 +42,9 @@ export function RuleForm({ feedId, rule, actionTypes, logics, targetFields, onDo
         {needsTarget && (
           <>
             <div className="space-y-1.5">
-              <Label className="flex items-center">Aksiyon Hedef Alanı<InfoTip text="Aksiyonun hangi ürün alanına uygulanacağı." /></Label>
-              <select name="actionField" defaultValue={rule?.actionConfig?.field ?? ""} className={sel}>
-                <option value="">—</option>
+              <Label className="flex items-center">Aksiyon Hedef Alanı<InfoTip text="Aksiyonun hangi ürün alanına uygulanacağı. Bu aksiyon için zorunludur." /></Label>
+              <select name="actionField" defaultValue={rule?.actionConfig?.field ?? ""} required className={sel}>
+                <option value="">— Seçiniz —</option>
                 {targetFields.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
               </select>
             </div>

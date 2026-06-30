@@ -1,10 +1,11 @@
 "use client";
 import React, { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { MappingRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
+import { DeleteButton } from "@/components/Common/DeleteButton";
 import { MappingForm } from "./MappingForm";
 import { removeMapping } from "./actions";
 
@@ -27,11 +28,7 @@ export function MappingsTable({ feedId, mappings, targetFields, strategies, tran
     { id: "req", header: "Zorunlu", sortValue: (m) => (m.required ? 1 : 0), cell: (m) => (m.required ? "✓" : "—") },
     {
       id: "__act", header: "", className: "text-right",
-      cell: (m) => (
-        <form action={removeMapping.bind(null, feedId, m.id)}>
-          <Button type="submit" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></Button>
-        </form>
-      ),
+      cell: (m) => <DeleteButton action={removeMapping.bind(null, feedId, m.id)} text={`"${labelOf(m.targetField)}" eşleştirmesi silinecek. Devam edilsin mi?`} />,
     },
   ];
 
