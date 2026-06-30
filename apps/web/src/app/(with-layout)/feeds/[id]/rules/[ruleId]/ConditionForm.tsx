@@ -3,6 +3,7 @@ import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { XmlExplorer } from "../../../XmlExplorer";
 import { saveCondition } from "../actions";
 
@@ -14,16 +15,21 @@ export function ConditionForm({ feedId, ruleId, operators }: {
   return (
     <form action={async (fd) => { setSaving(true); await saveCondition(feedId, ruleId, fd); setSaving(false); setSourcePath(""); }} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5"><Label>XML Kaynak Yolu</Label><Input name="sourcePath" value={sourcePath} onChange={(e) => setSourcePath(e.target.value)} placeholder="ör. Product.Stock" /></div>
+        <div className="space-y-1.5 sm:col-span-3">
+          <Label className="flex items-center">XML Kaynak Yolu<InfoTip text="Koşulun bakacağı XML düğümü. Sağdaki 'XML'den Getir' ile ağaçtan seçebilirsiniz." /></Label>
+          <div className="flex items-end gap-2">
+            <Input name="sourcePath" value={sourcePath} onChange={(e) => setSourcePath(e.target.value)} placeholder="ör. Product.Stock" className="flex-1" />
+            <XmlExplorer feedId={feedId} onPick={setSourcePath} />
+          </div>
+        </div>
         <div className="space-y-1.5">
-          <Label>Operatör</Label>
+          <Label className="flex items-center">Operatör<InfoTip text="Karşılaştırma türü (ör. eşittir, büyüktür, içerir)." /></Label>
           <select name="operator" defaultValue="eq" className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
             {operators.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
         </div>
-        <div className="space-y-1.5"><Label>Karşılaştırma Değeri</Label><Input name="compareValue" placeholder="ör. 0" /></div>
+        <div className="space-y-1.5 sm:col-span-2"><Label className="flex items-center">Karşılaştırma Değeri<InfoTip text="XML değerinin karşılaştırılacağı değer (ör. 0)." /></Label><Input name="compareValue" placeholder="ör. 0" /></div>
       </div>
-      <XmlExplorer feedId={feedId} onPick={setSourcePath} />
       <div className="flex justify-end"><Button type="submit" disabled={saving}>{saving ? "Ekleniyor…" : "Koşul Ekle"}</Button></div>
     </form>
   );

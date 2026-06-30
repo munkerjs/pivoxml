@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { getFeed, getRule, listConditions, ACTION_TYPES, CONDITION_LOGICS, OPERATORS, PRODUCT_TARGET_FIELDS } from "@velocity/db";
+import { getFeed, getRule, listConditions, ACTION_TYPES, CONDITION_LOGICS, OPERATORS, PRODUCT_FIELDS } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +29,7 @@ export default async function RuleDetailPage({ params }: { params: Promise<{ id:
 
       <Card className="mb-4">
         <CardHeader><CardTitle>Kural</CardTitle></CardHeader>
-        <CardContent><RuleForm feedId={id} rule={rule} actionTypes={ACTION_TYPES} logics={CONDITION_LOGICS} targetFields={PRODUCT_TARGET_FIELDS} /></CardContent>
+        <CardContent><RuleForm feedId={id} rule={rule} actionTypes={ACTION_TYPES} logics={CONDITION_LOGICS} targetFields={PRODUCT_FIELDS} /></CardContent>
       </Card>
 
       <Card className="mb-4">

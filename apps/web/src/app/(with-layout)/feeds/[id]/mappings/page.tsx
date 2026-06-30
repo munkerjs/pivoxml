@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { getFeed, listMappings, PRODUCT_TARGET_FIELDS, MULTI_VALUE_STRATEGIES, TRANSFORMS } from "@velocity/db";
+import { getFeed, listMappings, PRODUCT_FIELDS, productFieldLabel, MULTI_VALUE_STRATEGIES, TRANSFORMS } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +35,7 @@ export default async function FeedMappingsPage({ params }: { params: Promise<{ i
                 <TableBody>
                   {mappings.map((m) => (
                     <TableRow key={m.id}>
-                      <TableCell className="font-medium">{m.targetField}</TableCell>
+                      <TableCell className="font-medium">{productFieldLabel(m.targetField)}</TableCell>
                       <TableCell className="font-mono text-xs">{m.sourcePath || "—"}</TableCell>
                       <TableCell>{m.defaultValue ?? "—"}</TableCell>
                       <TableCell>{m.isAttribute ? "✓" : "—"}</TableCell>
@@ -57,7 +57,7 @@ export default async function FeedMappingsPage({ params }: { params: Promise<{ i
       <Card>
         <CardHeader><CardTitle>Yeni Eşleştirme</CardTitle></CardHeader>
         <CardContent>
-          <MappingForm feedId={id} targetFields={PRODUCT_TARGET_FIELDS} strategies={MULTI_VALUE_STRATEGIES} transforms={TRANSFORMS} />
+          <MappingForm feedId={id} targetFields={PRODUCT_FIELDS} strategies={MULTI_VALUE_STRATEGIES} transforms={TRANSFORMS} />
         </CardContent>
       </Card>
     </div>

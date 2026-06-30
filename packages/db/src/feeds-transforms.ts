@@ -41,6 +41,35 @@ export const PRODUCT_TARGET_FIELDS = [
 ] as const;
 export type ProductTargetField = (typeof PRODUCT_TARGET_FIELDS)[number];
 
+/** Hedef alanların müşteri-dostu Türkçe etiketleri (UI'da gösterilir). */
+export const PRODUCT_FIELDS = [
+  { key: "name", label: "Ürün Adı" },
+  { key: "sku", label: "Stok Kodu (SKU)" },
+  { key: "matchValue", label: "Eşleştirme Değeri (MatchValue)" },
+  { key: "mpn", label: "Üretici Parça No (MPN)" },
+  { key: "brand", label: "Marka" },
+  { key: "description", label: "Açıklama" },
+  { key: "shortDescription", label: "Kısa Açıklama" },
+  { key: "price", label: "Fiyat" },
+  { key: "currency", label: "Para Birimi" },
+  { key: "vat", label: "KDV Oranı" },
+  { key: "stock", label: "Stok Adedi" },
+  { key: "minOrder", label: "Min. Sipariş Adedi" },
+  { key: "maxOrder", label: "Maks. Sipariş Adedi" },
+  { key: "stockUnit", label: "Stok Birimi" },
+  { key: "en", label: "En" },
+  { key: "boy", label: "Boy" },
+  { key: "yukseklik", label: "Yükseklik" },
+  { key: "genislik", label: "Genişlik" },
+  { key: "weight", label: "Ağırlık" },
+  { key: "extraShipping", label: "Ek Kargo Ücreti" },
+  { key: "images", label: "Görseller" },
+] as const;
+
+export function productFieldLabel(key: string): string {
+  return PRODUCT_FIELDS.find((f) => f.key === key)?.label ?? key;
+}
+
 const trUpper = (s: string) => s.replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
 const trLower = (s: string) => s.replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase();
 const num = (v: string) => parseFloat(v.replace(",", ".")) || 0;

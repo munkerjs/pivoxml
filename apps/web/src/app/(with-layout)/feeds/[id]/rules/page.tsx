@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
-import { getFeed, listRules, ACTION_TYPES, CONDITION_LOGICS, PRODUCT_TARGET_FIELDS } from "@velocity/db";
+import { getFeed, listRules, ACTION_TYPES, CONDITION_LOGICS, PRODUCT_FIELDS } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,7 +63,7 @@ export default async function FeedRulesPage({ params }: { params: Promise<{ id: 
 
       <Card>
         <CardHeader><CardTitle>Yeni Kural</CardTitle></CardHeader>
-        <CardContent><RuleForm feedId={id} actionTypes={ACTION_TYPES} logics={CONDITION_LOGICS} targetFields={PRODUCT_TARGET_FIELDS} /></CardContent>
+        <CardContent><RuleForm feedId={id} actionTypes={ACTION_TYPES} logics={CONDITION_LOGICS} targetFields={PRODUCT_FIELDS} /></CardContent>
       </Card>
     </div>
   );

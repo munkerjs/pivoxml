@@ -1,0 +1,51 @@
+"use client";
+import React, { useState } from "react";
+import { X } from "lucide-react";
+
+/** Aranabilir, sıralı çoklu seçim (select2 benzeri). Seçilenler `name` ile gizli input olarak sırayla gönderilir. */
+export function MultiSelect({ name, options, defaultValue = [], placeholder }: {
+  name: string;
+  options: readonly { key: string; label: string }[];
+  defaultValue?: string[];
+  placeholder?: string;
+}) {
+  const [selected, setSelected] = useState<string[]>(defaultValue);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const labelOf = (k: string) => options.find((o) => o.key === k)?.label ?? k;
+  const available = options.filter((o) => !selected.includes(o.key) && o.label.toLowerCase().includes(q.toLowerCase()));
+  const add = (k: string) => { setSelected((s) => [...s, k]); setQ(""); };
+  const remove = (k: string) => setSelected((s) => s.filter((x) => x !== k));
+
+  return (
+    <div className="relative">
+      {selected.map((k) => <input key={k} type="hidden" name={name} value={k} />)}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent p-2 shadow-xs">
+        {selected.map((k, i) => (
+          <span key={k} className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-xs">
+            <span className="text-muted-foreground">{i + 1}.</span>{labelOf(k)}
+            <button type="button" onClick={() => remove(k)} className="hover:text-destructive"><X className="size-3" /></button>
+          </span>
+        ))}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          placeholder={selected.length ? "" : (placeholder ?? "Ara ve ekle…")}
+          className="min-w-[140px] flex-1 bg-transparent text-sm outline-none"
+        />
+      </div>
+      {open && available.length > 0 && (
+        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md border bg-popover p-1 shadow-md">
+          {available.map((o) => (
+            <button key={o.key} type="button" onMouseDown={(e) => { e.preventDefault(); add(o.key); }}
+              className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent">
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -72,6 +72,25 @@ export async function deleteFeeds(tenantId: string, ids: string[]): Promise<void
   });
 }
 
+export interface FeedSampleCache {
+  products: { fields: { path: string; value: string }[] }[];
+  detectedPath: string;
+}
+
+export async function getFeedSampleCache(tenantId: string, feedId: string): Promise<{ cache: FeedSampleCache | null; cachedAt: Date | null }> {
+  return withTenant(tenantId, async (tx) => {
+    const row = await tx.query.supplierFeeds.findFirst({ where: eq(schema.supplierFeeds.id, feedId) });
+    const r = row as { sampleCache?: FeedSampleCache | null; sampleCachedAt?: Date | null } | undefined;
+    return { cache: r?.sampleCache ?? null, cachedAt: r?.sampleCachedAt ?? null };
+  });
+}
+
+export async function setFeedSampleCache(tenantId: string, feedId: string, cache: FeedSampleCache): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.supplierFeeds).set({ sampleCache: cache, sampleCachedAt: new Date() }).where(eq(schema.supplierFeeds.id, feedId));
+  });
+}
+
 export interface FeedsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string }
 
 export async function listFeedsPage(tenantId: string, q: FeedsPageQuery): Promise<{ rows: FeedListRow[]; total: number }> {

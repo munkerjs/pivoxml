@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { saveFeed } from "./formActions";
 import { XmlExplorer } from "./XmlExplorer";
 
@@ -18,8 +19,8 @@ export interface FeedCatalogs {
   fxSources: readonly { key: string; label: string }[];
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+function Field({ label, tip, children }: { label: string; tip?: string; children: React.ReactNode }) {
+  return <div className="space-y-1.5"><Label className="flex items-center">{label}{tip && <InfoTip text={tip} />}</Label>{children}</div>;
 }
 function NativeSelect({ name, value, onChange, defaultValue, children }: { name: string; value?: string; onChange?: (v: string) => void; defaultValue?: string; children: React.ReactNode }) {
   return (
@@ -72,14 +73,19 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
 
         <TabsContent value="match" className="space-y-4 pt-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Eşleştirme Yöntemi">
+            <Field label="Eşleştirme Yöntemi" tip="Ürünün hangi alanla eşleştirileceği (ör. SKU→SKU, Barkod→Barkod). Tüm sistem bu değerden yürür.">
               <NativeSelect name="matchMethod" defaultValue={feed?.matchMethod ?? "sku_sku"}>
                 {catalogs.matchMethods.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
               </NativeSelect>
             </Field>
-            <Field label="XML'deki Ürün Bloğu"><Input name="productNodePath" defaultValue={feed?.productNodePath ?? ""} placeholder="ör. Root.Products.Product" /></Field>
           </div>
-          <XmlExplorer targetField="productNodePath" />
+          <div className="space-y-1.5">
+            <Label className="flex items-center">XML&apos;deki Ürün Bloğu<InfoTip text="XML'de tekrar eden ürün düğümünün yolu. Sağdaki 'XML Yapısını Getir' ile ağaçtan tıklayarak seçebilirsiniz." /></Label>
+            <div className="flex items-end gap-2">
+              <Input name="productNodePath" defaultValue={feed?.productNodePath ?? ""} placeholder="ör. Root.Products.Product" className="flex-1" />
+              <XmlExplorer targetField="productNodePath" label="XML Yapısını Getir" />
+            </div>
+          </div>
         </TabsContent>
 
         <TabsContent value="auth" className="pt-4">

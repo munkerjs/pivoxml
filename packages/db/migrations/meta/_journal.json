@@ -148,6 +148,13 @@
       "when": 1782794215886,
       "tag": "0020_true_major_mapleleaf",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1782805530773,
+      "tag": "0021_modern_scrambler",
+      "breakpoints": true
     }
   ]
 }

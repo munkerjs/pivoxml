@@ -27,6 +27,8 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   scheduleStatus: boolean("schedule_status").notNull().default(false),
   cronExpr: text("cron_expr"),
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  sampleCache: jsonb("sample_cache"),
+  sampleCachedAt: timestamp("sample_cached_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
