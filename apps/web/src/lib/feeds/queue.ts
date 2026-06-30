@@ -9,10 +9,10 @@ export const connection = new IORedis(url, { maxRetriesPerRequest: null });
 export const FEED_QUEUE = "feed-runs";
 export const feedQueue = new Queue<FeedRunJob>(FEED_QUEUE, { connection });
 
-/** Aynı feed kuyrukta beklerken tekrar eklenmesin diye jobId = feed:<id>. */
+/** Aynı feed kuyrukta beklerken tekrar eklenmesin diye jobId = feed-<id> (BullMQ ':' kabul etmez). */
 export async function enqueueFeedRun(job: FeedRunJob): Promise<void> {
   await feedQueue.add("run", job, {
-    jobId: `feed:${job.feedId}`,
+    jobId: `feed-${job.feedId}`,
     removeOnComplete: 200, removeOnFail: 100,
     attempts: 1,
   });
