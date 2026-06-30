@@ -120,6 +120,13 @@
       "when": 1782763851016,
       "tag": "0016_rainy_warpath",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1782788464617,
+      "tag": "0017_dry_toad_men",
+      "breakpoints": true
     }
   ]
 }
