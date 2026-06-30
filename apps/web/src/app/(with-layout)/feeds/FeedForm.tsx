@@ -66,7 +66,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
               </NativeSelect>
             </Field>
             <div className="sm:col-span-2"><Field label="XML Kaynağı (URL)"><Input name="xmlUrl" defaultValue={feed?.xmlUrl} placeholder="https://tedarikci.com/feed.xml" /></Field></div>
-            <Field label="Ürün Kalıbı (batch)"><Input name="productBatchSize" type="number" min="1" defaultValue={feed?.productBatchSize ?? 500} /></Field>
+            <Field label="Parti Boyutu" tip="XML'deki TÜM ürünler işlenir; bu değer kaçar ürünlük gruplar halinde işleneceğini belirler (sisteme yükü dağıtmak için). Ürün sayısını SINIRLAMAZ."><Input name="productBatchSize" type="number" min="1" defaultValue={feed?.productBatchSize ?? 500} /></Field>
             <div className="flex items-center gap-3 pt-6"><Switch name="status" defaultChecked={feed?.status ?? true} /><Label>Feed Durumu (Aktif)</Label></div>
           </div>
         </TabsContent>

@@ -43,14 +43,17 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       xml = await res.text();
     } catch (e) { const m = (e as Error).message; await fail("http_error", m); yield { type: "error", message: m }; return; }
 
+    // XML'deki TÜM ürünleri ayrıştır (ilk N değil); yük, aşağıda parti boyutuyla dağıtılır.
     let products;
-    try { products = parseProducts(xml, feed.productNodePath ?? undefined, feed.productBatchSize).products; }
+    try { products = parseProducts(xml, feed.productNodePath ?? undefined, Number.POSITIVE_INFINITY).products; }
     catch (e) { const m = "XML ayrıştırılamadı: " + (e as Error).message; await fail("parse_error", m); yield { type: "error", message: m }; return; }
 
     const mappings = await listMappings(tid, feedId);
     const rules = await getRulesWithConditions(tid, feedId);
     let rate = 0; try { rate = (await getTryRate()).rate; } catch { rate = 0; }
 
+    // Parti boyutu: her bu kadar üründe bir event-loop'a nefes verilir (sürekli yükü dağıtır).
+    const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 500;
     const total = products.length;
     let inserted = 0, updated = 0, skipped = 0;
     for (let i = 0; i < products.length; i++) {
@@ -66,6 +69,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
         if (res === "inserted") inserted++; else if (res === "updated") updated++; else skipped++;
       }
       yield { type: "progress", index: i + 1, total, currentRef };
+      if ((i + 1) % batchSize === 0) await new Promise((r) => setTimeout(r, 0));
     }
 
     await updateFeed(tid, feedId, {});
