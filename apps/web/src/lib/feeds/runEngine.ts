@@ -61,8 +61,12 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rate });
       let currentRef = "";
       if (out.kind === "skip") {
-        skipped++; currentRef = out.ref;
-        await addFeedRunEvent(tid, { runId, feedId, level: "warn", type: out.reason, productRef: out.ref || null, message: SKIP_MSG[out.reason] ?? out.reason });
+        skipped++; currentRef = out.ref || out.snapshot.name || "";
+        await addFeedRunEvent(tid, {
+          runId, feedId, level: "warn", type: out.reason, productRef: out.ref || null,
+          productName: out.snapshot.name, productSku: out.snapshot.sku, productPrice: out.snapshot.price, productStock: out.snapshot.stock,
+          message: SKIP_MSG[out.reason] ?? out.reason,
+        });
       } else {
         currentRef = out.input.matchValue;
         const res = await upsertFeedProduct(tid, out.input);

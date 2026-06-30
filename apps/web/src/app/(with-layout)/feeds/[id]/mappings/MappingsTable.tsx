@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Pencil } from "lucide-react";
 import type { MappingRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
@@ -20,9 +20,12 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
   fieldLabels: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
+  const [edit, setEdit] = useState<MappingRow | null>(null);
   const labelOf = (k: string) => fieldLabels[k] ?? k;
   const usedKeys = new Set(mappings.map((m) => m.targetField));
   const availableFields = targetFields.filter((f) => !usedKeys.has(f.key));
+  // Düzenlemede mevcut hedef alan da seçilebilir kalmalı.
+  const editFields = edit ? targetFields.filter((f) => !usedKeys.has(f.key) || f.key === edit.targetField) : [];
 
   const columns: SimpleColumn<MappingRow>[] = [
     { id: "target", header: "Hedef Alan", sortValue: (m) => labelOf(m.targetField), cell: (m) => <span className="font-medium">{labelOf(m.targetField)}</span> },
@@ -32,7 +35,12 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
     { id: "req", header: "Zorunlu", sortValue: (m) => (m.required ? 1 : 0), cell: (m) => (m.required ? "✓" : "—") },
     {
       id: "__act", header: "", className: "text-right",
-      cell: (m) => <DeleteButton action={removeMapping.bind(null, feedId, m.id)} text={`"${labelOf(m.targetField)}" eşleştirmesi silinecek. Devam edilsin mi?`} />,
+      cell: (m) => (
+        <div className="flex justify-end gap-1">
+          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={() => setEdit(m)} title="Düzenle"><Pencil className="size-4" /></Button>
+          <DeleteButton action={removeMapping.bind(null, feedId, m.id)} text={`"${labelOf(m.targetField)}" eşleştirmesi silinecek. Devam edilsin mi?`} />
+        </div>
+      ),
     },
   ];
 
@@ -46,9 +54,16 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
         searchPlaceholder="Eşleştirme ara..."
         emptyText="Henüz eşleştirme yok. 'Yeni Ekle' ile başlayın."
         toolbar={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4" /> Yeni Ekle</Button>}
+        onRowDoubleClick={(m) => setEdit(m)}
       />
       <Modal open={open} onClose={() => setOpen(false)} title="Yeni Eşleştirme">
         <MappingForm feedId={feedId} targetFields={availableFields} requiredKeys={requiredKeys} strategies={strategies} transforms={transforms} combineModes={combineModes} onDone={() => setOpen(false)} />
+      </Modal>
+      <Modal open={!!edit} onClose={() => setEdit(null)} title="Eşleştirmeyi Düzenle">
+        {edit && (
+          <MappingForm key={edit.id} feedId={feedId} mapping={edit} targetFields={editFields} requiredKeys={requiredKeys}
+            strategies={strategies} transforms={transforms} combineModes={combineModes} onDone={() => setEdit(null)} />
+        )}
       </Modal>
     </>
   );

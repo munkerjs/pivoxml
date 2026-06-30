@@ -18,7 +18,7 @@ export interface SimpleColumn<T> {
  * Sayfaya önceden yüklenmiş satırlar için istemci-taraflı arama + sıralamalı tablo.
  * Sunucu-taraflı sayfalama gerektiren büyük listeler için DataGrid kullanın.
  */
-export function SimpleGrid<T>({ columns, rows, getRowId, searchText, searchPlaceholder, toolbar, emptyText }: {
+export function SimpleGrid<T>({ columns, rows, getRowId, searchText, searchPlaceholder, toolbar, emptyText, onRowDoubleClick }: {
   columns: SimpleColumn<T>[];
   rows: T[];
   getRowId: (row: T) => string;
@@ -26,6 +26,7 @@ export function SimpleGrid<T>({ columns, rows, getRowId, searchText, searchPlace
   searchPlaceholder?: string;
   toolbar?: React.ReactNode;
   emptyText?: string;
+  onRowDoubleClick?: (row: T) => void;
 }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ id: string; desc: boolean } | null>(null);
@@ -88,7 +89,8 @@ export function SimpleGrid<T>({ columns, rows, getRowId, searchText, searchPlace
             {data.length === 0 ? (
               <TableRow><TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">{emptyText ?? "Kayıt yok"}</TableCell></TableRow>
             ) : data.map((row) => (
-              <TableRow key={getRowId(row)}>
+              <TableRow key={getRowId(row)} onDoubleClick={onRowDoubleClick ? () => onRowDoubleClick(row) : undefined}
+                className={onRowDoubleClick ? "cursor-pointer" : undefined}>
                 {columns.map((c) => <TableCell key={c.id} className={c.className}>{c.cell(row)}</TableCell>)}
               </TableRow>
             ))}

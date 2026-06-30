@@ -33,7 +33,7 @@ export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput,
 export { upsertFeedProduct, listFeedProductsPage, countFeedProducts } from "./feeds-products";
 export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult } from "./feeds-products";
 export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct } from "./feeds-pipeline";
-export type { PField, EvalOutcome, SkipReason } from "./feeds-pipeline";
+export type { PField, EvalOutcome, SkipReason, ProductSnapshot } from "./feeds-pipeline";
 export {
   createFeedRun, finishFeedRun, addFeedRunEvent, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
 } from "./feeds-runs";

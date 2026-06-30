@@ -15,7 +15,9 @@ export interface FeedRunRow {
 }
 export interface FeedRunEventRow {
   id: string; tenantId: string; runId: string; feedId: string; level: "warn" | "error";
-  type: RunEventType; productRef: string | null; message: string; createdAt: Date;
+  type: RunEventType; productRef: string | null;
+  productName: string | null; productSku: string | null; productPrice: string | null; productStock: string | null;
+  message: string; createdAt: Date;
 }
 export interface FinishRunPatch {
   status: RunStatus; readCount: number; insertedCount: number; updatedCount: number;
@@ -36,12 +38,15 @@ export async function finishFeedRun(tenantId: string, runId: string, patch: Fini
 }
 
 export async function addFeedRunEvent(tenantId: string, e: {
-  runId: string; feedId: string; level: "warn" | "error"; type: RunEventType; productRef?: string | null; message?: string;
+  runId: string; feedId: string; level: "warn" | "error"; type: RunEventType; productRef?: string | null;
+  productName?: string | null; productSku?: string | null; productPrice?: string | null; productStock?: string | null;
+  message?: string;
 }): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     await tx.insert(schema.feedRunEvents).values({
       tenantId, runId: e.runId, feedId: e.feedId, level: e.level, type: e.type,
-      productRef: e.productRef ?? null, message: e.message ?? "",
+      productRef: e.productRef ?? null, productName: e.productName ?? null, productSku: e.productSku ?? null,
+      productPrice: e.productPrice ?? null, productStock: e.productStock ?? null, message: e.message ?? "",
     });
   });
 }

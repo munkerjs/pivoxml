@@ -46,6 +46,7 @@ export const PRODUCT_FIELDS = [
   { key: "name", label: "Ürün Adı" },
   { key: "sku", label: "Stok Kodu (SKU)" },
   { key: "matchValue", label: "Eşleştirme Değeri (MatchValue)" },
+  { key: "gtin", label: "Barkod (GTIN)" },
   { key: "mpn", label: "Üretici Parça No (MPN)" },
   { key: "brand", label: "Marka" },
   { key: "description", label: "Açıklama" },

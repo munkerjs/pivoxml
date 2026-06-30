@@ -6,7 +6,7 @@ import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { fetchProductsPage } from "./actions";
 
-export function ProductsGrid({ feedId }: { feedId: string }) {
+export function ProductsGrid({ feedId, initialData }: { feedId: string; initialData?: { rows: FeedProductRow[]; total: number } }) {
   const columns = useMemo<ColumnDef<FeedProductRow, unknown>[]>(() => [
     {
       id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
@@ -34,6 +34,7 @@ export function ProductsGrid({ feedId }: { feedId: string }) {
       searchPlaceholder="Ürün ara…"
       enableColumnToggle
       enableSortMenu
+      initialData={initialData}
     />
   );
 }

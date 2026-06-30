@@ -1,5 +1,6 @@
 "use client";
 import React, { useState } from "react";
+import type { MappingRow } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -11,18 +12,24 @@ import { saveMapping } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
-export function MappingForm({ feedId, targetFields, requiredKeys = [], strategies, transforms, combineModes, onDone }: {
+export function MappingForm({ feedId, targetFields, requiredKeys = [], strategies, transforms, combineModes, mapping, onDone }: {
   feedId: string;
   targetFields: readonly { key: string; label: string }[];
   requiredKeys?: readonly string[];
   strategies: readonly { key: string; label: string }[];
   transforms: readonly { key: string; label: string }[];
   combineModes: readonly { key: string; label: string }[];
+  mapping?: MappingRow;
   onDone?: () => void;
 }) {
-  const [source, setSource] = useState("");
-  const [separator, setSeparator] = useState(",");
-  const [combineMode, setCombineMode] = useState("join");
+  const editing = !!mapping;
+  const initSep = mapping?.combineSeparator || ",";
+  const initSource = mapping
+    ? (mapping.sourcePaths && mapping.sourcePaths.length ? mapping.sourcePaths.join(initSep) : mapping.sourcePath)
+    : "";
+  const [source, setSource] = useState(initSource);
+  const [separator, setSeparator] = useState(initSep);
+  const [combineMode, setCombineMode] = useState(mapping?.combineMode || "join");
   const [saving, setSaving] = useState(false);
 
   const paths = source.split(separator).map((s) => s.trim()).filter(Boolean);
@@ -30,20 +37,21 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
   const onPickMany = (picked: string[], sep: string) => { setSeparator(sep); setSource(picked.join(sep)); };
 
   return (
-    <form action={async (fd) => { setSaving(true); await saveMapping(feedId, fd); setSaving(false); setSource(""); setSeparator(","); setCombineMode("join"); onDone?.(); }} className="space-y-4">
+    <form action={async (fd) => { setSaving(true); await saveMapping(feedId, fd); setSaving(false); if (!editing) { setSource(""); setSeparator(","); setCombineMode("join"); } onDone?.(); }} className="space-y-4">
+      {editing && <input type="hidden" name="id" value={mapping.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label className="flex items-center">Hedef Alan<InfoTip text="Verinin sistemimizdeki hangi ürün alanına yazılacağı (ör. Ürün Adı, Fiyat)." /></Label>
-          <select name="targetField" required className={sel}>
+          <select name="targetField" required defaultValue={mapping?.targetField ?? ""} className={sel}>
             <option value="">— Seçiniz —</option>
             {[...targetFields].sort((a, b) => Number(requiredKeys.includes(b.key)) - Number(requiredKeys.includes(a.key)))
               .map((f) => <option key={f.key} value={f.key}>{requiredKeys.includes(f.key) ? `[ZORUNLU] - ${f.label}` : f.label}</option>)}
           </select>
-          {targetFields.length === 0 && <p className="text-xs text-muted-foreground">Tüm alanlar eşleştirildi.</p>}
+          {!editing && targetFields.length === 0 && <p className="text-xs text-muted-foreground">Tüm alanlar eşleştirildi.</p>}
         </div>
         <div className="space-y-1.5">
           <Label className="flex items-center">Aynı Yolda Birden Fazla Değer<InfoTip text="TEK bir yolda tekrar eden düğümler gelirse nasıl indirgeneceği (ör. ilkini al, topla)." /></Label>
-          <select name="multiValueStrategy" defaultValue="direct" className={sel}>
+          <select name="multiValueStrategy" defaultValue={mapping?.multiValueStrategy ?? "direct"} className={sel}>
             {strategies.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </div>
@@ -68,20 +76,20 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
           </div>
         )}
 
-        <div className="space-y-1.5"><Label className="flex items-center">Varsayılan Değer<InfoTip text="XML'de bu alan boşsa kullanılacak değer." /></Label><Input name="defaultValue" placeholder="XML boşsa kullanılır" /></div>
+        <div className="space-y-1.5"><Label className="flex items-center">Varsayılan Değer<InfoTip text="XML'de bu alan boşsa kullanılacak değer." /></Label><Input name="defaultValue" defaultValue={mapping?.defaultValue ?? ""} placeholder="XML boşsa kullanılır" /></div>
       </div>
 
       <div className="flex flex-wrap gap-6">
-        <div className="flex items-center gap-2"><Switch name="isAttribute" /><Label>XML Özellikli mi?</Label><InfoTip text="Değer bir etiket değil, etiketin özelliği (attribute) ise işaretleyin. Örn. <Price unit='TRY'> içindeki unit." /></div>
-        <div className="flex items-center gap-2"><Switch name="required" /><Label>Zorunlu Alan</Label><InfoTip text="Bu alan boşsa veya XML'de gelmiyorsa ürün içe aktarmada atlanır." /></div>
+        <div className="flex items-center gap-2"><Switch name="isAttribute" defaultChecked={mapping?.isAttribute ?? false} /><Label>XML Özellikli mi?</Label><InfoTip text="Değer bir etiket değil, etiketin özelliği (attribute) ise işaretleyin. Örn. <Price unit='TRY'> içindeki unit." /></div>
+        <div className="flex items-center gap-2"><Switch name="required" defaultChecked={mapping?.required ?? false} /><Label>Zorunlu Alan</Label><InfoTip text="Bu alan boşsa veya XML'de gelmiyorsa ürün içe aktarmada atlanır." /></div>
       </div>
 
       <div>
         <Label className="flex items-center">Veri Dönüşüm Adımları<InfoTip text="Değere sırayla uygulanacak dönüşümler (ör. 'virgülü noktaya çevir' → 'ondalığa çevir'). Arayıp ekleyin; sıra önemlidir." /></Label>
-        <div className="mt-1.5"><MultiSelect name="transforms" options={transforms} placeholder="Dönüşüm ara ve ekle…" /></div>
+        <div className="mt-1.5"><MultiSelect name="transforms" options={transforms} defaultValue={mapping?.transforms ?? []} placeholder="Dönüşüm ara ve ekle…" /></div>
       </div>
 
-      <div className="flex justify-end"><Button type="submit" disabled={saving}>{saving ? "Ekleniyor…" : "Eşleştirme Ekle"}</Button></div>
+      <div className="flex justify-end"><Button type="submit" disabled={saving}>{saving ? (editing ? "Güncelleniyor…" : "Ekleniyor…") : (editing ? "Güncelle" : "Eşleştirme Ekle")}</Button></div>
     </form>
   );
 }

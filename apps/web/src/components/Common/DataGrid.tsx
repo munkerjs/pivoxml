@@ -48,6 +48,8 @@ export interface DataGridProps<T> {
   enableColumnToggle?: boolean;
   enableSortMenu?: boolean;
   defaultSort?: SortingState;
+  /** Sunucuda ön-yüklenmiş ilk sayfa: açılışta client fetch round-trip'i atlanır. */
+  initialData?: { rows: T[]; total: number };
 }
 
 function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -63,10 +65,11 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
-  enableColumnToggle, enableSortMenu, defaultSort,
+  enableColumnToggle, enableSortMenu, defaultSort, initialData,
 }: DataGridProps<T>) {
-  const [rows, setRows] = React.useState<T[]>([]);
-  const [total, setTotal] = React.useState(0);
+  const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
+  const [total, setTotal] = React.useState(initialData?.total ?? 0);
+  const skipFirstLoad = React.useRef(!!initialData);
   const [loading, setLoading] = React.useState(false);
   const [sorting, setSorting] = React.useState<SortingState>(defaultSort ?? []);
   const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
@@ -153,7 +156,10 @@ export function DataGrid<T>({
       .finally(() => setLoading(false));
   }, [pagination.pageIndex, pagination.pageSize, sorting, globalFilter]);
 
-  React.useEffect(() => { load(); }, [load, reloadKey]);
+  React.useEffect(() => {
+    if (skipFirstLoad.current) { skipFirstLoad.current = false; return; }
+    load();
+  }, [load, reloadKey]);
 
   const selectedIds = Object.keys(rowSelection).filter((k) => rowSelection[k]);
 

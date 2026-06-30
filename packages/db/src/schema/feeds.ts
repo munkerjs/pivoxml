@@ -94,6 +94,7 @@ export const feedProducts = pgTable("feed_products", {
   name: text("name"),
   sku: text("sku"),
   matchValue: text("match_value").notNull().default(""),
+  gtin: text("gtin"),
   mpn: text("mpn"),
   brand: text("brand"),
   description: text("description"),
@@ -148,6 +149,10 @@ export const feedRunEvents = pgTable("feed_run_events", {
   level: text("level").notNull().default("warn"),
   type: text("type").notNull(),
   productRef: text("product_ref"),
+  productName: text("product_name"),
+  productSku: text("product_sku"),
+  productPrice: text("product_price"),
+  productStock: text("product_stock"),
   message: text("message").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

@@ -169,6 +169,13 @@
       "when": 1782838185355,
       "tag": "0023_cool_namorita",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1782841816272,
+      "tag": "0024_smooth_guardian",
+      "breakpoints": true
     }
   ]
 }

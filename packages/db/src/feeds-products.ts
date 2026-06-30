@@ -6,6 +6,7 @@ export interface FeedProductInput {
   feedId: string;
   supplierId?: string | null;
   matchValue: string;
+  gtin?: string | null;
   name?: string | null; sku?: string | null; mpn?: string | null; brand?: string | null;
   description?: string | null; shortDescription?: string | null;
   price?: string | null; priceConverted?: string | null; currency?: string | null; vat?: string | null;
@@ -20,7 +21,7 @@ export interface FeedProductRow extends Required<Omit<FeedProductInput, "images"
 }
 
 const ASSIGNABLE = [
-  "feedId", "supplierId", "matchValue", "name", "sku", "mpn", "brand", "description", "shortDescription",
+  "feedId", "supplierId", "matchValue", "gtin", "name", "sku", "mpn", "brand", "description", "shortDescription",
   "price", "priceConverted", "currency", "vat", "stock", "minOrder", "maxOrder", "stockUnit",
   "en", "boy", "yukseklik", "genislik", "weight", "extraShipping", "images", "status", "dataHash",
 ] as const;

@@ -75,12 +75,15 @@ export function dataHash(product: Record<string, unknown>, images: string[]): st
 }
 
 export type SkipReason = "mapping_failed" | "skipped_rule" | "skipped_no_value";
+export interface ProductSnapshot { name: string | null; sku: string | null; price: string | null; stock: string | null }
 export type EvalOutcome =
   | { kind: "ready"; input: FeedProductInput }
-  | { kind: "skip"; reason: SkipReason; ref: string };
+  | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot };
 
 const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
 const iOrNull = (v?: string) => (v != null && v !== "" ? Math.trunc(parseFloat(v.replace(",", ".")) || 0) : null);
+const snap = (p: Record<string, string>): ProductSnapshot => ({ name: sOrNull(p.name), sku: sOrNull(p.sku), price: sOrNull(p.price), stock: sOrNull(p.stock) });
+const EMPTY_SNAP: ProductSnapshot = { name: null, sku: null, price: null, stock: null };
 
 /** Tek ürünü değerlendirir: upsert'e hazır input veya atlama nedeni döner (saf, IO yok). */
 export function evaluateProduct(
@@ -90,15 +93,15 @@ export function evaluateProduct(
   opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rate: number },
 ): EvalOutcome {
   const mapped = mapProduct(fields, mappings);
-  if (!mapped) return { kind: "skip", reason: "mapping_failed", ref: "" };
+  if (!mapped) return { kind: "skip", reason: "mapping_failed", ref: "", snapshot: EMPTY_SNAP };
   const ruled = applyRules(fields, mapped.product, rules);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
-  if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref };
+  if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };
   const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rate);
   const matchValue = (fin.matchValue ?? "").trim();
-  if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref };
+  if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref, snapshot: snap(fin) };
   const input: FeedProductInput = {
-    feedId: opts.feedId, supplierId: opts.supplierId, matchValue,
+    feedId: opts.feedId, supplierId: opts.supplierId, matchValue, gtin: sOrNull(fin.gtin),
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     price: sOrNull(fin.price), priceConverted: sOrNull(fin.priceConverted), currency: sOrNull(fin.currency),
