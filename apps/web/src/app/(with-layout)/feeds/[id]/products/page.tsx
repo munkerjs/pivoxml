@@ -5,7 +5,6 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { FeedTabs } from "../../FeedTabs";
 import { ProductsGrid } from "./ProductsGrid";
-import { RunFeedButton } from "./RunFeedButton";
 
 export default async function FeedProductsPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
@@ -21,7 +20,6 @@ export default async function FeedProductsPage({ params }: { params: Promise<{ i
       <FeedTabs feedId={id} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">Havuzdaki ürün sayısı: <span className="font-medium text-foreground">{total}</span></p>
-        <RunFeedButton feedId={id} />
       </div>
       <Card><CardContent><ProductsGrid feedId={id} /></CardContent></Card>
     </div>

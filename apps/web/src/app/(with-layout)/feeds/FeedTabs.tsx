@@ -10,6 +10,8 @@ export function FeedTabs({ feedId }: { feedId: string }) {
     { href: `/feeds/${feedId}/mappings`, label: "Alan Eşleştirmeleri" },
     { href: `/feeds/${feedId}/rules`, label: "Filtre Kuralları" },
     { href: `/feeds/${feedId}/products`, label: "Ürün Havuzu" },
+    { href: `/feeds/${feedId}/operations`, label: "İşlemler" },
+    { href: `/feeds/${feedId}/logs`, label: "Loglar" },
   ];
   return (
     <div className="mb-4 flex flex-wrap gap-1 border-b">
