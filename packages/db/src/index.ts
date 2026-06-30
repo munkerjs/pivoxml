@@ -24,6 +24,7 @@ export * from "./feeds-catalog";
 export * from "./feeds-transforms";
 export { listMappings, createMapping, updateMapping, deleteMappings } from "./feeds-mappings";
 export type { MappingRow, MappingInput } from "./feeds-mappings";
+export * from "./feeds-rules-eval";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {
