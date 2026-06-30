@@ -7,10 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { ProductGallery } from "./ProductGallery";
 import { ProductActions } from "./ProductActions";
+import { ProductStats } from "./ProductStats";
 
 interface Meta { feedName: string; xmlUrl: string; supplierName: string | null }
 
@@ -28,7 +28,6 @@ export function ProductView({ feedId, product, meta, history, allFields }: {
   feedId: string; product: FeedProductRow; meta: Meta; history: ProductHistoryRow[]; allFields: { label: string; value: string }[];
 }) {
   const p = product as unknown as Record<string, unknown>;
-  const prices = history.map((h) => parseFloat(h.price ?? "")).filter((n) => !isNaN(n));
   const cur = product.currency;
 
   return (
@@ -41,11 +40,9 @@ export function ProductView({ feedId, product, meta, history, allFields }: {
         <div>
           {product.brand && <p className="text-sm text-muted-foreground">{product.brand}</p>}
           <h1 className="text-2xl font-bold leading-tight tracking-tight">{product.name ?? product.matchValue}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
             {product.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
-            {product.sku && <span className="text-sm text-muted-foreground">SKU: <span className="font-mono">{product.sku}</span></span>}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+            {product.sku && <span className="text-muted-foreground">SKU: <span className="font-mono text-foreground">{product.sku}</span></span>}
             <span><span className="text-muted-foreground">MatchValue:</span> <span className="font-mono">{product.matchValue}</span></span>
             <span><span className="text-muted-foreground">Stok:</span> <span className="font-medium">{product.stock ?? "—"}</span></span>
             <span><span className="text-muted-foreground">Birim:</span> <span className="font-medium">{product.stockUnit ?? "—"}</span></span>
@@ -131,33 +128,9 @@ export function ProductView({ feedId, product, meta, history, allFields }: {
         </TabsContent>
 
         <TabsContent value="stats" className="pt-4">
-          <div className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-            <Spec label="Güncel Fiyat" value={fmtPrice(product.price, cur)} />
-            <Spec label="En Düşük Fiyat" value={prices.length ? `${Math.min(...prices).toFixed(2)} ${currencySymbol(cur)}` : "—"} />
-            <Spec label="En Yüksek Fiyat" value={prices.length ? `${Math.max(...prices).toFixed(2)} ${currencySymbol(cur)}` : "—"} />
-            <Spec label="Güncel Stok" value={product.stock ?? "—"} />
-          </div>
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Fiyat / Stok Geçmişi <span className="font-normal text-muted-foreground">(her değişiklikte)</span></CardTitle></CardHeader>
-            <CardContent>
-              {history.length === 0 ? <p className="text-sm text-muted-foreground">Henüz geçmiş kaydı yok.</p> : (
-                <div className="rounded-md border">
-                  <Table>
-                    <TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Fiyat</TableHead><TableHead>Stok</TableHead></TableRow></TableHeader>
-                    <TableBody>
-                      {history.map((h) => (
-                        <TableRow key={h.id}>
-                          <TableCell>{fmtDate(h.recordedAt)}</TableCell>
-                          <TableCell>{fmtPrice(h.price, cur)}</TableCell>
-                          <TableCell>{h.stock ?? "—"}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {history.length === 0
+            ? <p className="text-sm text-muted-foreground">Henüz geçmiş kaydı yok. Feed birkaç kez çalıştıkça fiyat/stok değişimleri burada birikecek.</p>
+            : <ProductStats history={history} currency={cur} currentPrice={product.price} currentStock={product.stock} />}
         </TabsContent>
       </Tabs>
     </div>
