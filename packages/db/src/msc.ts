@@ -41,6 +41,14 @@ export async function createMasterStockCard(tenantId: string, input: MscInput): 
   });
 }
 
+export async function updateMasterStockCard(tenantId: string, id: string, patch: Partial<MscInput>): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    const set: Record<string, unknown> = { updatedAt: new Date() };
+    for (const k of ASSIGNABLE) if (patch[k] !== undefined) set[k] = patch[k];
+    await tx.update(schema.masterStockCards).set(set).where(eq(schema.masterStockCards.id, id));
+  });
+}
+
 /** Bu kaynak feed ürününden zaten MSC üretilmiş mi? (1:1 kontrol) */
 export async function getMscBySourceProduct(tenantId: string, feedProductId: string): Promise<{ id: string } | null> {
   return withTenant(tenantId, async (tx) => {

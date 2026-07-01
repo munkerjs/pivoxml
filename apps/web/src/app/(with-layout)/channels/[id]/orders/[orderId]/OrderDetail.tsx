@@ -1,0 +1,274 @@
+"use client";
+import React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { ArrowLeft, Loader2, Plus, Trash2, Send, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/ui/Modal";
+import {
+  getOrder, getOrderNotes, setOrderStatus, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
+  addOrderNote, fetchSiteProducts, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+} from "../../actions";
+
+const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
+const STATUS: { v: string; l: string }[] = [
+  { v: "pending", l: "Bekliyor" }, { v: "processing", l: "Hazırlanıyor" }, { v: "on-hold", l: "Beklemede" },
+  { v: "completed", l: "Tamamlandı" }, { v: "cancelled", l: "İptal" }, { v: "refunded", l: "İade" }, { v: "failed", l: "Başarısız" },
+];
+const money = (v: string, cur: string) => `${v || "0"} ${cur}`;
+
+export function OrderDetail({ channelId, channelName, orderId }: { channelId: string; channelName: string; orderId: number }) {
+  const [order, setOrder] = React.useState<WooOrderDetail | null>(null);
+  const [notes, setNotes] = React.useState<WooOrderNote[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [err, setErr] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [addProd, setAddProd] = React.useState(false);
+  const [addFee, setAddFee] = React.useState(false);
+
+  const load = React.useCallback(async () => {
+    setLoading(true); setErr(null);
+    const [o, n] = await Promise.all([getOrder(channelId, orderId), getOrderNotes(channelId, orderId)]);
+    if (o.ok && o.order) setOrder(o.order); else setErr(o.error ?? "Sipariş alınamadı");
+    if (n.ok) setNotes(n.notes ?? []);
+    setLoading(false);
+  }, [channelId, orderId]);
+  React.useEffect(() => { load(); }, [load]);
+
+  const act = async (fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) => {
+    setBusy(true);
+    try { const r = await fn(); if (r.ok) { toast.success(ok); await load(); } else toast.error(r.error ?? "İşlem başarısız"); }
+    finally { setBusy(false); }
+  };
+
+  if (loading) return <div className="flex justify-center py-20"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
+  if (err || !order) return (
+    <div className="mx-auto max-w-3xl">
+      <Back channelId={channelId} />
+      <p className="rounded-md bg-destructive/10 p-4 text-sm text-destructive">{err ?? "Sipariş bulunamadı."}</p>
+    </div>
+  );
+
+  const o = order;
+  return (
+    <div className="mx-auto max-w-5xl space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <Back channelId={channelId} />
+        <Button variant="outline" size="sm" disabled={busy} onClick={load}><RefreshCw className="size-4" /> Yenile</Button>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Sipariş #{o.number}</h1>
+          <p className="text-sm text-muted-foreground">{channelName} · {o.date ? new Date(o.date).toLocaleString("tr-TR") : "—"}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label className="text-sm">Durum</Label>
+          <select className={sel + " w-40"} value={o.status} disabled={busy} onChange={(e) => act(() => setOrderStatus(channelId, orderId, e.target.value), "Durum güncellendi")}>
+            {STATUS.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}
+            {!STATUS.some((s) => s.v === o.status) && <option value={o.status}>{o.status}</option>}
+          </select>
+        </div>
+      </div>
+
+      {/* Ürünler */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="text-sm">Ürünler</CardTitle>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setAddProd(true)}><Plus className="size-4" /> Ürün Ekle</Button>
+        </CardHeader>
+        <CardContent className="p-0">
+          <table className="w-full text-sm">
+            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2">Tutar</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
+            <tbody className="divide-y">
+              {o.lineItems.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
+              {o.lineItems.map((li) => (
+                <tr key={li.id}>
+                  <td className="max-w-[260px] truncate px-3 py-2 font-medium">{li.name}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{li.sku || "—"}</td>
+                  <td className="px-3 py-2">
+                    <QtyInput value={li.quantity} disabled={busy} onCommit={(q) => act(() => setOrderLineQty(channelId, orderId, li.id, q), "Adet güncellendi")} />
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">{money(li.total, o.currency)}</td>
+                  <td className="px-3 py-2 text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => act(() => setOrderLineQty(channelId, orderId, li.id, 0), "Ürün çıkarıldı")}><Trash2 className="size-4 text-destructive" /></Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      {/* Ücretler / Maliyet */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <CardTitle className="text-sm">Ücretler / Maliyet</CardTitle>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setAddFee(true)}><Plus className="size-4" /> Ücret/Maliyet Ekle</Button>
+        </CardHeader>
+        <CardContent className="p-0">
+          <table className="w-full text-sm">
+            <tbody className="divide-y">
+              {o.feeLines.length === 0 && <tr><td className="px-3 py-3 text-center text-muted-foreground">Ek ücret yok.</td></tr>}
+              {o.feeLines.map((fl) => (
+                <tr key={fl.id}><td className="px-3 py-2 font-medium">{fl.name}</td><td className="px-3 py-2 text-right tabular-nums">{money(fl.total, o.currency)}</td><td className="w-10 px-3 py-2 text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => act(() => removeOrderFee(channelId, orderId, fl.id), "Ücret silindi")}><Trash2 className="size-4 text-destructive" /></Button></td></tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {/* Toplamlar */}
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Toplamlar</CardTitle></CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            <RowKV k="Kargo" v={money(o.shippingTotal, o.currency)} />
+            <RowKV k="İndirim" v={money(o.discountTotal, o.currency)} />
+            <RowKV k="Vergi" v={money(o.totalTax, o.currency)} />
+            <div className="my-1 border-t" />
+            <div className="flex justify-between font-bold"><span>Genel Toplam</span><span className="tabular-nums">{money(o.total, o.currency)}</span></div>
+            <RowKV k="Ödeme" v={o.paymentMethodTitle || "—"} />
+          </CardContent>
+        </Card>
+
+        {/* Menşe / Origin */}
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Menşe Bilgileri</CardTitle></CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            <RowKV k="Kaynak" v={o.origin.source || "—"} />
+            <RowKV k="Kaynak Tipi" v={o.origin.sourceType || "—"} />
+            <RowKV k="Ortam (medium)" v={o.origin.medium || "—"} />
+            <RowKV k="Kampanya" v={o.origin.campaign || "—"} />
+            <RowKV k="Cihaz" v={o.origin.device || "—"} />
+            <RowKV k="Yönlendiren" v={o.origin.referrer || "—"} />
+          </CardContent>
+        </Card>
+
+        <AddressCard title="Fatura Bilgileri" a={o.billing} />
+        <AddressCard title="Teslimat Bilgileri" a={o.shipping} />
+      </div>
+
+      {o.customerNote && <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Müşteri Notu</CardTitle></CardHeader><CardContent className="text-sm text-muted-foreground">{o.customerNote}</CardContent></Card>}
+
+      {/* Notlar */}
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="text-sm">Sipariş Notları</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <AddNote channelId={channelId} orderId={orderId} onDone={load} />
+          <div className="space-y-2">
+            {notes.length === 0 && <p className="text-sm text-muted-foreground">Not yok.</p>}
+            {notes.map((n) => (
+              <div key={n.id} className={`rounded-md border p-2 text-sm ${n.customerNote ? "border-blue-500/30 bg-blue-500/5" : "bg-muted/30"}`}>
+                <div className="whitespace-pre-wrap">{n.note}</div>
+                <div className="mt-1 text-xs text-muted-foreground">{n.customerNote ? "Müşteriye gönderildi · " : ""}{n.author} · {n.date ? new Date(n.date).toLocaleString("tr-TR") : ""}</div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Modal open={addProd} onClose={() => setAddProd(false)} title="Siparişe Ürün Ekle" className="max-w-2xl">
+        <AddProduct channelId={channelId} onPick={(pid, qty) => { setAddProd(false); act(() => addOrderProduct(channelId, orderId, pid, qty), "Ürün eklendi"); }} />
+      </Modal>
+      <Modal open={addFee} onClose={() => setAddFee(false)} title="Ücret / Maliyet Ekle" className="max-w-md">
+        <AddFee onSubmit={(name, total) => { setAddFee(false); act(() => addOrderFee(channelId, orderId, name, total), "Ücret eklendi"); }} />
+      </Modal>
+    </div>
+  );
+}
+
+function Back({ channelId }: { channelId: string }) {
+  return <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link href={`/channels/${channelId}`}><ArrowLeft className="size-4" /> Siteye Dön</Link></Button>;
+}
+function RowKV({ k, v }: { k: string; v: string }) { return <div className="flex justify-between"><span className="text-muted-foreground">{k}</span><span className="text-right font-medium">{v}</span></div>; }
+function AddressCard({ title, a }: { title: string; a: WooAddress }) {
+  return (
+    <Card><CardHeader className="pb-2"><CardTitle className="text-sm">{title}</CardTitle></CardHeader>
+      <CardContent className="space-y-0.5 text-sm">
+        <div className="font-medium">{a.name || "—"}{a.company ? ` · ${a.company}` : ""}</div>
+        {a.address && <div className="text-muted-foreground">{a.address}</div>}
+        {(a.city || a.state || a.postcode) && <div className="text-muted-foreground">{[a.postcode, a.city, a.state, a.country].filter(Boolean).join(" ")}</div>}
+        {a.phone && <div className="text-muted-foreground">☎ {a.phone}</div>}
+        {a.email && <div className="text-muted-foreground">✉ {a.email}</div>}
+      </CardContent>
+    </Card>
+  );
+}
+
+function QtyInput({ value, disabled, onCommit }: { value: number; disabled?: boolean; onCommit: (q: number) => void }) {
+  const [v, setV] = React.useState(String(value));
+  React.useEffect(() => setV(String(value)), [value]);
+  return <Input className="h-8 w-20" type="number" min="1" value={v} disabled={disabled} onChange={(e) => setV(e.target.value)}
+    onBlur={() => { const n = parseInt(v) || 1; if (n !== value) onCommit(n); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
+}
+
+function AddFee({ onSubmit }: { onSubmit: (name: string, total: string) => void }) {
+  const [name, setName] = React.useState("");
+  const [total, setTotal] = React.useState("");
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5"><Label>Ad</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ör. Kurulum, Ek Kargo" /></div>
+      <div className="space-y-1.5"><Label>Tutar</Label><Input type="number" step="0.01" value={total} onChange={(e) => setTotal(e.target.value)} /></div>
+      <div className="flex justify-end"><Button disabled={!name.trim() || !total.trim()} onClick={() => onSubmit(name.trim(), total.trim())}>Ekle</Button></div>
+    </div>
+  );
+}
+
+function AddNote({ channelId, orderId, onDone }: { channelId: string; orderId: number; onDone: () => void }) {
+  const [note, setNote] = React.useState("");
+  const [customer, setCustomer] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const send = async () => {
+    if (!note.trim()) return;
+    setSaving(true);
+    const r = await addOrderNote(channelId, orderId, note.trim(), customer);
+    setSaving(false);
+    if (r.ok) { toast.success("Not eklendi"); setNote(""); setCustomer(false); onDone(); } else toast.error(r.error ?? "Eklenemedi");
+  };
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <textarea className={sel + " h-16 py-2"} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sipariş notu…" />
+      <div className="flex items-center justify-between">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={customer} onChange={(e) => setCustomer(e.target.checked)} /> Müşteriye gönder</label>
+        <Button size="sm" disabled={saving || !note.trim()} onClick={send}><Send className="size-4" /> Not Ekle</Button>
+      </div>
+    </div>
+  );
+}
+
+function AddProduct({ channelId, onPick }: { channelId: string; onPick: (productId: number, qty: number) => void }) {
+  const [q, setQ] = React.useState("");
+  const [items, setItems] = React.useState<WooProduct[]>([]);
+  const [loading, setLoading] = React.useState(false);
+  const [sel2, setSel2] = React.useState<WooProduct | null>(null);
+  const [qty, setQty] = React.useState("1");
+  const search = async () => { setLoading(true); const r = await fetchSiteProducts(channelId, 1, q || undefined); setItems(r.ok ? (r.products ?? []) : []); setLoading(false); };
+  React.useEffect(() => { search(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); search(); } }} placeholder="Ürün ara…" />
+        <Button variant="outline" disabled={loading} onClick={search}>Ara</Button>
+      </div>
+      <div className="max-h-64 overflow-y-auto rounded-md border">
+        {loading && <div className="py-6 text-center"><Loader2 className="mx-auto size-5 animate-spin" /></div>}
+        {!loading && items.map((p) => (
+          <button key={p.id} type="button" onClick={() => setSel2(p)} className={`flex w-full items-center gap-2 border-b px-3 py-2 text-left text-sm hover:bg-muted/50 ${sel2?.id === p.id ? "bg-primary/10" : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {p.image ? <img src={p.image} alt="" className="size-8 rounded object-cover" /> : <div className="size-8 rounded bg-muted" />}
+            <span className="flex-1 truncate">{p.name}</span>
+            <span className="font-mono text-xs text-muted-foreground">{p.sku}</span>
+            <span className="tabular-nums">{p.regularPrice || p.price}</span>
+          </button>
+        ))}
+        {!loading && items.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">Ürün yok.</div>}
+      </div>
+      <div className="flex items-center justify-end gap-2">
+        <Label className="text-sm">Adet</Label>
+        <Input className="w-20" type="number" min="1" value={qty} onChange={(e) => setQty(e.target.value)} />
+        <Button disabled={!sel2} onClick={() => sel2 && onPick(sel2.id, parseInt(qty) || 1)}>Siparişe Ekle</Button>
+      </div>
+    </div>
+  );
+}

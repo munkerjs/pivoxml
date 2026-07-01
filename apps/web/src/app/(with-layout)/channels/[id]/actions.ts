@@ -58,6 +58,101 @@ export async function fetchSiteOrders(channelId: string, page = 1): Promise<{ ok
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+// ————————————————————————————————————————————————————————————————
+// Sipariş yönetimi (tam kapsamlı)
+// ————————————————————————————————————————————————————————————————
+
+export interface WooLineItem { id: number; name: string; sku: string; quantity: number; total: string; image: string | null }
+export interface WooFeeLine { id: number; name: string; total: string }
+export interface WooAddress { name: string; company: string; address: string; city: string; state: string; postcode: string; country: string; phone: string; email: string }
+export interface WooOrderNote { id: number; note: string; customerNote: boolean; date: string; author: string }
+export interface WooOrderDetail {
+  id: number; number: string; status: string; currency: string; total: string; subtotal: string; shippingTotal: string;
+  discountTotal: string; totalTax: string; paymentMethodTitle: string; customerNote: string; date: string;
+  billing: WooAddress; shipping: WooAddress;
+  lineItems: WooLineItem[]; feeLines: WooFeeLine[];
+  origin: { source: string; medium: string; campaign: string; device: string; referrer: string; sourceType: string };
+}
+
+function addr(a: Record<string, unknown> | undefined): WooAddress {
+  a = a ?? {};
+  return {
+    name: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim(), company: String(a.company ?? ""),
+    address: [a.address_1, a.address_2].filter(Boolean).join(" ").trim(), city: String(a.city ?? ""),
+    state: String(a.state ?? ""), postcode: String(a.postcode ?? ""), country: String(a.country ?? ""),
+    phone: String(a.phone ?? ""), email: String(a.email ?? ""),
+  };
+}
+function metaVal(meta: { key?: string; value?: unknown }[], key: string): string {
+  const m = meta.find((x) => x.key === key || x.key === `_${key}`);
+  return m ? String(m.value ?? "") : "";
+}
+
+export async function getOrder(channelId: string, orderId: number): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const res = await wooRequest(c, `/orders/${orderId}`);
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    const o = (await res.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const meta = (o.meta_data ?? []) as { key?: string; value?: unknown }[];
+    return {
+      ok: true, order: {
+        id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""), currency: String(o.currency ?? ""),
+        total: String(o.total ?? ""), subtotal: String(o.line_items?.reduce?.((s: number, li: any) => s + parseFloat(li.subtotal ?? "0"), 0)?.toFixed?.(2) ?? ""), // eslint-disable-line @typescript-eslint/no-explicit-any
+        shippingTotal: String(o.shipping_total ?? ""), discountTotal: String(o.discount_total ?? ""), totalTax: String(o.total_tax ?? ""),
+        paymentMethodTitle: String(o.payment_method_title ?? ""), customerNote: String(o.customer_note ?? ""), date: String(o.date_created ?? ""),
+        billing: addr(o.billing), shipping: addr(o.shipping),
+        lineItems: ((o.line_items ?? []) as any[]).map((li) => ({ id: Number(li.id), name: String(li.name ?? ""), sku: String(li.sku ?? ""), quantity: Number(li.quantity ?? 0), total: String(li.total ?? ""), image: li.image?.src ?? null })), // eslint-disable-line @typescript-eslint/no-explicit-any
+        feeLines: ((o.fee_lines ?? []) as any[]).map((fl) => ({ id: Number(fl.id), name: String(fl.name ?? ""), total: String(fl.total ?? "") })), // eslint-disable-line @typescript-eslint/no-explicit-any
+        origin: {
+          source: metaVal(meta, "wc_order_attribution_utm_source") || metaVal(meta, "wc_order_attribution_source_type"),
+          medium: metaVal(meta, "wc_order_attribution_utm_medium"), campaign: metaVal(meta, "wc_order_attribution_utm_campaign"),
+          device: metaVal(meta, "wc_order_attribution_device_type"), referrer: metaVal(meta, "wc_order_attribution_referrer"),
+          sourceType: metaVal(meta, "wc_order_attribution_source_type"),
+        },
+      },
+    };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+async function putOrder(channelId: string, orderId: number, body: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const res = await wooRequest(c, `/orders/${orderId}`, { method: "PUT", body: JSON.stringify(body) });
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function setOrderStatus(channelId: string, orderId: number, status: string) { return putOrder(channelId, orderId, { status }); }
+export async function addOrderProduct(channelId: string, orderId: number, productId: number, quantity: number) { return putOrder(channelId, orderId, { line_items: [{ product_id: productId, quantity }] }); }
+export async function setOrderLineQty(channelId: string, orderId: number, itemId: number, quantity: number) { return putOrder(channelId, orderId, { line_items: [{ id: itemId, quantity }] }); }
+export async function addOrderFee(channelId: string, orderId: number, name: string, total: string) { return putOrder(channelId, orderId, { fee_lines: [{ name, total }] }); }
+export async function removeOrderFee(channelId: string, orderId: number, feeId: number) { return putOrder(channelId, orderId, { fee_lines: [{ id: feeId, name: null }] }); }
+export async function setOrderCustomerNote(channelId: string, orderId: number, note: string) { return putOrder(channelId, orderId, { customer_note: note }); }
+
+export async function getOrderNotes(channelId: string, orderId: number): Promise<{ ok: boolean; notes?: WooOrderNote[]; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const res = await wooRequest(c, `/orders/${orderId}/notes`);
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    const arr = (await res.json()) as Record<string, unknown>[];
+    return { ok: true, notes: arr.map((n) => ({ id: Number(n.id), note: String(n.note ?? ""), customerNote: !!n.customer_note, date: String(n.date_created ?? ""), author: String(n.author ?? "") })) };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+export async function addOrderNote(channelId: string, orderId: number, note: string, customerNote: boolean): Promise<{ ok: boolean; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const res = await wooRequest(c, `/orders/${orderId}/notes`, { method: "POST", body: JSON.stringify({ note, customer_note: customerNote }) });
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 export interface WooProductPatch { name?: string; regular_price?: string; stock_quantity?: number; status?: string }
 export async function updateSiteProduct(channelId: string, productId: number, patch: WooProductPatch): Promise<{ ok: boolean; error?: string }> {
   const c = await cred(channelId);

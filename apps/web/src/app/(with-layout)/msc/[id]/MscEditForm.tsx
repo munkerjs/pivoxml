@@ -1,0 +1,255 @@
+"use client";
+import React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { ArrowLeft, AlertTriangle, Send } from "lucide-react";
+import type { MscRow, MscInput, MscMarginType } from "@velocity/db";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { RichEditor } from "@/components/ui/RichEditor";
+import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
+import {
+  sel, num, LOCKABLE, Field, CostCard, PnlCard, seoAnalyze, SeoScore, GooglePreview, type F,
+} from "../../feeds/products/MscModal";
+import { updateMsc } from "../actions";
+
+interface Ch { id: string; name: string; storeUrl: string; status: boolean }
+
+export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) {
+  const [f, setF] = React.useState<F>({
+    name: msc.name ?? "", sku: msc.sku ?? "", barcode: msc.barcode ?? "", modelNo: msc.modelNo ?? "",
+    brand: msc.brand ?? "", category: msc.category ?? "", published: msc.published,
+    listPrice: msc.listPrice ?? "", costCurrency: msc.costCurrency ?? "TRY", fxRate: msc.fxRate ?? "1",
+    d1: msc.discount1 ?? "", d2: msc.discount2 ?? "", d3: msc.discount3 ?? "", d4: msc.discount4 ?? "", d5: msc.discount5 ?? "",
+    marginValue: msc.marginValue ?? "", marginType: msc.marginType, vatRate: msc.vatRate ?? "", saleCurrency: msc.saleCurrency ?? "TRY",
+    stock: String(msc.stock ?? 0), minStock: msc.minStock != null ? String(msc.minStock) : "", maxStock: msc.maxStock != null ? String(msc.maxStock) : "",
+    orderIncrement: String(msc.orderIncrement ?? 1), unit: msc.unit ?? "",
+    weight: msc.weight ?? "", en: msc.en ?? "", boy: msc.boy ?? "", yukseklik: msc.yukseklik ?? "", extraShipping: msc.extraShipping ?? "",
+    metaTitle: msc.metaTitle ?? "", metaDescription: msc.metaDescription ?? "", sefUrl: msc.sefUrl ?? "",
+  });
+  const [supplierMargin, setSupplierMargin] = React.useState(msc.supplierMargin ?? "");
+  const [keywords, setKeywords] = React.useState<string[]>(msc.metaKeywords ?? []);
+  const [kwInput, setKwInput] = React.useState("");
+  const [locked, setLocked] = React.useState<string[]>(msc.lockedFields ?? []);
+  const [saving, setSaving] = React.useState(false);
+  const [tab, setTab] = React.useState("temel");
+  const formRef = React.useRef<HTMLFormElement>(null);
+  const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  const discounts = [f.d1, f.d2, f.d3, f.d4, f.d5].map((d) => parseFloat(d) || 0);
+  const priceArgs = {
+    listPrice: parseFloat(f.listPrice) || 0, fxRate: parseFloat(f.fxRate) || 1, discounts,
+    supplierMargin: parseFloat(supplierMargin) || 0, marginValue: parseFloat(f.marginValue) || 0,
+    marginType: f.marginType as MarginType, vatRate: parseFloat(f.vatRate) || 0, extraShipping: parseFloat(f.extraShipping) || 0,
+  };
+  const pricing = computeMscPricing(priceArgs);
+  const rawPriceTRY = (parseFloat(f.listPrice) || 0) * (parseFloat(f.fxRate) || 1);
+  const lossWarnings: string[] = [];
+  if (pricing.netProfitTRY < 0) lossWarnings.push("Net kâr negatif — bu ürünü zararına satarsınız.");
+  if (rawPriceTRY > 0 && pricing.saleExVatTRY < rawPriceTRY) lossWarnings.push(`Satış (KDV hariç ${fmtTRY(pricing.saleExVatTRY)}) ham fiyatın (${fmtTRY(rawPriceTRY)}) altında.`);
+  const foreign = f.costCurrency && f.costCurrency !== "TRY";
+  const curSym = f.costCurrency === "USD" ? "$" : f.costCurrency === "EUR" ? "€" : f.costCurrency === "GBP" ? "£" : "₺";
+  const anyDiscount = discounts.some((d) => d > 0);
+  const toggleLock = (k: string) => setLocked((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
+  const addKw = () => { const v = kwInput.trim(); if (v && !keywords.includes(v)) setKeywords((k) => [...k, v]); setKwInput(""); };
+  const seo = seoAnalyze(f.metaTitle, f.metaDescription, keywords, f.sefUrl);
+
+  const validate = (): { tab: string; msg: string } | null => {
+    if (!f.name.trim()) return { tab: "temel", msg: "Ürün Adı zorunludur." };
+    if (!f.listPrice.trim() || (parseFloat(f.listPrice) || 0) <= 0) return { tab: "fiyat", msg: "Ham (liste) fiyat zorunludur." };
+    if (!f.vatRate.trim()) return { tab: "fiyat", msg: "KDV Oranı zorunludur." };
+    if (!f.stock.trim()) return { tab: "stok", msg: "Stok Miktarı zorunludur." };
+    if (!f.unit.trim()) return { tab: "stok", msg: "Miktar Birimi zorunludur." };
+    return null;
+  };
+
+  const submit = async () => {
+    const err = validate();
+    if (err) { setTab(err.tab); toast.error(err.msg); return; }
+    setSaving(true);
+    const fd = new FormData(formRef.current!);
+    const shortDescription = String(fd.get("shortDescription") ?? "");
+    const longDescription = String(fd.get("longDescription") ?? "");
+    const patch: Partial<MscInput> = {
+      name: f.name, sku: num(f.sku), barcode: num(f.barcode), modelNo: num(f.modelNo), brand: num(f.brand), category: num(f.category),
+      shortDescription: shortDescription || null, longDescription: longDescription || null, published: f.published,
+      listPrice: num(f.listPrice), costCurrency: f.costCurrency, fxRate: f.fxRate || "1",
+      discount1: num(f.d1), discount2: num(f.d2), discount3: num(f.d3), discount4: num(f.d4), discount5: num(f.d5),
+      supplierMargin: num(supplierMargin), marginValue: num(f.marginValue), marginType: f.marginType, vatRate: num(f.vatRate), saleCurrency: f.saleCurrency,
+      stock: parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
+      orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
+      weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
+      metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked,
+    };
+    const res = await updateMsc(msc.id, patch);
+    setSaving(false);
+    if (res.ok) toast.success("Master Stok Kartı güncellendi"); else toast.error(res.error ?? "Kaydedilemedi");
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
+        <Link href="/msc"><ArrowLeft className="size-4" /> Satışa Hazır Ürünler&apos;e Dön</Link>
+      </Button>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          {msc.brand && <p className="text-sm text-muted-foreground">{msc.brand}</p>}
+          <h1 className="text-2xl font-bold leading-tight tracking-tight">{f.name || "—"}</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          {f.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge>}
+          <span className="text-sm text-muted-foreground">Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span></span>
+        </div>
+      </div>
+
+      <form ref={formRef} onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="flex-wrap">
+            <TabsTrigger value="temel">Temel Bilgiler</TabsTrigger>
+            <TabsTrigger value="fiyat">Fiyatlandırma</TabsTrigger>
+            <TabsTrigger value="iskonto">Kademeli İskonto</TabsTrigger>
+            <TabsTrigger value="stok">Stok &amp; Sipariş</TabsTrigger>
+            <TabsTrigger value="nakliye">Nakliye</TabsTrigger>
+            <TabsTrigger value="seo">SEO</TabsTrigger>
+            <TabsTrigger value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
+            <TabsTrigger value="sites">Aktif Siteler</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="temel" className="space-y-4 pt-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Ürün Adı *"><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
+              <Field label="Stok Kodu"><Input value={f.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
+              <Field label="Barkod"><Input value={f.barcode} onChange={(e) => set("barcode", e.target.value)} /></Field>
+              <Field label="Model Numarası"><Input value={f.modelNo} onChange={(e) => set("modelNo", e.target.value)} /></Field>
+              <Field label="Marka"><Input value={f.brand} onChange={(e) => set("brand", e.target.value)} /></Field>
+              <Field label="Kategori"><Input value={f.category} onChange={(e) => set("category", e.target.value)} /></Field>
+            </div>
+            <Field label="Kısa Açıklama"><RichEditor name="shortDescription" defaultValue={msc.shortDescription ?? ""} /></Field>
+            <Field label="Uzun Açıklama"><RichEditor name="longDescription" defaultValue={msc.longDescription ?? ""} /></Field>
+            <div className="flex items-center gap-2"><Switch checked={f.published} onCheckedChange={(v) => set("published", v)} /><Label>Yayınlanma Durumu (aktif)</Label></div>
+          </TabsContent>
+
+          <TabsContent value="fiyat" className="space-y-4 pt-4">
+            <CostCard {...{ foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled /></Field>
+              <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>
+            </div>
+            <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+              Tedarikçi Varsayılan Kâr Marjı: <strong>%{parseFloat(supplierMargin) || 0}</strong>{" "}
+              <span className="text-muted-foreground">— düzenlenebilir; ekstra kâr bunun üzerine eklenir.</span>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Tedarikçi Marjı (%)"><Input type="number" step="0.01" value={supplierMargin} onChange={(e) => setSupplierMargin(e.target.value)} /></Field>
+              <div className="hidden sm:block" />
+              <Field label="Ekstra Kâr Değeri"><Input type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
+              <Field label="Ekstra Kâr Tipi">
+                <select className={sel} value={f.marginType} onChange={(e) => set("marginType", e.target.value as MscMarginType)}>
+                  <option value="percent">Yüzde Ekle (%)</option>
+                  <option value="fixed" disabled={!!foreign}>Sabit Tutar{foreign ? " (yalnız TRY)" : ""}</option>
+                  <option value="multiplier">Çarpan (×)</option>
+                </select>
+              </Field>
+              <Field label="KDV Oranı (%) *"><Input type="number" step="0.01" value={f.vatRate} onChange={(e) => set("vatRate", e.target.value)} /></Field>
+              <Field label="Para Birimi (kanala gönderim)">
+                <select className={sel} value={f.saleCurrency} onChange={(e) => set("saleCurrency", e.target.value)}>
+                  {["TRY", "USD", "EUR", "GBP"].map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </Field>
+            </div>
+            <PnlCard pricing={pricing} vatRate={f.vatRate} />
+          </TabsContent>
+
+          <TabsContent value="iskonto" className="space-y-4 pt-4">
+            <div className="grid gap-3 sm:grid-cols-5">
+              {(["d1", "d2", "d3", "d4", "d5"] as const).map((k, i) => (
+                <Field key={k} label={`İskonto ${i + 1} (%)`}><Input type="number" step="0.01" value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>
+              ))}
+            </div>
+            {lossWarnings.length > 0 && (
+              <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+                <p className="flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4" /> Zarar uyarısı</p>
+                {lossWarnings.map((w, i) => <p key={i} className="pl-5">• {w}</p>)}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="stok" className="space-y-4 pt-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Stok Miktarı *"><Input type="number" value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
+              <Field label="Minimum Stok Seviyesi"><Input type="number" value={f.minStock} onChange={(e) => set("minStock", e.target.value)} /></Field>
+              <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => set("maxStock", e.target.value)} /></Field>
+              <Field label="Adet Artış Miktarı"><Input type="number" value={f.orderIncrement} onChange={(e) => set("orderIncrement", e.target.value)} /></Field>
+              <Field label="Miktar Birimi *"><Input value={f.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="nakliye" className="space-y-4 pt-4">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Ağırlık (kg)"><Input type="number" step="0.001" value={f.weight} onChange={(e) => set("weight", e.target.value)} /></Field>
+              <Field label="En (cm)"><Input type="number" step="0.001" value={f.en} onChange={(e) => set("en", e.target.value)} /></Field>
+              <Field label="Boy (cm)"><Input type="number" step="0.001" value={f.boy} onChange={(e) => set("boy", e.target.value)} /></Field>
+              <Field label="Yükseklik (cm)"><Input type="number" step="0.001" value={f.yukseklik} onChange={(e) => set("yukseklik", e.target.value)} /></Field>
+              <Field label="Ekstra Kargo Ücreti (₺)"><Input type="number" step="0.01" value={f.extraShipping} onChange={(e) => set("extraShipping", e.target.value)} /></Field>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="seo" className="space-y-4 pt-4">
+            <SeoScore seo={seo} />
+            <GooglePreview title={f.metaTitle || f.name} sef={f.sefUrl} desc={f.metaDescription} />
+            <Field label="Meta Title"><Input value={f.metaTitle} onChange={(e) => set("metaTitle", e.target.value)} /></Field>
+            <Field label="Meta Description"><textarea className={sel + " h-20 py-2"} value={f.metaDescription} onChange={(e) => set("metaDescription", e.target.value)} /></Field>
+            <Field label="Meta Keyword (Enter ile ekle)">
+              <div className="rounded-md border p-2">
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {keywords.map((k) => (
+                    <span key={k} className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-xs">
+                      {k}<button type="button" onClick={() => setKeywords((ks) => ks.filter((x) => x !== k))} className="text-muted-foreground hover:text-foreground">×</button>
+                    </span>
+                  ))}
+                </div>
+                <input className="w-full bg-transparent text-sm outline-none" value={kwInput} onChange={(e) => setKwInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addKw(); } }} placeholder="Anahtar kelime yaz, Enter'a bas" />
+              </div>
+            </Field>
+            <Field label="SEF URL"><Input value={f.sefUrl} onChange={(e) => set("sefUrl", e.target.value)} /></Field>
+          </TabsContent>
+
+          <TabsContent value="kilit" className="space-y-3 pt-4">
+            <p className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">İşaretlediğin alanlar senkronda XML&apos;den güncellenmez (manuel kilit). Fiyat/stok kural bazlı güncellenir.</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {LOCKABLE.map((x) => (
+                <label key={x.key} className="flex items-center gap-2 rounded-md border p-2 text-sm">
+                  <input type="checkbox" checked={locked.includes(x.key)} onChange={() => toggleLock(x.key)} className="size-4" />{x.label}
+                </label>
+              ))}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="sites" className="space-y-3 pt-4">
+            <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye gönderebilirsiniz. (Yayınlama akışı sıradaki adımda aktifleşecek.)</p>
+            {channels.length === 0
+              ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz tanımlı site yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link> sayfasından ekleyin.</p>
+              : (
+                <div className="divide-y rounded-lg border">
+                  {channels.map((c) => (
+                    <div key={c.id} className="flex items-center justify-between gap-3 p-3">
+                      <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span></div>
+                      <div className="flex items-center gap-2"><Badge variant="secondary">Gönderilmedi</Badge><Button type="button" size="sm" variant="outline" disabled><Send className="size-4" /> Bu siteye gönder</Button></div>
+                    </div>
+                  ))}
+                </div>
+              )}
+          </TabsContent>
+        </Tabs>
+
+        <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
+          <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
+        </div>
+      </form>
+    </div>
+  );
+}

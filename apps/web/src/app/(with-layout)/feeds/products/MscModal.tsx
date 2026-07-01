@@ -14,11 +14,11 @@ import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { createMsc, getSupplierMargin } from "./mscActions";
 
-const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
-const num = (s: string) => (s.trim() === "" ? null : s.trim());
+export const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
+export const num = (s: string) => (s.trim() === "" ? null : s.trim());
 
 // Senkron ile güncellenebilen (kilitlenebilir) XML alanları. Fiyat/stok/para birimi hariç.
-const LOCKABLE: { key: string; label: string }[] = [
+export const LOCKABLE: { key: string; label: string }[] = [
   { key: "name", label: "Ürün Adı" }, { key: "sku", label: "Stok Kodu" }, { key: "barcode", label: "Barkod" },
   { key: "modelNo", label: "Model No" }, { key: "brand", label: "Marka" }, { key: "category", label: "Kategori" },
   { key: "shortDescription", label: "Kısa Açıklama" }, { key: "longDescription", label: "Uzun Açıklama" },
@@ -26,7 +26,7 @@ const LOCKABLE: { key: string; label: string }[] = [
   { key: "weight", label: "Ağırlık" }, { key: "unit", label: "Miktar Birimi" },
 ];
 
-interface F {
+export interface F {
   name: string; sku: string; barcode: string; modelNo: string; brand: string; category: string; published: boolean;
   listPrice: string; costCurrency: string; fxRate: string; d1: string; d2: string; d3: string; d4: string; d5: string;
   marginValue: string; marginType: MscMarginType; vatRate: string; saleCurrency: string;
@@ -309,10 +309,10 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
 }
-function Chip({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+export function Chip({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-0.5">
       <span className="text-muted-foreground">{label}:</span>
@@ -320,11 +320,11 @@ function Chip({ label, value, mono }: { label: string; value: string; mono?: boo
     </span>
   );
 }
-function Row({ label, value, strong, muted }: { label: string; value: React.ReactNode; strong?: boolean; muted?: boolean }) {
+export function Row({ label, value, strong, muted }: { label: string; value: React.ReactNode; strong?: boolean; muted?: boolean }) {
   return <div className={`flex items-center justify-between py-0.5 ${muted ? "text-muted-foreground" : ""}`}><span>{label}</span><span className={strong ? "text-base font-bold tabular-nums" : "font-medium tabular-nums"}>{value}</span></div>;
 }
 
-function CostCard({ foreign, curSym, anyDiscount, f, supplierMargin, pricing }: { foreign: boolean; curSym: string; anyDiscount: boolean; f: F; supplierMargin: string; pricing: ReturnType<typeof computeMscPricing> }) {
+export function CostCard({ foreign, curSym, anyDiscount, f, supplierMargin, pricing }: { foreign: boolean; curSym: string; anyDiscount: boolean; f: F; supplierMargin: string; pricing: ReturnType<typeof computeMscPricing> }) {
   const list = parseFloat(f.listPrice) || 0;
   const sup = parseFloat(supplierMargin) || 0;
   const extra = parseFloat(f.marginValue) || 0;
@@ -356,7 +356,7 @@ function CostCard({ foreign, curSym, anyDiscount, f, supplierMargin, pricing }: 
   );
 }
 
-function PnlCard({ pricing, vatRate }: { pricing: ReturnType<typeof computeMscPricing>; vatRate: string }) {
+export function PnlCard({ pricing, vatRate }: { pricing: ReturnType<typeof computeMscPricing>; vatRate: string }) {
   const profitPos = pricing.netProfitTRY >= 0;
   return (
     <div className="rounded-lg border p-4 text-sm">
@@ -376,8 +376,8 @@ function PnlCard({ pricing, vatRate }: { pricing: ReturnType<typeof computeMscPr
   );
 }
 
-interface Seo { score: number; checks: { ok: boolean; label: string }[] }
-function seoAnalyze(title: string, desc: string, keywords: string[], sef: string): Seo {
+export interface Seo { score: number; checks: { ok: boolean; label: string }[] }
+export function seoAnalyze(title: string, desc: string, keywords: string[], sef: string): Seo {
   const checks = [
     { ok: title.length >= 30 && title.length <= 60, label: `Meta title 30-60 karakter (${title.length})` },
     { ok: desc.length >= 70 && desc.length <= 160, label: `Meta description 70-160 karakter (${desc.length})` },
@@ -387,7 +387,7 @@ function seoAnalyze(title: string, desc: string, keywords: string[], sef: string
   const score = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
   return { score, checks };
 }
-function SeoScore({ seo }: { seo: Seo }) {
+export function SeoScore({ seo }: { seo: Seo }) {
   const color = seo.score >= 75 ? "text-emerald-600" : seo.score >= 50 ? "text-amber-600" : "text-destructive";
   return (
     <div className="flex items-center gap-3">
@@ -398,7 +398,7 @@ function SeoScore({ seo }: { seo: Seo }) {
     </div>
   );
 }
-function GooglePreview({ title, sef, desc }: { title: string; sef: string; desc: string }) {
+export function GooglePreview({ title, sef, desc }: { title: string; sef: string; desc: string }) {
   return (
     <div className="rounded-lg border bg-background p-3">
       <p className="mb-1 text-xs text-muted-foreground">Google Önizleme</p>
