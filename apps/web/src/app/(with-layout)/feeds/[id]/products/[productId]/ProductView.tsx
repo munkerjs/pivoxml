@@ -33,7 +33,7 @@ export function ProductView({ feedId, product, meta, history, allFields, back }:
   const backLink = back ?? { href: `/feeds/${feedId}/products`, label: "Ürün Havuzuna Dön" };
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
         <Link href={backLink.href}><ArrowLeft className="size-4" /> {backLink.label}</Link>
       </Button>
