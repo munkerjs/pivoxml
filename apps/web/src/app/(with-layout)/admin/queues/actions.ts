@@ -1,0 +1,140 @@
+"use server";
+import * as cron from "cron-parser";
+import { listScheduledFeedsAdmin, setFeedScheduleStatus, getFeedTenant } from "@velocity/db";
+import { requirePlatformAdmin } from "@/lib/adminGuard";
+import { feedQueue, connection, WORKER_HEARTBEAT_KEY, enqueueFeedRun } from "@/lib/feeds/queue";
+
+export type JobState = "waiting" | "active" | "delayed" | "failed" | "completed";
+
+export interface QueueOverview {
+  counts: Record<string, number>;
+  paused: boolean;
+  workerAlive: boolean;
+  workerLastBeat: number | null;
+}
+
+export interface JobRow {
+  id: string; state: JobState; feedId: string; tenantId: string; trigger: string;
+  attemptsMade: number; failedReason: string | null;
+  timestamp: number | null; processedOn: number | null; finishedOn: number | null;
+}
+
+export interface ScheduledRow {
+  id: string; tenantId: string; tenantName: string | null; name: string;
+  cronExpr: string | null; scheduleStatus: boolean; status: boolean;
+  lastRunAt: string | null; nextRunAt: string | null;
+}
+
+/** cron-parser v4/v5 uyumlu sonraki çalışma zamanı. */
+function nextAfter(expr: string, from: Date): Date | null {
+  try {
+    const anyCron = cron as unknown as {
+      CronExpressionParser?: { parse: (e: string, o: object) => { next: () => { toDate: () => Date } } };
+      default?: { parseExpression: (e: string, o: object) => { next: () => { toDate: () => Date } } };
+      parseExpression?: (e: string, o: object) => { next: () => { toDate: () => Date } };
+    };
+    if (anyCron.CronExpressionParser) return anyCron.CronExpressionParser.parse(expr, { currentDate: from }).next().toDate();
+    const p = anyCron.default ?? anyCron;
+    return p.parseExpression!(expr, { currentDate: from }).next().toDate();
+  } catch { return null; }
+}
+
+export async function getQueueOverview(): Promise<QueueOverview> {
+  await requirePlatformAdmin();
+  const counts = await feedQueue.getJobCounts("waiting", "active", "completed", "failed", "delayed", "paused");
+  const paused = await feedQueue.isPaused();
+  let workerLastBeat: number | null = null;
+  try { const v = await connection.get(WORKER_HEARTBEAT_KEY); workerLastBeat = v ? Number(v) : null; } catch { /* redis yok */ }
+  const workerAlive = workerLastBeat != null && Date.now() - workerLastBeat < 35_000;
+  return { counts: counts as Record<string, number>, paused, workerAlive, workerLastBeat };
+}
+
+export async function getJobs(state: JobState, limit = 50): Promise<JobRow[]> {
+  await requirePlatformAdmin();
+  const jobs = await feedQueue.getJobs([state], 0, limit - 1, false);
+  return jobs.filter(Boolean).map((j) => ({
+    id: String(j.id),
+    state,
+    feedId: j.data?.feedId ?? "",
+    tenantId: j.data?.tenantId ?? "",
+    trigger: j.data?.trigger ?? "",
+    attemptsMade: j.attemptsMade ?? 0,
+    failedReason: j.failedReason ?? null,
+    timestamp: j.timestamp ?? null,
+    processedOn: j.processedOn ?? null,
+    finishedOn: j.finishedOn ?? null,
+  }));
+}
+
+export async function retryJob(id: string): Promise<{ ok: boolean }> {
+  await requirePlatformAdmin();
+  const job = await feedQueue.getJob(id);
+  if (job) await job.retry();
+  return { ok: true };
+}
+
+export async function removeJob(id: string): Promise<{ ok: boolean }> {
+  await requirePlatformAdmin();
+  const job = await feedQueue.getJob(id);
+  if (job) await job.remove();
+  return { ok: true };
+}
+
+export async function promoteJob(id: string): Promise<{ ok: boolean }> {
+  await requirePlatformAdmin();
+  const job = await feedQueue.getJob(id);
+  if (job) await job.promote();
+  return { ok: true };
+}
+
+export async function setQueuePaused(paused: boolean): Promise<{ ok: boolean }> {
+  await requirePlatformAdmin();
+  if (paused) await feedQueue.pause(); else await feedQueue.resume();
+  return { ok: true };
+}
+
+export async function retryAllFailed(): Promise<{ count: number }> {
+  await requirePlatformAdmin();
+  const jobs = await feedQueue.getJobs(["failed"], 0, 499, false);
+  let count = 0;
+  for (const j of jobs) { try { await j.retry(); count++; } catch { /* atla */ } }
+  return { count };
+}
+
+export async function clearFailed(): Promise<{ count: number }> {
+  await requirePlatformAdmin();
+  const jobs = await feedQueue.getJobs(["failed"], 0, 999, false);
+  let count = 0;
+  for (const j of jobs) { try { await j.remove(); count++; } catch { /* atla */ } }
+  return { count };
+}
+
+export async function getScheduledFeeds(): Promise<ScheduledRow[]> {
+  await requirePlatformAdmin();
+  const feeds = await listScheduledFeedsAdmin();
+  const now = new Date();
+  return feeds.map((f) => {
+    const from = f.lastRunAt ?? now;
+    const next = f.scheduleStatus && f.status && f.cronExpr ? nextAfter(f.cronExpr, from > now ? from : now) : null;
+    return {
+      id: f.id, tenantId: f.tenantId, tenantName: f.tenantName, name: f.name,
+      cronExpr: f.cronExpr, scheduleStatus: f.scheduleStatus, status: f.status,
+      lastRunAt: f.lastRunAt ? f.lastRunAt.toISOString() : null,
+      nextRunAt: next ? next.toISOString() : null,
+    };
+  });
+}
+
+export async function toggleSchedule(feedId: string, enabled: boolean): Promise<{ ok: boolean }> {
+  await requirePlatformAdmin();
+  await setFeedScheduleStatus(feedId, enabled);
+  return { ok: true };
+}
+
+export async function runFeedNow(feedId: string): Promise<{ ok: boolean; error?: string }> {
+  await requirePlatformAdmin();
+  const tenantId = await getFeedTenant(feedId);
+  if (!tenantId) return { ok: false, error: "Feed bulunamadı" };
+  await enqueueFeedRun({ tenantId, feedId, trigger: "manual" });
+  return { ok: true };
+}

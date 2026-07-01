@@ -9,6 +9,9 @@ export const connection = new IORedis(url, { maxRetriesPerRequest: null, lazyCon
 export const FEED_QUEUE = "feed-runs";
 export const feedQueue = new Queue<FeedRunJob>(FEED_QUEUE, { connection });
 
+/** Worker canlılık anahtarı: worker her 10 sn tazeler (30 sn TTL). Admin paneli buradan "canlı mı" okur. */
+export const WORKER_HEARTBEAT_KEY = "feed-worker:heartbeat";
+
 /** Aynı feed kuyrukta beklerken tekrar eklenmesin diye jobId = feed-<id> (BullMQ ':' kabul etmez). */
 export async function enqueueFeedRun(job: FeedRunJob): Promise<void> {
   await feedQueue.add("run", job, {

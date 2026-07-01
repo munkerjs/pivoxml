@@ -1,7 +1,7 @@
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
 import { listScheduledFeeds } from "@velocity/db";
-import { connection, FEED_QUEUE, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
+import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
@@ -53,6 +53,11 @@ const worker = new Worker<FeedRunJob>(
 worker.on("failed", (job, err) => console.error(`[feed-worker] ${job?.data?.feedId} başarısız:`, err.message));
 worker.on("completed", (job) => console.log(`[feed-worker] ${job.data.feedId} tamam`));
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
+
+// Canlılık sinyali: admin Cron paneli worker'ın ayakta olup olmadığını buradan anlar.
+const beat = () => { connection.set(WORKER_HEARTBEAT_KEY, String(Date.now()), "PX", 30_000).catch(() => {}); };
+beat();
+setInterval(beat, 10_000);
 
 /** cron-parser v4 (default.parseExpression) ve v5 (CronExpressionParser.parse) uyumlu. */
 function nextAfter(expr: string, from: Date): Date | null {

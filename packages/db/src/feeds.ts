@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
@@ -71,6 +71,38 @@ export async function listScheduledFeeds(): Promise<ScheduledFeed[]> {
   }).from(schema.supplierFeeds)
     .where(and(eq(schema.supplierFeeds.scheduleStatus, true), eq(schema.supplierFeeds.status, true)));
   return rows as ScheduledFeed[];
+}
+
+export interface ScheduledFeedAdmin {
+  id: string; tenantId: string; tenantName: string | null; name: string;
+  cronExpr: string | null; scheduleStatus: boolean; status: boolean; lastRunAt: Date | null;
+}
+/** Cron ifadesi tanımlı TÜM feed'ler (tüm kiracılar) — admin Cron paneli için. */
+export async function listScheduledFeedsAdmin(): Promise<ScheduledFeedAdmin[]> {
+  const db = getDb();
+  const rows = await db.select({
+    id: schema.supplierFeeds.id, tenantId: schema.supplierFeeds.tenantId, tenantName: schema.tenants.name,
+    name: schema.supplierFeeds.name, cronExpr: schema.supplierFeeds.cronExpr,
+    scheduleStatus: schema.supplierFeeds.scheduleStatus, status: schema.supplierFeeds.status,
+    lastRunAt: schema.supplierFeeds.lastRunAt,
+  }).from(schema.supplierFeeds)
+    .leftJoin(schema.tenants, eq(schema.tenants.id, schema.supplierFeeds.tenantId))
+    .where(and(sql`${schema.supplierFeeds.cronExpr} IS NOT NULL`, sql`${schema.supplierFeeds.cronExpr} <> ''`, sql`${schema.supplierFeeds.cronExpr} <> 'manual'`))
+    .orderBy(desc(schema.supplierFeeds.scheduleStatus), asc(schema.supplierFeeds.name));
+  return rows as ScheduledFeedAdmin[];
+}
+
+/** Feed zamanlamasını aç/kapat (admin; kiracı bağımsız). */
+export async function setFeedScheduleStatus(feedId: string, enabled: boolean): Promise<void> {
+  const db = getDb();
+  await db.update(schema.supplierFeeds).set({ scheduleStatus: enabled }).where(eq(schema.supplierFeeds.id, feedId));
+}
+
+/** Admin Cron paneli "şimdi çalıştır" için feed'in kiracısını bulur. */
+export async function getFeedTenant(feedId: string): Promise<string | null> {
+  const db = getDb();
+  const [row] = await db.select({ tenantId: schema.supplierFeeds.tenantId }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
+  return row?.tenantId ?? null;
 }
 
 export async function getFeed(tenantId: string, id: string): Promise<FeedRow | undefined> {
