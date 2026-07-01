@@ -1,3 +1,4 @@
+import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
 import { listScheduledFeeds } from "@velocity/db";
