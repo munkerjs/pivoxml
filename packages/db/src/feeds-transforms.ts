@@ -68,6 +68,11 @@ export const PRODUCT_FIELDS = [
   { key: "genislik", label: "Genişlik" },
   { key: "weight", label: "Ağırlık" },
   { key: "extraShipping", label: "Ek Kargo Ücreti" },
+  { key: "discount1", label: "İskonto 1 (%)" },
+  { key: "discount2", label: "İskonto 2 (%)" },
+  { key: "discount3", label: "İskonto 3 (%)" },
+  { key: "discount4", label: "İskonto 4 (%)" },
+  { key: "discount5", label: "İskonto 5 (%)" },
   { key: "images", label: "Görseller" },
 ] as const;
 

@@ -79,7 +79,13 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
+    ...(([1, 2, 3, 4, 5] as const).map((n) => ({
+      accessorKey: `discount${n}`, header: `İskonto ${n}`,
+      cell: ({ getValue }) => { const v = getValue() as string | null; return v != null && v !== "" ? `%${parseFloat(v)}` : "—"; },
+    })) as ColumnDef<PoolProductRow, unknown>[]),
   ], []);
+
+  const hiddenDiscounts = { discount1: false, discount2: false, discount3: false, discount4: false, discount5: false };
 
   const rowActions = (row: PoolProductRow): RowAction[] => [
     { label: "Master Stok Kartına Çevir", onClick: () => setMscRow(row) },
@@ -149,6 +155,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
         getRowId={(p) => p.id}
         hideSearch
         enableColumnToggle
+        defaultColumnVisibility={hiddenDiscounts}
         rowActions={rowActions}
         filtersSlot={filtersSlot}
         onApplyFilters={apply}

@@ -46,7 +46,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     name: product.name ?? "", sku: product.sku ?? "", barcode: product.gtin ?? "", modelNo: product.mpn ?? "",
     brand: product.brand ?? "", category: product.category ?? "", published: true,
     listPrice: product.price ?? "", costCurrency: product.currency ?? "TRY", fxRate: initFx,
-    d1: "", d2: "", d3: "", d4: "", d5: "",
+    d1: product.discount1 ?? "", d2: product.discount2 ?? "", d3: product.discount3 ?? "", d4: product.discount4 ?? "", d5: product.discount5 ?? "",
     marginValue: "", marginType: "percent", vatRate: product.vat ?? "", saleCurrency: "TRY",
     stock: String(product.stock ?? 0),
     minStock: "1", maxStock: "1",

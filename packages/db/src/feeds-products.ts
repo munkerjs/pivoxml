@@ -15,6 +15,7 @@ export interface FeedProductInput {
   stock?: number | null; minOrder?: number | null; maxOrder?: number | null; stockUnit?: string | null;
   en?: string | null; boy?: string | null; yukseklik?: string | null; genislik?: string | null;
   weight?: string | null; extraShipping?: string | null;
+  discount1?: string | null; discount2?: string | null; discount3?: string | null; discount4?: string | null; discount5?: string | null;
   images?: string[]; status?: boolean; dataHash?: string | null;
 }
 
@@ -26,7 +27,9 @@ const ASSIGNABLE = [
   "feedId", "supplierId", "matchValue", "category", "gtin", "name", "sku", "mpn", "brand", "description", "shortDescription",
   "sefUrl", "metaTitle", "metaDescription",
   "price", "priceConverted", "currency", "vat", "stock", "minOrder", "maxOrder", "stockUnit",
-  "en", "boy", "yukseklik", "genislik", "weight", "extraShipping", "images", "status", "dataHash",
+  "en", "boy", "yukseklik", "genislik", "weight", "extraShipping",
+  "discount1", "discount2", "discount3", "discount4", "discount5",
+  "images", "status", "dataHash",
 ] as const;
 
 export type UpsertResult = "inserted" | "updated" | "skipped";
@@ -79,6 +82,7 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
       stock: r.stock ?? null, minOrder: r.minOrder ?? null, maxOrder: r.maxOrder ?? null, stockUnit: r.stockUnit ?? null,
       en: r.en ?? null, boy: r.boy ?? null, yukseklik: r.yukseklik ?? null, genislik: r.genislik ?? null,
       weight: r.weight ?? null, extraShipping: r.extraShipping ?? null,
+      discount1: r.discount1 ?? null, discount2: r.discount2 ?? null, discount3: r.discount3 ?? null, discount4: r.discount4 ?? null, discount5: r.discount5 ?? null,
       images: r.images ?? [], status: r.status ?? true, dataHash: r.dataHash ?? null,
     }));
 
@@ -94,7 +98,9 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
           vat: sql`excluded.vat`, stock: sql`excluded.stock`, minOrder: sql`excluded.min_order`,
           maxOrder: sql`excluded.max_order`, stockUnit: sql`excluded.stock_unit`, en: sql`excluded.en`,
           boy: sql`excluded.boy`, yukseklik: sql`excluded.yukseklik`, genislik: sql`excluded.genislik`,
-          weight: sql`excluded.weight`, extraShipping: sql`excluded.extra_shipping`, images: sql`excluded.images`,
+          weight: sql`excluded.weight`, extraShipping: sql`excluded.extra_shipping`,
+          discount1: sql`excluded.discount1`, discount2: sql`excluded.discount2`, discount3: sql`excluded.discount3`, discount4: sql`excluded.discount4`, discount5: sql`excluded.discount5`,
+          images: sql`excluded.images`,
           status: sql`excluded.status`, dataHash: sql`excluded.data_hash`, updatedAt: sql`now()`,
         },
         setWhere: sql`${schema.feedProducts.dataHash} IS DISTINCT FROM excluded.data_hash`,

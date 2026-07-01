@@ -51,6 +51,8 @@ export interface DataGridProps<T> {
   enableColumnToggle?: boolean;
   enableSortMenu?: boolean;
   defaultSort?: SortingState;
+  /** Açılışta gizli gelecek sütunlar (localStorage'da kayıt yoksa uygulanır). Ör. { discount1: false }. */
+  defaultColumnVisibility?: VisibilityState;
   /** Sunucuda ön-yüklenmiş ilk sayfa: açılışta client fetch round-trip'i atlanır. */
   initialData?: { rows: T[]; total: number };
   /** Arama kutusunu (Filtreler offcanvas'ında) gizle. */
@@ -81,7 +83,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
   enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft,
-  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0,
+  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
@@ -91,7 +93,7 @@ export function DataGrid<T>({
   const [sorting, setSorting] = React.useState<SortingState>(defaultSort ?? []);
   const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
-  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>(defaultColumnVisibility ?? {});
   const [globalFilter, setGlobalFilter] = React.useState("");
   const [search, setSearch] = React.useState("");
 

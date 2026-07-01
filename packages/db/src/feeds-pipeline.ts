@@ -119,6 +119,7 @@ export function evaluateProduct(
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
     stockUnit: sOrNull(fin.stockUnit), en: sOrNull(fin.en), boy: sOrNull(fin.boy), yukseklik: sOrNull(fin.yukseklik),
     genislik: sOrNull(fin.genislik), weight: sOrNull(fin.weight), extraShipping: sOrNull(fin.extraShipping),
+    discount1: sOrNull(fin.discount1), discount2: sOrNull(fin.discount2), discount3: sOrNull(fin.discount3), discount4: sOrNull(fin.discount4), discount5: sOrNull(fin.discount5),
     images: mapped.images, status: true, dataHash: dataHash(hashSrc, mapped.images),
   };
   return { kind: "ready", input };

@@ -70,7 +70,13 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
+    ...(([1, 2, 3, 4, 5] as const).map((n) => ({
+      accessorKey: `discount${n}`, header: `İskonto ${n}`,
+      cell: ({ getValue }) => { const v = getValue() as string | null; return v != null && v !== "" ? `%${parseFloat(v)}` : "—"; },
+    })) as ColumnDef<FeedProductRow, unknown>[]),
   ], [feedId]);
+
+  const hiddenDiscounts = { discount1: false, discount2: false, discount3: false, discount4: false, discount5: false };
 
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
 
@@ -143,6 +149,7 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
         getRowId={(p) => p.id}
         hideSearch
         enableColumnToggle
+        defaultColumnVisibility={hiddenDiscounts}
         filtersSlot={filtersSlot}
         onApplyFilters={apply}
         onClearFilters={clear}
