@@ -11,16 +11,18 @@ import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Info } from "lucide-react";
+import { toast } from "sonner";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchProductsPage } from "./actions";
+import { bulkConvertToMsc } from "../../products/mscActions";
 import { ProductQuickView } from "./ProductQuickView";
 
 interface Draft {
   name: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string;
   priceMin: string; priceMax: string; vat: string; stockMin: string; stockMax: string;
-  currency: string; minOrder: string; stockUnit: string; status: string;
+  currency: string; minOrder: string; stockUnit: string; status: string; msc: string;
 }
-const EMPTY: Draft = { name: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "" };
+const EMPTY: Draft = { name: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "", msc: "" };
 
 function toFilters(d: Draft): FeedProductFilters {
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
@@ -29,6 +31,7 @@ function toFilters(d: Draft): FeedProductFilters {
     name: str(d.name), brand: str(d.brand), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
     priceMin: num(d.priceMin), priceMax: num(d.priceMax), vat: str(d.vat), stockMin: num(d.stockMin), stockMax: num(d.stockMax),
     currency: str(d.currency), minOrder: num(d.minOrder), stockUnit: str(d.stockUnit), status: (d.status as "active" | "passive") || undefined,
+    msc: (d.msc as "converted" | "not") || undefined,
   };
 }
 
@@ -69,6 +72,7 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
     { accessorKey: "stockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
+    { id: "msc", header: "MSC", enableSorting: false, cell: ({ row }) => row.original.mscId ? <Badge>MSC</Badge> : <span className="text-muted-foreground">—</span> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
     ...(([1, 2, 3, 4, 5] as const).map((n) => ({
       accessorKey: `discount${n}`, header: `İskonto ${n}`,
@@ -114,9 +118,14 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
             <Field label="Stok Birimi"><SearchSelect value={draft.stockUnit} onChange={(v) => set("stockUnit", v)} options={opts(facets.stockUnits)} /></Field>
             <Field label="Min. Sipariş"><SearchSelect value={draft.minOrder} onChange={(v) => set("minOrder", v)} options={facets.minOrders.map((m) => ({ value: String(m), label: String(m) }))} /></Field>
           </div>
-          <Field label="Durum">
-            <SearchSelect value={draft.status} onChange={(v) => set("status", v)} options={[{ value: "active", label: "Aktif" }, { value: "passive", label: "Pasif" }]} />
-          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Durum">
+              <SearchSelect value={draft.status} onChange={(v) => set("status", v)} options={[{ value: "active", label: "Aktif" }, { value: "passive", label: "Pasif" }]} />
+            </Field>
+            <Field label="MSC Durumu">
+              <SearchSelect value={draft.msc} onChange={(v) => set("msc", v)} options={[{ value: "converted", label: "MSC'ye çevrilmiş" }, { value: "not", label: "Çevrilmemiş" }]} />
+            </Field>
+          </div>
         </div>
   );
 
@@ -150,6 +159,12 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
         hideSearch
         enableColumnToggle
         defaultColumnVisibility={hiddenDiscounts}
+        enableSelection
+        bulkActions={[{
+          label: "Toplu Master Karta Çevir",
+          confirm: "Seçili ürünler Master Stok Kartı'na çevrilsin mi? (Zaten çevrilmiş olanlar atlanır)",
+          run: async (ids) => { const r = await bulkConvertToMsc(ids); toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); },
+        }]}
         filtersSlot={filtersSlot}
         onApplyFilters={apply}
         onClearFilters={clear}

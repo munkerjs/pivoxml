@@ -21,6 +21,7 @@ export interface FeedProductInput {
 
 export interface FeedProductRow extends Required<Omit<FeedProductInput, "images" | "status">> {
   id: string; tenantId: string; images: string[]; status: boolean; removedAt: Date | null; createdAt: Date; updatedAt: Date;
+  mscId?: string | null; // bu üründen üretilmiş Master Stok Kartı (varsa)
 }
 
 const ASSIGNABLE = [
@@ -164,6 +165,7 @@ export interface FeedProductFilters {
   name?: string; brand?: string; noImages?: boolean; sku?: string; gtin?: string; mpn?: string;
   priceMin?: number; priceMax?: number; vat?: string; stockMin?: number; stockMax?: number;
   currency?: string; minOrder?: number; stockUnit?: string; status?: "active" | "passive";
+  msc?: "converted" | "not"; // MSC'ye çevrilmiş / çevrilmemiş
 }
 export interface FeedProductsPageQuery {
   pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: FeedProductFilters;
@@ -219,8 +221,11 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     if (f.minOrder != null) conds.push(eq(p.minOrder, f.minOrder));
     if (f.stockUnit) conds.push(eq(p.stockUnit, f.stockUnit));
     if (f.status) conds.push(eq(p.status, f.status === "active"));
+    const m = schema.masterStockCards;
+    if (f.msc === "converted") conds.push(sql`${m.id} IS NOT NULL`);
+    if (f.msc === "not") conds.push(sql`${m.id} IS NULL`);
     const where = and(...conds);
-    const [{ value: total }] = await tx.select({ value: count() }).from(schema.feedProducts).where(where);
+    const [{ value: total }] = await tx.select({ value: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(where);
     const SORT_COLS = {
       name: schema.feedProducts.name, brand: schema.feedProducts.brand, sku: schema.feedProducts.sku,
       gtin: schema.feedProducts.gtin, mpn: schema.feedProducts.mpn, price: schema.feedProducts.price,
@@ -230,7 +235,7 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     } as const;
     const orderCol = (q.sort && q.sort.id in SORT_COLS) ? SORT_COLS[q.sort.id as keyof typeof SORT_COLS] : schema.feedProducts.updatedAt;
     const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
-    const rows = await tx.select().from(schema.feedProducts).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    const rows = await tx.select({ ...getTableColumns(p), mscId: m.id }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as FeedProductRow[], total };
   });
 }
@@ -283,14 +288,18 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
   if (f.feedId) conds.push(eq(p.feedId, f.feedId));
   if (f.supplierId) conds.push(eq(sf.supplierId, f.supplierId));
   if (f.sourceType) conds.push(eq(sf.sourceType, f.sourceType));
+  const m = schema.masterStockCards;
+  if (f.msc === "converted") conds.push(sql`${m.id} IS NOT NULL`);
+  if (f.msc === "not") conds.push(sql`${m.id} IS NULL`);
   return conds;
 }
 
 export async function listAllFeedProductsPage(tenantId: string, q: PoolProductsPageQuery): Promise<{ rows: PoolProductRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
-    const p = schema.feedProducts, sf = schema.supplierFeeds, s = schema.suppliers;
+    const p = schema.feedProducts, sf = schema.supplierFeeds, s = schema.suppliers, m = schema.masterStockCards;
     const where = and(...poolConds(q.view ?? "all", q.filters ?? {}, q.search));
-    const [{ value: total }] = await tx.select({ value: count() }).from(p).leftJoin(sf, eq(sf.id, p.feedId)).where(where);
+    const [{ value: total }] = await tx.select({ value: count() }).from(p)
+      .leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(where);
     const SORT_COLS = {
       name: p.name, brand: p.brand, sku: p.sku, gtin: p.gtin, mpn: p.mpn, price: p.price,
       priceConverted: p.priceConverted, vat: p.vat, stock: p.stock, currency: p.currency,
@@ -298,8 +307,8 @@ export async function listAllFeedProductsPage(tenantId: string, q: PoolProductsP
     } as const;
     const orderCol = (q.sort && q.sort.id in SORT_COLS) ? SORT_COLS[q.sort.id as keyof typeof SORT_COLS] : p.updatedAt;
     const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
-    const rows = await tx.select({ ...getTableColumns(p), supplierName: s.name, feedName: sf.name, sourceType: sf.sourceType })
-      .from(p).leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(s, eq(s.id, sf.supplierId))
+    const rows = await tx.select({ ...getTableColumns(p), supplierName: s.name, feedName: sf.name, sourceType: sf.sourceType, mscId: m.id })
+      .from(p).leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(s, eq(s.id, sf.supplierId)).leftJoin(m, eq(m.sourceFeedProductId, p.id))
       .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as unknown as PoolProductRow[], total };
   });
