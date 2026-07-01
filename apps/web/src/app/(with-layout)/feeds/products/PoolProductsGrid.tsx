@@ -77,7 +77,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
     { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
     { accessorKey: "stockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
-    { accessorKey: "status", header: "Durum", cell: ({ getValue }) => getValue() ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
+    { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
   ], []);
 

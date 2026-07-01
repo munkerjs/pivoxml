@@ -41,7 +41,7 @@ export function ProductView({ feedId, product, meta, history, allFields }: {
           {product.brand && <p className="text-sm text-muted-foreground">{product.brand}</p>}
           <h1 className="text-2xl font-bold leading-tight tracking-tight">{product.name ?? product.matchValue}</h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-            {product.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
+            {product.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : product.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
             {product.sku && <span className="text-muted-foreground">SKU: <span className="font-mono text-foreground">{product.sku}</span></span>}
             <span><span className="text-muted-foreground">MatchValue:</span> <span className="font-mono">{product.matchValue}</span></span>
             <span><span className="text-muted-foreground">Stok:</span> <span className="font-medium">{product.stock ?? 0}</span></span>
