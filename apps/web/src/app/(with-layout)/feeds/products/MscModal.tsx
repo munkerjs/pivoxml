@@ -48,8 +48,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     d1: "", d2: "", d3: "", d4: "", d5: "",
     marginValue: "", marginType: "percent", vatRate: product.vat ?? "", saleCurrency: "TRY",
     stock: String(product.stock ?? 0),
-    minStock: product.minOrder != null ? String(product.minOrder) : "1",
-    maxStock: product.maxOrder != null ? String(product.maxOrder) : "1",
+    minStock: "1", maxStock: "1",
     orderIncrement: "1", unit: product.stockUnit ?? "",
     weight: product.weight ?? "", en: product.en ?? "", boy: product.boy ?? "", yukseklik: product.yukseklik ?? "", extraShipping: product.extraShipping ?? "",
     metaTitle: product.metaTitle ?? "", metaDescription: product.metaDescription ?? "", sefUrl: product.sefUrl ?? "",
@@ -81,13 +80,11 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     vatRate: parseFloat(f.vatRate) || 0, extraShipping: parseFloat(f.extraShipping) || 0,
   };
   const pricing = computeMscPricing(priceArgs);
-  // İskonto zarar uyarıları: net kâr negatif / satış XML ham fiyatının altında / iskonto satışı düşürdü.
+  // Gerçek zarar uyarıları: net kâr negatif / satış XML ham fiyatının altında.
   const rawPriceTRY = (parseFloat(f.listPrice) || 0) * (parseFloat(f.fxRate) || 1);
-  const noDiscSale = computeMscPricing({ ...priceArgs, discounts: [] }).saleIncVatTRY;
   const lossWarnings: string[] = [];
   if (pricing.netProfitTRY < 0) lossWarnings.push("Net kâr negatif — bu ürünü zararına satarsınız.");
   if (rawPriceTRY > 0 && pricing.saleExVatTRY < rawPriceTRY) lossWarnings.push(`Satış fiyatı (KDV hariç ${fmtTRY(pricing.saleExVatTRY)}) XML ham fiyatının (${fmtTRY(rawPriceTRY)}) altında.`);
-  if (pricing.saleIncVatTRY + 0.005 < noDiscSale) lossWarnings.push(`İskonto, satış fiyatını iskontosuz değerin (${fmtTRY(noDiscSale)}) altına indirdi.`);
   const foreign = f.costCurrency && f.costCurrency !== "TRY";
   const curSym = f.costCurrency === "USD" ? "$" : f.costCurrency === "EUR" ? "€" : f.costCurrency === "GBP" ? "£" : "₺";
   const anyDiscount = discounts.some((d) => d > 0);
@@ -116,16 +113,8 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     const shortDescription = String(fd.get("shortDescription") ?? "");
     const longDescription = String(fd.get("longDescription") ?? "");
 
-    // Kaynaktan farklılaşan alanları otomatik kilitle + kullanıcı seçtiklerini birleştir.
-    const src: Record<string, string> = {
-      name: product.name ?? "", sku: product.sku ?? "", barcode: product.gtin ?? "", modelNo: product.mpn ?? "",
-      brand: product.brand ?? "", category: product.category ?? "", shortDescription: product.shortDescription ?? "",
-      longDescription: product.description ?? "", metaTitle: product.metaTitle ?? "", metaDescription: product.metaDescription ?? "",
-      sefUrl: product.sefUrl ?? "", weight: product.weight ?? "", unit: product.stockUnit ?? "",
-    };
-    const cur: Record<string, string> = { ...f, shortDescription, longDescription } as unknown as Record<string, string>;
-    const autoLocked = LOCKABLE.filter((x) => (cur[x.key] ?? "") !== (src[x.key] ?? "")).map((x) => x.key);
-    const lockedFields = Array.from(new Set([...locked, ...autoLocked]));
+    // Kilitleme yalnız MANUEL (Kilitli Alanlar sekmesinden). Otomatik kilit yok.
+    const lockedFields = locked;
 
     const input: MscInput = {
       feedId: product.feedId, supplierId: product.supplierId ?? null, sourceFeedProductId: product.id,
@@ -200,7 +189,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
             <Field label="Ekstra Kâr Tipi">
               <select className={sel} value={f.marginType} onChange={(e) => set("marginType", e.target.value as MscMarginType)}>
                 <option value="percent">Yüzde Ekle (%)</option>
-                <option value="fixed">Sabit Tutar</option>
+                <option value="fixed" disabled={foreign}>Sabit Tutar{foreign ? " (yalnız TRY)" : ""}</option>
                 <option value="multiplier">Çarpan (×)</option>
               </select>
             </Field>
@@ -290,7 +279,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
         <TabsContent value="kilit" className="space-y-3 pt-4">
           <p className="flex items-start gap-2 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
             <Lock className="mt-0.5 size-4 shrink-0" />
-            Kilitli alanlar bir sonraki senkronda XML&apos;den güncellenmez. Bir alanı kaynaktan farklı doldurursan otomatik kilitlenir; buradan da elle yönetebilirsin. (Fiyat, stok ve para birimi zaten hariçtir.)
+            İşaretlediğin alanlar bir sonraki senkronda XML&apos;den güncellenmez (manuel kilit). Fiyat ve stok zaten kâr kuralıyla sürekli güncellenir; para birimi de hariçtir.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             {LOCKABLE.map((x) => (
