@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, ilike, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -19,7 +19,7 @@ export interface FeedProductInput {
 }
 
 export interface FeedProductRow extends Required<Omit<FeedProductInput, "images" | "status">> {
-  id: string; tenantId: string; images: string[]; status: boolean; createdAt: Date; updatedAt: Date;
+  id: string; tenantId: string; images: string[]; status: boolean; removedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 
 const ASSIGNABLE = [
@@ -55,8 +55,12 @@ export async function upsertFeedProduct(tenantId: string, input: FeedProductInpu
 
 export interface BulkUpsertResult { inserted: number; updated: number; skipped: number }
 
-/** Çok-satırlı ON CONFLICT upsert: dataHash değişmeyen satırlar güncellenmez (atlanır). */
-export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProductInput[]): Promise<BulkUpsertResult> {
+/**
+ * Çok-satırlı ON CONFLICT upsert: dataHash değişmeyen satırlar güncellenmez (atlanır).
+ * runId verilirse, partideki tüm ürünler "bu run'da görüldü" olarak işaretlenir (lastSeenRunId) ve
+ * daha önce kaldırılmış olanlar (removedAt) yeniden aktifleşir. Kaldırma tespiti için markRemovedProducts kullanılır.
+ */
+export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProductInput[], runId?: string): Promise<BulkUpsertResult> {
   if (inputs.length === 0) return { inserted: 0, updated: 0, skipped: 0 };
   // Parti-içi dedupe (aynı matchValue ON CONFLICT'te iki kez satır etkileyemez) — son kazanır.
   const byMv = new Map<string, FeedProductInput>();
@@ -105,10 +109,48 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
     });
     if (history.length) await tx.insert(schema.feedProductHistory).values(history);
 
+    // Bu partideki tüm ürünleri "görüldü" işaretle + kaldırılmışları yeniden aktifleştir (removedAt=null).
+    if (runId) {
+      await tx.update(schema.feedProducts)
+        .set({ lastSeenRunId: runId, removedAt: null })
+        .where(and(eq(schema.feedProducts.feedId, rows[0].feedId), inArray(schema.feedProducts.matchValue, rows.map((r) => r.matchValue))));
+    }
+
     const inserted = ret.filter((r) => r.inserted).length;
     const updated = ret.length - inserted;
     const skipped = rows.length - ret.length + dupSkipped;
     return { inserted, updated, skipped };
+  });
+}
+
+/** Başarılı tam senkron sonrası: bu run'da görülmeyen (lastSeenRunId ≠ runId) ürünleri kaldırıldı işaretle. */
+export async function markRemovedProducts(tenantId: string, feedId: string, runId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts;
+    const res = await tx.update(p).set({ removedAt: new Date() })
+      .where(and(eq(p.feedId, feedId), sql`${p.lastSeenRunId} IS DISTINCT FROM ${runId}`, sql`${p.removedAt} IS NULL`))
+      .returning({ id: p.id });
+    return res.length;
+  });
+}
+
+export type ProductView = "all" | "new" | "removed";
+export interface FeedProductTabCounts { all: number; new: number; removed: number }
+
+/** Ürün havuzu tab sayıları. new: removedAt boş + son newProductDays gün içinde eklenen. */
+export async function getFeedProductTabCounts(tenantId: string, feedId: string, newProductDays: number): Promise<FeedProductTabCounts> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts;
+    const feed = eq(p.feedId, feedId);
+    const [all] = await tx.select({ v: count() }).from(p).where(and(feed, sql`${p.removedAt} IS NULL`));
+    const [removed] = await tx.select({ v: count() }).from(p).where(and(feed, sql`${p.removedAt} IS NOT NULL`));
+    let newCount = 0;
+    if (newProductDays > 0) {
+      const [n] = await tx.select({ v: count() }).from(p)
+        .where(and(feed, sql`${p.removedAt} IS NULL`, sql`${p.createdAt} >= now() - make_interval(days => ${newProductDays})`));
+      newCount = n.v;
+    }
+    return { all: all.v, new: newCount, removed: removed.v };
   });
 }
 
@@ -117,7 +159,10 @@ export interface FeedProductFilters {
   priceMin?: number; priceMax?: number; vat?: string; stockMin?: number; stockMax?: number;
   currency?: string; minOrder?: number; stockUnit?: string; status?: "active" | "passive";
 }
-export interface FeedProductsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: FeedProductFilters }
+export interface FeedProductsPageQuery {
+  pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: FeedProductFilters;
+  view?: ProductView; newProductDays?: number;
+}
 
 export interface FeedProductFacets { brands: string[]; vats: string[]; currencies: string[]; minOrders: number[]; stockUnits: string[] }
 
@@ -140,6 +185,17 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
   return withTenant(tenantId, async (tx) => {
     const p = schema.feedProducts;
     const conds: SQL[] = [eq(p.feedId, feedId)];
+    const view = q.view ?? "all";
+    if (view === "removed") {
+      conds.push(sql`${p.removedAt} IS NOT NULL`);
+    } else {
+      conds.push(sql`${p.removedAt} IS NULL`);
+      if (view === "new") {
+        const days = q.newProductDays ?? 0;
+        if (days > 0) conds.push(sql`${p.createdAt} >= now() - make_interval(days => ${days})`);
+        else conds.push(sql`false`); // Yeni Ürün Gün Sayısı tanımsız → "yeni" ürün yok
+      }
+    }
     if (q.search) conds.push(ilike(p.name, `%${q.search}%`));
     const f = q.filters ?? {};
     if (f.name) conds.push(ilike(p.name, `%${f.name}%`));

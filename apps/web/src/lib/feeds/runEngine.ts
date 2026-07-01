@@ -1,6 +1,6 @@
 import {
   getFeed, getFeedAuthPassword, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
-  bulkUpsertFeedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
+  bulkUpsertFeedProducts, markRemovedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput,
 } from "@velocity/db";
@@ -68,7 +68,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const flush = async () => {
       if (buffer.length === 0) return;
-      const r = await bulkUpsertFeedProducts(tid, buffer);
+      const r = await bulkUpsertFeedProducts(tid, buffer, runId);
       inserted += r.inserted; updated += r.updated; skipped += r.skipped;
       buffer = [];
       await updateFeedRunProgress(tid, runId, { processedCount: processed, totalBytes, lastRef });
@@ -130,6 +130,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     await flush();
     while (progressQueue.length) yield progressQueue.shift()!;
 
+    // Tam senkron tamamlandı: bu run'da görülmeyen ürünleri "kaldırıldı" işaretle.
+    await markRemovedProducts(tid, feedId, runId);
     await setFeedLastRun(tid, feedId);
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };

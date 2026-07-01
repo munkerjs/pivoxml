@@ -8,7 +8,7 @@ export interface FeedRow {
   id: string; tenantId: string; supplierId: string; name: string; xmlUrl: string; status: boolean;
   productBatchSize: number; matchMethod: MatchMethod; productNodePath: string | null;
   authUsername: string | null; authHeaders: Record<string, string>; encoding: string;
-  userAgent: string | null; proxyIp: string | null; fallbackCurrency: FeedCurrency;
+  userAgent: string | null; proxyIp: string | null; newProductDays: number; fallbackCurrency: FeedCurrency;
   fxSource: "tcmb" | "manual" | "xml"; fxManualUsd: string | null; fxManualEur: string | null; fxManualGbp: string | null;
   fxXmlUsdAttr: string | null; fxXmlEurAttr: string | null; fxXmlGbpAttr: string | null;
   scheduleStatus: boolean; cronExpr: string | null;
@@ -20,7 +20,7 @@ export interface FeedInput {
   supplierId: string; name: string; xmlUrl?: string; status?: boolean; productBatchSize?: number;
   matchMethod?: MatchMethod; productNodePath?: string | null; authUsername?: string | null;
   authPassword?: string; authHeaders?: Record<string, string>; encoding?: string;
-  userAgent?: string | null; proxyIp?: string | null; fallbackCurrency?: FeedCurrency;
+  userAgent?: string | null; proxyIp?: string | null; newProductDays?: number; fallbackCurrency?: FeedCurrency;
   fxSource?: "tcmb" | "manual" | "xml"; fxManualUsd?: string | null; fxManualEur?: string | null; fxManualGbp?: string | null;
   fxXmlUsdAttr?: string | null; fxXmlEurAttr?: string | null; fxXmlGbpAttr?: string | null;
   scheduleStatus?: boolean; cronExpr?: string | null;
@@ -28,7 +28,7 @@ export interface FeedInput {
 
 const ASSIGNABLE = [
   "supplierId", "name", "xmlUrl", "status", "productBatchSize", "matchMethod", "productNodePath",
-  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "fallbackCurrency", "fxSource",
+  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "fallbackCurrency", "fxSource",
   "fxManualUsd", "fxManualEur", "fxManualGbp", "fxXmlUsdAttr", "fxXmlEurAttr", "fxXmlGbpAttr", "scheduleStatus", "cronExpr",
 ] as const;
 

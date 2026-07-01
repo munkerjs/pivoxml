@@ -239,6 +239,13 @@
       "when": 1782873673466,
       "tag": "0033_busy_smasher",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1782875707445,
+      "tag": "0034_last_cassandra_nova",
+      "breakpoints": true
     }
   ]
 }

@@ -25,6 +25,7 @@ export async function saveFeed(formData: FormData): Promise<void> {
     productBatchSize: Number(formData.get("productBatchSize") ?? 500) || 500,
     matchMethod: (String(formData.get("matchMethod") ?? "sku_sku")) as MatchMethod,
     productNodePath: str("productNodePath"),
+    newProductDays: Math.max(0, Number(formData.get("newProductDays") ?? 0) || 0),
     authUsername: str("authUsername"),
     authPassword: String(formData.get("authPassword") ?? ""),
     authHeaders: headers,

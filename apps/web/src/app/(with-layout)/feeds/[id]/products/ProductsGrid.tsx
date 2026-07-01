@@ -2,13 +2,14 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { FeedProductRow, FeedProductFilters, FeedProductFacets } from "@velocity/db";
+import type { FeedProductRow, FeedProductFilters, FeedProductFacets, FeedProductTabCounts, ProductView } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchProductsPage } from "./actions";
 import { ProductQuickView } from "./ProductQuickView";
@@ -30,18 +31,21 @@ function toFilters(d: Draft): FeedProductFilters {
   };
 }
 
-export function ProductsGrid({ feedId, initialData, facets }: {
+export function ProductsGrid({ feedId, initialData, facets, counts, newProductDays }: {
   feedId: string; initialData?: { rows: FeedProductRow[]; total: number }; facets: FeedProductFacets;
+  counts: FeedProductTabCounts; newProductDays: number;
 }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<FeedProductFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
   const [quickId, setQuickId] = useState<string | null>(null);
+  const [view, setView] = useState<ProductView>("all");
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
+  const changeView = (v: string) => { setView(v as ProductView); setReloadKey((k) => k + 1); };
 
   const columns = useMemo<ColumnDef<FeedProductRow, unknown>[]>(() => [
     {
@@ -111,9 +115,21 @@ export function ProductsGrid({ feedId, initialData, facets }: {
 
   return (
     <>
+      <Tabs value={view} onValueChange={changeView} className="mb-4">
+        <TabsList>
+          <TabsTrigger value="all">Tüm Ürünler <Badge variant="secondary" className="ml-1.5">{counts.all}</Badge></TabsTrigger>
+          <TabsTrigger value="new">Yeni Gelenler <Badge variant="secondary" className="ml-1.5">{counts.new}</Badge></TabsTrigger>
+          <TabsTrigger value="removed">Kaldırılanlar <Badge variant="secondary" className="ml-1.5">{counts.removed}</Badge></TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {view === "new" && newProductDays <= 0 && (
+        <p className="mb-3 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
+          &quot;Yeni Ürün Gün Sayısı&quot; tanımlı değil. Feed düzenle → Eşleştirme sekmesinden bir değer girin (ör. 3).
+        </p>
+      )}
       <DataGrid<FeedProductRow>
         columns={columns}
-        fetcher={(q: DataGridQuery) => fetchProductsPage(feedId, q, filters)}
+        fetcher={(q: DataGridQuery) => fetchProductsPage(feedId, q, filters, view, newProductDays)}
         getRowId={(p) => p.id}
         hideSearch
         enableColumnToggle
@@ -122,7 +138,7 @@ export function ProductsGrid({ feedId, initialData, facets }: {
         onClearFilters={clear}
         activeFilterCount={activeCount}
         reloadKey={reloadKey}
-        initialData={reloadKey === 0 ? initialData : undefined}
+        initialData={reloadKey === 0 && view === "all" ? initialData : undefined}
       />
       <Modal open={!!quickId} onClose={() => setQuickId(null)} title="Ürün Önizleme" className="max-w-3xl">
         {quickId && <ProductQuickView feedId={feedId} productId={quickId} />}

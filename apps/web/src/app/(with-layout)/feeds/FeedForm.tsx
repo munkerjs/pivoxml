@@ -79,6 +79,9 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
                 {catalogs.matchMethods.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
               </NativeSelect>
             </Field>
+            <Field label="Yeni Ürün Gün Sayısı" tip="Feed'e ilk kez giren ürünler bu kadar gün boyunca 'Yeni Gelenler' sekmesinde gösterilir. 0 = kapalı.">
+              <Input name="newProductDays" type="number" min="0" defaultValue={feed?.newProductDays ?? 0} />
+            </Field>
           </div>
           <div className="space-y-1.5">
             <Label className="flex items-center">XML&apos;deki Ürün Bloğu<InfoTip text="XML'de tekrar eden ürün düğümünün yolu. Sağdaki 'XML Yapısını Getir' ile ağaçtan tıklayarak seçebilirsiniz." /></Label>

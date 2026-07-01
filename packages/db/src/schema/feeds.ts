@@ -22,6 +22,7 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   encoding: text("encoding").notNull().default("UTF-8"),
   userAgent: text("user_agent"),
   proxyIp: text("proxy_ip"),
+  newProductDays: integer("new_product_days").notNull().default(0),
   fallbackCurrency: feedCurrency("fallback_currency").notNull().default("TRY"),
   fxSource: feedFxSource("fx_source").notNull().default("tcmb"),
   fxManualUsd: numeric("fx_manual_usd", { precision: 12, scale: 4 }),
@@ -128,11 +129,14 @@ export const feedProducts = pgTable("feed_products", {
   images: jsonb("images").$type<string[]>().notNull().default([]),
   status: boolean("status").notNull().default(true),
   dataHash: text("data_hash"),
+  lastSeenRunId: uuid("last_seen_run_id"),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   feedIdx: index("feed_products_feed_idx").on(t.feedId),
   matchIdx: uniqueIndex("feed_products_match_uniq").on(t.feedId, t.matchValue),
+  removedIdx: index("feed_products_removed_idx").on(t.feedId, t.removedAt),
 }));
 
 export const feedProductHistory = pgTable("feed_product_history", {
