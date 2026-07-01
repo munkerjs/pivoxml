@@ -30,5 +30,26 @@ services:
       ES_JAVA_OPTS: "-Xms512m -Xmx512m"
     ports: ["9201:9200"]
 
+  # Feed worker (BullMQ) — otomatik ayakta durur; kod değişince tsx watch ile yeniden yükler.
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    env_file: [apps/web/.env.local]   # ENCRYPTION_KEY / AUTH_SECRET buradan gelir
+    environment:
+      # Container ağı: host portları (5433/6380) değil, servis adları kullanılır.
+      DATABASE_URL: postgres://velocity:velocity@postgres:5432/velocity
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/packages/db/node_modules
+      - /app/packages/auth/node_modules
+    restart: unless-stopped
+
 volumes:
   pgdata:

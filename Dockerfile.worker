@@ -1,0 +1,15 @@
+# Feed worker (BullMQ) — geliştirme container'ı.
+# Kaynak bind-mount edilir + tsx watch: kod değişince otomatik yeniden yükler.
+FROM node:22-slim
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=true
+RUN corepack enable && corepack prepare pnpm@11.8.0 --activate
+
+WORKDIR /app
+
+# Bağımlılıkları image içinde (linux) kur. node_modules .dockerignore ile hariç; container'da temiz kurulur.
+COPY . .
+RUN pnpm install
+
+# apps/web dizininde tsx watch ile worker'ı çalıştır.
+CMD ["pnpm", "--filter", "@velocity/web", "worker:watch"]
