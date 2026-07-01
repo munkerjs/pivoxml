@@ -1,9 +1,9 @@
-import { and, asc, count, desc, eq, gte, ilike, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
 export type RunTrigger = "manual" | "scheduled";
-export type RunStatus = "running" | "success" | "error";
+export type RunStatus = "running" | "success" | "error" | "canceled";
 export type RunEventType =
   | "skipped_no_match" | "skipped_rule" | "skipped_no_value"
   | "mapping_failed" | "http_error" | "parse_error" | "error";
@@ -12,7 +12,7 @@ export interface FeedRunRow {
   id: string; tenantId: string; feedId: string; trigger: RunTrigger; status: RunStatus;
   startedAt: Date; finishedAt: Date | null; readCount: number; insertedCount: number;
   updatedCount: number; skippedCount: number; errorCount: number; errorMessage: string | null;
-  processedCount: number; totalBytes: number; lastRef: string | null;
+  processedCount: number; totalBytes: number; lastRef: string | null; cancelRequested: boolean;
 }
 export interface FeedRunEventRow {
   id: string; tenantId: string; runId: string; feedId: string; level: "warn" | "error";
@@ -74,6 +74,47 @@ export async function listFeedRunEvents(tenantId: string, runId: string): Promis
 export async function updateFeedRunProgress(tenantId: string, runId: string, p: { processedCount: number; totalBytes: number; lastRef: string }): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     await tx.update(schema.feedRuns).set({ processedCount: p.processedCount, totalBytes: p.totalBytes, lastRef: p.lastRef }).where(eq(schema.feedRuns.id, runId));
+  });
+}
+
+/** Çalışan run için iptal isteği işaretler (runEngine parti aralarında kontrol eder). */
+export async function requestCancelLatestRun(tenantId: string, feedId: string): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ id: schema.feedRuns.id }).from(schema.feedRuns)
+      .where(and(eq(schema.feedRuns.feedId, feedId), eq(schema.feedRuns.status, "running")))
+      .orderBy(desc(schema.feedRuns.startedAt)).limit(1);
+    if (!rows[0]) return false;
+    await tx.update(schema.feedRuns).set({ cancelRequested: true }).where(eq(schema.feedRuns.id, rows[0].id));
+    return true;
+  });
+}
+
+export async function isRunCanceled(tenantId: string, runId: string): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ c: schema.feedRuns.cancelRequested }).from(schema.feedRuns).where(eq(schema.feedRuns.id, runId)).limit(1);
+    return !!rows[0]?.c;
+  });
+}
+
+export interface FeedRunsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean } }
+export async function listFeedRunsPage(tenantId: string, feedId: string, q: FeedRunsPageQuery): Promise<{ rows: FeedRunRow[]; total: number }> {
+  const since = new Date(Date.now() - 14 * 86400000);
+  return withTenant(tenantId, async (tx) => {
+    const r = schema.feedRuns;
+    const where = and(eq(r.feedId, feedId), gte(r.startedAt, since));
+    const [{ value: total }] = await tx.select({ value: count() }).from(r).where(where);
+    const COLS = { startedAt: r.startedAt, finishedAt: r.finishedAt, status: r.status, readCount: r.readCount, insertedCount: r.insertedCount, skippedCount: r.skippedCount } as const;
+    const col = (q.sort && q.sort.id in COLS) ? COLS[q.sort.id as keyof typeof COLS] : r.startedAt;
+    const order = q.sort?.desc === false ? asc(col) : desc(col);
+    const rows = await tx.select().from(r).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    return { rows: rows as FeedRunRow[], total };
+  });
+}
+
+export async function deleteFeedRuns(tenantId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await withTenant(tenantId, async (tx) => {
+    await tx.delete(schema.feedRuns).where(inArray(schema.feedRuns.id, ids));
   });
 }
 

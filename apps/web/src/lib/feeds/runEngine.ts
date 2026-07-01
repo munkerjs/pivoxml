@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -53,7 +53,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const totalBytes = Number(res.headers.get("content-length") || 0);
     const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 1000;
-    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, skipped = 0, eventCount = 0, lastRef = "";
+    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, skipped = 0, eventCount = 0, lastRef = "", canceled = false;
     let buffer: FeedProductInput[] = [];
     const progressQueue: RunProgress[] = [];
 
@@ -63,6 +63,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       inserted += r.inserted; updated += r.updated; skipped += r.skipped;
       buffer = [];
       await updateFeedRunProgress(tid, runId, { processedCount: processed, totalBytes, lastRef });
+      if (await isRunCanceled(tid, runId)) canceled = true;
       const bytesPct = totalBytes > 0 ? Math.min(99, Math.round((bytesRead / totalBytes) * 100)) : null;
       progressQueue.push({ type: "progress", processed, bytesPct, currentRef: lastRef });
     };
@@ -94,6 +95,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
         }
       },
       (delta) => { bytesRead += delta; },
+      () => canceled,
     ).catch((e) => { streamErr = e as Error; });
 
     // Akış ilerledikçe biriken progress olaylarını periyodik yield et.
@@ -103,6 +105,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       if (finished) break;
     }
     if (streamErr) { const m = "XML ayrıştırılamadı: " + (streamErr as Error).message; await fail("parse_error", m); yield { type: "error", message: m }; return; }
+
+    // İptal istendiyse (parti aralarında işaretlendi): kalan tampon yazılır, run iptal edilir.
+    if (canceled || (await isRunCanceled(tid, runId))) {
+      await flush();
+      while (progressQueue.length) yield progressQueue.shift()!;
+      await finishFeedRun(tid, runId, { status: "canceled", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0, errorMessage: "Kullanıcı tarafından iptal edildi" });
+      yield { type: "error", message: "Çalıştırma iptal edildi." };
+      return;
+    }
 
     await flush();
     while (progressQueue.length) yield progressQueue.shift()!;

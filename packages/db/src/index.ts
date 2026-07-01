@@ -37,8 +37,9 @@ export type { PField, EvalOutcome, SkipReason, ProductSnapshot } from "./feeds-p
 export {
   createFeedRun, finishFeedRun, addFeedRunEvent, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, getLatestFeedRun, listFeedRunEventsPage,
+  requestCancelLatestRun, isRunCanceled, listFeedRunsPage, deleteFeedRuns,
 } from "./feeds-runs";
-export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery } from "./feeds-runs";
+export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, FeedRunsPageQuery } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export {

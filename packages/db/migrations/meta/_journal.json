@@ -197,6 +197,13 @@
       "when": 1782850566028,
       "tag": "0027_tan_scarlet_spider",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1782851724822,
+      "tag": "0028_far_thor",
+      "breakpoints": true
     }
   ]
 }

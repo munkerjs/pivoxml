@@ -27,6 +27,7 @@ export async function streamProducts(
   productTag: string,
   onProduct: (obj: Record<string, unknown>) => void | Promise<void>,
   onBytes?: (deltaBytes: number) => void,
+  shouldStop?: () => boolean,
 ): Promise<void> {
   const parser = new SaxesParser();
   let capturing = false;
@@ -54,6 +55,7 @@ export async function streamProducts(
   const reader = body.getReader();
   const decoder = new TextDecoder();
   for (;;) {
+    if (shouldStop?.()) { await reader.cancel().catch(() => {}); break; }
     const { done, value } = await reader.read();
     if (done) break;
     onBytes?.(value.byteLength);

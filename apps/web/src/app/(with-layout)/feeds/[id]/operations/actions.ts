@@ -1,13 +1,22 @@
 "use server";
-import { tenantHasModule, getLatestFeedRun, type FeedRunRow } from "@velocity/db";
+import { tenantHasModule, getLatestFeedRun, requestCancelLatestRun, type FeedRunRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { enqueueFeedRun } from "@/lib/feeds/queue";
+import { enqueueFeedRun, feedQueue } from "@/lib/feeds/queue";
 
 export async function enqueueRun(feedId: string): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!(await tenantHasModule(tid, "manual_trigger"))) return { ok: false, error: "Paketinizde bu özellik yok." };
   await enqueueFeedRun({ tenantId: tid, feedId, trigger: "manual" });
+  return { ok: true };
+}
+
+/** Kuyruktaki işi kaldırır ve çalışan run'a iptal işareti koyar (worker parti aralarında durur). */
+export async function cancelRun(feedId: string): Promise<{ ok: boolean }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false };
+  try { const job = await feedQueue.getJob(`feed-${feedId}`); if (job) await job.remove(); } catch { /* çalışıyor olabilir */ }
+  await requestCancelLatestRun(tid, feedId);
   return { ok: true };
 }
 
