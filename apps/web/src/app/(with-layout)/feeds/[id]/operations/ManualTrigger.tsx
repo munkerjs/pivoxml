@@ -1,34 +1,40 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Play, Loader2, CheckCircle2, XCircle, Ban } from "lucide-react";
+import { toast } from "sonner";
+import { Play, Loader2, Ban, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/Modal";
 import { enqueueRun, getRunStatus, cancelRun, type RunStatus } from "./actions";
 
+type Outcome = "success" | "error" | "canceled";
+
 export function ManualTrigger({ feedId, locked }: { feedId: string; locked: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [running, setRunning] = useState(false);
+  const [active, setActive] = useState(false);
   const [st, setSt] = useState<RunStatus | null>(null);
-  const [err, setErr] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
+  const [last, setLast] = useState<{ outcome: Outcome; st: RunStatus } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const stopPolling = () => { if (timer.current) { clearInterval(timer.current); timer.current = null; } setRunning(false); };
-  useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+  const stop = () => { if (timer.current) { clearInterval(timer.current); timer.current = null; } };
+  useEffect(() => () => stop(), []);
 
   const start = async () => {
-    setOpen(true); setRunning(true); setErr(null); setSt(null); setCanceling(false);
+    if (active) return;
+    setLast(null); setCanceling(false); setSt(null); setActive(true);
     const res = await enqueueRun(feedId);
-    if (!res.ok) { setErr(res.error ?? "Hata"); setRunning(false); return; }
+    if (!res.ok) { setActive(false); toast.error(res.error ?? "Senkron başlatılamadı"); return; }
+    toast.success("Senkronizasyon başlatıldı — arka planda çalışıyor");
     const enqueuedAt = Date.now();
     timer.current = setInterval(async () => {
       const s = await getRunStatus(feedId);
-      if (s && s.startedAt && new Date(s.startedAt).getTime() < enqueuedAt - 5000) return; // eski run'ı sayma
+      // Bu tetiklemeden önce başlamış eski bir run'ı sayma
+      if (s && s.startedAt && new Date(s.startedAt).getTime() < enqueuedAt - 5000) return;
       setSt(s);
       if (s && (s.status === "success" || s.status === "error" || s.status === "canceled")) {
-        if (s.status === "error") setErr(s.errorMessage ?? "Hata");
-        stopPolling();
+        stop(); setActive(false); setLast({ outcome: s.status as Outcome, st: s });
+        if (s.status === "success") toast.success(`Tamamlandı — ${s.inserted} eklendi, ${s.updated} güncellendi, ${s.skipped} atlandı`);
+        else if (s.status === "error") toast.error(s.errorMessage ?? "Senkron başarısız");
+        else toast.info("Senkron iptal edildi");
       }
     }, 1500);
   };
@@ -36,64 +42,49 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
   const onCancel = async () => {
     setCanceling(true);
     await cancelRun(feedId);
-    // poll, "canceled"/error/closed olana kadar devam eder.
+    toast.info("İptal isteği gönderildi — mevcut parti bitince duracak");
   };
 
-  const status = st?.status;
-  const done = status === "success";
-  const failed = status === "error" || !!err;
-  const canceled = status === "canceled";
-  const active = running && !done && !failed && !canceled;
+  const runningNow = active && st?.status === "running";
 
   return (
-    <>
-      <Button disabled={locked} onClick={start}><Play className="size-4" /> Manuel Tetikle</Button>
-      {locked && <p className="mt-2 text-sm text-muted-foreground">Bu özellik paketinizde bulunmuyor.</p>}
+    <div className="space-y-3">
+      <Button disabled={locked || active} onClick={start}>
+        {active ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+        {active ? "Çalışıyor…" : "Manuel Tetikle"}
+      </Button>
+      {locked && <p className="text-sm text-muted-foreground">Bu özellik paketinizde bulunmuyor.</p>}
 
-      <Modal open={open} onClose={() => { stopPolling(); setOpen(false); }} title="XML Okunuyor">
-        <div className="space-y-5">
-          <div className="flex flex-col items-center gap-3 py-2 text-center">
-            {active && <Loader2 className="size-10 animate-spin text-primary" />}
-            {done && <CheckCircle2 className="size-10 text-emerald-500" />}
-            {(failed) && <XCircle className="size-10 text-destructive" />}
-            {canceled && <Ban className="size-10 text-muted-foreground" />}
-            <div className="text-sm font-medium">
-              {done ? "Tamamlandı" : failed ? "Başarısız" : canceled ? "İptal edildi" : (status === "running" ? "Ürünler okunuyor…" : "Kuyruğa alındı…")}
-            </div>
-            {active && <p className="text-2xl font-bold tabular-nums">{st?.processed ?? 0} <span className="text-sm font-normal text-muted-foreground">ürün işlendi</span></p>}
-            {active && st?.lastRef && <p className="max-w-full truncate text-xs text-muted-foreground">Okunan: <span className="font-mono">{st.lastRef}</span></p>}
+      {active && (
+        <div className="flex items-center gap-3 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+          <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+          <div className="min-w-0 flex-1">
+            <span className="font-medium">{runningNow ? "Ürünler okunuyor…" : "Başlatılıyor…"}</span>
+            {runningNow && <span className="ml-2 tabular-nums text-muted-foreground">{st?.processed ?? 0} ürün işlendi</span>}
+            {runningNow && st?.lastRef && <span className="ml-2 truncate font-mono text-xs text-muted-foreground">· {st.lastRef}</span>}
           </div>
-
-          {active && (
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-              <div className="h-full w-2/3 animate-pulse rounded-full bg-primary" />
-            </div>
-          )}
-
-          {failed && err && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{err}</p>}
-
-          {(done || canceled) && st && (
-            <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-              <Stat label="İşlenen" value={st.processed} />
-              <Stat label="Eklenen" value={st.inserted} />
-              <Stat label="Güncellenen" value={st.updated} />
-              <Stat label="Atlanan" value={st.skipped} />
-            </div>
-          )}
-
-          <div className="flex items-center justify-between gap-2">
-            {(done || canceled) && <Link href={`/feeds/${feedId}/logs`} className="text-sm text-primary hover:underline">Loglar →</Link>}
-            <div className="ml-auto flex gap-2">
-              {active && <Button variant="outline" size="sm" disabled={canceling} onClick={onCancel}><Ban className="size-4" /> {canceling ? "İptal ediliyor…" : "İptal Et"}</Button>}
-              <Button variant="outline" size="sm" onClick={() => { stopPolling(); setOpen(false); }}>Kapat</Button>
-            </div>
-          </div>
+          <Button variant="outline" size="sm" disabled={canceling} onClick={onCancel} className="shrink-0">
+            <Ban className="size-4" /> {canceling ? "İptal ediliyor…" : "İptal Et"}
+          </Button>
         </div>
-      </Modal>
-    </>
-  );
-}
+      )}
 
-function Stat({ label, value }: { label: string; value: React.ReactNode }) {
-  return <div className="rounded-md border bg-muted/30 px-2 py-1.5 text-center"><div className="text-xs text-muted-foreground">{label}</div><div className="font-semibold tabular-nums">{value ?? "—"}</div></div>;
+      {!active && last && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+          {last.outcome === "success" && <CheckCircle2 className="size-4 text-emerald-500" />}
+          {last.outcome === "error" && <XCircle className="size-4 text-destructive" />}
+          {last.outcome === "canceled" && <Ban className="size-4 text-muted-foreground" />}
+          <span className="font-medium">
+            {last.outcome === "success" ? "Son senkron tamamlandı" : last.outcome === "error" ? "Son senkron başarısız" : "Son senkron iptal edildi"}
+          </span>
+          {last.outcome !== "error" && (
+            <span className="tabular-nums text-muted-foreground">
+              {last.st.processed} işlendi · {last.st.inserted} eklendi · {last.st.updated} güncellendi · {last.st.skipped} atlandı
+            </span>
+          )}
+          <Link href={`/feeds/${feedId}/logs`} className="ml-auto text-primary hover:underline">Senkron Geçmişi →</Link>
+        </div>
+      )}
+    </div>
+  );
 }
