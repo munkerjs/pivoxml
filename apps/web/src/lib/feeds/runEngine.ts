@@ -1,6 +1,6 @@
 import {
   getFeed, getFeedAuthPassword, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
-  bulkUpsertFeedProducts, markRemovedProducts, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
+  bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput,
 } from "@velocity/db";
@@ -132,6 +132,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     // Tam senkron tamamlandı: bu run'da görülmeyen ürünleri "kaldırıldı" işaretle.
     await markRemovedProducts(tid, feedId, runId);
+    // MSC'lere yay: kilitsiz alanlar XML'den güncellensin (kilitliler + fiyat/stok kuralı korunur).
+    await propagateFeedToMscs(tid, feedId);
     await setFeedLastRun(tid, feedId);
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };

@@ -1,6 +1,42 @@
-import { and, count, desc, eq, ilike, inArray } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
+
+/**
+ * Başarılı senkron sonrası: bu feed'in MSC'lerini kaynak feed ürününden günceller.
+ * KİLİTLİ alanlara (locked_fields) DOKUNMAZ. Fiyat/stok/iskonto her zaman kaynağı takip eder (kural bazlı).
+ * name/sku/barkod/model/marka/kategori/açıklamalar/meta/sef/ağırlık/birim: kilitli DEĞİLSE XML'den güncellenir.
+ */
+export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute(sql`
+      UPDATE master_stock_cards m SET
+        list_price = p.price,
+        cost_currency = COALESCE(p.currency, 'TRY'),
+        fx_rate = CASE WHEN p.currency IS NOT NULL AND p.currency <> 'TRY' AND p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
+                       THEN round((p.price_converted::numeric / p.price::numeric), 6) ELSE 1 END,
+        stock = COALESCE(p.stock, 0),
+        discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5,
+        name             = CASE WHEN m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
+        sku              = CASE WHEN m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,
+        barcode          = CASE WHEN m.locked_fields ? 'barcode'          THEN m.barcode          ELSE COALESCE(p.gtin, m.barcode) END,
+        model_no         = CASE WHEN m.locked_fields ? 'modelNo'          THEN m.model_no         ELSE COALESCE(p.mpn, m.model_no) END,
+        brand            = CASE WHEN m.locked_fields ? 'brand'            THEN m.brand            ELSE COALESCE(p.brand, m.brand) END,
+        category         = CASE WHEN m.locked_fields ? 'category'         THEN m.category         ELSE COALESCE(p.category, m.category) END,
+        short_description= CASE WHEN m.locked_fields ? 'shortDescription' THEN m.short_description ELSE COALESCE(p.short_description, m.short_description) END,
+        long_description = CASE WHEN m.locked_fields ? 'longDescription'  THEN m.long_description  ELSE COALESCE(p.description, m.long_description) END,
+        meta_title       = CASE WHEN m.locked_fields ? 'metaTitle'        THEN m.meta_title       ELSE COALESCE(p.meta_title, m.meta_title) END,
+        meta_description = CASE WHEN m.locked_fields ? 'metaDescription'  THEN m.meta_description ELSE COALESCE(p.meta_description, m.meta_description) END,
+        sef_url          = CASE WHEN m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
+        weight           = CASE WHEN m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
+        unit             = CASE WHEN m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
+        updated_at = now()
+      FROM feed_products p
+      WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}
+    `);
+    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+  });
+}
 
 export type MscMarginType = "percent" | "fixed" | "multiplier";
 
