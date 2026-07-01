@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,14 @@ export function Offcanvas({ open, onClose, title, children, footer }: {
   children: React.ReactNode;
   footer?: React.ReactNode;
 }) {
+  // Açıkken arka plandaki sayfanın kaymasını engelle (scroll offcanvas gövdesinde kalsın).
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [open]);
+
   if (!open || typeof document === "undefined") return null;
   return createPortal(
     <div className="fixed inset-0 z-[100]">
