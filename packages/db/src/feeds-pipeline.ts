@@ -108,6 +108,7 @@ export function evaluateProduct(
     feedId: opts.feedId, supplierId: opts.supplierId, matchValue, gtin: sOrNull(fin.gtin),
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
+    sefUrl: sOrNull(fin.sefUrl), metaTitle: sOrNull(fin.metaTitle), metaDescription: sOrNull(fin.metaDescription),
     price: sOrNull(fin.price), priceConverted: sOrNull(fin.priceConverted), currency: sOrNull(fin.currency),
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
     stockUnit: sOrNull(fin.stockUnit), en: sOrNull(fin.en), boy: sOrNull(fin.boy), yukseklik: sOrNull(fin.yukseklik),

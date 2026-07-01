@@ -9,6 +9,7 @@ export interface FeedProductInput {
   gtin?: string | null;
   name?: string | null; sku?: string | null; mpn?: string | null; brand?: string | null;
   description?: string | null; shortDescription?: string | null;
+  sefUrl?: string | null; metaTitle?: string | null; metaDescription?: string | null;
   price?: string | null; priceConverted?: string | null; currency?: string | null; vat?: string | null;
   stock?: number | null; minOrder?: number | null; maxOrder?: number | null; stockUnit?: string | null;
   en?: string | null; boy?: string | null; yukseklik?: string | null; genislik?: string | null;
@@ -22,6 +23,7 @@ export interface FeedProductRow extends Required<Omit<FeedProductInput, "images"
 
 const ASSIGNABLE = [
   "feedId", "supplierId", "matchValue", "gtin", "name", "sku", "mpn", "brand", "description", "shortDescription",
+  "sefUrl", "metaTitle", "metaDescription",
   "price", "priceConverted", "currency", "vat", "stock", "minOrder", "maxOrder", "stockUnit",
   "en", "boy", "yukseklik", "genislik", "weight", "extraShipping", "images", "status", "dataHash",
 ] as const;
@@ -66,6 +68,7 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
       tenantId, feedId: r.feedId, supplierId: r.supplierId ?? null, matchValue: r.matchValue,
       gtin: r.gtin ?? null, name: r.name ?? null, sku: r.sku ?? null, mpn: r.mpn ?? null, brand: r.brand ?? null,
       description: r.description ?? null, shortDescription: r.shortDescription ?? null,
+      sefUrl: r.sefUrl ?? null, metaTitle: r.metaTitle ?? null, metaDescription: r.metaDescription ?? null,
       price: r.price ?? null, priceConverted: r.priceConverted ?? null, currency: r.currency ?? null, vat: r.vat ?? null,
       stock: r.stock ?? null, minOrder: r.minOrder ?? null, maxOrder: r.maxOrder ?? null, stockUnit: r.stockUnit ?? null,
       en: r.en ?? null, boy: r.boy ?? null, yukseklik: r.yukseklik ?? null, genislik: r.genislik ?? null,
@@ -80,6 +83,7 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
           supplierId: sql`excluded.supplier_id`, gtin: sql`excluded.gtin`, name: sql`excluded.name`,
           sku: sql`excluded.sku`, mpn: sql`excluded.mpn`, brand: sql`excluded.brand`,
           description: sql`excluded.description`, shortDescription: sql`excluded.short_description`,
+          sefUrl: sql`excluded.sef_url`, metaTitle: sql`excluded.meta_title`, metaDescription: sql`excluded.meta_description`,
           price: sql`excluded.price`, priceConverted: sql`excluded.price_converted`, currency: sql`excluded.currency`,
           vat: sql`excluded.vat`, stock: sql`excluded.stock`, minOrder: sql`excluded.min_order`,
           maxOrder: sql`excluded.max_order`, stockUnit: sql`excluded.stock_unit`, en: sql`excluded.en`,

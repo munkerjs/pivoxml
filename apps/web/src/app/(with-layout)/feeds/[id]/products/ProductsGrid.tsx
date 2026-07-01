@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Offcanvas } from "@/components/ui/Offcanvas";
+import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchProductsPage } from "./actions";
+import { ProductQuickView } from "./ProductQuickView";
 
 interface Draft {
   name: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string;
@@ -38,6 +40,7 @@ export function ProductsGrid({ feedId, initialData, facets }: {
   const [filters, setFilters] = useState<FeedProductFilters>({});
   const [open, setOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [quickId, setQuickId] = useState<string | null>(null);
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -49,15 +52,15 @@ export function ProductsGrid({ feedId, initialData, facets }: {
       id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
         const img = row.original.images?.[0];
         return (
-          <Link href={`/feeds/${feedId}/products/${row.original.id}`}>
+          <button type="button" onClick={() => setQuickId(row.original.id)} title="Hızlı önizleme">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {img ? <img src={img} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />}
-          </Link>
+            {img ? <img src={img} alt="" className="size-10 cursor-pointer rounded object-cover transition hover:opacity-80" /> : <div className="size-10 rounded bg-muted" />}
+          </button>
         );
       },
     },
     { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/feeds/${feedId}/products/${row.original.id}`} className="font-medium text-foreground hover:underline">{row.original.name ?? row.original.matchValue}</Link> },
+    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/feeds/${feedId}/products/${row.original.id}`} title={row.original.name ?? undefined} className="block max-w-[240px] truncate font-medium text-foreground hover:underline">{row.original.name ?? row.original.matchValue}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "price", header: "Ham Fiyat", cell: ({ row }) => fmtPrice(row.original.price, row.original.currency) },
     { accessorKey: "vat", header: "KDV", cell: ({ row }) => fmtVat(row.original.vat) },
@@ -128,6 +131,9 @@ export function ProductsGrid({ feedId, initialData, facets }: {
           </Field>
         </div>
       </Offcanvas>
+      <Modal open={!!quickId} onClose={() => setQuickId(null)} title="Ürün Önizleme" className="max-w-3xl">
+        {quickId && <ProductQuickView feedId={feedId} productId={quickId} />}
+      </Modal>
     </>
   );
 }

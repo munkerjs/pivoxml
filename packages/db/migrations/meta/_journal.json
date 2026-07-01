@@ -218,6 +218,13 @@
       "when": 1782872325328,
       "tag": "0030_material_colonel_america",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1782872666479,
+      "tag": "0031_far_nico_minoru",
+      "breakpoints": true
     }
   ]
 }

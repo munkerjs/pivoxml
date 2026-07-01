@@ -21,7 +21,7 @@ export function Offcanvas({ open, onClose, title, children, footer }: {
           <h3 className="text-sm font-semibold">{title}</h3>
           <Button type="button" variant="ghost" size="icon" className="size-7" onClick={onClose}><X className="size-4" /></Button>
         </div>
-        <div className="flex-1 overflow-auto p-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         {footer && <div className="border-t p-3">{footer}</div>}
       </div>
     </div>,
