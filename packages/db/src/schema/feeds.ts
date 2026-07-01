@@ -5,12 +5,14 @@ import { suppliers } from "./app";
 export const feedMatchMethod = pgEnum("feed_match_method", ["sku_sku", "barcode_barcode", "xmlid_sku", "xmlid_barcode"]);
 export const feedCurrency = pgEnum("feed_currency", ["TRY", "USD", "EUR", "GBP"]);
 export const feedFxSource = pgEnum("feed_fx_source", ["tcmb", "manual", "xml"]);
+export const feedSourceType = pgEnum("feed_source_type", ["xml", "scraper"]);
 
 export const supplierFeeds = pgTable("supplier_feeds", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
+  sourceType: feedSourceType("source_type").notNull().default("xml"),
   xmlUrl: text("xml_url").notNull().default(""),
   status: boolean("status").notNull().default(true),
   productBatchSize: integer("product_batch_size").notNull().default(500),

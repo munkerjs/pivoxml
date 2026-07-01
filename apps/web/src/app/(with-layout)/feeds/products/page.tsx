@@ -1,0 +1,26 @@
+import { redirect } from "next/navigation";
+import { listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts } from "@velocity/db";
+import { currentTenantId } from "@/lib/tenant";
+import PageHeader from "@/components/layout/PageHeader";
+import { Card, CardContent } from "@/components/ui/card";
+import { PoolProductsGrid } from "./PoolProductsGrid";
+
+export const dynamic = "force-dynamic";
+
+export default async function FeedProductPoolPage() {
+  const tid = await currentTenantId();
+  if (!tid) redirect("/login");
+  const [first, facets, counts] = await Promise.all([
+    listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: 10, view: "all" }),
+    getAllFeedProductFacets(tid),
+    getAllFeedProductTabCounts(tid),
+  ]);
+
+  return (
+    <div>
+      <PageHeader title="Ürün Havuzu" parent="Tedarikçi Feedleri" parentHref="/feeds" />
+      <p className="mb-4 text-sm text-muted-foreground">Tüm tedarikçi feed&apos;lerinden gelen ham ürünler. Satmaya karar verdiklerini &quot;Master Stok Kartına Çevir&quot; ile MSC&apos;ye dönüştür.</p>
+      <Card><CardContent><PoolProductsGrid initialData={first} facets={facets} counts={counts} /></CardContent></Card>
+    </div>
+  );
+}

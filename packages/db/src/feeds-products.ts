@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -226,6 +226,106 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
     const rows = await tx.select().from(schema.feedProducts).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as FeedProductRow[], total };
+  });
+}
+
+// ————————————————————————————————————————————————————————————————
+// Global Ürün Havuzu (tüm feed'ler): tedarikçi + feed adı + kaynak tipi ile
+// ————————————————————————————————————————————————————————————————
+
+export interface PoolProductFilters extends FeedProductFilters {
+  supplierId?: string; feedId?: string; sourceType?: "xml" | "scraper";
+}
+export interface PoolProductRow extends FeedProductRow {
+  supplierName: string | null; feedName: string | null; sourceType: string;
+}
+export interface PoolProductsPageQuery {
+  pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string;
+  filters?: PoolProductFilters; view?: ProductView;
+}
+export interface PoolFacets extends FeedProductFacets {
+  suppliers: { id: string; name: string }[];
+  feeds: { id: string; name: string }[];
+}
+
+/** Global havuz filtre/görünüm koşulları (feed_products p + supplier_feeds sf join'li). */
+function poolConds(view: ProductView, f: PoolProductFilters, search?: string): SQL[] {
+  const p = schema.feedProducts, sf = schema.supplierFeeds;
+  const conds: SQL[] = [];
+  if (view === "removed") conds.push(sql`${p.removedAt} IS NOT NULL`);
+  else {
+    conds.push(sql`${p.removedAt} IS NULL`);
+    // "new": her ürün KENDİ feed'inin new_product_days ayarına göre değerlendirilir.
+    if (view === "new") conds.push(sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`);
+  }
+  if (search) conds.push(ilike(p.name, `%${search}%`));
+  if (f.name) conds.push(ilike(p.name, `%${f.name}%`));
+  if (f.brand) conds.push(eq(p.brand, f.brand));
+  if (f.noImages) conds.push(sql`jsonb_array_length(${p.images}) = 0`);
+  if (f.sku) conds.push(ilike(p.sku, `%${f.sku}%`));
+  if (f.gtin) conds.push(ilike(p.gtin, `%${f.gtin}%`));
+  if (f.mpn) conds.push(ilike(p.mpn, `%${f.mpn}%`));
+  if (f.priceMin != null) conds.push(gte(p.price, String(f.priceMin)));
+  if (f.priceMax != null) conds.push(lte(p.price, String(f.priceMax)));
+  if (f.vat) conds.push(eq(p.vat, f.vat));
+  if (f.stockMin != null) conds.push(gte(p.stock, f.stockMin));
+  if (f.stockMax != null) conds.push(lte(p.stock, f.stockMax));
+  if (f.currency) conds.push(eq(p.currency, f.currency));
+  if (f.minOrder != null) conds.push(eq(p.minOrder, f.minOrder));
+  if (f.stockUnit) conds.push(eq(p.stockUnit, f.stockUnit));
+  if (f.status) conds.push(eq(p.status, f.status === "active"));
+  if (f.feedId) conds.push(eq(p.feedId, f.feedId));
+  if (f.supplierId) conds.push(eq(sf.supplierId, f.supplierId));
+  if (f.sourceType) conds.push(eq(sf.sourceType, f.sourceType));
+  return conds;
+}
+
+export async function listAllFeedProductsPage(tenantId: string, q: PoolProductsPageQuery): Promise<{ rows: PoolProductRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts, sf = schema.supplierFeeds, s = schema.suppliers;
+    const where = and(...poolConds(q.view ?? "all", q.filters ?? {}, q.search));
+    const [{ value: total }] = await tx.select({ value: count() }).from(p).leftJoin(sf, eq(sf.id, p.feedId)).where(where);
+    const SORT_COLS = {
+      name: p.name, brand: p.brand, sku: p.sku, gtin: p.gtin, mpn: p.mpn, price: p.price,
+      priceConverted: p.priceConverted, vat: p.vat, stock: p.stock, currency: p.currency,
+      minOrder: p.minOrder, status: p.status, updatedAt: p.updatedAt, supplierName: s.name, feedName: sf.name,
+    } as const;
+    const orderCol = (q.sort && q.sort.id in SORT_COLS) ? SORT_COLS[q.sort.id as keyof typeof SORT_COLS] : p.updatedAt;
+    const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);
+    const rows = await tx.select({ ...getTableColumns(p), supplierName: s.name, feedName: sf.name, sourceType: sf.sourceType })
+      .from(p).leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(s, eq(s.id, sf.supplierId))
+      .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    return { rows: rows as unknown as PoolProductRow[], total };
+  });
+}
+
+export async function getAllFeedProductFacets(tenantId: string): Promise<PoolFacets> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts, sf = schema.supplierFeeds, s = schema.suppliers;
+    const brands = await tx.selectDistinct({ v: p.brand }).from(p).orderBy(asc(p.brand));
+    const vats = await tx.selectDistinct({ v: p.vat }).from(p).orderBy(asc(p.vat));
+    const currencies = await tx.selectDistinct({ v: p.currency }).from(p).orderBy(asc(p.currency));
+    const minOrders = await tx.selectDistinct({ v: p.minOrder }).from(p).orderBy(asc(p.minOrder));
+    const stockUnits = await tx.selectDistinct({ v: p.stockUnit }).from(p).orderBy(asc(p.stockUnit));
+    const suppliers = await tx.selectDistinct({ id: s.id, name: s.name }).from(s)
+      .innerJoin(sf, eq(sf.supplierId, s.id)).orderBy(asc(s.name));
+    const feeds = await tx.select({ id: sf.id, name: sf.name }).from(sf).orderBy(asc(sf.name));
+    const clean = <T,>(rows: { v: T | null }[]) => rows.map((r) => r.v).filter((v): v is T => v != null && v !== "");
+    return {
+      brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
+      suppliers: suppliers as { id: string; name: string }[], feeds: feeds as { id: string; name: string }[],
+    };
+  });
+}
+
+export async function getAllFeedProductTabCounts(tenantId: string): Promise<FeedProductTabCounts> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts, sf = schema.supplierFeeds;
+    const base = tx.select({ v: count() }).from(p).leftJoin(sf, eq(sf.id, p.feedId));
+    const [all] = await tx.select({ v: count() }).from(p).where(sql`${p.removedAt} IS NULL`);
+    const [removed] = await tx.select({ v: count() }).from(p).where(sql`${p.removedAt} IS NOT NULL`);
+    const [nw] = await base.where(and(sql`${p.removedAt} IS NULL`, sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`));
+    return { all: all.v, new: nw.v, removed: removed.v };
   });
 }
 
