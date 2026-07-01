@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Info } from "lucide-react";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchProductsPage } from "./actions";
 import { ProductQuickView } from "./ProductQuickView";
@@ -126,6 +127,15 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
         <p className="mb-3 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
           &quot;Yeni Ürün Gün Sayısı&quot; tanımlı değil. Feed düzenle → Eşleştirme sekmesinden bir değer girin (ör. 3).
         </p>
+      )}
+      {view === "all" && counts.removed > 0 && (
+        <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
+          <Info className="mt-0.5 size-4 shrink-0" />
+          <span>
+            Kaldırılan <strong>{counts.removed}</strong> ürün bu listede gösterilmiyor. Feed&apos;in son senkronunda XML&apos;de bulunmayan ürünler kaldırıldı sayılır.{" "}
+            <button type="button" onClick={() => changeView("removed")} className="font-medium underline underline-offset-2">Kaldırılanlar</button> sekmesinden görebilirsiniz.
+          </span>
+        </div>
       )}
       <DataGrid<FeedProductRow>
         columns={columns}
