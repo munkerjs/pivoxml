@@ -4,6 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { FeedRunEventRow } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
+import { fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { fetchRunEventsPage } from "./actions";
 
 const TYPE_LABEL: Record<string, string> = {
@@ -17,7 +18,10 @@ export function RunEventsGrid({ runId }: { runId: string }) {
     { accessorKey: "productName", header: "Ürün Adı", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "productSku", header: "SKU", enableSorting: false, cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
     { accessorKey: "productPrice", header: "Fiyat", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productCurrency", header: "Para Birimi", enableSorting: false, cell: ({ row }) => row.original.productCurrency ? `${currencySymbol(row.original.productCurrency)} ${row.original.productCurrency}` : "—" },
     { accessorKey: "productStock", header: "Stok", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productStockUnit", header: "Stok Birimi", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productVat", header: "KDV", enableSorting: false, cell: ({ row }) => fmtVat(row.original.productVat) },
     { accessorKey: "productRef", header: "Eşleştirme", enableSorting: false, cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
     { accessorKey: "message", header: "Açıklama", enableSorting: false, cell: ({ getValue }) => <span className="text-muted-foreground">{(getValue() as string) ?? ""}</span> },
   ], []);

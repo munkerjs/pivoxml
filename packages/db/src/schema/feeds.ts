@@ -181,6 +181,9 @@ export const feedRunEvents = pgTable("feed_run_events", {
   productSku: text("product_sku"),
   productPrice: text("product_price"),
   productStock: text("product_stock"),
+  productCurrency: text("product_currency"),
+  productStockUnit: text("product_stock_unit"),
+  productVat: text("product_vat"),
   message: text("message").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

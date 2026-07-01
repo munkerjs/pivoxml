@@ -94,6 +94,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
             await addFeedRunEvent(tid, {
               runId, feedId, level: "warn", type: out.reason, productRef: out.ref || null,
               productName: out.snapshot.name, productSku: out.snapshot.sku, productPrice: out.snapshot.price, productStock: out.snapshot.stock,
+              productCurrency: out.snapshot.currency, productStockUnit: out.snapshot.stockUnit, productVat: out.snapshot.vat,
               message,
             });
           }

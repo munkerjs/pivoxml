@@ -81,15 +81,15 @@ export function dataHash(product: Record<string, unknown>, images: string[]): st
 }
 
 export type SkipReason = "mapping_failed" | "skipped_rule" | "skipped_no_value";
-export interface ProductSnapshot { name: string | null; sku: string | null; price: string | null; stock: string | null }
+export interface ProductSnapshot { name: string | null; sku: string | null; price: string | null; stock: string | null; currency: string | null; stockUnit: string | null; vat: string | null }
 export type EvalOutcome =
   | { kind: "ready"; input: FeedProductInput }
   | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot; missingField?: string };
 
 const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
 const iOrNull = (v?: string) => (v != null && v !== "" ? Math.trunc(parseFloat(v.replace(",", ".")) || 0) : null);
-const snap = (p: Record<string, string>): ProductSnapshot => ({ name: sOrNull(p.name), sku: sOrNull(p.sku), price: sOrNull(p.price), stock: sOrNull(p.stock) });
-const EMPTY_SNAP: ProductSnapshot = { name: null, sku: null, price: null, stock: null };
+const snap = (p: Record<string, string>): ProductSnapshot => ({ name: sOrNull(p.name), sku: sOrNull(p.sku), price: sOrNull(p.price), stock: sOrNull(p.stock), currency: sOrNull(p.currency), stockUnit: sOrNull(p.stockUnit), vat: sOrNull(p.vat) });
+const EMPTY_SNAP: ProductSnapshot = { name: null, sku: null, price: null, stock: null, currency: null, stockUnit: null, vat: null };
 
 /** Tek ürünü değerlendirir: upsert'e hazır input veya atlama nedeni döner (saf, IO yok). */
 export function evaluateProduct(
