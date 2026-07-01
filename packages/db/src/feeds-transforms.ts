@@ -76,7 +76,7 @@ export function productFieldLabel(key: string): string {
 }
 
 /** Sistemin sağlıklı çalışması için bir ürünün mutlaka taşıması gereken hedef alanlar. */
-export const REQUIRED_PRODUCT_FIELDS: readonly string[] = ["name", "matchValue", "price", "stock"];
+export const REQUIRED_PRODUCT_FIELDS: readonly string[] = ["name", "matchValue", "price", "stock", "sefUrl"];
 
 const trUpper = (s: string) => s.replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
 const trLower = (s: string) => s.replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase();
