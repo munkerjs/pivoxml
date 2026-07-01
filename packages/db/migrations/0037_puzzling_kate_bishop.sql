@@ -1,0 +1,1 @@
+ALTER TABLE "master_stock_cards" ADD COLUMN "supplier_margin" numeric(6, 2);

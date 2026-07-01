@@ -10,7 +10,7 @@ export interface MscInput {
   shortDescription?: string | null; longDescription?: string | null; published?: boolean;
   listPrice?: string | null; costCurrency?: string; fxRate?: string;
   discount1?: string | null; discount2?: string | null; discount3?: string | null; discount4?: string | null; discount5?: string | null;
-  marginValue?: string | null; marginType?: MscMarginType; vatRate?: string | null; saleCurrency?: string;
+  supplierMargin?: string | null; marginValue?: string | null; marginType?: MscMarginType; vatRate?: string | null; saleCurrency?: string;
   stock?: number; minStock?: number | null; maxStock?: number | null; orderIncrement?: number; unit?: string | null;
   weight?: string | null; en?: string | null; boy?: string | null; yukseklik?: string | null; extraShipping?: string | null;
   metaTitle?: string | null; metaDescription?: string | null; metaKeywords?: string[]; sefUrl?: string | null;
@@ -25,7 +25,7 @@ const ASSIGNABLE = [
   "feedId", "supplierId", "sourceFeedProductId", "name", "sku", "barcode", "modelNo", "brand", "category",
   "shortDescription", "longDescription", "published",
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
-  "marginValue", "marginType", "vatRate", "saleCurrency",
+  "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
   "stock", "minStock", "maxStock", "orderIncrement", "unit",
   "weight", "en", "boy", "yukseklik", "extraShipping",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields",

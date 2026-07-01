@@ -223,6 +223,7 @@ export const masterStockCards = pgTable("master_stock_cards", {
   discount3: numeric("discount3", { precision: 6, scale: 2 }),
   discount4: numeric("discount4", { precision: 6, scale: 2 }),
   discount5: numeric("discount5", { precision: 6, scale: 2 }),
+  supplierMargin: numeric("supplier_margin", { precision: 6, scale: 2 }),
   marginValue: numeric("margin_value", { precision: 14, scale: 4 }),
   marginType: mscMarginType("margin_type").notNull().default("percent"),
   vatRate: numeric("vat_rate", { precision: 6, scale: 2 }),

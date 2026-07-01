@@ -260,6 +260,13 @@
       "when": 1782881102488,
       "tag": "0036_wise_shockwave",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1782882220368,
+      "tag": "0037_puzzling_kate_bishop",
+      "breakpoints": true
     }
   ]
 }

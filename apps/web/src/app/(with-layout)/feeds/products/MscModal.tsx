@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Sparkles, Lock } from "lucide-react";
+import { Sparkles, Lock, AlertTriangle } from "lucide-react";
 import type { PoolProductRow, MscInput, MscMarginType } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,38 +43,51 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
   const [f, setF] = React.useState<F>({
     name: product.name ?? "", sku: product.sku ?? "", barcode: product.gtin ?? "", modelNo: product.mpn ?? "",
-    brand: product.brand ?? "", category: product.category ?? "", published: false,
+    brand: product.brand ?? "", category: product.category ?? "", published: true,
     listPrice: product.price ?? "", costCurrency: product.currency ?? "TRY", fxRate: initFx,
     d1: "", d2: "", d3: "", d4: "", d5: "",
     marginValue: "", marginType: "percent", vatRate: product.vat ?? "", saleCurrency: "TRY",
-    stock: String(product.stock ?? 0), minStock: "", maxStock: "", orderIncrement: "1", unit: product.stockUnit ?? "",
+    stock: String(product.stock ?? 0),
+    minStock: product.minOrder != null ? String(product.minOrder) : "1",
+    maxStock: product.maxOrder != null ? String(product.maxOrder) : "1",
+    orderIncrement: "1", unit: product.stockUnit ?? "",
     weight: product.weight ?? "", en: product.en ?? "", boy: product.boy ?? "", yukseklik: product.yukseklik ?? "", extraShipping: product.extraShipping ?? "",
     metaTitle: product.metaTitle ?? "", metaDescription: product.metaDescription ?? "", sefUrl: product.sefUrl ?? "",
   });
+  const [supplierMargin, setSupplierMargin] = React.useState("");
   const [keywords, setKeywords] = React.useState<string[]>([]);
   const [kwInput, setKwInput] = React.useState("");
   const [locked, setLocked] = React.useState<string[]>([]);
   const [saving, setSaving] = React.useState(false);
+  const [tab, setTab] = React.useState("temel");
   const formRef = React.useRef<HTMLFormElement>(null);
 
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }));
 
-  // Tedarikçi varsayılan kâr marjını ön-doldur.
+  // Tedarikçi varsayılan kâr marjını (ayrı katman) ön-doldur.
   React.useEffect(() => {
     let alive = true;
     getSupplierMargin(product.supplierId ?? null).then((r) => {
-      if (alive && r.margin && !f.marginValue) setF((s) => (s.marginValue ? s : { ...s, marginValue: r.margin! }));
+      if (alive && r.margin) setSupplierMargin((prev) => prev || r.margin!);
     });
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product.supplierId]);
 
   const discounts = [f.d1, f.d2, f.d3, f.d4, f.d5].map((d) => parseFloat(d) || 0);
-  const pricing = computeMscPricing({
+  const priceArgs = {
     listPrice: parseFloat(f.listPrice) || 0, fxRate: parseFloat(f.fxRate) || 1, discounts,
+    supplierMargin: parseFloat(supplierMargin) || 0,
     marginValue: parseFloat(f.marginValue) || 0, marginType: f.marginType as MarginType,
     vatRate: parseFloat(f.vatRate) || 0, extraShipping: parseFloat(f.extraShipping) || 0,
-  });
+  };
+  const pricing = computeMscPricing(priceArgs);
+  // İskonto zarar uyarıları: net kâr negatif / satış XML ham fiyatının altında / iskonto satışı düşürdü.
+  const rawPriceTRY = (parseFloat(f.listPrice) || 0) * (parseFloat(f.fxRate) || 1);
+  const noDiscSale = computeMscPricing({ ...priceArgs, discounts: [] }).saleIncVatTRY;
+  const lossWarnings: string[] = [];
+  if (pricing.netProfitTRY < 0) lossWarnings.push("Net kâr negatif — bu ürünü zararına satarsınız.");
+  if (rawPriceTRY > 0 && pricing.saleExVatTRY < rawPriceTRY) lossWarnings.push(`Satış fiyatı (KDV hariç ${fmtTRY(pricing.saleExVatTRY)}) XML ham fiyatının (${fmtTRY(rawPriceTRY)}) altında.`);
+  if (pricing.saleIncVatTRY + 0.005 < noDiscSale) lossWarnings.push(`İskonto, satış fiyatını iskontosuz değerin (${fmtTRY(noDiscSale)}) altına indirdi.`);
   const foreign = f.costCurrency && f.costCurrency !== "TRY";
   const curSym = f.costCurrency === "USD" ? "$" : f.costCurrency === "EUR" ? "€" : f.costCurrency === "GBP" ? "£" : "₺";
   const anyDiscount = discounts.some((d) => d > 0);
@@ -85,7 +98,19 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
   const seo = seoAnalyze(f.metaTitle, f.metaDescription, keywords, f.sefUrl);
 
+  // Zorunlu alanlar: boş geçilemez. Hata varsa ilgili taba geç.
+  const validate = (): { tab: string; msg: string } | null => {
+    if (!f.name.trim()) return { tab: "temel", msg: "Ürün Adı zorunludur." };
+    if (!f.listPrice.trim() || (parseFloat(f.listPrice) || 0) <= 0) return { tab: "fiyat", msg: "Ham (liste) fiyat zorunludur." };
+    if (!f.vatRate.trim()) return { tab: "fiyat", msg: "KDV Oranı zorunludur." };
+    if (!f.stock.trim()) return { tab: "stok", msg: "Stok Miktarı zorunludur." };
+    if (!f.unit.trim()) return { tab: "stok", msg: "Miktar Birimi zorunludur." };
+    return null;
+  };
+
   const submit = async () => {
+    const err = validate();
+    if (err) { setTab(err.tab); toast.error(err.msg); return; }
     setSaving(true);
     const fd = new FormData(formRef.current!);
     const shortDescription = String(fd.get("shortDescription") ?? "");
@@ -108,7 +133,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
       brand: num(f.brand), category: num(f.category), shortDescription: shortDescription || null, longDescription: longDescription || null, published: f.published,
       listPrice: num(f.listPrice), costCurrency: f.costCurrency, fxRate: f.fxRate || "1",
       discount1: num(f.d1), discount2: num(f.d2), discount3: num(f.d3), discount4: num(f.d4), discount5: num(f.d5),
-      marginValue: num(f.marginValue), marginType: f.marginType, vatRate: num(f.vatRate), saleCurrency: f.saleCurrency,
+      supplierMargin: num(supplierMargin), marginValue: num(f.marginValue), marginType: f.marginType, vatRate: num(f.vatRate), saleCurrency: f.saleCurrency,
       stock: parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
@@ -133,7 +158,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
         </div>
       </div>
 
-      <Tabs defaultValue="temel">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="temel">Temel Bilgiler</TabsTrigger>
           <TabsTrigger value="fiyat">Fiyatlandırma</TabsTrigger>
@@ -147,7 +172,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
         {/* TEMEL */}
         <TabsContent value="temel" className="space-y-4 pt-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Ürün Adı"><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
+            <Field label="Ürün Adı *"><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
             <Field label="Stok Kodu"><Input value={f.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
             <Field label="Barkod"><Input value={f.barcode} onChange={(e) => set("barcode", e.target.value)} /></Field>
             <Field label="Model Numarası"><Input value={f.modelNo} onChange={(e) => set("modelNo", e.target.value)} /></Field>
@@ -161,17 +186,30 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
         {/* FİYATLANDIRMA */}
         <TabsContent value="fiyat" className="space-y-4 pt-4">
-          <CostCard {...{ foreign, curSym, anyDiscount, f, pricing }} />
+          <CostCard {...{ foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Kâr Değeri"><Input type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
-            <Field label="Kâr Tipi">
+            <Field label="Ham (Liste) Fiyat *"><Input type="number" step="0.0001" value={f.listPrice} onChange={(e) => set("listPrice", e.target.value)} /></Field>
+            <Field label="Kaynak Para Birimi">
+              <select className={sel} value={f.costCurrency} onChange={(e) => set("costCurrency", e.target.value)}>
+                {["TRY", "USD", "EUR", "GBP"].map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </Field>
+            <Field label="Kur (1 birim = ? ₺)"><Input type="number" step="0.0001" value={f.fxRate} onChange={(e) => set("fxRate", e.target.value)} disabled={!foreign} /></Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Tedarikçi Varsayılan Kâr Marjı (%)">
+              <Input type="number" step="0.01" value={supplierMargin} onChange={(e) => setSupplierMargin(e.target.value)} />
+            </Field>
+            <div className="hidden sm:block" />
+            <Field label="Ekstra Kâr Değeri (tedarikçi marjının üzerine)"><Input type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
+            <Field label="Ekstra Kâr Tipi">
               <select className={sel} value={f.marginType} onChange={(e) => set("marginType", e.target.value as MscMarginType)}>
                 <option value="percent">Yüzde Ekle (%)</option>
                 <option value="fixed">Sabit Tutar</option>
                 <option value="multiplier">Çarpan (×)</option>
               </select>
             </Field>
-            <Field label="KDV Oranı (%)"><Input type="number" step="0.01" value={f.vatRate} onChange={(e) => set("vatRate", e.target.value)} /></Field>
+            <Field label="KDV Oranı (%) *"><Input type="number" step="0.01" value={f.vatRate} onChange={(e) => set("vatRate", e.target.value)} /></Field>
             <Field label="Para Birimi (kanala gönderim)">
               <select className={sel} value={f.saleCurrency} onChange={(e) => set("saleCurrency", e.target.value)}>
                 {["TRY", "USD", "EUR", "GBP"].map((c) => <option key={c} value={c}>{c}</option>)}
@@ -196,16 +234,22 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
             <div className="my-2 border-t" />
             <Row label="Nihai satış (KDV dahil)" value={fmtTRY(pricing.saleIncVatTRY)} strong />
           </div>
+          {lossWarnings.length > 0 && (
+            <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+              <p className="flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4" /> Zarar uyarısı</p>
+              {lossWarnings.map((w, i) => <p key={i} className="pl-5">• {w}</p>)}
+            </div>
+          )}
         </TabsContent>
 
         {/* STOK */}
         <TabsContent value="stok" className="space-y-4 pt-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Stok Miktarı"><Input type="number" value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
+            <Field label="Stok Miktarı *"><Input type="number" value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
             <Field label="Minimum Stok Seviyesi"><Input type="number" value={f.minStock} onChange={(e) => set("minStock", e.target.value)} /></Field>
             <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => set("maxStock", e.target.value)} /></Field>
             <Field label="Adet Artış Miktarı"><Input type="number" value={f.orderIncrement} onChange={(e) => set("orderIncrement", e.target.value)} /></Field>
-            <Field label="Miktar Birimi"><Input value={f.unit} onChange={(e) => set("unit", e.target.value)} placeholder="ör. Adet, Kg" /></Field>
+            <Field label="Miktar Birimi *"><Input value={f.unit} onChange={(e) => set("unit", e.target.value)} placeholder="ör. Adet, Kg" /></Field>
           </div>
         </TabsContent>
 
@@ -279,16 +323,34 @@ function Row({ label, value, strong, muted }: { label: string; value: React.Reac
   return <div className={`flex items-center justify-between py-0.5 ${muted ? "text-muted-foreground" : ""}`}><span>{label}</span><span className={strong ? "text-base font-bold tabular-nums" : "font-medium tabular-nums"}>{value}</span></div>;
 }
 
-function CostCard({ foreign, curSym, anyDiscount, f, pricing }: { foreign: boolean; curSym: string; anyDiscount: boolean; f: F; pricing: ReturnType<typeof computeMscPricing> }) {
+function CostCard({ foreign, curSym, anyDiscount, f, supplierMargin, pricing }: { foreign: boolean; curSym: string; anyDiscount: boolean; f: F; supplierMargin: string; pricing: ReturnType<typeof computeMscPricing> }) {
+  const list = parseFloat(f.listPrice) || 0;
+  const sup = parseFloat(supplierMargin) || 0;
+  const extra = parseFloat(f.marginValue) || 0;
+  const fx = parseFloat(f.fxRate) || 1;
+  const typeSym = f.marginType === "percent" ? "%" : f.marginType === "multiplier" ? "×" : "+";
+  const steps: { label: string; val: string; strong?: boolean }[] = [
+    { label: "Ham (liste) fiyat", val: `${curSym}${list.toFixed(2)}` },
+    ...(anyDiscount ? [{ label: "İskonto sonrası maliyet", val: `${curSym}${pricing.discountedCostForeign.toFixed(2)}` }] : []),
+    ...(sup !== 0 ? [{ label: `Tedarikçi marjı (%${sup})`, val: `${curSym}${pricing.afterSupplierForeign.toFixed(2)}` }] : []),
+    ...(extra !== 0 ? [{ label: `Ekstra kâr (${typeSym}${extra})`, val: `${curSym}${pricing.saleExVatForeign.toFixed(2)}` }] : []),
+    ...(foreign ? [{ label: `Kur ile çarp (×${fx.toFixed(4)})`, val: fmtTRY(pricing.saleExVatTRY) }] : []),
+    { label: "Satış Fiyatı (KDV hariç)", val: fmtTRY(pricing.saleExVatTRY), strong: true },
+  ];
   return (
-    <div className="rounded-lg border bg-muted/30 p-4 text-sm">
-      <p className="mb-2 font-medium">Maliyet Akışı</p>
-      <Row label="Ham (liste) fiyat" value={`${curSym}${(parseFloat(f.listPrice) || 0).toFixed(2)}`} />
-      {anyDiscount && <Row label="Kademeli iskonto sonrası" value={`${curSym}${pricing.discountedCostForeign.toFixed(2)}`} muted />}
-      <Row label={`Kâr uygulanmış (${f.marginType === "percent" ? "%" : f.marginType === "multiplier" ? "×" : "+"}${f.marginValue || 0})`} value={`${curSym}${(foreign ? pricing.saleExVatTRY / (parseFloat(f.fxRate) || 1) : pricing.saleExVatTRY).toFixed(2)}`} muted />
-      {foreign && <Row label={`Dövizle çarp (× ${parseFloat(f.fxRate).toFixed(4)})`} value={fmtTRY(pricing.saleExVatTRY)} muted />}
-      <div className="my-2 border-t" />
-      <Row label="PriceConverted (satış KDV hariç, ₺)" value={fmtTRY(pricing.saleExVatTRY)} strong />
+    <div className="rounded-lg border bg-muted/30 p-4">
+      <p className="mb-3 text-sm font-medium">Maliyet → Satış Akışı</p>
+      <div className="flex flex-wrap items-stretch gap-1">
+        {steps.map((s, i) => (
+          <React.Fragment key={i}>
+            {i > 0 && <div className="flex items-center px-0.5 text-muted-foreground">→</div>}
+            <div className={`min-w-[120px] flex-1 rounded-md border px-3 py-2 ${s.strong ? "border-primary bg-primary/10" : "bg-background"}`}>
+              <div className="text-[11px] leading-tight text-muted-foreground">{s.label}</div>
+              <div className={`mt-0.5 tabular-nums ${s.strong ? "text-base font-bold" : "font-semibold"}`}>{s.val}</div>
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
     </div>
   );
 }
