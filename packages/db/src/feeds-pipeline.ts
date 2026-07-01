@@ -39,6 +39,8 @@ export function mapProduct(fields: PField[], mappings: MappingRow[]): MapResult 
       : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
     v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
+    // Ek Değer: dolu değere ön/son ek (WordPress prefix/suffix mantığı).
+    if (v !== "" && m.affixValue) v = m.affixSide === "left" ? m.affixValue + v : v + m.affixValue;
     if (m.required && v === "") return { missingField: m.targetField };
     product[m.targetField] = v;
   }
@@ -104,8 +106,12 @@ export function evaluateProduct(
   const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates);
   const matchValue = (fin.matchValue ?? "").trim();
   if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref, snapshot: snap(fin) };
+  // Değişiklik tespiti (dataHash) yalnızca KAYNAK veriye bakar; priceConverted (döviz kuruna
+  // bağlı türetilmiş TRY değeri) hariç tutulur — böylece kur oynasa da veri değişmeyen ürün
+  // "güncellendi" sayılmaz (son güncelleme tarihi korunur).
+  const hashSrc = { ...fin }; delete hashSrc.priceConverted;
   const input: FeedProductInput = {
-    feedId: opts.feedId, supplierId: opts.supplierId, matchValue, gtin: sOrNull(fin.gtin),
+    feedId: opts.feedId, supplierId: opts.supplierId, matchValue, category: sOrNull(fin.category), gtin: sOrNull(fin.gtin),
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     sefUrl: sOrNull(fin.sefUrl), metaTitle: sOrNull(fin.metaTitle), metaDescription: sOrNull(fin.metaDescription),
@@ -113,7 +119,7 @@ export function evaluateProduct(
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
     stockUnit: sOrNull(fin.stockUnit), en: sOrNull(fin.en), boy: sOrNull(fin.boy), yukseklik: sOrNull(fin.yukseklik),
     genislik: sOrNull(fin.genislik), weight: sOrNull(fin.weight), extraShipping: sOrNull(fin.extraShipping),
-    images: mapped.images, status: true, dataHash: dataHash(fin, mapped.images),
+    images: mapped.images, status: true, dataHash: dataHash(hashSrc, mapped.images),
   };
   return { kind: "ready", input };
 }

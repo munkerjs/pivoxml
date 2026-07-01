@@ -77,6 +77,16 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
         )}
 
         <div className="space-y-1.5"><Label className="flex items-center">Varsayılan Değer<InfoTip text="XML'de bu alan boşsa kullanılacak değer." /></Label><Input name="defaultValue" defaultValue={mapping?.defaultValue ?? ""} placeholder="XML boşsa kullanılır" /></div>
+        <div className="space-y-1.5">
+          <Label className="flex items-center">Ek Değer<InfoTip text="XML'den gelen değerin başına (Sol) veya sonuna (Sağ) sabit bir metin ekler. Örn. sağa ' TL' eklersen '100' → '100 TL'." /></Label>
+          <div className="flex gap-2">
+            <select name="affixSide" defaultValue={mapping?.affixSide ?? "right"} className={sel + " w-24 shrink-0"}>
+              <option value="left">Sol</option>
+              <option value="right">Sağ</option>
+            </select>
+            <Input name="affixValue" defaultValue={mapping?.affixValue ?? ""} placeholder="ör.  TL  /  https://site.com/" className="flex-1" />
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-6">

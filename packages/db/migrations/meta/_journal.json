@@ -225,6 +225,13 @@
       "when": 1782872666479,
       "tag": "0031_far_nico_minoru",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1782873121326,
+      "tag": "0032_curved_wolverine",
+      "breakpoints": true
     }
   ]
 }

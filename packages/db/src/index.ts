@@ -23,7 +23,7 @@ export type { FeedRow, FeedListRow, FeedInput, FeedsPageQuery, FeedSampleCache, 
 export * from "./feeds-catalog";
 export * from "./feeds-transforms";
 export { listMappings, createMapping, updateMapping, deleteMappings } from "./feeds-mappings";
-export type { MappingRow, MappingInput } from "./feeds-mappings";
+export type { MappingRow, MappingInput, AffixSide } from "./feeds-mappings";
 export * from "./feeds-rules-eval";
 export {
   listRules, getRule, createRule, updateRule, deleteRules,

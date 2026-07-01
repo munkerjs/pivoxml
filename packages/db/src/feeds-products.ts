@@ -6,6 +6,7 @@ export interface FeedProductInput {
   feedId: string;
   supplierId?: string | null;
   matchValue: string;
+  category?: string | null;
   gtin?: string | null;
   name?: string | null; sku?: string | null; mpn?: string | null; brand?: string | null;
   description?: string | null; shortDescription?: string | null;
@@ -22,7 +23,7 @@ export interface FeedProductRow extends Required<Omit<FeedProductInput, "images"
 }
 
 const ASSIGNABLE = [
-  "feedId", "supplierId", "matchValue", "gtin", "name", "sku", "mpn", "brand", "description", "shortDescription",
+  "feedId", "supplierId", "matchValue", "category", "gtin", "name", "sku", "mpn", "brand", "description", "shortDescription",
   "sefUrl", "metaTitle", "metaDescription",
   "price", "priceConverted", "currency", "vat", "stock", "minOrder", "maxOrder", "stockUnit",
   "en", "boy", "yukseklik", "genislik", "weight", "extraShipping", "images", "status", "dataHash",
@@ -66,6 +67,7 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
   return withTenant(tenantId, async (tx) => {
     const values = rows.map((r) => ({
       tenantId, feedId: r.feedId, supplierId: r.supplierId ?? null, matchValue: r.matchValue,
+      category: r.category ?? null,
       gtin: r.gtin ?? null, name: r.name ?? null, sku: r.sku ?? null, mpn: r.mpn ?? null, brand: r.brand ?? null,
       description: r.description ?? null, shortDescription: r.shortDescription ?? null,
       sefUrl: r.sefUrl ?? null, metaTitle: r.metaTitle ?? null, metaDescription: r.metaDescription ?? null,
@@ -80,7 +82,7 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
       .onConflictDoUpdate({
         target: [schema.feedProducts.feedId, schema.feedProducts.matchValue],
         set: {
-          supplierId: sql`excluded.supplier_id`, gtin: sql`excluded.gtin`, name: sql`excluded.name`,
+          supplierId: sql`excluded.supplier_id`, category: sql`excluded.category`, gtin: sql`excluded.gtin`, name: sql`excluded.name`,
           sku: sql`excluded.sku`, mpn: sql`excluded.mpn`, brand: sql`excluded.brand`,
           description: sql`excluded.description`, shortDescription: sql`excluded.short_description`,
           sefUrl: sql`excluded.sef_url`, metaTitle: sql`excluded.meta_title`, metaDescription: sql`excluded.meta_description`,
