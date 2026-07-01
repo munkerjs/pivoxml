@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { usePathname } from "next/navigation";
 import {
   type ColumnDef, flexRender, getCoreRowModel, useReactTable,
   type SortingState, type PaginationState, type RowSelectionState, type VisibilityState,
@@ -94,6 +95,21 @@ export function DataGrid<T>({
   const [globalFilter, setGlobalFilter] = React.useState("");
   const [search, setSearch] = React.useState("");
 
+  // Sütun görünürlüğünü grid'e özgü bir anahtarla localStorage'da sakla (yenilemede korunur).
+  const pathname = usePathname();
+  const colSig = React.useMemo(
+    () => columns.map((c) => c.id ?? (("accessorKey" in c ? String(c.accessorKey) : "") || "")).join("|"),
+    [columns],
+  );
+  const visStorageKey = enableColumnToggle ? `velocity:grid:cols:${pathname}::${colSig}` : null;
+  React.useEffect(() => {
+    if (!visStorageKey) return;
+    try { const raw = localStorage.getItem(visStorageKey); if (raw) setColumnVisibility(JSON.parse(raw)); } catch { /* yoksay */ }
+  }, [visStorageKey]);
+  const persistVisibility = (next: VisibilityState) => {
+    if (visStorageKey) { try { localStorage.setItem(visStorageKey, JSON.stringify(next)); } catch { /* yoksay */ } }
+  };
+
   const fetcherRef = React.useRef(fetcher);
   fetcherRef.current = fetcher;
 
@@ -159,7 +175,11 @@ export function DataGrid<T>({
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
     onRowSelectionChange: setRowSelection,
-    onColumnVisibilityChange: setColumnVisibility,
+    onColumnVisibilityChange: (updater) => setColumnVisibility((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      persistVisibility(next);
+      return next;
+    }),
     onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
   });
