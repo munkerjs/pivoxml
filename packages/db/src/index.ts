@@ -44,6 +44,8 @@ export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { createMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts } from "./msc";
 export type { MscInput, MscRow, MscMarginType, MscPageQuery } from "./msc";
+export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected } from "./channels";
+export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelCredentials, ChannelsPageQuery } from "./channels";
 export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";

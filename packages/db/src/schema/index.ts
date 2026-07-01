@@ -3,3 +3,4 @@ export * from "./billing";
 export * from "./content";
 export * from "./app";
 export * from "./feeds";
+export * from "./channels";

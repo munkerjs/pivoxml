@@ -1,0 +1,108 @@
+import { and, asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
+import { withTenant } from "./client";
+import * as schema from "./schema";
+import { encryptSecret, decryptSecret } from "./crypto";
+
+export type ChannelType = "woocommerce";
+export type ChannelAuthMethod = "rest_api" | "app_password";
+
+export interface ChannelRow {
+  id: string; tenantId: string; name: string; type: ChannelType; storeUrl: string;
+  authMethod: ChannelAuthMethod; consumerKey: string | null; username: string | null;
+  hasConsumerSecret: boolean; hasAppPassword: boolean; status: boolean;
+  lastConnectedAt: Date | null; createdAt: Date; updatedAt: Date;
+}
+
+export interface ChannelInput {
+  name: string; type?: ChannelType; storeUrl?: string; authMethod?: ChannelAuthMethod;
+  consumerKey?: string | null; consumerSecret?: string; username?: string | null; appPassword?: string; status?: boolean;
+}
+
+export interface ChannelCredentials {
+  authMethod: ChannelAuthMethod; storeUrl: string;
+  consumerKey: string | null; consumerSecret: string | null; username: string | null; appPassword: string | null;
+}
+
+const ASSIGNABLE = ["name", "type", "storeUrl", "authMethod", "consumerKey", "username", "status"] as const;
+
+function applyInput(set: Record<string, unknown>, input: Partial<ChannelInput>) {
+  for (const k of ASSIGNABLE) if (input[k] !== undefined) set[k] = input[k];
+  if (input.consumerSecret !== undefined && input.consumerSecret !== "") set.consumerSecretEnc = encryptSecret(input.consumerSecret);
+  if (input.appPassword !== undefined && input.appPassword !== "") set.appPasswordEnc = encryptSecret(input.appPassword);
+}
+
+const ROW_COLS = {
+  id: schema.channels.id, tenantId: schema.channels.tenantId, name: schema.channels.name, type: schema.channels.type,
+  storeUrl: schema.channels.storeUrl, authMethod: schema.channels.authMethod, consumerKey: schema.channels.consumerKey,
+  username: schema.channels.username, status: schema.channels.status, lastConnectedAt: schema.channels.lastConnectedAt,
+  createdAt: schema.channels.createdAt, updatedAt: schema.channels.updatedAt,
+  consumerSecretEnc: schema.channels.consumerSecretEnc, appPasswordEnc: schema.channels.appPasswordEnc,
+} as const;
+
+function toRow(r: Record<string, unknown>): ChannelRow {
+  const { consumerSecretEnc, appPasswordEnc, ...rest } = r;
+  return { ...(rest as Omit<ChannelRow, "hasConsumerSecret" | "hasAppPassword">), hasConsumerSecret: !!consumerSecretEnc, hasAppPassword: !!appPasswordEnc };
+}
+
+export async function createChannel(tenantId: string, input: ChannelInput): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const set: Record<string, unknown> = { tenantId };
+    applyInput(set, input);
+    const [row] = await tx.insert(schema.channels).values(set as typeof schema.channels.$inferInsert).returning({ id: schema.channels.id });
+    return { id: row.id };
+  });
+}
+
+export async function updateChannel(tenantId: string, id: string, patch: Partial<ChannelInput>): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    const set: Record<string, unknown> = { updatedAt: new Date() };
+    applyInput(set, patch);
+    await tx.update(schema.channels).set(set).where(eq(schema.channels.id, id));
+  });
+}
+
+export async function getChannel(tenantId: string, id: string): Promise<ChannelRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select(ROW_COLS).from(schema.channels).where(eq(schema.channels.id, id)).limit(1);
+    return row ? toRow(row as Record<string, unknown>) : null;
+  });
+}
+
+export interface ChannelsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string }
+export async function listChannelsPage(tenantId: string, q: ChannelsPageQuery): Promise<{ rows: ChannelRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.channels;
+    const where: SQL | undefined = q.search ? ilike(c.name, `%${q.search}%`) : undefined;
+    const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
+    const col = q.sort?.id === "name" ? c.name : c.createdAt;
+    const order = q.sort?.desc ?? (q.sort?.id !== "name") ? desc(col) : asc(col);
+    const rows = await tx.select(ROW_COLS).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    return { rows: (rows as Record<string, unknown>[]).map(toRow), total };
+  });
+}
+
+export async function deleteChannels(tenantId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  return withTenant(tenantId, async (tx) => {
+    await tx.delete(schema.channels).where(inArray(schema.channels.id, ids));
+  });
+}
+
+/** Sunucu tarafı WooCommerce çağrıları için çözülmüş kimlik bilgileri. */
+export async function getChannelCredentials(tenantId: string, id: string): Promise<ChannelCredentials | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select().from(schema.channels).where(eq(schema.channels.id, id)).limit(1);
+    if (!row) return null;
+    return {
+      authMethod: row.authMethod as ChannelAuthMethod, storeUrl: row.storeUrl,
+      consumerKey: row.consumerKey, consumerSecret: row.consumerSecretEnc ? decryptSecret(row.consumerSecretEnc) : null,
+      username: row.username, appPassword: row.appPasswordEnc ? decryptSecret(row.appPasswordEnc) : null,
+    };
+  });
+}
+
+export async function setChannelConnected(tenantId: string, id: string): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.update(schema.channels).set({ lastConnectedAt: new Date() }).where(eq(schema.channels.id, id));
+  });
+}

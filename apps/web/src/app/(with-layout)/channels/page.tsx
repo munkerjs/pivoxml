@@ -1,4 +1,15 @@
-import { Placeholder } from "@/components/layout/Placeholder";
-export default function Page() {
-  return <Placeholder title="Kanallar" desc="WooCommerce, Shopify ve diğer satış kanalı bağlantıları burada olacak." />;
+import PageHeader from "@/components/layout/PageHeader";
+import { Card, CardContent } from "@/components/ui/card";
+import { ChannelsGrid } from "./ChannelsGrid";
+
+export const dynamic = "force-dynamic";
+
+export default function ChannelsPage() {
+  return (
+    <div>
+      <PageHeader title="Siteler" />
+      <p className="mb-4 text-sm text-muted-foreground">Satış sitelerinizi (WooCommerce) bağlayın. Ürünleri buradaki sitelere yayınlayacağız.</p>
+      <Card><CardContent><ChannelsGrid /></CardContent></Card>
+    </div>
+  );
 }
