@@ -1,15 +1,12 @@
 "use client";
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { SlidersHorizontal } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { FeedProductRow, FeedProductFilters, FeedProductFacets } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Offcanvas } from "@/components/ui/Offcanvas";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
@@ -38,14 +35,13 @@ export function ProductsGrid({ feedId, initialData, facets }: {
 }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<FeedProductFilters>({});
-  const [open, setOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [quickId, setQuickId] = useState<string | null>(null);
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); setOpen(false); };
-  const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); setOpen(false); };
+  const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
+  const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
 
   const columns = useMemo<ColumnDef<FeedProductRow, unknown>[]>(() => [
     {
@@ -71,28 +67,9 @@ export function ProductsGrid({ feedId, initialData, facets }: {
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
   ], [feedId]);
 
-  const filterBtn = (
-    <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-      <SlidersHorizontal className="size-4" /> Filtreler{activeCount > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeCount}</span>}
-    </Button>
-  );
-
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
 
-  return (
-    <>
-      <DataGrid<FeedProductRow>
-        columns={columns}
-        fetcher={(q: DataGridQuery) => fetchProductsPage(feedId, q, filters)}
-        getRowId={(p) => p.id}
-        hideSearch
-        toolbarLeft={filterBtn}
-        enableColumnToggle
-        reloadKey={reloadKey}
-        initialData={reloadKey === 0 ? initialData : undefined}
-      />
-      <Offcanvas open={open} onClose={() => setOpen(false)} title="Filtreler"
-        footer={<div className="flex justify-between gap-2"><Button variant="outline" size="sm" onClick={clear}>Temizle</Button><Button size="sm" onClick={apply}>Uygula</Button></div>}>
+  const filtersSlot = (
         <div className="space-y-3">
           <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
           <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
@@ -130,7 +107,23 @@ export function ProductsGrid({ feedId, initialData, facets }: {
             <SearchSelect value={draft.status} onChange={(v) => set("status", v)} options={[{ value: "active", label: "Aktif" }, { value: "passive", label: "Pasif" }]} />
           </Field>
         </div>
-      </Offcanvas>
+  );
+
+  return (
+    <>
+      <DataGrid<FeedProductRow>
+        columns={columns}
+        fetcher={(q: DataGridQuery) => fetchProductsPage(feedId, q, filters)}
+        getRowId={(p) => p.id}
+        hideSearch
+        enableColumnToggle
+        filtersSlot={filtersSlot}
+        onApplyFilters={apply}
+        onClearFilters={clear}
+        activeFilterCount={activeCount}
+        reloadKey={reloadKey}
+        initialData={reloadKey === 0 ? initialData : undefined}
+      />
       <Modal open={!!quickId} onClose={() => setQuickId(null)} title="Ürün Önizleme" className="max-w-3xl">
         {quickId && <ProductQuickView feedId={feedId} productId={quickId} />}
       </Modal>

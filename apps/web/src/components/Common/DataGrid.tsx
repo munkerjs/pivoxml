@@ -5,10 +5,12 @@ import {
   type SortingState, type PaginationState, type RowSelectionState, type VisibilityState,
 } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, ArrowUpDown, Check } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, SlidersHorizontal, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Offcanvas } from "@/components/ui/Offcanvas";
 import {
   Table, TableHeader, TableBody, TableHead, TableRow, TableCell,
 } from "@/components/ui/table";
@@ -50,10 +52,18 @@ export interface DataGridProps<T> {
   defaultSort?: SortingState;
   /** Sunucuda ön-yüklenmiş ilk sayfa: açılışta client fetch round-trip'i atlanır. */
   initialData?: { rows: T[]; total: number };
-  /** Arama kutusunu gizle (ör. yerine özel filtre paneli kullanılıyorsa). */
+  /** Arama kutusunu (Filtreler offcanvas'ında) gizle. */
   hideSearch?: boolean;
-  /** Sol araç çubuğuna ek bileşen (ör. Filtreler butonu). */
+  /** Sol araç çubuğuna ek bileşen. */
   toolbarLeft?: React.ReactNode;
+  /** Filtreler offcanvas'ına arama kutusunun altına eklenecek ek filtre alanları. */
+  filtersSlot?: React.ReactNode;
+  /** "Uygula" tıklanınca (üst bileşen kendi filtre state'ini uygular). */
+  onApplyFilters?: () => void;
+  /** "Temizle" tıklanınca. */
+  onClearFilters?: () => void;
+  /** Filtreler butonundaki aktif filtre rozeti. */
+  activeFilterCount?: number;
 }
 
 function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -69,8 +79,10 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
-  enableColumnToggle, enableSortMenu, defaultSort, initialData, hideSearch, toolbarLeft,
+  enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft,
+  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0,
 }: DataGridProps<T>) {
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
   const [total, setTotal] = React.useState(initialData?.total ?? 0);
   const skipFirstLoad = React.useRef(!!initialData);
@@ -182,36 +194,21 @@ export function DataGrid<T>({
   const from = total === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1;
   const to = Math.min(total, (pagination.pageIndex + 1) * pagination.pageSize);
   const colCount = table.getAllLeafColumns().length;
-  const sortableCols = table.getAllLeafColumns().filter((c) => c.getCanSort() && !c.id.startsWith("__"));
   const toggleableCols = table.getAllLeafColumns().filter((c) => c.getCanHide() && !c.id.startsWith("__"));
   const colLabel = (c: { id: string; columnDef: { header?: unknown } }) =>
     typeof c.columnDef.header === "string" ? c.columnDef.header : c.id;
+  const showFilters = !hideSearch || !!filtersSlot;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {toolbarLeft}
-          {!hideSearch && (
-            <div className="relative w-full max-w-xs">
-              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-              <Input className="pl-8" placeholder={searchPlaceholder ?? "Ara..."} value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-          )}
-          {enableSortMenu && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm"><ArrowUpDown className="size-4" /> Sıralama</Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {sortableCols.map((c) => (
-                  <React.Fragment key={c.id}>
-                    <DropdownMenuItem onClick={() => setSorting([{ id: c.id, desc: false }])}>{colLabel(c)} — Artan</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setSorting([{ id: c.id, desc: true }])}>{colLabel(c)} — Azalan</DropdownMenuItem>
-                  </React.Fragment>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          {showFilters && (
+            <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)}>
+              <SlidersHorizontal className="size-4" /> Filtreler
+              {activeFilterCount > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeFilterCount}</span>}
+            </Button>
           )}
           {enableColumnToggle && (
             <DropdownMenu>
@@ -298,6 +295,29 @@ export function DataGrid<T>({
           </Button>
         </div>
       </div>
+
+      {showFilters && (
+        <Offcanvas open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filtreler"
+          footer={
+            <div className="flex justify-between gap-2">
+              <Button variant="outline" size="sm" onClick={() => { setSearch(""); onClearFilters?.(); setFiltersOpen(false); }}>Temizle</Button>
+              <Button size="sm" onClick={() => { onApplyFilters?.(); setFiltersOpen(false); }}>Uygula</Button>
+            </div>
+          }>
+          <div className="space-y-4">
+            {!hideSearch && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">Arama</Label>
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+                  <Input className="pl-8" placeholder={searchPlaceholder ?? "Ara..."} value={search} onChange={(e) => setSearch(e.target.value)} />
+                </div>
+              </div>
+            )}
+            {filtersSlot}
+          </div>
+        </Offcanvas>
+      )}
     </div>
   );
 }
