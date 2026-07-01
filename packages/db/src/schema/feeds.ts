@@ -6,6 +6,7 @@ export const feedMatchMethod = pgEnum("feed_match_method", ["sku_sku", "barcode_
 export const feedCurrency = pgEnum("feed_currency", ["TRY", "USD", "EUR", "GBP"]);
 export const feedFxSource = pgEnum("feed_fx_source", ["tcmb", "manual", "xml"]);
 export const feedSourceType = pgEnum("feed_source_type", ["xml", "scraper"]);
+export const mscMarginType = pgEnum("msc_margin_type", ["percent", "fixed", "multiplier"]);
 
 export const supplierFeeds = pgTable("supplier_feeds", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -194,4 +195,60 @@ export const feedRunEvents = pgTable("feed_run_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index("feed_run_events_run_idx").on(t.runId),
+}));
+
+/** Master Stok Kartı (MSC): satmaya karar verdiğimiz ürün. 1:1 kaynak feed ürününe bağlı (ileride çoklu tedarikçi). */
+export const masterStockCards = pgTable("master_stock_cards", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").references(() => supplierFeeds.id, { onDelete: "set null" }),
+  supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  sourceFeedProductId: uuid("source_feed_product_id").references(() => feedProducts.id, { onDelete: "set null" }),
+  // Temel Bilgiler
+  name: text("name").notNull().default(""),
+  sku: text("sku"),
+  barcode: text("barcode"),
+  modelNo: text("model_no"),
+  brand: text("brand"),
+  category: text("category"),
+  shortDescription: text("short_description"),
+  longDescription: text("long_description"),
+  published: boolean("published").notNull().default(false),
+  // Fiyatlandırma
+  listPrice: numeric("list_price", { precision: 14, scale: 4 }),
+  costCurrency: text("cost_currency").notNull().default("TRY"),
+  fxRate: numeric("fx_rate", { precision: 14, scale: 6 }).notNull().default("1"),
+  discount1: numeric("discount1", { precision: 6, scale: 2 }),
+  discount2: numeric("discount2", { precision: 6, scale: 2 }),
+  discount3: numeric("discount3", { precision: 6, scale: 2 }),
+  discount4: numeric("discount4", { precision: 6, scale: 2 }),
+  discount5: numeric("discount5", { precision: 6, scale: 2 }),
+  marginValue: numeric("margin_value", { precision: 14, scale: 4 }),
+  marginType: mscMarginType("margin_type").notNull().default("percent"),
+  vatRate: numeric("vat_rate", { precision: 6, scale: 2 }),
+  saleCurrency: text("sale_currency").notNull().default("TRY"),
+  // Stok & Sipariş
+  stock: integer("stock").notNull().default(0),
+  minStock: integer("min_stock"),
+  maxStock: integer("max_stock"),
+  orderIncrement: integer("order_increment").notNull().default(1),
+  unit: text("unit"),
+  // Nakliye
+  weight: numeric("weight", { precision: 12, scale: 3 }),
+  en: numeric("en", { precision: 12, scale: 3 }),
+  boy: numeric("boy", { precision: 12, scale: 3 }),
+  yukseklik: numeric("yukseklik", { precision: 12, scale: 3 }),
+  extraShipping: numeric("extra_shipping", { precision: 12, scale: 2 }),
+  // SEO
+  metaTitle: text("meta_title"),
+  metaDescription: text("meta_description"),
+  metaKeywords: jsonb("meta_keywords").$type<string[]>().notNull().default([]),
+  sefUrl: text("sef_url"),
+  // Kilitli alanlar (senkron bunları güncellemez)
+  lockedFields: jsonb("locked_fields").$type<string[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tenantIdx: index("master_stock_cards_tenant_idx").on(t.tenantId),
+  sourceUniq: uniqueIndex("master_stock_cards_source_uniq").on(t.tenantId, t.sourceFeedProductId),
 }));

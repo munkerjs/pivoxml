@@ -158,7 +158,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
         initialData={reloadKey === 0 && view === "all" ? initialData : undefined}
       />
       <Modal open={!!mscRow} onClose={() => setMscRow(null)} title="Master Stok Kartına Çevir" className="max-w-5xl">
-        {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} />}
+        {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} onCreated={() => setReloadKey((k) => k + 1)} />}
       </Modal>
     </>
   );

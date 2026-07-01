@@ -42,6 +42,8 @@ export {
 export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, FeedRunsPageQuery } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
+export { createMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards } from "./msc";
+export type { MscInput, MscRow, MscMarginType } from "./msc";
 export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";
