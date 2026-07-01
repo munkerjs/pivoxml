@@ -5,10 +5,17 @@ import { ProductView } from "./ProductView";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProductDetailPage({ params }: { params: Promise<{ id: string; productId: string }> }) {
+export default async function ProductDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string; productId: string }>;
+  searchParams: Promise<{ from?: string }>;
+}) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const { id, productId } = await params;
+  const { from } = await searchParams;
+  const back = from === "pool"
+    ? { href: "/feeds/products", label: "Ürünler'e Dön" }
+    : { href: `/feeds/${id}/products`, label: "Ürün Havuzuna Dön" };
   const [feed, product] = await Promise.all([getFeed(tid, id), getFeedProduct(tid, productId)]);
   if (!feed || !product) notFound();
 
@@ -30,6 +37,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       meta={{ feedName: feed.name, xmlUrl: feed.xmlUrl, supplierName: supplier?.name ?? null }}
       history={history}
       allFields={allFields}
+      back={back}
     />
   );
 }

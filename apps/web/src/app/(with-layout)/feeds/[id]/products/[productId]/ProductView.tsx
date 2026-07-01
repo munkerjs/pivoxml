@@ -24,16 +24,18 @@ function Spec({ label, value }: { label: string; value: React.ReactNode }) {
 }
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleString("tr-TR") : "—");
 
-export function ProductView({ feedId, product, meta, history, allFields }: {
+export function ProductView({ feedId, product, meta, history, allFields, back }: {
   feedId: string; product: FeedProductRow; meta: Meta; history: ProductHistoryRow[]; allFields: { label: string; value: string }[];
+  back?: { href: string; label: string };
 }) {
   const p = product as unknown as Record<string, unknown>;
   const cur = product.currency;
+  const backLink = back ?? { href: `/feeds/${feedId}/products`, label: "Ürün Havuzuna Dön" };
 
   return (
     <div className="mx-auto max-w-5xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href={`/feeds/${feedId}/products`}><ArrowLeft className="size-4" /> Ürün Havuzuna Dön</Link>
+        <Link href={backLink.href}><ArrowLeft className="size-4" /> {backLink.label}</Link>
       </Button>
 
       <div className="mb-4 flex items-start justify-between gap-3">

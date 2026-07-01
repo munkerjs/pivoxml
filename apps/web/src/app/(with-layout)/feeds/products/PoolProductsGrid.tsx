@@ -59,7 +59,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
       id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
         const img = row.original.images?.[0];
         return (
-          <Link href={`/feeds/${row.original.feedId}/products/${row.original.id}`} title="Ürün detayı">
+          <Link href={`/feeds/${row.original.feedId}/products/${row.original.id}?from=pool`} title="Ürün detayı">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {img ? <img src={img} alt="" className="size-10 rounded object-cover transition hover:opacity-80" /> : <div className="size-10 rounded bg-muted" />}
           </Link>
@@ -69,7 +69,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
     { accessorKey: "supplierName", header: "Tedarikçi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "feedName", header: "Feed", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/feeds/${row.original.feedId}/products/${row.original.id}`} title={row.original.name ?? undefined} className="block max-w-[220px] truncate font-medium text-foreground hover:underline">{row.original.name ?? row.original.matchValue}</Link> },
+    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/feeds/${row.original.feedId}/products/${row.original.id}?from=pool`} title={row.original.name ?? undefined} className="block max-w-[220px] truncate font-medium text-foreground hover:underline">{row.original.name ?? row.original.matchValue}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "price", header: "Ham Fiyat", cell: ({ row }) => fmtPrice(row.original.price, row.original.currency) },
     { accessorKey: "priceConverted", header: "Dönüştürülmüş (₺)", cell: ({ row }) => fmtTry(row.original.priceConverted) },
