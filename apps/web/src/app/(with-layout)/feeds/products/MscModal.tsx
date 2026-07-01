@@ -187,20 +187,15 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
         {/* FİYATLANDIRMA */}
         <TabsContent value="fiyat" className="space-y-4 pt-4">
           <CostCard {...{ foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Ham (Liste) Fiyat *"><Input type="number" step="0.0001" value={f.listPrice} onChange={(e) => set("listPrice", e.target.value)} /></Field>
-            <Field label="Kaynak Para Birimi">
-              <select className={sel} value={f.costCurrency} onChange={(e) => set("costCurrency", e.target.value)}>
-                {["TRY", "USD", "EUR", "GBP"].map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </Field>
-            <Field label="Kur (1 birim = ? ₺)"><Input type="number" step="0.0001" value={f.fxRate} onChange={(e) => set("fxRate", e.target.value)} disabled={!foreign} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled title="XML'den gelir, buradan değiştirilemez" /></Field>
+            <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled title="XML'den gelir, buradan değiştirilemez" /></Field>
+          </div>
+          <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+            Tedarikçi Varsayılan Kâr Marjı: <strong>%{parseFloat(supplierMargin) || 0}</strong>{" "}
+            <span className="text-muted-foreground">— tedarikçi ayarından gelir; ekstra kârın bunun üzerine eklenir.</span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tedarikçi Varsayılan Kâr Marjı (%)">
-              <Input type="number" step="0.01" value={supplierMargin} onChange={(e) => setSupplierMargin(e.target.value)} />
-            </Field>
-            <div className="hidden sm:block" />
             <Field label="Ekstra Kâr Değeri (tedarikçi marjının üzerine)"><Input type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
             <Field label="Ekstra Kâr Tipi">
               <select className={sel} value={f.marginType} onChange={(e) => set("marginType", e.target.value as MscMarginType)}>
