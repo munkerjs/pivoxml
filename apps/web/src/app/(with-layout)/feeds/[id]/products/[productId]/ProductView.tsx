@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
+import { fmtVat, currencySymbol } from "@/lib/feeds/format";
+import { applyDiscounts, applyMargin, fmtTRY } from "@/lib/msc/pricing";
 import { ProductGallery } from "./ProductGallery";
 import { ProductActions } from "./ProductActions";
 import { ProductStats } from "./ProductStats";
@@ -24,13 +25,38 @@ function Spec({ label, value }: { label: string; value: React.ReactNode }) {
 }
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleString("tr-TR") : "—");
 
-export function ProductView({ feedId, product, meta, history, allFields, back }: {
+function Step({ label, val, strong, muted }: { label: string; val: string; strong?: boolean; muted?: boolean }) {
+  return (
+    <>
+      <div className={`min-w-[110px] flex-1 rounded-md border px-3 py-2 ${strong ? "border-primary bg-primary/10" : muted ? "bg-muted/40" : "bg-background"}`}>
+        <div className="text-[11px] leading-tight text-muted-foreground">{label}</div>
+        <div className={`mt-0.5 tabular-nums ${strong ? "text-base font-bold" : "font-semibold"}`}>{val}</div>
+      </div>
+    </>
+  );
+}
+
+export function ProductView({ feedId, product, meta, history, allFields, back, supplierMargin }: {
   feedId: string; product: FeedProductRow; meta: Meta; history: ProductHistoryRow[]; allFields: { label: string; value: string }[];
-  back?: { href: string; label: string };
+  back?: { href: string; label: string }; supplierMargin?: string | null;
 }) {
   const p = product as unknown as Record<string, unknown>;
   const cur = product.currency;
   const backLink = back ?? { href: `/feeds/${feedId}/products`, label: "Ürün Havuzuna Dön" };
+
+  // İskonto + tedarikçi varsayılan marjı ile asıl fiyat.
+  const curSym = currencySymbol(cur);
+  const foreign = !!cur && cur !== "TRY";
+  const list = parseFloat(product.price ?? "") || 0;
+  const conv = parseFloat(product.priceConverted ?? "") || 0;
+  const fx = foreign && list > 0 && conv > 0 ? conv / list : 1;
+  const discounts = [product.discount1, product.discount2, product.discount3, product.discount4, product.discount5].map((d) => parseFloat(d ?? "") || 0);
+  const hasDiscount = discounts.some((d) => d > 0);
+  const supMargin = parseFloat(supplierMargin ?? "") || 0;
+  const netForeign = applyDiscounts(list, discounts);          // iskonto sonrası
+  const finalForeign = applyMargin(netForeign, supMargin, "percent"); // + tedarikçi marjı
+  const finalTRY = finalForeign * fx;
+  const showComputed = hasDiscount || supMargin > 0;
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -66,12 +92,31 @@ export function ProductView({ feedId, product, meta, history, allFields, back }:
             <div className="md:sticky md:top-4 md:self-start"><ProductGallery images={product.images ?? []} /></div>
             <div className="space-y-4">
               <div className="flex items-end gap-3 rounded-lg border bg-muted/30 p-4">
-                <span className="text-3xl font-bold">{fmtPrice(product.price, cur)}</span>
-                {product.priceConverted && currencySymbol(cur) !== "₺" && (
-                  <span className="text-sm text-muted-foreground">≈ {parseFloat(product.priceConverted).toFixed(2)} ₺</span>
-                )}
+                <span className="text-3xl font-bold">{curSym}{finalForeign.toFixed(2)}</span>
+                {showComputed && <span className="text-sm text-muted-foreground line-through">{curSym}{list.toFixed(2)}</span>}
+                {foreign && <span className="text-sm text-muted-foreground">≈ {fmtTRY(finalTRY)}</span>}
                 <span className="ml-auto text-sm text-muted-foreground">KDV {fmtVat(product.vat)}</span>
               </div>
+
+              {showComputed && (
+                <Card>
+                  <CardHeader className="pb-2"><CardTitle className="text-sm">İskonto &amp; Maliyet</CardTitle></CardHeader>
+                  <CardContent className="text-sm">
+                    {hasDiscount && (
+                      <div className="mb-3 flex flex-wrap gap-1.5">
+                        {discounts.map((d, i) => d > 0 && <Badge key={i} variant="secondary">İskonto {i + 1}: %{d}</Badge>)}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-stretch gap-1">
+                      <Step label="Ham (liste) fiyat" val={`${curSym}${list.toFixed(2)}`} />
+                      {hasDiscount && <Step label="İskonto sonrası" val={`${curSym}${netForeign.toFixed(2)}`} muted />}
+                      {supMargin > 0 && <Step label={`Tedarikçi marjı (%${supMargin})`} val={`${curSym}${finalForeign.toFixed(2)}`} muted />}
+                      <Step label="Asıl fiyat" val={`${curSym}${finalForeign.toFixed(2)}`} strong />
+                    </div>
+                    {foreign && <p className="mt-2 text-xs text-muted-foreground">≈ {fmtTRY(finalTRY)} (kur ×{fx.toFixed(4)})</p>}
+                  </CardContent>
+                </Card>
+              )}
               <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
                 <Spec label="Stok" value={product.stock ?? 0} />
                 <Spec label="Stok Birimi" value={product.stockUnit ?? "—"} />

@@ -38,6 +38,7 @@ export default async function ProductDetailPage({ params, searchParams }: {
       history={history}
       allFields={allFields}
       back={back}
+      supplierMargin={supplier?.defaultProfitMargin ?? null}
     />
   );
 }
