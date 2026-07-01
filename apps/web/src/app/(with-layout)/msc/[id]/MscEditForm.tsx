@@ -176,7 +176,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
           </TabsContent>
 
           <TabsContent value="gorsel" className="pt-4">
-            <MscImages mscId={msc.id} images={images} onChange={setImages} />
+            <MscImages mscId={msc.id} images={images} onChange={setImages} onLock={() => setLocked((l) => (l.includes("images") ? l : [...l, "images"]))} />
           </TabsContent>
 
           <TabsContent value="fiyat" className="space-y-4 pt-4">

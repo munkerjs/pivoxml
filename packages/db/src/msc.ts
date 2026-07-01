@@ -30,6 +30,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
         sef_url          = CASE WHEN m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
         weight           = CASE WHEN m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
         unit             = CASE WHEN m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
+        images           = CASE WHEN m.locked_fields ? 'images'           THEN m.images           ELSE p.images END,
         updated_at = now()
       FROM feed_products p
       WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}

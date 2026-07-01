@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export interface SelectOption { value: string; label: string }
 
-/** Aranabilir tekli seçim (select2 benzeri). Açılır liste akış içinde (offcanvas/modal'da kırpılmaz). */
+/** Aranabilir tekli seçim (select2 benzeri). Açılır liste absolute overlay — modal/popup yüksekliğini itmez. */
 export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", allLabel = "Hepsi" }: {
   value: string;
   onChange: (v: string) => void;
@@ -36,7 +36,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
         <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
       </button>
       {open && (
-        <div className="mt-1 rounded-md border bg-popover shadow-md">
+        <div className="absolute left-0 right-0 z-50 mt-1 rounded-md border bg-popover shadow-md">
           <div className="flex items-center gap-1.5 border-b px-2 py-1.5">
             <Search className="size-3.5 text-muted-foreground" />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="w-full bg-transparent text-sm outline-none" />

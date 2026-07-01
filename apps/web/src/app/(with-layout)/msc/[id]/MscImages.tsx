@@ -1,15 +1,21 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { UploadCloud, Loader2, X, ArrowLeft, ArrowRight, DownloadCloud, Star } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { UploadCloud, Loader2, X, ArrowLeft, ArrowRight, Star } from "lucide-react";
 import { uploadMscImages, getSourceImages } from "../actions";
 
-export function MscImages({ mscId, images, onChange }: { mscId: string; images: string[]; onChange: (imgs: string[]) => void }) {
+/** onLock: kullanıcı görselleri düzenlediğinde (ekle/sil/sırala) çağrılır — "images" alanını kilitler. */
+export function MscImages({ mscId, images, onChange, onLock }: { mscId: string; images: string[]; onChange: (imgs: string[]) => void; onLock: () => void }) {
   const [uploading, setUploading] = React.useState(false);
   const [dragOver, setDragOver] = React.useState(false);
-  const [importing, setImporting] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
+
+  // Görsel yoksa kaynak feed ürününden otomatik getir (kilitlemez — sadece gösterir).
+  React.useEffect(() => {
+    if (images.length > 0) return;
+    getSourceImages(mscId).then((src) => { if (src.length) onChange(src); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mscId]);
 
   const handleFiles = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
@@ -19,37 +25,22 @@ export function MscImages({ mscId, images, onChange }: { mscId: string; images: 
     files.forEach((f) => fd.append("files", f));
     const r = await uploadMscImages(fd);
     setUploading(false);
-    if (r.ok && r.urls) onChange([...images, ...r.urls]);
+    if (r.ok && r.urls) { onChange([...images, ...r.urls]); onLock(); }
     else toast.error(r.error ?? "Yüklenemedi");
   };
 
-  const importFromSource = async () => {
-    setImporting(true);
-    const src = await getSourceImages(mscId);
-    setImporting(false);
-    if (src.length === 0) { toast.info("Kaynak üründe görsel bulunamadı."); return; }
-    const merged = [...images, ...src.filter((u) => !images.includes(u))];
-    onChange(merged);
-    toast.success(`${merged.length - images.length} görsel eklendi`);
-  };
-
-  const remove = (i: number) => onChange(images.filter((_, idx) => idx !== i));
+  const remove = (i: number) => { onChange(images.filter((_, idx) => idx !== i)); onLock(); };
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= images.length) return;
     const next = [...images];
     [next[i], next[j]] = [next[j], next[i]];
-    onChange(next);
+    onChange(next); onLock();
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">İlk görsel ana görsel (kapak) olarak kullanılır. Sürükleyerek sıralayabilirsiniz.</p>
-        <Button type="button" variant="outline" size="sm" disabled={importing} onClick={importFromSource}>
-          {importing ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} Kaynaktan Getir
-        </Button>
-      </div>
+      <p className="text-sm text-muted-foreground">İlk görsel kapak olarak kullanılır. Kaynak görseller otomatik gelir; ekler/siler/sıralarsan &quot;Görseller&quot; alanı kilitlenir (senkron dokunmaz).</p>
 
       {/* Sürükle-bırak / tıkla-yükle alanı */}
       <div
