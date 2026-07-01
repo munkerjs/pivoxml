@@ -1,5 +1,6 @@
 "use client";
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
@@ -22,7 +23,7 @@ export function ChannelsGrid() {
   const reload = () => setReloadKey((k) => k + 1);
 
   const columns = useMemo<ColumnDef<ChannelRow, unknown>[]>(() => [
-    { accessorKey: "name", header: "Site Adı", cell: ({ row }) => <button type="button" onClick={() => setEditing(row.original)} className="font-medium text-foreground hover:underline">{row.original.name}</button> },
+    { accessorKey: "name", header: "Site Adı", cell: ({ row }) => <Link href={`/channels/${row.original.id}`} className="font-medium text-foreground hover:underline">{row.original.name}</Link> },
     { accessorKey: "type", header: "Tür", enableSorting: false, cell: () => <Badge variant="secondary">WooCommerce</Badge> },
     { accessorKey: "storeUrl", header: "Mağaza URL", enableSorting: false, cell: ({ getValue }) => <span className="break-all font-mono text-xs text-muted-foreground">{(getValue() as string) || "—"}</span> },
     { accessorKey: "authMethod", header: "Kimlik", enableSorting: false, cell: ({ getValue }) => AUTH_LABEL[getValue() as string] ?? String(getValue()) },

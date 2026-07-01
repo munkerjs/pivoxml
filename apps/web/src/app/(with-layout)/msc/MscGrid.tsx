@@ -1,5 +1,6 @@
 "use client";
 import React, { useMemo } from "react";
+import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
@@ -11,7 +12,7 @@ const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString
 
 export function MscGrid({ initialData }: { initialData?: { rows: MscRow[]; total: number } }) {
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
-    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <span className="block max-w-[280px] truncate font-medium text-foreground">{row.original.name || "—"}</span> },
+    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}`} title={row.original.name} className="block max-w-[280px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
     { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
