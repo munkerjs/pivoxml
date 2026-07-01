@@ -61,7 +61,7 @@ export function RunsGrid({ feedId, initialData }: { feedId: string; initialData?
         initialData={reloadKey === 0 ? initialData : undefined}
       />
       <Modal open={!!detailRunId} onClose={() => setDetailRunId(null)} title="Çalıştırma Detayı (sorunlar)" className="max-w-5xl">
-        {detailRunId && <RunEventsGrid runId={detailRunId} />}
+        {detailRunId && <RunEventsGrid feedId={feedId} runId={detailRunId} />}
       </Modal>
     </>
   );
