@@ -49,7 +49,13 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const mappings = await listMappings(tid, feedId);
     const rules = await getRulesWithConditions(tid, feedId);
-    let rate = 0; try { rate = (await getTryRate()).rate; } catch { rate = 0; }
+    // Döviz kurları (para birimi → TRY). Manuel kaynakta feed'deki 3 kur; TCMB'de USD/TRY.
+    let rates: Record<string, number> = {};
+    if (feed.fxSource === "manual") {
+      rates = { USD: parseFloat(feed.fxManualUsd ?? "") || 0, EUR: parseFloat(feed.fxManualEur ?? "") || 0, GBP: parseFloat(feed.fxManualGbp ?? "") || 0 };
+    } else {
+      try { rates = { USD: (await getTryRate()).rate }; } catch { rates = {}; }
+    }
 
     const totalBytes = Number(res.headers.get("content-length") || 0);
     const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 1000;
@@ -74,7 +80,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       async (obj) => {
         processed++;
         const fields = flatten(obj) as PField[];
-        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rate });
+        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rates });
         if (out.kind === "skip") {
           skipped++; lastRef = out.ref || out.snapshot.name || "";
           if (eventCount < MAX_EVENTS) {

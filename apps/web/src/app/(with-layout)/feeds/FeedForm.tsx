@@ -42,6 +42,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
   const [cron, setCron] = useState<string>(
     feed?.cronExpr ? (cronPresetKeys.includes(feed.cronExpr) ? feed.cronExpr : "manual") : "",
   );
+  const [fxSource, setFxSource] = useState<string>(feed?.fxSource ?? "tcmb");
 
   return (
     <form action={async (fd) => { setSaving(true); await saveFeed(fd); }} className="space-y-6">
@@ -125,12 +126,22 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
                 {catalogs.currencies.map((c) => <option key={c} value={c}>{c}</option>)}
               </NativeSelect>
             </Field>
-            <Field label="Döviz Kuru Kaynağı">
-              <NativeSelect name="fxSource" defaultValue={feed?.fxSource ?? "tcmb"}>
+            <Field label="Döviz Kuru Kaynağı" tip="TCMB: güncel USD/TRY otomatik. Manuel: aşağıya kendi kurlarınızı girin, sistem onları kullanır.">
+              <NativeSelect name="fxSource" value={fxSource} onChange={setFxSource}>
                 {catalogs.fxSources.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
               </NativeSelect>
             </Field>
           </div>
+          {fxSource === "manual" && (
+            <div className="mt-4 rounded-md border p-4">
+              <p className="mb-3 text-sm font-medium">Manuel Döviz Kurları <span className="font-normal text-muted-foreground">(1 birim = kaç TRY)</span></p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Dolar (USD → ₺)"><Input name="fxManualUsd" type="number" step="0.0001" min="0" defaultValue={feed?.fxManualUsd ?? ""} placeholder="ör. 32.50" /></Field>
+                <Field label="Euro (EUR → ₺)"><Input name="fxManualEur" type="number" step="0.0001" min="0" defaultValue={feed?.fxManualEur ?? ""} placeholder="ör. 35.00" /></Field>
+                <Field label="Sterlin (GBP → ₺)"><Input name="fxManualGbp" type="number" step="0.0001" min="0" defaultValue={feed?.fxManualGbp ?? ""} placeholder="ör. 41.00" /></Field>
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="schedule" className="pt-4">

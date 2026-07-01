@@ -60,11 +60,13 @@ export function applyRules(fields: PField[], mapped: Record<string, string>, rul
 }
 
 /** Para birimi fallback + dövizli ürünlerde TRY karşılığını (rate ile) yazar. */
-export function applyFinance(product: Record<string, string>, fallbackCurrency: string, rate: number): Record<string, string> {
+/** rates: para birimi → 1 birim için TRY karşılığı (ör. { USD: 32.5, EUR: 35, GBP: 41 }). */
+export function applyFinance(product: Record<string, string>, fallbackCurrency: string, rates: Record<string, number>): Record<string, string> {
   const p = { ...product };
   const cur = p.currency && p.currency.trim() ? p.currency.trim().toUpperCase() : fallbackCurrency;
   p.currency = cur;
   const price = parseFloat((p.price ?? "").replace(",", ".")) || 0;
+  const rate = cur === "TRY" ? 1 : (rates[cur] ?? 0);
   p.priceConverted = cur === "TRY" ? String(price) : (rate ? String(Math.round(price * rate * 100) / 100) : "");
   return p;
 }
@@ -92,14 +94,14 @@ export function evaluateProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rate: number },
+  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number> },
 ): EvalOutcome {
   const mapped = mapProduct(fields, mappings);
   if ("missingField" in mapped) return { kind: "skip", reason: "mapping_failed", ref: "", snapshot: EMPTY_SNAP, missingField: mapped.missingField };
   const ruled = applyRules(fields, mapped.product, rules);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
   if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };
-  const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rate);
+  const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates);
   const matchValue = (fin.matchValue ?? "").trim();
   if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref, snapshot: snap(fin) };
   const input: FeedProductInput = {

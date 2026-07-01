@@ -75,8 +75,8 @@ test("applyRules skip + discount", () => {
 });
 
 test("applyFinance + dataHash stability", () => {
-  expect(applyFinance({ price: "10", currency: "USD" }, "TRY", 32).priceConverted).toBe("320");
-  expect(applyFinance({ price: "10", currency: "" }, "TRY", 32).currency).toBe("TRY");
+  expect(applyFinance({ price: "10", currency: "USD" }, "TRY", { USD: 32 }).priceConverted).toBe("320");
+  expect(applyFinance({ price: "10", currency: "" }, "TRY", { USD: 32 }).currency).toBe("TRY");
   const a = dataHash({ name: "x", price: "1" }, ["i"]);
   const b = dataHash({ price: "1", name: "x" }, ["i"]);
   expect(a).toBe(b);
@@ -93,7 +93,7 @@ test("evaluateProduct ready/skip sonuçları", () => {
     map({ targetField: "name", sourcePath: "P.Name" }),
     map({ targetField: "price", sourcePath: "P.Price" }),
   ];
-  const opts = { feedId: "f", supplierId: "s", fallbackCurrency: "TRY", rate: 0 };
+  const opts = { feedId: "f", supplierId: "s", fallbackCurrency: "TRY", rates: {} };
   const ok = evaluateProduct(f, ms, [], opts);
   expect(ok.kind).toBe("ready");
   if (ok.kind === "ready") { expect(ok.input.matchValue).toBe("SKU9"); expect(ok.input.name).toBe("Kupa"); }

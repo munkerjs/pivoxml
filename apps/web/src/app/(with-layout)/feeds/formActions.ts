@@ -33,6 +33,9 @@ export async function saveFeed(formData: FormData): Promise<void> {
     proxyIp: str("proxyIp"),
     fallbackCurrency: (String(formData.get("fallbackCurrency") ?? "TRY")) as FeedCurrency,
     fxSource: (String(formData.get("fxSource") ?? "tcmb")) as "tcmb" | "manual",
+    fxManualUsd: str("fxManualUsd"),
+    fxManualEur: str("fxManualEur"),
+    fxManualGbp: str("fxManualGbp"),
     scheduleStatus: formData.get("scheduleStatus") === "on",
     cronExpr: cron === "manual" ? (cronManual || null) : (cron || null),
   };
