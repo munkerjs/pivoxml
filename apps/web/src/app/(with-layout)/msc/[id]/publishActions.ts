@@ -9,6 +9,7 @@ import { wooRequest, wpV2Request } from "@/lib/woo/client";
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 
 export interface WooTerm { id: number; name: string }
+export interface WooCategory { id: number; name: string; parent: number }
 export interface WooTaxClass { slug: string; name: string }
 
 async function cred(channelId: string) {
@@ -22,17 +23,25 @@ async function errMsg(res: Response): Promise<string> {
   return m;
 }
 
-export async function fetchWooTaxonomy(channelId: string): Promise<{ ok: boolean; brands: WooTerm[]; categories: WooTerm[]; taxClasses: WooTaxClass[]; error?: string }> {
+export async function fetchWooTaxonomy(channelId: string): Promise<{ ok: boolean; brands: WooTerm[]; categories: WooCategory[]; taxClasses: WooTaxClass[]; error?: string }> {
   const { c } = await cred(channelId);
   if (!c) return { ok: false, brands: [], categories: [], taxClasses: [], error: "Site bulunamadı." };
-  const out = { ok: true, brands: [] as WooTerm[], categories: [] as WooTerm[], taxClasses: [] as WooTaxClass[] };
+  const out = { ok: true, brands: [] as WooTerm[], categories: [] as WooCategory[], taxClasses: [] as WooTaxClass[] };
   try {
-    const [cats, tax, brands] = await Promise.all([
-      wooRequest(c, "/products/categories?per_page=100&orderby=name&order=asc"),
+    // Kategoriler sayfalı olabilir (>100) — hepsini çek.
+    const catsAll: WooCategory[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const r = await wooRequest(c, `/products/categories?per_page=100&page=${page}&orderby=name&order=asc`);
+      if (!r.ok) break;
+      const arr = (await r.json()) as Record<string, unknown>[];
+      catsAll.push(...arr.map((t) => ({ id: Number(t.id), name: String(t.name), parent: Number(t.parent ?? 0) })));
+      if (arr.length < 100) break;
+    }
+    out.categories = catsAll;
+    const [tax, brands] = await Promise.all([
       wooRequest(c, "/taxes/classes"),
       wooRequest(c, "/products/brands?per_page=100&orderby=name&order=asc").catch(() => null),
     ]);
-    if (cats.ok) out.categories = ((await cats.json()) as Record<string, unknown>[]).map((t) => ({ id: Number(t.id), name: String(t.name) }));
     if (tax.ok) out.taxClasses = ((await tax.json()) as Record<string, unknown>[]).map((t) => ({ slug: String(t.slug), name: String(t.name) }));
     if (brands && brands.ok) out.brands = ((await brands.json()) as Record<string, unknown>[]).map((t) => ({ id: Number(t.id), name: String(t.name) }));
     return out;
@@ -47,6 +56,17 @@ export async function createWooBrand(channelId: string, name: string): Promise<{
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     const b = (await res.json()) as Record<string, unknown>;
     return { ok: true, brand: { id: Number(b.id), name: String(b.name) } };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function createWooCategory(channelId: string, name: string, parentId: number): Promise<{ ok: boolean; category?: WooCategory; error?: string }> {
+  const { c } = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const res = await wooRequest(c, "/products/categories", { method: "POST", body: JSON.stringify({ name, parent: parentId || 0 }) });
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    const cat = (await res.json()) as Record<string, unknown>;
+    return { ok: true, category: { id: Number(cat.id), name: String(cat.name), parent: Number(cat.parent ?? 0) } };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -98,7 +118,7 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   if (msc.sku) body.sku = msc.sku;
   if (msc.sefUrl) body.slug = msc.sefUrl;
   if (s.categoryId) body.categories = [{ id: s.categoryId }];
-  if (s.brandId) body.brands = [s.brandId];
+  if (s.brandId) body.brands = [{ id: s.brandId }];
   const pct = parseFloat(s.salePercent) || 0;
   if (s.saleEnabled && pct > 0) {
     body.sale_price = (regular * (1 - pct / 100)).toFixed(2);

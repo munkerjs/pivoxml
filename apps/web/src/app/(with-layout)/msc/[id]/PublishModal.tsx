@@ -8,7 +8,25 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { fetchWooTaxonomy, createWooBrand, publishToChannel, type WooTerm, type WooTaxClass, type PublishSettings } from "./publishActions";
+import { fetchWooTaxonomy, createWooBrand, createWooCategory, publishToChannel, type WooTerm, type WooCategory, type WooTaxClass, type PublishSettings } from "./publishActions";
+
+/** Kategorileri hiyerarşik sıralayıp girinti ile etiketler. */
+function catOptions(cats: WooCategory[]): { value: string; label: string }[] {
+  const byParent = new Map<number, WooCategory[]>();
+  for (const c of cats) { const a = byParent.get(c.parent) ?? []; a.push(c); byParent.set(c.parent, a); }
+  const out: { value: string; label: string }[] = [];
+  const done = new Set<number>();
+  const walk = (parent: number, depth: number) => {
+    for (const c of byParent.get(parent) ?? []) {
+      out.push({ value: String(c.id), label: `${"   ".repeat(depth)}${depth > 0 ? "└ " : ""}${c.name}` });
+      done.add(c.id);
+      walk(c.id, depth + 1);
+    }
+  };
+  walk(0, 0);
+  for (const c of cats) if (!done.has(c.id)) out.push({ value: String(c.id), label: c.name }); // öksüz üst
+  return out;
+}
 
 const asLocal = (d: Date | string | null | undefined) => {
   if (!d) return "";
@@ -30,13 +48,16 @@ export function PublishModal({ mscId, channelId, mscVat, mscStock, existing, onD
 }) {
   const [loading, setLoading] = React.useState(true);
   const [brands, setBrands] = React.useState<WooTerm[]>([]);
-  const [categories, setCategories] = React.useState<WooTerm[]>([]);
+  const [categories, setCategories] = React.useState<WooCategory[]>([]);
   const [taxClasses, setTaxClasses] = React.useState<WooTaxClass[]>([]);
   const [tax, setTax] = React.useState(existing?.taxClass ?? "");
   const [brandId, setBrandId] = React.useState(existing?.brandId ? String(existing.brandId) : "");
   const [newBrand, setNewBrand] = React.useState("");
   const [creatingBrand, setCreatingBrand] = React.useState(false);
   const [categoryId, setCategoryId] = React.useState(existing?.categoryId ? String(existing.categoryId) : "");
+  const [newCat, setNewCat] = React.useState("");
+  const [newCatParent, setNewCatParent] = React.useState("");
+  const [creatingCat, setCreatingCat] = React.useState(false);
   const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
   const [featured, setFeatured] = React.useState(existing?.featured ?? false);
   const [saleEnabled, setSaleEnabled] = React.useState(existing?.saleEnabled ?? false);
@@ -64,6 +85,16 @@ export function PublishModal({ mscId, channelId, mscVat, mscStock, existing, onD
     else toast.error(r.error ?? "Marka oluşturulamadı");
   };
 
+  const addCategory = async () => {
+    const name = newCat.trim(); if (!name) return;
+    setCreatingCat(true);
+    const r = await createWooCategory(channelId, name, newCatParent ? Number(newCatParent) : 0);
+    setCreatingCat(false);
+    if (r.ok && r.category) { setCategories((c) => [...c, r.category!]); setCategoryId(String(r.category.id)); setNewCat(""); setNewCatParent(""); toast.success("Kategori oluşturuldu"); }
+    else toast.error(r.error ?? "Kategori oluşturulamadı");
+  };
+
+  const catOpts = catOptions(categories);
   const totalStock = mscStock + (parseInt(manualStock) || 0);
 
   const publish = async () => {
@@ -83,23 +114,29 @@ export function PublishModal({ mscId, channelId, mscVat, mscStock, existing, onD
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label>Vergi Sınıfı (KDV %{parseFloat(mscVat) || 0})</Label>
-          <SearchSelect value={tax} onChange={setTax} options={taxClasses.map((t) => ({ value: taxVal(t.slug), label: t.name }))} />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Kategori (WooCommerce)</Label>
-          <SearchSelect value={categoryId} onChange={setCategoryId} options={categories.map((c) => ({ value: String(c.id), label: c.name }))} />
-        </div>
+      <div className="space-y-1.5">
+        <Label>Vergi Sınıfı (KDV %{parseFloat(mscVat) || 0})</Label>
+        <SearchSelect value={tax} onChange={setTax} options={taxClasses.map((t) => ({ value: taxVal(t.slug), label: t.name }))} />
       </div>
 
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 rounded-lg border p-3">
+        <Label>Kategori (WooCommerce)</Label>
+        <SearchSelect value={categoryId} onChange={setCategoryId} options={catOpts} placeholder="Kategori seçin" />
+        <p className="pt-1 text-xs font-medium text-muted-foreground">Yeni kategori ekle</p>
+        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+          <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Kategori adı" className="h-8" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCategory(); } }} />
+          <SearchSelect value={newCatParent} onChange={setNewCatParent} options={catOpts} placeholder="Ana kategori (üst yok)" allLabel="Ana kategori (üst yok)" />
+          <Button type="button" variant="outline" size="sm" disabled={creatingCat || !newCat.trim()} onClick={addCategory}>{creatingCat ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Ekle</Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Üst kategori seçmezsen ana kategori olarak eklenir; seçersen onun altına eklenir.</p>
+      </div>
+
+      <div className="space-y-1.5 rounded-lg border p-3">
         <Label>Marka (WooCommerce)</Label>
-        <SearchSelect value={brandId} onChange={setBrandId} options={brands.map((b) => ({ value: String(b.id), label: b.name }))} />
+        <SearchSelect value={brandId} onChange={setBrandId} options={brands.map((b) => ({ value: String(b.id), label: b.name }))} placeholder="Marka seçin" />
         <div className="flex items-center gap-2">
           <Input value={newBrand} onChange={(e) => setNewBrand(e.target.value)} placeholder="Yeni marka adı" className="h-8" onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addBrand(); } }} />
-          <Button type="button" variant="outline" size="sm" disabled={creatingBrand || !newBrand.trim()} onClick={addBrand}><Plus className="size-4" /> Oluştur</Button>
+          <Button type="button" variant="outline" size="sm" disabled={creatingBrand || !newBrand.trim()} onClick={addBrand}>{creatingBrand ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Oluştur</Button>
         </div>
       </div>
 
