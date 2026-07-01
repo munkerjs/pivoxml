@@ -1,5 +1,7 @@
 "use client";
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import type { FeedRow } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +34,7 @@ function NativeSelect({ name, value, onChange, defaultValue, children }: { name:
 }
 
 export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppliers: { id: string; name: string }[]; catalogs: FeedCatalogs }) {
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const uaPresetValues = catalogs.userAgents.filter((u) => u.key !== "manual").map((u) => u.value);
   const cronPresetKeys = catalogs.cronPresets.filter((c) => c.key !== "manual").map((c) => c.key);
@@ -45,7 +48,18 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
   const [fxSource, setFxSource] = useState<string>(feed?.fxSource ?? "tcmb");
 
   return (
-    <form action={async (fd) => { setSaving(true); await saveFeed(fd); }} className="space-y-6">
+    <form
+      action={async (fd) => {
+        setSaving(true);
+        try {
+          const res = await saveFeed(fd);
+          if (feed) { toast.success("Değişiklikler kaydedildi"); router.refresh(); }
+          else { toast.success("Feed oluşturuldu"); router.push(`/feeds/${res.id}`); }
+        } catch { toast.error("Kaydedilemedi"); }
+        finally { setSaving(false); }
+      }}
+      className="space-y-6"
+    >
       {feed && <input type="hidden" name="id" value={feed.id} />}
       <Tabs defaultValue="general">
         <TabsList className="flex-wrap">

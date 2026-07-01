@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createFeed, updateFeed, type MatchMethod, type FeedCurrency } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 
-export async function saveFeed(formData: FormData): Promise<void> {
+export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: string }> {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const id = String(formData.get("id") ?? "");
@@ -43,7 +43,7 @@ export async function saveFeed(formData: FormData): Promise<void> {
     scheduleStatus: formData.get("scheduleStatus") === "on",
     cronExpr: cron === "manual" ? (cronManual || null) : (cron || null),
   };
-  if (id) await updateFeed(tid, id, data);
-  else await createFeed(tid, data);
-  redirect("/feeds");
+  if (id) { await updateFeed(tid, id, data); return { ok: true, id }; }
+  const created = await createFeed(tid, data);
+  return { ok: true, id: created.id };
 }
