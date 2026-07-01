@@ -304,7 +304,17 @@ export function DataGrid<T>({
               <Button size="sm" onClick={() => { onApplyFilters?.(); setFiltersOpen(false); }}>Uygula</Button>
             </div>
           }>
-          <div className="space-y-4">
+          <div
+            className="space-y-4"
+            onKeyDown={(e) => {
+              // Offcanvas içindeki bir input'ta Enter → doğrudan filtrele.
+              if (e.key === "Enter" && !e.shiftKey && (e.target as HTMLElement).tagName === "INPUT") {
+                e.preventDefault();
+                onApplyFilters?.();
+                setFiltersOpen(false);
+              }
+            }}
+          >
             {!hideSearch && (
               <div className="space-y-1.5">
                 <Label className="text-xs">Arama</Label>
