@@ -20,6 +20,15 @@ export async function wooRequest(cred: ChannelCredentials, path: string, init?: 
   });
 }
 
+/** WordPress core REST (wp/v2) — medya silme vb. NOT: yalnız Application Password ile güvenilir çalışır. */
+export async function wpV2Request(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
+  const base = cred.storeUrl.replace(/\/+$/, "") + "/wp-json/wp/v2";
+  return fetch(base + path, {
+    ...init,
+    headers: { Authorization: authHeader(cred), "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  });
+}
+
 export interface WooTestResult { ok: boolean; error?: string; productCount?: number }
 
 /** Bağlantıyı doğrular: /products?per_page=1 çeker. */

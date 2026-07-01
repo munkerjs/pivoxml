@@ -1,0 +1,66 @@
+import { and, asc, eq } from "drizzle-orm";
+import { withTenant } from "./client";
+import * as schema from "./schema";
+
+export type PublicationStatus = "draft" | "published";
+
+export interface PublicationRow {
+  id: string; tenantId: string; mscId: string; channelId: string;
+  wooProductId: number | null; taxClass: string | null;
+  brandId: number | null; brandName: string | null; categoryId: number | null; categoryName: string | null;
+  manualStock: number; featured: boolean; saleEnabled: boolean; salePercent: string | null;
+  saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[];
+  lastPublishedAt: Date | null; createdAt: Date; updatedAt: Date;
+}
+
+export interface PublicationInput {
+  mscId: string; channelId: string;
+  taxClass?: string | null; brandId?: number | null; brandName?: string | null;
+  categoryId?: number | null; categoryName?: string | null;
+  manualStock?: number; featured?: boolean;
+  saleEnabled?: boolean; salePercent?: string | null; saleFrom?: Date | null; saleTo?: Date | null;
+}
+
+const SETTINGS = ["taxClass", "brandId", "brandName", "categoryId", "categoryName", "manualStock", "featured", "saleEnabled", "salePercent", "saleFrom", "saleTo"] as const;
+
+/** (mscId, channelId) yayın ayarlarını oluşturur/günceller. */
+export async function upsertPublication(tenantId: string, input: PublicationInput): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const set: Record<string, unknown> = {};
+    for (const k of SETTINGS) if (input[k] !== undefined) set[k] = input[k];
+    const [row] = await tx.insert(p)
+      .values({ tenantId, mscId: input.mscId, channelId: input.channelId, ...set } as typeof p.$inferInsert)
+      .onConflictDoUpdate({ target: [p.mscId, p.channelId], set: { ...set, updatedAt: new Date() } })
+      .returning({ id: p.id });
+    return { id: row.id };
+  });
+}
+
+export async function getPublication(tenantId: string, mscId: string, channelId: string): Promise<PublicationRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const [row] = await tx.select().from(p).where(and(eq(p.mscId, mscId), eq(p.channelId, channelId))).limit(1);
+    return (row as PublicationRow) ?? null;
+  });
+}
+
+export async function listPublicationsForMsc(tenantId: string, mscId: string): Promise<PublicationRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const rows = await tx.select().from(p).where(eq(p.mscId, mscId)).orderBy(asc(p.createdAt));
+    return rows as PublicationRow[];
+  });
+}
+
+export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; mediaIds?: number[]; status?: PublicationStatus; lastPublishedAt?: Date | null }): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.update(schema.mscPublications).set({ ...r, updatedAt: new Date() }).where(eq(schema.mscPublications.id, id));
+  });
+}
+
+export async function deletePublication(tenantId: string, id: string): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.delete(schema.mscPublications).where(eq(schema.mscPublications.id, id));
+  });
+}

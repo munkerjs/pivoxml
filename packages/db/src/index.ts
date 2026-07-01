@@ -46,6 +46,8 @@ export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, ge
 export type { MscInput, MscRow, MscMarginType, MscPageQuery } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelCredentials, ChannelsPageQuery } from "./channels";
+export { upsertPublication, getPublication, listPublicationsForMsc, setPublicationResult, deletePublication } from "./msc-publications";
+export type { PublicationRow, PublicationInput, PublicationStatus } from "./msc-publications";
 export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";

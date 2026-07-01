@@ -281,6 +281,13 @@
       "when": 1782936853610,
       "tag": "0039_little_black_panther",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1782939602756,
+      "tag": "0040_crazy_preak",
+      "breakpoints": true
     }
   ]
 }

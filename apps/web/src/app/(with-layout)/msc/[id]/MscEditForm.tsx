@@ -3,12 +3,13 @@ import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2 } from "lucide-react";
-import type { MscRow, MscInput, MscMarginType } from "@velocity/db";
+import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/Modal";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { RichEditor } from "@/components/ui/RichEditor";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
@@ -16,6 +17,8 @@ import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { updateMsc, mscAiFill } from "../actions";
+import { getPublications, unpublishFromChannel } from "./publishActions";
+import { PublishModal } from "./PublishModal";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean }
 
@@ -75,6 +78,20 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
   const toggleLock = (k: string) => setLocked((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
   const addKw = () => { const v = kwInput.trim(); if (v && !keywords.includes(v)) setKeywords((k) => [...k, v]); setKwInput(""); };
   const seo = seoAnalyze(f.metaTitle, f.metaDescription, keywords, f.sefUrl);
+
+  // Yayın (Aktif Siteler)
+  const [pubs, setPubs] = React.useState<PublicationRow[]>([]);
+  const [publishCh, setPublishCh] = React.useState<string | null>(null);
+  const [pubBusy, setPubBusy] = React.useState(false);
+  const loadPubs = React.useCallback(() => { getPublications(msc.id).then(setPubs); }, [msc.id]);
+  React.useEffect(() => { loadPubs(); }, [loadPubs]);
+  const pubOf = (channelId: string) => pubs.find((p) => p.channelId === channelId);
+  const onUnpublish = async (channelId: string) => {
+    setPubBusy(true);
+    const r = await unpublishFromChannel(msc.id, channelId);
+    setPubBusy(false);
+    if (r.ok) { toast.success("Yayından kaldırıldı (görseller de silindi)"); loadPubs(); } else toast.error(r.error ?? "Kaldırılamadı");
+  };
 
   const validate = (): { tab: string; msg: string } | null => {
     if (!f.name.trim()) return { tab: "temel", msg: "Ürün Adı zorunludur." };
@@ -251,17 +268,25 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
           </TabsContent>
 
           <TabsContent value="sites" className="space-y-3 pt-4">
-            <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye gönderebilirsiniz. (Yayınlama akışı sıradaki adımda aktifleşecek.)</p>
+            <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye yayınlayabilirsiniz. Yayınlamadan önce değişiklikleri kaydetmeniz önerilir.</p>
             {channels.length === 0
               ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz tanımlı site yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link> sayfasından ekleyin.</p>
               : (
                 <div className="divide-y rounded-lg border">
-                  {channels.map((c) => (
-                    <div key={c.id} className="flex items-center justify-between gap-3 p-3">
-                      <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span></div>
-                      <div className="flex items-center gap-2"><Badge variant="secondary">Gönderilmedi</Badge><Button type="button" size="sm" variant="outline" disabled><Send className="size-4" /> Bu siteye gönder</Button></div>
-                    </div>
-                  ))}
+                  {channels.map((c) => {
+                    const pub = pubOf(c.id);
+                    const published = pub?.status === "published" && !!pub.wooProductId;
+                    return (
+                      <div key={c.id} className="flex items-center justify-between gap-3 p-3">
+                        <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
+                        <div className="flex items-center gap-2">
+                          {published ? <Badge variant="success">Yayında (#{pub!.wooProductId})</Badge> : pub ? <Badge variant="secondary">Taslak</Badge> : <Badge variant="outline">Gönderilmedi</Badge>}
+                          <Button type="button" size="sm" variant="outline" onClick={() => setPublishCh(c.id)}><Send className="size-4" /> {published ? "Düzenle" : "Yayınla"}</Button>
+                          {published && <Button type="button" size="sm" variant="ghost" disabled={pubBusy} onClick={() => onUnpublish(c.id)}>Kaldır</Button>}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
           </TabsContent>
@@ -271,6 +296,10 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
           <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
         </div>
       </form>
+
+      <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title="Siteye Yayınla (WooCommerce)" className="max-w-2xl">
+        {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
+      </Modal>
     </div>
   );
 }
