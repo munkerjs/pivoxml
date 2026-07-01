@@ -44,7 +44,7 @@ export function ProductView({ feedId, product, meta, history, allFields }: {
             {product.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
             {product.sku && <span className="text-muted-foreground">SKU: <span className="font-mono text-foreground">{product.sku}</span></span>}
             <span><span className="text-muted-foreground">MatchValue:</span> <span className="font-mono">{product.matchValue}</span></span>
-            <span><span className="text-muted-foreground">Stok:</span> <span className="font-medium">{product.stock ?? "—"}</span></span>
+            <span><span className="text-muted-foreground">Stok:</span> <span className="font-medium">{product.stock ?? 0}</span></span>
             <span><span className="text-muted-foreground">Birim:</span> <span className="font-medium">{product.stockUnit ?? "—"}</span></span>
             <span><span className="text-muted-foreground">KDV:</span> <span className="font-medium">{fmtVat(product.vat)}</span></span>
           </div>
@@ -71,7 +71,7 @@ export function ProductView({ feedId, product, meta, history, allFields }: {
                 <span className="ml-auto text-sm text-muted-foreground">KDV {fmtVat(product.vat)}</span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-                <Spec label="Stok" value={product.stock ?? "—"} />
+                <Spec label="Stok" value={product.stock ?? 0} />
                 <Spec label="Stok Birimi" value={product.stockUnit ?? "—"} />
                 <Spec label="Para Birimi" value={cur ? `${currencySymbol(cur)} ${cur}` : "—"} />
                 <Spec label="Min. Sipariş" value={product.minOrder ?? "—"} />

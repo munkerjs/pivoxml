@@ -37,7 +37,7 @@ export function ProductQuickView({ feedId, productId }: { feedId: string; produc
         </div>
         <div className="text-2xl font-bold">{fmtPrice(p.price, p.currency)}</div>
         <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
-          <Spec label="Stok" value={p.stock ?? "—"} />
+          <Spec label="Stok" value={p.stock ?? 0} />
           <Spec label="Stok Birimi" value={p.stockUnit ?? "—"} />
           <Spec label="KDV" value={fmtVat(p.vat)} />
           <Spec label="Para Birimi" value={p.currency ? `${currencySymbol(p.currency)} ${p.currency}` : "—"} />

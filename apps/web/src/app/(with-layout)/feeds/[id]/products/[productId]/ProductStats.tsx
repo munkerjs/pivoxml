@@ -98,7 +98,7 @@ export function ProductStats({ history, currency, currentPrice, currentStock }: 
         <Stat label="Güncel Fiyat" value={fmtPrice(currentPrice, currency)} />
         <Stat label="En Düşük" value={prices.length ? `${Math.min(...prices).toFixed(2)} ${sym}` : "—"} />
         <Stat label="En Yüksek" value={prices.length ? `${Math.max(...prices).toFixed(2)} ${sym}` : "—"} />
-        <Stat label="Güncel Stok" value={currentStock ?? "—"} />
+        <Stat label="Güncel Stok" value={currentStock ?? 0} />
       </div>
 
       {view === "chart" ? (
