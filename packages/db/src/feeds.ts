@@ -9,7 +9,8 @@ export interface FeedRow {
   productBatchSize: number; matchMethod: MatchMethod; productNodePath: string | null;
   authUsername: string | null; authHeaders: Record<string, string>; encoding: string;
   userAgent: string | null; proxyIp: string | null; fallbackCurrency: FeedCurrency;
-  fxSource: "tcmb" | "manual"; fxManualUsd: string | null; fxManualEur: string | null; fxManualGbp: string | null;
+  fxSource: "tcmb" | "manual" | "xml"; fxManualUsd: string | null; fxManualEur: string | null; fxManualGbp: string | null;
+  fxXmlUsdAttr: string | null; fxXmlEurAttr: string | null; fxXmlGbpAttr: string | null;
   scheduleStatus: boolean; cronExpr: string | null;
   lastRunAt: Date | null; createdAt: Date; updatedAt: Date;
 }
@@ -20,14 +21,15 @@ export interface FeedInput {
   matchMethod?: MatchMethod; productNodePath?: string | null; authUsername?: string | null;
   authPassword?: string; authHeaders?: Record<string, string>; encoding?: string;
   userAgent?: string | null; proxyIp?: string | null; fallbackCurrency?: FeedCurrency;
-  fxSource?: "tcmb" | "manual"; fxManualUsd?: string | null; fxManualEur?: string | null; fxManualGbp?: string | null;
+  fxSource?: "tcmb" | "manual" | "xml"; fxManualUsd?: string | null; fxManualEur?: string | null; fxManualGbp?: string | null;
+  fxXmlUsdAttr?: string | null; fxXmlEurAttr?: string | null; fxXmlGbpAttr?: string | null;
   scheduleStatus?: boolean; cronExpr?: string | null;
 }
 
 const ASSIGNABLE = [
   "supplierId", "name", "xmlUrl", "status", "productBatchSize", "matchMethod", "productNodePath",
   "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "fallbackCurrency", "fxSource",
-  "fxManualUsd", "fxManualEur", "fxManualGbp", "scheduleStatus", "cronExpr",
+  "fxManualUsd", "fxManualEur", "fxManualGbp", "fxXmlUsdAttr", "fxXmlEurAttr", "fxXmlGbpAttr", "scheduleStatus", "cronExpr",
 ] as const;
 
 function applyInput(set: Record<string, unknown>, input: Partial<FeedInput>) {

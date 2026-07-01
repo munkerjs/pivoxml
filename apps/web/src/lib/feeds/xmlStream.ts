@@ -28,6 +28,8 @@ export async function streamProducts(
   onProduct: (obj: Record<string, unknown>) => void | Promise<void>,
   onBytes?: (deltaBytes: number) => void,
   shouldStop?: () => boolean,
+  fxAttrs?: { usd?: string | null; eur?: string | null; gbp?: string | null },
+  onFx?: (rates: Record<string, number>) => void,
 ): Promise<void> {
   const parser = new SaxesParser();
   let capturing = false;
@@ -35,9 +37,20 @@ export async function streamProducts(
   const pending: Record<string, unknown>[] = [];
   let parseErr: Error | null = null;
 
+  const num = (v: string | undefined) => { if (v == null) return undefined; const n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? undefined : n; };
+
   parser.on("error", (e) => { parseErr = e as Error; });
   parser.on("opentag", (tag) => {
     const attrs = tag.attributes as Record<string, string>;
+    // Herhangi bir düğümün (genelde kök/sarmalayıcı) attribute'ından döviz kurunu yakala.
+    if (fxAttrs && onFx) {
+      const r: Record<string, number> = {};
+      const u = fxAttrs.usd ? num(attrs[fxAttrs.usd]) : undefined;
+      const e = fxAttrs.eur ? num(attrs[fxAttrs.eur]) : undefined;
+      const g = fxAttrs.gbp ? num(attrs[fxAttrs.gbp]) : undefined;
+      if (u != null) r.USD = u; if (e != null) r.EUR = e; if (g != null) r.GBP = g;
+      if (Object.keys(r).length) onFx(r);
+    }
     if (!capturing) { if (tag.name === productTag) { capturing = true; stack = [newFrame(attrs)]; } return; }
     stack.push(newFrame(attrs));
   });

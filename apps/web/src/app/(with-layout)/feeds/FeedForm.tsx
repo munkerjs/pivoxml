@@ -142,6 +142,17 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
               </div>
             </div>
           )}
+          {fxSource === "xml" && (
+            <div className="mt-4 rounded-md border p-4">
+              <p className="mb-1 text-sm font-medium">XML Kur Attribute Adları</p>
+              <p className="mb-3 text-xs text-muted-foreground">Kur, XML&apos;de bir düğümün özniteliğinde geliyorsa öznitelik adını yazın. Örn. <span className="font-mono">&lt;Urunler USDKUR=&quot;46&quot; EURKUR=&quot;53&quot;&gt;</span> için USD alanına <span className="font-mono">USDKUR</span> yazın.</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="USD öznitelik adı"><Input name="fxXmlUsdAttr" defaultValue={feed?.fxXmlUsdAttr ?? ""} placeholder="ör. USDKUR" /></Field>
+                <Field label="EUR öznitelik adı"><Input name="fxXmlEurAttr" defaultValue={feed?.fxXmlEurAttr ?? ""} placeholder="ör. EURKUR" /></Field>
+                <Field label="GBP öznitelik adı"><Input name="fxXmlGbpAttr" defaultValue={feed?.fxXmlGbpAttr ?? ""} placeholder="ör. GBPKUR" /></Field>
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="schedule" className="pt-4">

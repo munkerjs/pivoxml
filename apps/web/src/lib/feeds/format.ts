@@ -22,3 +22,15 @@ export function fmtVat(vat: string | null): string {
   const n = parseFloat(vat);
   return isNaN(n) ? "—" : `%${n}`;
 }
+
+/** Göreli zaman: "az önce", "3 gün önce", "20 gün önce", "2 ay önce" … */
+export function timeAgo(d: Date | string | null): string {
+  if (!d) return "—";
+  const s = Math.floor((Date.now() - new Date(d).getTime()) / 1000);
+  if (s < 45) return "az önce";
+  const m = Math.floor(s / 60); if (m < 60) return `${m} dakika önce`;
+  const h = Math.floor(m / 60); if (h < 24) return `${h} saat önce`;
+  const dd = Math.floor(h / 24); if (dd < 30) return `${dd} gün önce`;
+  const mo = Math.floor(dd / 30); if (mo < 12) return `${mo} ay önce`;
+  return `${Math.floor(mo / 12)} yıl önce`;
+}

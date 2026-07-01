@@ -12,6 +12,7 @@ export type FeedCurrency = (typeof FEED_CURRENCIES)[number];
 export const FX_SOURCES = [
   { key: "tcmb", label: "TCMB (otomatik)" },
   { key: "manual", label: "Manuel" },
+  { key: "xml", label: "XML Üzerinden Kur" },
 ] as const;
 
 export const ENCODINGS = ["UTF-8", "ISO-8859-9", "windows-1254", "ISO-8859-1", "windows-1252", "UTF-16LE", "US-ASCII"] as const;

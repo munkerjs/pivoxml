@@ -4,7 +4,7 @@ import { suppliers } from "./app";
 
 export const feedMatchMethod = pgEnum("feed_match_method", ["sku_sku", "barcode_barcode", "xmlid_sku", "xmlid_barcode"]);
 export const feedCurrency = pgEnum("feed_currency", ["TRY", "USD", "EUR", "GBP"]);
-export const feedFxSource = pgEnum("feed_fx_source", ["tcmb", "manual"]);
+export const feedFxSource = pgEnum("feed_fx_source", ["tcmb", "manual", "xml"]);
 
 export const supplierFeeds = pgTable("supplier_feeds", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -27,6 +27,9 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   fxManualUsd: numeric("fx_manual_usd", { precision: 12, scale: 4 }),
   fxManualEur: numeric("fx_manual_eur", { precision: 12, scale: 4 }),
   fxManualGbp: numeric("fx_manual_gbp", { precision: 12, scale: 4 }),
+  fxXmlUsdAttr: text("fx_xml_usd_attr"),
+  fxXmlEurAttr: text("fx_xml_eur_attr"),
+  fxXmlGbpAttr: text("fx_xml_gbp_attr"),
   scheduleStatus: boolean("schedule_status").notNull().default(false),
   cronExpr: text("cron_expr"),
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),

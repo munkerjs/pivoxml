@@ -158,6 +158,7 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
       gtin: schema.feedProducts.gtin, mpn: schema.feedProducts.mpn, price: schema.feedProducts.price,
       vat: schema.feedProducts.vat, stock: schema.feedProducts.stock, currency: schema.feedProducts.currency,
       minOrder: schema.feedProducts.minOrder, status: schema.feedProducts.status,
+      updatedAt: schema.feedProducts.updatedAt,
     } as const;
     const orderCol = (q.sort && q.sort.id in SORT_COLS) ? SORT_COLS[q.sort.id as keyof typeof SORT_COLS] : schema.feedProducts.updatedAt;
     const order = q.sort?.desc ? desc(orderCol) : asc(orderCol);

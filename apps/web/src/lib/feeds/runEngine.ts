@@ -49,12 +49,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const mappings = await listMappings(tid, feedId);
     const rules = await getRulesWithConditions(tid, feedId);
-    // Döviz kurları (para birimi → TRY). Manuel kaynakta feed'deki 3 kur; TCMB'de USD/TRY.
-    let rates: Record<string, number> = {};
+    // Döviz kurları (para birimi → TRY). Manuel: feed'deki 3 kur; XML: akışta attribute'tan; TCMB: USD/TRY.
+    const rates: Record<string, number> = {};
+    let fxAttrs: { usd?: string | null; eur?: string | null; gbp?: string | null } | undefined;
     if (feed.fxSource === "manual") {
-      rates = { USD: parseFloat(feed.fxManualUsd ?? "") || 0, EUR: parseFloat(feed.fxManualEur ?? "") || 0, GBP: parseFloat(feed.fxManualGbp ?? "") || 0 };
+      Object.assign(rates, { USD: parseFloat(feed.fxManualUsd ?? "") || 0, EUR: parseFloat(feed.fxManualEur ?? "") || 0, GBP: parseFloat(feed.fxManualGbp ?? "") || 0 });
+    } else if (feed.fxSource === "xml") {
+      fxAttrs = { usd: feed.fxXmlUsdAttr, eur: feed.fxXmlEurAttr, gbp: feed.fxXmlGbpAttr };
     } else {
-      try { rates = { USD: (await getTryRate()).rate }; } catch { rates = {}; }
+      try { rates.USD = (await getTryRate()).rate; } catch { /* kur yoksa dönüşüm boş kalır */ }
     }
 
     const totalBytes = Number(res.headers.get("content-length") || 0);
@@ -102,6 +105,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       },
       (delta) => { bytesRead += delta; },
       () => canceled,
+      fxAttrs,
+      fxAttrs ? (r) => { Object.assign(rates, r); } : undefined,
     ).catch((e) => { streamErr = e as Error; });
 
     // Akış ilerledikçe biriken progress olaylarını periyodik yield et.

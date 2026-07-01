@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
+import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchProductsPage } from "./actions";
 
 interface Draft {
@@ -65,6 +65,7 @@ export function ProductsGrid({ feedId, initialData, facets }: {
     { accessorKey: "stockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ getValue }) => getValue() ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
+    { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
   ], [feedId]);
 
   const filterBtn = (
