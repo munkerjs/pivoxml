@@ -15,14 +15,25 @@ import {
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { appNav, adminNav, flattenNav, type NavGroup } from "@/components/layout/nav-data";
 
-function isActiveHref(pathname: string, href: string): boolean {
-  return pathname === href || (href !== "/dashboard" && href !== "/admin" && pathname.startsWith(href));
+/** href'in pathname ile eşleşme uzunluğu (yol sınırında); -1 = eşleşmiyor. Kök linkler yalnız tam eşleşir. */
+function matchLen(pathname: string, href: string): number {
+  if (href === "/dashboard" || href === "/admin") return pathname === href ? href.length : -1;
+  if (pathname === href || pathname.startsWith(href + "/")) return href.length;
+  return -1;
+}
+
+/** Verilen href'ler içinde pathname'e en iyi (en uzun) eşleşen — yalnız o link aktif olur. */
+function bestMatchHref(pathname: string, hrefs: string[]): string | null {
+  let best: string | null = null, bestLen = -1;
+  for (const h of hrefs) { const l = matchLen(pathname, h); if (l > bestLen) { bestLen = l; best = h; } }
+  return best;
 }
 
 function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void }) {
+  const activeHref = bestMatchHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
   // Varsayılan: tüm gruplar kapalı; yalnızca aktif sayfanın bulunduğu grup açık.
   const [collapsed, setCollapsed] = React.useState<Set<string>>(
-    () => new Set(groups.filter((g) => !g.items.some((i) => isActiveHref(pathname, i.href))).map((g) => g.label)),
+    () => new Set(groups.filter((g) => !g.items.some((i) => i.href === activeHref)).map((g) => g.label)),
   );
   const toggle = (label: string) =>
     setCollapsed((prev) => {
@@ -51,7 +62,7 @@ function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pa
             {open && (
               <div className="mt-1 space-y-1">
                 {g.items.map((item) => {
-                  const active = isActiveHref(pathname, item.href);
+                  const active = item.href === activeHref;
                   const Icon = item.icon;
                   return (
                     <Link
@@ -87,7 +98,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;
   const inAdmin = pathname.startsWith("/admin");
   const groups = inAdmin ? adminNav : appNav;
-  const activeItem = flattenNav(groups).find((i) => isActiveHref(pathname, i.href));
+  const activeHref = bestMatchHref(pathname, flattenNav(groups).map((i) => i.href));
+  const activeItem = flattenNav(groups).find((i) => i.href === activeHref);
   const title = activeItem?.label ?? (inAdmin ? "Yönetim" : "Velocity");
   const email = user?.email ?? "";
   const role = user?.memberships?.[0]?.role ?? "";
