@@ -107,10 +107,13 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   } else body.sale_price = "";
 
   const existingId = pub?.wooProductId ?? null;
-  // Görseller yalnız ilk oluşturmada (kaynak feed ürününden).
-  if (!existingId && msc.sourceFeedProductId) {
-    const src = await getFeedProduct(tid, msc.sourceFeedProductId);
-    const imgs = (src?.images ?? []).slice(0, 10);
+  // Görseller yalnız ilk oluşturmada. Önce MSC görselleri; boşsa kaynak feed ürünü.
+  if (!existingId) {
+    let imgs = (msc.images ?? []).slice(0, 10);
+    if (imgs.length === 0 && msc.sourceFeedProductId) {
+      const src = await getFeedProduct(tid, msc.sourceFeedProductId);
+      imgs = (src?.images ?? []).slice(0, 10);
+    }
     if (imgs.length) body.images = imgs.map((srcUrl) => ({ src: srcUrl }));
   }
 

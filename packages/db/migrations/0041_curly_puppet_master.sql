@@ -1,0 +1,1 @@
+ALTER TABLE "master_stock_cards" ADD COLUMN "images" jsonb DEFAULT '[]'::jsonb NOT NULL;

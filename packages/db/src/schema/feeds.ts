@@ -245,6 +245,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   boy: numeric("boy", { precision: 12, scale: 3 }),
   yukseklik: numeric("yukseklik", { precision: 12, scale: 3 }),
   extraShipping: numeric("extra_shipping", { precision: 12, scale: 2 }),
+  // Görseller
+  images: jsonb("images").$type<string[]>().notNull().default([]),
   // SEO
   metaTitle: text("meta_title"),
   metaDescription: text("meta_description"),

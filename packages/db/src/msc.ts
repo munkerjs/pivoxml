@@ -49,12 +49,13 @@ export interface MscInput {
   supplierMargin?: string | null; marginValue?: string | null; marginType?: MscMarginType; vatRate?: string | null; saleCurrency?: string;
   stock?: number; minStock?: number | null; maxStock?: number | null; orderIncrement?: number; unit?: string | null;
   weight?: string | null; en?: string | null; boy?: string | null; yukseklik?: string | null; extraShipping?: string | null;
+  images?: string[];
   metaTitle?: string | null; metaDescription?: string | null; metaKeywords?: string[]; sefUrl?: string | null;
   lockedFields?: string[];
 }
 
-export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields">> {
-  id: string; tenantId: string; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
+export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
+  id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
 }
 
 const ASSIGNABLE = [
@@ -63,7 +64,7 @@ const ASSIGNABLE = [
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
   "stock", "minStock", "maxStock", "orderIncrement", "unit",
-  "weight", "en", "boy", "yukseklik", "extraShipping",
+  "weight", "en", "boy", "yukseklik", "extraShipping", "images",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields",
 ] as const;
 
@@ -156,6 +157,7 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
         marginType: "percent" as const, vatRate: p.vat, saleCurrency: "TRY",
         stock: p.stock ?? 0, minStock: 1, maxStock: 1, orderIncrement: 1, unit: p.stockUnit,
         weight: p.weight, en: p.en, boy: p.boy, yukseklik: p.yukseklik, extraShipping: p.extraShipping,
+        images: (p.images ?? []) as string[],
         metaTitle: p.metaTitle, metaDescription: p.metaDescription, metaKeywords: [] as string[], sefUrl: p.sefUrl,
         lockedFields: [] as string[],
       };

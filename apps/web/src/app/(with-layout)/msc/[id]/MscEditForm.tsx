@@ -19,6 +19,7 @@ import {
 import { updateMsc, mscAiFill } from "../actions";
 import { getPublications, unpublishFromChannel } from "./publishActions";
 import { PublishModal } from "./PublishModal";
+import { MscImages } from "./MscImages";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean }
 
@@ -35,6 +36,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
     metaTitle: msc.metaTitle ?? "", metaDescription: msc.metaDescription ?? "", sefUrl: msc.sefUrl ?? "",
   });
   const [supplierMargin, setSupplierMargin] = React.useState(msc.supplierMargin ?? "");
+  const [images, setImages] = React.useState<string[]>(msc.images ?? []);
   const [keywords, setKeywords] = React.useState<string[]>(msc.metaKeywords ?? []);
   const [kwInput, setKwInput] = React.useState("");
   const [locked, setLocked] = React.useState<string[]>(msc.lockedFields ?? []);
@@ -118,6 +120,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
       stock: parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
+      images,
       metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked,
     };
     const res = await updateMsc(msc.id, patch);
@@ -148,6 +151,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="flex-wrap">
             <TabsTrigger value="temel">Temel Bilgiler</TabsTrigger>
+            <TabsTrigger value="gorsel">Görseller {images.length > 0 && <Badge variant="secondary" className="ml-1">{images.length}</Badge>}</TabsTrigger>
             <TabsTrigger value="fiyat">Fiyatlandırma</TabsTrigger>
             <TabsTrigger value="iskonto">Kademeli İskonto</TabsTrigger>
             <TabsTrigger value="stok">Stok &amp; Sipariş</TabsTrigger>
@@ -169,6 +173,10 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
             <Field label="Kısa Açıklama"><RichEditor name="shortDescription" defaultValue={msc.shortDescription ?? ""} injectHtml={shortInject} injectNonce={injectNonce} /></Field>
             <Field label="Uzun Açıklama"><RichEditor name="longDescription" defaultValue={msc.longDescription ?? ""} injectHtml={longInject} injectNonce={injectNonce} /></Field>
             <div className="flex items-center gap-2"><Switch checked={f.published} onCheckedChange={(v) => set("published", v)} /><Label>Yayınlanma Durumu (aktif)</Label></div>
+          </TabsContent>
+
+          <TabsContent value="gorsel" className="pt-4">
+            <MscImages mscId={msc.id} images={images} onChange={setImages} />
           </TabsContent>
 
           <TabsContent value="fiyat" className="space-y-4 pt-4">

@@ -288,6 +288,13 @@
       "when": 1782939602756,
       "tag": "0040_crazy_preak",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1782943161014,
+      "tag": "0041_curly_puppet_master",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,33 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getActiveAiConfig, type MscRow, type MscInput } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, type MscRow, type MscInput } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
+import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
+
+export async function uploadMscImages(formData: FormData): Promise<{ ok: boolean; urls?: string[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length === 0) return { ok: false, error: "Dosya yok." };
+  try {
+    const urls: string[] = [];
+    for (const f of files) urls.push(await saveUploadedImage(f, "msc"));
+    return { ok: true, urls };
+  } catch (e) {
+    const msg = (e as Error).message;
+    return { ok: false, error: msg === "UNSUPPORTED_TYPE" ? "Desteklenmeyen dosya türü." : msg === "FILE_TOO_LARGE" ? "Dosya 5MB'dan büyük." : msg };
+  }
+}
+
+export async function getSourceImages(mscId: string): Promise<string[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc?.sourceFeedProductId) return [];
+  const src = await getFeedProduct(tid, msc.sourceFeedProductId);
+  return src?.images ?? [];
+}
 
 export interface MscAiContent {
   shortDescription: string; longDescription: string;
