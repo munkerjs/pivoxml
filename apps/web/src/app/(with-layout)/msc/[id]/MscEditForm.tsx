@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2 } from "lucide-react";
 import type { MscRow, MscInput, MscMarginType } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
-import { updateMsc } from "../actions";
+import { updateMsc, mscAiFill } from "../actions";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean }
 
@@ -39,6 +39,24 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
   const [tab, setTab] = React.useState("temel");
   const formRef = React.useRef<HTMLFormElement>(null);
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }));
+
+  // AI ile Doldur
+  const [aiLoading, setAiLoading] = React.useState(false);
+  const [shortInject, setShortInject] = React.useState<string>();
+  const [longInject, setLongInject] = React.useState<string>();
+  const [injectNonce, setInjectNonce] = React.useState(0);
+  const runAi = async () => {
+    setAiLoading(true);
+    const r = await mscAiFill(msc.id);
+    setAiLoading(false);
+    if (!r.ok || !r.content) { toast.error(r.error ?? "AI içerik üretilemedi"); return; }
+    const c = r.content;
+    setF((s) => ({ ...s, metaTitle: c.metaTitle || s.metaTitle, metaDescription: c.metaDescription || s.metaDescription, sefUrl: c.sefUrl || s.sefUrl }));
+    if (c.metaKeywords.length) setKeywords(c.metaKeywords);
+    setShortInject(c.shortDescription); setLongInject(c.longDescription); setInjectNonce((n) => n + 1);
+    setLocked((l) => Array.from(new Set([...l, "shortDescription", "longDescription", "metaTitle", "metaDescription", "sefUrl"])));
+    toast.success("AI içerikleri dolduruldu ve ilgili alanlar kilitlendi. Kaydetmeyi unutmayın.");
+  };
 
   const discounts = [f.d1, f.d2, f.d3, f.d4, f.d5].map((d) => parseFloat(d) || 0);
   const priceArgs = {
@@ -101,6 +119,9 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
           <h1 className="text-2xl font-bold leading-tight tracking-tight">{f.name || "—"}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={aiLoading} onClick={runAi} title="Açıklama + SEO alanlarını varsayılan AI modeliyle doldur ve kilitle">
+            {aiLoading ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur
+          </Button>
           {f.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge>}
           <span className="text-sm text-muted-foreground">Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span></span>
         </div>
@@ -128,8 +149,8 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
               <Field label="Marka"><Input value={f.brand} onChange={(e) => set("brand", e.target.value)} /></Field>
               <Field label="Kategori"><Input value={f.category} onChange={(e) => set("category", e.target.value)} /></Field>
             </div>
-            <Field label="Kısa Açıklama"><RichEditor name="shortDescription" defaultValue={msc.shortDescription ?? ""} /></Field>
-            <Field label="Uzun Açıklama"><RichEditor name="longDescription" defaultValue={msc.longDescription ?? ""} /></Field>
+            <Field label="Kısa Açıklama"><RichEditor name="shortDescription" defaultValue={msc.shortDescription ?? ""} injectHtml={shortInject} injectNonce={injectNonce} /></Field>
+            <Field label="Uzun Açıklama"><RichEditor name="longDescription" defaultValue={msc.longDescription ?? ""} injectHtml={longInject} injectNonce={injectNonce} /></Field>
             <div className="flex items-center gap-2"><Switch checked={f.published} onCheckedChange={(v) => set("published", v)} /><Label>Yayınlanma Durumu (aktif)</Label></div>
           </TabsContent>
 

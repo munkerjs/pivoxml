@@ -81,6 +81,21 @@ export interface PlatformSettingsPatch {
   paymentSecretKey?: string;
 }
 
+export interface ActiveAiConfig { provider: "anthropic" | "openai" | "gemini"; modelId: string; apiKey: string }
+/** Sistemde tanımlı varsayılan (aktif) AI modeli + çözülmüş API anahtarı. Anahtar yoksa null. */
+export async function getActiveAiConfig(db: Database = getDb()): Promise<ActiveAiConfig | null> {
+  const r = await ensureRow(db);
+  let provider: "anthropic" | "openai" | "gemini" = "anthropic";
+  let modelId = r.anthropicModel;
+  if (r.activeAiModelId) {
+    const m = await db.query.aiModels.findFirst({ where: eq(schema.aiModels.id, r.activeAiModelId) });
+    if (m) { provider = m.provider as typeof provider; modelId = m.modelId; }
+  }
+  const enc = provider === "openai" ? r.openaiApiKeyEnc : provider === "gemini" ? r.geminiApiKeyEnc : r.anthropicApiKeyEnc;
+  if (!enc) return null;
+  return { provider, modelId, apiKey: decryptSecret(enc) };
+}
+
 async function ensureRow(db: Database) {
   const found = await db.query.platformSettings.findFirst({
     where: eq(schema.platformSettings.id, SINGLETON_ID),

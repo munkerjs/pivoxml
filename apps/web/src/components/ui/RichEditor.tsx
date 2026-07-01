@@ -16,8 +16,11 @@ function ToolBtn({ active, disabled, onClick, title, children }: { active?: bool
 }
 const Sep = () => <div className="mx-0.5 my-1 w-px bg-border" />;
 
-/** Tiptap zengin editör; HTML çıktısını `name` adlı gizli input'a yazar. */
-export function RichEditor({ name, defaultValue = "" }: { name: string; defaultValue?: string }) {
+/**
+ * Tiptap zengin editör; HTML çıktısını `name` adlı gizli input'a yazar.
+ * injectNonce her değiştiğinde injectHtml editöre programatik yazılır (ör. AI ile Doldur).
+ */
+export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number }) {
   const [html, setHtml] = React.useState(defaultValue);
   const editor = useEditor({
     extensions: [
@@ -29,6 +32,11 @@ export function RichEditor({ name, defaultValue = "" }: { name: string; defaultV
     onUpdate: ({ editor }) => setHtml(editor.getHTML()),
     editorProps: { attributes: { class: "prose prose-sm max-w-none min-h-[220px] p-3 focus:outline-none dark:prose-invert" } },
   });
+
+  React.useEffect(() => {
+    if (injectNonce && editor && injectHtml != null) { editor.commands.setContent(injectHtml); setHtml(injectHtml); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [injectNonce]);
 
   const setLink = React.useCallback(() => {
     if (!editor) return;

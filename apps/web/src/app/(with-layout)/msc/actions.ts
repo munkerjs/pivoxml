@@ -1,7 +1,58 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, type MscRow, type MscInput } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getActiveAiConfig, type MscRow, type MscInput } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { generateText, extractJson } from "@/lib/ai/generate";
 import type { DataGridQuery } from "@/components/common/DataGrid";
+
+export interface MscAiContent {
+  shortDescription: string; longDescription: string;
+  metaTitle: string; metaDescription: string; metaKeywords: string[]; sefUrl: string;
+}
+
+const AI_SYSTEM = `Sen, e-ticaret için Türkçe içerik üreten uzman bir kıdemli içerik yazarısın. Görevin, verilen ürün için satışa dönük, doğru ve özgün metinler yazmak.
+
+KURALLAR:
+- SEO uyumlu: anahtar kelimeleri doğal biçimde, aşırıya kaçmadan yerleştir; başlık ve açıklamalarda arama niyetini karşıla.
+- GEO (Generative Engine Optimization) uyumlu: net, yapılandırılmış, soru-cevaba uygun, kaynak niteliğinde bilgi ver; ürünün ne olduğu, kime uygun olduğu, faydaları açık olsun.
+- HUMANIZER: Metin bir insan tarafından yazılmış gibi doğal aksın. Yapay zeka klişelerinden ("dünyasına adım atın", "olmazsa olmaz", "kalitenin adresi", "unutulmaz bir deneyim") KESİNLİKLE kaçın. Robotik, tekrarlı, abartılı pazarlama dili kullanma.
+- Uydurma yapma: elindeki bilgiden emin olmadığın teknik özellik/rakam ekleme.
+- Uzun açıklamada uygun yerlerde <h3> alt başlıklar ve <ul><li> maddeler kullan; kısa açıklama 2-3 cümlelik sade bir özet olsun.
+- Dil: Türkçe. Marka ve model adlarını olduğu gibi koru.
+
+ÇIKTI: SADECE aşağıdaki anahtarlara sahip geçerli bir JSON döndür, başka hiçbir şey yazma:
+{"shortDescription": "<p>...</p>", "longDescription": "<h3>...</h3><p>...</p><ul><li>...</li></ul>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug"}`;
+
+export async function mscAiFill(id: string): Promise<{ ok: boolean; content?: MscAiContent; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  const msc = await getMasterStockCard(tid, id);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  const cfg = await getActiveAiConfig();
+  if (!cfg) return { ok: false, error: "Sistemde tanımlı aktif AI modeli veya API anahtarı yok (Yönetim → Genel Ayarlar)." };
+
+  const ctx = [
+    `Ürün adı: ${msc.name}`,
+    msc.brand ? `Marka: ${msc.brand}` : "",
+    msc.category ? `Kategori: ${msc.category}` : "",
+    msc.sku ? `Stok kodu: ${msc.sku}` : "",
+    msc.barcode ? `Barkod: ${msc.barcode}` : "",
+    msc.shortDescription ? `Mevcut kısa açıklama (referans): ${msc.shortDescription.replace(/<[^>]+>/g, " ").slice(0, 500)}` : "",
+  ].filter(Boolean).join("\n");
+
+  try {
+    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}`, 2500);
+    const c = extractJson<Partial<MscAiContent>>(raw);
+    return {
+      ok: true, content: {
+        shortDescription: String(c.shortDescription ?? ""), longDescription: String(c.longDescription ?? ""),
+        metaTitle: String(c.metaTitle ?? ""), metaDescription: String(c.metaDescription ?? ""),
+        metaKeywords: Array.isArray(c.metaKeywords) ? c.metaKeywords.map(String) : [], sefUrl: String(c.sefUrl ?? ""),
+      },
+    };
+  } catch (e) {
+    return { ok: false, error: "AI içerik üretilemedi: " + (e as Error).message };
+  }
+}
 
 export async function fetchMscPage(q: DataGridQuery): Promise<{ rows: MscRow[]; total: number }> {
   const tid = await currentTenantId();
