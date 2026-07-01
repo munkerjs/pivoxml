@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { RichEditor } from "@/components/ui/RichEditor";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
+import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { createMsc, getSupplierMargin } from "./mscActions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -137,13 +138,21 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
   return (
     <form ref={formRef} onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
-      {/* Ürün başlığı */}
-      <div className="flex items-center gap-3 border-b pb-3">
+      {/* Ürün başlığı + kaynak özet */}
+      <div className="flex items-start gap-3 border-b pb-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {product.images?.[0] ? <img src={product.images[0]} alt="" className="size-12 shrink-0 rounded object-cover" /> : <div className="size-12 shrink-0 rounded bg-muted" />}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{product.name ?? product.matchValue}</p>
           <p className="text-xs text-muted-foreground">{product.supplierName ?? "—"} · {product.feedName ?? "—"}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+            <Chip label="Ham Fiyat" value={fmtPrice(product.price, product.currency)} />
+            <Chip label="Para Birimi" value={product.currency ? `${currencySymbol(product.currency)} ${product.currency}` : "—"} />
+            <Chip label="KDV" value={fmtVat(product.vat)} />
+            <Chip label="Stok" value={String(product.stock ?? 0)} />
+            <Chip label="Birim" value={product.stockUnit || "—"} />
+            <Chip label="SKU" value={product.sku || "—"} mono />
+          </div>
         </div>
       </div>
 
@@ -302,6 +311,14 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+}
+function Chip({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-0.5">
+      <span className="text-muted-foreground">{label}:</span>
+      <span className={mono ? "font-mono font-medium" : "font-medium"}>{value}</span>
+    </span>
+  );
 }
 function Row({ label, value, strong, muted }: { label: string; value: React.ReactNode; strong?: boolean; muted?: boolean }) {
   return <div className={`flex items-center justify-between py-0.5 ${muted ? "text-muted-foreground" : ""}`}><span>{label}</span><span className={strong ? "text-base font-bold tabular-nums" : "font-medium tabular-nums"}>{value}</span></div>;
