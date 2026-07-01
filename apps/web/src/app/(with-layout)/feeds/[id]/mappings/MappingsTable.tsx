@@ -56,10 +56,10 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
         toolbar={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4" /> Yeni Ekle</Button>}
         onRowDoubleClick={(m) => setEdit(m)}
       />
-      <Modal open={open} onClose={() => setOpen(false)} title="Yeni Eşleştirme">
+      <Modal open={open} onClose={() => setOpen(false)} title="Yeni Eşleştirme" className="max-w-3xl">
         <MappingForm feedId={feedId} targetFields={availableFields} requiredKeys={requiredKeys} strategies={strategies} transforms={transforms} combineModes={combineModes} onDone={() => setOpen(false)} />
       </Modal>
-      <Modal open={!!edit} onClose={() => setEdit(null)} title="Eşleştirmeyi Düzenle">
+      <Modal open={!!edit} onClose={() => setEdit(null)} title="Eşleştirmeyi Düzenle" className="max-w-3xl">
         {edit && (
           <MappingForm key={edit.id} feedId={feedId} mapping={edit} targetFields={editFields} requiredKeys={requiredKeys}
             strategies={strategies} transforms={transforms} combineModes={combineModes} onDone={() => setEdit(null)} />
