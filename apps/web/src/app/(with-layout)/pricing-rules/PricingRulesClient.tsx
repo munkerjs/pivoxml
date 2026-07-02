@@ -67,14 +67,14 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
         priority: parseInt(draft.priority) || 100, isActive: draft.isActive,
         conditions: draft.conditions.filter((c) => c.value.trim() !== "" || c.operator === "eq"),
       });
-      if (r.ok) { toast.success("Kaydedildi"); setOpen(false); reload(); }
+      if (r.ok) { toast.success(r.synced ? `Kaydedildi · yayındaki ${r.synced} üründe fiyat güncellendi` : "Kaydedildi"); setOpen(false); reload(); }
       else toast.error(r.error ?? "Kaydedilemedi");
     } finally { setSaving(false); }
   };
 
   const del = async (r: PricingRuleRow) => {
     if (!(await confirmDialog({ text: `"${r.name}" silinsin mi?`, danger: true, confirmText: "Sil" }))) return;
-    await removePricingRule(r.id); toast.success("Silindi"); reload();
+    const res = await removePricingRule(r.id); toast.success(res.synced ? `Silindi · yayındaki ${res.synced} üründe fiyat güncellendi` : "Silindi"); reload();
   };
 
   return (

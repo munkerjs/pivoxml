@@ -1,7 +1,7 @@
 "use server";
 import {
   getChannelCredentials, getMasterStockCard, getFeedProduct,
-  upsertPublication, getPublication, listPublicationsForMsc, setPublicationResult, listActivePricingRules,
+  upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
   type PublicationRow, type PricingRuleRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -205,6 +205,19 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
     try { const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) }); if (r.ok) updated++; } catch { /* atla */ }
   }
   return { ok: true, updated };
+}
+
+/** Fiyat kuralı değişince: yayında olan TÜM ürünlerin site fiyatlarını yeniden hesaplayıp gönderir. */
+export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products: number; updated: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, products: 0, updated: 0 };
+  const ids = await listPublishedMscIds(tid);
+  let updated = 0;
+  for (const id of ids) {
+    const r = await syncPublishedPrices(id);
+    if (r.ok) updated += r.updated;
+  }
+  return { ok: true, products: ids.length, updated };
 }
 
 export async function unpublishFromChannel(mscId: string, channelId: string): Promise<{ ok: boolean; error?: string }> {

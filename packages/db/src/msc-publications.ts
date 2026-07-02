@@ -1,8 +1,18 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
 export type PublicationStatus = "draft" | "published";
+
+/** En az bir kanalda yayında (woo_product_id dolu) olan benzersiz MSC id'leri. */
+export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.selectDistinct({ mscId: schema.mscPublications.mscId })
+      .from(schema.mscPublications)
+      .where(isNotNull(schema.mscPublications.wooProductId));
+    return rows.map((r) => r.mscId);
+  });
+}
 
 export interface PublicationRow {
   id: string; tenantId: string; mscId: string; channelId: string;
