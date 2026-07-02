@@ -57,10 +57,18 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Ürün Adı", price: "Fiyat", stock: "Stok",
   shortDescription: "Kısa Açıklama", longDescription: "Açıklama",
   category: "Kategori", brand: "Marka",
+  barcode: "Barkod (GTIN)", modelNo: "Model No (MPN)",
+  unit: "Miktar Birimi", tax: "Vergi Kategorisi",
+  minOrder: "Min. Sipariş Adedi", maxOrder: "Maks. Sipariş Adedi",
+  quantityStep: "Sipariş Katı", shipping: "Kargo Aktif",
   metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut / Kargo",
 };
 const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand"];
-const SMART_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "metaTitle", "metaDescription", "dimensions"];
+const SMART_FIELDS = [
+  "name", "price", "stock", "shortDescription", "longDescription",
+  "barcode", "modelNo", "unit", "tax", "minOrder", "maxOrder", "quantityStep", "shipping",
+  "metaTitle", "metaDescription", "dimensions",
+];
 
 /** Var olan ayardan seçili alan kümesini kurar (null/eksik = hepsi işaretli). */
 function initFields(fields: string[], existing?: string[] | null): Set<string> {

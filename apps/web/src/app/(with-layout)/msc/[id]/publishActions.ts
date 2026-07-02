@@ -184,13 +184,22 @@ function htmlToText(html: string): string {
     .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** Alan seçimi anahtarı → SmartStore ürün gövdesi özellikleri (güncelleme süzgeci için). */
+/** Alan seçimi anahtarı → SmartStore ürün gövdesi özellikleri (güncelleme süzgeci için).
+ *  API üzerinden gönderdiğimiz güncellenebilir tüm alanları kapsar. */
 const FIELD_TO_SMART: Record<string, string[]> = {
-  name: ["Name", "Gtin", "ManufacturerPartNumber"],
+  name: ["Name"],
   price: ["Price"],
   stock: ["StockQuantity"],
   shortDescription: ["ShortDescription"],
   longDescription: ["FullDescription"],
+  barcode: ["Gtin"],
+  modelNo: ["ManufacturerPartNumber"],
+  unit: ["QuantityUnitId"],
+  tax: ["TaxCategoryId"],
+  minOrder: ["OrderMinimumQuantity"],
+  maxOrder: ["OrderMaximumQuantity"],
+  quantityStep: ["QuantityStep"],
+  shipping: ["IsShippingEnabled"],
   metaTitle: ["MetaTitle"],
   metaDescription: ["MetaDescription"],
   dimensions: ["Weight", "Length", "Width", "Height", "AdditionalShippingCharge"],
@@ -217,8 +226,7 @@ async function smartUploadImages(c: ChannelCredentials, productId: number, urls:
 }
 
 /** SmartStore'a yayınla: SKU'ya göre upsert. Fiyat kanal KDV ayarına göre.
- *  - Bizim daha önce açtığımız ürün → tüm alanlar güncellenir.
- *  - SKU ile bulunan (müşterinin) ürün → yalnız fiyat + stok güncellenir (içerik korunur).
+ *  - Var olan ürün (bizim/müşterinin) → "Güncellenecek Alanlar" seçimine göre alanlar güncellenir (null = hepsi).
  *  - Yoksa → yeni ürün + görsel yükleme + kategori/marka bağlama. */
 async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub: PublicationRow | null, s: PublishSettings): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
   try {
