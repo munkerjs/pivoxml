@@ -5,8 +5,13 @@ import * as schema from "./schema";
 
 export type Database = PostgresJsDatabase<typeof schema>;
 
-let sqlClient: ReturnType<typeof postgres> | null = null;
-let db: Database | null = null;
+// Havuzu globalThis'te sakla: Next dev HMR modülü yeniden değerlendirdiğinde eski
+// bağlantı havuzu öksüz kalıp "too many clients already"e yol açmasın — aynı havuz
+// yeniden kullanılır. (Süreç başına tekildir; worker ve web kendi havuzlarını tutar.)
+const globalForDb = globalThis as unknown as {
+  __velocitySql?: ReturnType<typeof postgres>;
+  __velocityDb?: Database;
+};
 
 function connectionUrl(): string {
   const url = process.env.DATABASE_URL;
@@ -17,11 +22,11 @@ function connectionUrl(): string {
 /** Admin (unscoped) database handle. With RLS, tenant-owned tables return no rows
  * unless a tenant context is set, so use `withTenant` for tenant data. */
 export function getDb(url: string = connectionUrl()): Database {
-  if (!db) {
-    sqlClient = postgres(url, { max: 5 });
-    db = drizzle(sqlClient, { schema });
+  if (!globalForDb.__velocityDb) {
+    globalForDb.__velocitySql = postgres(url, { max: 5 });
+    globalForDb.__velocityDb = drizzle(globalForDb.__velocitySql, { schema });
   }
-  return db;
+  return globalForDb.__velocityDb;
 }
 
 /** Run `fn` inside a transaction scoped to `tenantId`. Switches to the restricted
@@ -43,9 +48,9 @@ export async function withTenant<T>(
 }
 
 export async function closeDb(): Promise<void> {
-  if (sqlClient) {
-    await sqlClient.end();
-    sqlClient = null;
-    db = null;
+  if (globalForDb.__velocitySql) {
+    await globalForDb.__velocitySql.end();
+    globalForDb.__velocitySql = undefined;
+    globalForDb.__velocityDb = undefined;
   }
 }
