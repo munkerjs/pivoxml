@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
+import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { fetchMscPage } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
@@ -42,7 +43,9 @@ function toFilters(d: Draft): MscFilters {
   };
 }
 
-export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets }) {
+const prCtx = (r: MscRow) => ({ sku: r.sku ?? "", category: r.category ?? "", brand: r.brand ?? "", name: r.name });
+
+export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets; rules?: PrRule[] }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
@@ -55,6 +58,15 @@ export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { r
   const sold = baseFilter?.sold === "yes";
 
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
+    { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
+      const img = row.original.images?.[0];
+      return (
+        <Link href={`/msc/${row.original.id}${sold ? "?from=sold" : ""}`} title="Ürün detayı">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {img ? <img src={img} alt="" className="size-10 rounded object-cover transition hover:opacity-80" /> : <div className="size-10 rounded bg-muted" />}
+        </Link>
+      );
+    } },
     { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}${baseFilter?.sold === "yes" ? "?from=sold" : ""}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
@@ -82,6 +94,12 @@ export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { r
       );
     } }] as ColumnDef<MscRow, unknown>[] : []),
     { id: "vat", header: "KDV", enableSorting: false, cell: ({ row }) => fmtVat(row.original.vatRate) },
+    ...(sold ? [{ id: "salePrice", header: "Satış Fiyatı", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
+      const r = row.original;
+      const exVat = applyPricingRules(rowPricing(r).saleExVatTRY, prCtx(r), rules).finalExVat;
+      const inc = exVat * (1 + num(r.vatRate) / 100);
+      return <span className="whitespace-nowrap font-semibold" title="Kâr + fiyat kuralları + KDV sonrası, sitedeki satış fiyatı">{fmtTRY(inc)}</span>;
+    } }] as ColumnDef<MscRow, unknown>[] : []),
     { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
     { id: "channels", header: "Kanal Sayısı", enableSorting: false, cell: ({ row }) => {
       const n = row.original.publishedCount ?? 0;
@@ -89,7 +107,7 @@ export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { r
     } },
     { id: "published", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge> },
     { accessorKey: "createdAt", header: "Oluşturulma", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },
-  ], [sold]);
+  ], [sold, rules]);
 
   const filtersSlot = (
     <div className="space-y-3">

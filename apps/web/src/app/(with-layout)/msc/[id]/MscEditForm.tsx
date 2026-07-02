@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { RichEditor } from "@/components/ui/RichEditor";
+import { confirmDialog } from "@/lib/confirm";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, seoAnalyze, SeoScore, GooglePreview, type F,
@@ -90,6 +91,12 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
   React.useEffect(() => { loadPubs(); }, [loadPubs]);
   const pubOf = (channelId: string) => pubs.find((p) => p.channelId === channelId);
   const onUnpublish = async (channelId: string) => {
+    const site = channels.find((c) => c.id === channelId)?.name ?? "site";
+    if (!(await confirmDialog({
+      title: "Siteden kaldırılsın mı?",
+      text: `Ürün "${site}" sitesinden ve galerisindeki görselleri silinecek. Sonra tekrar yayınlarsan mevcut ayarlarla yeni bir ürün olarak açılır. Devam edilsin mi?`,
+      danger: true, confirmText: "Evet, kaldır",
+    }))) return;
     setPubBusy(true);
     const r = await unpublishFromChannel(msc.id, channelId);
     setPubBusy(false);
