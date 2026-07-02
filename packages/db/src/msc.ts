@@ -110,7 +110,29 @@ export async function listMasterStockCards(tenantId: string): Promise<MscRow[]> 
   });
 }
 
-export interface MscFilters { name?: string; brand?: string; sku?: string; category?: string; published?: "yes" | "no"; sold?: "yes" | "no" }
+export interface MscFilters {
+  name?: string; brand?: string; sku?: string; barcode?: string; modelNo?: string; category?: string;
+  currency?: string; unit?: string; vat?: string; supplierId?: string;
+  priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
+  published?: "yes" | "no"; sold?: "yes" | "no";
+}
+export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[] }
+
+/** İşlem Bekleyenler / Yayınlanan liste filtreleri için seçenek listeleri (bu tenant'ın MSC'lerinden). */
+export async function getMscFacets(tenantId: string): Promise<MscFacets> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards, sup = schema.suppliers;
+    const distinct = async (col: typeof c.brand): Promise<string[]> => {
+      const rows = await tx.selectDistinct({ v: col }).from(c).where(sql`${col} is not null and ${col} <> ''`);
+      return rows.map((r) => r.v).filter((v): v is string => !!v).sort((a, b) => a.localeCompare(b, "tr"));
+    };
+    const [brands, currencies, units, vats, suppliers] = await Promise.all([
+      distinct(c.brand), distinct(c.costCurrency), distinct(c.unit), distinct(c.vatRate),
+      tx.selectDistinct({ id: sup.id, name: sup.name }).from(c).innerJoin(sup, eq(sup.id, c.supplierId)).orderBy(asc(sup.name)),
+    ]);
+    return { brands, currencies, units, vats, suppliers };
+  });
+}
 export interface MscPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: MscFilters }
 export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery): Promise<{ rows: MscRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
@@ -123,9 +145,20 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const f = q.filters ?? {};
     if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
     if (f.name) conds.push(ilike(c.name, `%${f.name}%`));
-    if (f.brand) conds.push(ilike(c.brand, `%${f.brand}%`));
+    if (f.brand) conds.push(eq(c.brand, f.brand));
     if (f.sku) conds.push(ilike(c.sku, `%${f.sku}%`));
+    if (f.barcode) conds.push(ilike(c.barcode, `%${f.barcode}%`));
+    if (f.modelNo) conds.push(ilike(c.modelNo, `%${f.modelNo}%`));
     if (f.category) conds.push(ilike(c.category, `%${f.category}%`));
+    if (f.currency) conds.push(eq(c.costCurrency, f.currency));
+    if (f.unit) conds.push(eq(c.unit, f.unit));
+    if (f.vat) conds.push(eq(c.vatRate, f.vat));
+    if (f.supplierId) conds.push(eq(c.supplierId, f.supplierId));
+    if (f.priceMin != null) conds.push(sql`${c.listPrice} >= ${String(f.priceMin)}`);
+    if (f.priceMax != null) conds.push(sql`${c.listPrice} <= ${String(f.priceMax)}`);
+    if (f.stockMin != null) conds.push(sql`${c.stock} >= ${f.stockMin}`);
+    if (f.stockMax != null) conds.push(sql`${c.stock} <= ${f.stockMax}`);
+    if (f.noImages) conds.push(sql`jsonb_array_length(${c.images}) = 0`);
     if (f.published === "yes") conds.push(eq(c.published, true));
     if (f.published === "no") conds.push(eq(c.published, false));
     if (f.sold === "yes") conds.push(soldExists);

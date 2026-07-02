@@ -2,34 +2,46 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { MscRow, MscFilters } from "@velocity/db";
+import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { fmtPrice, fmtVat } from "@/lib/feeds/format";
+import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { fetchMscPage } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 
-interface Draft { name: string; brand: string; sku: string; category: string; published: string; sold: string }
-const EMPTY: Draft = { name: "", brand: "", sku: "", category: "", published: "", sold: "" };
+interface Draft {
+  name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
+  priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
+  published: string; sold: string;
+}
+const EMPTY: Draft = {
+  name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
+  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "",
+};
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
+  const n = (v: string) => (v.trim() === "" ? undefined : Number(v));
   return {
-    name: s(d.name), brand: s(d.brand), sku: s(d.sku), category: s(d.category),
+    name: s(d.name), supplierId: s(d.supplierId), brand: s(d.brand), noImages: d.noImages || undefined,
+    sku: s(d.sku), barcode: s(d.gtin), modelNo: s(d.mpn), category: s(d.category),
+    priceMin: n(d.priceMin), priceMax: n(d.priceMax), vat: s(d.vat), currency: s(d.currency),
+    stockMin: n(d.stockMin), stockMax: n(d.stockMax), unit: s(d.unit),
     published: (d.published as "yes" | "no") || undefined, sold: (d.sold as "yes" | "no") || undefined,
   };
 }
 
-export function MscGrid({ initialData, baseFilter }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters }) {
+export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
-  const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "").length;
+  const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
   const eff = { ...filters, ...baseFilter }; // baseFilter her zaman geçerli (ör. Satıştaki Ürünler → sold:"yes")
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
+  const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
 
@@ -52,15 +64,38 @@ export function MscGrid({ initialData, baseFilter }: { initialData?: { rows: Msc
   const filtersSlot = (
     <div className="space-y-3">
       <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Marka"><Input value={draft.brand} onChange={(e) => set("brand", e.target.value)} /></Field>
-        <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
-      </div>
+      <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => set("supplierId", v)} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
+      <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
       <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} /></Field>
+      <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
-        {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
+        <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
+        <Field label="Barkod (GTIN)"><Input value={draft.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
       </div>
+      <Field label="MPN / Model No"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
+      <Field label="Fiyat Aralığı">
+        <div className="flex items-center gap-2">
+          <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
+          <span className="text-muted-foreground">–</span>
+          <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+        </div>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="KDV Oranı"><SearchSelect value={draft.vat} onChange={(v) => set("vat", v)} options={facets.vats.map((v) => ({ value: v, label: `%${parseFloat(v)}` }))} /></Field>
+        <Field label="Para Birimi"><SearchSelect value={draft.currency} onChange={(v) => set("currency", v)} options={facets.currencies.map((c) => ({ value: c, label: `${currencySymbol(c)} ${c}` }))} /></Field>
+      </div>
+      <Field label="Stok Sayısı">
+        <div className="flex items-center gap-2">
+          <Input type="number" placeholder="min" value={draft.stockMin} onChange={(e) => set("stockMin", e.target.value)} />
+          <span className="text-muted-foreground">–</span>
+          <Input type="number" placeholder="max" value={draft.stockMax} onChange={(e) => set("stockMax", e.target.value)} />
+        </div>
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Stok Birimi"><SearchSelect value={draft.unit} onChange={(v) => set("unit", v)} options={opts(facets.units)} /></Field>
+        <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
+      </div>
+      {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
     </div>
   );
 
