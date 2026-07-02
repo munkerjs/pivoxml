@@ -1,0 +1,70 @@
+// Fiyat kuralları uygulama motoru — saf, client-safe (DB import etmez).
+// KDV hariç satış fiyatının üzerine, eşleşen kuralları öncelik sırasıyla kümülatif uygular.
+
+export type PrField = "sku" | "category" | "brand" | "name";
+export type PrOperator = "eq" | "contains" | "starts_with" | "in_list" | "not_in_list";
+
+export interface PrCondition { field: PrField; operator: PrOperator; value: string }
+export interface PrRule {
+  id: string; name: string; channelId: string | null;
+  conditionLogic: "and" | "or"; effectType: "percent" | "fixed"; effectValue: string | number;
+  priority: number; isActive: boolean; conditions: PrCondition[];
+}
+export interface PrProduct { sku: string; category: string; brand: string; name: string }
+export interface PrApplied { id: string; name: string; effectType: "percent" | "fixed"; effectValue: number; delta: number }
+export interface PrResult { baseExVat: number; finalExVat: number; applied: PrApplied[] }
+
+const norm = (s: string) => (s ?? "").trim().toLocaleLowerCase("tr-TR");
+
+function opMatch(left: string, op: PrOperator, right: string): boolean {
+  const l = norm(left);
+  if (op === "in_list" || op === "not_in_list") {
+    const set = right.split(",").map(norm).filter(Boolean);
+    const has = set.includes(l);
+    return op === "in_list" ? has : !has;
+  }
+  const r = norm(right);
+  switch (op) {
+    case "eq": return l === r;
+    case "contains": return l.includes(r);
+    case "starts_with": return l.startsWith(r);
+    default: return false;
+  }
+}
+
+function ruleMatches(rule: PrRule, p: PrProduct): boolean {
+  if (rule.conditions.length === 0) return false; // koşulsuz kural tüm ürünlere uygulanmasın
+  const results = rule.conditions.map((c) => opMatch(p[c.field] ?? "", c.operator, c.value));
+  return rule.conditionLogic === "or" ? results.some(Boolean) : results.every(Boolean);
+}
+
+/**
+ * baseExVat (₺, KDV hariç) üzerine eşleşen aktif kuralları uygular.
+ * channelId verilirse: yalnız o siteye ait + tüm-site (channelId null) kuralları.
+ */
+export function applyPricingRules(baseExVat: number, product: PrProduct, rules: PrRule[], channelId?: string | null): PrResult {
+  const eligible = rules
+    .filter((r) => r.isActive)
+    .filter((r) => r.channelId == null || (channelId != null && r.channelId === channelId))
+    .sort((a, b) => a.priority - b.priority);
+
+  let current = baseExVat;
+  const applied: PrApplied[] = [];
+  for (const r of eligible) {
+    if (!ruleMatches(r, product)) continue;
+    const val = typeof r.effectValue === "number" ? r.effectValue : parseFloat(r.effectValue) || 0;
+    const delta = r.effectType === "percent" ? (current * val) / 100 : val;
+    current += delta;
+    applied.push({ id: r.id, name: r.name, effectType: r.effectType, effectValue: val, delta });
+  }
+  if (current < 0) current = 0;
+  return { baseExVat, finalExVat: current, applied };
+}
+
+export const OPERATOR_LABELS: Record<PrOperator, string> = {
+  eq: "eşittir", contains: "içerir", starts_with: "ile başlar",
+  in_list: "listede var (virgüllü)", not_in_list: "listede yok (virgüllü)",
+};
+export const FIELD_LABELS: Record<PrField, string> = {
+  sku: "Stok Kodu (SKU)", category: "Kategori", brand: "Marka", name: "Ürün Adı",
+};

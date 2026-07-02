@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
-  ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing,
+  ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal,
 } from "lucide-react";
 
 export interface NavItem {
@@ -36,6 +36,7 @@ export const appNav: NavGroup[] = [
       { label: "Bekleme Havuzu", href: "/feeds/products", icon: PackageSearch },
       { label: "İşlem Bekleyenler", href: "/msc", icon: PackageCheck },
       { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
+      { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
     ],
   },
   {

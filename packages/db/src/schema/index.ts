@@ -5,3 +5,4 @@ export * from "./app";
 export * from "./feeds";
 export * from "./channels";
 export * from "./notifications";
+export * from "./pricing-rules";

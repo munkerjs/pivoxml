@@ -1,12 +1,24 @@
 "use server";
 import {
   getChannelCredentials, getMasterStockCard, getFeedProduct,
-  upsertPublication, getPublication, listPublicationsForMsc, setPublicationResult,
-  type PublicationRow,
+  upsertPublication, getPublication, listPublicationsForMsc, setPublicationResult, listActivePricingRules,
+  type PublicationRow, type PricingRuleRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest, wpV2Request } from "@/lib/woo/client";
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
+import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
+
+/** DB kural satırlarını saf motor formatına çevirir. */
+function toPrRules(rules: PricingRuleRow[]): PrRule[] {
+  return rules.map((r) => ({
+    id: r.id, name: r.name, channelId: r.channelId, conditionLogic: r.conditionLogic,
+    effectType: r.effectType, effectValue: r.effectValue, priority: r.priority, isActive: r.isActive,
+    conditions: r.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
+  }));
+}
+type PricedMsc = { sku: string | null; category: string | null; brand: string | null; name: string };
+const prCtx = (msc: PricedMsc) => ({ sku: msc.sku ?? "", category: msc.category ?? "", brand: msc.brand ?? "", name: msc.name ?? "" });
 
 export interface WooTerm { id: number; name: string }
 export interface WooCategory { id: number; name: string; parent: number }
@@ -117,7 +129,9 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
     marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
   });
-  const regular = pricing.saleExVatTRY;
+  // Fiyat kuralları: KDV-hariç satış fiyatının üzerine, bu siteye uygun kurallar.
+  const rules = toPrRules(await listActivePricingRules(tid));
+  const regular = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
   const totalStock = (msc.stock ?? 0) + (s.manualStock || 0);
 
   const body: Record<string, unknown> = {
@@ -176,11 +190,13 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
     supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
     marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
   });
-  const regular = pricing.saleExVatTRY;
+  const rules = toPrRules(await listActivePricingRules(tid));
   let updated = 0;
   for (const pub of pubs) {
     const c = await getChannelCredentials(tid, pub.channelId);
     if (!c) continue;
+    // Her site için kendi (+ tüm-site) fiyat kurallarını uygula.
+    const regular = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, pub.channelId).finalExVat;
     const body: Record<string, unknown> = {
       regular_price: regular.toFixed(2), manage_stock: true, stock_quantity: (msc.stock ?? 0) + (pub.manualStock || 0),
     };
