@@ -122,9 +122,11 @@ export interface MscFacets { brands: string[]; currencies: string[]; units: stri
 export async function getMscFacets(tenantId: string): Promise<MscFacets> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards, sup = schema.suppliers;
+    // NOT: vatRate numeric — SQL'de `<> ''` yapılırsa '' numeric'e çevrilmeye çalışılıp hata verir.
+    // Bu yüzden yalnız NULL'ları SQL'de eleyip boşları JS'te filtreliyoruz (metin + sayısal kolon için ortak).
     const distinct = async (col: typeof c.brand): Promise<string[]> => {
-      const rows = await tx.selectDistinct({ v: col }).from(c).where(sql`${col} is not null and ${col} <> ''`);
-      return rows.map((r) => r.v).filter((v): v is string => !!v).sort((a, b) => a.localeCompare(b, "tr"));
+      const rows = await tx.selectDistinct({ v: col }).from(c).where(sql`${col} is not null`);
+      return rows.map((r) => (r.v == null ? "" : String(r.v))).filter((v) => v !== "").sort((a, b) => a.localeCompare(b, "tr", { numeric: true }));
     };
     const [brands, currencies, units, vats, suppliers] = await Promise.all([
       distinct(c.brand), distinct(c.costCurrency), distinct(c.unit), distinct(c.vatRate),
