@@ -2,13 +2,16 @@
 import React from "react";
 import { toast } from "sonner";
 import { Loader2, Plus } from "lucide-react";
-import type { PublicationRow } from "@velocity/db";
+import type { PublicationRow, ChannelType } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { fetchWooTaxonomy, createWooBrand, createWooCategory, publishToChannel, type WooTerm, type WooCategory, type WooTaxClass, type PublishSettings } from "./publishActions";
+import {
+  fetchWooTaxonomy, createWooBrand, createWooCategory, publishToChannel, fetchSmartTaxonomy,
+  type WooTerm, type WooCategory, type WooTaxClass, type SmartTerm, type PublishSettings,
+} from "./publishActions";
 
 /** Kategorileri hiyerarşik sıralayıp girinti ile etiketler. */
 function catOptions(cats: WooCategory[]): { value: string; label: string }[] {
@@ -18,15 +21,16 @@ function catOptions(cats: WooCategory[]): { value: string; label: string }[] {
   const done = new Set<number>();
   const walk = (parent: number, depth: number) => {
     for (const c of byParent.get(parent) ?? []) {
-      out.push({ value: String(c.id), label: `${"   ".repeat(depth)}${depth > 0 ? "└ " : ""}${c.name}` });
+      out.push({ value: String(c.id), label: `${"   ".repeat(depth)}${depth > 0 ? "└ " : ""}${c.name}` });
       done.add(c.id);
       walk(c.id, depth + 1);
     }
   };
   walk(0, 0);
-  for (const c of cats) if (!done.has(c.id)) out.push({ value: String(c.id), label: c.name }); // öksüz üst
+  for (const c of cats) if (!done.has(c.id)) out.push({ value: String(c.id), label: c.name });
   return out;
 }
+const termOpts = (t: SmartTerm[]) => t.map((x) => ({ value: String(x.id), label: x.name }));
 
 const asLocal = (d: Date | string | null | undefined) => {
   if (!d) return "";
@@ -34,7 +38,6 @@ const asLocal = (d: Date | string | null | undefined) => {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}T${p(dt.getHours())}:${p(dt.getMinutes())}`;
 };
-// Woo tax_class değeri: standard → "" ; diğerleri slug.
 const taxVal = (slug: string) => (slug === "standard" ? "" : slug);
 function defaultTax(vat: string, classes: WooTaxClass[]): string {
   const v = parseFloat(vat) || 0;
@@ -43,9 +46,95 @@ function defaultTax(vat: string, classes: WooTaxClass[]): string {
   return hit ? taxVal(hit.slug) : "";
 }
 
-export function PublishModal({ mscId, channelId, mscVat, mscStock, existing, onDone }: {
-  mscId: string; channelId: string; mscVat: string; mscStock: number; existing?: PublicationRow; onDone: () => void;
-}) {
+interface CommonProps {
+  mscId: string; channelId: string; channelType: ChannelType;
+  mscVat: string; mscStock: number; mscUnit: string; mscSku: string;
+  existing?: PublicationRow; onDone: () => void;
+}
+
+export function PublishModal(props: CommonProps) {
+  return props.channelType === "smartstore" ? <SmartPublish {...props} /> : <WooPublish {...props} />;
+}
+
+// ————————————————————————————————— SmartStore —————————————————————————————————
+function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, existing, onDone }: CommonProps) {
+  const [loading, setLoading] = React.useState(true);
+  const [cats, setCats] = React.useState<SmartTerm[]>([]);
+  const [brands, setBrands] = React.useState<SmartTerm[]>([]);
+  const [units, setUnits] = React.useState<SmartTerm[]>([]);
+  const [taxes, setTaxes] = React.useState<SmartTerm[]>([]);
+  const [externalSku, setExternalSku] = React.useState(existing?.externalSku ?? "");
+  const [categoryId, setCategoryId] = React.useState(existing?.categoryId ? String(existing.categoryId) : "");
+  const [brandId, setBrandId] = React.useState(existing?.brandId ? String(existing.brandId) : "");
+  const [unitId, setUnitId] = React.useState(existing?.quantityUnitId ? String(existing.quantityUnitId) : "");
+  const [taxId, setTaxId] = React.useState(existing?.taxCategoryId ? String(existing.taxCategoryId) : "");
+  const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
+  const [publishing, setPublishing] = React.useState(false);
+
+  React.useEffect(() => {
+    fetchSmartTaxonomy(channelId).then((r) => {
+      setCats(r.categories); setBrands(r.manufacturers); setUnits(r.quantityUnits); setTaxes(r.taxCategories);
+      // Miktar birimini ürünün birimiyle otomatik eşle.
+      if (!existing?.quantityUnitId && mscUnit) {
+        const hit = r.quantityUnits.find((u) => u.name.toLocaleLowerCase("tr") === mscUnit.toLocaleLowerCase("tr"));
+        if (hit) setUnitId(String(hit.id));
+      }
+      if (!r.ok && r.error) toast.error("SmartStore verisi alınamadı: " + r.error);
+      setLoading(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channelId]);
+
+  const totalStock = mscStock + (parseInt(manualStock) || 0);
+  const targetSku = externalSku.trim() || mscSku;
+
+  const publish = async () => {
+    if (!targetSku) { toast.error("SKU yok — ürünün SKU'su boş, SmartStore SKU girin."); return; }
+    setPublishing(true);
+    const settings: PublishSettings = {
+      taxClass: "", brandId: brandId ? Number(brandId) : null, brandName: brands.find((b) => String(b.id) === brandId)?.name ?? null,
+      categoryId: categoryId ? Number(categoryId) : null, categoryName: cats.find((c) => String(c.id) === categoryId)?.name ?? null,
+      manualStock: parseInt(manualStock) || 0, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
+      externalSku: externalSku.trim() || null, quantityUnitId: unitId ? Number(unitId) : null, taxCategoryId: taxId ? Number(taxId) : null,
+    };
+    const r = await publishToChannel(mscId, channelId, settings);
+    setPublishing(false);
+    if (r.ok) { toast.success("Ürün SmartStore'a gönderildi"); onDone(); } else toast.error(r.error ?? "Gönderilemedi");
+  };
+
+  if (loading) return <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5 rounded-lg border p-3">
+        <Label className="flex items-center gap-2">SmartStore SKU <span className="text-xs font-normal text-muted-foreground">(boş = ürünün kendi SKU'su: {mscSku || "—"})</span></Label>
+        <Input value={externalSku} onChange={(e) => setExternalSku(e.target.value)} placeholder={mscSku || "SmartStore'daki ürün SKU'su"} />
+        <p className="text-xs text-muted-foreground">Bu SKU SmartStore'da varsa <strong>güncellenir</strong>, yoksa yeni açılır. Girilen SKU kaydedilir; sonraki fiyat/stok güncellemeleri hep bu kartı hedefler.</p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5"><Label>Kategori (SmartStore)</Label><SearchSelect value={categoryId} onChange={setCategoryId} options={termOpts(cats)} placeholder="Kategori seçin" /></div>
+        <div className="space-y-1.5"><Label>Marka (SmartStore)</Label><SearchSelect value={brandId} onChange={setBrandId} options={termOpts(brands)} placeholder="Marka seçin" /></div>
+        <div className="space-y-1.5"><Label>Miktar Birimi</Label><SearchSelect value={unitId} onChange={setUnitId} options={termOpts(units)} placeholder="Birim seçin" /></div>
+        <div className="space-y-1.5"><Label>Vergi Kategorisi (KDV %{parseFloat(mscVat) || 0})</Label><SearchSelect value={taxId} onChange={setTaxId} options={termOpts(taxes)} placeholder="Vergi kategorisi" /></div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label>Manuel Stok</Label>
+        <Input type="number" value={manualStock} onChange={(e) => setManualStock(e.target.value)} />
+        <p className="text-xs text-muted-foreground">Siteye giden stok = XML stok ({mscStock}) + manuel ({parseInt(manualStock) || 0}) = <strong>{totalStock}</strong></p>
+      </div>
+
+      <div className="flex justify-end gap-2 border-t pt-4">
+        <Button type="button" variant="outline" onClick={onDone}>Vazgeç</Button>
+        <Button disabled={publishing} onClick={publish}>{publishing ? "Gönderiliyor…" : existing?.wooProductId ? "Güncelle & Gönder" : "SmartStore'a Gönder"}</Button>
+      </div>
+    </div>
+  );
+}
+
+// ————————————————————————————————— WooCommerce —————————————————————————————————
+function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: CommonProps) {
   const [loading, setLoading] = React.useState(true);
   const [brands, setBrands] = React.useState<WooTerm[]>([]);
   const [categories, setCategories] = React.useState<WooCategory[]>([]);
@@ -84,7 +173,6 @@ export function PublishModal({ mscId, channelId, mscVat, mscStock, existing, onD
     if (r.ok && r.brand) { setBrands((b) => [...b, r.brand!]); setBrandId(String(r.brand.id)); setNewBrand(""); toast.success("Marka oluşturuldu"); }
     else toast.error(r.error ?? "Marka oluşturulamadı");
   };
-
   const addCategory = async () => {
     const name = newCat.trim(); if (!name) return;
     setCreatingCat(true);
@@ -128,7 +216,6 @@ export function PublishModal({ mscId, channelId, mscVat, mscStock, existing, onD
           <SearchSelect value={newCatParent} onChange={setNewCatParent} options={catOpts} placeholder="Ana kategori (üst yok)" allLabel="Ana kategori (üst yok)" />
           <Button type="button" variant="outline" size="sm" disabled={creatingCat || !newCat.trim()} onClick={addCategory}>{creatingCat ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Ekle</Button>
         </div>
-        <p className="text-xs text-muted-foreground">Üst kategori seçmezsen ana kategori olarak eklenir; seçersen onun altına eklenir.</p>
       </div>
 
       <div className="space-y-1.5 rounded-lg border p-3">

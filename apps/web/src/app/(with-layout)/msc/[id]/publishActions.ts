@@ -2,12 +2,36 @@
 import {
   getChannelCredentials, getMasterStockCard, getFeedProduct,
   upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
-  type PublicationRow, type PricingRuleRow,
+  type PublicationRow, type PricingRuleRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest, wpV2Request } from "@/lib/woo/client";
+import { smartRequest } from "@/lib/smartstore/client";
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
+
+/** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
+async function smartFinalPrice(tid: string, c: ChannelCredentials, msc: MscRow): Promise<number> {
+  const pricing = computeMscPricing({
+    listPrice: parseFloat(msc.listPrice ?? "") || 0, fxRate: parseFloat(msc.fxRate ?? "1") || 1,
+    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map((d) => parseFloat(d ?? "") || 0),
+    supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
+    marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
+  });
+  const rules = toPrRules(await listActivePricingRules(tid));
+  const exVat = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules).finalExVat;
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  return c.pricesTaxInclusive ? exVat * (1 + vat / 100) : exVat;
+}
+
+/** SmartStore'da SKU ile ürünü bulur (varsa Id döner). */
+async function smartFindBySku(c: ChannelCredentials, sku: string): Promise<number | null> {
+  const filter = encodeURIComponent(`Sku eq '${sku.replace(/'/g, "''")}'`);
+  const res = await smartRequest(c, `/Products?$filter=${filter}&$top=1&$select=Id`);
+  if (!res.ok) return null;
+  const j = (await res.json()) as { value?: { Id?: number }[] };
+  return j.value?.[0]?.Id ?? null;
+}
 
 /** DB kural satırlarını saf motor formatına çevirir. */
 function toPrRules(rules: PricingRuleRow[]): PrRule[] {
@@ -93,6 +117,79 @@ export async function createWooCategory(channelId: string, name: string, parentI
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+// ————————————————————————————————————————————————————————————————
+// SmartStore (OData)
+// ————————————————————————————————————————————————————————————————
+export interface SmartTerm { id: number; name: string }
+export interface SmartTaxonomy { ok: boolean; categories: SmartTerm[]; manufacturers: SmartTerm[]; quantityUnits: SmartTerm[]; taxCategories: SmartTerm[]; error?: string }
+
+async function smartErr(res: Response): Promise<string> {
+  let m = `HTTP ${res.status}`;
+  try {
+    const j = await res.json();
+    const em = j?.error?.message;
+    if (em) m = typeof em === "string" ? em : String(em?.value ?? m);
+  } catch { /* json değil */ }
+  return m;
+}
+
+/** SmartStore taksonomisi: kategoriler, markalar (Manufacturers), miktar birimleri, vergi kategorileri. */
+export async function fetchSmartTaxonomy(channelId: string): Promise<SmartTaxonomy> {
+  const empty: SmartTaxonomy = { ok: false, categories: [], manufacturers: [], quantityUnits: [], taxCategories: [] };
+  const { c } = await cred(channelId);
+  if (!c) return { ...empty, error: "Site bulunamadı." };
+  const get = async (entity: string, ordered = false): Promise<SmartTerm[]> => {
+    const r = await smartRequest(c, `/${entity}?$select=Id,Name&$top=1000${ordered ? "&$orderby=Name" : ""}`);
+    if (!r.ok) return [];
+    const j = (await r.json()) as { value?: { Id?: number; Name?: string }[] };
+    return (j.value ?? []).map((x) => ({ id: Number(x.Id), name: String(x.Name ?? "") })).filter((x) => x.name);
+  };
+  try {
+    const [categories, manufacturers, quantityUnits, taxCategories] = await Promise.all([
+      get("Categories", true), get("Manufacturers", true), get("QuantityUnits"), get("TaxCategories"),
+    ]);
+    return { ok: true, categories, manufacturers, quantityUnits, taxCategories };
+  } catch (e) { return { ...empty, error: (e as Error).message }; }
+}
+
+/** SmartStore'a yayınla: SKU'ya göre upsert (varsa PATCH, yoksa POST). Fiyat kanal KDV ayarına göre. */
+async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub: PublicationRow | null, s: PublishSettings): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
+  try {
+    const targetSku = (s.externalSku && s.externalSku.trim()) ? s.externalSku.trim() : (msc.sku ?? "").trim();
+    if (!targetSku) return { ok: false, error: "SKU yok. Ürünün SKU'su veya SmartStore SKU alanı gerekli." };
+    const price = await smartFinalPrice(tid, c, msc);
+    const body: Record<string, unknown> = {
+      Name: msc.name, Sku: targetSku, Price: Number(price.toFixed(2)),
+      StockQuantity: (msc.stock ?? 0) + (s.manualStock || 0), Published: true,
+      ShortDescription: msc.shortDescription ?? "", FullDescription: msc.longDescription ?? "",
+      ManageInventoryMethodId: 1,
+    };
+    if (msc.barcode) body.Gtin = msc.barcode;
+    if (msc.modelNo) body.ManufacturerPartNumber = msc.modelNo;
+    if (s.quantityUnitId) body.QuantityUnitId = s.quantityUnitId;
+    if (s.taxCategoryId) body.TaxCategoryId = s.taxCategoryId;
+
+    // Var olan ürünü bul (kayıttaki Id veya SKU ile); varsa güncelle, yoksa oluştur.
+    const existingId = pub?.wooProductId ?? await smartFindBySku(c, targetSku);
+    let productId: number;
+    if (existingId) {
+      const r = await smartRequest(c, `/Products(${existingId})`, { method: "PATCH", body: JSON.stringify(body) });
+      if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
+      productId = existingId;
+    } else {
+      const r = await smartRequest(c, "/Products", { method: "POST", body: JSON.stringify(body) });
+      if (!r.ok) return { ok: false, error: await smartErr(r) };
+      const j = (await r.json()) as { Id?: number };
+      productId = Number(j.Id);
+      // Kategori & marka bağlama yalnız yeni üründe (best-effort).
+      if (s.categoryId) await smartRequest(c, "/ProductCategories", { method: "POST", body: JSON.stringify({ ProductId: productId, CategoryId: s.categoryId }) }).catch(() => {});
+      if (s.brandId) await smartRequest(c, "/ProductManufacturers", { method: "POST", body: JSON.stringify({ ProductId: productId, ManufacturerId: s.brandId }) }).catch(() => {});
+    }
+    if (pub) await setPublicationResult(tid, pub.id, { wooProductId: productId, status: "published", lastPublishedAt: new Date() });
+    return { ok: true, wooProductId: productId };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 export async function getPublications(mscId: string): Promise<PublicationRow[]> {
   const tid = await currentTenantId();
   if (!tid) return [];
@@ -103,6 +200,8 @@ export interface PublishSettings {
   taxClass: string; brandId: number | null; brandName: string | null;
   categoryId: number | null; categoryName: string | null; manualStock: number; featured: boolean;
   saleEnabled: boolean; salePercent: string; saleFrom: string; saleTo: string;
+  // SmartStore
+  externalSku?: string | null; quantityUnitId?: number | null; taxCategoryId?: number | null;
 }
 
 export async function publishToChannel(mscId: string, channelId: string, s: PublishSettings): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
@@ -117,10 +216,14 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   await upsertPublication(tid, {
     mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
     categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, featured: s.featured,
+    externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
     saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
     saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null,
   });
   const pub = await getPublication(tid, mscId, channelId);
+
+  // SmartStore kanalı → ayrı yayın hattı.
+  if (c.type === "smartstore") return publishSmart(tid, c, msc, pub, s);
 
   // Fiyat (KDV hariç satış) + stok toplamı (XML/MSC stoğu + manuel).
   const pricing = computeMscPricing({
@@ -195,7 +298,18 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
   for (const pub of pubs) {
     const c = await getChannelCredentials(tid, pub.channelId);
     if (!c) continue;
-    // Her site için kendi (+ tüm-site) fiyat kurallarını uygula.
+    if (c.type === "smartstore") {
+      // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; hep pub'daki ürün/SKU güncellenir.
+      const priceExOrInc = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, pub.channelId).finalExVat;
+      const vat = parseFloat(msc.vatRate ?? "") || 0;
+      const price = c.pricesTaxInclusive ? priceExOrInc * (1 + vat / 100) : priceExOrInc;
+      const id = pub.wooProductId ?? await smartFindBySku(c, pub.externalSku || msc.sku || "");
+      if (!id) continue;
+      const body = { Price: Number(price.toFixed(2)), StockQuantity: (msc.stock ?? 0) + (pub.manualStock || 0), Published: true };
+      try { const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) }); if (r.ok || r.status === 204) updated++; } catch { /* atla */ }
+      continue;
+    }
+    // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula.
     const regular = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, pub.channelId).finalExVat;
     const body: Record<string, unknown> = {
       regular_price: regular.toFixed(2), manage_stock: true, stock_quantity: (msc.stock ?? 0) + (pub.manualStock || 0),
@@ -227,6 +341,14 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
   if (!c) return { ok: false, error: "Site bulunamadı." };
   const pub = await getPublication(tid, mscId, channelId);
   if (!pub || !pub.wooProductId) return { ok: false, error: "Yayın kaydı yok." };
+  // SmartStore: ürün müşteriye ait olabilir → silme, yalnız yayından kaldır (Published=false).
+  if (c.type === "smartstore") {
+    try {
+      await smartRequest(c, `/Products(${pub.wooProductId})`, { method: "PATCH", body: JSON.stringify({ Published: false }) });
+      await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+      return { ok: true };
+    } catch (e) { return { ok: false, error: (e as Error).message }; }
+  }
   try {
     await wooRequest(c, `/products/${pub.wooProductId}?force=true`, { method: "DELETE" });
     // DİKKAT: siteden ürün kaldırılınca o ürüne ait galeri görsellerini de sil (best-effort; app password gerekir).

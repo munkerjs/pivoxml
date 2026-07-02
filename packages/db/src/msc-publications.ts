@@ -18,6 +18,7 @@ export interface PublicationRow {
   id: string; tenantId: string; mscId: string; channelId: string;
   wooProductId: number | null; taxClass: string | null;
   brandId: number | null; brandName: string | null; categoryId: number | null; categoryName: string | null;
+  externalSku: string | null; quantityUnitId: number | null; taxCategoryId: number | null;
   manualStock: number; featured: boolean; saleEnabled: boolean; salePercent: string | null;
   saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[];
   lastPublishedAt: Date | null; createdAt: Date; updatedAt: Date;
@@ -27,11 +28,12 @@ export interface PublicationInput {
   mscId: string; channelId: string;
   taxClass?: string | null; brandId?: number | null; brandName?: string | null;
   categoryId?: number | null; categoryName?: string | null;
+  externalSku?: string | null; quantityUnitId?: number | null; taxCategoryId?: number | null;
   manualStock?: number; featured?: boolean;
   saleEnabled?: boolean; salePercent?: string | null; saleFrom?: Date | null; saleTo?: Date | null;
 }
 
-const SETTINGS = ["taxClass", "brandId", "brandName", "categoryId", "categoryName", "manualStock", "featured", "saleEnabled", "salePercent", "saleFrom", "saleTo"] as const;
+const SETTINGS = ["taxClass", "brandId", "brandName", "categoryId", "categoryName", "externalSku", "quantityUnitId", "taxCategoryId", "manualStock", "featured", "saleEnabled", "salePercent", "saleFrom", "saleTo"] as const;
 
 /** (mscId, channelId) yayın ayarlarını oluşturur/günceller. */
 export async function upsertPublication(tenantId: string, input: PublicationInput): Promise<{ id: string }> {

@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { Plug } from "lucide-react";
-import type { ChannelRow, ChannelAuthMethod } from "@velocity/db";
+import type { ChannelRow, ChannelAuthMethod, ChannelType } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -16,23 +16,26 @@ export function ChannelForm({ channel, onDone }: { channel?: ChannelRow; onDone?
   const editing = !!channel;
   const [f, setF] = useState({
     name: channel?.name ?? "",
+    type: (channel?.type ?? "woocommerce") as ChannelType,
     storeUrl: channel?.storeUrl ?? "",
     authMethod: (channel?.authMethod ?? "app_password") as ChannelAuthMethod,
     consumerKey: channel?.consumerKey ?? "",
     consumerSecret: "",
     username: channel?.username ?? "",
     appPassword: "",
+    pricesTaxInclusive: channel?.pricesTaxInclusive ?? false,
     status: channel?.status ?? true,
   });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  const isSmart = f.type === "smartstore";
 
   const onTest = async () => {
     setTesting(true);
     try {
       const r = await testConnection({
-        id: channel?.id, storeUrl: f.storeUrl, authMethod: f.authMethod,
+        id: channel?.id, type: f.type, storeUrl: f.storeUrl, authMethod: f.authMethod,
         consumerKey: f.consumerKey, consumerSecret: f.consumerSecret, username: f.username, appPassword: f.appPassword,
       });
       if (r.ok) toast.success(`Bağlantı başarılı${r.productCount != null ? ` · ${r.productCount} ürün` : ""}`);
@@ -46,31 +49,56 @@ export function ChannelForm({ channel, onDone }: { channel?: ChannelRow; onDone?
   return (
     <form action={async (fd) => { setSaving(true); const res = await saveChannel(fd); setSaving(false); if (res.ok) { toast.success(editing ? "Site güncellendi" : "Site eklendi"); onDone?.(); } else toast.error(res.error ?? "Kaydedilemedi"); }} className="space-y-4">
       {editing && <input type="hidden" name="id" value={channel.id} />}
-      <input type="hidden" name="type" value="woocommerce" />
+      <input type="hidden" name="type" value={f.type} />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label>Site Adı</Label><Input name="name" value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="ör. Ana Mağaza" /></div>
-        <div className="space-y-1.5"><Label className="flex items-center">Mağaza URL<InfoTip text="WordPress/WooCommerce ana adresi. Örn. https://magazam.com" /></Label><Input name="storeUrl" value={f.storeUrl} onChange={(e) => set("storeUrl", e.target.value)} placeholder="https://magazam.com" /></div>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label className="flex items-center">Kimlik Doğrulama Yöntemi<InfoTip text="Application Password (önerilen): WordPress kullanıcı + uygulama parolası. REST API: WooCommerce Consumer Key/Secret." /></Label>
-        <select name="authMethod" value={f.authMethod} onChange={(e) => set("authMethod", e.target.value as ChannelAuthMethod)} className={sel}>
-          <option value="app_password">Application Password (önerilen)</option>
-          <option value="rest_api">REST API Anahtarı (Consumer Key/Secret)</option>
-        </select>
-      </div>
-
-      {f.authMethod === "app_password" ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label>WordPress Kullanıcı Adı</Label><Input name="username" value={f.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" /></div>
-          <div className="space-y-1.5"><Label>Application Password</Label><Input name="appPassword" type="password" value={f.appPassword} onChange={(e) => set("appPassword", e.target.value)} placeholder={secretPh} autoComplete="new-password" /></div>
+        <div className="space-y-1.5">
+          <Label className="flex items-center">Platform<InfoTip text="WooCommerce (WordPress REST) veya SmartStore (OData Web API)." /></Label>
+          <select value={f.type} onChange={(e) => set("type", e.target.value as ChannelType)} className={sel} disabled={editing}>
+            <option value="woocommerce">WooCommerce</option>
+            <option value="smartstore">SmartStore</option>
+          </select>
         </div>
+      </div>
+
+      <div className="space-y-1.5"><Label className="flex items-center">Mağaza URL<InfoTip text={isSmart ? "SmartStore mağaza kök adresi. Örn. https://magazam.com (OData /odata/v1 otomatik eklenir)." : "WordPress/WooCommerce ana adresi. Örn. https://magazam.com"} /></Label><Input name="storeUrl" value={f.storeUrl} onChange={(e) => set("storeUrl", e.target.value)} placeholder="https://magazam.com" /></div>
+
+      {isSmart ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5"><Label>Public Key</Label><Input name="consumerKey" value={f.consumerKey} onChange={(e) => set("consumerKey", e.target.value)} autoComplete="off" /></div>
+            <div className="space-y-1.5"><Label>Secret Key</Label><Input name="consumerSecret" type="password" value={f.consumerSecret} onChange={(e) => set("consumerSecret", e.target.value)} placeholder={secretPh} autoComplete="new-password" /></div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="flex items-center">Fiyat yayınlama<InfoTip text="Mağazanızda ürün fiyatlarını KDV dahil mi hariç mi giriyorsunuz? Bu, ürünlere gönderilecek fiyatın KDV'li mi olacağını belirler." /></Label>
+            <select name="pricesTaxInclusive" value={f.pricesTaxInclusive ? "inc" : "exc"} onChange={(e) => set("pricesTaxInclusive", e.target.value === "inc")} className={sel}>
+              <option value="exc">Fiyatlar KDV hariç yayınlanıyor</option>
+              <option value="inc">Fiyatlar KDV dahil yayınlanıyor</option>
+            </select>
+          </div>
+        </>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5"><Label>Consumer Key</Label><Input name="consumerKey" value={f.consumerKey} onChange={(e) => set("consumerKey", e.target.value)} placeholder="ck_..." autoComplete="off" /></div>
-          <div className="space-y-1.5"><Label>Consumer Secret</Label><Input name="consumerSecret" type="password" value={f.consumerSecret} onChange={(e) => set("consumerSecret", e.target.value)} placeholder={secretPh || "cs_..."} autoComplete="new-password" /></div>
-        </div>
+        <>
+          <div className="space-y-1.5">
+            <Label className="flex items-center">Kimlik Doğrulama Yöntemi<InfoTip text="Application Password (önerilen): WordPress kullanıcı + uygulama parolası. REST API: WooCommerce Consumer Key/Secret." /></Label>
+            <select name="authMethod" value={f.authMethod} onChange={(e) => set("authMethod", e.target.value as ChannelAuthMethod)} className={sel}>
+              <option value="app_password">Application Password (önerilen)</option>
+              <option value="rest_api">REST API Anahtarı (Consumer Key/Secret)</option>
+            </select>
+          </div>
+          {f.authMethod === "app_password" ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label>WordPress Kullanıcı Adı</Label><Input name="username" value={f.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" /></div>
+              <div className="space-y-1.5"><Label>Application Password</Label><Input name="appPassword" type="password" value={f.appPassword} onChange={(e) => set("appPassword", e.target.value)} placeholder={secretPh} autoComplete="new-password" /></div>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5"><Label>Consumer Key</Label><Input name="consumerKey" value={f.consumerKey} onChange={(e) => set("consumerKey", e.target.value)} placeholder="ck_..." autoComplete="off" /></div>
+              <div className="space-y-1.5"><Label>Consumer Secret</Label><Input name="consumerSecret" type="password" value={f.consumerSecret} onChange={(e) => set("consumerSecret", e.target.value)} placeholder={secretPh || "cs_..."} autoComplete="new-password" /></div>
+            </div>
+          )}
+        </>
       )}
 
       <div className="flex items-center gap-2"><Switch name="status" checked={f.status} onCheckedChange={(v) => set("status", v)} /><Label>Aktif</Label></div>

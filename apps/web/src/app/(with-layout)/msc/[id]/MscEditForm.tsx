@@ -23,7 +23,7 @@ import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
-const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce" };
+const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore" };
 
 export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
@@ -313,8 +313,8 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
         </div>
       </form>
 
-      <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title="Siteye Yayınla (WooCommerce)" className="max-w-2xl">
-        {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
+      <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title={`Siteye Yayınla (${publishCh ? (PLATFORM_LABEL[channels.find((x) => x.id === publishCh)?.type ?? ""] ?? "Site") : "Site"})`} className="max-w-2xl">
+        {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={channels.find((x) => x.id === publishCh)?.type ?? "woocommerce"} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
       </Modal>
     </div>
   );

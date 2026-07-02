@@ -2,10 +2,10 @@ import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, jsonb, timestam
 import { tenants } from "./foundation";
 import { masterStockCards } from "./feeds";
 
-export const channelType = pgEnum("channel_type", ["woocommerce"]);
+export const channelType = pgEnum("channel_type", ["woocommerce", "smartstore"]);
 export const channelAuthMethod = pgEnum("channel_auth_method", ["rest_api", "app_password"]);
 
-/** Satış sitesi (kanal). Şimdilik WooCommerce; 2 kimlik yöntemi: REST API anahtarı veya Application Password. */
+/** Satış sitesi (kanal). WooCommerce (REST/App Password) veya SmartStore (OData + public/secret key). */
 export const channels = pgTable("channels", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -13,12 +13,14 @@ export const channels = pgTable("channels", {
   type: channelType("type").notNull().default("woocommerce"),
   storeUrl: text("store_url").notNull().default(""),
   authMethod: channelAuthMethod("auth_method").notNull().default("app_password"),
-  // REST API yöntemi
+  // REST API / SmartStore public+secret: consumerKey=publicKey, consumerSecretEnc=secretKey
   consumerKey: text("consumer_key"),
   consumerSecretEnc: text("consumer_secret_enc"),
   // Application Password yöntemi
   username: text("username"),
   appPasswordEnc: text("app_password_enc"),
+  // SmartStore: mağaza fiyatları KDV dahil mi yayınlanıyor?
+  pricesTaxInclusive: boolean("prices_tax_inclusive").notNull().default(false),
   status: boolean("status").notNull().default(true),
   lastConnectedAt: timestamp("last_connected_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -41,6 +43,10 @@ export const mscPublications = pgTable("msc_publications", {
   brandName: text("brand_name"),
   categoryId: integer("category_id"),
   categoryName: text("category_name"),
+  // SmartStore: hedef mağaza SKU'su (müşteri elle açmış olabilir → hep bu SKU güncellenir) + birim/vergi
+  externalSku: text("external_sku"),
+  quantityUnitId: integer("quantity_unit_id"),
+  taxCategoryId: integer("tax_category_id"),
   manualStock: integer("manual_stock").notNull().default(0),
   featured: boolean("featured").notNull().default(false),
   saleEnabled: boolean("sale_enabled").notNull().default(false),
