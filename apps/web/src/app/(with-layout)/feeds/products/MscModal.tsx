@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Sparkles, Lock, AlertTriangle } from "lucide-react";
+import { Sparkles, Lock, AlertTriangle, Ban } from "lucide-react";
 import type { PoolProductRow, MscInput, MscMarginType } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -312,6 +312,25 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+}
+
+/** Feed'de "İskonto Kullan" kapalıyken kademeli iskonto tabında gösterilir: alanların neden pasif olduğunu anlatır. */
+export function DiscountsDisabledCard() {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm">
+      <Ban className="mt-0.5 size-5 shrink-0 text-amber-600" />
+      <div className="space-y-1.5">
+        <p className="font-semibold text-amber-700 dark:text-amber-400">Kademeli iskonto bu üründe pasif</p>
+        <p className="text-muted-foreground">
+          Bu ürünün geldiği tedarikçi feed&apos;inde <strong>&quot;İskonto Kullan&quot;</strong> kapalı. Bu yüzden kademeli iskontolar
+          fiyat hesabına <strong>katılmaz</strong> ve tedarikçi XML&apos;i her çalıştığında bu alanlar temizlenir; buradan düzenlenemez.
+        </p>
+        <p className="text-muted-foreground">
+          Etkinleştirmek için: <strong>Tedarikçi Feedleri → ilgili feed → Düzenle → &quot;İskonto Kullan&quot;</strong> açın.
+        </p>
+      </div>
+    </div>
+  );
 }
 export function Chip({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (

@@ -15,7 +15,7 @@ import { RichEditor } from "@/components/ui/RichEditor";
 import { confirmDialog } from "@/lib/confirm";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import {
-  sel, num, LOCKABLE, Field, CostCard, PnlCard, seoAnalyze, SeoScore, GooglePreview, type F,
+  sel, num, LOCKABLE, Field, CostCard, PnlCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { updateMsc, mscAiFill } from "../actions";
 import { getPublications, unpublishFromChannel, syncPublishedPrices, verifyPublications } from "./publishActions";
@@ -25,7 +25,7 @@ import { MscImages } from "./MscImages";
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore" };
 
-export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; backHref?: string; backLabel?: string }) {
+export function MscEditForm({ msc, channels, discountsEnabled = true, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; discountsEnabled?: boolean; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
     name: msc.name ?? "", sku: msc.sku ?? "", barcode: msc.barcode ?? "", modelNo: msc.modelNo ?? "",
     brand: msc.brand ?? "", category: msc.category ?? "", published: msc.published,
@@ -232,12 +232,13 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
           </TabsContent>
 
           <TabsContent value="iskonto" className="space-y-4 pt-4">
+            {!discountsEnabled && <DiscountsDisabledCard />}
             <div className="grid gap-3 sm:grid-cols-5">
               {(["d1", "d2", "d3", "d4", "d5"] as const).map((k, i) => (
-                <Field key={k} label={`İskonto ${i + 1} (%)`}><Input type="number" step="0.01" value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>
+                <Field key={k} label={`İskonto ${i + 1} (%)`}><Input type="number" step="0.01" value={f[k]} disabled={!discountsEnabled} onChange={(e) => set(k, e.target.value)} /></Field>
               ))}
             </div>
-            {lossWarnings.length > 0 && (
+            {discountsEnabled && lossWarnings.length > 0 && (
               <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
                 <p className="flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4" /> Zarar uyarısı</p>
                 {lossWarnings.map((w, i) => <p key={i} className="pl-5">• {w}</p>)}
