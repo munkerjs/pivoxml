@@ -63,6 +63,7 @@ export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct } from "./pr
 export type { AnalysisRow, AnalysisResult, SaveAnalysisInput } from "./product-analyses";
 export { listMscSources, addMscSource, removeMscSource, setPrimarySource, setSourcePriorities, setMscStrategies } from "./msc-sources";
 export type { MscSourceRow } from "./msc-sources";
+export { scanMergeCandidates } from "./matching";
 export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";
