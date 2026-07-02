@@ -175,7 +175,7 @@ function OrdersTab({ channelId }: { channelId: string }) {
               {!loading && items.length === 0 && !err && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
               {!loading && items.map((o) => (
                 <tr key={o.id} className="hover:bg-muted/30">
-                  <td className="px-3 py-2 font-medium"><Link href={`/channels/${channelId}/orders/${o.id}`} className="text-foreground hover:underline">#{o.number}</Link></td>
+                  <td className="px-3 py-2 font-medium">{o.origin === "SmartStore" ? <span>#{o.number}</span> : <Link href={`/channels/${channelId}/orders/${o.id}`} className="text-foreground hover:underline">#{o.number}</Link>}</td>
                   <td className="px-3 py-2">{o.customer}</td>
                   <td className="px-3 py-2"><Badge variant="secondary">{ORDER_STATUS[o.status] ?? o.status}</Badge></td>
                   <td className="px-3 py-2 tabular-nums">{o.total} {o.currency}</td>

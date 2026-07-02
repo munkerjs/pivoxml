@@ -2,6 +2,34 @@
 import { getChannelCredentials, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
+import { smartRequest } from "@/lib/smartstore/client";
+
+/** SmartStore OrderStatusId → Woo benzeri durum slug'ı (ortak durum etiketleri/filtresi çalışsın diye). */
+const SMART_STATUS: Record<number, string> = { 10: "pending", 20: "processing", 30: "completed", 40: "cancelled" };
+
+/** SmartStore (OData) siparişlerini WooOrder biçimine getirir — SALT-OKUNUR listeleme. */
+async function fetchSmartOrders(c: ChannelCredentials): Promise<{ ok: boolean; orders?: WooOrder[]; error?: string }> {
+  try {
+    const res = await smartRequest(c, `/Orders?$top=100&$orderby=CreatedOnUtc desc&$expand=BillingAddress($select=FirstName,LastName,Email)`);
+    if (!res.ok) return { ok: false, error: await smartErr(res) };
+    const j = (await res.json()) as { value?: Record<string, unknown>[] };
+    const orders = (j.value ?? []).map((o) => {
+      const b = o.BillingAddress as { FirstName?: string; LastName?: string; Email?: string } | undefined;
+      const statusId = Number(o.OrderStatusId ?? 0);
+      return {
+        id: Number(o.Id), number: String(o.OrderNumber || o.Id), status: SMART_STATUS[statusId] ?? `smart-${statusId}`,
+        total: String(o.OrderTotal ?? ""), currency: String(o.CustomerCurrencyCode ?? o.CurrencyCode ?? "TRY"),
+        customer: `${b?.FirstName ?? ""} ${b?.LastName ?? ""}`.trim() || "—", email: String(b?.Email ?? ""),
+        origin: "SmartStore", date: String(o.CreatedOnUtc ?? ""),
+      } as WooOrder;
+    });
+    return { ok: true, orders };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+async function smartErr(res: Response): Promise<string> {
+  try { const j = await res.json() as { error?: { message?: string } }; return j.error?.message ?? `SmartStore ${res.status}`; }
+  catch { return `SmartStore ${res.status}`; }
+}
 
 export interface WooProduct {
   id: number; name: string; sku: string; price: string; regularPrice: string;
@@ -51,6 +79,7 @@ export async function fetchSiteProducts(channelId: string, page = 1, search?: st
 export async function fetchSiteOrders(channelId: string, page = 1): Promise<{ ok: boolean; orders?: WooOrder[]; error?: string }> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.type === "smartstore") return fetchSmartOrders(c); // SmartStore: salt-okunur OData listeleme
   try {
     const res = await wooRequest(c, `/orders?per_page=100&page=${page}`);
     if (!res.ok) return { ok: false, error: await errMsg(res) };

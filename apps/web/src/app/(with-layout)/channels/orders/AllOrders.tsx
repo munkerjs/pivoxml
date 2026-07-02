@@ -147,10 +147,15 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
             {!loading && shown.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
             {shown.map((o) => {
               const st = STATUS[o.status] ?? { label: o.status, variant: "secondary" as const };
+              const readOnly = o.origin === "SmartStore"; // SmartStore siparişleri salt-okunur (düzenleme yok)
               return (
                 <tr key={`${o.channelId}-${o.id}`} className="border-t">
                   <td className="px-3 py-2">{o.channelName}</td>
-                  <td className="px-3 py-2"><Link href={`/channels/${o.channelId}/orders/${o.id}`} className="font-medium text-primary hover:underline">#{o.number}</Link></td>
+                  <td className="px-3 py-2">
+                    {readOnly
+                      ? <span className="font-medium">#{o.number}</span>
+                      : <Link href={`/channels/${o.channelId}/orders/${o.id}`} className="font-medium text-primary hover:underline">#{o.number}</Link>}
+                  </td>
                   <td className="px-3 py-2">
                     <div>{o.customer || "—"}</div>
                     {o.email && <div className="text-xs text-muted-foreground">{o.email}</div>}
