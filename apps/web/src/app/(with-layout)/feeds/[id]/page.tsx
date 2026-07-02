@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { FeedForm, type FeedCatalogs } from "../FeedForm";
 import { FeedTabs } from "../FeedTabs";
 
+export const dynamic = "force-dynamic";
+
 const catalogs: FeedCatalogs = {
   matchMethods: MATCH_METHODS, encodings: ENCODINGS, userAgents: USER_AGENTS,
   cronPresets: CRON_PRESETS, currencies: FEED_CURRENCIES, fxSources: FX_SOURCES,
