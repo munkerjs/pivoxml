@@ -16,7 +16,7 @@ export default async function AllOrdersPage() {
   return (
     <div>
       <PageHeader title="Siparişler" parent="Siteler" parentHref="/channels" />
-      <p className="mb-4 text-sm text-muted-foreground">Tüm aktif sitelerden çekilen son siparişler tek listede. Şimdilik WooCommerce siteleri desteklenir.</p>
+      <p className="mb-4 text-sm text-muted-foreground">Tüm aktif sitelerden çekilen son siparişler tek listede.</p>
       <Card><CardContent>
         {channels.length === 0
           ? <p className="py-10 text-center text-sm text-muted-foreground">Aktif site yok. Önce <a href="/channels" className="text-primary hover:underline">Siteler</a>&apos;den bir site ekleyin.</p>

@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, X, SlidersHorizontal } from "lucide-react";
+import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,9 +73,17 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
     if (f.from && t < new Date(f.from).getTime()) return false;
     if (f.to && t > new Date(f.to).getTime() + 86399999) return false;
     return true;
-  }), [rows, f]);
+    // Varsayılan sıralama: en yeni sipariş üstte.
+  }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()), [rows, f]);
 
   const activeCount = Object.values(f).filter((v) => v !== "").length;
+
+  // Sayfalama (istemci tarafı).
+  const PAGE_SIZE = 25;
+  const [page, setPage] = useState(0);
+  useEffect(() => { setPage(0); }, [f]);
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const paged = shown.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
 
   return (
     <div className="space-y-3">
@@ -145,7 +153,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
           <tbody>
             {loading && rows.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
             {!loading && shown.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
-            {shown.map((o) => {
+            {paged.map((o) => {
               const st = STATUS[o.status] ?? { label: o.status, variant: "secondary" as const };
               const readOnly = o.origin === "SmartStore"; // SmartStore siparişleri salt-okunur (düzenleme yok)
               return (
@@ -170,6 +178,16 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
           </tbody>
         </table>
       </div>
+
+      {shown.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">Sayfa {page + 1}/{pageCount} · {shown.length} sipariş</p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}><ChevronLeft className="size-4" /> Önceki</Button>
+            <Button variant="outline" size="sm" disabled={page + 1 >= pageCount} onClick={() => setPage((p) => p + 1)}>Sonraki <ChevronRight className="size-4" /></Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
