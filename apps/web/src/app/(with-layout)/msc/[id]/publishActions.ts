@@ -175,17 +175,10 @@ export async function checkSmartSku(channelId: string, sku: string): Promise<{ o
   } catch (e) { return { ok: false, found: false, error: (e as Error).message }; }
 }
 
-/** Ad/sef değerinden URL-güvenli slug üretir (Türkçe karakter + "/" temizlenir). */
-function slugify(raw: string): string {
-  return (raw || "")
-    .toLocaleLowerCase("tr")
-    .replace(/ı/g, "i").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ş/g, "s").replace(/ö/g, "o").replace(/ç/g, "c")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 180);
-}
-
-/** SmartStore'da ürünün SEO slug'ını (UrlRecord) ayarlar. SeName body'de yazılamadığı için ayrı yapılır. */
-async function smartSetSlug(c: ChannelCredentials, productId: number, raw: string): Promise<void> {
-  const slug = slugify(raw);
+/** SmartStore'da ürünün SEO slug'ını (UrlRecord) ayarlar. SeName body'de yazılamadığı için ayrı yapılır.
+ *  Slug bizim Sef URL değerimizdir; olduğu gibi gönderilir (üretilmez). */
+async function smartSetSlug(c: ChannelCredentials, productId: number, sefUrl: string): Promise<void> {
+  const slug = sefUrl.trim();
   if (!slug) return;
   const filter = encodeURIComponent(`EntityName eq 'Product' and EntityId eq ${productId} and IsActive eq true`);
   const found = await smartRequest(c, `/UrlRecords?$filter=${filter}&$top=1&$select=Id`);
@@ -269,8 +262,8 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       // Kategori & marka bağlama + görsel yükleme yalnız yeni üründe (best-effort).
       if (s.categoryId) await smartRequest(c, "/ProductCategories", { method: "POST", body: JSON.stringify({ ProductId: productId, CategoryId: s.categoryId }) }).catch(() => {});
       if (s.brandId) await smartRequest(c, "/ProductManufacturers", { method: "POST", body: JSON.stringify({ ProductId: productId, ManufacturerId: s.brandId }) }).catch(() => {});
-      // SEO slug'ı (temiz, "/"'siz) UrlRecord ile ayarla.
-      await smartSetSlug(c, productId, msc.sefUrl || msc.name).catch(() => {});
+      // SEO slug'ı: hazır Sef URL değerimiz UrlRecord ile ayarlanır (yoksa dokunma).
+      if (msc.sefUrl) await smartSetSlug(c, productId, msc.sefUrl).catch(() => {});
       let imgs = (msc.images ?? []).slice(0, 10);
       if (imgs.length === 0 && msc.sourceFeedProductId) {
         const src = await getFeedProduct(tid, msc.sourceFeedProductId);

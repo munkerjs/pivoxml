@@ -142,7 +142,7 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
                 <Select
                   name="activeAiModelId"
                   defaultValue={s.activeAiModelId ?? ""}
-                  options={[["", "— Seçili değil —"], ...aiModels.filter((m) => m.isActive).map((m) => [m.modelId, `${m.provider} · ${m.label || m.modelId}`] as [string, string])]}
+                  options={[["", "— Seçili değil —"], ...aiModels.filter((m) => m.isActive).map((m) => [m.id, `${m.provider} · ${m.label || m.modelId}`] as [string, string])]}
                 />
               </Field>
               {aiModels.length === 0 && (

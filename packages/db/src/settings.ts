@@ -87,7 +87,9 @@ export async function getActiveAiConfig(db: Database = getDb()): Promise<ActiveA
   const r = await ensureRow(db);
   let provider: "anthropic" | "openai" | "gemini" = "anthropic";
   let modelId = r.anthropicModel;
-  if (r.activeAiModelId) {
+  // activeAiModelId aiModels.id (uuid) olmalı; eski/hatalı veride model adı olabilir → geçersizse yok say.
+  const isUuid = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  if (r.activeAiModelId && isUuid(r.activeAiModelId)) {
     const m = await db.query.aiModels.findFirst({ where: eq(schema.aiModels.id, r.activeAiModelId) });
     if (m) { provider = m.provider as typeof provider; modelId = m.modelId; }
   }
