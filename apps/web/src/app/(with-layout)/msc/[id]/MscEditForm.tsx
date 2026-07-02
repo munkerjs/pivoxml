@@ -44,6 +44,8 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
   const [locked, setLocked] = React.useState<string[]>(msc.lockedFields ?? []);
   const [saving, setSaving] = React.useState(false);
   const [tab, setTab] = React.useState("temel");
+  const marginRef = React.useRef<HTMLInputElement>(null);
+  const onTabChange = (v: string) => { setTab(v); if (v === "fiyat") setTimeout(() => { marginRef.current?.focus(); marginRef.current?.select(); }, 60); };
   const formRef = React.useRef<HTMLFormElement>(null);
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }));
 
@@ -173,7 +175,7 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
       </div>
 
       <form ref={formRef} onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
-        <Tabs value={tab} onValueChange={setTab}>
+        <Tabs value={tab} onValueChange={onTabChange}>
           <TabsList className="flex-wrap">
             <TabsTrigger value="temel">Temel Bilgiler</TabsTrigger>
             <TabsTrigger value="gorsel">Görseller {images.length > 0 && <Badge variant="secondary" className="ml-1">{images.length}</Badge>}</TabsTrigger>
@@ -211,7 +213,7 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
               <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Ekstra Kâr Değeri"><Input type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
+              <Field label="Ekstra Kâr Değeri"><Input ref={marginRef} type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
               <Field label="Ekstra Kâr Tipi">
                 <select className={sel} value={f.marginType} onChange={(e) => set("marginType", e.target.value as MscMarginType)}>
                   <option value="percent">Yüzde Ekle (%)</option>

@@ -175,19 +175,13 @@ export async function checkSmartSku(channelId: string, sku: string): Promise<{ o
   } catch (e) { return { ok: false, found: false, error: (e as Error).message }; }
 }
 
-/** SmartStore'da ürünün SEO slug'ını (UrlRecord) ayarlar. SeName body'de yazılamadığı için ayrı yapılır.
- *  Slug bizim Sef URL değerimizdir; olduğu gibi gönderilir (üretilmez). */
-async function smartSetSlug(c: ChannelCredentials, productId: number, sefUrl: string): Promise<void> {
-  const slug = sefUrl.trim();
-  if (!slug) return;
-  const filter = encodeURIComponent(`EntityName eq 'Product' and EntityId eq ${productId} and IsActive eq true`);
-  const found = await smartRequest(c, `/UrlRecords?$filter=${filter}&$top=1&$select=Id`);
-  if (found.ok) {
-    const j = (await found.json()) as { value?: { Id?: number }[] };
-    const recId = j.value?.[0]?.Id;
-    if (recId) { await smartRequest(c, `/UrlRecords(${recId})`, { method: "PATCH", body: JSON.stringify({ Slug: slug }) }); return; }
-  }
-  await smartRequest(c, "/UrlRecords", { method: "POST", body: JSON.stringify({ EntityId: productId, EntityName: "Product", Slug: slug, LanguageId: 0, IsActive: true }) });
+/** HTML'i düz metne çevirir (SmartStore ShortDescription düz metin bekler). */
+function htmlToText(html: string): string {
+  return (html || "")
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** Ürün görsellerini SmartStore'a yükler: POST /Products(id)/SaveFiles (multipart). Best-effort. */
@@ -225,7 +219,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
 
     const fullBody: Record<string, unknown> = {
       Name: msc.name, Sku: targetSku, Price: price, StockQuantity: totalStock, Published: true,
-      ShortDescription: msc.shortDescription ?? "", FullDescription: msc.longDescription ?? "",
+      ShortDescription: htmlToText(msc.shortDescription ?? ""), FullDescription: msc.longDescription ?? "",
       ProductTypeId: 1, ManageInventoryMethodId: 1, ProductTemplateId: 1,
       OrderMinimumQuantity: minOrder, OrderMaximumQuantity: totalStock, QuantityStep: 1,
       IsShippingEnabled: true,
@@ -262,8 +256,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       // Kategori & marka bağlama + görsel yükleme yalnız yeni üründe (best-effort).
       if (s.categoryId) await smartRequest(c, "/ProductCategories", { method: "POST", body: JSON.stringify({ ProductId: productId, CategoryId: s.categoryId }) }).catch(() => {});
       if (s.brandId) await smartRequest(c, "/ProductManufacturers", { method: "POST", body: JSON.stringify({ ProductId: productId, ManufacturerId: s.brandId }) }).catch(() => {});
-      // SEO slug'ı: hazır Sef URL değerimiz UrlRecord ile ayarlanır (yoksa dokunma).
-      if (msc.sefUrl) await smartSetSlug(c, productId, msc.sefUrl).catch(() => {});
+      // SEO slug'ı SmartStore ürün adından otomatik üretir — biz göndermeyiz (", / gibi karakterleri Smart temizler).
       let imgs = (msc.images ?? []).slice(0, 10);
       if (imgs.length === 0 && msc.sourceFeedProductId) {
         const src = await getFeedProduct(tid, msc.sourceFeedProductId);

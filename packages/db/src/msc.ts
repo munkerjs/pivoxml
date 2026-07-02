@@ -274,7 +274,8 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
         discount1: useDiscounts ? p.discount1 : null, discount2: useDiscounts ? p.discount2 : null, discount3: useDiscounts ? p.discount3 : null, discount4: useDiscounts ? p.discount4 : null, discount5: useDiscounts ? p.discount5 : null,
         supplierMargin: margin,
         marginType: "percent" as const, vatRate: p.vat, saleCurrency: "TRY",
-        stock: p.stock ?? 0, minStock: 1, maxStock: 1, orderIncrement: 1, unit: p.stockUnit,
+        // Min/Max sipariş: XML'de eşleşme varsa onu, yoksa maks = stok kadar (o kadar alınabilir).
+        stock: p.stock ?? 0, minStock: p.minOrder ?? 1, maxStock: p.maxOrder ?? (p.stock ?? 1), orderIncrement: 1, unit: p.stockUnit,
         weight: p.weight, en: p.en, boy: p.boy, yukseklik: p.yukseklik, extraShipping: p.extraShipping,
         images: (p.images ?? []) as string[],
         metaTitle: p.metaTitle, metaDescription: p.metaDescription, metaKeywords: [] as string[], sefUrl: p.sefUrl,
