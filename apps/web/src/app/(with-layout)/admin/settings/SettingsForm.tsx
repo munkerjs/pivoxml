@@ -14,6 +14,8 @@ import { saveSettings } from "./actions";
 const secretBadge = (set: boolean) =>
   set ? <Badge variant="success">kayıtlı</Badge> : <Badge variant="secondary">boş</Badge>;
 
+const PROVIDER_LABEL: Record<string, string> = { anthropic: "Anthropic API Anahtarı", openai: "OpenAI API Anahtarı", gemini: "Gemini API Anahtarı" };
+
 function Field({ label, children, badge }: { label: string; children: React.ReactNode; badge?: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -37,6 +39,9 @@ function Select({ name, defaultValue, options }: { name: string; defaultValue: s
 
 export default function SettingsForm({ settings: s, aiModels }: { settings: PlatformSettingsView; aiModels: AiModelRow[] }) {
   const [saving, setSaving] = useState(false);
+  const [activeModelId, setActiveModelId] = useState(s.activeAiModelId ?? "");
+  const activeProvider = aiModels.find((m) => m.id === activeModelId)?.provider as "anthropic" | "openai" | "gemini" | undefined;
+  const providerKeySet: Record<string, boolean> = { anthropic: s.anthropicKeySet, openai: s.openaiKeySet, gemini: s.geminiKeySet };
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -139,14 +144,23 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
 
             <TabsContent value="ai" className="space-y-4">
               <Field label="Aktif Model">
-                <Select
+                <select
                   name="activeAiModelId"
-                  defaultValue={s.activeAiModelId ?? ""}
-                  options={[["", "— Seçili değil —"], ...aiModels.filter((m) => m.isActive).map((m) => [m.id, `${m.provider} · ${m.label || m.modelId}`] as [string, string])]}
-                />
+                  value={activeModelId}
+                  onChange={(e) => setActiveModelId(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <option value="">— Seçili değil —</option>
+                  {aiModels.filter((m) => m.isActive).map((m) => <option key={m.id} value={m.id}>{`${m.provider} · ${m.label || m.modelId}`}</option>)}
+                </select>
               </Field>
               {aiModels.length === 0 && (
                 <p className="text-sm text-muted-foreground">Henüz model yok. <a href="/admin/ai" className="text-foreground hover:underline">Yapay Zeka</a> sayfasından ücret politikasıyla model ekleyin.</p>
+              )}
+              {activeProvider && !providerKeySet[activeProvider] && (
+                <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-sm text-amber-700 dark:text-amber-400">
+                  Seçili model <strong>{activeProvider}</strong> sağlayıcısını kullanıyor, ancak <strong>{activeProvider}</strong> API anahtarı kayıtlı değil. Aşağıdan <strong>{PROVIDER_LABEL[activeProvider]}</strong> alanına anahtarı girip kaydedin.
+                </p>
               )}
               <p className="text-sm text-muted-foreground">Seçilen modelin sağlayıcısına ait API anahtarı kullanılır; tüm kullanımlar loglanır.</p>
               <div className="grid gap-4 sm:grid-cols-3">
