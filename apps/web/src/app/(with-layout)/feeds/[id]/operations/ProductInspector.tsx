@@ -85,7 +85,7 @@ export function ProductInspector({ feedId }: { feedId: string }) {
               </div>
 
               <div>
-                <h4 className="mb-2 text-sm font-medium text-muted-foreground">Filtre Kuralları {res.diagnose.rules.length === 0 && <span className="font-normal">— tanımlı kural yok</span>}</h4>
+                <h4 className="mb-2 text-sm font-medium text-muted-foreground">XML Kuralları {res.diagnose.rules.length === 0 && <span className="font-normal">— tanımlı kural yok</span>}</h4>
                 {res.diagnose.rules.length > 0 && (
                   <ul className="space-y-1.5">
                     {res.diagnose.rules.map((r) => <RuleRow key={r.id} r={r} fieldLabels={res.fieldLabels} actionLabels={res.actionLabels} />)}

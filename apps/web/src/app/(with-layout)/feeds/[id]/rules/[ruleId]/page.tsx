@@ -24,9 +24,9 @@ export default async function RuleDetailPage({ params }: { params: Promise<{ id:
   return (
     <div>
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href={`/feeds/${id}/rules`}><ArrowLeft className="size-4" /> Filtre Kurallarına Dön</Link>
+        <Link href={`/feeds/${id}/rules`}><ArrowLeft className="size-4" /> XML Kurallarına Dön</Link>
       </Button>
-      <PageHeader title={`${feed.name} — ${rule.name}`} parent="Filtre Kuralları" parentHref={`/feeds/${id}/rules`} />
+      <PageHeader title={`${feed.name} — ${rule.name}`} parent="XML Kuralları" parentHref={`/feeds/${id}/rules`} />
       <FeedTabs feedId={id} />
 
       <Card className="mb-4">

@@ -22,7 +22,7 @@ export default async function FeedRulesPage({ params }: { params: Promise<{ id: 
       <FeedTabs feedId={id} />
 
       <Card>
-        <CardHeader><CardTitle>Filtre Kuralları</CardTitle></CardHeader>
+        <CardHeader><CardTitle>XML Kuralları</CardTitle></CardHeader>
         <CardContent>
           <RulesTable feedId={id} rules={rules} actionTypes={ACTION_TYPES} logics={CONDITION_LOGICS} targetFields={PRODUCT_FIELDS} actionLabels={ACTION_LABELS} />
         </CardContent>

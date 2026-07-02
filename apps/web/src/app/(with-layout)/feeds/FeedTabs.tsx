@@ -8,7 +8,7 @@ export function FeedTabs({ feedId }: { feedId: string }) {
   const tabs = [
     { href: `/feeds/${feedId}`, label: "Ayarlar" },
     { href: `/feeds/${feedId}/mappings`, label: "Alan Eşleştirmeleri" },
-    { href: `/feeds/${feedId}/rules`, label: "Filtre Kuralları" },
+    { href: `/feeds/${feedId}/rules`, label: "XML Kuralları" },
     { href: `/feeds/${feedId}/products`, label: "Ürün Havuzu" },
     { href: `/feeds/${feedId}/operations`, label: "İşlemler" },
     { href: `/feeds/${feedId}/logs`, label: "Loglar" },
