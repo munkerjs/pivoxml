@@ -60,7 +60,7 @@ const FIELD_LABELS: Record<string, string> = {
   barcode: "Barkod (GTIN)", modelNo: "Model No (MPN)",
   unit: "Miktar Birimi", tax: "Vergi Kategorisi",
   minOrder: "Min. Sipariş Adedi", maxOrder: "Maks. Sipariş Adedi",
-  quantityStep: "Sipariş Katı", shipping: "Kargo Aktif",
+  quantityStep: "Miktar Adımı", shipping: "Kargo Aktif",
   metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut / Kargo",
 };
 const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand"];
