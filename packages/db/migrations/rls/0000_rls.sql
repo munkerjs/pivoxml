@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 -- Tenant isolation via Row-Level Security.
 --
 -- Postgres superusers (and BYPASSRLS roles) ignore RLS policies entirely, so a
