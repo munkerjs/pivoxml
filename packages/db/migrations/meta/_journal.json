@@ -295,6 +295,13 @@
       "when": 1782943161014,
       "tag": "0041_curly_puppet_master",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1782970574108,
+      "tag": "0042_volatile_magma",
+      "breakpoints": true
     }
   ]
 }

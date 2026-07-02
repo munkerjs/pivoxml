@@ -21,7 +21,7 @@ export async function cancelRun(feedId: string): Promise<{ ok: boolean }> {
 }
 
 export interface RunStatus {
-  status: string; processed: number; totalBytes: number; lastRef: string | null;
+  status: string; processed: number; totalBytes: number; lastRef: string | null; lastName: string | null; lastImage: string | null;
   inserted: number; updated: number; skipped: number; errorMessage: string | null; startedAt: string | null;
 }
 
@@ -31,7 +31,7 @@ export async function getRunStatus(feedId: string): Promise<RunStatus | null> {
   const r: FeedRunRow | null = await getLatestFeedRun(tid, feedId);
   if (!r) return null;
   return {
-    status: r.status, processed: r.processedCount, totalBytes: r.totalBytes, lastRef: r.lastRef,
+    status: r.status, processed: r.processedCount, totalBytes: r.totalBytes, lastRef: r.lastRef, lastName: r.lastName, lastImage: r.lastImage,
     inserted: r.insertedCount, updated: r.updatedCount, skipped: r.skippedCount, errorMessage: r.errorMessage,
     startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
   };

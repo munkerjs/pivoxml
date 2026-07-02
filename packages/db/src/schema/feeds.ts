@@ -176,6 +176,8 @@ export const feedRuns = pgTable("feed_runs", {
   processedCount: integer("processed_count").notNull().default(0),
   totalBytes: bigint("total_bytes", { mode: "number" }).notNull().default(0),
   lastRef: text("last_ref"),
+  lastName: text("last_name"),
+  lastImage: text("last_image"),
   cancelRequested: boolean("cancel_requested").notNull().default(false),
 }, (t) => ({
   feedIdx: index("feed_runs_feed_idx").on(t.feedId),

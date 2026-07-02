@@ -12,7 +12,7 @@ export interface FeedRunRow {
   id: string; tenantId: string; feedId: string; trigger: RunTrigger; status: RunStatus;
   startedAt: Date; finishedAt: Date | null; readCount: number; insertedCount: number;
   updatedCount: number; skippedCount: number; errorCount: number; errorMessage: string | null;
-  processedCount: number; totalBytes: number; lastRef: string | null; cancelRequested: boolean;
+  processedCount: number; totalBytes: number; lastRef: string | null; lastName: string | null; lastImage: string | null; cancelRequested: boolean;
 }
 export interface FeedRunEventRow {
   id: string; tenantId: string; runId: string; feedId: string; level: "warn" | "error";
@@ -75,9 +75,9 @@ export async function listFeedRunEvents(tenantId: string, runId: string): Promis
   });
 }
 
-export async function updateFeedRunProgress(tenantId: string, runId: string, p: { processedCount: number; totalBytes: number; lastRef: string }): Promise<void> {
+export async function updateFeedRunProgress(tenantId: string, runId: string, p: { processedCount: number; totalBytes: number; lastRef: string; lastName?: string | null; lastImage?: string | null }): Promise<void> {
   await withTenant(tenantId, async (tx) => {
-    await tx.update(schema.feedRuns).set({ processedCount: p.processedCount, totalBytes: p.totalBytes, lastRef: p.lastRef }).where(eq(schema.feedRuns.id, runId));
+    await tx.update(schema.feedRuns).set({ processedCount: p.processedCount, totalBytes: p.totalBytes, lastRef: p.lastRef, lastName: p.lastName ?? null, lastImage: p.lastImage ?? null }).where(eq(schema.feedRuns.id, runId));
   });
 }
 

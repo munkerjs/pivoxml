@@ -69,7 +69,16 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
               {done ? "Tamamlandı" : failed ? "Başarısız" : canceled ? "İptal edildi" : (status === "running" ? "Ürünler okunuyor…" : "Başlatılıyor…")}
             </div>
             {active && <p className="text-2xl font-bold tabular-nums">{st?.processed ?? 0} <span className="text-sm font-normal text-muted-foreground">ürün işlendi</span></p>}
-            {active && st?.lastRef && <p className="max-w-full truncate text-xs text-muted-foreground">Okunan: <span className="font-mono">{st.lastRef}</span></p>}
+            {active && (st?.lastName || st?.lastRef) && (
+              <div className="flex max-w-full items-center gap-2 rounded-md border bg-muted/30 px-2 py-1 text-left">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {st?.lastImage ? <img src={st.lastImage} alt="" className="size-8 shrink-0 rounded object-cover" /> : <div className="size-8 shrink-0 rounded bg-muted" />}
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium">{st?.lastName || st?.lastRef}</p>
+                  {st?.lastName && st?.lastRef && <p className="truncate font-mono text-[10px] text-muted-foreground">{st.lastRef}</p>}
+                </div>
+              </div>
+            )}
           </div>
 
           {active && (
