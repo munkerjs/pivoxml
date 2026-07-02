@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Plus, Pencil, Trash2, Loader2, X, FlaskConical, Search } from "lucide-react";
-import type { PricingRuleRow, PublishedFacets } from "@velocity/db";
+import type { PricingRuleRow, BrandCategoryFacets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +33,7 @@ const fmtEffect = (t: string, v: string) => {
   return t === "percent" ? `${sign}%${n}` : `${sign}₺${n}`;
 };
 
-export function PricingRulesClient({ initialRules, channels, facets }: { initialRules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: PublishedFacets }) {
+export function PricingRulesClient({ initialRules, channels, facets }: { initialRules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: BrandCategoryFacets }) {
   const [rules, setRules] = useState<PricingRuleRow[]>(initialRules);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -191,15 +191,38 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
   );
 }
 
-/** Alan + operatöre göre uyarlanan değer girişi: marka/kategori öneri, SKU arama, listeli çoklu-etiket. */
-function ConditionValue({ field, operator, value, onChange, facets }: { field: PrField; operator: PrOperator; value: string; onChange: (v: string) => void; facets: PublishedFacets }) {
+/** Alan + operatöre göre uyarlanan değer girişi: marka/kategori seçim kutusu, SKU arama, listeli çoklu-seçim. */
+function ConditionValue({ field, operator, value, onChange, facets }: { field: PrField; operator: PrOperator; value: string; onChange: (v: string) => void; facets: BrandCategoryFacets }) {
   const isList = operator === "in_list" || operator === "not_in_list";
-  const listId = field === "brand" ? "pr-brands" : field === "category" ? "pr-cats" : undefined;
-  const suggestions = field === "brand" ? facets.brands : field === "category" ? facets.categories : [];
+  const options = field === "brand" ? facets.brands : field === "category" ? facets.categories : [];
 
   if (field === "sku") return <SkuPicker value={value} onChange={onChange} multi={isList} />;
-  if (isList) return <TagInput value={value} onChange={onChange} listId={listId} suggestions={suggestions} />;
-  return <Input list={listId} value={value} onChange={(e) => onChange(e.target.value)} placeholder="değer" />;
+  if (field === "brand" || field === "category") {
+    return isList
+      ? <MultiSelectChips value={value} onChange={onChange} options={options} />
+      : <SearchSelect value={value} onChange={onChange} options={options.map((o) => ({ value: o, label: o }))} placeholder="Seç…" />;
+  }
+  // name: serbest metin (anahtar kelime); listeli ise çoklu-etiket.
+  if (isList) return <TagInput value={value} onChange={onChange} suggestions={[]} />;
+  return <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="kelime" />;
+}
+
+/** Seçenek listesinden çoklu seçim: seçilenler chip, altında ekleme için SearchSelect. */
+function MultiSelectChips({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: string[] }) {
+  const tags = value.split(",").map((s) => s.trim()).filter(Boolean);
+  const available = options.filter((o) => !tags.some((t) => t.toLocaleLowerCase("tr") === o.toLocaleLowerCase("tr")));
+  const add = (v: string) => { if (v && !tags.includes(v)) onChange([...tags, v].join(", ")); };
+  const remove = (t: string) => onChange(tags.filter((x) => x !== t).join(", "));
+  return (
+    <div className="space-y-1">
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {tags.map((t) => <span key={t} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{t}<button type="button" onClick={() => remove(t)}><X className="size-3" /></button></span>)}
+        </div>
+      )}
+      <SearchSelect value="" onChange={add} options={available.map((o) => ({ value: o, label: o }))} placeholder={tags.length ? "Ekle…" : "Seç / ekle…"} />
+    </div>
+  );
 }
 
 /** Virgülle ayrılmış değeri etiket (chip) olarak yönetir; datalist ile öneri. */
@@ -283,7 +306,7 @@ function SkuPicker({ value, onChange, multi }: { value: string; onChange: (v: st
   );
 }
 
-function Preview({ rules, channels, facets }: { rules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: PublishedFacets }) {
+function Preview({ rules, channels, facets }: { rules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: BrandCategoryFacets }) {
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
   const [sku, setSku] = useState("");

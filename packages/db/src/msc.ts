@@ -123,13 +123,12 @@ export async function searchMscBySku(tenantId: string, query: string, limit = 20
   });
 }
 
-export interface PublishedFacets { brands: string[]; categories: string[] }
-/** Yayınlanmış (≥1 aktif kanalda) ürünlerin markaları + kategorileri. Kategoriler ayraçlardan bölünür, tekilleştirilir. */
-export async function getPublishedProductFacets(tenantId: string): Promise<PublishedFacets> {
+export interface BrandCategoryFacets { brands: string[]; categories: string[] }
+/** Tüm ürünlerin markaları + kategorileri (kural tanımlamak için — yayınlamadan önce de). Kategoriler ayraçlardan bölünür, tekilleştirilir. */
+export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCategoryFacets> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    const published = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and mp.woo_product_id is not null and ch.status = true)`;
-    const rows = await tx.select({ brand: c.brand, category: c.category }).from(c).where(published);
+    const rows = await tx.select({ brand: c.brand, category: c.category }).from(c);
     const brandSet = new Map<string, string>();      // küçük harf → orijinal (tekil)
     const catSet = new Map<string, string>();
     for (const r of rows) {
