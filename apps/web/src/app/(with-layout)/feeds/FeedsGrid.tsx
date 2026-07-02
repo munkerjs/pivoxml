@@ -9,6 +9,7 @@ import { DataGrid, type RowAction } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchFeedsPage, deleteFeeds } from "./actions";
+import { ScheduleCalendar } from "./ScheduleCalendar";
 
 const MATCH_LABELS: Record<string, string> = {
   sku_sku: "SKU → SKU",
@@ -47,6 +48,7 @@ export function FeedsGrid() {
       rowActions={rowActions}
       reloadKey={reloadKey}
       searchPlaceholder="Feed ara…"
+      toolbarLeft={<ScheduleCalendar />}
       bulkActions={[{ label: "Seçilenleri sil", run: deleteFeeds, confirm: "Seçili feed'ler silinsin mi?" }]}
     />
   );
