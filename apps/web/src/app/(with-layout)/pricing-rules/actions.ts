@@ -15,7 +15,7 @@ export async function fetchPricingRules(): Promise<PricingRuleRow[]> {
   return listPricingRules(tid);
 }
 
-export async function savePricingRule(id: string | null, input: PricingRuleInput): Promise<{ ok: boolean; error?: string; synced?: number }> {
+export async function savePricingRule(id: string | null, input: PricingRuleInput): Promise<{ ok: boolean; error?: string; synced?: number; failed?: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!input.name.trim()) return { ok: false, error: "Kural adı gerekli." };
@@ -25,14 +25,14 @@ export async function savePricingRule(id: string | null, input: PricingRuleInput
     else await createPricingRule(tid, input);
     // Kural değişti → yayında olan tüm ürünlerin site fiyatları yeniden hesaplanır.
     const s = await syncAllPublishedPrices();
-    return { ok: true, synced: s.updated };
+    return { ok: true, synced: s.updated, failed: s.failed };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-export async function removePricingRule(id: string): Promise<{ ok: boolean; synced?: number }> {
+export async function removePricingRule(id: string): Promise<{ ok: boolean; synced?: number; failed?: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false };
   await deletePricingRules(tid, [id]);
   const s = await syncAllPublishedPrices();
-  return { ok: true, synced: s.updated };
+  return { ok: true, synced: s.updated, failed: s.failed };
 }

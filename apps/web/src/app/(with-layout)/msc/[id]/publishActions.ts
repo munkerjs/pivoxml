@@ -2,13 +2,15 @@
 import {
   getChannelCredentials, getMasterStockCard, getFeedProduct,
   upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
-  type PublicationRow, type PricingRuleRow, type ChannelCredentials, type MscRow,
+  type PublicationRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest, wpV2Request } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
-import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
-import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
+import {
+  smartFindBySku, toPrRules, channelExVatPrice, channelStock, fieldGate,
+  syncPublishedPricesFor, syncManyPublished,
+} from "@/lib/msc/publishCore";
 
 /** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
 async function smartFinalPrice(tid: string, c: ChannelCredentials, msc: MscRow, channelId: string): Promise<number> {
@@ -19,52 +21,6 @@ async function smartFinalPrice(tid: string, c: ChannelCredentials, msc: MscRow, 
 }
 
 /** SmartStore'da SKU ile ürünü bulur (varsa Id döner). */
-async function smartFindBySku(c: ChannelCredentials, sku: string): Promise<number | null> {
-  const filter = encodeURIComponent(`Sku eq '${sku.replace(/'/g, "''")}'`);
-  const res = await smartRequest(c, `/Products?$filter=${filter}&$top=1&$select=Id`);
-  if (!res.ok) return null;
-  const j = (await res.json()) as { value?: { Id?: number }[] };
-  return j.value?.[0]?.Id ?? null;
-}
-
-/** DB kural satırlarını saf motor formatına çevirir. */
-function toPrRules(rules: PricingRuleRow[]): PrRule[] {
-  return rules.map((r) => ({
-    id: r.id, name: r.name, channelId: r.channelId, conditionLogic: r.conditionLogic,
-    effectType: r.effectType, effectValue: r.effectValue, priority: r.priority, isActive: r.isActive,
-    conditions: r.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
-  }));
-}
-type PricedMsc = { sku: string | null; category: string | null; brand: string | null; name: string };
-const prCtx = (msc: PricedMsc) => ({ sku: msc.sku ?? "", category: msc.category ?? "", brand: msc.brand ?? "", name: msc.name ?? "" });
-
-// ————————————————————————————————— Ortak çekirdek (platformdan bağımsız) —————————————————————————————————
-// Fiyat/stok/alan-süzme mantığı TEK yerde. Her platform (Woo, Smart, gelecekteki) bunları çağırır ki
-// hesap farklılaşmasın (örn. bir platformda channelId unutulup kanal-özel kuralların atlanması).
-
-/** MSC'nin baz fiyatlandırması (₺, KDV hariç satış vb.). */
-function mscPricingOf(msc: MscRow) {
-  return computeMscPricing({
-    listPrice: parseFloat(msc.listPrice ?? "") || 0, fxRate: parseFloat(msc.fxRate ?? "1") || 1,
-    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map((d) => parseFloat(d ?? "") || 0),
-    supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
-    marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
-  });
-}
-
-/** Bir kanala giden KDV-hariç fiyat: baz fiyat + o kanala uygun (kanal-özel + tüm-site) fiyat kuralları. */
-function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
-  return applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
-}
-
-/** Siteye giden toplam stok = MSC/XML stoğu + yayına özel manuel stok. */
-const channelStock = (msc: MscRow, manualStock: number | null | undefined) => (msc.stock ?? 0) + (manualStock || 0);
-
-/** "Güncellenecek Alanlar" süzgeci: var olan üründe yalnız seçili alanlar; yeni üründe/`null`da hepsi. */
-function fieldGate(updateFields: string[] | null | undefined, isUpdate: boolean) {
-  const gate = isUpdate && Array.isArray(updateFields);
-  return (k: string) => !gate || (updateFields as string[]).includes(k);
-}
 
 export interface WooTerm { id: number; name: string }
 export interface WooCategory { id: number; name: string; parent: number }
@@ -413,69 +369,18 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
 }
 
 /** MSC kaydedilince (marj/fiyat değişmiş olabilir) yayındaki tüm sitelerde fiyat + stoğu günceller. */
-export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean; updated: number; error?: string }> {
+export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean; updated: number; failed?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, updated: 0, error: "Oturum yok." };
-  const msc = await getMasterStockCard(tid, mscId);
-  if (!msc) return { ok: false, updated: 0, error: "Ürün yok." };
-  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId);
-  if (pubs.length === 0) return { ok: true, updated: 0 };
-  const rules = toPrRules(await listActivePricingRules(tid));
-  let updated = 0;
-  for (const pub of pubs) {
-    const c = await getChannelCredentials(tid, pub.channelId);
-    if (!c) continue;
-    // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
-    const uf = pub.updateFields;
-    const wantPrice = !Array.isArray(uf) || uf.includes("price");
-    const wantStock = !Array.isArray(uf) || uf.includes("stock");
-    if (!wantPrice && !wantStock) continue;
-    if (c.type === "smartstore") {
-      // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; hep pub'daki ürün/SKU güncellenir.
-      const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId);
-      const vat = parseFloat(msc.vatRate ?? "") || 0;
-      const price = c.pricesTaxInclusive ? priceExOrInc * (1 + vat / 100) : priceExOrInc;
-      const id = pub.wooProductId ?? await smartFindBySku(c, pub.externalSku || msc.sku || "");
-      if (!id) continue;
-      const body: Record<string, unknown> = { Published: true };
-      if (wantPrice) body.Price = Number(price.toFixed(2));
-      if (wantStock) body.StockQuantity = channelStock(msc, pub.manualStock);
-      try {
-        const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
-        if (r.ok || r.status === 204) updated++;
-        else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
-      } catch { /* atla */ }
-      continue;
-    }
-    // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula.
-    const regular = channelExVatPrice(msc, rules, pub.channelId);
-    const body: Record<string, unknown> = {};
-    if (wantPrice) {
-      body.regular_price = regular.toFixed(2);
-      const pct = parseFloat(pub.salePercent ?? "") || 0;
-      body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
-    }
-    if (wantStock) { body.manage_stock = true; body.stock_quantity = channelStock(msc, pub.manualStock); }
-    try {
-      const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
-      if (r.ok) updated++;
-      else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
-    } catch { /* atla */ }
-  }
-  return { ok: true, updated };
+  return syncPublishedPricesFor(tid, mscId);
 }
 
 /** Fiyat kuralı değişince: yayında olan TÜM ürünlerin site fiyatlarını yeniden hesaplayıp gönderir. */
-export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products: number; updated: number }> {
+export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products: number; updated: number; failed: number }> {
   const tid = await currentTenantId();
-  if (!tid) return { ok: false, products: 0, updated: 0 };
+  if (!tid) return { ok: false, products: 0, updated: 0, failed: 0 };
   const ids = await listPublishedMscIds(tid);
-  let updated = 0;
-  for (const id of ids) {
-    const r = await syncPublishedPrices(id);
-    if (r.ok) updated += r.updated;
-  }
-  return { ok: true, products: ids.length, updated };
+  return { ok: true, ...(await syncManyPublished(tid, ids)) };
 }
 
 /** Yayın kayıtlarını sitedeki gerçek durumla uzlaştırır: ürün sitede yoksa (404) yayından düşürür. */

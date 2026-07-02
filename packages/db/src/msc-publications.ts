@@ -14,6 +14,17 @@ export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
   });
 }
 
+/** Belirli bir feed'e ait, en az bir kanalda yayında olan benzersiz MSC id'leri (feed sonrası canlı senkron için). */
+export async function listPublishedMscIdsByFeed(tenantId: string, feedId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.selectDistinct({ mscId: schema.mscPublications.mscId })
+      .from(schema.mscPublications)
+      .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.mscPublications.mscId))
+      .where(and(isNotNull(schema.mscPublications.wooProductId), eq(schema.masterStockCards.feedId, feedId)));
+    return rows.map((r) => r.mscId);
+  });
+}
+
 export interface PublicationRow {
   id: string; tenantId: string; mscId: string; channelId: string;
   wooProductId: number | null; taxClass: string | null;

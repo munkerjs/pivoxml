@@ -1,11 +1,12 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type NotificationLevel,
 } from "@velocity/db";
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
+import { syncManyPublished } from "../msc/publishCore";
 
 export interface RunSummary { total: number; inserted: number; updated: number; skipped: number }
 export type RunProgress =
@@ -146,8 +147,19 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     // MSC'lere yay: kilitsiz alanlar XML'den güncellensin (kilitliler + fiyat/stok kuralı korunur).
     await propagateFeedToMscs(tid, feedId);
     await setFeedLastRun(tid, feedId);
+    // Canlı senkron: bu feed'in yayında olan ürünlerinde site fiyat/stoğunu güncelle (404 → yayından düşür).
+    let syncNote = "";
+    try {
+      const publishedIds = await listPublishedMscIdsByFeed(tid, feedId);
+      if (publishedIds.length) {
+        const s = await syncManyPublished(tid, publishedIds);
+        syncNote = ` ${s.products} yayınlı ürün sitelere güncellendi (${s.updated} başarılı${s.failed ? `, ${s.failed} hata` : ""}).`;
+      }
+    } catch (e) {
+      syncNote = ` Site senkronu kısmen başarısız: ${(e as Error).message}`;
+    }
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
-    await notify("success", `${trg} tamamlandı — ${feed.name}`, `${inserted} eklendi, ${updated} güncellendi, ${skipped} atlandı.`);
+    await notify("success", `${trg} tamamlandı — ${feed.name}`, `${inserted} eklendi, ${updated} güncellendi, ${skipped} atlandı.${syncNote}`);
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
   } catch (e) {
     const m = (e as Error).message;

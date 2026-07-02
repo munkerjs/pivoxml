@@ -83,7 +83,8 @@ function UpdateFieldsSection({ fields, value, onChange }: { fields: string[]; va
       <div>
         <Label>Güncellenecek Alanlar</Label>
         <p className="mt-1 text-xs text-muted-foreground">
-          Ürün sitede zaten varsa <strong>yalnızca işaretli alanlar</strong> her güncellemede siteye yeniden gönderilir; işaretsiz alanlar sitede olduğu gibi kalır. Yeni ürün açılışında tüm alanlar gönderilir.
+          Ürün sitede zaten varsa <strong>yalnızca işaretli alanlar</strong> siteye gönderilir; işaretsizler sitede olduğu gibi kalır. Yeni ürün açılışında tüm alanlar gönderilir.
+          <br /><strong>Fiyat &amp; Stok</strong> tedarikçi XML&apos;i her çalıştığında ve fiyat kuralı değişince <strong>otomatik</strong> güncellenir. Diğer alanlar (ad, açıklama, görsel…) yalnız bu ekrandan &quot;Güncelle &amp; Yayınla&quot; deyince gider.
           <br />Not: Bu ayar, XML&apos;den içeri güncellemeyi engelleyen &quot;Kilitli Alanlar&quot;dan farklıdır.
         </p>
       </div>
