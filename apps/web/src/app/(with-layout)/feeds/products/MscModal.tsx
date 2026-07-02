@@ -2,6 +2,7 @@
 import React from "react";
 import { toast } from "sonner";
 import { Sparkles, Lock, AlertTriangle, Ban, Check, Loader2 } from "lucide-react";
+import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
 import type { PoolProductRow, MscInput, MscMarginType } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -166,6 +167,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
           <TabsTrigger value="nakliye">Nakliye</TabsTrigger>
           <TabsTrigger value="seo">SEO</TabsTrigger>
           <TabsTrigger value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
+          <TabsTrigger value="analiz">Ürün Analizi</TabsTrigger>
         </TabsList>
 
         {/* TEMEL */}
@@ -299,6 +301,10 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
               </label>
             ))}
           </div>
+        </TabsContent>
+
+        <TabsContent value="analiz" className="pt-4">
+          <ProductAnalysisTab feedProductId={product.id} />
         </TabsContent>
       </Tabs>
 

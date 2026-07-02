@@ -22,6 +22,7 @@ import { updateMsc, mscAiFill, enableFeedDiscounts } from "../actions";
 import { getPublications, unpublishFromChannel, syncPublishedPrices, verifyPublications } from "./publishActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
+import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore" };
@@ -193,6 +194,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
             <TabsTrigger value="nakliye">Nakliye</TabsTrigger>
             <TabsTrigger value="seo">SEO</TabsTrigger>
             <TabsTrigger value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
+            <TabsTrigger value="analiz">Ürün Analizi</TabsTrigger>
             <TabsTrigger value="sites">Aktif Siteler</TabsTrigger>
           </TabsList>
 
@@ -308,6 +310,10 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
                 </label>
               ))}
             </div>
+          </TabsContent>
+
+          <TabsContent value="analiz" className="pt-4">
+            <ProductAnalysisTab mscId={msc.id} />
           </TabsContent>
 
           <TabsContent value="sites" className="space-y-3 pt-4">

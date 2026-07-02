@@ -29,7 +29,7 @@ export const channels = pgTable("channels", {
   tenantIdx: index("channels_tenant_idx").on(t.tenantId),
 }));
 
-export const publicationStatus = pgEnum("publication_status", ["draft", "published"]);
+export const publicationStatus = pgEnum("publication_status", ["draft", "published", "removed"]);
 
 /** Bir MSC'nin bir siteye (kanal) yayınlanma ayarları + sonucu. Ürün başına birden çok site. */
 export const mscPublications = pgTable("msc_publications", {

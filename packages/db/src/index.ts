@@ -59,6 +59,8 @@ export {
 export type {
   PricingRuleRow, PricingRuleInput, PricingCondition, PricingRuleField, PricingRuleOperator, PricingRuleLogic, PricingRuleEffect,
 } from "./pricing-rules";
+export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct } from "./product-analyses";
+export type { AnalysisRow, AnalysisResult, SaveAnalysisInput } from "./product-analyses";
 export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";

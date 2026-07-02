@@ -1,0 +1,63 @@
+import type { ActiveAiConfig, AnalysisResult } from "@velocity/db";
+import { generateText, extractJson } from "./generate";
+
+export interface AnalyzeInput {
+  name: string; brand?: string | null; category?: string | null; description?: string | null; sku?: string | null;
+}
+
+const SYSTEM = `Sen kıdemli bir Türkiye e-ticaret pazar analisti ve dijital pazarlama stratejistisin.
+Sana verilen ürünü değerlendirip GENİŞ bir sektör/pazar analizi üretirsin. Bilgin kadar gerçekçi ol; uydurma rakam verme,
+tahminleri "tahmin/eğilim" olarak ifade et. Yanıtı SADECE geçerli JSON olarak, aşağıdaki şemayla, TÜRKÇE üret:
+
+{
+  "summary": "2-3 cümlelik genel değerlendirme",
+  "keywords": ["SEO/içerik anahtar kelimeleri (10-20 adet)"],
+  "trends": ["ürün/kategoriye dair güncel ve öngörülen trendler (madde madde)"],
+  "marketing": ["ürün nasıl pazarlanmalı — kanal, mesaj, hedef kitle önerileri (madde madde)"],
+  "contentHierarchy": ["ürün sayfası için önerilen içerik hiyerarşisi/başlık akışı (sırayla)"],
+  "seo": ["klasik arama motoru (Google) SEO optimizasyon önerileri"],
+  "geo": ["üretken motor optimizasyonu (GEO) — ChatGPT/Claude/Gemini gibi asistanlarda görünürlük önerileri"],
+  "humanizer": ["doğal, insansı açıklama üretmek için ton/kalıp/şablon önerileri"],
+  "salesForecast": [{"period": "yıl veya dönem", "note": "o döneme dair satış eğilimi tahmini"}],
+  "stockMonths": ["stok yığmanın mantıklı olduğu aylar (ör. Kasım, Aralık)"],
+  "marketingMonths": ["dijital pazarlama/reklam yoğunlaştırılacak aylar"],
+  "sector": "ürünün bulunduğu sektörün geniş analizi (1-2 paragraf)"
+}
+
+Kurallar: Tüm alanları doldur. Diziler boş kalmasın. Kod bloğu/markdown kullanma, yalnız ham JSON döndür.`;
+
+const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : []);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** Ürünü AI ile analiz eder ve yapılandırılmış sonucu döndürür. */
+export async function runProductAnalysis(cfg: ActiveAiConfig, p: AnalyzeInput): Promise<AnalysisResult> {
+  const user = [
+    `Ürün adı: ${p.name}`,
+    p.brand ? `Marka: ${p.brand}` : "",
+    p.category ? `Kategori: ${p.category}` : "",
+    p.sku ? `SKU: ${p.sku}` : "",
+    p.description ? `Açıklama: ${p.description.replace(/<[^>]+>/g, " ").slice(0, 1200)}` : "",
+    "",
+    "Bu ürün için yukarıdaki şemaya uygun kapsamlı analizi üret.",
+  ].filter(Boolean).join("\n");
+
+  const raw = await generateText(cfg, SYSTEM, user, 4000);
+  const r = extractJson<Partial<AnalysisResult>>(raw);
+  const forecast = Array.isArray(r.salesForecast)
+    ? r.salesForecast.map((x) => ({ period: str((x as { period?: unknown })?.period), note: str((x as { note?: unknown })?.note) })).filter((x) => x.period || x.note)
+    : [];
+  return {
+    summary: str(r.summary),
+    keywords: arr(r.keywords),
+    trends: arr(r.trends),
+    marketing: arr(r.marketing),
+    contentHierarchy: arr(r.contentHierarchy),
+    seo: arr(r.seo),
+    geo: arr(r.geo),
+    humanizer: arr(r.humanizer),
+    salesForecast: forecast,
+    stockMonths: arr(r.stockMonths),
+    marketingMonths: arr(r.marketingMonths),
+    sector: str(r.sector),
+  };
+}
