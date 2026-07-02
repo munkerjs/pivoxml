@@ -133,23 +133,46 @@ async function smartErr(res: Response): Promise<string> {
   return m;
 }
 
-/** SmartStore taksonomisi: kategoriler, markalar (Manufacturers), miktar birimleri, vergi kategorileri. */
+/** SmartStore taksonomisi: kategoriler, markalar (Manufacturers), miktar birimleri, vergi kategorileri.
+ *  NOT: SmartStore Web API MaxTop sınırı vardır (varsayılan ~120), bu yüzden 100'lük sayfalarla çekilir. */
 export async function fetchSmartTaxonomy(channelId: string): Promise<SmartTaxonomy> {
   const empty: SmartTaxonomy = { ok: false, categories: [], manufacturers: [], quantityUnits: [], taxCategories: [] };
   const { c } = await cred(channelId);
   if (!c) return { ...empty, error: "Site bulunamadı." };
+  let firstError = "";
   const get = async (entity: string, ordered = false): Promise<SmartTerm[]> => {
-    const r = await smartRequest(c, `/${entity}?$select=Id,Name&$top=1000${ordered ? "&$orderby=Name" : ""}`);
-    if (!r.ok) return [];
-    const j = (await r.json()) as { value?: { Id?: number; Name?: string }[] };
-    return (j.value ?? []).map((x) => ({ id: Number(x.Id), name: String(x.Name ?? "") })).filter((x) => x.name);
+    const items: SmartTerm[] = [];
+    for (let skip = 0; skip < 5000; skip += 100) {
+      const r = await smartRequest(c, `/${entity}?$select=Id,Name&$top=100&$skip=${skip}${ordered ? "&$orderby=Name" : ""}`);
+      if (!r.ok) { if (!firstError) firstError = `${entity}: ${await smartErr(r)}`; break; }
+      const j = (await r.json()) as { value?: { Id?: number; Name?: string }[] };
+      const page = (j.value ?? []).map((x) => ({ id: Number(x.Id), name: String(x.Name ?? "") })).filter((x) => x.name);
+      items.push(...page);
+      if (page.length < 100) break;
+    }
+    return items;
   };
   try {
     const [categories, manufacturers, quantityUnits, taxCategories] = await Promise.all([
       get("Categories", true), get("Manufacturers", true), get("QuantityUnits"), get("TaxCategories"),
     ]);
-    return { ok: true, categories, manufacturers, quantityUnits, taxCategories };
+    return { ok: !firstError, categories, manufacturers, quantityUnits, taxCategories, error: firstError || undefined };
   } catch (e) { return { ...empty, error: (e as Error).message }; }
+}
+
+/** SmartStore'da bir SKU'ya ait ürün var mı? (yayın modalındaki otomatik kontrol için) */
+export async function checkSmartSku(channelId: string, sku: string): Promise<{ ok: boolean; found: boolean; id?: number; name?: string; error?: string }> {
+  const { c } = await cred(channelId);
+  if (!c) return { ok: false, found: false, error: "Site bulunamadı." };
+  if (!sku.trim()) return { ok: true, found: false };
+  try {
+    const filter = encodeURIComponent(`Sku eq '${sku.trim().replace(/'/g, "''")}'`);
+    const r = await smartRequest(c, `/Products?$filter=${filter}&$top=1&$select=Id,Name`);
+    if (!r.ok) return { ok: false, found: false, error: await smartErr(r) };
+    const j = (await r.json()) as { value?: { Id?: number; Name?: string }[] };
+    const p = j.value?.[0];
+    return { ok: true, found: !!p, id: p?.Id, name: p?.Name ? String(p.Name) : undefined };
+  } catch (e) { return { ok: false, found: false, error: (e as Error).message }; }
 }
 
 /** SmartStore'a yayınla: SKU'ya göre upsert (varsa PATCH, yoksa POST). Fiyat kanal KDV ayarına göre. */

@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, CheckCircle2, AlertCircle } from "lucide-react";
 import type { PublicationRow, ChannelType } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import {
-  fetchWooTaxonomy, createWooBrand, createWooCategory, publishToChannel, fetchSmartTaxonomy,
+  fetchWooTaxonomy, createWooBrand, createWooCategory, publishToChannel, fetchSmartTaxonomy, checkSmartSku,
   type WooTerm, type WooCategory, type WooTaxClass, type SmartTerm, type PublishSettings,
 } from "./publishActions";
 
@@ -70,6 +70,7 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
   const [taxId, setTaxId] = React.useState(existing?.taxCategoryId ? String(existing.taxCategoryId) : "");
   const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
   const [publishing, setPublishing] = React.useState(false);
+  const [sku, setSku] = React.useState<{ status: "idle" | "checking" | "found" | "missing"; name?: string }>({ status: "idle" });
 
   React.useEffect(() => {
     fetchSmartTaxonomy(channelId).then((r) => {
@@ -87,6 +88,20 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
 
   const totalStock = mscStock + (parseInt(manualStock) || 0);
   const targetSku = externalSku.trim() || mscSku;
+
+  // Hedef SKU değiştikçe SmartStore'da otomatik kontrol.
+  React.useEffect(() => {
+    if (!targetSku) { setSku({ status: "idle" }); return; }
+    setSku({ status: "checking" });
+    const t = setTimeout(async () => {
+      const r = await checkSmartSku(channelId, targetSku);
+      if (r.ok) setSku(r.found ? { status: "found", name: r.name } : { status: "missing" });
+      else setSku({ status: "idle" });
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetSku, channelId]);
+  const found = sku.status === "found";
 
   const publish = async () => {
     if (!targetSku) { toast.error("SKU yok — ürünün SKU'su boş, SmartStore SKU girin."); return; }
@@ -109,15 +124,28 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
       <div className="space-y-1.5 rounded-lg border p-3">
         <Label className="flex items-center gap-2">SmartStore SKU <span className="text-xs font-normal text-muted-foreground">(boş = ürünün kendi SKU'su: {mscSku || "—"})</span></Label>
         <Input value={externalSku} onChange={(e) => setExternalSku(e.target.value)} placeholder={mscSku || "SmartStore'daki ürün SKU'su"} />
-        <p className="text-xs text-muted-foreground">Bu SKU SmartStore'da varsa <strong>güncellenir</strong>, yoksa yeni açılır. Girilen SKU kaydedilir; sonraki fiyat/stok güncellemeleri hep bu kartı hedefler.</p>
+        {targetSku && (
+          <div className="flex items-center gap-1.5 text-sm">
+            {sku.status === "checking" && <><Loader2 className="size-4 animate-spin text-muted-foreground" /><span className="text-muted-foreground">SmartStore'da kontrol ediliyor…</span></>}
+            {sku.status === "found" && <><CheckCircle2 className="size-4 text-emerald-600" /><span className="text-emerald-600">Ürün bulundu{sku.name ? `: ${sku.name}` : ""} — güncellenecek.</span></>}
+            {sku.status === "missing" && <><AlertCircle className="size-4 text-amber-600" /><span className="text-amber-600">Bu SKU&apos;da ürün bulunamadı — yeni ürün açılacak.</span></>}
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">Bu SKU SmartStore&apos;da varsa <strong>güncellenir</strong>, yoksa yeni açılır. Girilen SKU kaydedilir; sonraki fiyat/stok güncellemeleri hep bu kartı hedefler.</p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label>Kategori (SmartStore)</Label><SearchSelect value={categoryId} onChange={setCategoryId} options={termOpts(cats)} placeholder="Kategori seçin" /></div>
-        <div className="space-y-1.5"><Label>Marka (SmartStore)</Label><SearchSelect value={brandId} onChange={setBrandId} options={termOpts(brands)} placeholder="Marka seçin" /></div>
-        <div className="space-y-1.5"><Label>Miktar Birimi</Label><SearchSelect value={unitId} onChange={setUnitId} options={termOpts(units)} placeholder="Birim seçin" /></div>
-        <div className="space-y-1.5"><Label>Vergi Kategorisi (KDV %{parseFloat(mscVat) || 0})</Label><SearchSelect value={taxId} onChange={setTaxId} options={termOpts(taxes)} placeholder="Vergi kategorisi" /></div>
-      </div>
+      {found ? (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-400">
+          Ürün SmartStore&apos;da zaten mevcut; kategori/marka/miktar birimi/vergi kategorisi orada tanımlı. Yalnızca <strong>fiyat ve stok</strong> güncellenecek — bu alanları seçmene gerek yok.
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>Kategori (SmartStore)</Label><SearchSelect value={categoryId} onChange={setCategoryId} options={termOpts(cats)} placeholder="Kategori seçin" /></div>
+          <div className="space-y-1.5"><Label>Marka (SmartStore)</Label><SearchSelect value={brandId} onChange={setBrandId} options={termOpts(brands)} placeholder="Marka seçin" /></div>
+          <div className="space-y-1.5"><Label>Miktar Birimi</Label><SearchSelect value={unitId} onChange={setUnitId} options={termOpts(units)} placeholder="Birim seçin" /></div>
+          <div className="space-y-1.5"><Label>Vergi Kategorisi (KDV %{parseFloat(mscVat) || 0})</Label><SearchSelect value={taxId} onChange={setTaxId} options={termOpts(taxes)} placeholder="Vergi kategorisi" /></div>
+        </div>
+      )}
 
       <div className="space-y-1.5">
         <Label>Manuel Stok</Label>
