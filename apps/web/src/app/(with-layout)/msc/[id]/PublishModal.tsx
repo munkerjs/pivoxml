@@ -61,7 +61,7 @@ const FIELD_LABELS: Record<string, string> = {
   unit: "Miktar Birimi", tax: "Vergi Kategorisi",
   minOrder: "Min. Sipariş Adedi", maxOrder: "Maks. Sipariş Adedi",
   quantityStep: "Miktar Adımı", shipping: "Kargo Aktif",
-  metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut / Kargo",
+  metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut",
 };
 const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand", "images"];
 const SMART_FIELDS = [

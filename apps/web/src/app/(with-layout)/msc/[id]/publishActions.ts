@@ -8,14 +8,14 @@ import { currentTenantId } from "@/lib/tenant";
 import { wooRequest, wpV2Request } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
 import {
-  smartFindBySku, toPrRules, channelExVatPrice, channelStock, fieldGate,
+  smartFindBySku, toPrRules, channelExVatPrice, smartExVatPrice, channelStock, fieldGate,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 
 /** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
 async function smartFinalPrice(tid: string, c: ChannelCredentials, msc: MscRow, channelId: string): Promise<number> {
   const rules = toPrRules(await listActivePricingRules(tid));
-  const exVat = channelExVatPrice(msc, rules, channelId);
+  const exVat = smartExVatPrice(msc, rules, channelId); // ek kargo fiyata dahil
   const vat = parseFloat(msc.vatRate ?? "") || 0;
   return c.pricesTaxInclusive ? exVat * (1 + vat / 100) : exVat;
 }
@@ -180,7 +180,7 @@ const FIELD_TO_SMART: Record<string, string[]> = {
   shipping: ["IsShippingEnabled"],
   metaTitle: ["MetaTitle"],
   metaDescription: ["MetaDescription"],
-  dimensions: ["Weight", "Length", "Width", "Height", "AdditionalShippingCharge"],
+  dimensions: ["Weight", "Length", "Width", "Height"],
 };
 
 /** Ürün görsellerini SmartStore'a yükler: POST /Products(id)/SaveFiles (multipart). Best-effort. */
@@ -253,7 +253,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     if (num(msc.boy) > 0) fullBody.Length = num(msc.boy);
     if (num(msc.en) > 0) fullBody.Width = num(msc.en);
     if (num(msc.yukseklik) > 0) fullBody.Height = num(msc.yukseklik);
-    if (num(msc.extraShipping) > 0) fullBody.AdditionalShippingCharge = num(msc.extraShipping);
+    // NOT: Ek Kargo Ücreti SmartStore'a AYRI gönderilmez; smartExVatPrice ile ürün fiyatına dahil edilir.
     if (msc.metaTitle) fullBody.MetaTitle = msc.metaTitle;
     if (msc.metaDescription) fullBody.MetaDescription = msc.metaDescription;
     // NOT: SeName body'de yazılamaz → aşağıda UrlRecord ile ayarlanır.
@@ -369,9 +369,10 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     if (msc.sefUrl) body.slug = msc.sefUrl;
   }
 
-  // Görseller: oluşturmada hep; güncellemede yalnız "images" seçiliyse (Woo PUT ile galeriyi değiştirir).
-  // Önce MSC görselleri; boşsa kaynak feed ürünü.
-  if (want("images")) {
+  // Görseller: oluşturmada hep; güncellemede yalnız "images" seçiliyse. body.images galeriyi TAM olarak değiştirir
+  // (boş liste = galeriyi temizle). Önce MSC görselleri; boşsa kaynak feed ürünü.
+  const sendImages = want("images");
+  if (sendImages) {
     let imgs = (msc.images ?? []).slice(0, 10);
     if (imgs.length === 0 && msc.sourceFeedProductId) {
       const src = await getFeedProduct(tid, msc.sourceFeedProductId);
@@ -379,7 +380,7 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     }
     // WooCommerce görseli URL'den çeker → sadece mutlak/erişilebilir URL'ler gönderilir.
     const abs = imgs.map(toAbsoluteImage).filter((u): u is string => !!u);
-    if (abs.length) body.images = abs.map((srcUrl) => ({ src: srcUrl }));
+    body.images = abs.map((srcUrl) => ({ src: srcUrl })); // boş dizi galeriyi boşaltır
   }
 
   try {
@@ -388,8 +389,15 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
       : await wooRequest(c, "/products", { method: "POST", body: JSON.stringify(body) });
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     const j = (await res.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-    const mediaIds = ((j.images ?? []) as { id?: number }[]).map((i) => Number(i.id)).filter(Boolean);
-    if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: existingId ? pub.mediaIds : mediaIds, status: "published", lastPublishedAt: new Date() });
+    const newMediaIds = ((j.images ?? []) as { id?: number }[]).map((i) => Number(i.id)).filter(Boolean);
+    // Galeri güncellendiyse: artık üründe olmayan eski medyaları WP medya kütüphanesinden de sil (orphan temizliği).
+    if (existingId && sendImages && pub) {
+      const orphans = (pub.mediaIds ?? []).filter((id) => !newMediaIds.includes(id));
+      for (const mid of orphans) { try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ } }
+    }
+    // Galeri gönderildiyse yeni medya id'lerini sakla; gönderilmediyse eskiyi koru.
+    const storedMediaIds = sendImages ? newMediaIds : (pub?.mediaIds ?? []);
+    if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
     return { ok: true, wooProductId: Number(j.id) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

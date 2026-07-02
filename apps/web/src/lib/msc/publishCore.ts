@@ -46,6 +46,11 @@ export function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: strin
   return applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
 }
 
+/** SmartStore KDV-hariç fiyatı: kanal fiyatı + Ek Kargo Ücreti (Smart'ta ayrı gönderilmez, fiyata dahil edilir). */
+export function smartExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
+  return channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
+}
+
 /** Siteye giden toplam stok = MSC/XML stoğu + yayına özel manuel stok. */
 export const channelStock = (msc: MscRow, manualStock: number | null | undefined) => (msc.stock ?? 0) + (manualStock || 0);
 
@@ -78,8 +83,8 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
     const wantStock = !Array.isArray(uf) || uf.includes("stock");
     if (!wantPrice && !wantStock) continue;
     if (c.type === "smartstore") {
-      // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; hep pub'daki ürün/SKU güncellenir.
-      const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId);
+      // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; ek kargo fiyata dahil; hep pub'daki ürün/SKU güncellenir.
+      const priceExOrInc = smartExVatPrice(msc, rules, pub.channelId);
       const vat = parseFloat(msc.vatRate ?? "") || 0;
       const price = c.pricesTaxInclusive ? priceExOrInc * (1 + vat / 100) : priceExOrInc;
       const id = pub.wooProductId ?? await smartFindBySku(c, pub.externalSku || msc.sku || "");
