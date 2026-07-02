@@ -10,13 +10,13 @@ export const dynamic = "force-dynamic";
 export default async function MscListPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const first = await listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 10 });
+  const first = await listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 10, filters: { sold: "no" } });
 
   return (
     <div>
       <PageHeader title="İşlem Bekleyenler" parent="Bekleme Havuzu" parentHref="/feeds/products" />
       <p className="mb-4 text-sm text-muted-foreground">İşleme alınmış ürünler. Bir siteye açarken kâr marjı, stok, açıklama gibi değişkenler burada tanımlanır (çoğu otomatik dolu).</p>
-      <Card><CardContent><MscGrid initialData={first} /></CardContent></Card>
+      <Card><CardContent><MscGrid initialData={first} baseFilter={{ sold: "no" }} /></CardContent></Card>
     </div>
   );
 }

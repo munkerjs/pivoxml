@@ -335,11 +335,13 @@ export async function getAllFeedProductFacets(tenantId: string): Promise<PoolFac
 
 export async function getAllFeedProductTabCounts(tenantId: string): Promise<FeedProductTabCounts> {
   return withTenant(tenantId, async (tx) => {
-    const p = schema.feedProducts, sf = schema.supplierFeeds;
-    const base = tx.select({ v: count() }).from(p).leftJoin(sf, eq(sf.id, p.feedId));
-    const [all] = await tx.select({ v: count() }).from(p).where(sql`${p.removedAt} IS NULL`);
-    const [removed] = await tx.select({ v: count() }).from(p).where(sql`${p.removedAt} IS NOT NULL`);
-    const [nw] = await base.where(and(sql`${p.removedAt} IS NULL`, sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`));
+    const p = schema.feedProducts, sf = schema.supplierFeeds, m = schema.masterStockCards;
+    // Bekleme Havuzu = yalnız işleme alınmamış (MSC'si olmayan) ürünler.
+    const notConverted = sql`${m.id} IS NULL`;
+    const [all] = await tx.select({ v: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(and(sql`${p.removedAt} IS NULL`, notConverted));
+    const [removed] = await tx.select({ v: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(and(sql`${p.removedAt} IS NOT NULL`, notConverted));
+    const [nw] = await tx.select({ v: count() }).from(p).leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(m, eq(m.sourceFeedProductId, p.id))
+      .where(and(sql`${p.removedAt} IS NULL`, notConverted, sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`));
     return { all: all.v, new: nw.v, removed: removed.v };
   });
 }
