@@ -41,14 +41,17 @@ function toFilters(d: Draft): PoolProductFilters {
 
 const fmtTry = (v: string | null) => (v ? `₺ ${parseFloat(v).toFixed(2)}` : "—");
 
-export function PoolProductsGrid({ initialData, facets, counts }: {
+export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   initialData?: { rows: PoolProductRow[]; total: number }; facets: PoolFacets; counts: FeedProductTabCounts;
+  /** Rapor modu: tab'lar gizlenir, görünüm sabitlenir ve işleme alınmışlar dâhil edilir. */
+  lockedView?: ProductView;
 }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<PoolProductFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
-  const [view, setView] = useState<ProductView>("all");
+  const [view, setView] = useState<ProductView>(lockedView ?? "all");
   const [mscRow, setMscRow] = useState<PoolProductRow | null>(null);
+  const activeView = lockedView ?? view;
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -138,6 +141,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
 
   return (
     <>
+      {!lockedView && (
       <Tabs value={view} onValueChange={changeView} className="mb-4">
         <TabsList>
           <TabsTrigger value="all">Tüm Ürünler <Badge variant="secondary" className="ml-1.5">{counts.all}</Badge></TabsTrigger>
@@ -145,7 +149,8 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
           <TabsTrigger value="removed">Kaldırılanlar <Badge variant="secondary" className="ml-1.5">{counts.removed}</Badge></TabsTrigger>
         </TabsList>
       </Tabs>
-      {view === "all" && counts.removed > 0 && (
+      )}
+      {!lockedView && view === "all" && counts.removed > 0 && (
         <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>Kaldırılan <strong>{counts.removed}</strong> ürün bu listede gösterilmiyor. <button type="button" onClick={() => changeView("removed")} className="font-medium underline underline-offset-2">Kaldırılanlar</button> sekmesinden görebilirsiniz.</span>
@@ -153,7 +158,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
       )}
       <DataGrid<PoolProductRow>
         columns={columns}
-        fetcher={(q: DataGridQuery) => fetchPoolProductsPage(q, { ...filters, msc: "not" }, view)}
+        fetcher={(q: DataGridQuery) => fetchPoolProductsPage(q, lockedView ? filters : { ...filters, msc: "not" }, activeView)}
         getRowId={(p) => p.id}
         hideSearch
         enableColumnToggle
@@ -170,7 +175,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
         onClearFilters={clear}
         activeFilterCount={activeCount}
         reloadKey={reloadKey}
-        initialData={reloadKey === 0 && view === "all" ? initialData : undefined}
+        initialData={reloadKey === 0 && !lockedView && view === "all" ? initialData : undefined}
       />
       <Modal open={!!mscRow} onClose={() => setMscRow(null)} title="Ürünü İşleme Al" className="max-w-6xl">
         {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} onCreated={() => setReloadKey((k) => k + 1)} />}

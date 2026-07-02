@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
+  ClipboardList, BarChart3, Gauge, PackagePlus, PackageX,
 } from "lucide-react";
 
 export interface NavItem {
@@ -21,11 +22,11 @@ export interface NavGroup {
 export const appNav: NavGroup[] = [
   { label: "Kontrol Paneli", icon: LayoutDashboard, href: "/dashboard", items: [] },
   {
-    label: "Tedarik",
+    label: "Tedarikçiler",
     icon: Truck,
     items: [
-      { label: "Tedarikçiler", href: "/suppliers", icon: Truck },
-      { label: "Tedarikçi Feedleri", href: "/feeds", icon: CloudDownload },
+      { label: "Tüm Tedarikçiler", href: "/suppliers", icon: Truck },
+      { label: "Feedler", href: "/feeds", icon: CloudDownload },
     ],
   },
   {
@@ -37,7 +38,23 @@ export const appNav: NavGroup[] = [
       { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
     ],
   },
-  { label: "Siteler", icon: Store, href: "/channels", items: [] },
+  {
+    label: "Siteler",
+    icon: Store,
+    items: [
+      { label: "Tüm Siteler", href: "/channels", icon: Store },
+      { label: "Siparişler", href: "/channels/orders", icon: ClipboardList },
+    ],
+  },
+  {
+    label: "Raporlar",
+    icon: BarChart3,
+    items: [
+      { label: "Genel Bakış", href: "/reports", icon: Gauge },
+      { label: "Yeni Ürünler", href: "/reports/new", icon: PackagePlus },
+      { label: "Kaldırılan Ürünler", href: "/reports/removed", icon: PackageX },
+    ],
+  },
 ];
 
 export const adminNav: NavGroup[] = [

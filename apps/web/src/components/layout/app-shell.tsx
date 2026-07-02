@@ -31,17 +31,11 @@ function bestMatchHref(pathname: string, hrefs: string[]): string | null {
 
 function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void }) {
   const activeHref = bestMatchHref(pathname, groups.flatMap((g) => (g.href ? [g.href] : g.items.map((i) => i.href))));
-  // Varsayılan: alt menülü grupların hepsi kapalı; yalnız aktif sayfanın bulunduğu grup açık.
-  const [collapsed, setCollapsed] = React.useState<Set<string>>(
-    () => new Set(groups.filter((g) => !g.href && !g.items.some((i) => i.href === activeHref)).map((g) => g.label)),
+  // Tek-açılır: aynı anda yalnız bir grup açık. Varsayılan = aktif sayfanın grubu.
+  const [openLabel, setOpenLabel] = React.useState<string | null>(
+    () => groups.find((g) => !g.href && g.items.some((i) => i.href === activeHref))?.label ?? null,
   );
-  const toggle = (label: string) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(label)) next.delete(label);
-      else next.add(label);
-      return next;
-    });
+  const toggle = (label: string) => setOpenLabel((cur) => (cur === label ? null : label));
 
   const itemClass = (active: boolean) =>
     cn(
@@ -56,7 +50,7 @@ function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pa
       {groups.map((g) => {
         const GroupIcon = g.icon;
 
-        // Alt menüsü olmayan doğrudan bağlantı (ör. Kontrol Paneli, Siteler).
+        // Alt menüsü olmayan doğrudan bağlantı (ör. Kontrol Paneli).
         if (g.href) {
           const active = g.href === activeHref;
           return (
@@ -67,14 +61,15 @@ function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pa
           );
         }
 
-        // Açılır-kapanır alt menü.
-        const open = !collapsed.has(g.label);
+        // Açılır-kapanır alt menü (animasyonlu — grid-rows 0fr→1fr geçişi).
+        const open = openLabel === g.label;
         const hasActive = g.items.some((i) => i.href === activeHref);
         return (
           <div key={g.label}>
             <button
               type="button"
               onClick={() => toggle(g.label)}
+              aria-expanded={open}
               className={cn(
                 "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                 hasActive && !open
@@ -84,22 +79,24 @@ function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pa
             >
               <GroupIcon className="size-4 shrink-0" />
               <span className="flex-1 text-left">{g.label}</span>
-              <ChevronDown className={cn("size-4 shrink-0 transition-transform", !open && "-rotate-90")} />
+              <ChevronDown className={cn("size-4 shrink-0 transition-transform duration-200", !open && "-rotate-90")} />
             </button>
-            {open && (
-              <div className="mt-1 space-y-1 border-l border-sidebar-border pl-3 ml-4">
-                {g.items.map((item) => {
-                  const active = item.href === activeHref;
-                  const Icon = item.icon;
-                  return (
-                    <Link key={item.href} href={item.href} onClick={onNavigate} className={itemClass(active)}>
-                      <Icon className="size-4 shrink-0" />
-                      {item.label}
-                    </Link>
-                  );
-                })}
+            <div className={cn("grid transition-[grid-template-rows] duration-200 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+              <div className="overflow-hidden">
+                <div className="mt-1 ml-4 space-y-1 border-l border-sidebar-border pl-3">
+                  {g.items.map((item) => {
+                    const active = item.href === activeHref;
+                    const Icon = item.icon;
+                    return (
+                      <Link key={item.href} href={item.href} onClick={onNavigate} className={itemClass(active)}>
+                        <Icon className="size-4 shrink-0" />
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
-            )}
+            </div>
           </div>
         );
       })}
@@ -159,7 +156,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileOpen(true)}>
             <Menu className="size-5" />
           </Button>
-          <h1 className="text-base font-semibold">{title}</h1>
+          <h1 className="hidden text-base font-semibold md:block">{title}</h1>
 
           <div className="ml-auto flex items-center gap-2">
             <div className="relative hidden sm:block">
