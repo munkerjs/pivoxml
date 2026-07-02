@@ -6,6 +6,7 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedTabs } from "../../FeedTabs";
 import { ManualTrigger } from "./ManualTrigger";
+import { ProductInspector } from "./ProductInspector";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,18 @@ export default async function FeedOperationsPage({ params }: { params: Promise<{
             XML kaynağını şimdi okuyup ürünleri Ürün Havuzu&apos;na getirir. Zamanlanmış görevlerden bağımsız çalışır.
           </p>
           <ManualTrigger feedId={id} locked={!canManual} />
+        </CardContent>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Ürün Teşhis / İnceleme</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Bir matchValue girin; o ürünün ham XML bloğunu, eşleştirme &amp; filtre kurallarından geçip geçmediğini ve girdiğiniz kâra göre elde edeceğiniz net kâr/iskonto hesabını gösterir.
+          </p>
+          <ProductInspector feedId={id} />
         </CardContent>
       </Card>
     </div>

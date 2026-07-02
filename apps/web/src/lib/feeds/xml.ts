@@ -42,3 +42,29 @@ export function flatten(node: unknown, prefix = ""): ParsedField[] {
   }
   return out;
 }
+
+const escapeXml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * Ayrıştırılmış bir düğümü girintili XML metnine geri serileştirir (fast-xml-parser paritesi:
+ * "@_" attribute'lar, "#text" gövde metni, diziler tekrarlanan eleman). Teşhis amaçlı okunur çıktı.
+ */
+export function serializeNode(tag: string, node: unknown, indent = 0): string {
+  const pad = "  ".repeat(indent);
+  if (node === null || node === undefined) return `${pad}<${tag}/>`;
+  if (typeof node !== "object") { const t = escapeXml(String(node)); return t === "" ? `${pad}<${tag}/>` : `${pad}<${tag}>${t}</${tag}>`; }
+  if (Array.isArray(node)) return node.map((v) => serializeNode(tag, v, indent)).join("\n");
+
+  const entries = Object.entries(node as Record<string, unknown>);
+  const attrs = entries.filter(([k]) => k.startsWith("@_")).map(([k, v]) => ` ${k.slice(2)}="${escapeXml(String(v))}"`).join("");
+  const children = entries.filter(([k]) => !k.startsWith("@_") && k !== "#text");
+  const text = "#text" in (node as Record<string, unknown>) ? escapeXml(String((node as Record<string, unknown>)["#text"])) : "";
+
+  if (children.length === 0) {
+    if (text === "") return `${pad}<${tag}${attrs}/>`;
+    return `${pad}<${tag}${attrs}>${text}</${tag}>`;
+  }
+  const inner = children.map(([k, v]) => serializeNode(k, v, indent + 1)).join("\n");
+  const textLine = text !== "" ? `\n${"  ".repeat(indent + 1)}${text}` : "";
+  return `${pad}<${tag}${attrs}>${textLine}\n${inner}\n${pad}</${tag}>`;
+}

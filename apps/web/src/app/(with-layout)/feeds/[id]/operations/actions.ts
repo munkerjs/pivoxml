@@ -1,7 +1,13 @@
 "use server";
-import { tenantHasModule, getLatestFeedRun, requestCancelLatestRun, type FeedRunRow } from "@velocity/db";
+import {
+  tenantHasModule, getLatestFeedRun, requestCancelLatestRun, type FeedRunRow,
+  getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTryRate, getSupplier,
+  diagnoseProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
+} from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueFeedRun, feedQueue } from "@/lib/feeds/queue";
+import { flatten, serializeNode } from "@/lib/feeds/xml";
+import { streamProducts } from "@/lib/feeds/xmlStream";
 
 export async function enqueueRun(feedId: string): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
@@ -23,6 +29,111 @@ export async function cancelRun(feedId: string): Promise<{ ok: boolean }> {
 export interface RunStatus {
   status: string; processed: number; totalBytes: number; lastRef: string | null; lastName: string | null; lastImage: string | null;
   inserted: number; updated: number; skipped: number; errorMessage: string | null; startedAt: string | null;
+}
+
+export interface InspectPricing {
+  listPrice: number; currency: string; fxRate: number; discounts: number[];
+  supplierMargin: number; vatRate: number; extraShipping: number;
+}
+export interface InspectResult {
+  ok: boolean; error?: string;
+  matchValue: string; productTag: string; xml: string;
+  diagnose: DiagnoseResult; pricing: InspectPricing;
+  // Client bileşeni @velocity/db runtime'ını import etmesin diye etiketler sunucudan geçer.
+  fieldLabels: Record<string, string>; actionLabels: Record<string, string>;
+}
+
+const ACTION_LABELS: Record<string, string> = Object.fromEntries(ACTION_TYPES.map((a) => [a.key, a.label]));
+
+/** Girilen matchValue'ya ait ürünü canlı XML'de bulur; ham blok + değerlendirme izi + fiyat/kâr girdilerini döner. */
+export async function inspectProduct(feedId: string, matchValueInput: string): Promise<InspectResult> {
+  const empty: InspectResult = { ok: false, matchValue: "", productTag: "", xml: "", diagnose: {} as DiagnoseResult, pricing: { listPrice: 0, currency: "TRY", fxRate: 1, discounts: [], supplierMargin: 0, vatRate: 0, extraShipping: 0 }, fieldLabels: {}, actionLabels: ACTION_LABELS };
+  const target = matchValueInput.trim();
+  if (!target) return { ...empty, error: "matchValue girin." };
+  const tid = await currentTenantId();
+  if (!tid) return { ...empty, error: "Oturum yok." };
+
+  const feed = await getFeed(tid, feedId);
+  if (!feed) return { ...empty, error: "Feed bulunamadı." };
+  if (!feed.xmlUrl) return { ...empty, error: "XML URL tanımlı değil." };
+  const productTag = (feed.productNodePath ?? "").split(".").pop() ?? "";
+  if (!productTag) return { ...empty, error: "Ürün Bloğu yolu tanımlı değil (Eşleştirme sekmesinden seçin)." };
+
+  const [mappings, rules] = await Promise.all([listMappings(tid, feedId), getRulesWithConditions(tid, feedId)]);
+
+  // Döviz kurları — runEngine ile aynı mantık (manuel / XML attribute / TCMB).
+  const rates: Record<string, number> = {};
+  let fxAttrs: { usd?: string | null; eur?: string | null; gbp?: string | null } | undefined;
+  if (feed.fxSource === "manual") {
+    Object.assign(rates, { USD: parseFloat(feed.fxManualUsd ?? "") || 0, EUR: parseFloat(feed.fxManualEur ?? "") || 0, GBP: parseFloat(feed.fxManualGbp ?? "") || 0 });
+  } else if (feed.fxSource === "xml") {
+    fxAttrs = { usd: feed.fxXmlUsdAttr, eur: feed.fxXmlEurAttr, gbp: feed.fxXmlGbpAttr };
+  } else {
+    try { rates.USD = (await getTryRate()).rate; } catch { /* kur yoksa dönüşüm boş */ }
+  }
+
+  // Canlı XML'i akışla oku; eşleşen ürün düğümünü yakala.
+  const password = (await getFeedAuthPassword(tid, feedId)) ?? undefined;
+  const headers: Record<string, string> = { ...(feed.authHeaders ?? {}) };
+  if (feed.userAgent) headers["User-Agent"] = feed.userAgent;
+  if (feed.authUsername) headers["Authorization"] = "Basic " + Buffer.from(`${feed.authUsername}:${password ?? ""}`).toString("base64");
+
+  let res: Response;
+  try {
+    res = await fetch(feed.xmlUrl, { headers });
+    if (!res.ok || !res.body) return { ...empty, productTag, error: `XML alınamadı (HTTP ${res.status}).` };
+  } catch (e) { return { ...empty, productTag, error: "XML alınamadı: " + (e as Error).message }; }
+
+  const norm = (s: string) => s.trim().toLocaleLowerCase("tr-TR");
+  const wanted = norm(target);
+  let foundObj: Record<string, unknown> | null = null;
+  let scanned = 0;
+  const MAX_SCAN = 500_000; // güvenlik sınırı
+
+  try {
+    await streamProducts(
+      res.body!, productTag,
+      (obj) => {
+        if (foundObj) return;
+        scanned++;
+        const d = diagnoseProduct(flatten(obj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, rates });
+        if (d.matchValue && norm(d.matchValue) === wanted) foundObj = obj;
+      },
+      undefined,
+      () => !!foundObj || scanned >= MAX_SCAN,
+      fxAttrs,
+      fxAttrs ? (r) => { Object.assign(rates, r); } : undefined,
+    );
+  } catch (e) { return { ...empty, productTag, error: "XML ayrıştırılamadı: " + (e as Error).message }; }
+
+  if (!foundObj) return { ...empty, productTag, error: `"${target}" matchValue'suna sahip ürün bulunamadı (${scanned} ürün tarandı).` };
+
+  // Kesin sonuç: nihai kurlarla yeniden değerlendir + ham bloğu serileştir.
+  const diagnose = diagnoseProduct(flatten(foundObj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, rates });
+  const xml = serializeNode(productTag, foundObj);
+
+  const fp = diagnose.finalProduct;
+  const numOf = (v?: string) => parseFloat((v ?? "").replace(",", ".")) || 0;
+  const price = numOf(fp.price);
+  const conv = numOf(fp.priceConverted);
+  const currency = (fp.currency || feed.fallbackCurrency || "TRY").toUpperCase();
+  const fxRate = currency === "TRY" ? 1 : (price > 0 && conv > 0 ? conv / price : (rates[currency] || 1));
+  const supplier = feed.supplierId ? await getSupplier(tid, feed.supplierId) : undefined;
+  const pricing: InspectPricing = {
+    listPrice: price, currency, fxRate,
+    discounts: [fp.discount1, fp.discount2, fp.discount3, fp.discount4, fp.discount5].map(numOf),
+    supplierMargin: numOf(supplier?.defaultProfitMargin ?? ""),
+    vatRate: numOf(normalizeVatRate(fp.vat) ?? ""),
+    extraShipping: numOf(fp.extraShipping),
+  };
+
+  const fieldLabels: Record<string, string> = {};
+  const addLabel = (k?: string | null) => { if (k && !(k in fieldLabels)) fieldLabels[k] = productFieldLabel(k); };
+  diagnose.mapping.forEach((m) => addLabel(m.field));
+  addLabel(diagnose.missingField);
+  diagnose.rules.forEach((r) => addLabel(r.actionField));
+
+  return { ok: true, matchValue: diagnose.matchValue || target, productTag, xml, diagnose, pricing, fieldLabels, actionLabels: ACTION_LABELS };
 }
 
 export async function getRunStatus(feedId: string): Promise<RunStatus | null> {

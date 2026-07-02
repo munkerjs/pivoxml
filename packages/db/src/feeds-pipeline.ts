@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { applyMultiValue, applyTransforms, combineValues, normalizeVatRate, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
-import { ruleMatches, applyRuleAction } from "./feeds-rules-eval";
+import { ruleMatches, applyRuleAction, type ActionType } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
 import type { FeedProductInput } from "./feeds-products";
@@ -123,4 +123,102 @@ export function evaluateProduct(
     images: mapped.images, status: true, dataHash: dataHash(hashSrc, mapped.images),
   };
   return { kind: "ready", input };
+}
+
+// --- Diagnostik (Ürün Teşhis aracı) --------------------------------------
+// evaluateProduct ile aynı adımları izler ama her adımın izini (trace) döndürür.
+// Ana hattı (sıcak yol) bozmamak için ayrı tutulur.
+
+export interface MapFieldTrace { field: string; value: string; required: boolean; missing: boolean }
+export interface RuleTraceEntry {
+  id: string; name: string; active: boolean; matched: boolean;
+  actionType: ActionType; actionField: string | null; actionValue: string | null;
+  skipped: boolean; changed: { field: string; from: string; to: string } | null;
+}
+export type DiagnoseOutcome = "ready" | "mapping_failed" | "skipped_rule" | "skipped_no_value";
+export interface DiagnoseResult {
+  mapping: MapFieldTrace[];
+  images: string[];
+  missingField: string | null;
+  rules: RuleTraceEntry[];
+  skippedByRule: boolean;
+  matchValue: string;
+  outcome: DiagnoseOutcome;
+  finalProduct: Record<string, string>; // kural + finans sonrası (havuza girecek hâl)
+}
+
+/** Eşleştirmeyi tüm alanlar için uygular; ilk boş-zorunlu alanı işaretler (atlamaz). */
+function mapProductTrace(fields: PField[], mappings: MappingRow[]): { trace: MapFieldTrace[]; product: Record<string, string>; images: string[]; missingField: string | null } {
+  const product: Record<string, string> = {};
+  const trace: MapFieldTrace[] = [];
+  let images: string[] = [];
+  let missingField: string | null = null;
+  for (const m of mappings) {
+    const paths = m.sourcePaths && m.sourcePaths.length ? m.sourcePaths : (m.sourcePath ? [m.sourcePath] : []);
+    if (m.targetField === "images") {
+      const all = paths.flatMap((p) => getValues(fields, p));
+      images = all.length ? all : (m.defaultValue ? [m.defaultValue] : []);
+      continue;
+    }
+    const perPath = paths.map((p) => {
+      const vals = getValues(fields, p);
+      return vals.length ? applyMultiValue(vals, m.multiValueStrategy as MultiValueStrategy) : "";
+    });
+    let v = perPath.length <= 1
+      ? (perPath[0] ?? "")
+      : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
+    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
+    if (v === "" && m.defaultValue != null) v = m.defaultValue;
+    if (v !== "" && m.affixValue) v = m.affixSide === "left" ? m.affixValue + v : v + m.affixValue;
+    const missing = !!m.required && v === "";
+    if (missing && !missingField) missingField = m.targetField;
+    trace.push({ field: m.targetField, value: v, required: !!m.required, missing });
+    product[m.targetField] = v;
+  }
+  return { trace, product, images, missingField };
+}
+
+/** Tek ürünü değerlendirir ve her adımın izini döndürür (Ürün Teşhis aracı için). */
+export function diagnoseProduct(
+  fields: PField[],
+  mappings: MappingRow[],
+  rules: RuleWithConditions[],
+  opts: { fallbackCurrency: string; rates: Record<string, number> },
+): DiagnoseResult {
+  const mapped = mapProductTrace(fields, mappings);
+  const getVal = (path: string) => fields.find((f) => f.path === path)?.value ?? "";
+
+  const rulesTrace: RuleTraceEntry[] = [];
+  let product = { ...mapped.product };
+  let skippedByRule = false;
+  for (const r of rules) {
+    const field = r.actionConfig?.field ?? null;
+    const value = r.actionConfig?.value ?? null;
+    if (!r.isActive) {
+      rulesTrace.push({ id: r.id, name: r.name, active: false, matched: false, actionType: r.actionType, actionField: field, actionValue: value, skipped: false, changed: null });
+      continue;
+    }
+    const matched = ruleMatches(r.conditions, r.conditionLogic, getVal);
+    if (!matched) {
+      rulesTrace.push({ id: r.id, name: r.name, active: true, matched: false, actionType: r.actionType, actionField: field, actionValue: value, skipped: false, changed: null });
+      continue;
+    }
+    const before = { ...product };
+    const res = applyRuleAction(product, r.actionType, r.actionConfig);
+    const changed = field && before[field] !== res.product[field] ? { field, from: before[field] ?? "", to: res.product[field] ?? "" } : null;
+    rulesTrace.push({ id: r.id, name: r.name, active: true, matched: true, actionType: r.actionType, actionField: field, actionValue: value, skipped: res.skip, changed });
+    if (res.skip) { skippedByRule = true; break; } // applyRules ile aynı: skip'te durur
+    product = res.product;
+  }
+
+  // matchValue kurallar sonrası ama finanstan bağımsız — atlanan üründe de bilinsin (arama için).
+  const matchValue = (product.matchValue ?? "").trim();
+  let outcome: DiagnoseOutcome;
+  if (mapped.missingField) outcome = "mapping_failed";
+  else if (skippedByRule) outcome = "skipped_rule";
+  else {
+    product = applyFinance(product, opts.fallbackCurrency, opts.rates);
+    outcome = matchValue ? "ready" : "skipped_no_value";
+  }
+  return { mapping: mapped.trace, images: mapped.images, missingField: mapped.missingField, rules: rulesTrace, skippedByRule, matchValue, outcome, finalProduct: product };
 }

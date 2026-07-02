@@ -191,10 +191,6 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
               <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled /></Field>
               <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>
             </div>
-            <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
-              Tedarikçi Varsayılan Kâr Marjı: <strong>{supplierMargin ? `%${parseFloat(supplierMargin)}` : "tanımsız"}</strong>{" "}
-              <span className="text-muted-foreground">— tedarikçi ayarlarından tanımlanır; doluysa hesaba katılır. Ekstra kâr bunun üzerine eklenir.</span>
-            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Ekstra Kâr Değeri"><Input type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
               <Field label="Ekstra Kâr Tipi">
