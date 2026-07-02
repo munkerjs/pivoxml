@@ -7,3 +7,4 @@ export * from "./channels";
 export * from "./notifications";
 export * from "./pricing-rules";
 export * from "./product-analyses";
+export * from "./merge";

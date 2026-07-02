@@ -7,6 +7,8 @@ export const feedCurrency = pgEnum("feed_currency", ["TRY", "USD", "EUR", "GBP"]
 export const feedFxSource = pgEnum("feed_fx_source", ["tcmb", "manual", "xml"]);
 export const feedSourceType = pgEnum("feed_source_type", ["xml", "scraper"]);
 export const mscMarginType = pgEnum("msc_margin_type", ["percent", "fixed", "multiplier"]);
+export const mscPriceStrategy = pgEnum("msc_price_strategy", ["cheapest", "primary", "manual"]);
+export const mscStockStrategy = pgEnum("msc_stock_strategy", ["sum", "price_source", "max"]);
 
 export const supplierFeeds = pgTable("supplier_feeds", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -235,6 +237,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   supplierMargin: numeric("supplier_margin", { precision: 6, scale: 2 }),
   marginValue: numeric("margin_value", { precision: 14, scale: 4 }),
   marginType: mscMarginType("margin_type").notNull().default("percent"),
+  priceStrategy: mscPriceStrategy("price_strategy").notNull().default("primary"),
+  stockStrategy: mscStockStrategy("stock_strategy").notNull().default("price_source"),
   vatRate: numeric("vat_rate", { precision: 6, scale: 2 }),
   saleCurrency: text("sale_currency").notNull().default("TRY"),
   // Stok & Sipariş
