@@ -13,6 +13,11 @@ export async function enqueueRun(feedId: string): Promise<{ ok: boolean; error?:
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!(await tenantHasModule(tid, "manual_trigger"))) return { ok: false, error: "Paketinizde bu özellik yok." };
+  const feed = await getFeed(tid, feedId);
+  if (feed?.supplierId) {
+    const supplier = await getSupplier(tid, feed.supplierId);
+    if (supplier && !supplier.xmlIntegrationActive) return { ok: false, error: "Tedarikçinin XML entegrasyonu kapalı. Tedarikçi ayarlarından açın." };
+  }
   await enqueueFeedRun({ tenantId: tid, feedId, trigger: "manual" });
   return { ok: true };
 }

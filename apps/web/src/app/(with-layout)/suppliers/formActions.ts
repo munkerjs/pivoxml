@@ -29,7 +29,6 @@ export async function saveSupplier(formData: FormData): Promise<void> {
     status: formData.get("status") === "on",
     xmlIntegrationActive: formData.get("xmlIntegrationActive") === "on",
     priority: num("priority") ?? 0,
-    defaultProfitMargin: str("defaultProfitMargin"),
     avgDeliveryDays: num("avgDeliveryDays"),
     employeeCount: num("employeeCount"),
   };

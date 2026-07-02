@@ -71,7 +71,12 @@ export async function listScheduledFeeds(): Promise<ScheduledFeed[]> {
     id: schema.supplierFeeds.id, tenantId: schema.supplierFeeds.tenantId,
     cronExpr: schema.supplierFeeds.cronExpr, lastRunAt: schema.supplierFeeds.lastRunAt,
   }).from(schema.supplierFeeds)
-    .where(and(eq(schema.supplierFeeds.scheduleStatus, true), eq(schema.supplierFeeds.status, true)));
+    .innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.supplierFeeds.supplierId))
+    .where(and(
+      eq(schema.supplierFeeds.scheduleStatus, true),
+      eq(schema.supplierFeeds.status, true),
+      eq(schema.suppliers.xmlIntegrationActive, true),
+    ));
   return rows as ScheduledFeed[];
 }
 

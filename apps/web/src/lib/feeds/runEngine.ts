@@ -1,5 +1,5 @@
 import {
-  getFeed, getFeedAuthPassword, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
+  getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type NotificationLevel,
@@ -25,6 +25,9 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
   await purgeFeedRunsOlderThan(tid, 14);
   const feed = await getFeed(tid, feedId);
   if (!feed) { yield { type: "error", message: "Feed bulunamadı." }; return; }
+  // Tedarikçinin XML entegrasyonu kapalıysa (manuel de zamanlı da) çalıştırma.
+  const supplier = feed.supplierId ? await getSupplier(tid, feed.supplierId) : null;
+  if (supplier && !supplier.xmlIntegrationActive) { yield { type: "error", message: "Tedarikçinin XML entegrasyonu kapalı. Tedarikçi ayarlarından açın." }; return; }
   if (!feed.xmlUrl) { yield { type: "error", message: "XML URL tanımlı değil." }; return; }
   const productTag = (feed.productNodePath ?? "").split(".").pop() ?? "";
   if (!productTag) { yield { type: "error", message: "Ürün Bloğu yolu tanımlı değil (Eşleştirme sekmesinden seçin)." }; return; }

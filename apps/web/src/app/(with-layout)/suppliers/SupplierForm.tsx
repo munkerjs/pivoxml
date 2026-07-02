@@ -70,7 +70,6 @@ export function SupplierForm({ supplier }: { supplier?: SupplierRow }) {
             <Field label="Teknik Yetkili E-posta"><Input name="techContactEmail" type="email" defaultValue={s?.techContactEmail ?? ""} /></Field>
             <Field label="Teknik Yetkili Telefon"><Input name="techContactPhone" defaultValue={s?.techContactPhone ?? ""} /></Field>
             <Field label="Öncelik"><Input name="priority" type="number" defaultValue={s?.priority ?? 0} /></Field>
-            <Field label="Varsayılan Kâr Marjı (%)"><Input name="defaultProfitMargin" type="number" step="0.01" defaultValue={s?.defaultProfitMargin ?? ""} /></Field>
             <Field label="Ortalama Teslim Süresi (gün)"><Input name="avgDeliveryDays" type="number" min="0" defaultValue={s?.avgDeliveryDays ?? ""} /></Field>
           </div>
           <div className="flex items-center gap-3"><Switch id="status" name="status" defaultChecked={s?.status ?? true} /><Label htmlFor="status">Tedarikçi Durumu (Aktif)</Label></div>
