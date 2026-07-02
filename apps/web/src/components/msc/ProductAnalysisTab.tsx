@@ -55,12 +55,15 @@ function AnalysisView({ r }: { r: AnalysisResult }) {
 
 const fmtDate = (d: Date | string) => new Date(d).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
 
-/** Ürün Analizi tabı — kayıtlı analizi gösterir; yoksa AI ile üretir. MSC veya feed ürününe göre ortak. */
-export function ProductAnalysisTab({ mscId, feedProductId, initial }: AnalysisTarget & { initial?: AnalysisRow | null }) {
+/** Ürün Analizi tabı — kayıtlı analizi gösterir; yoksa AI ile üretir. MSC veya feed ürününe göre ortak.
+ *  onGenerateContent verilirse: analizden sonra "bu strateji ile açıklama & SEO üret" butonu gösterilir. */
+export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateContent }: AnalysisTarget & { initial?: AnalysisRow | null; onGenerateContent?: () => Promise<void> | void }) {
   const target = React.useMemo<AnalysisTarget>(() => ({ mscId, feedProductId }), [mscId, feedProductId]);
   const [row, setRow] = React.useState<AnalysisRow | null>(initial ?? null);
   const [loading, setLoading] = React.useState(initial === undefined);
   const [running, setRunning] = React.useState(false);
+  const [genBusy, setGenBusy] = React.useState(false);
+  const genContent = async () => { setGenBusy(true); try { await onGenerateContent?.(); } finally { setGenBusy(false); } };
 
   React.useEffect(() => {
     if (initial !== undefined) return; // sunucudan geldi
@@ -100,12 +103,20 @@ export function ProductAnalysisTab({ mscId, feedProductId, initial }: AnalysisTa
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">Son analiz: {fmtDate(row.updatedAt)}{row.model ? ` · ${row.model}` : ""}</p>
-        <Button variant="outline" size="sm" onClick={run} disabled={running}>
-          {running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-          {running ? "Yenileniyor…" : "Yeniden Analiz Et"}
-        </Button>
+        <div className="flex items-center gap-2">
+          {onGenerateContent && (
+            <Button size="sm" onClick={genContent} disabled={genBusy || running}>
+              {genBusy ? <Loader2 className="size-4 animate-spin" /> : <PenLine className="size-4" />}
+              {genBusy ? "Üretiliyor…" : "Bu strateji ile açıklama & SEO üret"}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={run} disabled={running || genBusy}>
+            {running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+            {running ? "Yenileniyor…" : "Yeniden Analiz Et"}
+          </Button>
+        </div>
       </div>
       <AnalysisView r={row.result} />
     </div>

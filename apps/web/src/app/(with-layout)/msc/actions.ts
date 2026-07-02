@@ -1,7 +1,8 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, updateFeed, applyFeedDiscountSetting, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
+import { runProductAnalysis } from "@/lib/ai/productAnalysis";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
@@ -58,7 +59,8 @@ KURALLAR:
 ÇIKTI: SADECE aşağıdaki anahtarlara sahip geçerli bir JSON döndür, başka hiçbir şey yazma:
 {"shortDescription": "<p>...</p>", "longDescription": "<h3>...</h3><p>...</p><ul><li>...</li></ul>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug"}`;
 
-export async function mscAiFill(id: string): Promise<{ ok: boolean; content?: MscAiContent; error?: string }> {
+/** AI ile açıklama + SEO üretir. useAnalysis=true ise önce ürün analizini (yoksa üretip kaydeder) strateji olarak kullanır. */
+export async function mscAiFill(id: string, useAnalysis = false): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const msc = await getMasterStockCard(tid, id);
@@ -75,11 +77,36 @@ export async function mscAiFill(id: string): Promise<{ ok: boolean; content?: Ms
     msc.shortDescription ? `Mevcut kısa açıklama (referans): ${msc.shortDescription.replace(/<[^>]+>/g, " ").slice(0, 500)}` : "",
   ].filter(Boolean).join("\n");
 
+  // İstenirse: ürün analizini strateji olarak ekle (yoksa üret + kaydet → sonraki üretimlerde ortak kullanılır).
+  let strategy = "";
   try {
-    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}`, 2500);
+    if (useAnalysis) {
+      let a = await getAnalysisForMsc(tid, id, msc.sourceFeedProductId ?? null);
+      if (!a) {
+        const result = await runProductAnalysis(cfg, { name: msc.name, brand: msc.brand, category: msc.category, description: msc.longDescription ?? msc.shortDescription, sku: msc.sku });
+        await saveAnalysis(tid, { mscId: id, feedProductId: msc.sourceFeedProductId ?? null, result, model: cfg.modelId });
+        a = { result } as Awaited<ReturnType<typeof getAnalysisForMsc>>;
+      }
+      const r = a!.result;
+      strategy = [
+        "\nSTRATEJİ — bu ürün için yapılmış pazar analizi; içeriği bu stratejiye göre kurgula:",
+        r.summary ? `Özet: ${r.summary}` : "",
+        r.keywords?.length ? `Hedef anahtar kelimeler: ${r.keywords.join(", ")}` : "",
+        r.marketing?.length ? `Pazarlama açıları: ${r.marketing.join("; ")}` : "",
+        r.seo?.length ? `SEO önerileri: ${r.seo.join("; ")}` : "",
+        r.geo?.length ? `GEO önerileri: ${r.geo.join("; ")}` : "",
+        r.humanizer?.length ? `Humanizer kalıpları: ${r.humanizer.join("; ")}` : "",
+        r.contentHierarchy?.length ? `Önerilen içerik hiyerarşisi: ${r.contentHierarchy.join(" > ")}` : "",
+      ].filter(Boolean).join("\n");
+    }
+  } catch { /* analiz alınamazsa stratejisiz devam */ }
+
+  try {
+    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}`, useAnalysis ? 3200 : 2500);
     const c = extractJson<Partial<MscAiContent>>(raw);
     return {
-      ok: true, content: {
+      ok: true, usedAnalysis: useAnalysis,
+      content: {
         shortDescription: String(c.shortDescription ?? ""), longDescription: String(c.longDescription ?? ""),
         metaTitle: String(c.metaTitle ?? ""), metaDescription: String(c.metaDescription ?? ""),
         metaKeywords: Array.isArray(c.metaKeywords) ? c.metaKeywords.map(String) : [], sefUrl: String(c.sefUrl ?? ""),

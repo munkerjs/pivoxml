@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown } from "lucide-react";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { RichEditor } from "@/components/ui/RichEditor";
 import { confirmDialog } from "@/lib/confirm";
@@ -58,15 +59,23 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
     else toast.error(r.error ?? "Etkinleştirilemedi.");
   };
 
-  // AI ile Doldur
-  const [aiLoading, setAiLoading] = React.useState(false);
+  // AI ile Doldur — ilerleme popup'ıyla
   const [shortInject, setShortInject] = React.useState<string>();
   const [longInject, setLongInject] = React.useState<string>();
   const [injectNonce, setInjectNonce] = React.useState(0);
-  const runAi = async () => {
-    setAiLoading(true);
-    const r = await mscAiFill(msc.id);
-    setAiLoading(false);
+  const [ai, setAi] = React.useState<{ running: boolean; useAnalysis: boolean; progress: number }>({ running: false, useAnalysis: false, progress: 0 });
+  const runAi = async (useAnalysis: boolean) => {
+    setAi({ running: true, useAnalysis, progress: 3 });
+    const est = useAnalysis ? 95000 : 32000; // tahmini süre (ms)
+    const start = Date.now();
+    const timer = setInterval(() => {
+      const pct = Math.min(93, 3 + ((Date.now() - start) / est) * 90);
+      setAi((s) => (s.running ? { ...s, progress: pct } : s));
+    }, 400);
+    const r = await mscAiFill(msc.id, useAnalysis);
+    clearInterval(timer);
+    setAi((s) => ({ ...s, progress: 100 }));
+    setTimeout(() => setAi({ running: false, useAnalysis, progress: 0 }), 500);
     if (!r.ok || !r.content) { toast.error(r.error ?? "AI içerik üretilemedi"); return; }
     const c = r.content;
     setF((s) => ({ ...s, metaTitle: c.metaTitle || s.metaTitle, metaDescription: c.metaDescription || s.metaDescription, sefUrl: c.sefUrl || s.sefUrl }));
@@ -175,9 +184,23 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           <h1 className="text-2xl font-bold leading-tight tracking-tight">{f.name || "—"}</h1>
         </div>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={aiLoading} onClick={runAi} title="Açıklama + SEO alanlarını varsayılan AI modeliyle doldur ve kilitle">
-            {aiLoading ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" disabled={ai.running} title="Açıklama + SEO alanlarını AI ile doldur">
+                {ai.running ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur <ChevronDown className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuItem onClick={() => runAi(false)} className="flex-col items-start gap-0.5">
+                <span className="font-medium">Doğrudan üret</span>
+                <span className="text-xs text-muted-foreground">Hızlı — ürün bilgisiyle açıklama & SEO (~30 sn).</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => runAi(true)} className="flex-col items-start gap-0.5">
+                <span className="font-medium">Önce analiz ederek üret</span>
+                <span className="text-xs text-muted-foreground">Önce pazar/SEO stratejisi çıkarır, ona göre yazar. Daha kaliteli ama ~1-2 dk sürer.</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {f.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge>}
           <span className="text-sm text-muted-foreground">Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span></span>
         </div>
@@ -313,7 +336,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </TabsContent>
 
           <TabsContent value="analiz" className="pt-4">
-            <ProductAnalysisTab mscId={msc.id} />
+            <ProductAnalysisTab mscId={msc.id} onGenerateContent={() => runAi(true)} />
           </TabsContent>
 
           <TabsContent value="sites" className="space-y-3 pt-4">
@@ -345,13 +368,33 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </TabsContent>
         </Tabs>
 
-        <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
-          <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
-        </div>
+        {tab !== "analiz" && !(tab === "iskonto" && !discountsEnabled) && (
+          <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
+            <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
+          </div>
+        )}
       </form>
 
       <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title={`Siteye Yayınla (${publishCh ? (PLATFORM_LABEL[channels.find((x) => x.id === publishCh)?.type ?? ""] ?? "Site") : "Site"})`} className="max-w-2xl">
         {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={channels.find((x) => x.id === publishCh)?.type ?? "woocommerce"} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
+      </Modal>
+
+      <Modal open={ai.running} onClose={() => {}} title="AI ile İçerik Üretiliyor" className="max-w-md">
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 text-sm">
+            <Sparkles className="size-4 text-primary" />
+            <span>{ai.useAnalysis ? (ai.progress < 55 ? "Ürün pazar & SEO analizi yapılıyor…" : "Stratejiye göre açıklama & SEO yazılıyor…") : "Açıklama & SEO üretiliyor…"}</span>
+          </div>
+          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className="h-full rounded-full bg-primary transition-all duration-300" style={{ width: `${ai.progress}%` }} />
+          </div>
+          <p className="text-right text-xs tabular-nums text-muted-foreground">%{Math.round(ai.progress)}</p>
+          {ai.useAnalysis && (
+            <p className="rounded-md bg-muted/40 p-2.5 text-xs text-muted-foreground">
+              Analizli üretim, ürün için önce pazar/SEO stratejisi çıkarıp içeriği ona göre yazar — daha kaliteli sonuç verir ama <strong>yaklaşık 1-2 dakika</strong> sürebilir. Lütfen bu pencereyi kapatmayın.
+            </p>
+          )}
+        </div>
       </Modal>
     </div>
   );
