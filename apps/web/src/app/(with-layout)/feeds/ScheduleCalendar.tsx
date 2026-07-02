@@ -67,6 +67,7 @@ export function ScheduleCalendar() {
                     <div key={f.id} className="flex items-center gap-1.5 text-sm">
                       <span className={`size-2.5 rounded-full ${colorOf.get(f.id)}`} />
                       <span className="font-medium">{f.name}</span>
+                      {f.supplierName && <span className="text-xs text-muted-foreground">· {f.supplierName}</span>}
                       <span className="font-mono text-xs text-muted-foreground">{f.cronLabel}</span>
                     </div>
                   ))}
@@ -89,7 +90,7 @@ export function ScheduleCalendar() {
                               <div key={f.id} className="rounded bg-muted/40 px-1.5 py-1 text-[11px]">
                                 <div className="flex items-center gap-1">
                                   <span className={`size-2 shrink-0 rounded-full ${colorOf.get(f.id)}`} />
-                                  <span className="truncate font-medium" title={f.name}>{f.name}</span>
+                                  <span className="truncate font-medium" title={f.supplierName ? `${f.name} · ${f.supplierName}` : f.name}>{f.name}</span>
                                 </div>
                                 <div className="mt-0.5 font-mono text-muted-foreground">
                                   {count <= 6 ? times.map(hhmm).join(", ") : `günde ${count}× · ${hhmm(times[0])}–${hhmm(times[count - 1])}`}
@@ -116,7 +117,7 @@ export function ScheduleCalendar() {
                 <div className="flex flex-wrap gap-2">
                   {paused.map((f) => (
                     <Badge key={f.id} variant="secondary" className="gap-1">
-                      {f.name} <span className="font-mono opacity-70">{f.cronLabel}</span>
+                      {f.name}{f.supplierName && <span className="opacity-70">· {f.supplierName}</span>} <span className="font-mono opacity-70">{f.cronLabel}</span>
                     </Badge>
                   ))}
                 </div>

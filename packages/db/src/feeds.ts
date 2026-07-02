@@ -73,14 +73,15 @@ export async function listScheduledFeeds(): Promise<ScheduledFeed[]> {
   return rows as ScheduledFeed[];
 }
 
-export interface CalendarFeed { id: string; name: string; cronExpr: string; scheduleStatus: boolean; lastRunAt: Date | null }
+export interface CalendarFeed { id: string; name: string; supplierName: string | null; cronExpr: string; scheduleStatus: boolean; lastRunAt: Date | null }
 /** Bu tenant'ın cron tanımlı feed'leri (çalışma takvimi için). */
 export async function listFeedsForCalendar(tenantId: string): Promise<CalendarFeed[]> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.select({
-      id: schema.supplierFeeds.id, name: schema.supplierFeeds.name, cronExpr: schema.supplierFeeds.cronExpr,
+      id: schema.supplierFeeds.id, name: schema.supplierFeeds.name, supplierName: schema.suppliers.name, cronExpr: schema.supplierFeeds.cronExpr,
       scheduleStatus: schema.supplierFeeds.scheduleStatus, lastRunAt: schema.supplierFeeds.lastRunAt,
     }).from(schema.supplierFeeds)
+      .leftJoin(schema.suppliers, eq(schema.suppliers.id, schema.supplierFeeds.supplierId))
       .where(and(
         sql`${schema.supplierFeeds.cronExpr} is not null`,
         sql`${schema.supplierFeeds.cronExpr} <> ''`,

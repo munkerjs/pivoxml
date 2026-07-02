@@ -16,7 +16,7 @@ export async function deleteFeeds(ids: string[]): Promise<void> {
   await dbDelete(tid, ids);
 }
 
-export interface ScheduleFeedRow { id: string; name: string; cronExpr: string; cronLabel: string; paused: boolean; occurrences: string[] }
+export interface ScheduleFeedRow { id: string; name: string; supplierName: string | null; cronExpr: string; cronLabel: string; paused: boolean; occurrences: string[] }
 export interface FeedScheduleResult { from: string; to: string; feeds: ScheduleFeedRow[] }
 
 /** cron-parser v4/v5 uyumlu; `from` sonrası tekrar tekrar sonraki zamanı veren iterator. */
@@ -56,7 +56,7 @@ export async function getFeedSchedule(days = 7): Promise<FeedScheduleResult> {
       }
     }
     const cronLabel = CRON_PRESETS.find((p) => p.key === f.cronExpr)?.label ?? f.cronExpr;
-    return { id: f.id, name: f.name, cronExpr: f.cronExpr, cronLabel, paused, occurrences };
+    return { id: f.id, name: f.name, supplierName: f.supplierName, cronExpr: f.cronExpr, cronLabel, paused, occurrences };
   });
   return { from: now.toISOString(), to: end.toISOString(), feeds: rows };
 }
