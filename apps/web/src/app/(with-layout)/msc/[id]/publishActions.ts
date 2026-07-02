@@ -23,6 +23,17 @@ async function errMsg(res: Response): Promise<string> {
   return m;
 }
 
+/**
+ * WooCommerce görseli URL'den indirir → mutlak + erişilebilir URL şart.
+ * http(s) mutlak → aynen. Göreli (/uploads/...) → BASE_URL ile mutlaklaştır; yoksa null (atla).
+ */
+function toAbsoluteImage(u: string): string | null {
+  if (/^https?:\/\//i.test(u)) return u;
+  const base = (process.env.BASE_URL || process.env.PUBLIC_APP_URL || process.env.APP_URL || "").trim();
+  if (u.startsWith("/") && /^https?:\/\//i.test(base)) return base.replace(/\/+$/, "") + u;
+  return null; // mutlaklaştırılamayan göreli görsel → WooCommerce indiremez, atla
+}
+
 export async function fetchWooTaxonomy(channelId: string): Promise<{ ok: boolean; brands: WooTerm[]; categories: WooCategory[]; taxClasses: WooTaxClass[]; error?: string }> {
   const { c } = await cred(channelId);
   if (!c) return { ok: false, brands: [], categories: [], taxClasses: [], error: "Site bulunamadı." };
@@ -134,7 +145,9 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
       const src = await getFeedProduct(tid, msc.sourceFeedProductId);
       imgs = (src?.images ?? []).slice(0, 10);
     }
-    if (imgs.length) body.images = imgs.map((srcUrl) => ({ src: srcUrl }));
+    // WooCommerce görseli URL'den çeker → sadece mutlak/erişilebilir URL'ler gönderilir.
+    const abs = imgs.map(toAbsoluteImage).filter((u): u is string => !!u);
+    if (abs.length) body.images = abs.map((srcUrl) => ({ src: srcUrl }));
   }
 
   try {
