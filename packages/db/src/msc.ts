@@ -81,6 +81,7 @@ export interface MscInput {
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
+  priceStrategy: "cheapest" | "primary" | "manual"; stockStrategy: "sum" | "price_source" | "max"; // çoklu tedarikçi kaynak stratejisi
 }
 
 const ASSIGNABLE = [
