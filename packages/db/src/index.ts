@@ -49,6 +49,11 @@ export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelC
 export { upsertPublication, getPublication, listPublicationsForMsc, setPublicationResult, deletePublication } from "./msc-publications";
 export type { PublicationRow, PublicationInput, PublicationStatus } from "./msc-publications";
 export {
+  createNotification, createNotificationsForTenants, listMyNotifications,
+  unreadNotificationCount, markNotificationRead, markAllNotificationsRead,
+} from "./notifications";
+export type { NotificationRow, NewNotification, NotificationLevel, NotificationSource } from "./notifications";
+export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";
 export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember } from "./tenantsAdmin";

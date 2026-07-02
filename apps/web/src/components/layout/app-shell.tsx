@@ -13,6 +13,7 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { appNav, adminNav, flattenNav, type NavGroup } from "@/components/layout/nav-data";
 
 /** href'in pathname ile eşleşme uzunluğu (yol sınırında); -1 = eşleşmiyor. Kök linkler yalnız tam eşleşir. */
@@ -172,6 +173,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
               </Button>
             )}
+
+            <NotificationBell />
 
             <ThemeToggle />
 

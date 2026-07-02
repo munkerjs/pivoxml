@@ -4,3 +4,4 @@ export * from "./content";
 export * from "./app";
 export * from "./feeds";
 export * from "./channels";
+export * from "./notifications";

@@ -302,6 +302,13 @@
       "when": 1782970574108,
       "tag": "0042_volatile_magma",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1782976674594,
+      "tag": "0043_lucky_ricochet",
+      "breakpoints": true
     }
   ]
 }

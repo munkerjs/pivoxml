@@ -1,8 +1,8 @@
 import {
   getFeed, getFeedAuthPassword, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled,
-  type PField, type RunTrigger, type RunEventType, type FeedProductInput,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification,
+  type PField, type RunTrigger, type RunEventType, type FeedProductInput, type NotificationLevel,
 } from "@velocity/db";
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
@@ -30,9 +30,14 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
   if (!productTag) { yield { type: "error", message: "Ürün Bloğu yolu tanımlı değil (Eşleştirme sekmesinden seçin)." }; return; }
 
   const runId = await createFeedRun(tid, feedId, trigger);
+  const trg = trigger === "manual" ? "Manuel senkron" : "Zamanlı senkron";
+  const notify = async (level: NotificationLevel, title: string, body: string) => {
+    try { await createNotification(tid, { level, title, body, link: `/feeds/${feedId}/operations`, source: "system" }); } catch { /* bildirim hatası akışı bozmasın */ }
+  };
   const fail = async (etype: RunEventType, message: string) => {
     await addFeedRunEvent(tid, { runId, feedId, level: "error", type: etype, message });
     await finishFeedRun(tid, runId, { status: "error", readCount: 0, insertedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 1, errorMessage: message });
+    await notify("error", `${trg} başarısız — ${feed.name}`, message);
   };
 
   try {
@@ -125,6 +130,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       await flush();
       while (progressQueue.length) yield progressQueue.shift()!;
       await finishFeedRun(tid, runId, { status: "canceled", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0, errorMessage: "Kullanıcı tarafından iptal edildi" });
+      await notify("warning", `${trg} iptal edildi — ${feed.name}`, `${processed} ürün işlenmişti.`);
       yield { type: "error", message: "Çalıştırma iptal edildi." };
       return;
     }
@@ -138,10 +144,12 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     await propagateFeedToMscs(tid, feedId);
     await setFeedLastRun(tid, feedId);
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
+    await notify("success", `${trg} tamamlandı — ${feed.name}`, `${inserted} eklendi, ${updated} güncellendi, ${skipped} atlandı.`);
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
   } catch (e) {
     const m = (e as Error).message;
     await finishFeedRun(tid, runId, { status: "error", readCount: 0, insertedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 1, errorMessage: m });
+    await notify("error", `${trg} başarısız — ${feed.name}`, m);
     yield { type: "error", message: m };
   }
 }
