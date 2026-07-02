@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, scanMergeCandidates,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type NotificationLevel,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -175,6 +175,11 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     } catch (e) {
       syncNote = ` Site senkronu kısmen başarısız: ${(e as Error).message}`;
     }
+    // Birleştirme adayları: yayınlanan ürünlere yeni tedarikçi kaynağı önerileri (barkod + trigram).
+    try {
+      const found = await scanMergeCandidates(tid);
+      if (found > 0) await notify("info", `${found} birleştirme önerisi — ${feed.name}`, `Yayınlanan ürünlerinize eklenebilecek ${found} olası tedarikçi kaynağı bulundu. Fiyat Kuralları → Birleştirme Önerileri.`);
+    } catch { /* öneri taraması best-effort */ }
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
     await notify("success", `${trg} tamamlandı — ${feed.name}`, `${inserted} eklendi, ${updated} güncellendi, ${skipped} atlandı.${syncNote}`);
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
