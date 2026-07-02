@@ -33,7 +33,7 @@ function bestMatchHref(pathname: string, hrefs: string[]): string | null {
 }
 
 function NavBadge({ count }: { count: number }) {
-  return <Badge variant={count === 0 ? "success" : "secondary"} className="ml-auto">{count}</Badge>;
+  return <Badge variant={count === 0 ? "success" : "secondary"} className="ml-auto shrink-0">{count}</Badge>;
 }
 
 function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride, navCounts }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void; activeHrefOverride?: string; navCounts?: Record<string, number> }) {
@@ -46,7 +46,7 @@ function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride, navCou
 
   const itemClass = (active: boolean) =>
     cn(
-      "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+      "flex items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
       active
         ? "bg-primary text-primary-foreground"
         : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
