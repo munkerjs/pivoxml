@@ -12,14 +12,8 @@ import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 
 /** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
 async function smartFinalPrice(tid: string, c: ChannelCredentials, msc: MscRow, channelId: string): Promise<number> {
-  const pricing = computeMscPricing({
-    listPrice: parseFloat(msc.listPrice ?? "") || 0, fxRate: parseFloat(msc.fxRate ?? "1") || 1,
-    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map((d) => parseFloat(d ?? "") || 0),
-    supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
-    marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
-  });
   const rules = toPrRules(await listActivePricingRules(tid));
-  const exVat = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
+  const exVat = channelExVatPrice(msc, rules, channelId);
   const vat = parseFloat(msc.vatRate ?? "") || 0;
   return c.pricesTaxInclusive ? exVat * (1 + vat / 100) : exVat;
 }
@@ -43,6 +37,34 @@ function toPrRules(rules: PricingRuleRow[]): PrRule[] {
 }
 type PricedMsc = { sku: string | null; category: string | null; brand: string | null; name: string };
 const prCtx = (msc: PricedMsc) => ({ sku: msc.sku ?? "", category: msc.category ?? "", brand: msc.brand ?? "", name: msc.name ?? "" });
+
+// ————————————————————————————————— Ortak çekirdek (platformdan bağımsız) —————————————————————————————————
+// Fiyat/stok/alan-süzme mantığı TEK yerde. Her platform (Woo, Smart, gelecekteki) bunları çağırır ki
+// hesap farklılaşmasın (örn. bir platformda channelId unutulup kanal-özel kuralların atlanması).
+
+/** MSC'nin baz fiyatlandırması (₺, KDV hariç satış vb.). */
+function mscPricingOf(msc: MscRow) {
+  return computeMscPricing({
+    listPrice: parseFloat(msc.listPrice ?? "") || 0, fxRate: parseFloat(msc.fxRate ?? "1") || 1,
+    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map((d) => parseFloat(d ?? "") || 0),
+    supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
+    marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
+  });
+}
+
+/** Bir kanala giden KDV-hariç fiyat: baz fiyat + o kanala uygun (kanal-özel + tüm-site) fiyat kuralları. */
+function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
+  return applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
+}
+
+/** Siteye giden toplam stok = MSC/XML stoğu + yayına özel manuel stok. */
+const channelStock = (msc: MscRow, manualStock: number | null | undefined) => (msc.stock ?? 0) + (manualStock || 0);
+
+/** "Güncellenecek Alanlar" süzgeci: var olan üründe yalnız seçili alanlar; yeni üründe/`null`da hepsi. */
+function fieldGate(updateFields: string[] | null | undefined, isUpdate: boolean) {
+  const gate = isUpdate && Array.isArray(updateFields);
+  return (k: string) => !gate || (updateFields as string[]).includes(k);
+}
 
 export interface WooTerm { id: number; name: string }
 export interface WooCategory { id: number; name: string; parent: number }
@@ -233,7 +255,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     const targetSku = (s.externalSku && s.externalSku.trim()) ? s.externalSku.trim() : (msc.sku ?? "").trim();
     if (!targetSku) return { ok: false, error: "SKU yok. Ürünün SKU'su veya SmartStore SKU alanı gerekli." };
     const price = Number((await smartFinalPrice(tid, c, msc, channelId)).toFixed(2));
-    const totalStock = (msc.stock ?? 0) + (s.manualStock || 0);
+    const totalStock = channelStock(msc, s.manualStock);
     const minOrder = Math.max(1, msc.minStock ?? 1);
     const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
 
@@ -333,22 +355,14 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   // SmartStore kanalı → ayrı yayın hattı.
   if (c.type === "smartstore") return publishSmart(tid, c, msc, pub, s, channelId);
 
-  // Fiyat (KDV hariç satış) + stok toplamı (XML/MSC stoğu + manuel).
-  const pricing = computeMscPricing({
-    listPrice: parseFloat(msc.listPrice ?? "") || 0, fxRate: parseFloat(msc.fxRate ?? "1") || 1,
-    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map((d) => parseFloat(d ?? "") || 0),
-    supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
-    marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
-  });
-  // Fiyat kuralları: KDV-hariç satış fiyatının üzerine, bu siteye uygun kurallar.
+  // Fiyat (KDV hariç satış, siteye uygun kurallarla) + stok toplamı — ortak çekirdek.
   const rules = toPrRules(await listActivePricingRules(tid));
-  const regular = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
-  const totalStock = (msc.stock ?? 0) + (s.manualStock || 0);
+  const regular = channelExVatPrice(msc, rules, channelId);
+  const totalStock = channelStock(msc, s.manualStock);
 
   const existingId = pub?.wooProductId ?? null;
   // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
-  const gate = !!existingId && Array.isArray(s.updateFields);
-  const want = (k: string) => !gate || (s.updateFields as string[]).includes(k);
+  const want = fieldGate(s.updateFields, !!existingId);
 
   const body: Record<string, unknown> = { type: "simple", status: "publish" };
   if (want("name")) body.name = msc.name;
@@ -406,12 +420,6 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
   if (!msc) return { ok: false, updated: 0, error: "Ürün yok." };
   const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId);
   if (pubs.length === 0) return { ok: true, updated: 0 };
-  const pricing = computeMscPricing({
-    listPrice: parseFloat(msc.listPrice ?? "") || 0, fxRate: parseFloat(msc.fxRate ?? "1") || 1,
-    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map((d) => parseFloat(d ?? "") || 0),
-    supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
-    marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
-  });
   const rules = toPrRules(await listActivePricingRules(tid));
   let updated = 0;
   for (const pub of pubs) {
@@ -424,14 +432,14 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
     if (!wantPrice && !wantStock) continue;
     if (c.type === "smartstore") {
       // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; hep pub'daki ürün/SKU güncellenir.
-      const priceExOrInc = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, pub.channelId).finalExVat;
+      const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId);
       const vat = parseFloat(msc.vatRate ?? "") || 0;
       const price = c.pricesTaxInclusive ? priceExOrInc * (1 + vat / 100) : priceExOrInc;
       const id = pub.wooProductId ?? await smartFindBySku(c, pub.externalSku || msc.sku || "");
       if (!id) continue;
       const body: Record<string, unknown> = { Published: true };
       if (wantPrice) body.Price = Number(price.toFixed(2));
-      if (wantStock) body.StockQuantity = (msc.stock ?? 0) + (pub.manualStock || 0);
+      if (wantStock) body.StockQuantity = channelStock(msc, pub.manualStock);
       try {
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
         if (r.ok || r.status === 204) updated++;
@@ -440,14 +448,14 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
       continue;
     }
     // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula.
-    const regular = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, pub.channelId).finalExVat;
+    const regular = channelExVatPrice(msc, rules, pub.channelId);
     const body: Record<string, unknown> = {};
     if (wantPrice) {
       body.regular_price = regular.toFixed(2);
       const pct = parseFloat(pub.salePercent ?? "") || 0;
       body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
     }
-    if (wantStock) { body.manage_stock = true; body.stock_quantity = (msc.stock ?? 0) + (pub.manualStock || 0); }
+    if (wantStock) { body.manage_stock = true; body.stock_quantity = channelStock(msc, pub.manualStock); }
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) updated++;
