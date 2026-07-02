@@ -1,11 +1,13 @@
 "use client";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronsUpDown, Search, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface SelectOption { value: string; label: string }
 
-/** Aranabilir tekli seçim (select2 benzeri). Açılır liste absolute overlay — modal/popup yüksekliğini itmez. */
+/** Aranabilir tekli seçim (select2 benzeri). Açılır liste body'ye portal + fixed konumlanır —
+ *  modal/popup içinde ne yüksekliği iter ne de overflow tarafından kırpılır. */
 export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", allLabel = "Hepsi" }: {
   value: string;
   onChange: (v: string) => void;
@@ -15,28 +17,51 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const selected = options.find((o) => o.value === value);
   const filtered = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
   const pick = (v: string) => { onChange(v); setOpen(false); setQ(""); };
 
-  // Dışarı tıklamada kapat (backdrop yok → offcanvas scroll'unu engellemez).
+  const place = () => {
+    const b = btnRef.current?.getBoundingClientRect();
+    if (!b) return;
+    const spaceBelow = window.innerHeight - b.bottom;
+    const openUp = spaceBelow < 300 && b.top > spaceBelow;
+    setPos(openUp
+      ? { left: b.left, width: b.width, bottom: window.innerHeight - b.top + 4 }
+      : { left: b.left, width: b.width, top: b.bottom + 4 });
+  };
+
+  useLayoutEffect(() => { if (open) place(); }, [open]);
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setQ(""); } };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!btnRef.current?.contains(t) && !popRef.current?.contains(t)) { setOpen(false); setQ(""); }
+    };
+    const onScrollResize = () => { setOpen(false); setQ(""); };
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onScrollResize, true);
+    window.addEventListener("resize", onScrollResize);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onScrollResize, true);
+      window.removeEventListener("resize", onScrollResize);
+    };
   }, [open]);
 
   return (
-    <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)}
+    <>
+      <button ref={btnRef} type="button" onClick={() => setOpen((o) => !o)}
         className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
         <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected ? selected.label : placeholder}</span>
         <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
       </button>
-      {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1 rounded-md border bg-popover shadow-md">
+      {open && pos && typeof document !== "undefined" && createPortal(
+        <div ref={popRef} style={{ position: "fixed", left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, zIndex: 1000 }}
+          className="rounded-md border bg-popover shadow-md">
           <div className="flex items-center gap-1.5 border-b px-2 py-1.5">
             <Search className="size-3.5 text-muted-foreground" />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="w-full bg-transparent text-sm outline-none" />
@@ -52,8 +77,9 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
             ))}
             {filtered.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">Sonuç yok</p>}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }

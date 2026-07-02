@@ -185,7 +185,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       Name: msc.name, Sku: targetSku, Price: Number(price.toFixed(2)),
       StockQuantity: (msc.stock ?? 0) + (s.manualStock || 0), Published: true,
       ShortDescription: msc.shortDescription ?? "", FullDescription: msc.longDescription ?? "",
-      ManageInventoryMethodId: 1,
+      ManageInventoryMethodId: 1, ProductTemplateId: 1,
     };
     if (msc.barcode) body.Gtin = msc.barcode;
     if (msc.modelNo) body.ManufacturerPartNumber = msc.modelNo;
