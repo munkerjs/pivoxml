@@ -116,7 +116,9 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
     // "Satışta" = aktif bir kanalda yayında (woo_product_id dolu).
-    const soldExists = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = ${c.id} and mp.woo_product_id is not null and ch.status = true)`;
+    // NOT: ${c.id} SELECT listesindeki alt-sorguda niteliksiz "id" render ediliyor (ambiguous) —
+    // bu yüzden korelasyon referansını açıkça master_stock_cards.id yazıyoruz.
+    const soldExists = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and mp.woo_product_id is not null and ch.status = true)`;
     const conds: SQL[] = [];
     const f = q.filters ?? {};
     if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
@@ -135,7 +137,7 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const order = q.sort?.desc ?? true ? desc(col) : asc(col);
     const rows = await tx.select({
       ...getTableColumns(c),
-      publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = ${c.id} and mp.woo_product_id is not null and ch.status = true)`,
+      publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and mp.woo_product_id is not null and ch.status = true)`,
     }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as unknown as MscRow[], total };
   });
