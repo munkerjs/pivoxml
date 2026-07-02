@@ -184,6 +184,18 @@ function htmlToText(html: string): string {
     .replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** Alan seçimi anahtarı → SmartStore ürün gövdesi özellikleri (güncelleme süzgeci için). */
+const FIELD_TO_SMART: Record<string, string[]> = {
+  name: ["Name", "Gtin", "ManufacturerPartNumber"],
+  price: ["Price"],
+  stock: ["StockQuantity"],
+  shortDescription: ["ShortDescription"],
+  longDescription: ["FullDescription"],
+  metaTitle: ["MetaTitle"],
+  metaDescription: ["MetaDescription"],
+  dimensions: ["Weight", "Length", "Width", "Height", "AdditionalShippingCharge"],
+};
+
 /** Ürün görsellerini SmartStore'a yükler: POST /Products(id)/SaveFiles (multipart). Best-effort. */
 async function smartUploadImages(c: ChannelCredentials, productId: number, urls: string[]): Promise<void> {
   const fd = new FormData();
@@ -243,8 +255,14 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     let productId: number;
 
     if (foundId) {
-      // Bizim ürünümüzse tüm alanları, müşterinin ürünüyse yalnız fiyat/stoğu güncelle.
-      const patchBody = linkedId ? fullBody : { Price: price, StockQuantity: totalStock, Published: true };
+      // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi).
+      let patchBody: Record<string, unknown>;
+      if (Array.isArray(s.updateFields)) {
+        patchBody = { Published: true };
+        for (const [key, props] of Object.entries(FIELD_TO_SMART)) {
+          if (s.updateFields.includes(key)) for (const p of props) if (p in fullBody) patchBody[p] = fullBody[p];
+        }
+      } else patchBody = { ...fullBody };
       const r = await smartRequest(c, `/Products(${foundId})`, { method: "PATCH", body: JSON.stringify(patchBody) });
       if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
       productId = foundId;
@@ -281,6 +299,8 @@ export interface PublishSettings {
   saleEnabled: boolean; salePercent: string; saleFrom: string; saleTo: string;
   // SmartStore
   externalSku?: string | null; quantityUnitId?: number | null; taxCategoryId?: number | null;
+  // Bu sitede güncellenecek alanlar (null = hepsi). Güncellemede/senkronda geçerli.
+  updateFields?: string[] | null;
 }
 
 export async function publishToChannel(mscId: string, channelId: string, s: PublishSettings): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
@@ -296,6 +316,7 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
     categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, featured: s.featured,
     externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
+    updateFields: s.updateFields ?? null,
     saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
     saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null,
   });
@@ -316,24 +337,35 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   const regular = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
   const totalStock = (msc.stock ?? 0) + (s.manualStock || 0);
 
-  const body: Record<string, unknown> = {
-    name: msc.name, type: "simple", status: "publish",
-    description: msc.longDescription ?? "", short_description: msc.shortDescription ?? "",
-    regular_price: regular.toFixed(2), manage_stock: true, stock_quantity: totalStock,
-    featured: !!s.featured, tax_class: s.taxClass ?? "",
-  };
-  if (msc.sku) body.sku = msc.sku;
-  if (msc.sefUrl) body.slug = msc.sefUrl;
-  if (s.categoryId) body.categories = [{ id: s.categoryId }];
-  if (s.brandId) body.brands = [{ id: s.brandId }];
-  const pct = parseFloat(s.salePercent) || 0;
-  if (s.saleEnabled && pct > 0) {
-    body.sale_price = (regular * (1 - pct / 100)).toFixed(2);
-    if (s.saleFrom) body.date_on_sale_from = new Date(s.saleFrom).toISOString();
-    if (s.saleTo) body.date_on_sale_to = new Date(s.saleTo).toISOString();
-  } else body.sale_price = "";
-
   const existingId = pub?.wooProductId ?? null;
+  // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
+  const gate = !!existingId && Array.isArray(s.updateFields);
+  const want = (k: string) => !gate || (s.updateFields as string[]).includes(k);
+
+  const body: Record<string, unknown> = { type: "simple", status: "publish" };
+  if (want("name")) body.name = msc.name;
+  if (want("longDescription")) body.description = msc.longDescription ?? "";
+  if (want("shortDescription")) body.short_description = msc.shortDescription ?? "";
+  if (want("price")) {
+    body.regular_price = regular.toFixed(2);
+    const pct = parseFloat(s.salePercent) || 0;
+    if (s.saleEnabled && pct > 0) {
+      body.sale_price = (regular * (1 - pct / 100)).toFixed(2);
+      if (s.saleFrom) body.date_on_sale_from = new Date(s.saleFrom).toISOString();
+      if (s.saleTo) body.date_on_sale_to = new Date(s.saleTo).toISOString();
+    } else body.sale_price = "";
+  }
+  if (want("stock")) { body.manage_stock = true; body.stock_quantity = totalStock; }
+  if (want("category") && s.categoryId) body.categories = [{ id: s.categoryId }];
+  if (want("brand") && s.brandId) body.brands = [{ id: s.brandId }];
+  // Öne çıkan / vergi sınıfı / SKU / slug yalnız oluşturmada.
+  if (!existingId) {
+    body.featured = !!s.featured;
+    body.tax_class = s.taxClass ?? "";
+    if (msc.sku) body.sku = msc.sku;
+    if (msc.sefUrl) body.slug = msc.sefUrl;
+  }
+
   // Görseller yalnız ilk oluşturmada. Önce MSC görselleri; boşsa kaynak feed ürünü.
   if (!existingId) {
     let imgs = (msc.images ?? []).slice(0, 10);
@@ -377,6 +409,11 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
   for (const pub of pubs) {
     const c = await getChannelCredentials(tid, pub.channelId);
     if (!c) continue;
+    // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
+    const uf = pub.updateFields;
+    const wantPrice = !Array.isArray(uf) || uf.includes("price");
+    const wantStock = !Array.isArray(uf) || uf.includes("stock");
+    if (!wantPrice && !wantStock) continue;
     if (c.type === "smartstore") {
       // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; hep pub'daki ürün/SKU güncellenir.
       const priceExOrInc = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, pub.channelId).finalExVat;
@@ -384,7 +421,9 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
       const price = c.pricesTaxInclusive ? priceExOrInc * (1 + vat / 100) : priceExOrInc;
       const id = pub.wooProductId ?? await smartFindBySku(c, pub.externalSku || msc.sku || "");
       if (!id) continue;
-      const body = { Price: Number(price.toFixed(2)), StockQuantity: (msc.stock ?? 0) + (pub.manualStock || 0), Published: true };
+      const body: Record<string, unknown> = { Published: true };
+      if (wantPrice) body.Price = Number(price.toFixed(2));
+      if (wantStock) body.StockQuantity = (msc.stock ?? 0) + (pub.manualStock || 0);
       try {
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
         if (r.ok || r.status === 204) updated++;
@@ -394,11 +433,13 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
     }
     // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula.
     const regular = applyPricingRules(pricing.saleExVatTRY, prCtx(msc), rules, pub.channelId).finalExVat;
-    const body: Record<string, unknown> = {
-      regular_price: regular.toFixed(2), manage_stock: true, stock_quantity: (msc.stock ?? 0) + (pub.manualStock || 0),
-    };
-    const pct = parseFloat(pub.salePercent ?? "") || 0;
-    body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
+    const body: Record<string, unknown> = {};
+    if (wantPrice) {
+      body.regular_price = regular.toFixed(2);
+      const pct = parseFloat(pub.salePercent ?? "") || 0;
+      body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
+    }
+    if (wantStock) { body.manage_stock = true; body.stock_quantity = (msc.stock ?? 0) + (pub.manualStock || 0); }
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) updated++;

@@ -1,0 +1,1 @@
+ALTER TABLE "msc_publications" ADD COLUMN "update_fields" jsonb;

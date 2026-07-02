@@ -52,6 +52,45 @@ interface CommonProps {
   existing?: PublicationRow; onDone: () => void;
 }
 
+// ————————————————————————————————— Güncellenecek Alanlar —————————————————————————————————
+const FIELD_LABELS: Record<string, string> = {
+  name: "Ürün Adı", price: "Fiyat", stock: "Stok",
+  shortDescription: "Kısa Açıklama", longDescription: "Açıklama",
+  category: "Kategori", brand: "Marka",
+  metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut / Kargo",
+};
+const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand"];
+const SMART_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "metaTitle", "metaDescription", "dimensions"];
+
+/** Var olan ayardan seçili alan kümesini kurar (null/eksik = hepsi işaretli). */
+function initFields(fields: string[], existing?: string[] | null): Set<string> {
+  if (!existing) return new Set(fields);
+  return new Set(fields.filter((f) => existing.includes(f)));
+}
+
+function UpdateFieldsSection({ fields, value, onChange }: { fields: string[]; value: Set<string>; onChange: (s: Set<string>) => void }) {
+  const toggle = (f: string, on: boolean) => { const n = new Set(value); if (on) n.add(f); else n.delete(f); onChange(n); };
+  return (
+    <div className="space-y-2 rounded-lg border p-3">
+      <div>
+        <Label>Güncellenecek Alanlar</Label>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Ürün sitede zaten varsa <strong>yalnızca işaretli alanlar</strong> her güncellemede siteye yeniden gönderilir; işaretsiz alanlar sitede olduğu gibi kalır. Yeni ürün açılışında tüm alanlar gönderilir.
+          <br />Not: Bu ayar, XML&apos;den içeri güncellemeyi engelleyen &quot;Kilitli Alanlar&quot;dan farklıdır.
+        </p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {fields.map((f) => (
+          <label key={f} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-primary" checked={value.has(f)} onChange={(e) => toggle(f, e.target.checked)} />
+            {FIELD_LABELS[f] ?? f}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function PublishModal(props: CommonProps) {
   return props.channelType === "smartstore" ? <SmartPublish {...props} /> : <WooPublish {...props} />;
 }
@@ -69,6 +108,7 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
   const [unitId, setUnitId] = React.useState(existing?.quantityUnitId ? String(existing.quantityUnitId) : "");
   const [taxId, setTaxId] = React.useState(existing?.taxCategoryId ? String(existing.taxCategoryId) : "");
   const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
+  const [updateFields, setUpdateFields] = React.useState(() => initFields(SMART_FIELDS, existing?.updateFields));
   const [publishing, setPublishing] = React.useState(false);
   const [sku, setSku] = React.useState<{ status: "idle" | "checking" | "found" | "missing"; name?: string }>({ status: "idle" });
 
@@ -111,6 +151,7 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
       categoryId: categoryId ? Number(categoryId) : null, categoryName: cats.find((c) => String(c.id) === categoryId)?.name ?? null,
       manualStock: parseInt(manualStock) || 0, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
       externalSku: externalSku.trim() || null, quantityUnitId: unitId ? Number(unitId) : null, taxCategoryId: taxId ? Number(taxId) : null,
+      updateFields: Array.from(updateFields),
     };
     const r = await publishToChannel(mscId, channelId, settings);
     setPublishing(false);
@@ -136,7 +177,7 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
 
       {found ? (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-400">
-          Ürün SmartStore&apos;da zaten mevcut; kategori/marka/miktar birimi/vergi kategorisi orada tanımlı. Yalnızca <strong>fiyat ve stok</strong> güncellenecek — bu alanları seçmene gerek yok.
+          Ürün SmartStore&apos;da zaten mevcut; kategori/marka/miktar birimi/vergi kategorisi orada tanımlı. Aşağıda <strong>işaretlediğin alanlar</strong> güncellenecek.
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -152,6 +193,8 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
         <Input type="number" value={manualStock} onChange={(e) => setManualStock(e.target.value)} />
         <p className="text-xs text-muted-foreground">Siteye giden stok = XML stok ({mscStock}) + manuel ({parseInt(manualStock) || 0}) = <strong>{totalStock}</strong></p>
       </div>
+
+      <UpdateFieldsSection fields={SMART_FIELDS} value={updateFields} onChange={setUpdateFields} />
 
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={onDone}>Vazgeç</Button>
@@ -181,6 +224,7 @@ function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: Co
   const [salePercent, setSalePercent] = React.useState(existing?.salePercent ?? "");
   const [saleFrom, setSaleFrom] = React.useState(asLocal(existing?.saleFrom));
   const [saleTo, setSaleTo] = React.useState(asLocal(existing?.saleTo));
+  const [updateFields, setUpdateFields] = React.useState(() => initFields(WOO_FIELDS, existing?.updateFields));
   const [publishing, setPublishing] = React.useState(false);
 
   React.useEffect(() => {
@@ -220,6 +264,7 @@ function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: Co
       categoryId: categoryId ? Number(categoryId) : null, categoryName: categories.find((c) => String(c.id) === categoryId)?.name ?? null,
       manualStock: parseInt(manualStock) || 0, featured, saleEnabled, salePercent: salePercent ?? "",
       saleFrom: saleFrom ? new Date(saleFrom).toISOString() : "", saleTo: saleTo ? new Date(saleTo).toISOString() : "",
+      updateFields: Array.from(updateFields),
     };
     const r = await publishToChannel(mscId, channelId, settings);
     setPublishing(false);
@@ -274,6 +319,8 @@ function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: Co
           </div>
         )}
       </div>
+
+      <UpdateFieldsSection fields={WOO_FIELDS} value={updateFields} onChange={setUpdateFields} />
 
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={onDone}>Vazgeç</Button>

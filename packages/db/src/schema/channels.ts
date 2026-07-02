@@ -47,6 +47,8 @@ export const mscPublications = pgTable("msc_publications", {
   externalSku: text("external_sku"),
   quantityUnitId: integer("quantity_unit_id"),
   taxCategoryId: integer("tax_category_id"),
+  // Bu sitede güncellenecek alanlar (null = hepsi). Örn. ["price","stock"].
+  updateFields: jsonb("update_fields").$type<string[]>(),
   manualStock: integer("manual_stock").notNull().default(0),
   featured: boolean("featured").notNull().default(false),
   saleEnabled: boolean("sale_enabled").notNull().default(false),
