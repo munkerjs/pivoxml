@@ -7,7 +7,16 @@ export interface WooProduct {
   id: number; name: string; sku: string; price: string; regularPrice: string;
   stock: number | null; stockStatus: string; status: string; image: string | null; permalink: string;
 }
-export interface WooOrder { id: number; number: string; status: string; total: string; currency: string; customer: string; date: string }
+export interface WooOrder { id: number; number: string; status: string; total: string; currency: string; customer: string; email: string; origin: string; date: string }
+
+/** Woo sipariş meta'sından menşe (attribution) kaynağını çıkarır. */
+function orderOrigin(o: Record<string, unknown>): string {
+  const meta = (o.meta_data as { key?: string; value?: unknown }[] | undefined) ?? [];
+  const get = (k: string) => meta.find((m) => m.key === k)?.value;
+  const src = get("_wc_order_attribution_utm_source") ?? get("_wc_order_attribution_source_type");
+  const s = src == null ? "" : String(src).trim();
+  return s && s !== "(none)" ? s : "Doğrudan";
+}
 
 async function cred(channelId: string): Promise<ChannelCredentials | null> {
   const tid = await currentTenantId();
@@ -43,15 +52,16 @@ export async function fetchSiteOrders(channelId: string, page = 1): Promise<{ ok
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
-    const res = await wooRequest(c, `/orders?per_page=20&page=${page}`);
+    const res = await wooRequest(c, `/orders?per_page=100&page=${page}`);
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     const arr = (await res.json()) as Record<string, unknown>[];
     return {
       ok: true, orders: arr.map((o) => {
-        const b = o.billing as { first_name?: string; last_name?: string } | undefined;
+        const b = o.billing as { first_name?: string; last_name?: string; email?: string } | undefined;
         return {
           id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""), total: String(o.total ?? ""),
-          currency: String(o.currency ?? ""), customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—", date: String(o.date_created ?? ""),
+          currency: String(o.currency ?? ""), customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
+          email: String(b?.email ?? ""), origin: orderOrigin(o), date: String(o.date_created ?? ""),
         };
       }),
     };
@@ -88,41 +98,45 @@ function metaVal(meta: { key?: string; value?: unknown }[], key: string): string
   return m ? String(m.value ?? "") : "";
 }
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function mapOrderDetail(o: Record<string, any>): WooOrderDetail {
+  const meta = (o.meta_data ?? []) as { key?: string; value?: unknown }[];
+  return {
+    id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""), currency: String(o.currency ?? ""),
+    total: String(o.total ?? ""), subtotal: String(o.line_items?.reduce?.((s: number, li: any) => s + parseFloat(li.subtotal ?? "0"), 0)?.toFixed?.(2) ?? ""),
+    shippingTotal: String(o.shipping_total ?? ""), discountTotal: String(o.discount_total ?? ""), totalTax: String(o.total_tax ?? ""),
+    paymentMethodTitle: String(o.payment_method_title ?? ""), customerNote: String(o.customer_note ?? ""), date: String(o.date_created ?? ""),
+    billing: addr(o.billing), shipping: addr(o.shipping),
+    lineItems: ((o.line_items ?? []) as any[]).map((li) => ({ id: Number(li.id), name: String(li.name ?? ""), sku: String(li.sku ?? ""), quantity: Number(li.quantity ?? 0), total: String(li.total ?? ""), image: li.image?.src ?? null })),
+    feeLines: ((o.fee_lines ?? []) as any[]).map((fl) => ({ id: Number(fl.id), name: String(fl.name ?? ""), total: String(fl.total ?? "") })),
+    origin: {
+      source: metaVal(meta, "wc_order_attribution_utm_source") || metaVal(meta, "wc_order_attribution_source_type"),
+      medium: metaVal(meta, "wc_order_attribution_utm_medium"), campaign: metaVal(meta, "wc_order_attribution_utm_campaign"),
+      device: metaVal(meta, "wc_order_attribution_device_type"), referrer: metaVal(meta, "wc_order_attribution_referrer"),
+      sourceType: metaVal(meta, "wc_order_attribution_source_type"),
+    },
+  };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 export async function getOrder(channelId: string, orderId: number): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
     const res = await wooRequest(c, `/orders/${orderId}`);
     if (!res.ok) return { ok: false, error: await errMsg(res) };
-    const o = (await res.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-    const meta = (o.meta_data ?? []) as { key?: string; value?: unknown }[];
-    return {
-      ok: true, order: {
-        id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""), currency: String(o.currency ?? ""),
-        total: String(o.total ?? ""), subtotal: String(o.line_items?.reduce?.((s: number, li: any) => s + parseFloat(li.subtotal ?? "0"), 0)?.toFixed?.(2) ?? ""), // eslint-disable-line @typescript-eslint/no-explicit-any
-        shippingTotal: String(o.shipping_total ?? ""), discountTotal: String(o.discount_total ?? ""), totalTax: String(o.total_tax ?? ""),
-        paymentMethodTitle: String(o.payment_method_title ?? ""), customerNote: String(o.customer_note ?? ""), date: String(o.date_created ?? ""),
-        billing: addr(o.billing), shipping: addr(o.shipping),
-        lineItems: ((o.line_items ?? []) as any[]).map((li) => ({ id: Number(li.id), name: String(li.name ?? ""), sku: String(li.sku ?? ""), quantity: Number(li.quantity ?? 0), total: String(li.total ?? ""), image: li.image?.src ?? null })), // eslint-disable-line @typescript-eslint/no-explicit-any
-        feeLines: ((o.fee_lines ?? []) as any[]).map((fl) => ({ id: Number(fl.id), name: String(fl.name ?? ""), total: String(fl.total ?? "") })), // eslint-disable-line @typescript-eslint/no-explicit-any
-        origin: {
-          source: metaVal(meta, "wc_order_attribution_utm_source") || metaVal(meta, "wc_order_attribution_source_type"),
-          medium: metaVal(meta, "wc_order_attribution_utm_medium"), campaign: metaVal(meta, "wc_order_attribution_utm_campaign"),
-          device: metaVal(meta, "wc_order_attribution_device_type"), referrer: metaVal(meta, "wc_order_attribution_referrer"),
-          sourceType: metaVal(meta, "wc_order_attribution_source_type"),
-        },
-      },
-    };
+    return { ok: true, order: mapOrderDetail((await res.json()) as Record<string, unknown>) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-async function putOrder(channelId: string, orderId: number, body: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+/** Woo PUT yanıtı güncel siparişi döndürür → istemci ek GET yapmadan doğrudan state'i tazeler. */
+async function putOrder(channelId: string, orderId: number, body: Record<string, unknown>): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
     const res = await wooRequest(c, `/orders/${orderId}`, { method: "PUT", body: JSON.stringify(body) });
     if (!res.ok) return { ok: false, error: await errMsg(res) };
-    return { ok: true };
+    return { ok: true, order: mapOrderDetail((await res.json()) as Record<string, unknown>) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

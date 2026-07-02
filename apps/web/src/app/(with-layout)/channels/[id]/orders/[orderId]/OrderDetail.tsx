@@ -30,20 +30,32 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const [addProd, setAddProd] = React.useState(false);
   const [addFee, setAddFee] = React.useState(false);
 
-  const load = React.useCallback(async () => {
-    setLoading(true); setErr(null);
+  const load = React.useCallback(async (initial = false) => {
+    if (initial) setLoading(true);
+    setErr(null);
     const [o, n] = await Promise.all([getOrder(channelId, orderId), getOrderNotes(channelId, orderId)]);
-    if (o.ok && o.order) setOrder(o.order); else setErr(o.error ?? "Sipariş alınamadı");
+    if (o.ok && o.order) setOrder(o.order); else if (initial) setErr(o.error ?? "Sipariş alınamadı");
     if (n.ok) setNotes(n.notes ?? []);
-    setLoading(false);
+    if (initial) setLoading(false);
   }, [channelId, orderId]);
-  React.useEffect(() => { load(); }, [load]);
+  React.useEffect(() => { load(true); }, [load]);
 
-  const act = async (fn: () => Promise<{ ok: boolean; error?: string }>, ok: string) => {
+  const refreshNotes = React.useCallback(async () => {
+    const n = await getOrderNotes(channelId, orderId);
+    if (n.ok) setNotes(n.notes ?? []);
+  }, [channelId, orderId]);
+
+  // Woo PUT yanıtı güncel siparişi döndürür → sayfayı yeniden yüklemeden state'i tazeleriz.
+  const act = async (fn: () => Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }>, ok: string) => {
     setBusy(true);
-    try { const r = await fn(); if (r.ok) { toast.success(ok); await load(); } else toast.error(r.error ?? "İşlem başarısız"); }
-    finally { setBusy(false); }
+    try {
+      const r = await fn();
+      if (r.ok) { if (r.order) setOrder(r.order); toast.success(ok); }
+      else toast.error(r.error ?? "İşlem başarısız");
+    } finally { setBusy(false); }
   };
+
+  const refresh = async () => { setBusy(true); try { await load(); } finally { setBusy(false); } };
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
   if (err || !order) return (
@@ -58,7 +70,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex items-center justify-between gap-3">
         <Back channelId={channelId} />
-        <Button variant="outline" size="sm" disabled={busy} onClick={load}><RefreshCw className="size-4" /> Yenile</Button>
+        <Button variant="outline" size="sm" disabled={busy} onClick={refresh}>{busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -155,7 +167,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-sm">Sipariş Notları</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <AddNote channelId={channelId} orderId={orderId} onDone={load} />
+          <AddNote channelId={channelId} orderId={orderId} onDone={refreshNotes} />
           <div className="space-y-2">
             {notes.length === 0 && <p className="text-sm text-muted-foreground">Not yok.</p>}
             {notes.map((n) => (

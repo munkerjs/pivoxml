@@ -1,9 +1,11 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fetchSiteOrders, type WooOrder } from "../[id]/actions";
 
@@ -22,18 +24,24 @@ const STATUS: Record<string, { label: string; variant: "success" | "secondary" |
 const fmtDate = (d: string) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const fmtMoney = (v: string, cur: string) => `${cur === "TRY" ? "₺" : cur + " "}${parseFloat(v || "0").toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+interface Filters {
+  status: string; site: string; origin: string; customer: string; email: string; number: string;
+  min: string; max: string; from: string; to: string;
+}
+const EMPTY: Filters = { status: "", site: "", origin: "", customer: "", email: "", number: "", min: "", max: "", from: "", to: "" };
+
 export function AllOrders({ channels }: { channels: Channel[] }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
-  const [site, setSite] = useState("");
+  const [f, setF] = useState<Filters>(EMPTY);
+  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
 
   const load = async () => {
     setLoading(true); setErrors([]);
     const results = await Promise.all(channels.map(async (c) => {
       const r = await fetchSiteOrders(c.id, 1);
-      if (!r.ok) return { channel: c, orders: [] as WooOrder[], error: r.error };
-      return { channel: c, orders: r.orders ?? [], error: undefined };
+      return { channel: c, orders: r.ok ? (r.orders ?? []) : [], error: r.ok ? undefined : r.error };
     }));
     const merged: Row[] = [];
     const errs: string[] = [];
@@ -44,21 +52,58 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
     merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     setRows(merged); setErrors(errs); setLoading(false);
   };
-
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
-  const shown = useMemo(() => (site ? rows.filter((r) => r.channelId === site) : rows), [rows, site]);
+  const origins = useMemo(() => [...new Set(rows.map((r) => r.origin).filter(Boolean))].sort((a, b) => a.localeCompare(b, "tr")), [rows]);
+  const statusesInData = useMemo(() => [...new Set(rows.map((r) => r.status).filter(Boolean))], [rows]);
+
+  const shown = useMemo(() => rows.filter((r) => {
+    if (f.status && r.status !== f.status) return false;
+    if (f.site && r.channelId !== f.site) return false;
+    if (f.origin && r.origin !== f.origin) return false;
+    if (f.customer && !r.customer.toLocaleLowerCase("tr").includes(f.customer.toLocaleLowerCase("tr"))) return false;
+    if (f.email && !r.email.toLocaleLowerCase("tr").includes(f.email.toLocaleLowerCase("tr"))) return false;
+    if (f.number && !r.number.includes(f.number.trim())) return false;
+    const tot = parseFloat(r.total || "0");
+    if (f.min && tot < parseFloat(f.min)) return false;
+    if (f.max && tot > parseFloat(f.max)) return false;
+    const t = new Date(r.date).getTime();
+    if (f.from && t < new Date(f.from).getTime()) return false;
+    if (f.to && t > new Date(f.to).getTime() + 86399999) return false;
+    return true;
+  }), [rows, f]);
+
+  const activeCount = Object.values(f).filter((v) => v !== "").length;
 
   return (
     <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Sipariş Durumu"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={statusesInData.map((s) => ({ value: s, label: STATUS[s]?.label ?? s }))} /></Field>
+        <Field label="Site"><SearchSelect value={f.site} onChange={(v) => set("site", v)} options={channels.map((c) => ({ value: c.id, label: c.name }))} /></Field>
+        <Field label="Menşe Kaynağı"><SearchSelect value={f.origin} onChange={(v) => set("origin", v)} options={origins.map((o) => ({ value: o, label: o }))} /></Field>
+        <Field label="Sipariş No"><Input value={f.number} onChange={(e) => set("number", e.target.value)} /></Field>
+        <Field label="Müşteri Adı"><Input value={f.customer} onChange={(e) => set("customer", e.target.value)} /></Field>
+        <Field label="E-Posta"><Input value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
+        <Field label="Tutar Aralığı">
+          <div className="flex items-center gap-2">
+            <Input type="number" placeholder="min" value={f.min} onChange={(e) => set("min", e.target.value)} />
+            <span className="text-muted-foreground">–</span>
+            <Input type="number" placeholder="max" value={f.max} onChange={(e) => set("max", e.target.value)} />
+          </div>
+        </Field>
+        <Field label="Sipariş Tarihi">
+          <div className="flex items-center gap-2">
+            <Input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} />
+            <span className="text-muted-foreground">–</span>
+            <Input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} />
+          </div>
+        </Field>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
-        <div className="w-56">
-          <SearchSelect value={site} onChange={setSite} options={channels.map((c) => ({ value: c.id, label: c.name }))} placeholder="Tüm siteler" />
-        </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-          {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile
-        </Button>
-        <span className="ml-auto text-sm text-muted-foreground">{shown.length} sipariş</span>
+        {activeCount > 0 && <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)}><X className="size-4" /> Filtreleri temizle ({activeCount})</Button>}
+        <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
+        <span className="ml-auto text-sm text-muted-foreground">{shown.length} / {rows.length} sipariş</span>
       </div>
 
       {errors.length > 0 && (
@@ -74,27 +119,26 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
               <th className="px-3 py-2 font-medium">Site</th>
               <th className="px-3 py-2 font-medium">Sipariş</th>
               <th className="px-3 py-2 font-medium">Müşteri</th>
+              <th className="px-3 py-2 font-medium">Menşe</th>
               <th className="px-3 py-2 font-medium">Durum</th>
               <th className="px-3 py-2 text-right font-medium">Tutar</th>
               <th className="px-3 py-2 font-medium">Tarih</th>
             </tr>
           </thead>
           <tbody>
-            {loading && rows.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>
-            )}
-            {!loading && shown.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>
-            )}
+            {loading && rows.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
+            {!loading && shown.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
             {shown.map((o) => {
               const st = STATUS[o.status] ?? { label: o.status, variant: "secondary" as const };
               return (
                 <tr key={`${o.channelId}-${o.id}`} className="border-t">
                   <td className="px-3 py-2">{o.channelName}</td>
+                  <td className="px-3 py-2"><Link href={`/channels/${o.channelId}/orders/${o.id}`} className="font-medium text-primary hover:underline">#{o.number}</Link></td>
                   <td className="px-3 py-2">
-                    <Link href={`/channels/${o.channelId}/orders/${o.id}`} className="font-medium text-primary hover:underline">#{o.number}</Link>
+                    <div>{o.customer || "—"}</div>
+                    {o.email && <div className="text-xs text-muted-foreground">{o.email}</div>}
                   </td>
-                  <td className="px-3 py-2">{o.customer || "—"}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{o.origin}</td>
                   <td className="px-3 py-2"><Badge variant={st.variant}>{st.label}</Badge></td>
                   <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(o.total, o.currency)}</td>
                   <td className="px-3 py-2 text-muted-foreground">{fmtDate(o.date)}</td>
@@ -106,4 +150,8 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
       </div>
     </div>
   );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1"><Label className="text-xs">{label}</Label>{children}</div>;
 }
