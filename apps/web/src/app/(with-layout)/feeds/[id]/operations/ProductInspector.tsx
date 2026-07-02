@@ -135,55 +135,118 @@ function RuleRow({ r, fieldLabels, actionLabels }: { r: RuleTraceEntry; fieldLab
   );
 }
 
+const nf2 = (n: number) => (Number.isFinite(n) ? n : 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtCur = (n: number, cur: string) => (cur === "TRY" ? fmtTRY(n) : `${nf2(n)} ${cur}`);
+
 function PricingPanel({ res }: { res: InspectResult }) {
   const p = res.pricing;
   const [marginValue, setMarginValue] = useState("");
   const [marginType, setMarginType] = useState<MarginType>("percent");
   const foreign = p.currency !== "TRY";
 
-  const pricing = useMemo(() => computeMscPricing({
+  const pr = useMemo(() => computeMscPricing({
     listPrice: p.listPrice, fxRate: p.fxRate, discounts: p.discounts,
     supplierMargin: p.supplierMargin, marginValue: parseFloat(marginValue) || 0, marginType,
     vatRate: p.vatRate, extraShipping: p.extraShipping,
   }), [p, marginValue, marginType]);
 
-  const anyDiscount = p.discounts.some((d) => d > 0);
+  const discPcts = p.discounts.filter((d) => d > 0);
+  const supplierAddTRY = pr.afterSupplierTRY - pr.netCostTRY;      // tedarikçi kârı (TL)
+  const myAddTRY = pr.saleExVatTRY - pr.afterSupplierTRY;          // senin kârın (TL)
+  const profit = pr.netProfitTRY;
+  const good = profit >= 0;
+
+  const mv = parseFloat(marginValue) || 0;
+  const myMarginNote = mv === 0 ? "kâr eklenmedi"
+    : marginType === "percent" ? `%${nf2(mv)} eklendi`
+    : marginType === "fixed" ? `${fmtTRY(mv)} eklendi`
+    : `× ${nf2(mv)} uygulandı`;
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 text-sm sm:grid-cols-3">
-        <Info label="Liste Fiyatı" value={`${p.listPrice.toLocaleString("tr-TR")} ${p.currency}`} />
-        <Info label="Döviz Kuru" value={foreign ? `1 ${p.currency} = ₺${p.fxRate.toLocaleString("tr-TR", { maximumFractionDigits: 4 })}` : "—"} />
-        <Info label="KDV" value={`%${p.vatRate}`} />
-        <Info label="İskontolar" value={anyDiscount ? p.discounts.filter((d) => d > 0).map((d) => `%${d}`).join(" + ") : "yok"} />
-        <Info label="Tedarikçi Marjı" value={p.supplierMargin ? `%${p.supplierMargin}` : "tanımsız"} />
-        <Info label="Ekstra Nakliye" value={p.extraShipping ? fmtTRY(p.extraShipping) : "—"} />
-      </div>
-
-      <div className="grid gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Ekstra Kâr (senaryo)</label>
-          <Input type="number" step="0.01" value={marginValue} onChange={(e) => setMarginValue(e.target.value)} placeholder="0" />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Kâr Tipi</label>
-          <select className={sel} value={marginType} onChange={(e) => setMarginType(e.target.value as MarginType)}>
-            <option value="percent">Yüzde Ekle (%)</option>
-            <option value="fixed" disabled={foreign}>Sabit Tutar{foreign ? " (yalnız TRY)" : ""}</option>
-            <option value="multiplier">Çarpan (×)</option>
+      {/* Kullanıcının oynadığı tek alan: kâr */}
+      <div className="rounded-lg border-2 border-primary/30 bg-primary/5 p-4">
+        <label className="text-sm font-semibold">Bu ürüne ne kadar kâr koymak istiyorsun?</label>
+        <p className="mb-3 text-xs text-muted-foreground">Aşağıdaki hesap sen yazdıkça anında değişir.</p>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex-1">
+            <Input type="number" step="0.01" value={marginValue} onChange={(e) => setMarginValue(e.target.value)} placeholder="Örn. 25" className="h-11 text-lg" />
+          </div>
+          <select className={`${sel} h-11 sm:w-56`} value={marginType} onChange={(e) => setMarginType(e.target.value as MarginType)}>
+            <option value="percent">Yüzde kâr ekle (%)</option>
+            <option value="fixed" disabled={foreign}>Sabit tutar ekle (₺){foreign ? " — yalnız TL" : ""}</option>
+            <option value="multiplier">Katına çıkar (×)</option>
           </select>
         </div>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-3">
-        <Metric label="Net Maliyet (₺)" value={fmtTRY(pricing.netCostTRY)} />
-        <Metric label="Satış (KDV hariç)" value={fmtTRY(pricing.saleExVatTRY)} />
-        <Metric label="Satış (KDV dahil)" value={fmtTRY(pricing.saleIncVatTRY)} highlight />
-        <Metric label="KDV Tutarı" value={fmtTRY(pricing.vatAmountTRY)} />
-        <Metric label="Net Kâr (₺)" value={fmtTRY(pricing.netProfitTRY)} positive={pricing.netProfitTRY >= 0} />
-        <Metric label="Net Kâr (%)" value={`%${pricing.netProfitPct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`} positive={pricing.netProfitPct >= 0} />
+      {/* Adım adım hesap — fiş gibi */}
+      <div className="rounded-lg border bg-card p-4">
+        <h4 className="mb-2 text-sm font-semibold text-muted-foreground">Adım adım hesap</h4>
+        <Line label="Ürünün liste fiyatı" value={fmtCur(p.listPrice, p.currency)} />
+        {discPcts.length > 0 && (
+          <Line label={`İskonto düşülür (${discPcts.map((d) => `%${nf2(d)}`).join(" + ")})`} sign="minus" tone="bad"
+            value={fmtCur(p.listPrice - pr.discountedCostForeign, p.currency)} note="tedarikçi indirimi" />
+        )}
+        {discPcts.length > 0 && <Line label="İndirimli alış fiyatı" value={fmtCur(pr.discountedCostForeign, p.currency)} strong />}
+        {foreign && (
+          <Line label="Türk Lirası'na çevrilir" sign="times" value={`${nf2(p.fxRate)} kur`} note={`1 ${p.currency} = ${fmtTRY(p.fxRate)}`} />
+        )}
+
+        <Divider />
+        <Line label="Ürünün sana maliyeti" value={fmtTRY(pr.netCostTRY)} strong tone="cost" />
+
+        {p.supplierMargin > 0 && (
+          <Line label={`Tedarikçi kâr payı (%${nf2(p.supplierMargin)})`} sign="plus" tone="good" value={fmtTRY(supplierAddTRY)} note="tedarikçi ayarından" />
+        )}
+        <Line label="Senin eklediğin kâr" sign="plus" tone="good" value={fmtTRY(myAddTRY)} note={myMarginNote} />
+
+        <Divider />
+        <Line label="Satış fiyatı (KDV hariç)" value={fmtTRY(pr.saleExVatTRY)} strong />
+        <Line label={`Üstüne KDV eklenir (%${nf2(p.vatRate)})`} sign="plus" value={fmtTRY(pr.vatAmountTRY)} />
+
+        <Divider />
+        <Line label="MÜŞTERİ TOPLAM ÖDER" value={fmtTRY(pr.saleIncVatTRY)} big />
+
+        {p.extraShipping > 0 && (
+          <Line label="Senin nakliye giderin" sign="minus" tone="bad" value={fmtTRY(p.extraShipping)} note="kârdan düşülür" />
+        )}
       </div>
-      <p className="text-xs text-muted-foreground">Değerler kural + finans sonrası üründen türetilir. Ekstra kârı değiştirdikçe anında yeniden hesaplanır. Tedarikçi marjı doluysa hesaba katılır.</p>
+
+      {/* Sonuç: cebe kalan */}
+      <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 p-4 ${good ? "border-emerald-500/40 bg-emerald-500/10" : "border-destructive/40 bg-destructive/10"}`}>
+        <div>
+          <div className="text-sm font-semibold">{good ? "💰 Sana kalan kâr" : "⚠️ Zarar ediyorsun"}</div>
+          <div className="text-xs text-muted-foreground">Maliyet ve giderler düşüldükten sonra elinde kalan.</div>
+        </div>
+        <div className="text-right">
+          <div className={`text-2xl font-extrabold tabular-nums ${good ? "text-emerald-600" : "text-destructive"}`}>{fmtTRY(profit)}</div>
+          <div className={`text-sm font-semibold ${good ? "text-emerald-600" : "text-destructive"}`}>maliyetin %{nf2(pr.netProfitPct)} kadarı</div>
+        </div>
+      </div>
+
+      {mv === 0 && <p className="text-xs text-muted-foreground">Henüz kâr eklemedin — yukarıya bir rakam yaz, hesabın nasıl değiştiğini gör.</p>}
+    </div>
+  );
+}
+
+function Divider() { return <div className="my-1.5 border-t border-dashed" />; }
+
+type Tone = "good" | "bad" | "cost";
+function Line({ label, value, sign, note, strong, big, tone }: {
+  label: string; value: React.ReactNode; sign?: "plus" | "minus" | "times"; note?: string; strong?: boolean; big?: boolean; tone?: Tone;
+}) {
+  const signCh = sign === "plus" ? "+" : sign === "minus" ? "−" : sign === "times" ? "×" : "";
+  const toneColor = tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-destructive" : tone === "cost" ? "text-foreground" : "";
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1.5">
+      <div className="min-w-0">
+        <span className={big ? "text-base font-bold" : strong ? "font-semibold" : ""}>{label}</span>
+        {note && <span className="ml-2 text-xs text-muted-foreground">· {note}</span>}
+      </div>
+      <div className={`shrink-0 tabular-nums ${big ? "text-xl font-extrabold" : strong ? "font-bold" : ""} ${toneColor}`}>
+        {signCh && <span className="mr-0.5">{signCh}</span>}{value}
+      </div>
     </div>
   );
 }
@@ -196,20 +259,6 @@ function Section({ title, action, children }: { title: string; action?: React.Re
         {action}
       </div>
       {children}
-    </div>
-  );
-}
-
-function Info({ label, value }: { label: string; value: React.ReactNode }) {
-  return <div className="rounded-md border bg-muted/20 px-3 py-2"><div className="text-xs text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>;
-}
-
-function Metric({ label, value, highlight, positive }: { label: string; value: React.ReactNode; highlight?: boolean; positive?: boolean }) {
-  const color = positive === undefined ? "" : positive ? "text-emerald-600" : "text-destructive";
-  return (
-    <div className={`rounded-md border px-3 py-2 ${highlight ? "border-primary/40 bg-primary/5" : "bg-muted/20"}`}>
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-lg font-bold tabular-nums ${color}`}>{value}</div>
     </div>
   );
 }
