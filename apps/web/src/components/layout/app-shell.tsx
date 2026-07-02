@@ -30,10 +30,10 @@ function bestMatchHref(pathname: string, hrefs: string[]): string | null {
 }
 
 function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void }) {
-  const activeHref = bestMatchHref(pathname, groups.flatMap((g) => g.items.map((i) => i.href)));
-  // Varsayılan: tüm gruplar kapalı; yalnızca aktif sayfanın bulunduğu grup açık.
+  const activeHref = bestMatchHref(pathname, groups.flatMap((g) => (g.href ? [g.href] : g.items.map((i) => i.href))));
+  // Varsayılan: alt menülü grupların hepsi kapalı; yalnız aktif sayfanın bulunduğu grup açık.
   const [collapsed, setCollapsed] = React.useState<Set<string>>(
-    () => new Set(groups.filter((g) => !g.items.some((i) => i.href === activeHref)).map((g) => g.label)),
+    () => new Set(groups.filter((g) => !g.href && !g.items.some((i) => i.href === activeHref)).map((g) => g.label)),
   );
   const toggle = (label: string) =>
     setCollapsed((prev) => {
@@ -43,39 +43,56 @@ function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pa
       return next;
     });
 
+  const itemClass = (active: boolean) =>
+    cn(
+      "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+      active
+        ? "bg-primary text-primary-foreground"
+        : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+    );
+
   return (
     <nav className="space-y-1 px-3 py-2">
       {groups.map((g) => {
-        const open = !collapsed.has(g.label);
         const GroupIcon = g.icon;
+
+        // Alt menüsü olmayan doğrudan bağlantı (ör. Kontrol Paneli, Siteler).
+        if (g.href) {
+          const active = g.href === activeHref;
+          return (
+            <Link key={g.label} href={g.href} onClick={onNavigate} className={itemClass(active)}>
+              <GroupIcon className="size-4 shrink-0" />
+              {g.label}
+            </Link>
+          );
+        }
+
+        // Açılır-kapanır alt menü.
+        const open = !collapsed.has(g.label);
+        const hasActive = g.items.some((i) => i.href === activeHref);
         return (
           <div key={g.label}>
             <button
               type="button"
               onClick={() => toggle(g.label)}
-              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold uppercase tracking-wide text-sidebar-foreground/50 transition-colors hover:text-sidebar-foreground"
+              className={cn(
+                "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                hasActive && !open
+                  ? "text-sidebar-foreground"
+                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+              )}
             >
-              <GroupIcon className="size-3.5 shrink-0" />
+              <GroupIcon className="size-4 shrink-0" />
               <span className="flex-1 text-left">{g.label}</span>
-              <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} />
+              <ChevronDown className={cn("size-4 shrink-0 transition-transform", !open && "-rotate-90")} />
             </button>
             {open && (
-              <div className="mt-1 space-y-1">
+              <div className="mt-1 space-y-1 border-l border-sidebar-border pl-3 ml-4">
                 {g.items.map((item) => {
                   const active = item.href === activeHref;
                   const Icon = item.icon;
                   return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={onNavigate}
-                      className={cn(
-                        "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                        active
-                          ? "bg-primary text-primary-foreground"
-                          : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                      )}
-                    >
+                    <Link key={item.href} href={item.href} onClick={onNavigate} className={itemClass(active)}>
                       <Icon className="size-4 shrink-0" />
                       {item.label}
                     </Link>

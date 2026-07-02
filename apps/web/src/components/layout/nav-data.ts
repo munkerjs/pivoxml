@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, GitBranch, Link2, Tags, Store, Settings,
+  LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
 } from "lucide-react";
 
@@ -13,26 +13,31 @@ export interface NavItem {
 export interface NavGroup {
   label: string;
   icon: LucideIcon;
+  /** Dolu ise grup, alt menüsü olmayan doğrudan bir bağlantıdır (ör. Kontrol Paneli). */
+  href?: string;
   items: NavItem[];
 }
 
 export const appNav: NavGroup[] = [
+  { label: "Kontrol Paneli", icon: LayoutDashboard, href: "/dashboard", items: [] },
   {
-    label: "Operasyon",
-    icon: LayoutDashboard,
+    label: "Tedarik",
+    icon: Truck,
     items: [
-      { label: "Kontrol Paneli", href: "/dashboard", icon: LayoutDashboard },
       { label: "Tedarikçiler", href: "/suppliers", icon: Truck },
       { label: "Tedarikçi Feedleri", href: "/feeds", icon: CloudDownload },
+    ],
+  },
+  {
+    label: "Ürünler",
+    icon: Boxes,
+    items: [
       { label: "Bekleme Havuzu", href: "/feeds/products", icon: PackageSearch },
       { label: "İşlem Bekleyenler", href: "/msc", icon: PackageCheck },
       { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
-      { label: "Siteler", href: "/channels", icon: Store },
-      { label: "Kurallar", href: "/rules", icon: GitBranch },
-      { label: "Eşleştirme", href: "/matching", icon: Link2 },
-      { label: "Stok Kartları", href: "/products", icon: Tags },
     ],
   },
+  { label: "Siteler", icon: Store, href: "/channels", items: [] },
 ];
 
 export const adminNav: NavGroup[] = [
@@ -60,7 +65,7 @@ export const adminNav: NavGroup[] = [
   },
 ];
 
-/** Aktif rota başlığı için tüm grupları düzleştirir. */
+/** Aktif rota başlığı için tüm grupları düzleştirir (standalone gruplar dâhil). */
 export function flattenNav(groups: NavGroup[]): NavItem[] {
-  return groups.flatMap((g) => g.items);
+  return groups.flatMap((g) => (g.href ? [{ label: g.label, href: g.href, icon: g.icon }] : g.items));
 }
