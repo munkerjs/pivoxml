@@ -46,7 +46,7 @@ export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, ge
 export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, BrandCategoryFacets, MscSkuHit } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelCredentials, ChannelsPageQuery } from "./channels";
-export { upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, listPublishedMscIdsByFeed, setPublicationResult, deletePublication } from "./msc-publications";
+export { upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, setPublicationResult, deletePublication } from "./msc-publications";
 export type { PublicationRow, PublicationInput, PublicationStatus } from "./msc-publications";
 export {
   createNotification, createNotificationsForTenants, listMyNotifications,

@@ -102,6 +102,13 @@ export function NotificationBell() {
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          onClick={() => { setOpen(false); router.push("/notifications"); }}
+          className="w-full border-t px-3 py-2.5 text-center text-sm font-medium text-primary hover:bg-accent/50"
+        >
+          Tüm Bildirimler
+        </button>
       </DropdownMenuContent>
     </DropdownMenu>
   );

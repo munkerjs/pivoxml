@@ -1,8 +1,8 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, ne } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
-export type PublicationStatus = "draft" | "published";
+export type PublicationStatus = "draft" | "published" | "removed";
 
 /** En az bir kanalda yayında (woo_product_id dolu) olan benzersiz MSC id'leri. */
 export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
@@ -11,6 +11,24 @@ export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
       .from(schema.mscPublications)
       .where(isNotNull(schema.mscPublications.wooProductId));
     return rows.map((r) => r.mscId);
+  });
+}
+
+/** Kaynak feed ürünü XML'den kaldırılmış (removedAt dolu) ve hâlâ bir sitede yayında (status≠removed) olan MSC'ler. */
+export async function listPublishedMscsRemovedFromFeed(tenantId: string, feedId: string): Promise<{ id: string; name: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, m = schema.masterStockCards, fp = schema.feedProducts;
+    const rows = await tx.selectDistinct({ id: m.id, name: m.name })
+      .from(p)
+      .innerJoin(m, eq(m.id, p.mscId))
+      .innerJoin(fp, eq(fp.id, m.sourceFeedProductId))
+      .where(and(
+        eq(m.feedId, feedId),
+        isNotNull(fp.removedAt),
+        isNotNull(p.wooProductId),
+        ne(p.status, "removed"),
+      ));
+    return rows as { id: string; name: string }[];
   });
 }
 

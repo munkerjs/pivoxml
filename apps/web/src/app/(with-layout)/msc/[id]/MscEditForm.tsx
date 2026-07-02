@@ -327,14 +327,15 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
                 <div className="divide-y rounded-lg border">
                   {channels.map((c) => {
                     const pub = pubOf(c.id);
+                    const removed = pub?.status === "removed";
                     const published = pub?.status === "published" && !!pub.wooProductId;
                     return (
                       <div key={c.id} className="flex items-center justify-between gap-3 p-3">
                         <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><Badge variant="outline" className="ml-2">{PLATFORM_LABEL[c.type] ?? c.type}</Badge><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
                         <div className="flex items-center gap-2">
-                          {published ? <Badge variant="success">Yayında (#{pub!.wooProductId})</Badge> : pub ? <Badge variant="secondary">Taslak</Badge> : <Badge variant="outline">Gönderilmedi</Badge>}
-                          <Button type="button" size="sm" variant="outline" onClick={() => setPublishCh(c.id)}><Send className="size-4" /> {published ? "Düzenle" : "Yayınla"}</Button>
-                          {published && <Button type="button" size="sm" variant="ghost" disabled={pubBusy} onClick={() => onUnpublish(c.id)}>Kaldır</Button>}
+                          {removed ? <Badge variant="destructive" title="Ürün tedarikçi XML'inden kaldırıldı; sitede silinmedi, stok sıfırlandı.">Yayından Kaldırıldı</Badge> : published ? <Badge variant="success">Yayında (#{pub!.wooProductId})</Badge> : pub ? <Badge variant="secondary">Taslak</Badge> : <Badge variant="outline">Gönderilmedi</Badge>}
+                          <Button type="button" size="sm" variant="outline" onClick={() => setPublishCh(c.id)}><Send className="size-4" /> {published || removed ? "Düzenle" : "Yayınla"}</Button>
+                          {(published || removed) && <Button type="button" size="sm" variant="ghost" disabled={pubBusy} onClick={() => onUnpublish(c.id)}>Kaldır</Button>}
                         </div>
                       </div>
                     );

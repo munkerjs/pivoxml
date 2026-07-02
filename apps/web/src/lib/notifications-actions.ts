@@ -15,10 +15,10 @@ async function ctx(): Promise<{ tid: string; uid: string } | null> {
   return tid && uid ? { tid, uid } : null;
 }
 
-export async function getMyNotifications(): Promise<NotificationDto[]> {
+export async function getMyNotifications(limit = 20): Promise<NotificationDto[]> {
   const c = await ctx();
   if (!c) return [];
-  const rows = await listMyNotifications(c.tid, c.uid, 20);
+  const rows = await listMyNotifications(c.tid, c.uid, limit);
   return rows.map((n: NotificationRow) => ({
     id: n.id, title: n.title, body: n.body, level: n.level, link: n.link,
     source: n.source, createdAt: n.createdAt.toISOString(), read: n.read,

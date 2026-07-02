@@ -1,12 +1,12 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type NotificationLevel,
 } from "@velocity/db";
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
-import { syncManyPublished } from "../msc/publishCore";
+import { syncManyPublished, markRemovedOnSites } from "../msc/publishCore";
 
 export interface RunSummary { total: number; inserted: number; updated: number; skipped: number }
 export type RunProgress =
@@ -147,7 +147,24 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     // MSC'lere yay: kilitsiz alanlar XML'den güncellensin (kilitliler + fiyat/stok kuralı korunur).
     await propagateFeedToMscs(tid, feedId);
     await setFeedLastRun(tid, feedId);
-    // Canlı senkron: bu feed'in yayında olan ürünlerinde site fiyat/stoğunu güncelle (404 → yayından düşür).
+    // XML'den kaldırılan ama sitede yayında olan ürünler: sitelerde SİLME, stoğu sıfırla, "Yayından Kaldırıldı" işaretle + bildir.
+    let removedNote = "";
+    try {
+      const removed = await listPublishedMscsRemovedFromFeed(tid, feedId);
+      let removedSites = 0;
+      for (const m of removed) {
+        const r = await markRemovedOnSites(tid, m.id);
+        if (r.count > 0) {
+          removedSites += r.count;
+          await notify("warning", `Ürün XML'den kaldırıldı — ${feed.name}`,
+            `"${m.name}" ürünü tedarikçi beslemesinden kaldırıldı. ${r.count} sitede stok sıfırlandı; ürün silinmedi, "Yayından Kaldırıldı" olarak işaretlendi.`);
+        }
+      }
+      if (removedSites) removedNote = ` ${removed.length} kaldırılan ürün, ${removedSites} sitede stok sıfırlandı.`;
+    } catch (e) {
+      removedNote = ` Kaldırma işlemi kısmen başarısız: ${(e as Error).message}`;
+    }
+    // Canlı senkron: bu feed'in yayında olan ürünlerinde site fiyat/stoğunu güncelle (404 → yayından düşür; removed atlanır).
     let syncNote = "";
     try {
       const publishedIds = await listPublishedMscIdsByFeed(tid, feedId);

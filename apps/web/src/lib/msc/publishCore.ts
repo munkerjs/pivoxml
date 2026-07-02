@@ -69,6 +69,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
   const rules = toPrRules(await listActivePricingRules(tid));
   let updated = 0, failed = 0;
   for (const pub of pubs) {
+    if (pub.status === "removed") continue; // XML'den kaldırılan ürünün stoğunu geri yazma
     const c = await getChannelCredentials(tid, pub.channelId);
     if (!c) { failed++; continue; }
     // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
@@ -111,6 +112,31 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
     } catch { failed++; }
   }
   return { ok: true, updated, failed, checked: pubs.length };
+}
+
+/** Ürün XML'den kaldırıldı: sitelerde SİLMEDEN stoğu 0'a çeker ve yayını "removed" işaretler.
+ *  Ürün sitede yoksa (404) yayından düşürür. Etkilenen site sayısını döndürür. */
+export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ count: number }> {
+  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId && p.status !== "removed");
+  let count = 0;
+  for (const pub of pubs) {
+    const c = await getChannelCredentials(tid, pub.channelId);
+    if (!c) continue;
+    try {
+      if (c.type === "smartstore") {
+        const id = pub.wooProductId!;
+        const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify({ StockQuantity: 0, Published: true }) });
+        if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
+      } else {
+        const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify({ manage_stock: true, stock_quantity: 0 }) });
+        if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
+      }
+      // Ürünü SİLMEDEN yalnız yayın durumunu "removed" yap (wooProductId korunur).
+      await setPublicationResult(tid, pub.id, { status: "removed" });
+      count++;
+    } catch { /* atla — bir sonraki feed çalışmasında tekrar denenir */ }
+  }
+  return { count };
 }
 
 /** Bir tenant'ın verilen MSC id'lerinin tümünü senkronlar (toplu). */
