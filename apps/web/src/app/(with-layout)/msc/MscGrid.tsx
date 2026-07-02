@@ -23,11 +23,12 @@ function toFilters(d: Draft): MscFilters {
   };
 }
 
-export function MscGrid({ initialData }: { initialData?: { rows: MscRow[]; total: number } }) {
+export function MscGrid({ initialData, baseFilter }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "").length;
+  const eff = { ...filters, ...baseFilter }; // baseFilter her zaman geçerli (ör. Satıştaki Ürünler → sold:"yes")
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
@@ -58,7 +59,7 @@ export function MscGrid({ initialData }: { initialData?: { rows: MscRow[]; total
       <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
-        <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>
+        {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
       </div>
     </div>
   );
@@ -66,7 +67,7 @@ export function MscGrid({ initialData }: { initialData?: { rows: MscRow[]; total
   return (
     <DataGrid<MscRow>
       columns={columns}
-      fetcher={(q: DataGridQuery) => fetchMscPage(q, filters)}
+      fetcher={(q: DataGridQuery) => fetchMscPage(q, eff)}
       getRowId={(r) => r.id}
       hideSearch
       enableColumnToggle

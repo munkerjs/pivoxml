@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, GitBranch, Link2, Tags, Store, Settings,
+  LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, GitBranch, Link2, Tags, Store, Settings,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
 } from "lucide-react";
 
@@ -26,6 +26,7 @@ export const appNav: NavGroup[] = [
       { label: "Tedarikçi Feedleri", href: "/feeds", icon: CloudDownload },
       { label: "Bekleme Havuzu", href: "/feeds/products", icon: PackageSearch },
       { label: "Satışa Hazır Ürünler", href: "/msc", icon: PackageCheck },
+      { label: "Satıştaki Ürünler", href: "/msc/sold", icon: ShoppingCart },
       { label: "Siteler", href: "/channels", icon: Store },
       { label: "Kurallar", href: "/rules", icon: GitBranch },
       { label: "Eşleştirme", href: "/matching", icon: Link2 },

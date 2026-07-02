@@ -115,7 +115,8 @@ export interface MscPageQuery { pageIndex: number; pageSize: number; sort?: { id
 export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery): Promise<{ rows: MscRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    const soldExists = sql`exists (select 1 from msc_publications mp where mp.msc_id = ${c.id} and mp.woo_product_id is not null)`;
+    // "Satışta" = aktif bir kanalda yayında (woo_product_id dolu).
+    const soldExists = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = ${c.id} and mp.woo_product_id is not null and ch.status = true)`;
     const conds: SQL[] = [];
     const f = q.filters ?? {};
     if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
@@ -134,7 +135,7 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const order = q.sort?.desc ?? true ? desc(col) : asc(col);
     const rows = await tx.select({
       ...getTableColumns(c),
-      publishedCount: sql<number>`(select count(*)::int from msc_publications mp where mp.msc_id = ${c.id} and mp.woo_product_id is not null)`,
+      publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = ${c.id} and mp.woo_product_id is not null and ch.status = true)`,
     }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as unknown as MscRow[], total };
   });
