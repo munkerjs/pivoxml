@@ -43,7 +43,7 @@ export function MscGrid({ initialData, baseFilter }: { initialData?: { rows: Msc
     { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
     { id: "channels", header: "Kanal Sayısı", enableSorting: false, cell: ({ row }) => {
       const n = row.original.publishedCount ?? 0;
-      return n > 0 ? <span className="inline-flex items-center gap-1.5"><Badge>Satışta</Badge><span className="text-muted-foreground">{n} site</span></span> : <span className="text-muted-foreground">—</span>;
+      return n > 0 ? <Badge>{n}</Badge> : <span className="text-muted-foreground">—</span>;
     } },
     { id: "published", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge> },
     { accessorKey: "createdAt", header: "Oluşturulma", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },

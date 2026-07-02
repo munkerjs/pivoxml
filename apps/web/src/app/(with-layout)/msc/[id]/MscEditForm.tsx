@@ -35,7 +35,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
     weight: msc.weight ?? "", en: msc.en ?? "", boy: msc.boy ?? "", yukseklik: msc.yukseklik ?? "", extraShipping: msc.extraShipping ?? "",
     metaTitle: msc.metaTitle ?? "", metaDescription: msc.metaDescription ?? "", sefUrl: msc.sefUrl ?? "",
   });
-  const [supplierMargin, setSupplierMargin] = React.useState(msc.supplierMargin ?? "");
+  const [supplierMargin] = React.useState(msc.supplierMargin ?? ""); // salt-okunur; tedarikçi ayarlarından gelir
   const [images, setImages] = React.useState<string[]>(msc.images ?? []);
   const [keywords, setKeywords] = React.useState<string[]>(msc.metaKeywords ?? []);
   const [kwInput, setKwInput] = React.useState("");
@@ -192,12 +192,10 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
               <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>
             </div>
             <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
-              Tedarikçi Varsayılan Kâr Marjı: <strong>%{parseFloat(supplierMargin) || 0}</strong>{" "}
-              <span className="text-muted-foreground">— düzenlenebilir; ekstra kâr bunun üzerine eklenir.</span>
+              Tedarikçi Varsayılan Kâr Marjı: <strong>{supplierMargin ? `%${parseFloat(supplierMargin)}` : "tanımsız"}</strong>{" "}
+              <span className="text-muted-foreground">— tedarikçi ayarlarından tanımlanır; doluysa hesaba katılır. Ekstra kâr bunun üzerine eklenir.</span>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Tedarikçi Marjı (%)"><Input type="number" step="0.01" value={supplierMargin} onChange={(e) => setSupplierMargin(e.target.value)} /></Field>
-              <div className="hidden sm:block" />
               <Field label="Ekstra Kâr Değeri"><Input type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
               <Field label="Ekstra Kâr Tipi">
                 <select className={sel} value={f.marginType} onChange={(e) => set("marginType", e.target.value as MscMarginType)}>
