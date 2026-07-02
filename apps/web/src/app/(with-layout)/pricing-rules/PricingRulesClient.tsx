@@ -1,8 +1,8 @@
 "use client";
 import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, X, FlaskConical } from "lucide-react";
-import type { PricingRuleRow } from "@velocity/db";
+import { Plus, Pencil, Trash2, Loader2, X, FlaskConical, Search } from "lucide-react";
+import type { PricingRuleRow, PublishedFacets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import { applyPricingRules, FIELD_LABELS, OPERATOR_LABELS, type PrRule, type PrField, type PrOperator } from "@/lib/msc/pricingRules";
-import { fetchPricingRules, savePricingRule, removePricingRule } from "./actions";
+import { fetchPricingRules, savePricingRule, removePricingRule, searchProductsForRule } from "./actions";
 
 const sel = "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const FIELDS: PrField[] = ["sku", "category", "brand", "name"];
@@ -33,7 +33,7 @@ const fmtEffect = (t: string, v: string) => {
   return t === "percent" ? `${sign}%${n}` : `${sign}₺${n}`;
 };
 
-export function PricingRulesClient({ initialRules, channels }: { initialRules: PricingRuleRow[]; channels: { id: string; name: string }[] }) {
+export function PricingRulesClient({ initialRules, channels, facets }: { initialRules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: PublishedFacets }) {
   const [rules, setRules] = useState<PricingRuleRow[]>(initialRules);
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -79,6 +79,8 @@ export function PricingRulesClient({ initialRules, channels }: { initialRules: P
 
   return (
     <div className="space-y-6">
+      <datalist id="pr-brands">{facets.brands.map((b) => <option key={b} value={b} />)}</datalist>
+      <datalist id="pr-cats">{facets.categories.map((c) => <option key={c} value={c} />)}</datalist>
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">Yayına giderken satış fiyatına (KDV hariç) uygulanan ekstra kâr kuralları. Eşleşen tüm aktif kurallar öncelik sırasıyla kümülatif uygulanır.</p>
         <Button onClick={openNew}><Plus className="size-4" /> Yeni Kural</Button>
@@ -128,9 +130,9 @@ export function PricingRulesClient({ initialRules, channels }: { initialRules: P
         </table>
       </div>
 
-      <Preview rules={rules} channels={channels} />
+      <Preview rules={rules} channels={channels} facets={facets} />
 
-      <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Kuralı Düzenle" : "Yeni Kural"} className="max-w-3xl">
+      <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Kuralı Düzenle" : "Yeni Kural"} className="max-w-4xl">
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5"><Label>Kural Adı *</Label><Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Örn. Kraf klasör +%3" /></div>
@@ -154,7 +156,7 @@ export function PricingRulesClient({ initialRules, channels }: { initialRules: P
                   <select className={`${sel} w-40`} value={c.operator} onChange={(e) => setC(i, { operator: e.target.value as PrOperator })}>
                     {OPS.map((o) => <option key={o} value={o}>{OPERATOR_LABELS[o]}</option>)}
                   </select>
-                  <Input className="flex-1" value={c.value} onChange={(e) => setC(i, { value: e.target.value })} placeholder={c.operator.includes("list") ? "değer1, değer2" : "değer"} />
+                  <div className="min-w-[200px] flex-1"><ConditionValue field={c.field} operator={c.operator} value={c.value} onChange={(v) => setC(i, { value: v })} facets={facets} /></div>
                   <Button variant="ghost" size="icon" onClick={() => rmCond(i)} disabled={draft.conditions.length === 1}><X className="size-4" /></Button>
                 </div>
               ))}
@@ -189,7 +191,99 @@ export function PricingRulesClient({ initialRules, channels }: { initialRules: P
   );
 }
 
-function Preview({ rules, channels }: { rules: PricingRuleRow[]; channels: { id: string; name: string }[] }) {
+/** Alan + operatöre göre uyarlanan değer girişi: marka/kategori öneri, SKU arama, listeli çoklu-etiket. */
+function ConditionValue({ field, operator, value, onChange, facets }: { field: PrField; operator: PrOperator; value: string; onChange: (v: string) => void; facets: PublishedFacets }) {
+  const isList = operator === "in_list" || operator === "not_in_list";
+  const listId = field === "brand" ? "pr-brands" : field === "category" ? "pr-cats" : undefined;
+  const suggestions = field === "brand" ? facets.brands : field === "category" ? facets.categories : [];
+
+  if (field === "sku") return <SkuPicker value={value} onChange={onChange} multi={isList} />;
+  if (isList) return <TagInput value={value} onChange={onChange} listId={listId} suggestions={suggestions} />;
+  return <Input list={listId} value={value} onChange={(e) => onChange(e.target.value)} placeholder="değer" />;
+}
+
+/** Virgülle ayrılmış değeri etiket (chip) olarak yönetir; datalist ile öneri. */
+function TagInput({ value, onChange, listId, suggestions }: { value: string; onChange: (v: string) => void; listId?: string; suggestions: string[] }) {
+  const [input, setInput] = useState("");
+  const tags = value.split(",").map((s) => s.trim()).filter(Boolean);
+  const commit = (raw: string) => {
+    const v = raw.trim();
+    if (!v || tags.some((t) => t.toLocaleLowerCase("tr") === v.toLocaleLowerCase("tr"))) { setInput(""); return; }
+    onChange([...tags, v].join(", ")); setInput("");
+  };
+  const remove = (t: string) => onChange(tags.filter((x) => x !== t).join(", "));
+  return (
+    <div className="rounded-md border border-input px-2 py-1.5">
+      {tags.length > 0 && (
+        <div className="mb-1 flex flex-wrap gap-1">
+          {tags.map((t) => <span key={t} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{t}<button type="button" onClick={() => remove(t)}><X className="size-3" /></button></span>)}
+        </div>
+      )}
+      <input
+        list={listId} value={input} onChange={(e) => setInput(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); commit(input); } }}
+        onBlur={() => commit(input)}
+        placeholder="yaz ve Enter'a bas (birden çok)" className="w-full bg-transparent text-sm outline-none"
+      />
+    </div>
+  );
+}
+
+/** SKU değeri: ürün ara + seç (veya manuel yaz). multi=true ise virgüllü listeye ekler. */
+function SkuPicker({ value, onChange, multi }: { value: string; onChange: (v: string) => void; multi: boolean }) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<{ id: string; name: string; sku: string }[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [openList, setOpenList] = useState(false);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const search = (text: string) => {
+    setQ(text); setOpenList(true);
+    if (timer.current) clearTimeout(timer.current);
+    if (!text.trim()) { setHits([]); return; }
+    timer.current = setTimeout(async () => { setLoading(true); try { setHits(await searchProductsForRule(text)); } finally { setLoading(false); } }, 250);
+  };
+  const pick = (sku: string) => {
+    if (multi) {
+      const tags = value.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!tags.includes(sku)) onChange([...tags, sku].join(", "));
+    } else onChange(sku);
+    setQ(""); setHits([]); setOpenList(false);
+  };
+  const tags = multi ? value.split(",").map((s) => s.trim()).filter(Boolean) : [];
+
+  return (
+    <div className="relative">
+      {multi && tags.length > 0 && (
+        <div className="mb-1 flex flex-wrap gap-1">
+          {tags.map((t) => <span key={t} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-mono">{t}<button type="button" onClick={() => onChange(tags.filter((x) => x !== t).join(", "))}><X className="size-3" /></button></span>)}
+        </div>
+      )}
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+        <Input
+          className="pl-8" value={multi ? q : (openList ? q : value)}
+          onChange={(e) => search(e.target.value)} onFocus={() => setOpenList(true)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); pick(q.trim()); } }}
+          placeholder={multi ? "SKU ara/yaz, Enter (çoklu)" : "SKU ara veya yaz"}
+        />
+      </div>
+      {openList && (q.trim() || hits.length > 0) && (
+        <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-md border bg-popover shadow-md">
+          {loading && <div className="py-3 text-center"><Loader2 className="mx-auto size-4 animate-spin" /></div>}
+          {!loading && hits.map((h) => (
+            <button key={h.id} type="button" onClick={() => pick(h.sku)} className="flex w-full items-center justify-between gap-2 border-b px-3 py-1.5 text-left text-sm last:border-0 hover:bg-accent/50">
+              <span className="truncate">{h.name}</span><span className="shrink-0 font-mono text-xs text-muted-foreground">{h.sku}</span>
+            </button>
+          ))}
+          {!loading && q.trim() && <button type="button" onClick={() => pick(q.trim())} className="w-full px-3 py-1.5 text-left text-sm text-primary hover:bg-accent/50">&quot;{q.trim()}&quot; olarak kullan</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Preview({ rules, channels, facets }: { rules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: PublishedFacets }) {
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
   const [sku, setSku] = useState("");
@@ -213,8 +307,8 @@ function Preview({ rules, channels }: { rules: PricingRuleRow[]; channels: { id:
       <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2 text-sm font-medium"><FlaskConical className="size-4" /> Önizleme / Test</div>
       <div className="space-y-3 p-3">
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="space-y-1"><Label>Marka</Label><Input value={brand} onChange={(e) => setBrand(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Kategori</Label><Input value={category} onChange={(e) => setCategory(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Marka</Label><Input list="pr-brands" value={brand} onChange={(e) => setBrand(e.target.value)} /></div>
+          <div className="space-y-1"><Label>Kategori</Label><Input list="pr-cats" value={category} onChange={(e) => setCategory(e.target.value)} /></div>
           <div className="space-y-1"><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} /></div>
           <div className="space-y-1"><Label>Ürün Adı</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div className="space-y-1"><Label>Baz Fiyat (KDV hariç ₺)</Label><Input type="number" value={base} onChange={(e) => setBase(e.target.value)} /></div>

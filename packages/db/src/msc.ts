@@ -110,6 +110,42 @@ export async function listMasterStockCards(tenantId: string): Promise<MscRow[]> 
   });
 }
 
+export interface MscSkuHit { id: string; name: string; sku: string }
+/** SKU/ad ile ürün arama (Fiyat Kuralı SKU seçimi için). */
+export async function searchMscBySku(tenantId: string, query: string, limit = 20): Promise<MscSkuHit[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const q = `%${query}%`;
+    const rows = await tx.select({ id: c.id, name: c.name, sku: c.sku }).from(c)
+      .where(and(sql`${c.sku} is not null and ${c.sku} <> ''`, sql`(${c.sku} ilike ${q} or ${c.name} ilike ${q})`))
+      .orderBy(asc(c.sku)).limit(limit);
+    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? "" }));
+  });
+}
+
+export interface PublishedFacets { brands: string[]; categories: string[] }
+/** Yayınlanmış (≥1 aktif kanalda) ürünlerin markaları + kategorileri. Kategoriler ayraçlardan bölünür, tekilleştirilir. */
+export async function getPublishedProductFacets(tenantId: string): Promise<PublishedFacets> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const published = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and mp.woo_product_id is not null and ch.status = true)`;
+    const rows = await tx.select({ brand: c.brand, category: c.category }).from(c).where(published);
+    const brandSet = new Map<string, string>();      // küçük harf → orijinal (tekil)
+    const catSet = new Map<string, string>();
+    for (const r of rows) {
+      if (r.brand && r.brand.trim()) { const v = r.brand.trim(); brandSet.set(v.toLocaleLowerCase("tr"), v); }
+      if (r.category) {
+        for (const part of r.category.split(/[>/|,»→]+/)) {
+          const v = part.trim();
+          if (v) catSet.set(v.toLocaleLowerCase("tr"), v);
+        }
+      }
+    }
+    const sortTr = (a: string, b: string) => a.localeCompare(b, "tr");
+    return { brands: [...brandSet.values()].sort(sortTr), categories: [...catSet.values()].sort(sortTr) };
+  });
+}
+
 export interface MscFilters {
   name?: string; brand?: string; sku?: string; barcode?: string; modelNo?: string; category?: string;
   currency?: string; unit?: string; vat?: string; supplierId?: string;

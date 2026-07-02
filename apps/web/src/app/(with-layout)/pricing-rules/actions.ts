@@ -1,6 +1,12 @@
 "use server";
-import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, type PricingRuleInput, type PricingRuleRow } from "@velocity/db";
+import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, searchMscBySku, type PricingRuleInput, type PricingRuleRow, type MscSkuHit } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+
+export async function searchProductsForRule(query: string): Promise<MscSkuHit[]> {
+  const tid = await currentTenantId();
+  if (!tid || !query.trim()) return [];
+  return searchMscBySku(tid, query.trim(), 20);
+}
 
 export async function fetchPricingRules(): Promise<PricingRuleRow[]> {
   const tid = await currentTenantId();

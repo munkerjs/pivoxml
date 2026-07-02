@@ -42,8 +42,8 @@ export {
 export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, FeedRunsPageQuery } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
-export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, getMscFacets } from "./msc";
-export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets } from "./msc";
+export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, getMscFacets, getPublishedProductFacets, searchMscBySku } from "./msc";
+export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, PublishedFacets, MscSkuHit } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelCredentials, ChannelsPageQuery } from "./channels";
 export { upsertPublication, getPublication, listPublicationsForMsc, setPublicationResult, deletePublication } from "./msc-publications";
