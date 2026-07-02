@@ -23,7 +23,7 @@ import { MscImages } from "./MscImages";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean }
 
-export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) {
+export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
     name: msc.name ?? "", sku: msc.sku ?? "", barcode: msc.barcode ?? "", modelNo: msc.modelNo ?? "",
     brand: msc.brand ?? "", category: msc.category ?? "", published: msc.published,
@@ -137,7 +137,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
   return (
     <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href="/msc"><ArrowLeft className="size-4" /> İşlem Bekleyenler&apos;e Dön</Link>
+        <Link href={backHref}><ArrowLeft className="size-4" /> {backLabel}&apos;e Dön</Link>
       </Button>
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -30,8 +30,8 @@ function bestMatchHref(pathname: string, hrefs: string[]): string | null {
   return best;
 }
 
-function NavAccordion({ groups, pathname, onNavigate }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void }) {
-  const activeHref = bestMatchHref(pathname, groups.flatMap((g) => (g.href ? [g.href] : g.items.map((i) => i.href))));
+function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void; activeHrefOverride?: string }) {
+  const activeHref = activeHrefOverride ?? bestMatchHref(pathname, groups.flatMap((g) => (g.href ? [g.href] : g.items.map((i) => i.href))));
   // Tek-açılır: aynı anda yalnız bir grup açık. Varsayılan = aktif sayfanın grubu.
   const [openLabel, setOpenLabel] = React.useState<string | null>(
     () => groups.find((g) => !g.href && g.items.some((i) => i.href === activeHref))?.label ?? null,
@@ -110,10 +110,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { data } = useSession();
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
+  const searchParams = useSearchParams();
   const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;
   const inAdmin = pathname.startsWith("/admin");
   const groups = inAdmin ? adminNav : appNav;
-  const activeHref = bestMatchHref(pathname, flattenNav(groups).map((i) => i.href));
+  // MSC detayı iki listeden de açılabilir; ?from=sold ise "Yayınlanan Ürünler" aktif sayılsın.
+  const mscDetail = /^\/msc\/[^/]+$/.test(pathname) && pathname !== "/msc/sold";
+  const activeOverride = mscDetail && searchParams?.get("from") === "sold" ? "/msc/sold" : undefined;
+  const activeHref = activeOverride ?? bestMatchHref(pathname, flattenNav(groups).map((i) => i.href));
   const activeItem = flattenNav(groups).find((i) => i.href === activeHref);
   const title = activeItem?.label ?? (inAdmin ? "Yönetim" : "Velocity");
   const email = user?.email ?? "";
@@ -132,7 +136,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Button>
       </div>
       <div className="flex-1 overflow-y-auto py-2">
-        <NavAccordion key={inAdmin ? "admin" : "app"} groups={groups} pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+        <NavAccordion key={inAdmin ? "admin" : "app"} groups={groups} pathname={pathname} activeHrefOverride={activeOverride} onNavigate={() => setMobileOpen(false)} />
       </div>
     </div>
   );

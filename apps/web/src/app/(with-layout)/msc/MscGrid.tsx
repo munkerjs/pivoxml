@@ -46,7 +46,7 @@ export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { r
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
 
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
-    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
+    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}${baseFilter?.sold === "yes" ? "?from=sold" : ""}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
     { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
