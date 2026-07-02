@@ -31,9 +31,16 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
     status: formData.get("status") === "on",
   };
   if (!input.name) return { ok: false, error: "Site adı zorunludur." };
-  if (id) { await updateChannel(tid, id, input); return { ok: true, id }; }
-  const created = await createChannel(tid, input);
-  return { ok: true, id: created.id };
+  const cid = id ? (await updateChannel(tid, id, input), id) : (await createChannel(tid, input)).id;
+  // Kaydettikten sonra bağlantıyı dene; başarılıysa "son bağlantı" tarihini işaretle (akışı bozmadan).
+  try {
+    const stored = await getChannelCredentials(tid, cid);
+    if (stored) {
+      const test = stored.type === "smartstore" ? await testSmartConnection(stored) : await testWooConnection(stored);
+      if (test.ok) await setChannelConnected(tid, cid);
+    }
+  } catch { /* test başarısızsa kayıt yine de geçerli */ }
+  return { ok: true, id: cid };
 }
 
 export async function deleteChannels(ids: string[]): Promise<void> {
