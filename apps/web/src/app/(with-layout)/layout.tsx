@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
+import { listMasterStockCardsPage } from "@velocity/db";
 import { AppShell } from "@/components/layout/app-shell";
 import { auth } from "@/auth";
+import { currentTenantId } from "@/lib/tenant";
 import { resolveOnboarding } from "@/lib/onboarding";
 
 export default async function WithLayout({ children }: { children: ReactNode }) {
@@ -13,5 +15,8 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
       redirect(step === "company" ? "/onboarding/company" : "/onboarding/packages");
     }
   }
-  return <AppShell>{children}</AppShell>;
+  // Menü rozeti: İşlem Bekleyenler'deki (yayında olmayan) ürün sayısı.
+  const tid = await currentTenantId();
+  const pending = tid ? (await listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "no" } })).total : 0;
+  return <AppShell navCounts={{ "/msc": pending }}>{children}</AppShell>;
 }

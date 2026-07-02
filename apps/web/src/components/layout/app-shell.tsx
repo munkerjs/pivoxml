@@ -7,6 +7,7 @@ import { useSession, signOut } from "next-auth/react";
 import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
@@ -15,6 +16,7 @@ import {
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { appNav, adminNav, flattenNav, type NavGroup } from "@/components/layout/nav-data";
+import { getPendingMscCount } from "@/lib/nav-actions";
 
 /** href'in pathname ile eşleşme uzunluğu (yol sınırında); -1 = eşleşmiyor. Kök linkler yalnız tam eşleşir. */
 function matchLen(pathname: string, href: string): number {
@@ -30,7 +32,11 @@ function bestMatchHref(pathname: string, hrefs: string[]): string | null {
   return best;
 }
 
-function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void; activeHrefOverride?: string }) {
+function NavBadge({ count }: { count: number }) {
+  return <Badge variant={count === 0 ? "success" : "secondary"} className="ml-auto">{count}</Badge>;
+}
+
+function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride, navCounts }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void; activeHrefOverride?: string; navCounts?: Record<string, number> }) {
   const activeHref = activeHrefOverride ?? bestMatchHref(pathname, groups.flatMap((g) => (g.href ? [g.href] : g.items.map((i) => i.href))));
   // Tek-açılır: aynı anda yalnız bir grup açık. Varsayılan = aktif sayfanın grubu.
   const [openLabel, setOpenLabel] = React.useState<string | null>(
@@ -88,10 +94,12 @@ function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride }: { gr
                   {g.items.map((item) => {
                     const active = item.href === activeHref;
                     const Icon = item.icon;
+                    const count = navCounts?.[item.href];
                     return (
                       <Link key={item.href} href={item.href} onClick={onNavigate} className={itemClass(active)}>
                         <Icon className="size-4 shrink-0" />
                         {item.label}
+                        {count !== undefined && <NavBadge count={count} />}
                       </Link>
                     );
                   })}
@@ -105,10 +113,17 @@ function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride }: { gr
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, navCounts }: { children: React.ReactNode; navCounts?: Record<string, number> }) {
   const pathname = usePathname() ?? "";
   const { data } = useSession();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+
+  // İşlem Bekleyenler rozeti: ilk değer sunucudan; rota değiştikçe (ör. ürün işleyip
+  // ayrıldıktan sonra) tazelenir ki takılı kalmasın.
+  const [counts, setCounts] = React.useState<Record<string, number> | undefined>(navCounts);
+  React.useEffect(() => {
+    getPendingMscCount().then((n) => setCounts((c) => ({ ...c, "/msc": n }))).catch(() => {});
+  }, [pathname]);
 
   const searchParams = useSearchParams();
   const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;
@@ -136,7 +151,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Button>
       </div>
       <div className="flex-1 overflow-y-auto py-2">
-        <NavAccordion key={inAdmin ? "admin" : "app"} groups={groups} pathname={pathname} activeHrefOverride={activeOverride} onNavigate={() => setMobileOpen(false)} />
+        <NavAccordion key={inAdmin ? "admin" : "app"} groups={groups} pathname={pathname} activeHrefOverride={activeOverride} navCounts={inAdmin ? undefined : counts} onNavigate={() => setMobileOpen(false)} />
       </div>
     </div>
   );
