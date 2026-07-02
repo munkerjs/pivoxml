@@ -9,6 +9,11 @@ import * as schema from "./schema";
  */
 export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
+    const [feed] = await tx.select({ d: schema.supplierFeeds.discountsEnabled }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
+    // İskonto kapalıysa MSC iskonto alanları temizlenir (fiyat hesabına girmesin).
+    const discountSet = (feed?.d ?? true)
+      ? sql`discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5,`
+      : sql`discount1 = NULL, discount2 = NULL, discount3 = NULL, discount4 = NULL, discount5 = NULL,`;
     const res = await tx.execute(sql`
       UPDATE master_stock_cards m SET
         list_price = p.price,
@@ -16,7 +21,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
         fx_rate = CASE WHEN p.currency IS NOT NULL AND p.currency <> 'TRY' AND p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
                        THEN round((p.price_converted::numeric / p.price::numeric), 6) ELSE 1 END,
         stock = COALESCE(p.stock, 0),
-        discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5,
+        ${discountSet}
         name             = CASE WHEN m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
         sku              = CASE WHEN m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,
         barcode          = CASE WHEN m.locked_fields ? 'barcode'          THEN m.barcode          ELSE COALESCE(p.gtin, m.barcode) END,
@@ -225,16 +230,21 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
     if (products.length === 0) return { created: 0, skipped: 0 };
     const existing = await tx.select({ src: msc.sourceFeedProductId }).from(msc).where(inArray(msc.sourceFeedProductId, productIds));
     const done = new Set(existing.map((e) => e.src));
-    // Feed → supplier eşlemesi + tedarikçi varsayılan marjı
+    // Feed → supplier eşlemesi + feed/tedarikçi varsayılan marjı + iskonto ayarı
     const feedIds = [...new Set(products.map((p) => p.feedId))];
-    const feeds = await tx.select({ id: sf.id, supplierId: sf.supplierId }).from(sf).where(inArray(sf.id, feedIds));
+    const feeds = await tx.select({ id: sf.id, supplierId: sf.supplierId, margin: sf.defaultProfitMargin, discountsEnabled: sf.discountsEnabled }).from(sf).where(inArray(sf.id, feedIds));
     const supIds = [...new Set(feeds.map((f) => f.supplierId).filter(Boolean) as string[])];
     const sups = supIds.length ? await tx.select({ id: sup.id, margin: sup.defaultProfitMargin }).from(sup).where(inArray(sup.id, supIds)) : [];
     const feedSupplier = new Map(feeds.map((f) => [f.id, f.supplierId]));
+    const feedMargin = new Map(feeds.map((f) => [f.id, f.margin]));
+    const feedDiscounts = new Map(feeds.map((f) => [f.id, f.discountsEnabled]));
     const supMargin = new Map(sups.map((s) => [s.id, s.margin]));
 
     const values = products.filter((p) => !done.has(p.id)).map((p) => {
       const supplierId = feedSupplier.get(p.feedId) ?? p.supplierId ?? null;
+      // Marj: önce feed'in kendi marjı, yoksa tedarikçi marjı.
+      const margin = feedMargin.get(p.feedId) ?? (supplierId ? supMargin.get(supplierId) ?? null : null) ?? null;
+      const useDiscounts = feedDiscounts.get(p.feedId) ?? true;
       const price = parseFloat(p.price ?? ""), conv = parseFloat(p.priceConverted ?? "");
       const foreign = !!p.currency && p.currency !== "TRY";
       const fxRate = foreign && price > 0 && conv > 0 ? (conv / price).toFixed(6) : "1";
@@ -243,8 +253,8 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
         name: p.name || p.matchValue, sku: p.sku, barcode: p.gtin, modelNo: p.mpn, brand: p.brand, category: p.category,
         shortDescription: p.shortDescription, longDescription: p.description, published: true,
         listPrice: p.price, costCurrency: p.currency || "TRY", fxRate,
-        discount1: p.discount1, discount2: p.discount2, discount3: p.discount3, discount4: p.discount4, discount5: p.discount5,
-        supplierMargin: supplierId ? (supMargin.get(supplierId) ?? null) : null,
+        discount1: useDiscounts ? p.discount1 : null, discount2: useDiscounts ? p.discount2 : null, discount3: useDiscounts ? p.discount3 : null, discount4: useDiscounts ? p.discount4 : null, discount5: useDiscounts ? p.discount5 : null,
+        supplierMargin: margin,
         marginType: "percent" as const, vatRate: p.vat, saleCurrency: "TRY",
         stock: p.stock ?? 0, minStock: 1, maxStock: 1, orderIncrement: 1, unit: p.stockUnit,
         weight: p.weight, en: p.en, boy: p.boy, yukseklik: p.yukseklik, extraShipping: p.extraShipping,

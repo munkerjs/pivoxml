@@ -26,6 +26,8 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   userAgent: text("user_agent"),
   proxyIp: text("proxy_ip"),
   newProductDays: integer("new_product_days").notNull().default(0),
+  discountsEnabled: boolean("discounts_enabled").notNull().default(true),
+  defaultProfitMargin: numeric("default_profit_margin", { precision: 6, scale: 2 }),
   fallbackCurrency: feedCurrency("fallback_currency").notNull().default("TRY"),
   fxSource: feedFxSource("fx_source").notNull().default("tcmb"),
   fxManualUsd: numeric("fx_manual_usd", { precision: 12, scale: 4 }),
