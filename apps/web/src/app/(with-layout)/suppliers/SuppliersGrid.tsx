@@ -1,5 +1,6 @@
 "use client";
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ export function SuppliersGrid() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const columns = useMemo<ColumnDef<SupplierRow, unknown>[]>(() => [
-    { accessorKey: "name", header: "Tedarikçi Adı" },
+    { accessorKey: "name", header: "Tedarikçi Adı", cell: ({ row }) => <Link href={`/suppliers/${row.original.id}`} className="font-medium text-foreground hover:underline">{row.original.name}</Link> },
     { accessorKey: "priority", header: "Öncelik" },
     { accessorKey: "avgDeliveryDays", header: "Ort. Teslim", cell: ({ getValue }) => (getValue() == null ? "—" : `${getValue()} gün`) },
     { accessorKey: "status", header: "Durum", cell: ({ getValue }) => getValue() ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },

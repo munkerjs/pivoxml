@@ -43,7 +43,7 @@ export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, 
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs } from "./msc";
-export type { MscInput, MscRow, MscMarginType, MscPageQuery } from "./msc";
+export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelCredentials, ChannelsPageQuery } from "./channels";
 export { upsertPublication, getPublication, listPublicationsForMsc, setPublicationResult, deletePublication } from "./msc-publications";

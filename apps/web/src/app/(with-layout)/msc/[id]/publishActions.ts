@@ -162,6 +162,35 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+/** MSC kaydedilince (marj/fiyat değişmiş olabilir) yayındaki tüm sitelerde fiyat + stoğu günceller. */
+export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean; updated: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, updated: 0, error: "Oturum yok." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc) return { ok: false, updated: 0, error: "Ürün yok." };
+  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId);
+  if (pubs.length === 0) return { ok: true, updated: 0 };
+  const pricing = computeMscPricing({
+    listPrice: parseFloat(msc.listPrice ?? "") || 0, fxRate: parseFloat(msc.fxRate ?? "1") || 1,
+    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map((d) => parseFloat(d ?? "") || 0),
+    supplierMargin: parseFloat(msc.supplierMargin ?? "") || 0, marginValue: parseFloat(msc.marginValue ?? "") || 0,
+    marginType: msc.marginType as MarginType, vatRate: parseFloat(msc.vatRate ?? "") || 0, extraShipping: parseFloat(msc.extraShipping ?? "") || 0,
+  });
+  const regular = pricing.saleExVatTRY;
+  let updated = 0;
+  for (const pub of pubs) {
+    const c = await getChannelCredentials(tid, pub.channelId);
+    if (!c) continue;
+    const body: Record<string, unknown> = {
+      regular_price: regular.toFixed(2), manage_stock: true, stock_quantity: (msc.stock ?? 0) + (pub.manualStock || 0),
+    };
+    const pct = parseFloat(pub.salePercent ?? "") || 0;
+    body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
+    try { const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) }); if (r.ok) updated++; } catch { /* atla */ }
+  }
+  return { ok: true, updated };
+}
+
 export async function unpublishFromChannel(mscId: string, channelId: string): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };

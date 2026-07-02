@@ -17,7 +17,7 @@ import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { updateMsc, mscAiFill } from "../actions";
-import { getPublications, unpublishFromChannel } from "./publishActions";
+import { getPublications, unpublishFromChannel, syncPublishedPrices } from "./publishActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
 
@@ -124,8 +124,14 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
       metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked,
     };
     const res = await updateMsc(msc.id, patch);
+    if (res.ok) {
+      toast.success("Master Stok Kartı güncellendi");
+      // Fiyat/marj değişmiş olabilir → yayındaki sitelerde anında güncelle.
+      const sync = await syncPublishedPrices(msc.id);
+      if (sync.ok && sync.updated > 0) toast.success(`${sync.updated} sitede fiyat/stok güncellendi`);
+      loadPubs();
+    } else toast.error(res.error ?? "Kaydedilemedi");
     setSaving(false);
-    if (res.ok) toast.success("Master Stok Kartı güncellendi"); else toast.error(res.error ?? "Kaydedilemedi");
   };
 
   return (

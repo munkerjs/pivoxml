@@ -1,5 +1,5 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, type MscRow, type MscInput } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { saveUploadedImage } from "@/lib/uploads";
@@ -79,11 +79,11 @@ export async function mscAiFill(id: string): Promise<{ ok: boolean; content?: Ms
   }
 }
 
-export async function fetchMscPage(q: DataGridQuery): Promise<{ rows: MscRow[]; total: number }> {
+export async function fetchMscPage(q: DataGridQuery, filters?: MscFilters): Promise<{ rows: MscRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listMasterStockCardsPage(tid, {
-    pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined,
+    pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, filters,
   });
 }
 

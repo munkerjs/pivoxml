@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -57,6 +57,7 @@ export interface MscInput {
 
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
+  publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
 }
 
 const ASSIGNABLE = [
@@ -109,17 +110,33 @@ export async function listMasterStockCards(tenantId: string): Promise<MscRow[]> 
   });
 }
 
-export interface MscPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string }
+export interface MscFilters { name?: string; brand?: string; sku?: string; category?: string; published?: "yes" | "no"; sold?: "yes" | "no" }
+export interface MscPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: MscFilters }
 export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery): Promise<{ rows: MscRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    const where = q.search ? ilike(c.name, `%${q.search}%`) : undefined;
+    const soldExists = sql`exists (select 1 from msc_publications mp where mp.msc_id = ${c.id} and mp.woo_product_id is not null)`;
+    const conds: SQL[] = [];
+    const f = q.filters ?? {};
+    if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
+    if (f.name) conds.push(ilike(c.name, `%${f.name}%`));
+    if (f.brand) conds.push(ilike(c.brand, `%${f.brand}%`));
+    if (f.sku) conds.push(ilike(c.sku, `%${f.sku}%`));
+    if (f.category) conds.push(ilike(c.category, `%${f.category}%`));
+    if (f.published === "yes") conds.push(eq(c.published, true));
+    if (f.published === "no") conds.push(eq(c.published, false));
+    if (f.sold === "yes") conds.push(soldExists);
+    if (f.sold === "no") conds.push(sql`not ${soldExists}`);
+    const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const SORT = { name: c.name, sku: c.sku, brand: c.brand, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt } as const;
     const col = (q.sort && q.sort.id in SORT) ? SORT[q.sort.id as keyof typeof SORT] : c.createdAt;
-    const order = q.sort?.desc ?? true ? desc(col) : col;
-    const rows = await tx.select().from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
-    return { rows: rows as MscRow[], total };
+    const order = q.sort?.desc ?? true ? desc(col) : asc(col);
+    const rows = await tx.select({
+      ...getTableColumns(c),
+      publishedCount: sql<number>`(select count(*)::int from msc_publications mp where mp.msc_id = ${c.id} and mp.woo_product_id is not null)`,
+    }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    return { rows: rows as unknown as MscRow[], total };
   });
 }
 
