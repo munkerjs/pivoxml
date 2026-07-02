@@ -44,6 +44,24 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
   });
 }
 
+/** Feed'in "İskonto Kullan" ayarını mevcut MSC'lere uygular: kapalı→temizle, açık→kaynaktan geri getir. */
+export async function applyFeedDiscountSetting(tenantId: string, feedId: string, enabled: boolean): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const res = enabled
+      ? await tx.execute(sql`
+          UPDATE master_stock_cards m SET
+            discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5, updated_at = now()
+          FROM feed_products p
+          WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}`)
+      : await tx.execute(sql`
+          UPDATE master_stock_cards SET
+            discount1 = NULL, discount2 = NULL, discount3 = NULL, discount4 = NULL, discount5 = NULL, updated_at = now()
+          WHERE feed_id = ${feedId}
+            AND (discount1 IS NOT NULL OR discount2 IS NOT NULL OR discount3 IS NOT NULL OR discount4 IS NOT NULL OR discount5 IS NOT NULL)`);
+    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+  });
+}
+
 export type MscMarginType = "percent" | "fixed" | "multiplier";
 
 export interface MscInput {

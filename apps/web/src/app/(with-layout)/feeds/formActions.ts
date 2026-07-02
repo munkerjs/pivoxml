@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { createFeed, updateFeed, type MatchMethod, type FeedCurrency } from "@velocity/db";
+import { createFeed, updateFeed, applyFeedDiscountSetting, type MatchMethod, type FeedCurrency } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 
 export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: string }> {
@@ -45,7 +45,12 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     scheduleStatus: formData.get("scheduleStatus") === "on",
     cronExpr: cron === "manual" ? (cronManual || null) : (cron || null),
   };
-  if (id) { await updateFeed(tid, id, data); return { ok: true, id }; }
+  if (id) {
+    await updateFeed(tid, id, data);
+    // "İskonto Kullan" ayarını mevcut MSC'lere de uygula (kapalı→temizle, açık→kaynaktan geri getir).
+    await applyFeedDiscountSetting(tid, id, data.discountsEnabled ?? true);
+    return { ok: true, id };
+  }
   const created = await createFeed(tid, data);
   return { ok: true, id: created.id };
 }
