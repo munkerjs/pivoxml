@@ -46,6 +46,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
     feed?.cronExpr ? (cronPresetKeys.includes(feed.cronExpr) ? feed.cronExpr : "manual") : "",
   );
   const [fxSource, setFxSource] = useState<string>(feed?.fxSource ?? "tcmb");
+  const [discountsOn, setDiscountsOn] = useState<boolean>(feed?.discountsEnabled ?? true);
 
   return (
     <form
@@ -84,7 +85,10 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
             <Field label="Parti Boyutu" tip="XML'deki TÜM ürünler işlenir; bu değer kaçar ürünlük gruplar halinde işleneceğini belirler (sisteme yükü dağıtmak için). Ürün sayısını SINIRLAMAZ."><Input name="productBatchSize" type="number" min="1" defaultValue={feed?.productBatchSize ?? 500} /></Field>
             <div className="flex items-center gap-3 pt-6"><Switch name="status" defaultChecked={feed?.status ?? true} /><Label>Feed Durumu (Aktif)</Label></div>
             <Field label="Varsayılan Kâr Marjı (%)" tip="Bu feed'den oluşturulan ürünlerin fiyat hesabına eklenir. Boş bırakılırsa tedarikçinin marjı kullanılır. Feed bazlı olduğu için her feed'e farklı oran verebilirsiniz."><Input name="defaultProfitMargin" type="number" step="0.01" defaultValue={feed?.defaultProfitMargin ?? ""} placeholder="ör. 15" /></Field>
-            <div className="flex items-center gap-3 pt-6"><Switch name="discountsEnabled" defaultChecked={feed?.discountsEnabled ?? true} /><Label title="Kapalıysa XML'den gelen iskonto verileri (İskonto 1–5) fiyat hesabında kullanılmaz.">İskontoları Kullan</Label></div>
+            <div className="flex items-center gap-3 pt-6">
+              <input type="hidden" name="discountsEnabled" value={discountsOn ? "on" : "off"} />
+              <Switch checked={discountsOn} onCheckedChange={setDiscountsOn} /><Label title="Kapalıysa XML'den gelen iskonto verileri (İskonto 1–5) fiyat hesabında kullanılmaz.">İskontoları Kullan</Label>
+            </div>
           </div>
         </TabsContent>
 
