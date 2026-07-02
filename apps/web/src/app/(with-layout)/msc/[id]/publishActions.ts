@@ -375,7 +375,11 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
       const id = pub.wooProductId ?? await smartFindBySku(c, pub.externalSku || msc.sku || "");
       if (!id) continue;
       const body = { Price: Number(price.toFixed(2)), StockQuantity: (msc.stock ?? 0) + (pub.manualStock || 0), Published: true };
-      try { const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) }); if (r.ok || r.status === 204) updated++; } catch { /* atla */ }
+      try {
+        const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
+        if (r.ok || r.status === 204) updated++;
+        else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+      } catch { /* atla */ }
       continue;
     }
     // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula.
@@ -385,7 +389,11 @@ export async function syncPublishedPrices(mscId: string): Promise<{ ok: boolean;
     };
     const pct = parseFloat(pub.salePercent ?? "") || 0;
     body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
-    try { const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) }); if (r.ok) updated++; } catch { /* atla */ }
+    try {
+      const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
+      if (r.ok) updated++;
+      else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+    } catch { /* atla */ }
   }
   return { ok: true, updated };
 }
@@ -401,6 +409,31 @@ export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products:
     if (r.ok) updated += r.updated;
   }
   return { ok: true, products: ids.length, updated };
+}
+
+/** Yayın kayıtlarını sitedeki gerçek durumla uzlaştırır: ürün sitede yoksa (404) yayından düşürür. */
+export async function verifyPublications(mscId: string): Promise<{ ok: boolean; reconciled: number; checked: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, reconciled: 0, checked: 0 };
+  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId);
+  let reconciled = 0;
+  for (const pub of pubs) {
+    const c = await getChannelCredentials(tid, pub.channelId);
+    if (!c) continue;
+    let notFound = false;
+    try {
+      const r = c.type === "smartstore"
+        ? await smartRequest(c, `/Products(${pub.wooProductId})?$select=Id`)
+        : await wooRequest(c, `/products/${pub.wooProductId}`);
+      // Yalnız kesin 404'te düşür; diğer hatalarda (401/500/ağ) dokunma.
+      notFound = r.status === 404;
+    } catch { notFound = false; }
+    if (notFound) {
+      await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+      reconciled++;
+    }
+  }
+  return { ok: true, reconciled, checked: pubs.length };
 }
 
 export async function unpublishFromChannel(mscId: string, channelId: string): Promise<{ ok: boolean; error?: string }> {

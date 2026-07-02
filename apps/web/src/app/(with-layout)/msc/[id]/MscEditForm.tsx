@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2 } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw } from "lucide-react";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,7 @@ import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { updateMsc, mscAiFill } from "../actions";
-import { getPublications, unpublishFromChannel, syncPublishedPrices } from "./publishActions";
+import { getPublications, unpublishFromChannel, syncPublishedPrices, verifyPublications } from "./publishActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
 
@@ -87,8 +87,19 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
   const [pubs, setPubs] = React.useState<PublicationRow[]>([]);
   const [publishCh, setPublishCh] = React.useState<string | null>(null);
   const [pubBusy, setPubBusy] = React.useState(false);
+  const [verifying, setVerifying] = React.useState(false);
   const loadPubs = React.useCallback(() => { getPublications(msc.id).then(setPubs); }, [msc.id]);
   React.useEffect(() => { loadPubs(); }, [loadPubs]);
+  const onVerify = async () => {
+    setVerifying(true);
+    try {
+      const r = await verifyPublications(msc.id);
+      if (!r.ok) toast.error("Doğrulanamadı");
+      else if (r.reconciled > 0) toast.warning(`${r.reconciled} ürün sitede bulunamadı, yayından düşürüldü`);
+      else toast.success("Tüm yayınlar güncel");
+      loadPubs();
+    } finally { setVerifying(false); }
+  };
   const pubOf = (channelId: string) => pubs.find((p) => p.channelId === channelId);
   const onUnpublish = async (channelId: string) => {
     const site = channels.find((c) => c.id === channelId)?.name ?? "site";
@@ -284,7 +295,10 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
           </TabsContent>
 
           <TabsContent value="sites" className="space-y-3 pt-4">
-            <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye yayınlayabilirsiniz. Yayınlamadan önce değişiklikleri kaydetmeniz önerilir.</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye yayınlayabilirsiniz. Yayınlamadan önce değişiklikleri kaydetmeniz önerilir.</p>
+              {channels.length > 0 && <Button type="button" variant="outline" size="sm" disabled={verifying} onClick={onVerify}>{verifying ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Durumu Yenile</Button>}
+            </div>
             {channels.length === 0
               ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz tanımlı site yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link> sayfasından ekleyin.</p>
               : (
