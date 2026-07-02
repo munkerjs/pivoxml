@@ -67,8 +67,9 @@ export async function streamProducts(
 
   const reader = body.getReader();
   const decoder = new TextDecoder();
+  let stopped = false;
   for (;;) {
-    if (shouldStop?.()) { await reader.cancel().catch(() => {}); break; }
+    if (shouldStop?.()) { stopped = true; await reader.cancel().catch(() => {}); break; }
     const { done, value } = await reader.read();
     if (done) break;
     onBytes?.(value.byteLength);
@@ -77,7 +78,11 @@ export async function streamProducts(
     for (const p of pending) await onProduct(p);
     pending.length = 0;
   }
-  parser.close();
-  if (parseErr) throw parseErr;
+  // Erken durdurulduysa (aranan ürün bulundu / iptal): belge yarım kaldı; parser.close()
+  // "unclosed tag" fırlatır. İstenerek durdurduğumuz için kapatmayı atlarız.
+  if (!stopped) {
+    parser.close();
+    if (parseErr) throw parseErr;
+  }
   for (const p of pending) await onProduct(p);
 }
