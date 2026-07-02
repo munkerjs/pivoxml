@@ -13,10 +13,12 @@ function odataBase(storeUrl: string): string {
 export async function smartRequest(c: ChannelCredentials, path: string, init: RequestInit = {}): Promise<Response> {
   const url = odataBase(c.storeUrl) + (path.startsWith("/") ? path : `/${path}`);
   const auth = "Basic " + Buffer.from(`${c.consumerKey ?? ""}:${c.consumerSecret ?? ""}`).toString("base64");
+  const isForm = typeof FormData !== "undefined" && init.body instanceof FormData;
   const headers: Record<string, string> = {
     Authorization: auth,
     Accept: "application/json",
-    ...(init.body ? { "Content-Type": "application/json" } : {}),
+    // Multipart'ta Content-Type'ı fetch (boundary ile) belirlesin.
+    ...(init.body && !isForm ? { "Content-Type": "application/json" } : {}),
     ...(init.headers as Record<string, string> | undefined),
   };
   return fetch(url, { ...init, headers });

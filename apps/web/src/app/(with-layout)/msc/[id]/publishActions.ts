@@ -175,38 +175,84 @@ export async function checkSmartSku(channelId: string, sku: string): Promise<{ o
   } catch (e) { return { ok: false, found: false, error: (e as Error).message }; }
 }
 
-/** SmartStore'a yayınla: SKU'ya göre upsert (varsa PATCH, yoksa POST). Fiyat kanal KDV ayarına göre. */
+/** Ürün görsellerini SmartStore'a yükler: POST /Products(id)/SaveFiles (multipart). Best-effort. */
+async function smartUploadImages(c: ChannelCredentials, productId: number, urls: string[]): Promise<void> {
+  const fd = new FormData();
+  let n = 0;
+  for (const u of urls.slice(0, 10)) {
+    const abs = toAbsoluteImage(u);
+    if (!abs) continue;
+    try {
+      const res = await fetch(abs);
+      if (!res.ok) continue;
+      const buf = await res.arrayBuffer();
+      const name = ((abs.split("/").pop() || `image-${n + 1}.jpg`).split("?")[0]) || `image-${n + 1}.jpg`;
+      fd.append("files", new Blob([buf], { type: res.headers.get("content-type") || "image/jpeg" }), name);
+      n++;
+    } catch { /* atla */ }
+  }
+  if (n === 0) return;
+  await smartRequest(c, `/Products(${productId})/SaveFiles`, { method: "POST", body: fd });
+}
+
+/** SmartStore'a yayınla: SKU'ya göre upsert. Fiyat kanal KDV ayarına göre.
+ *  - Bizim daha önce açtığımız ürün → tüm alanlar güncellenir.
+ *  - SKU ile bulunan (müşterinin) ürün → yalnız fiyat + stok güncellenir (içerik korunur).
+ *  - Yoksa → yeni ürün + görsel yükleme + kategori/marka bağlama. */
 async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub: PublicationRow | null, s: PublishSettings): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
   try {
     const targetSku = (s.externalSku && s.externalSku.trim()) ? s.externalSku.trim() : (msc.sku ?? "").trim();
     if (!targetSku) return { ok: false, error: "SKU yok. Ürünün SKU'su veya SmartStore SKU alanı gerekli." };
-    const price = await smartFinalPrice(tid, c, msc);
-    const body: Record<string, unknown> = {
-      Name: msc.name, Sku: targetSku, Price: Number(price.toFixed(2)),
-      StockQuantity: (msc.stock ?? 0) + (s.manualStock || 0), Published: true,
+    const price = Number((await smartFinalPrice(tid, c, msc)).toFixed(2));
+    const totalStock = (msc.stock ?? 0) + (s.manualStock || 0);
+    const minOrder = Math.max(1, msc.minStock ?? 1);
+    const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
+
+    const fullBody: Record<string, unknown> = {
+      Name: msc.name, Sku: targetSku, Price: price, StockQuantity: totalStock, Published: true,
       ShortDescription: msc.shortDescription ?? "", FullDescription: msc.longDescription ?? "",
       ManageInventoryMethodId: 1, ProductTemplateId: 1,
+      OrderMinimumQuantity: minOrder, OrderMaximumQuantity: totalStock, QuantityStep: 1,
+      IsShippingEnabled: true,
     };
-    if (msc.barcode) body.Gtin = msc.barcode;
-    if (msc.modelNo) body.ManufacturerPartNumber = msc.modelNo;
-    if (s.quantityUnitId) body.QuantityUnitId = s.quantityUnitId;
-    if (s.taxCategoryId) body.TaxCategoryId = s.taxCategoryId;
+    if (msc.barcode) fullBody.Gtin = msc.barcode;
+    if (msc.modelNo) fullBody.ManufacturerPartNumber = msc.modelNo;
+    if (s.quantityUnitId) fullBody.QuantityUnitId = s.quantityUnitId;
+    if (s.taxCategoryId) fullBody.TaxCategoryId = s.taxCategoryId;
+    // Ağırlık/boyut: en=genişlik, boy=uzunluk, yükseklik=height
+    if (num(msc.weight) > 0) fullBody.Weight = num(msc.weight);
+    if (num(msc.boy) > 0) fullBody.Length = num(msc.boy);
+    if (num(msc.en) > 0) fullBody.Width = num(msc.en);
+    if (num(msc.yukseklik) > 0) fullBody.Height = num(msc.yukseklik);
+    if (num(msc.extraShipping) > 0) fullBody.AdditionalShippingCharge = num(msc.extraShipping);
+    if (msc.metaTitle) fullBody.MetaTitle = msc.metaTitle;
+    if (msc.metaDescription) fullBody.MetaDescription = msc.metaDescription;
+    if (msc.sefUrl) fullBody.SeName = msc.sefUrl;
 
-    // Var olan ürünü bul (kayıttaki Id veya SKU ile); varsa güncelle, yoksa oluştur.
-    const existingId = pub?.wooProductId ?? await smartFindBySku(c, targetSku);
+    const linkedId = pub?.wooProductId ?? null;
+    const foundId = linkedId ?? await smartFindBySku(c, targetSku);
     let productId: number;
-    if (existingId) {
-      const r = await smartRequest(c, `/Products(${existingId})`, { method: "PATCH", body: JSON.stringify(body) });
+
+    if (foundId) {
+      // Bizim ürünümüzse tüm alanları, müşterinin ürünüyse yalnız fiyat/stoğu güncelle.
+      const patchBody = linkedId ? fullBody : { Price: price, StockQuantity: totalStock, Published: true };
+      const r = await smartRequest(c, `/Products(${foundId})`, { method: "PATCH", body: JSON.stringify(patchBody) });
       if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
-      productId = existingId;
+      productId = foundId;
     } else {
-      const r = await smartRequest(c, "/Products", { method: "POST", body: JSON.stringify(body) });
+      const r = await smartRequest(c, "/Products", { method: "POST", body: JSON.stringify(fullBody) });
       if (!r.ok) return { ok: false, error: await smartErr(r) };
       const j = (await r.json()) as { Id?: number };
       productId = Number(j.Id);
-      // Kategori & marka bağlama yalnız yeni üründe (best-effort).
+      // Kategori & marka bağlama + görsel yükleme yalnız yeni üründe (best-effort).
       if (s.categoryId) await smartRequest(c, "/ProductCategories", { method: "POST", body: JSON.stringify({ ProductId: productId, CategoryId: s.categoryId }) }).catch(() => {});
       if (s.brandId) await smartRequest(c, "/ProductManufacturers", { method: "POST", body: JSON.stringify({ ProductId: productId, ManufacturerId: s.brandId }) }).catch(() => {});
+      let imgs = (msc.images ?? []).slice(0, 10);
+      if (imgs.length === 0 && msc.sourceFeedProductId) {
+        const src = await getFeedProduct(tid, msc.sourceFeedProductId);
+        imgs = (src?.images ?? []).slice(0, 10);
+      }
+      if (imgs.length) await smartUploadImages(c, productId, imgs).catch(() => {});
     }
     if (pub) await setPublicationResult(tid, pub.id, { wooProductId: productId, status: "published", lastPublishedAt: new Date() });
     return { ok: true, wooProductId: productId };
