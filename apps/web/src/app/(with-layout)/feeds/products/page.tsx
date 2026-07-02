@@ -19,7 +19,7 @@ export default async function FeedProductPoolPage() {
   return (
     <div>
       <PageHeader title="Ürünler" parent="Tedarikçi Feedleri" parentHref="/feeds" />
-      <p className="mb-4 text-sm text-muted-foreground">Tüm tedarikçi feed&apos;lerinden gelen ham ürünler. Satmaya karar verdiklerini &quot;Master Stok Kartına Çevir&quot; ile MSC&apos;ye dönüştür.</p>
+      <p className="mb-4 text-sm text-muted-foreground">Tüm tedarikçi feed&apos;lerinden gelen ham ürünler. Satmaya karar verdiklerini &quot;İşleme Al&quot; ile İşlem Bekleyenler&apos;e taşı.</p>
       <Card><CardContent><PoolProductsGrid initialData={first} facets={facets} counts={counts} /></CardContent></Card>
     </div>
   );

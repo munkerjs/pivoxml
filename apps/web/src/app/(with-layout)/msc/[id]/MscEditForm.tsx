@@ -125,7 +125,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
     };
     const res = await updateMsc(msc.id, patch);
     if (res.ok) {
-      toast.success("Master Stok Kartı güncellendi");
+      toast.success("Ürün güncellendi");
       // Fiyat/marj değişmiş olabilir → yayındaki sitelerde anında güncelle.
       const sync = await syncPublishedPrices(msc.id);
       if (sync.ok && sync.updated > 0) toast.success(`${sync.updated} sitede fiyat/stok güncellendi`);
@@ -137,7 +137,7 @@ export function MscEditForm({ msc, channels }: { msc: MscRow; channels: Ch[] }) 
   return (
     <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href="/msc"><ArrowLeft className="size-4" /> Satışa Hazır Ürünler&apos;e Dön</Link>
+        <Link href="/msc"><ArrowLeft className="size-4" /> İşlem Bekleyenler&apos;e Dön</Link>
       </Button>
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>

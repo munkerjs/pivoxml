@@ -20,7 +20,7 @@ export async function createMsc(input: MscInput): Promise<{ ok: boolean; id?: st
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   if (input.sourceFeedProductId) {
     const existing = await getMscBySourceProduct(tid, input.sourceFeedProductId);
-    if (existing) return { ok: false, error: "Bu ürün zaten Master Stok Kartı'na çevrilmiş." };
+    if (existing) return { ok: false, error: "Bu ürün zaten işleme alınmış." };
   }
   const { id } = await createMasterStockCard(tid, input);
   return { ok: true, id };

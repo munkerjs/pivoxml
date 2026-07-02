@@ -133,7 +133,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     };
     const res = await createMsc(input);
     setSaving(false);
-    if (res.ok) { toast.success("Master Stok Kartı oluşturuldu"); onCreated?.(); onClose(); }
+    if (res.ok) { toast.success("Ürün işleme alındı"); onCreated?.(); onClose(); }
     else toast.error(res.error ?? "Oluşturulamadı");
   };
 
@@ -304,7 +304,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={onClose}>Vazgeç</Button>
-        <Button type="submit" disabled={saving}>{saving ? "Oluşturuluyor…" : "Master Stok Kartı Oluştur"}</Button>
+        <Button type="submit" disabled={saving}>{saving ? "İşleniyor…" : "İşleme Al"}</Button>
       </div>
     </form>
   );

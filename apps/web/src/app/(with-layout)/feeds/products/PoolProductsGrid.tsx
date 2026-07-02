@@ -81,7 +81,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
     { accessorKey: "stockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
-    { id: "msc", header: "MSC", enableSorting: false, cell: ({ row }) => row.original.mscId ? <Badge>MSC</Badge> : <span className="text-muted-foreground">—</span> },
+    { id: "msc", header: "İşlem", enableSorting: false, cell: ({ row }) => row.original.mscId ? <Badge>İşlemde</Badge> : <span className="text-muted-foreground">—</span> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
     ...(([1, 2, 3, 4, 5] as const).map((n) => ({
       accessorKey: `discount${n}`, header: `İskonto ${n}`,
@@ -92,7 +92,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
   const hiddenDiscounts = { discount1: false, discount2: false, discount3: false, discount4: false, discount5: false };
 
   const rowActions = (row: PoolProductRow): RowAction[] => [
-    { label: "Master Stok Kartına Çevir", onClick: () => setMscRow(row) },
+    { label: "İşleme Al", onClick: () => setMscRow(row) },
   ];
 
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
@@ -136,7 +136,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
       </div>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Durum"><SearchSelect value={draft.status} onChange={(v) => set("status", v)} options={[{ value: "active", label: "Aktif" }, { value: "passive", label: "Pasif" }]} /></Field>
-        <Field label="MSC Durumu"><SearchSelect value={draft.msc} onChange={(v) => set("msc", v)} options={[{ value: "converted", label: "MSC'ye çevrilmiş" }, { value: "not", label: "Çevrilmemiş" }]} /></Field>
+        <Field label="İşlem Durumu"><SearchSelect value={draft.msc} onChange={(v) => set("msc", v)} options={[{ value: "converted", label: "İşleme alınmış" }, { value: "not", label: "Alınmamış" }]} /></Field>
       </div>
     </div>
   );
@@ -165,8 +165,8 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
         defaultColumnVisibility={hiddenDiscounts}
         enableSelection
         bulkActions={[{
-          label: "Toplu Master Karta Çevir",
-          confirm: "Seçili ürünler Master Stok Kartı'na çevrilsin mi? (Zaten çevrilmiş olanlar atlanır)",
+          label: "Toplu İşleme Al",
+          confirm: "Seçili ürünler işleme alınsın mı? (Zaten işlemde olanlar atlanır)",
           run: async (ids) => { const r = await bulkConvertToMsc(ids); toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); },
         }]}
         rowActions={rowActions}
@@ -177,7 +177,7 @@ export function PoolProductsGrid({ initialData, facets, counts }: {
         reloadKey={reloadKey}
         initialData={reloadKey === 0 && view === "all" ? initialData : undefined}
       />
-      <Modal open={!!mscRow} onClose={() => setMscRow(null)} title="Master Stok Kartına Çevir" className="max-w-6xl">
+      <Modal open={!!mscRow} onClose={() => setMscRow(null)} title="Ürünü İşleme Al" className="max-w-6xl">
         {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} onCreated={() => setReloadKey((k) => k + 1)} />}
       </Modal>
     </>

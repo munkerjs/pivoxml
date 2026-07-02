@@ -72,7 +72,7 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
     { accessorKey: "stockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "minOrder", header: "Min Sip.", cell: ({ getValue }) => (getValue() as number) ?? "—" },
     { accessorKey: "status", header: "Durum", cell: ({ row }) => row.original.removedAt ? <Badge variant="destructive">Kaldırıldı</Badge> : row.original.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
-    { id: "msc", header: "MSC", enableSorting: false, cell: ({ row }) => row.original.mscId ? <Badge>MSC</Badge> : <span className="text-muted-foreground">—</span> },
+    { id: "msc", header: "İşlem", enableSorting: false, cell: ({ row }) => row.original.mscId ? <Badge>İşlemde</Badge> : <span className="text-muted-foreground">—</span> },
     { accessorKey: "updatedAt", header: "Son Güncelleme", cell: ({ row }) => <span className="text-muted-foreground">{timeAgo(row.original.updatedAt)}</span> },
     ...(([1, 2, 3, 4, 5] as const).map((n) => ({
       accessorKey: `discount${n}`, header: `İskonto ${n}`,
@@ -122,8 +122,8 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
             <Field label="Durum">
               <SearchSelect value={draft.status} onChange={(v) => set("status", v)} options={[{ value: "active", label: "Aktif" }, { value: "passive", label: "Pasif" }]} />
             </Field>
-            <Field label="MSC Durumu">
-              <SearchSelect value={draft.msc} onChange={(v) => set("msc", v)} options={[{ value: "converted", label: "MSC'ye çevrilmiş" }, { value: "not", label: "Çevrilmemiş" }]} />
+            <Field label="İşlem Durumu">
+              <SearchSelect value={draft.msc} onChange={(v) => set("msc", v)} options={[{ value: "converted", label: "İşleme alınmış" }, { value: "not", label: "Alınmamış" }]} />
             </Field>
           </div>
         </div>
@@ -161,8 +161,8 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
         defaultColumnVisibility={hiddenDiscounts}
         enableSelection
         bulkActions={[{
-          label: "Toplu Master Karta Çevir",
-          confirm: "Seçili ürünler Master Stok Kartı'na çevrilsin mi? (Zaten çevrilmiş olanlar atlanır)",
+          label: "Toplu İşleme Al",
+          confirm: "Seçili ürünler işleme alınsın mı? (Zaten işlemde olanlar atlanır)",
           run: async (ids) => { const r = await bulkConvertToMsc(ids); toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); },
         }]}
         filtersSlot={filtersSlot}

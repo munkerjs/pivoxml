@@ -14,8 +14,8 @@ export default async function MscListPage() {
 
   return (
     <div>
-      <PageHeader title="Satışa Hazır Ürünler" parent="Ürünler" parentHref="/feeds/products" />
-      <p className="mb-4 text-sm text-muted-foreground">Master Stok Kartı&apos;na çevrilmiş ürünler. Bir siteye açarken kâr marjı, stok, açıklama gibi değişkenler burada tanımlanır (çoğu otomatik dolu).</p>
+      <PageHeader title="İşlem Bekleyenler" parent="Bekleme Havuzu" parentHref="/feeds/products" />
+      <p className="mb-4 text-sm text-muted-foreground">İşleme alınmış ürünler. Bir siteye açarken kâr marjı, stok, açıklama gibi değişkenler burada tanımlanır (çoğu otomatik dolu).</p>
       <Card><CardContent><MscGrid initialData={first} /></CardContent></Card>
     </div>
   );
