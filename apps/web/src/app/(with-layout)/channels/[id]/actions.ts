@@ -141,6 +141,22 @@ async function putOrder(channelId: string, orderId: number, body: Record<string,
 }
 
 export async function setOrderStatus(channelId: string, orderId: number, status: string) { return putOrder(channelId, orderId, { status }); }
+
+/** Siparişi "Kargoya Verildi" durumuna alır: kargo firması + takip no order meta'sına yazılır, müşteriye not düşülür.
+ *  NOT: statusSlug'ın WooCommerce'de kayıtlı bir sipariş durumu olması gerekir (kargo takip eklentisi vb.). */
+export async function setOrderShipped(channelId: string, orderId: number, carrier: string, tracking: string, statusSlug = "kargoya-verildi"): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
+  const r = await putOrder(channelId, orderId, {
+    status: statusSlug,
+    meta_data: [
+      { key: "_kargo_firma", value: carrier },
+      { key: "_kargo_takip_no", value: tracking },
+    ],
+  });
+  if (!r.ok) return r;
+  const parts = [carrier ? `Kargo firması: ${carrier}` : "", tracking ? `Takip no: ${tracking}` : ""].filter(Boolean).join(" · ");
+  await addOrderNote(channelId, orderId, `Siparişiniz kargoya verildi.${parts ? " " + parts : ""}`, true).catch(() => {});
+  return r;
+}
 export async function addOrderProduct(channelId: string, orderId: number, productId: number, quantity: number) { return putOrder(channelId, orderId, { line_items: [{ product_id: productId, quantity }] }); }
 export async function setOrderLineQty(channelId: string, orderId: number, itemId: number, quantity: number) { return putOrder(channelId, orderId, { line_items: [{ id: itemId, quantity }] }); }
 export async function addOrderFee(channelId: string, orderId: number, name: string, total: string) { return putOrder(channelId, orderId, { fee_lines: [{ name, total }] }); }

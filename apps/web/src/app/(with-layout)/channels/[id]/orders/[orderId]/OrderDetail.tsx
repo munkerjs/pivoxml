@@ -10,13 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
-  getOrder, getOrderNotes, setOrderStatus, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
+  getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
   addOrderNote, fetchSiteProducts, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
+const SHIPPED = "kargoya-verildi";
 const STATUS: { v: string; l: string }[] = [
   { v: "pending", l: "Bekliyor" }, { v: "processing", l: "Hazırlanıyor" }, { v: "on-hold", l: "Beklemede" },
+  { v: SHIPPED, l: "Kargoya Verildi" },
   { v: "completed", l: "Tamamlandı" }, { v: "cancelled", l: "İptal" }, { v: "refunded", l: "İade" }, { v: "failed", l: "Başarısız" },
 ];
 const money = (v: string, cur: string) => `${v || "0"} ${cur}`;
@@ -29,6 +31,9 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const [busy, setBusy] = React.useState(false);
   const [addProd, setAddProd] = React.useState(false);
   const [addFee, setAddFee] = React.useState(false);
+  const [ship, setShip] = React.useState(false);
+  const [carrier, setCarrier] = React.useState("");
+  const [tracking, setTracking] = React.useState("");
 
   const load = React.useCallback(async (initial = false) => {
     if (initial) setLoading(true);
@@ -80,7 +85,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
         </div>
         <div className="flex items-center gap-2">
           <Label className="text-sm">Durum</Label>
-          <select className={sel + " w-40"} value={o.status} disabled={busy} onChange={(e) => act(() => setOrderStatus(channelId, orderId, e.target.value), "Durum güncellendi")}>
+          <select className={sel + " w-40"} value={o.status} disabled={busy} onChange={(e) => { if (e.target.value === SHIPPED) setShip(true); else act(() => setOrderStatus(channelId, orderId, e.target.value), "Durum güncellendi"); }}>
             {STATUS.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}
             {!STATUS.some((s) => s.v === o.status) && <option value={o.status}>{o.status}</option>}
           </select>
@@ -185,6 +190,19 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
       </Modal>
       <Modal open={addFee} onClose={() => setAddFee(false)} title="Ücret / Maliyet Ekle" className="max-w-md">
         <AddFee onSubmit={(name, total) => { setAddFee(false); act(() => addOrderFee(channelId, orderId, name, total), "Ücret eklendi"); }} />
+      </Modal>
+      <Modal open={ship} onClose={() => setShip(false)} title="Kargoya Verildi" className="max-w-md">
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Kargo bilgisi girin; sipariş &quot;Kargoya Verildi&quot; durumuna alınır ve müşteriye not olarak iletilir.</p>
+          <div className="space-y-1.5"><Label>Kargo Firması</Label><Input value={carrier} onChange={(e) => setCarrier(e.target.value)} placeholder="Örn. Yurtiçi, Aras, MNG" /></div>
+          <div className="space-y-1.5"><Label>Takip Numarası</Label><Input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Kargo takip no" /></div>
+          <div className="flex justify-end gap-2 border-t pt-3">
+            <Button variant="outline" onClick={() => setShip(false)}>Vazgeç</Button>
+            <Button disabled={busy || (!carrier.trim() && !tracking.trim())} onClick={() => { setShip(false); act(() => setOrderShipped(channelId, orderId, carrier.trim(), tracking.trim()), "Sipariş kargoya verildi olarak işaretlendi"); }}>
+              <Send className="size-4" /> Kargoya Verildi Yap
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

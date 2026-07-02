@@ -1,12 +1,13 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, X } from "lucide-react";
+import { Loader2, RefreshCw, X, SlidersHorizontal } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Offcanvas } from "@/components/ui/Offcanvas";
 import { fetchSiteOrders, type WooOrder } from "../[id]/actions";
 
 interface Channel { id: string; name: string }
@@ -35,6 +36,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
   const [f, setF] = useState<Filters>(EMPTY);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
 
   const load = async () => {
@@ -77,34 +79,49 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Sipariş Durumu"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={statusesInData.map((s) => ({ value: s, label: STATUS[s]?.label ?? s }))} /></Field>
-        <Field label="Site"><SearchSelect value={f.site} onChange={(v) => set("site", v)} options={channels.map((c) => ({ value: c.id, label: c.name }))} /></Field>
-        <Field label="Menşe Kaynağı"><SearchSelect value={f.origin} onChange={(v) => set("origin", v)} options={origins.map((o) => ({ value: o, label: o }))} /></Field>
-        <Field label="Sipariş No"><Input value={f.number} onChange={(e) => set("number", e.target.value)} /></Field>
-        <Field label="Müşteri Adı"><Input value={f.customer} onChange={(e) => set("customer", e.target.value)} /></Field>
-        <Field label="E-Posta"><Input value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
-        <Field label="Tutar Aralığı">
-          <div className="flex items-center gap-2">
-            <Input type="number" placeholder="min" value={f.min} onChange={(e) => set("min", e.target.value)} />
-            <span className="text-muted-foreground">–</span>
-            <Input type="number" placeholder="max" value={f.max} onChange={(e) => set("max", e.target.value)} />
-          </div>
-        </Field>
-        <Field label="Sipariş Tarihi">
-          <div className="flex items-center gap-2">
-            <Input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} />
-            <span className="text-muted-foreground">–</span>
-            <Input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} />
-          </div>
-        </Field>
-      </div>
-
       <div className="flex flex-wrap items-center gap-2">
-        {activeCount > 0 && <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)}><X className="size-4" /> Filtreleri temizle ({activeCount})</Button>}
+        <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)}>
+          <SlidersHorizontal className="size-4" /> Filtreler {activeCount > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeCount}</span>}
+        </Button>
+        {activeCount > 0 && <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)}><X className="size-4" /> Temizle</Button>}
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
         <span className="ml-auto text-sm text-muted-foreground">{shown.length} / {rows.length} sipariş</span>
       </div>
+
+      <Offcanvas
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Sipariş Filtreleri"
+        footer={
+          <div className="flex justify-between gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)} disabled={activeCount === 0}><X className="size-4" /> Temizle</Button>
+            <Button size="sm" onClick={() => setFiltersOpen(false)}>Uygula ({shown.length})</Button>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-1 gap-3">
+          <Field label="Sipariş Durumu"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={statusesInData.map((s) => ({ value: s, label: STATUS[s]?.label ?? s }))} /></Field>
+          <Field label="Site"><SearchSelect value={f.site} onChange={(v) => set("site", v)} options={channels.map((c) => ({ value: c.id, label: c.name }))} /></Field>
+          <Field label="Menşe Kaynağı"><SearchSelect value={f.origin} onChange={(v) => set("origin", v)} options={origins.map((o) => ({ value: o, label: o }))} /></Field>
+          <Field label="Sipariş No"><Input value={f.number} onChange={(e) => set("number", e.target.value)} /></Field>
+          <Field label="Müşteri Adı"><Input value={f.customer} onChange={(e) => set("customer", e.target.value)} /></Field>
+          <Field label="E-Posta"><Input value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
+          <Field label="Tutar Aralığı">
+            <div className="flex items-center gap-2">
+              <Input type="number" placeholder="min" value={f.min} onChange={(e) => set("min", e.target.value)} />
+              <span className="text-muted-foreground">–</span>
+              <Input type="number" placeholder="max" value={f.max} onChange={(e) => set("max", e.target.value)} />
+            </div>
+          </Field>
+          <Field label="Sipariş Tarihi">
+            <div className="flex items-center gap-2">
+              <Input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} />
+              <span className="text-muted-foreground">–</span>
+              <Input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} />
+            </div>
+          </Field>
+        </div>
+      </Offcanvas>
 
       {errors.length > 0 && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400">
