@@ -1,9 +1,20 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, updateFeed, applyFeedDiscountSetting, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
+
+/** Bir feed'in "İskonto Kullan" ayarını hızlıca açar + iskontoları kaynaktan MSC'lere geri getirir. */
+export async function enableFeedDiscounts(feedId: string): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    await updateFeed(tid, feedId, { discountsEnabled: true });
+    await applyFeedDiscountSetting(tid, feedId, true);
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
 
 export async function uploadMscImages(formData: FormData): Promise<{ ok: boolean; urls?: string[]; error?: string }> {
   const tid = await currentTenantId();

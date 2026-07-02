@@ -17,7 +17,8 @@ import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
-import { updateMsc, mscAiFill } from "../actions";
+import { useRouter } from "next/navigation";
+import { updateMsc, mscAiFill, enableFeedDiscounts } from "../actions";
 import { getPublications, unpublishFromChannel, syncPublishedPrices, verifyPublications } from "./publishActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
@@ -48,6 +49,13 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
   const onTabChange = (v: string) => { setTab(v); if (v === "fiyat") setTimeout(() => { marginRef.current?.focus(); marginRef.current?.select(); }, 60); };
   const formRef = React.useRef<HTMLFormElement>(null);
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }));
+  const router = useRouter();
+  const onEnableDiscounts = async () => {
+    if (!msc.feedId) return;
+    const r = await enableFeedDiscounts(msc.feedId);
+    if (r.ok) { toast.success("İskontolar etkinleştirildi."); router.refresh(); }
+    else toast.error(r.error ?? "Etkinleştirilemedi.");
+  };
 
   // AI ile Doldur
   const [aiLoading, setAiLoading] = React.useState(false);
@@ -232,17 +240,22 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </TabsContent>
 
           <TabsContent value="iskonto" className="space-y-4 pt-4">
-            {!discountsEnabled && <DiscountsDisabledCard />}
-            <div className="grid gap-3 sm:grid-cols-5">
-              {(["d1", "d2", "d3", "d4", "d5"] as const).map((k, i) => (
-                <Field key={k} label={`İskonto ${i + 1} (%)`}><Input type="number" step="0.01" value={f[k]} disabled={!discountsEnabled} onChange={(e) => set(k, e.target.value)} /></Field>
-              ))}
-            </div>
-            {discountsEnabled && lossWarnings.length > 0 && (
-              <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-                <p className="flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4" /> Zarar uyarısı</p>
-                {lossWarnings.map((w, i) => <p key={i} className="pl-5">• {w}</p>)}
-              </div>
+            {!discountsEnabled ? (
+              <DiscountsDisabledCard onEnable={msc.feedId ? onEnableDiscounts : undefined} />
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-5">
+                  {(["d1", "d2", "d3", "d4", "d5"] as const).map((k, i) => (
+                    <Field key={k} label={`İskonto ${i + 1} (%)`}><Input type="number" step="0.01" value={f[k]} onChange={(e) => set(k, e.target.value)} /></Field>
+                  ))}
+                </div>
+                {lossWarnings.length > 0 && (
+                  <div className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+                    <p className="flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4" /> Zarar uyarısı</p>
+                    {lossWarnings.map((w, i) => <p key={i} className="pl-5">• {w}</p>)}
+                  </div>
+                )}
+              </>
             )}
           </TabsContent>
 
