@@ -17,7 +17,7 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
   return (
     <MscEditForm
       msc={msc}
-      channels={channels.map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl, status: c.status }))}
+      channels={channels.map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl, status: c.status, type: c.type }))}
       backHref={sold ? "/msc/sold" : "/msc"}
       backLabel={sold ? "Yayınlanan Ürünler" : "İşlem Bekleyenler"}
     />

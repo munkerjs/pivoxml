@@ -9,9 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
+import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { fetchMscPage } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
+const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
+const rowPricing = (r: MscRow) => computeMscPricing({
+  listPrice: num(r.listPrice), fxRate: num(r.fxRate) || 1,
+  discounts: [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num),
+  supplierMargin: num(r.supplierMargin), marginValue: num(r.marginValue),
+  marginType: r.marginType as MarginType, vatRate: num(r.vatRate), extraShipping: num(r.extraShipping),
+});
 
 interface Draft {
   name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
@@ -44,13 +52,35 @@ export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { r
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
+  const sold = baseFilter?.sold === "yes";
 
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
     { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}${baseFilter?.sold === "yes" ? "?from=sold" : ""}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
     { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
-    { accessorKey: "listPrice", header: "Liste Fiyatı", cell: ({ row }) => fmtPrice(row.original.listPrice, row.original.costCurrency) },
+    { accessorKey: "listPrice", header: "Liste Fiyatı", cell: ({ row }) => {
+      const r = row.original;
+      const dts = [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num).filter((d) => d > 0);
+      if (dts.length === 0) return fmtPrice(r.listPrice, r.costCurrency);
+      const after = applyDiscounts(num(r.listPrice), dts);
+      return (
+        <span className="whitespace-nowrap" title={`İskonto sonrası fiyat. Liste: ${fmtPrice(r.listPrice, r.costCurrency)} · Uygulanan iskonto: ${dts.map((d) => `%${d}`).join(" + ")}`}>
+          <span className="mr-1 text-muted-foreground line-through">{fmtPrice(r.listPrice, r.costCurrency)}</span>
+          <span className="font-medium">{fmtPrice(after.toFixed(2), r.costCurrency)}</span>
+        </span>
+      );
+    } },
+    ...(sold ? [{ id: "profit", header: "Kâr", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
+      const p = rowPricing(row.original);
+      const good = p.netProfitTRY >= 0;
+      return (
+        <div className="whitespace-nowrap text-right">
+          <div className={good ? "font-medium text-emerald-600" : "font-medium text-destructive"}>{fmtTRY(p.netProfitTRY)}</div>
+          <div className="text-xs text-muted-foreground">%{p.netProfitPct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</div>
+        </div>
+      );
+    } }] as ColumnDef<MscRow, unknown>[] : []),
     { id: "vat", header: "KDV", enableSorting: false, cell: ({ row }) => fmtVat(row.original.vatRate) },
     { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
     { id: "channels", header: "Kanal Sayısı", enableSorting: false, cell: ({ row }) => {
@@ -59,7 +89,7 @@ export function MscGrid({ initialData, baseFilter, facets }: { initialData?: { r
     } },
     { id: "published", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge> },
     { accessorKey: "createdAt", header: "Oluşturulma", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },
-  ], []);
+  ], [sold]);
 
   const filtersSlot = (
     <div className="space-y-3">

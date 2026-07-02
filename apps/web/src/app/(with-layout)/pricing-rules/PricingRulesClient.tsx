@@ -1,7 +1,7 @@
 "use client";
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, X, FlaskConical, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, X, Search } from "lucide-react";
 import type { PricingRuleRow, BrandCategoryFacets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
-import { applyPricingRules, FIELD_LABELS, OPERATOR_LABELS, type PrRule, type PrField, type PrOperator } from "@/lib/msc/pricingRules";
+import { FIELD_LABELS, OPERATOR_LABELS, type PrField, type PrOperator } from "@/lib/msc/pricingRules";
 import { fetchPricingRules, savePricingRule, removePricingRule, searchProductsForRule } from "./actions";
 
 const sel = "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -79,8 +79,6 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
 
   return (
     <div className="space-y-6">
-      <datalist id="pr-brands">{facets.brands.map((b) => <option key={b} value={b} />)}</datalist>
-      <datalist id="pr-cats">{facets.categories.map((c) => <option key={c} value={c} />)}</datalist>
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">Yayına giderken satış fiyatına (KDV hariç) uygulanan ekstra kâr kuralları. Eşleşen tüm aktif kurallar öncelik sırasıyla kümülatif uygulanır.</p>
         <Button onClick={openNew}><Plus className="size-4" /> Yeni Kural</Button>
@@ -129,8 +127,6 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
           </tbody>
         </table>
       </div>
-
-      <Preview rules={rules} channels={channels} facets={facets} />
 
       <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Kuralı Düzenle" : "Yeni Kural"} className="max-w-4xl">
         <div className="space-y-4">
@@ -302,56 +298,6 @@ function SkuPicker({ value, onChange, multi }: { value: string; onChange: (v: st
           {!loading && q.trim() && <button type="button" onClick={() => pick(q.trim())} className="w-full px-3 py-1.5 text-left text-sm text-primary hover:bg-accent/50">&quot;{q.trim()}&quot; olarak kullan</button>}
         </div>
       )}
-    </div>
-  );
-}
-
-function Preview({ rules, channels, facets }: { rules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: BrandCategoryFacets }) {
-  const [brand, setBrand] = useState("");
-  const [category, setCategory] = useState("");
-  const [sku, setSku] = useState("");
-  const [name, setName] = useState("");
-  const [base, setBase] = useState("100");
-  const [channelId, setChannelId] = useState("");
-
-  const prRules: PrRule[] = useMemo(() => rules.map((r) => ({
-    id: r.id, name: r.name, channelId: r.channelId, conditionLogic: r.conditionLogic,
-    effectType: r.effectType, effectValue: r.effectValue, priority: r.priority, isActive: r.isActive,
-    conditions: r.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
-  })), [rules]);
-
-  const result = useMemo(
-    () => applyPricingRules(parseFloat(base) || 0, { brand, category, sku, name }, prRules, channelId || null),
-    [base, brand, category, sku, name, prRules, channelId],
-  );
-
-  return (
-    <div className="rounded-md border">
-      <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2 text-sm font-medium"><FlaskConical className="size-4" /> Önizleme / Test</div>
-      <div className="space-y-3 p-3">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="space-y-1"><Label>Marka</Label><Input list="pr-brands" value={brand} onChange={(e) => setBrand(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Kategori</Label><Input list="pr-cats" value={category} onChange={(e) => setCategory(e.target.value)} /></div>
-          <div className="space-y-1"><Label>SKU</Label><Input value={sku} onChange={(e) => setSku(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Ürün Adı</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Baz Fiyat (KDV hariç ₺)</Label><Input type="number" value={base} onChange={(e) => setBase(e.target.value)} /></div>
-          <div className="space-y-1"><Label>Site</Label><SearchSelect value={channelId} onChange={setChannelId} options={channels.map((c) => ({ value: c.id, label: c.name }))} placeholder="Tüm siteler" /></div>
-        </div>
-
-        {result.applied.length === 0
-          ? <p className="text-sm text-muted-foreground">Bu ürüne eşleşen kural yok — fiyat değişmez.</p>
-          : (
-            <div className="space-y-1 text-sm">
-              {result.applied.map((a) => (
-                <div key={a.id} className="flex justify-between"><span>{a.name} <span className="text-muted-foreground">({a.effectType === "percent" ? `%${a.effectValue}` : `₺${a.effectValue}`})</span></span><span className={a.delta >= 0 ? "text-emerald-600" : "text-destructive"}>{a.delta >= 0 ? "+" : ""}{a.delta.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ₺</span></div>
-              ))}
-            </div>
-          )}
-        <div className="flex items-center justify-between border-t pt-2 text-sm font-semibold">
-          <span>Son fiyat (KDV hariç)</span>
-          <span className="tabular-nums">{result.finalExVat.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₺ <span className="font-normal text-muted-foreground">(baz {result.baseExVat.toLocaleString("tr-TR")} ₺)</span></span>
-        </div>
-      </div>
     </div>
   );
 }

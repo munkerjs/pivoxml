@@ -21,7 +21,8 @@ import { getPublications, unpublishFromChannel, syncPublishedPrices } from "./pu
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
 
-interface Ch { id: string; name: string; storeUrl: string; status: boolean }
+interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
+const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce" };
 
 export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
@@ -286,7 +287,7 @@ export function MscEditForm({ msc, channels, backHref = "/msc", backLabel = "İ�
                     const published = pub?.status === "published" && !!pub.wooProductId;
                     return (
                       <div key={c.id} className="flex items-center justify-between gap-3 p-3">
-                        <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
+                        <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><Badge variant="outline" className="ml-2">{PLATFORM_LABEL[c.type] ?? c.type}</Badge><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
                         <div className="flex items-center gap-2">
                           {published ? <Badge variant="success">Yayında (#{pub!.wooProductId})</Badge> : pub ? <Badge variant="secondary">Taslak</Badge> : <Badge variant="outline">Gönderilmedi</Badge>}
                           <Button type="button" size="sm" variant="outline" onClick={() => setPublishCh(c.id)}><Send className="size-4" /> {published ? "Düzenle" : "Yayınla"}</Button>
