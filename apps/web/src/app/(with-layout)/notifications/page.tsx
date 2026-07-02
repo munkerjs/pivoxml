@@ -1,24 +1,30 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, Loader2 } from "lucide-react";
+import { Bell, CheckCheck, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { timeAgo } from "@/lib/feeds/format";
-import { getMyNotifications, markRead, markAllRead, type NotificationDto } from "@/lib/notifications-actions";
+import { getMyNotificationsPage, markRead, markAllRead, type NotificationDto } from "@/lib/notifications-actions";
 
 const DOT: Record<string, string> = {
   info: "bg-sky-500", success: "bg-emerald-500", warning: "bg-amber-500", error: "bg-destructive",
 };
+const PAGE_SIZE = 20;
 
 export default function NotificationsPage() {
   const router = useRouter();
   const [items, setItems] = React.useState<NotificationDto[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [page, setPage] = React.useState(0);
+  const [total, setTotal] = React.useState(0);
 
   React.useEffect(() => {
-    getMyNotifications(200).then((r) => { setItems(r); setLoading(false); });
-  }, []);
+    setLoading(true);
+    getMyNotificationsPage(page, PAGE_SIZE).then((r) => { setItems(r.items); setTotal(r.total); setLoading(false); });
+  }, [page]);
+
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const onClickItem = async (n: NotificationDto) => {
     if (!n.read) {
@@ -70,6 +76,16 @@ export default function NotificationsPage() {
           </button>
         ))}
       </div>
+
+      {total > PAGE_SIZE && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">Toplam {total} bildirim · Sayfa {page + 1}/{pageCount}</p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => setPage((p) => Math.max(0, p - 1))}><ChevronLeft className="size-4" /> Önceki</Button>
+            <Button variant="outline" size="sm" disabled={page + 1 >= pageCount || loading} onClick={() => setPage((p) => p + 1)}>Sonraki <ChevronRight className="size-4" /></Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

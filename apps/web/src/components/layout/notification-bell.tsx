@@ -31,7 +31,7 @@ export function NotificationBell() {
 
   const loadList = async () => {
     setLoading(true);
-    try { setItems(await getMyNotifications()); } finally { setLoading(false); }
+    try { setItems(await getMyNotifications(10)); } finally { setLoading(false); }
   };
 
   const onOpenChange = (o: boolean) => {

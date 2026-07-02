@@ -49,7 +49,7 @@ export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelC
 export { upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, setPublicationResult, deletePublication } from "./msc-publications";
 export type { PublicationRow, PublicationInput, PublicationStatus } from "./msc-publications";
 export {
-  createNotification, createNotificationsForTenants, listMyNotifications,
+  createNotification, createNotificationsForTenants, listMyNotifications, listMyNotificationsPage,
   unreadNotificationCount, markNotificationRead, markAllNotificationsRead,
 } from "./notifications";
 export type { NotificationRow, NewNotification, NotificationLevel, NotificationSource } from "./notifications";

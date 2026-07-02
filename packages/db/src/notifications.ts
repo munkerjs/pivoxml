@@ -61,6 +61,26 @@ export async function listMyNotifications(tenantId: string, userId: string, limi
   });
 }
 
+/** Sayfalı bildirim listesi (Tüm Bildirimler sayfası için). */
+export async function listMyNotificationsPage(tenantId: string, userId: string, pageIndex: number, pageSize: number): Promise<{ rows: NotificationRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const n = schema.notifications, r = schema.notificationReads;
+    const rows = await tx
+      .select({
+        id: n.id, tenantId: n.tenantId, userId: n.userId, title: n.title, body: n.body,
+        level: n.level, link: n.link, source: n.source, createdAt: n.createdAt,
+        read: sql<boolean>`${r.id} is not null`,
+      })
+      .from(n)
+      .leftJoin(r, and(eq(r.notificationId, n.id), eq(r.userId, userId)))
+      .where(visibleFor(userId))
+      .orderBy(desc(n.createdAt))
+      .limit(pageSize).offset(pageIndex * pageSize);
+    const [{ value }] = await tx.select({ value: sql<number>`count(*)::int` }).from(n).where(visibleFor(userId));
+    return { rows: rows as NotificationRow[], total: value };
+  });
+}
+
 /** Okunmamış bildirim sayısı. */
 export async function unreadNotificationCount(tenantId: string, userId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {

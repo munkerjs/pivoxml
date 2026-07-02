@@ -1,6 +1,6 @@
 "use server";
 import {
-  listMyNotifications, unreadNotificationCount, markNotificationRead, markAllNotificationsRead,
+  listMyNotifications, listMyNotificationsPage, unreadNotificationCount, markNotificationRead, markAllNotificationsRead,
   type NotificationRow,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
@@ -23,6 +23,18 @@ export async function getMyNotifications(limit = 20): Promise<NotificationDto[]>
     id: n.id, title: n.title, body: n.body, level: n.level, link: n.link,
     source: n.source, createdAt: n.createdAt.toISOString(), read: n.read,
   }));
+}
+
+const toDto = (n: NotificationRow): NotificationDto => ({
+  id: n.id, title: n.title, body: n.body, level: n.level, link: n.link,
+  source: n.source, createdAt: n.createdAt.toISOString(), read: n.read,
+});
+
+export async function getMyNotificationsPage(pageIndex: number, pageSize: number): Promise<{ items: NotificationDto[]; total: number }> {
+  const c = await ctx();
+  if (!c) return { items: [], total: 0 };
+  const { rows, total } = await listMyNotificationsPage(c.tid, c.uid, pageIndex, pageSize);
+  return { items: rows.map(toDto), total };
 }
 
 export async function getUnreadCount(): Promise<number> {
