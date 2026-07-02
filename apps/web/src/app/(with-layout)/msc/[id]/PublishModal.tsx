@@ -56,16 +56,16 @@ interface CommonProps {
 const FIELD_LABELS: Record<string, string> = {
   name: "Ürün Adı", price: "Fiyat", stock: "Stok",
   shortDescription: "Kısa Açıklama", longDescription: "Açıklama",
-  category: "Kategori", brand: "Marka",
+  category: "Kategori", brand: "Marka", images: "Görseller",
   barcode: "Barkod (GTIN)", modelNo: "Model No (MPN)",
   unit: "Miktar Birimi", tax: "Vergi Kategorisi",
   minOrder: "Min. Sipariş Adedi", maxOrder: "Maks. Sipariş Adedi",
   quantityStep: "Miktar Adımı", shipping: "Kargo Aktif",
   metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut / Kargo",
 };
-const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand"];
+const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand", "images"];
 const SMART_FIELDS = [
-  "name", "price", "stock", "shortDescription", "longDescription",
+  "name", "price", "stock", "shortDescription", "longDescription", "images",
   "barcode", "modelNo", "unit", "tax", "minOrder", "maxOrder", "quantityStep", "shipping",
   "metaTitle", "metaDescription", "dimensions",
 ];

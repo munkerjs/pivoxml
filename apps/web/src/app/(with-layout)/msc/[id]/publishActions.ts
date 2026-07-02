@@ -203,6 +203,28 @@ async function smartUploadImages(c: ChannelCredentials, productId: number, urls:
   await smartRequest(c, `/Products(${productId})/SaveFiles`, { method: "POST", body: fd });
 }
 
+/** Ürünün SmartStore'daki mevcut görsel ilişkilerini siler (güncellemede "değiştir" için — SaveFiles ekler, silmez). Best-effort. */
+async function smartClearImages(c: ChannelCredentials, productId: number): Promise<void> {
+  try {
+    const res = await smartRequest(c, `/ProductMediaFiles?$filter=ProductId eq ${productId}&$select=Id`);
+    if (!res.ok) return;
+    const j = (await res.json()) as { value?: { Id?: number }[] };
+    for (const m of j.value ?? []) {
+      if (m.Id) await smartRequest(c, `/ProductMediaFiles(${m.Id})`, { method: "DELETE" }).catch(() => {});
+    }
+  } catch { /* atla */ }
+}
+
+/** Ürünün MSC görsellerini çözer: önce MSC.images, boşsa kaynak feed ürünü. */
+async function resolveMscImages(tid: string, msc: MscRow): Promise<string[]> {
+  let imgs = (msc.images ?? []).slice(0, 10);
+  if (imgs.length === 0 && msc.sourceFeedProductId) {
+    const src = await getFeedProduct(tid, msc.sourceFeedProductId);
+    imgs = (src?.images ?? []).slice(0, 10);
+  }
+  return imgs;
+}
+
 /** SmartStore'a yayınla: SKU'ya göre upsert. Fiyat kanal KDV ayarına göre.
  *  - Var olan ürün (bizim/müşterinin) → "Güncellenecek Alanlar" seçimine göre alanlar güncellenir (null = hepsi).
  *  - Yoksa → yeni ürün + görsel yükleme + kategori/marka bağlama. */
@@ -240,6 +262,8 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     const foundId = linkedId ?? await smartFindBySku(c, targetSku);
     let productId: number;
 
+    // Görsel: JSON gövde alanı değil (SaveFiles multipart, ekleme mantığı) → FIELD_TO_SMART dışında ayrı ele alınır.
+    const wantImages = !Array.isArray(s.updateFields) || s.updateFields.includes("images");
     if (foundId) {
       // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi).
       let patchBody: Record<string, unknown>;
@@ -252,6 +276,11 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       const r = await smartRequest(c, `/Products(${foundId})`, { method: "PATCH", body: JSON.stringify(patchBody) });
       if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
       productId = foundId;
+      // Görsel seçiliyse: mevcut görselleri sil + yeniden yükle (SaveFiles eklediği için çoğalmayı önler).
+      if (wantImages) {
+        const imgs = await resolveMscImages(tid, msc);
+        if (imgs.length) { await smartClearImages(c, productId).catch(() => {}); await smartUploadImages(c, productId, imgs).catch(() => {}); }
+      }
     } else {
       const r = await smartRequest(c, "/Products", { method: "POST", body: JSON.stringify(fullBody) });
       if (!r.ok) return { ok: false, error: await smartErr(r) };
@@ -261,11 +290,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       if (s.categoryId) await smartRequest(c, "/ProductCategories", { method: "POST", body: JSON.stringify({ ProductId: productId, CategoryId: s.categoryId }) }).catch(() => {});
       if (s.brandId) await smartRequest(c, "/ProductManufacturers", { method: "POST", body: JSON.stringify({ ProductId: productId, ManufacturerId: s.brandId }) }).catch(() => {});
       // SEO slug'ı SmartStore ürün adından otomatik üretir — biz göndermeyiz (", / gibi karakterleri Smart temizler).
-      let imgs = (msc.images ?? []).slice(0, 10);
-      if (imgs.length === 0 && msc.sourceFeedProductId) {
-        const src = await getFeedProduct(tid, msc.sourceFeedProductId);
-        imgs = (src?.images ?? []).slice(0, 10);
-      }
+      const imgs = await resolveMscImages(tid, msc);
       if (imgs.length) await smartUploadImages(c, productId, imgs).catch(() => {});
     }
     if (pub) await setPublicationResult(tid, pub.id, { wooProductId: productId, status: "published", lastPublishedAt: new Date() });
@@ -344,8 +369,9 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     if (msc.sefUrl) body.slug = msc.sefUrl;
   }
 
-  // Görseller yalnız ilk oluşturmada. Önce MSC görselleri; boşsa kaynak feed ürünü.
-  if (!existingId) {
+  // Görseller: oluşturmada hep; güncellemede yalnız "images" seçiliyse (Woo PUT ile galeriyi değiştirir).
+  // Önce MSC görselleri; boşsa kaynak feed ürünü.
+  if (want("images")) {
     let imgs = (msc.images ?? []).slice(0, 10);
     if (imgs.length === 0 && msc.sourceFeedProductId) {
       const src = await getFeedProduct(tid, msc.sourceFeedProductId);
