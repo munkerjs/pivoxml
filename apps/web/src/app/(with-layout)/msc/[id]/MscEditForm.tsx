@@ -24,6 +24,7 @@ import { getPublications, unpublishFromChannel, syncPublishedPrices, verifyPubli
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
 import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
+import { SourcesTab } from "./SourcesTab";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore" };
@@ -218,6 +219,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
             <TabsTrigger value="seo">SEO</TabsTrigger>
             <TabsTrigger value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
             <TabsTrigger value="analiz">Ürün Analizi</TabsTrigger>
+            <TabsTrigger value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
             <TabsTrigger value="sites">Aktif Siteler</TabsTrigger>
           </TabsList>
 
@@ -339,6 +341,10 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
             <ProductAnalysisTab mscId={msc.id} onGenerateContent={() => runAi(true)} />
           </TabsContent>
 
+          <TabsContent value="kaynaklar" className="pt-4">
+            <SourcesTab mscId={msc.id} priceStrategy={msc.priceStrategy} stockStrategy={msc.stockStrategy} />
+          </TabsContent>
+
           <TabsContent value="sites" className="space-y-3 pt-4">
             <div className="flex items-start justify-between gap-3">
               <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye yayınlayabilirsiniz. Yayınlamadan önce değişiklikleri kaydetmeniz önerilir.</p>
@@ -368,7 +374,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </TabsContent>
         </Tabs>
 
-        {tab !== "analiz" && !(tab === "iskonto" && !discountsEnabled) && (
+        {tab !== "analiz" && tab !== "kaynaklar" && !(tab === "iskonto" && !discountsEnabled) && (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
             <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
           </div>
