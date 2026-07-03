@@ -14,6 +14,18 @@ export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
   });
 }
 
+/** Bir kanala (site) bizim yayınladığımız harici ürün id'leri (SmartStore/Woo product id). */
+export async function listChannelPublishedProductIds(tenantId: string, channelId: string): Promise<number[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const rows = await tx.select({ pid: p.wooProductId })
+      .from(p)
+      .where(and(eq(p.channelId, channelId), isNotNull(p.wooProductId)))
+      .orderBy(asc(p.updatedAt));
+    return rows.map((r) => r.pid!).filter((v) => v != null);
+  });
+}
+
 /** Kaynak feed ürünü XML'den kaldırılmış (removedAt dolu) ve hâlâ bir sitede yayında (status≠removed) olan MSC'ler. */
 export async function listPublishedMscsRemovedFromFeed(tenantId: string, feedId: string): Promise<{ id: string; name: string }[]> {
   return withTenant(tenantId, async (tx) => {

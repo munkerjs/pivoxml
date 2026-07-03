@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, listChannelPublishedProductIds, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
@@ -57,9 +57,39 @@ async function errMsg(res: Response): Promise<string> {
   return m;
 }
 
+/** SmartStore: yalnız BİZİM o kanala yayınladığımız ürünleri listeler (tüm mağaza değil). */
+async function fetchSmartProducts(c: ChannelCredentials, channelId: string, search?: string): Promise<{ ok: boolean; products?: WooProduct[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ids = await listChannelPublishedProductIds(tid, channelId);
+  if (ids.length === 0) return { ok: true, products: [] };
+  const products: WooProduct[] = [];
+  const CHUNK = 40;
+  try {
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const filter = ids.slice(i, i + CHUNK).map((id) => `Id eq ${id}`).join(" or ");
+      const res = await smartRequest(c, `/Products?$filter=${encodeURIComponent(filter)}&$top=100&$select=Id,Name,Sku,Price,StockQuantity,Published`);
+      if (!res.ok) return { ok: false, error: await smartErr(res) };
+      const j = (await res.json()) as { value?: Record<string, unknown>[] };
+      for (const p of j.value ?? []) {
+        const stock = p.StockQuantity == null ? null : Number(p.StockQuantity);
+        products.push({
+          id: Number(p.Id), name: String(p.Name ?? ""), sku: String(p.Sku ?? ""),
+          price: String(p.Price ?? ""), regularPrice: String(p.Price ?? ""),
+          stock, stockStatus: (stock ?? 0) > 0 ? "instock" : "outofstock",
+          status: p.Published ? "publish" : "draft", image: null, permalink: "",
+        });
+      }
+    }
+    const q = (search ?? "").trim().toLocaleLowerCase("tr");
+    return { ok: true, products: q ? products.filter((p) => p.name.toLocaleLowerCase("tr").includes(q) || p.sku.toLowerCase().includes(q.toLowerCase())) : products };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 export async function fetchSiteProducts(channelId: string, page = 1, search?: string): Promise<{ ok: boolean; products?: WooProduct[]; error?: string }> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.type === "smartstore") return fetchSmartProducts(c, channelId, search); // sadece bizim yayınladıklarımız
   try {
     const qs = new URLSearchParams({ per_page: "20", page: String(page), ...(search ? { search } : {}) });
     const res = await wooRequest(c, `/products?${qs.toString()}`);
@@ -217,6 +247,16 @@ export async function updateSiteProduct(channelId: string, productId: number, pa
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
+    if (c.type === "smartstore") {
+      const body: Record<string, unknown> = {};
+      if (patch.name != null) body.Name = patch.name;
+      if (patch.regular_price != null) body.Price = Number(patch.regular_price);
+      if (patch.stock_quantity != null) body.StockQuantity = patch.stock_quantity;
+      if (patch.status != null) body.Published = patch.status === "publish";
+      const res = await smartRequest(c, `/Products(${productId})`, { method: "PATCH", body: JSON.stringify(body) });
+      if (!res.ok && res.status !== 204) return { ok: false, error: await smartErr(res) };
+      return { ok: true };
+    }
     const body: Record<string, unknown> = {};
     if (patch.name != null) body.name = patch.name;
     if (patch.regular_price != null) body.regular_price = patch.regular_price;
