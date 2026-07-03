@@ -2,7 +2,7 @@
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents, getBrandCategoryFacets,
-  listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink,
+  listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
   getTenantLimit, countTrackedProducts, isMscTracked,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets, type MscSkuHit,
 } from "@velocity/db";
@@ -60,6 +60,14 @@ async function checkTrackLimit(tenantId: string, mscId: string | null): Promise<
     return `Paket limitiniz doldu: en fazla ${limit} ürün rakip takibine alınabilir. Yeni ürün eklemek için paketinizi yükseltin.`;
   }
   return null;
+}
+/** Takip kaydını düzenle (URL; MSC'siz kayıtta takip adı). title undefined → dokunma. */
+export async function editTrackingLink(linkId: string, url: string, title: string | null | undefined): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, error: "Oturum yok." };
+  if (!url.trim()) return { ok: false, error: "URL gerekli." };
+  await updateCompetitorLink(t, linkId, { url: url.trim(), title: title === undefined ? undefined : (title?.trim() || null) });
+  return { ok: true };
 }
 /** Takip ekranından rakip link sil. */
 export async function removeTrackingLink(linkId: string): Promise<{ ok: boolean }> {

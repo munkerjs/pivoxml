@@ -89,7 +89,7 @@ export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
 export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets } from "./scrape-targets";
 export type { ScrapeTargetRow, ScrapeTargetInput } from "./scrape-targets";
-export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked } from "./competitor-links";
+export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked } from "./competitor-links";
 export type { CompetitorLinkRow, CompetitorCompareLink } from "./competitor-links";
 export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, setMscReprice } from "./repricing-rules";
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";

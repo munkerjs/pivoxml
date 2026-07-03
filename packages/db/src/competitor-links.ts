@@ -34,6 +34,13 @@ export async function addCompetitorLink(tenantId: string, input: { mscId: string
 export async function deleteCompetitorLink(tenantId: string, id: string): Promise<void> {
   await withTenant(tenantId, (tx) => tx.delete(schema.competitorLinks).where(eq(schema.competitorLinks.id, id)));
 }
+export async function updateCompetitorLink(tenantId: string, id: string, patch: { url?: string; title?: string | null }): Promise<void> {
+  const set: Record<string, unknown> = {};
+  if (patch.url !== undefined) set.url = patch.url;
+  if (patch.title !== undefined) set.title = patch.title;
+  if (Object.keys(set).length === 0) return;
+  await withTenant(tenantId, (tx) => tx.update(schema.competitorLinks).set(set).where(eq(schema.competitorLinks.id, id)));
+}
 export async function listObservations(tenantId: string, linkId: string, limit = 60): Promise<(typeof schema.competitorObservations.$inferSelect)[]> {
   return withTenant(tenantId, (tx) => tx.select().from(schema.competitorObservations).where(eq(schema.competitorObservations.linkId, linkId)).orderBy(desc(schema.competitorObservations.scrapedAt)).limit(limit));
 }

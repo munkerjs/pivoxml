@@ -2,14 +2,14 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Search, ExternalLink, RefreshCw, TrendingDown, TrendingUp, Minus, Gavel, ArrowDown, ArrowUp, PackageX, Plus, Trash2 } from "lucide-react";
+import { Loader2, Search, ExternalLink, RefreshCw, TrendingDown, TrendingUp, Minus, Gavel, ArrowDown, ArrowUp, PackageX, Plus, Trash2, Pencil } from "lucide-react";
 import type { MscSkuHit } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
-import { getCompetitorComparison, createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, getTrackingUsage, type CompareRow } from "./actions";
+import { getCompetitorComparison, createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, editTrackingLink, getTrackingUsage, type CompareRow } from "./actions";
 
 const selCls = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 
@@ -20,6 +20,7 @@ export function Comparison() {
   const [q, setQ] = React.useState("");
   const [filter, setFilter] = React.useState<"all" | "expensive" | "cheaper">("all");
   const [ruleFor, setRuleFor] = React.useState<CompareRow | null>(null);
+  const [editRow, setEditRow] = React.useState<CompareRow | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [usage, setUsage] = React.useState<{ count: number; limit: number | null } | null>(null);
   const load = React.useCallback(async () => { setRows(null); const [r, u] = await Promise.all([getCompetitorComparison(), getTrackingUsage()]); setRows(r); setUsage(u); }, []);
@@ -90,6 +91,7 @@ export function Comparison() {
                 <td className="px-3 py-2">
                   <div className="flex items-center justify-end gap-1">
                     {r.mscId && <Button size="sm" variant="outline" className="h-7" onClick={() => setRuleFor(r)}><Gavel className="size-3.5" /> Kural</Button>}
+                    <button type="button" title="Düzenle" onClick={() => setEditRow(r)} className="p-1"><Pencil className="size-4 text-muted-foreground hover:text-foreground" /></button>
                     <a href={r.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası" className="p-1"><ExternalLink className="size-4 text-muted-foreground hover:text-foreground" /></a>
                     <button type="button" title="Rakip linki sil" onClick={async () => { if (await removeTrackingLink(r.linkId).then((x) => x.ok)) { toast.success("Silindi"); load(); } }} className="p-1"><Trash2 className="size-4 text-muted-foreground hover:text-destructive" /></button>
                   </div>
@@ -108,6 +110,33 @@ export function Comparison() {
       <Modal open={adding} onClose={() => setAdding(false)} title="Rakip Link Ekle" className="max-w-lg">
         <AddLinkForm onDone={() => { setAdding(false); load(); }} />
       </Modal>
+      <Modal open={editRow !== null} onClose={() => setEditRow(null)} title="Takip Kaydını Düzenle" className="max-w-lg">
+        {editRow && <EditLinkForm row={editRow} onDone={() => { setEditRow(null); load(); }} />}
+      </Modal>
+    </div>
+  );
+}
+
+/** Takip kaydını revize et: URL her zaman; MSC'siz kayıtta takip adı da. */
+function EditLinkForm({ row, onDone }: { row: CompareRow; onDone: () => void }) {
+  const isExternal = !row.mscId;
+  const [url, setUrl] = React.useState(row.url);
+  const [title, setTitle] = React.useState(isExternal ? row.productName : "");
+  const [saving, setSaving] = React.useState(false);
+  const save = async () => {
+    if (!url.trim()) { toast.error("URL gerekli."); return; }
+    if (isExternal && !title.trim()) { toast.error("Takip adı gerekli."); return; }
+    setSaving(true);
+    const r = await editTrackingLink(row.linkId, url, isExternal ? title : undefined);
+    setSaving(false);
+    if (r.ok) { toast.success("Güncellendi"); onDone(); } else toast.error(r.error ?? "Güncellenemedi");
+  };
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground"><strong>{row.productName}</strong> — rakip: {row.targetName}</p>
+      {isExternal && <div className="space-y-1.5"><Label>Takip Adı</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} /></div>}
+      <div className="space-y-1.5"><Label>Rakip Ürün URL&apos;si</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} /></div>
+      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
     </div>
   );
 }
