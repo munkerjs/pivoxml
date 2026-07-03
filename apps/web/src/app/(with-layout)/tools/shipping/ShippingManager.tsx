@@ -1,17 +1,19 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Plus, Trash2, Loader2, Truck, Calculator } from "lucide-react";
+import { Plus, Trash2, Loader2, Truck, Calculator, Pencil } from "lucide-react";
 import type { ShippingCarrierRow, ShippingEstimate } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { saveCarrier, removeCarrier, estimateForDesi } from "./actions";
+import { Modal } from "@/components/ui/Modal";
+import { getCarriers, saveCarrier, removeCarrier, estimateForDesi } from "./actions";
 
 type Tier = { minDesi: string; maxDesi: string; price: string };
 type Extra = { label: string; amount: string };
-type Draft = { id: string | null; name: string; active: boolean; tiers: Tier[]; extras: Extra[]; saving?: boolean };
+type Draft = { id: string | null; name: string; active: boolean; tiers: Tier[]; extras: Extra[] };
 
 const toDraft = (c: ShippingCarrierRow): Draft => ({
   id: c.id, name: c.name, active: c.active,
@@ -20,30 +22,15 @@ const toDraft = (c: ShippingCarrierRow): Draft => ({
 });
 const blank = (): Draft => ({ id: null, name: "", active: true, tiers: [{ minDesi: "0", maxDesi: "", price: "" }], extras: [] });
 const n = (v: string) => parseFloat(v) || 0;
+const fmt = (x: number) => x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function ShippingManager({ initial }: { initial: ShippingCarrierRow[] }) {
-  const [drafts, setDrafts] = React.useState<Draft[]>(initial.map(toDraft));
+  const [carriers, setCarriers] = React.useState<ShippingCarrierRow[]>(initial);
+  const [edit, setEdit] = React.useState<Draft | null>(null);
   const [testDesi, setTestDesi] = React.useState("");
   const [estimates, setEstimates] = React.useState<ShippingEstimate[] | null>(null);
 
-  const upd = (i: number, patch: Partial<Draft>) => setDrafts((d) => d.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-
-  const save = async (i: number) => {
-    const d = drafts[i];
-    upd(i, { saving: true });
-    const r = await saveCarrier(d.id, {
-      name: d.name.trim(), active: d.active,
-      tiers: d.tiers.filter((t) => t.maxDesi !== "" || t.price !== "").map((t) => ({ minDesi: n(t.minDesi), maxDesi: n(t.maxDesi), price: n(t.price) })),
-      extras: d.extras.filter((e) => e.label.trim()).map((e) => ({ label: e.label.trim(), amount: n(e.amount) })),
-    });
-    upd(i, { saving: false });
-    if (r.ok) toast.success("Kaydedildi"); else toast.error(r.error ?? "Kaydedilemedi");
-  };
-  const remove = async (i: number) => {
-    const d = drafts[i];
-    if (d.id) { const r = await removeCarrier(d.id); if (!r.ok) { toast.error("Silinemedi"); return; } toast.success("Silindi"); }
-    setDrafts((ds) => ds.filter((_, j) => j !== i));
-  };
+  const refresh = async () => setCarriers(await getCarriers());
   const runTest = async () => { setEstimates(await estimateForDesi(n(testDesi))); };
 
   return (
@@ -57,63 +44,115 @@ export function ShippingManager({ initial }: { initial: ShippingCarrierRow[] }) 
           <div className="flex flex-wrap gap-2">
             {estimates.length === 0 ? <span className="self-center text-sm text-muted-foreground">Uygun tarife yok.</span>
               : estimates.map((e) => (
-                <span key={e.carrierId} className="rounded-lg border bg-background px-2.5 py-1 text-sm">
-                  <strong>{e.name}</strong>: {e.total.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} ₺
-                  {e.extras > 0 && <span className="text-xs text-muted-foreground"> ({e.base.toFixed(2)} + {e.extras.toFixed(2)} ekstra)</span>}
-                </span>
+                <span key={e.carrierId} className="rounded-lg border bg-background px-2.5 py-1 text-sm"><strong>{e.name}</strong>: {fmt(e.total)} ₺{e.extras > 0 && <span className="text-xs text-muted-foreground"> ({fmt(e.base)} + {fmt(e.extras)} ekstra)</span>}</span>
               ))}
           </div>
         )}
       </div>
 
-      {drafts.map((d, i) => (
-        <div key={d.id ?? `new-${i}`} className="space-y-3 rounded-xl border p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Truck className="size-4 text-primary" />
-            <Input value={d.name} onChange={(e) => upd(i, { name: e.target.value })} placeholder="Kargo firması adı" className="max-w-xs" />
-            <label className="flex items-center gap-2 text-sm"><Switch checked={d.active} onCheckedChange={(v) => upd(i, { active: v })} /> Aktif</label>
-            <div className="ml-auto flex gap-2">
-              <Button size="sm" onClick={() => save(i)} disabled={d.saving}>{d.saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
-              <Button size="sm" variant="ghost" onClick={() => remove(i)}><Trash2 className="size-4" /></Button>
-            </div>
-          </div>
+      <div className="flex justify-end"><Button size="sm" onClick={() => setEdit(blank())}><Plus className="size-4" /> Kargo Firması Ekle</Button></div>
 
-          {/* Desi tarifeleri */}
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-muted-foreground">Desi Aralıkları</p>
-            <div className="space-y-1.5">
-              {d.tiers.map((t, ti) => (
-                <div key={ti} className="flex items-center gap-2">
-                  <Input type="number" step="0.01" value={t.minDesi} onChange={(e) => upd(i, { tiers: d.tiers.map((x, j) => (j === ti ? { ...x, minDesi: e.target.value } : x)) })} placeholder="min" className="h-8 w-24" />
-                  <span className="text-xs text-muted-foreground">–</span>
-                  <Input type="number" step="0.01" value={t.maxDesi} onChange={(e) => upd(i, { tiers: d.tiers.map((x, j) => (j === ti ? { ...x, maxDesi: e.target.value } : x)) })} placeholder="max" className="h-8 w-24" />
-                  <span className="text-xs text-muted-foreground">desi →</span>
-                  <Input type="number" step="0.01" value={t.price} onChange={(e) => upd(i, { tiers: d.tiers.map((x, j) => (j === ti ? { ...x, price: e.target.value } : x)) })} placeholder="₺" className="h-8 w-28" />
-                  <Button size="sm" variant="ghost" className="size-8 p-0" onClick={() => upd(i, { tiers: d.tiers.filter((_, j) => j !== ti) })}><Trash2 className="size-3.5" /></Button>
-                </div>
-              ))}
-            </div>
-            <Button size="sm" variant="outline" className="mt-1.5" onClick={() => upd(i, { tiers: [...d.tiers, { minDesi: "", maxDesi: "", price: "" }] })}><Plus className="size-3.5" /> Aralık Ekle</Button>
-          </div>
-
-          {/* Ekstra ücretler */}
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-muted-foreground">Ekstra Ücretler (opsiyonel)</p>
-            <div className="space-y-1.5">
-              {d.extras.map((e, ei) => (
-                <div key={ei} className="flex items-center gap-2">
-                  <Input value={e.label} onChange={(ev) => upd(i, { extras: d.extras.map((x, j) => (j === ei ? { ...x, label: ev.target.value } : x)) })} placeholder="ör. Yakıt bedeli" className="h-8 max-w-xs" />
-                  <Input type="number" step="0.01" value={e.amount} onChange={(ev) => upd(i, { extras: d.extras.map((x, j) => (j === ei ? { ...x, amount: ev.target.value } : x)) })} placeholder="₺" className="h-8 w-28" />
-                  <Button size="sm" variant="ghost" className="size-8 p-0" onClick={() => upd(i, { extras: d.extras.filter((_, j) => j !== ei) })}><Trash2 className="size-3.5" /></Button>
-                </div>
-              ))}
-            </div>
-            <Button size="sm" variant="outline" className="mt-1.5" onClick={() => upd(i, { extras: [...d.extras, { label: "", amount: "" }] })}><Plus className="size-3.5" /> Ekstra Ekle</Button>
-          </div>
+      {carriers.length === 0 ? (
+        <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">Henüz kargo firması yok. &quot;Kargo Firması Ekle&quot; ile başlayın.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+              <tr><th className="px-3 py-2 font-medium">Firma</th><th className="px-3 py-2 font-medium">Durum</th><th className="px-3 py-2 font-medium">Desi Aralıkları</th><th className="px-3 py-2 font-medium">Ekstra</th><th className="px-3 py-2 text-right font-medium">İşlem</th></tr>
+            </thead>
+            <tbody className="divide-y">
+              {carriers.map((c) => {
+                const prices = c.tiers.map((t) => t.price);
+                const extraTot = c.extras.reduce((s, e) => s + e.amount, 0);
+                return (
+                  <tr key={c.id} className="cursor-pointer hover:bg-muted/20" onClick={() => setEdit(toDraft(c))}>
+                    <td className="px-3 py-2 font-medium"><Truck className="mr-1.5 inline size-4 text-primary" />{c.name}</td>
+                    <td className="px-3 py-2">{c.active ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{c.tiers.length} aralık{prices.length > 0 && ` · ${fmt(Math.min(...prices))}–${fmt(Math.max(...prices))} ₺`}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{c.extras.length ? `${c.extras.length} kalem · ${fmt(extraTot)} ₺` : "—"}</td>
+                    <td className="px-3 py-2 text-right"><Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEdit(toDraft(c)); }}><Pencil className="size-4" /></Button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      ))}
+      )}
 
-      <Button variant="outline" onClick={() => setDrafts((d) => [...d, blank()])}><Plus className="size-4" /> Kargo Firması Ekle</Button>
+      <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Kargo Firması Düzenle" : "Kargo Firması Ekle"} className="max-w-2xl">
+        {edit && <CarrierForm draft={edit} onDone={() => { setEdit(null); refresh(); }} onCancel={() => setEdit(null)} />}
+      </Modal>
+    </div>
+  );
+}
+
+function CarrierForm({ draft, onDone, onCancel }: { draft: Draft; onDone: () => void; onCancel: () => void }) {
+  const [d, setD] = React.useState<Draft>(draft);
+  const [saving, setSaving] = React.useState(false);
+  const upd = (patch: Partial<Draft>) => setD((s) => ({ ...s, ...patch }));
+
+  const save = async () => {
+    if (!d.name.trim()) { toast.error("Firma adı gerekli."); return; }
+    setSaving(true);
+    const r = await saveCarrier(d.id, {
+      name: d.name.trim(), active: d.active,
+      tiers: d.tiers.filter((t) => t.maxDesi !== "" || t.price !== "").map((t) => ({ minDesi: n(t.minDesi), maxDesi: n(t.maxDesi), price: n(t.price) })),
+      extras: d.extras.filter((e) => e.label.trim()).map((e) => ({ label: e.label.trim(), amount: n(e.amount) })),
+    });
+    setSaving(false);
+    if (r.ok) { toast.success("Kaydedildi"); onDone(); } else toast.error(r.error ?? "Kaydedilemedi");
+  };
+  const del = async () => {
+    if (!d.id) { onCancel(); return; }
+    const r = await removeCarrier(d.id);
+    if (r.ok) { toast.success("Silindi"); onDone(); } else toast.error("Silinemedi");
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <Input value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="Kargo firması adı" className="max-w-xs" autoFocus />
+        <label className="flex items-center gap-2 text-sm"><Switch checked={d.active} onCheckedChange={(v) => upd({ active: v })} /> Aktif</label>
+      </div>
+
+      <div>
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Desi Aralıkları (min ≤ desi ≤ max → tutar)</p>
+        <div className="space-y-1.5">
+          {d.tiers.map((t, ti) => (
+            <div key={ti} className="flex items-center gap-2">
+              <Input type="number" step="0.01" value={t.minDesi} onChange={(e) => upd({ tiers: d.tiers.map((x, j) => (j === ti ? { ...x, minDesi: e.target.value } : x)) })} placeholder="min" className="h-8 w-24" />
+              <span className="text-xs text-muted-foreground">–</span>
+              <Input type="number" step="0.01" value={t.maxDesi} onChange={(e) => upd({ tiers: d.tiers.map((x, j) => (j === ti ? { ...x, maxDesi: e.target.value } : x)) })} placeholder="max" className="h-8 w-24" />
+              <span className="text-xs text-muted-foreground">desi →</span>
+              <Input type="number" step="0.01" value={t.price} onChange={(e) => upd({ tiers: d.tiers.map((x, j) => (j === ti ? { ...x, price: e.target.value } : x)) })} placeholder="₺" className="h-8 w-28" />
+              <Button size="sm" variant="ghost" className="size-8 p-0" onClick={() => upd({ tiers: d.tiers.filter((_, j) => j !== ti) })}><Trash2 className="size-3.5" /></Button>
+            </div>
+          ))}
+        </div>
+        <Button size="sm" variant="outline" className="mt-1.5" onClick={() => upd({ tiers: [...d.tiers, { minDesi: "", maxDesi: "", price: "" }] })}><Plus className="size-3.5" /> Aralık Ekle</Button>
+      </div>
+
+      <div>
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Ekstra Ücretler (opsiyonel)</p>
+        <div className="space-y-1.5">
+          {d.extras.map((e, ei) => (
+            <div key={ei} className="flex items-center gap-2">
+              <Input value={e.label} onChange={(ev) => upd({ extras: d.extras.map((x, j) => (j === ei ? { ...x, label: ev.target.value } : x)) })} placeholder="ör. Yakıt bedeli" className="h-8 max-w-xs" />
+              <Input type="number" step="0.01" value={e.amount} onChange={(ev) => upd({ extras: d.extras.map((x, j) => (j === ei ? { ...x, amount: ev.target.value } : x)) })} placeholder="₺" className="h-8 w-28" />
+              <Button size="sm" variant="ghost" className="size-8 p-0" onClick={() => upd({ extras: d.extras.filter((_, j) => j !== ei) })}><Trash2 className="size-3.5" /></Button>
+            </div>
+          ))}
+        </div>
+        <Button size="sm" variant="outline" className="mt-1.5" onClick={() => upd({ extras: [...d.extras, { label: "", amount: "" }] })}><Plus className="size-3.5" /> Ekstra Ekle</Button>
+      </div>
+
+      <div className="flex items-center justify-between border-t pt-3">
+        {d.id ? <Button variant="ghost" size="sm" onClick={del} className="text-destructive"><Trash2 className="size-4" /> Sil</Button> : <span />}
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={onCancel}>Vazgeç</Button>
+          <Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
+        </div>
+      </div>
     </div>
   );
 }

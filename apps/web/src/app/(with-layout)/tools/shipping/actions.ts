@@ -9,12 +9,12 @@ export async function getCarriers(): Promise<ShippingCarrierRow[]> {
   const t = await currentTenantId();
   return t ? listShippingCarriers(t) : [];
 }
-export async function saveCarrier(id: string | null, input: ShippingCarrierInput): Promise<{ ok: boolean; error?: string }> {
+export async function saveCarrier(id: string | null, input: ShippingCarrierInput): Promise<{ ok: boolean; id?: string; error?: string }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum yok." };
   if (!input.name.trim()) return { ok: false, error: "Firma adı gerekli." };
-  await saveShippingCarrier(t, id, input);
-  return { ok: true };
+  const r = await saveShippingCarrier(t, id, input);
+  return { ok: true, id: r.id };
 }
 export async function removeCarrier(id: string): Promise<{ ok: boolean }> {
   const t = await currentTenantId();
