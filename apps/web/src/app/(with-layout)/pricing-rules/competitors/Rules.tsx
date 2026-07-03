@@ -1,13 +1,13 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, Trash2 } from "lucide-react";
-import type { RepricingRuleRow } from "@velocity/db";
+import { Loader2, Plus, Trash2, HelpCircle, ChevronDown } from "lucide-react";
+import type { RepricingRuleRow, BrandCategoryFacets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
-import { getRules, saveRule, removeRule } from "./actions";
+import { getRules, saveRule, removeRule, getScopeFacets } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 
@@ -20,6 +20,7 @@ export function Rules() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Repricing Kuralları</h3><Button size="sm" variant="outline" onClick={() => setEdit("new")}><Plus className="size-4" /> Kural</Button></div>
+      <Handbook />
       {rows.length === 0 ? <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">Kural yok.</p> : (
         <div className="divide-y rounded-lg border">
           {rows.map((r) => (
@@ -37,11 +38,38 @@ export function Rules() {
   );
 }
 
+/** Repricing kurallarının nasıl çalıştığını anlatan açılır kılavuz. */
+function Handbook() {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="rounded-lg border bg-muted/20">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 p-3 text-left text-sm font-medium">
+        <HelpCircle className="size-4 text-primary" /> Repricing nasıl çalışır? <ChevronDown className={`ml-auto size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="space-y-2 border-t p-3 text-sm text-muted-foreground">
+          <p>Rakip sitelerden çekilen fiyatlara göre <strong>satış fiyatınızı otomatik ayarlar</strong>. Her çekimde bir ürünün <strong>en düşük rakip fiyatı</strong> bulunur ve eşleşen kural uygulanır.</p>
+          <ul className="ml-4 list-disc space-y-1">
+            <li><strong>Kapsam:</strong> Tüm ürünler, ya da belirli bir <strong>Marka</strong>/<strong>Kategori</strong>. Marka/Kategori seçtiğinizde değeri sistemdeki ürünlerden öneri olarak gelir.</li>
+            <li><strong>Aksiyon — Rakibin % altı:</strong> Hedef = rakip × (1 − %/100). Ör. rakip 100₺, %5 → 95₺.</li>
+            <li><strong>Aksiyon — Rakip − ₺:</strong> Hedef = rakip − sabit tutar. Ör. rakip 100₺, −8 → 92₺.</li>
+            <li><strong>Min. Marj %:</strong> Güvenlik tabanı. Fiyat, net maliyet × (1 + marj/100) değerinin <strong>altına inmez</strong> (zararına satışı engeller).</li>
+            <li><strong>Rakip sizden pahalıysa</strong> fiyatınıza dokunulmaz (yükseltmez).</li>
+          </ul>
+          <p className="text-xs">Örnek: net maliyet 80₺, min marj %10 → taban 88₺. Rakip 100₺, kural &quot;%5 altı&quot; → hedef 95₺ (tabandan yüksek, uygulanır). Rakip 90₺ olsaydı hedef 85,5₺ &lt; 88₺ taban → fiyat 88₺&apos;de kalır.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function RuleForm({ row, onDone }: { row: RepricingRuleRow | null; onDone: () => void }) {
   const [f, setF] = React.useState({
     name: row?.name ?? "", scope: row?.scope ?? "all", scopeValue: row?.scopeValue ?? "",
     effectType: row?.effectType ?? "percent_below", effectValue: row?.effectValue ?? "5", minMarginPct: row?.minMarginPct ?? "10", isActive: row?.isActive ?? true,
   });
+  const [facets, setFacets] = React.useState<BrandCategoryFacets>({ brands: [], categories: [] });
+  React.useEffect(() => { getScopeFacets().then(setFacets); }, []);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
   const submit = async () => {
     if (!f.name.trim()) { toast.error("Ad gerekli"); return; }
@@ -53,7 +81,13 @@ function RuleForm({ row, onDone }: { row: RepricingRuleRow | null; onDone: () =>
       <div className="space-y-1.5"><Label>Ad *</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5"><Label>Kapsam</Label><select className={sel} value={f.scope} onChange={(e) => set("scope", e.target.value as "all")}><option value="all">Tüm ürünler</option><option value="brand">Marka</option><option value="category">Kategori</option></select></div>
-        {f.scope !== "all" && <div className="space-y-1.5"><Label>Değer</Label><Input value={f.scopeValue} onChange={(e) => set("scopeValue", e.target.value)} /></div>}
+        {f.scope !== "all" && (
+          <div className="space-y-1.5">
+            <Label>{f.scope === "brand" ? "Marka" : "Kategori"} (sistemden seç)</Label>
+            <Input list="scope-values" value={f.scopeValue} onChange={(e) => set("scopeValue", e.target.value)} placeholder={f.scope === "brand" ? "ör. Faber-Castell" : "ör. Kalem"} />
+            <datalist id="scope-values">{(f.scope === "brand" ? facets.brands : facets.categories).map((v) => <option key={v} value={v} />)}</datalist>
+          </div>
+        )}
         <div className="space-y-1.5"><Label>Aksiyon</Label><select className={sel} value={f.effectType} onChange={(e) => set("effectType", e.target.value as "percent_below")}><option value="percent_below">Rakibin % altı</option><option value="fixed_below">Rakip − ₺</option></select></div>
         <div className="space-y-1.5"><Label>{f.effectType === "percent_below" ? "% değer" : "₺ değer"}</Label><Input type="number" step="0.01" value={f.effectValue} onChange={(e) => set("effectValue", e.target.value)} /></div>
         <div className="space-y-1.5"><Label>Min. Marj %</Label><Input type="number" step="0.01" value={f.minMarginPct} onChange={(e) => set("minMarginPct", e.target.value)} /></div>
