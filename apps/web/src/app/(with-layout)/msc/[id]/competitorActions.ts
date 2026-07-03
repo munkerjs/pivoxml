@@ -1,6 +1,40 @@
 "use server";
-import { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, listObservations, listScrapeTargets, type CompetitorLinkRow } from "@velocity/db";
+import { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, listObservations, listScrapeTargets, getMasterStockCard, listActiveRepricingRules, type CompetitorLinkRow, type RepricingRuleRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { mscPricingOf } from "@/lib/msc/publishCore";
+
+function ruleMatches(r: RepricingRuleRow, msc: { id: string; brand: string | null; category: string | null }): boolean {
+  if (r.scope === "all") return true;
+  if (r.scope === "product") return r.scopeValue === msc.id;
+  const v = (r.scopeValue ?? "").toLocaleLowerCase("tr");
+  if (r.scope === "brand") return (msc.brand ?? "").toLocaleLowerCase("tr") === v;
+  return (msc.category ?? "").toLocaleLowerCase("tr").includes(v);
+}
+const effectText = (t: string, v: string) => t === "close_on_removal" ? "kaldırılırsa kapat" : t === "percent_below" ? `rakip %${v} altı` : t === "percent_above" ? `rakip %${v} üstü` : t === "fixed_above" ? `rakip +${v}₺` : `rakip −${v}₺`;
+
+export interface MscCompetitorSummary {
+  ourPrice: number;
+  activeRules: { name: string; effect: string }[];
+  links: { id: string; url: string; targetName: string; compPrice: number | null; status: "cheaper" | "expensive" | "equal" | "nodata"; lastStock: string | null; lastScrapedAt: string | null; lastError: string | null }[];
+}
+/** Ürün detayı özeti: bizim fiyat vs her rakip (KDV hariç) + geçerli kurallar. */
+export async function getCompetitorSummary(mscId: string): Promise<MscCompetitorSummary | null> {
+  const t = await currentTenantId(); if (!t) return null;
+  const msc = await getMasterStockCard(t, mscId); if (!msc) return null;
+  const our = mscPricingOf(msc).saleExVatTRY;
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  const [links, targets, rules] = await Promise.all([listLinksForMsc(t, mscId), listScrapeTargets(t), listActiveRepricingRules(t)]);
+  const tById = new Map(targets.map((x) => [x.id, x]));
+  const activeRules = rules.filter((r) => ruleMatches(r, { id: msc.id, brand: msc.brand, category: msc.category })).map((r) => ({ name: r.name, effect: effectText(r.effectType, r.effectValue) }));
+  const outLinks = links.map((l) => {
+    const tgt = tById.get(l.targetId);
+    const raw = parseFloat((l.lastSalePrice ?? l.lastPrice) ?? "") || 0;
+    const compExVat = raw > 0 ? (tgt?.pricesVatIncluded && vat > 0 ? raw / (1 + vat / 100) : raw) : null;
+    const status: MscCompetitorSummary["links"][number]["status"] = compExVat == null ? "nodata" : Math.abs(our - compExVat) < 0.01 ? "equal" : our > compExVat ? "expensive" : "cheaper";
+    return { id: l.id, url: l.url, targetName: tgt?.name ?? "—", compPrice: compExVat, status, lastStock: l.lastStock, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError };
+  });
+  return { ourPrice: our, activeRules, links: outLinks };
+}
 
 export async function getLinks(mscId: string): Promise<{ links: CompetitorLinkRow[]; targets: { id: string; name: string }[] }> {
   const t = await currentTenantId(); if (!t) return { links: [], targets: [] };
