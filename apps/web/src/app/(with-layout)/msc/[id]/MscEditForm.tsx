@@ -2,7 +2,8 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck } from "lucide-react";
+import { computeDesi } from "@/lib/shipping/desi";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -310,6 +311,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
               <Field label="Yükseklik (cm)"><Input type="number" step="0.001" value={f.yukseklik} onChange={(e) => set("yukseklik", e.target.value)} /></Field>
               <Field label="Ekstra Kargo Ücreti (₺)"><Input type="number" step="0.01" value={f.extraShipping} onChange={(e) => set("extraShipping", e.target.value)} /></Field>
             </div>
+            <DesiCard en={f.en} boy={f.boy} yukseklik={f.yukseklik} weight={f.weight} extraShipping={f.extraShipping} />
           </TabsContent>
 
           <TabsContent value="seo" className="space-y-4 pt-4">
@@ -413,6 +415,44 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           )}
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** Nakliye tabı — girilen ölçü/ağırlığa göre hesaplanan desi. */
+function DesiCard({ en, boy, yukseklik, weight, extraShipping }: { en: string; boy: string; yukseklik: string; weight: string; extraShipping: string }) {
+  const n = (v: string) => parseFloat(v) || 0;
+  const { volumetric, chargeable } = computeDesi(n(en), n(boy), n(yukseklik), n(weight));
+  const fmt = (x: number) => x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const hasDims = n(en) > 0 && n(boy) > 0 && n(yukseklik) > 0;
+  const extra = n(extraShipping);
+  return (
+    <div className="rounded-xl border bg-muted/20 p-4">
+      <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><Truck className="size-4 text-primary" /> Hesaplanan Desi</div>
+      {!hasDims && !n(weight) ? (
+        <p className="text-sm text-muted-foreground">Desi hesabı için en, boy, yükseklik (cm) ve/veya ağırlık (kg) girin.</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border bg-background p-3">
+            <p className="text-xs text-muted-foreground">Hacimsel Desi</p>
+            <p className="text-lg font-bold tabular-nums">{fmt(volumetric)}</p>
+            <p className="text-[11px] text-muted-foreground">en×boy×yük / 3000</p>
+          </div>
+          <div className="rounded-lg border bg-background p-3">
+            <p className="text-xs text-muted-foreground">Ağırlık</p>
+            <p className="text-lg font-bold tabular-nums">{fmt(n(weight))} <span className="text-xs font-normal">kg</span></p>
+          </div>
+          <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+            <p className="text-xs text-primary">Ücretlendirilecek Desi</p>
+            <p className="text-lg font-bold tabular-nums text-primary">{fmt(chargeable)}</p>
+            <p className="text-[11px] text-muted-foreground">hacimsel ile ağırlıktan büyük olan</p>
+          </div>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">
+        Tahmini kargo ücreti için <a href="/tools/shipping" className="text-primary hover:underline">Araçlar → Kargolar</a>&apos;dan desi aralığı/tutar tanımlayın.
+        {extra > 0 && <> Bu ürüne ek kargo ücreti olarak <strong>{fmt(extra)} ₺</strong> eklenecektir.</>}
+      </p>
     </div>
   );
 }
