@@ -1,63 +1,158 @@
+import Link from "next/link";
 import { auth } from "@/auth";
-import { withTenant, schema } from "@velocity/db";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Activity, Building2, ShieldCheck } from "lucide-react";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
+import {
+  listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
+  listChannelsPage, pendingMergeCount, listMyNotifications,
+} from "@velocity/db";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { timeAgo } from "@/lib/feeds/format";
+import {
+  Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, GitMerge,
+  ArrowRight, Bell, ClipboardList, SlidersHorizontal,
+} from "lucide-react";
 
-type Membership = { tenantId: string; tenantSlug: string; role: string };
+export const dynamic = "force-dynamic";
+
+type Membership = { tenantSlug: string; role: string };
+
+const DOT: Record<string, string> = { info: "bg-sky-500", success: "bg-emerald-500", warning: "bg-amber-500", error: "bg-destructive" };
 
 export default async function DashboardPage() {
-  const session = await auth();
-  const memberships = ((session?.user as { memberships?: Membership[] } | undefined)?.memberships) ?? [];
-  const active = memberships[0];
+  const [session, tid, uid] = await Promise.all([auth(), currentTenantId(), currentUserId()]);
+  const active = ((session?.user as { memberships?: Membership[] } | undefined)?.memberships ?? [])[0];
 
-  let jobRunCount = 0;
-  if (active) {
-    const rows = await withTenant(active.tenantId, (tx) => tx.select().from(schema.jobRuns));
-    jobRunCount = rows.length;
+  let nSup = 0, nFeed = 0, nPool = 0, nPending = 0, nPublished = 0, nChan = 0, nMerge = 0;
+  let notifs: Awaited<ReturnType<typeof listMyNotifications>> = [];
+  if (tid) {
+    const [sup, feed, pool, pend, pub, chan, merge, ns] = await Promise.all([
+      listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
+      listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
+      getAllFeedProductTabCounts(tid),
+      listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "no" } }),
+      listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "yes" } }),
+      listChannelsPage(tid, { pageIndex: 0, pageSize: 1 }),
+      pendingMergeCount(tid),
+      uid ? listMyNotifications(tid, uid, 6) : Promise.resolve([]),
+    ]);
+    nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; nMerge = merge; notifs = ns;
   }
 
   const stats = [
-    { label: "Aktif Hesap", value: active?.tenantSlug ?? "—", icon: Building2 },
-    { label: "Rol", value: active?.role ?? "—", icon: ShieldCheck },
-    { label: "İş Kaydı (job_runs)", value: String(jobRunCount), icon: Activity },
+    { label: "Tedarikçiler", value: nSup, icon: Truck, href: "/suppliers" },
+    { label: "Tedarikçi Feed'leri", value: nFeed, icon: CloudDownload, href: "/feeds" },
+    { label: "Bağlı Siteler", value: nChan, icon: Store, href: "/channels" },
+    { label: "Bekleyen Birleştirme", value: nMerge, icon: GitMerge, href: "/pricing-rules/merge", accent: nMerge > 0 },
+  ];
+
+  const pipeline = [
+    { label: "Bekleme Havuzu", value: nPool, icon: PackageSearch, href: "/feeds/products", desc: "Tedarikçiden gelen ham ürünler" },
+    { label: "İşlem Bekleyenler", value: nPending, icon: PackageCheck, href: "/msc", desc: "Karta çevrildi, yayına hazırlanıyor" },
+    { label: "Yayınlanan", value: nPublished, icon: ShoppingCart, href: "/msc/sold", desc: "Sitelerde satışta" },
+  ];
+
+  const quick = [
+    { label: "Tedarikçi Feedleri", href: "/feeds", icon: CloudDownload },
+    { label: "Ürün Havuzu", href: "/feeds/products", icon: PackageSearch },
+    { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
+    { label: "Birleştirme Önerileri", href: "/pricing-rules/merge", icon: GitMerge },
+    { label: "Siteler", href: "/channels", icon: Store },
+    { label: "Siparişler", href: "/channels/orders", icon: ClipboardList },
   ];
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Kontrol Paneli</h2>
-        <p className="text-muted-foreground">Velocity paneline hoş geldiniz.</p>
+        <p className="text-muted-foreground">{active?.tenantSlug ? `${active.tenantSlug} · ${active.role}` : "Velocity paneline hoş geldiniz."}</p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Özet metrikler */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => {
           const Icon = s.icon;
           return (
-            <Card key={s.label}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{s.label}</CardTitle>
-                <Icon className="size-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{s.value}</div>
-              </CardContent>
-            </Card>
+            <Link key={s.label} href={s.href}>
+              <Card className={`transition-colors hover:border-primary/50 ${s.accent ? "border-primary/40 bg-primary/5" : ""}`}>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">{s.label}</CardTitle>
+                  <Icon className={`size-4 ${s.accent ? "text-primary" : "text-muted-foreground"}`} />
+                </CardHeader>
+                <CardContent><div className="text-2xl font-bold">{s.value}</div></CardContent>
+              </Card>
+            </Link>
           );
         })}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Modüller</CardTitle>
-          <CardDescription>Çekirdek özellikler yakında bu panele bağlanacak.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {["Tedarikçiler", "İçe Aktarma", "Kurallar", "Eşleştirme", "Ürünler", "Kanallar"].map((m) => (
-            <Badge key={m} variant="secondary">{m}</Badge>
-          ))}
-        </CardContent>
-      </Card>
+      {/* Ürün hattı */}
+      <div>
+        <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Ürün Hattı</h3>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
+          {pipeline.map((p, i) => {
+            const Icon = p.icon;
+            return (
+              <div key={p.label} className="flex flex-1 items-center gap-2">
+                <Link href={p.href} className="flex-1">
+                  <Card className="h-full transition-colors hover:border-primary/50">
+                    <CardContent className="p-4">
+                      <div className="mb-1 flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" /> {p.label}</div>
+                      <div className="text-2xl font-bold">{p.value}</div>
+                      <div className="mt-1 text-xs text-muted-foreground">{p.desc}</div>
+                    </CardContent>
+                  </Card>
+                </Link>
+                {i < pipeline.length - 1 && <ArrowRight className="hidden size-5 shrink-0 text-muted-foreground sm:block" />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* Son bildirimler */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="flex items-center gap-2 text-base"><Bell className="size-4" /> Son Bildirimler</CardTitle>
+            <Link href="/notifications" className="text-xs text-primary hover:underline">Tümü</Link>
+          </CardHeader>
+          <CardContent className="px-0">
+            {notifs.length === 0 ? (
+              <p className="px-6 py-6 text-center text-sm text-muted-foreground">Bildirim yok.</p>
+            ) : (
+              <div className="divide-y">
+                {notifs.map((n) => (
+                  <div key={n.id} className="flex items-start gap-2.5 px-6 py-2.5">
+                    <span className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[n.level] ?? DOT.info}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className={`truncate text-sm ${n.read ? "font-medium" : "font-semibold"}`}>{n.title}</p>
+                      {n.body && <p className="line-clamp-1 text-xs text-muted-foreground">{n.body}</p>}
+                      <p className="text-[11px] text-muted-foreground">{timeAgo(n.createdAt.toISOString())}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Hızlı erişim */}
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Hızlı Erişim</CardTitle></CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-2">
+              {quick.map((q) => {
+                const Icon = q.icon;
+                return (
+                  <Link key={q.href} href={q.href} className="flex items-center gap-2 rounded-md border p-2.5 text-sm transition-colors hover:bg-accent/50">
+                    <Icon className="size-4 text-muted-foreground" /> {q.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
