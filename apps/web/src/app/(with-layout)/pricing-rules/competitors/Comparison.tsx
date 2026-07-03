@@ -1,11 +1,13 @@
 "use client";
 import React from "react";
 import Link from "next/link";
-import { Loader2, Search, ExternalLink, RefreshCw, TrendingDown, TrendingUp, Minus } from "lucide-react";
+import { toast } from "sonner";
+import { Loader2, Search, ExternalLink, RefreshCw, TrendingDown, TrendingUp, Minus, Gavel, ArrowDown, ArrowUp, PackageX } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getCompetitorComparison, type CompareRow } from "./actions";
+import { Modal } from "@/components/ui/Modal";
+import { getCompetitorComparison, createProductRule, type CompareRow } from "./actions";
 
 const fmt = (x: number | null) => (x == null ? "—" : x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₺");
 
@@ -13,6 +15,7 @@ export function Comparison() {
   const [rows, setRows] = React.useState<CompareRow[] | null>(null);
   const [q, setQ] = React.useState("");
   const [filter, setFilter] = React.useState<"all" | "expensive" | "cheaper">("all");
+  const [ruleFor, setRuleFor] = React.useState<CompareRow | null>(null);
   const load = React.useCallback(async () => { setRows(null); setRows(await getCompetitorComparison()); }, []);
   React.useEffect(() => { load(); }, [load]);
 
@@ -67,7 +70,12 @@ export function Comparison() {
                     : r.status === "equal" ? <Badge variant="secondary"><Minus className="mr-1 size-3" />Eşit</Badge>
                     : <Badge variant="outline">Veri yok</Badge>}
                 </td>
-                <td className="px-3 py-2"><a href={r.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası"><ExternalLink className="size-4 text-muted-foreground hover:text-foreground" /></a></td>
+                <td className="px-3 py-2">
+                  <div className="flex items-center justify-end gap-1">
+                    <Button size="sm" variant="outline" className="h-7" onClick={() => setRuleFor(r)}><Gavel className="size-3.5" /> Kural</Button>
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası"><ExternalLink className="size-4 text-muted-foreground hover:text-foreground" /></a>
+                  </div>
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">Eşleşen kayıt yok.</td></tr>}
@@ -75,6 +83,40 @@ export function Comparison() {
         </table>
       </div>
       <p className="text-xs text-muted-foreground">Fiyatlar KDV hariç karşılaştırılır (repricing motoruyla aynı baz). Rakip fiyatı son çekimden gelir; güncel için Rakip Siteler&apos;den çekim yapın.</p>
+
+      <Modal open={ruleFor !== null} onClose={() => setRuleFor(null)} title="Kural Oluştur" className="max-w-md">
+        {ruleFor && <QuickRule row={ruleFor} onDone={() => setRuleFor(null)} />}
+      </Modal>
+    </div>
+  );
+}
+
+function QuickRule({ row, onDone }: { row: CompareRow; onDone: () => void }) {
+  const [kind, setKind] = React.useState<"below" | "above" | "close">("below");
+  const [percent, setPercent] = React.useState("1");
+  const [saving, setSaving] = React.useState(false);
+  const save = async () => {
+    setSaving(true);
+    const r = await createProductRule(row.mscId, row.productName, kind, parseFloat(percent) || 0);
+    setSaving(false);
+    if (r.ok) { toast.success("Kural oluşturuldu (Repricing Kuralları sekmesinde)"); onDone(); } else toast.error(r.error ?? "Oluşturulamadı");
+  };
+  const Opt = ({ v, icon: Icon, title, desc }: { v: typeof kind; icon: React.ElementType; title: string; desc: string }) => (
+    <label className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${kind === v ? "border-primary bg-primary/5" : ""}`}>
+      <input type="radio" name="qr" checked={kind === v} onChange={() => setKind(v)} className="mt-0.5" />
+      <span className="min-w-0"><span className="flex items-center gap-1.5 text-sm font-medium"><Icon className="size-4" /> {title}</span><span className="text-xs text-muted-foreground">{desc}</span></span>
+    </label>
+  );
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground"><strong>{row.productName}</strong> — rakip: {row.targetName}</p>
+      <Opt v="below" icon={ArrowDown} title="Fiyatın Altına Gir" desc="Rakip fiyatının belirtilen % altına inilir (marj tabanı korunur)." />
+      <Opt v="above" icon={ArrowUp} title="Fiyatın Üstüne Çık" desc="Rakip fiyatının belirtilen % üstüne çıkılır." />
+      <Opt v="close" icon={PackageX} title="Sistemden kaldırırsa ürünü kapat" desc="Rakip sayfası 404 olursa (ürünü kaldırırsa) ürününüz kapatılır (stok 0)." />
+      {kind !== "close" && (
+        <div className="flex items-center gap-2"><span className="text-sm">Yüzde (%)</span><Input type="number" step="0.1" value={percent} onChange={(e) => setPercent(e.target.value)} className="h-8 w-24" /></div>
+      )}
+      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Oluştur</Button></div>
     </div>
   );
 }

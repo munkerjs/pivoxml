@@ -5,7 +5,7 @@ import {
 import { userAgentFor, fetchHtml, fetchHtmlHeadless } from "./fetch";
 import { extract, type Selectors } from "./extract";
 import { computeReprice } from "./reprice";
-import { mscPricingOf, syncPublishedPricesFor } from "../msc/publishCore";
+import { mscPricingOf, syncPublishedPricesFor, markRemovedOnSites } from "../msc/publishCore";
 
 const selectorsOf = (t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>): Selectors => ({
   nameSel: t.nameSel, nameType: t.nameType,
@@ -14,8 +14,9 @@ const selectorsOf = (t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>
   skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType,
 });
 
-function ruleMatches(r: RepricingRuleRow, msc: { brand: string | null; category: string | null }): boolean {
+function ruleMatches(r: RepricingRuleRow, msc: { id: string; brand: string | null; category: string | null }): boolean {
   if (r.scope === "all") return true;
+  if (r.scope === "product") return r.scopeValue === msc.id;
   const v = (r.scopeValue ?? "").toLocaleLowerCase("tr");
   if (r.scope === "brand") return (msc.brand ?? "").toLocaleLowerCase("tr") === v;
   return (msc.category ?? "").toLocaleLowerCase("tr").includes(v);
@@ -32,6 +33,7 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
 
   let scraped = 0, repriced = 0, failed = 0;
   const bestByMsc = new Map<string, number>();
+  const removed404 = new Set<string>(); // rakip sayfası 404 → "kaldırılırsa kapat" adayları
 
   for (const l of links) {
     let res = await fetchHtml(l.url, ua);
@@ -45,6 +47,7 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
       // Erişim hatası mı yoksa selector eşleşmedi mi? — teşhis için ayır.
       const fetchFailed = !res.ok;
       const reason = fetchFailed ? (res.error ?? "erişim hatası") : "sayfa açıldı ama fiyat selector'ı eşleşmedi";
+      if ((res.error ?? "").includes("404")) removed404.add(l.mscId); // sayfa kaldırılmış → aday
       await recordObservation(tenantId, l.id, { price: null, salePrice: null, stock: null, brand: null, category: null, sku: null, error: reason });
       await logScrapeEvent(tenantId, { targetId, linkId: l.id, mscId: l.mscId, kind: fetchFailed ? "fetch_error" : "selector_miss", message: `${l.url} — ${reason}` });
       continue;
@@ -64,7 +67,8 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
   for (const [mscId, comp] of bestByMsc) {
     const msc = await getMasterStockCard(tenantId, mscId);
     if (!msc) continue;
-    const rule = rules.find((r) => ruleMatches(r, msc));
+    // close_on_removal fiyat kuralı değil → fiyatlandırmada atla.
+    const rule = rules.find((r) => r.effectType !== "close_on_removal" && ruleMatches(r, msc));
     if (!rule) continue;
     const pricing = mscPricingOf(msc);
     // Rakip fiyatını KDV-HARİÇ'e normalize et: site KDV dahil yayınlıyorsa çıkar (bizim currentSalePrice de KDV hariç).
@@ -83,6 +87,17 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
       });
       await syncPublishedPricesFor(tenantId, mscId);
     }
+  }
+
+  // "Sistemden kaldırırsa kapat": rakip sayfası 404 olan ürünlerde close_on_removal kuralı varsa ürünü kapat (stok 0).
+  for (const mscId of removed404) {
+    const msc = await getMasterStockCard(tenantId, mscId);
+    if (!msc) continue;
+    const rule = rules.find((r) => r.effectType === "close_on_removal" && ruleMatches(r, msc));
+    if (!rule) continue;
+    await markRemovedOnSites(tenantId, mscId);
+    await logScrapeEvent(tenantId, { targetId, mscId, kind: "repriced", message: `${msc.name ?? mscId} — rakip sayfası 404; "${rule.name}" kuralıyla ürün kapatıldı (stok 0).` });
+    await createNotification(tenantId, { level: "warning", source: "system", title: `Ürün kapatıldı: ${msc.name}`, body: "Rakip sayfası kaldırıldığı (404) için 'kaldırılırsa kapat' kuralıyla stok sıfırlandı. 404 Monitörü'nden görebilirsiniz." });
   }
 
   await setTargetHealth(tenantId, targetId, failed > 0 && scraped === 0 ? "failing" : "ok");

@@ -386,6 +386,13 @@
       "when": 1783077270759,
       "tag": "0054_brave_karen_page",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1783083105721,
+      "tag": "0055_rapid_gideon",
+      "breakpoints": true
     }
   ]
 }

@@ -26,6 +26,16 @@ export async function saveRule(id: string | null, input: RepricingRuleInput & { 
 export async function removeRule(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteRepricingRule(t, id); return { ok: true }; }
 export async function getScopeFacets(): Promise<BrandCategoryFacets> { const t = await currentTenantId(); return t ? getBrandCategoryFacets(t) : { brands: [], categories: [] }; }
 
+/** Takip grid'inden ürün bazlı basit kural: rakibin altına/üstüne veya kaldırılırsa kapat. */
+export async function createProductRule(mscId: string, productName: string, kind: "below" | "above" | "close", percent: number): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, error: "Oturum yok." };
+  const effectType = kind === "below" ? "percent_below" : kind === "above" ? "percent_above" : "close_on_removal";
+  const name = kind === "below" ? `${productName} — rakip %${percent} altı` : kind === "above" ? `${productName} — rakip %${percent} üstü` : `${productName} — kaldırılırsa kapat`;
+  await createRepricingRule(t, { name, scope: "product", scopeValue: mscId, effectType, effectValue: String(kind === "close" ? 0 : percent || 0), minMarginPct: "10", isActive: true });
+  return { ok: true };
+}
+
 export interface CompareRow {
   linkId: string; mscId: string; productName: string; sku: string | null; targetName: string; url: string;
   ourPrice: number; compPrice: number | null; diff: number | null; diffPct: number | null;

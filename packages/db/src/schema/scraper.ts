@@ -77,8 +77,8 @@ export const scrapeEvents = pgTable("scrape_events", {
   targetIdx: index("scrape_events_target_idx").on(t.targetId, t.createdAt),
 }));
 
-export const repriceEffect = pgEnum("reprice_effect", ["percent_below", "fixed_below"]);
-export const repriceScope = pgEnum("reprice_scope", ["all", "brand", "category"]);
+export const repriceEffect = pgEnum("reprice_effect", ["percent_below", "fixed_below", "percent_above", "fixed_above", "close_on_removal"]);
+export const repriceScope = pgEnum("reprice_scope", ["all", "brand", "category", "product"]);
 
 export const repricingRules = pgTable("repricing_rules", {
   id: uuid("id").primaryKey().defaultRandom(),

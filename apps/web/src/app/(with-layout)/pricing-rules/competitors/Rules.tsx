@@ -11,6 +11,14 @@ import { getRules, saveRule, removeRule, getScopeFacets } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 
+function effectLabel(type: string, value: string): string {
+  if (type === "close_on_removal") return "kaldırılırsa kapat";
+  if (type === "percent_below") return `rakip %${value} altı`;
+  if (type === "percent_above") return `rakip %${value} üstü`;
+  if (type === "fixed_above") return `rakip +${value}₺`;
+  return `rakip −${value}₺`;
+}
+
 export function Rules() {
   const [rows, setRows] = React.useState<RepricingRuleRow[] | null>(null);
   const [edit, setEdit] = React.useState<RepricingRuleRow | null | "new">(null);
@@ -25,7 +33,7 @@ export function Rules() {
         <div className="divide-y rounded-lg border">
           {rows.map((r) => (
             <div key={r.id} className="flex items-center justify-between p-3 text-sm">
-              <div><span className="font-medium">{r.name}</span> <span className="text-muted-foreground">— {r.scope === "all" ? "tüm ürünler" : `${r.scope}: ${r.scopeValue}`} · rakip {r.effectType === "percent_below" ? `%${r.effectValue} altı` : `−${r.effectValue}₺`} · min marj %{r.minMarginPct}</span></div>
+              <div><span className="font-medium">{r.name}</span> <span className="text-muted-foreground">— {r.scope === "all" ? "tüm ürünler" : r.scope === "product" ? "ürün bazlı" : `${r.scope === "brand" ? "marka" : "kategori"}: ${r.scopeValue}`} · {effectLabel(r.effectType, r.effectValue)}{r.effectType !== "close_on_removal" && ` · min marj %${r.minMarginPct}`}</span></div>
               <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}>Düzenle</Button><Button size="sm" variant="ghost" onClick={async () => { await removeRule(r.id); load(); }}><Trash2 className="size-4" /></Button></div>
             </div>
           ))}
