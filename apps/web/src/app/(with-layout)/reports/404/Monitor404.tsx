@@ -1,0 +1,97 @@
+"use client";
+import React from "react";
+import Link from "next/link";
+import { Search, PackageX, CheckCircle2, Circle, ExternalLink } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/button";
+
+export interface RemovedRow { pubId: string; mscId: string; productName: string; sku: string | null; siteName: string; removedAt: string }
+
+export function Monitor404({ rows }: { rows: RemovedRow[] }) {
+  const [q, setQ] = React.useState("");
+  const [detail, setDetail] = React.useState<RemovedRow | null>(null);
+
+  const filtered = React.useMemo(() => {
+    const s = q.trim().toLocaleLowerCase("tr");
+    if (!s) return rows;
+    return rows.filter((r) => [r.productName, r.sku, r.siteName].some((v) => (v ?? "").toLocaleLowerCase("tr").includes(s)));
+  }, [rows, q]);
+
+  const fmt = (d: string) => new Date(d).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed py-12 text-center">
+        <CheckCircle2 className="size-8 text-emerald-500" />
+        <p className="font-medium">Kaldırılan ürün yok</p>
+        <p className="text-sm text-muted-foreground">XML&apos;den düşen ve sitede stoğu sıfırlanan ürün bulunmuyor.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="relative max-w-sm">
+        <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün, SKU veya site ara…" className="pl-8" />
+      </div>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 font-medium">Site</th>
+              <th className="px-3 py-2 font-medium">Ürün Adı</th>
+              <th className="px-3 py-2 font-medium">SKU</th>
+              <th className="px-3 py-2 font-medium">Kaldırılma Tarihi</th>
+              <th className="px-3 py-2 font-medium text-right">Detay</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {filtered.map((r) => (
+              <tr key={r.pubId} className="hover:bg-muted/20">
+                <td className="px-3 py-2">{r.siteName}</td>
+                <td className="px-3 py-2 font-medium">{r.productName}</td>
+                <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{r.sku || "—"}</td>
+                <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{fmt(r.removedAt)}</td>
+                <td className="px-3 py-2 text-right">
+                  <Button size="sm" variant="outline" onClick={() => setDetail(r)}>Detay</Button>
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">Eşleşen kayıt yok.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <Modal open={detail !== null} onClose={() => setDetail(null)} title="Kaldırılan Ürün Detayı" className="max-w-lg">
+        {detail && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3">
+              <PackageX className="mt-0.5 size-5 shrink-0 text-amber-600" />
+              <div className="min-w-0">
+                <p className="font-medium">{detail.productName}</p>
+                <p className="text-xs text-muted-foreground">{detail.siteName} · SKU: {detail.sku || "—"} · {fmt(detail.removedAt)}</p>
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Bu ürün tedarikçi XML&apos;inden kaldırıldığı için sitenizde <strong>stoğu 0&apos;a çekildi</strong> — ancak ürün <strong>silinmedi</strong> (linkler, yorumlar ve SEO değeri korunur).
+            </p>
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="text-sm font-semibold">Yapılacaklar</p>
+              <ul className="space-y-2 text-sm">
+                <li className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" /><span>Stok otomatik olarak <strong>0</strong>&apos;a çekildi (satışa kapatıldı).</span></li>
+                <li className="flex items-start gap-2"><Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><span>Tedarikçiye tekrar gelirse ürün otomatik yeniden yayına alınır — <strong>beklemek</strong> önerilir.</span></li>
+                <li className="flex items-start gap-2"><Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" /><span>Ürünü siteden <strong>tamamen kaldırmak</strong> isterseniz, ürün detayındaki <strong>Aktif Siteler</strong> sekmesinden işlem yapabilirsiniz.</span></li>
+              </ul>
+            </div>
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <Button variant="outline" size="sm" onClick={() => setDetail(null)}>Kapat</Button>
+              <Link href={`/msc/${detail.mscId}`}><Button size="sm"><ExternalLink className="size-4" /> Ürüne Git</Button></Link>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

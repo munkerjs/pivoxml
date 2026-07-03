@@ -24,6 +24,24 @@ export async function listPublishedProductLinks(tenantId: string): Promise<{ id:
   });
 }
 
+export interface RemovedPublicationRow { pubId: string; mscId: string; productName: string; sku: string | null; siteName: string; removedAt: Date }
+/** 404 Monitörü: XML'den kaldırıldığı için yayını "removed" işaretlenen (stoğu 0'a çekilen) ürünler. */
+export async function listRemovedPublications(tenantId: string): Promise<RemovedPublicationRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute(sql`
+      select mp.id as pub_id, m.id as msc_id, m.name as product_name, m.sku as sku,
+             ch.name as site_name, mp.updated_at as removed_at
+      from msc_publications mp
+      join channels ch on ch.id = mp.channel_id
+      join master_stock_cards m on m.id = mp.msc_id
+      where mp.status = 'removed'
+      order by mp.updated_at desc
+    `);
+    const list = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[])) as { pub_id: string; msc_id: string; product_name: string; sku: string | null; site_name: string; removed_at: string | Date }[];
+    return list.map((r) => ({ pubId: r.pub_id, mscId: r.msc_id, productName: r.product_name, sku: r.sku, siteName: r.site_name, removedAt: new Date(r.removed_at) }));
+  });
+}
+
 export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const [feed] = await tx.select({ d: schema.supplierFeeds.discountsEnabled }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
