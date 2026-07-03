@@ -5,7 +5,9 @@ export interface ParsedProduct { fields: ParsedField[] }
 
 /** XML metnini, verilen ürün düğüm yoluna (yoksa en sık tekrar eden düğüme) göre ilk N ürüne ayrıştırır. */
 export function parseProducts(xml: string, productNodePath: string | undefined, limit = 20): { products: ParsedProduct[]; detectedPath: string } {
-  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", trimValues: true });
+  // maxNestedTags varsayılanı 100'dür; ürün açıklamalarındaki CDATA'sız gömülü HTML (iç içe div/table)
+  // bunu kolayca aşıp "Maximum nested tags exceeded" hatası verir → güvenli ama yüksek bir sınır veriyoruz.
+  const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", trimValues: true, maxNestedTags: 100000 });
   const root = parser.parse(xml);
   const path = productNodePath || detectRepeatingPath(root);
   const items = getByPath(root, path);

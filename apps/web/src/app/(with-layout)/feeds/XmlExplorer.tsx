@@ -9,9 +9,10 @@ import { Label } from "@/components/ui/label";
 import { fetchFeedSample, fetchFeedSampleForFeed, type FetchSampleInput } from "./xmlActions";
 import type { ParsedProduct } from "@/lib/feeds/xml";
 
-interface TreeNode { name: string; fullPath: string; value?: string; children: TreeNode[] }
+interface TreeNode { name: string; pickPath: string; value?: string; children: TreeNode[]; isBlock?: boolean }
 
-function buildTree(fields: { path: string; value: string }[]): TreeNode[] {
+/** Ürün düğümü içindeki alanlardan (göreli yollar) ağaç kurar. pickPath = mapping'de kullanılan göreli yol. */
+function buildLeafTree(fields: { path: string; value: string }[]): TreeNode[] {
   const roots: TreeNode[] = [];
   for (const f of fields) {
     const parts = f.path.split(".");
@@ -20,7 +21,7 @@ function buildTree(fields: { path: string; value: string }[]): TreeNode[] {
     parts.forEach((part, i) => {
       acc = acc ? `${acc}.${part}` : part;
       let node = level.find((n) => n.name === part);
-      if (!node) { node = { name: part, fullPath: acc, children: [] }; level.push(node); }
+      if (!node) { node = { name: part, pickPath: acc, children: [] }; level.push(node); }
       if (i === parts.length - 1) node.value = f.value;
       level = node.children;
     });
@@ -28,20 +29,40 @@ function buildTree(fields: { path: string; value: string }[]): TreeNode[] {
   return roots;
 }
 
+/** Kök→…→ürün bloğu atalarını (detectedPath) üste ekler; blok düğümü tam yolla seçilebilir (Ürün Bloğu alanı için). */
+function buildTree(fields: { path: string; value: string }[], ancestors: string[]): TreeNode[] {
+  const leaves = buildLeafTree(fields);
+  if (ancestors.length === 0) return leaves;
+  const roots: TreeNode[] = [];
+  let children = roots;
+  let acc = "";
+  ancestors.forEach((part, i) => {
+    acc = acc ? `${acc}.${part}` : part;
+    const isLast = i === ancestors.length - 1;
+    const node: TreeNode = { name: part, pickPath: acc, children: [], isBlock: isLast };
+    children.push(node);
+    if (isLast) node.children.push(...leaves);
+    children = node.children;
+  });
+  return roots;
+}
+
 function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; depth: number; selected: string[]; onSelect: (p: string) => void }) {
   return (
     <>
       {nodes.map((n) => {
-        const on = selected.includes(n.fullPath);
+        const on = selected.includes(n.pickPath);
+        const isAttr = n.name.startsWith("@_");
         return (
-          <React.Fragment key={n.fullPath}>
-            <button type="button" onClick={() => onSelect(n.fullPath)} title={n.fullPath}
+          <React.Fragment key={n.pickPath}>
+            <button type="button" onClick={() => onSelect(n.pickPath)} title={n.pickPath}
               className={cn("flex w-full items-center gap-2 rounded px-1 py-1 text-left text-xs hover:bg-accent", on && "bg-primary/10 ring-1 ring-primary")}>
               <span style={{ paddingLeft: depth * 14 }} />
               <Check className={cn("size-3.5 shrink-0", on ? "text-primary opacity-100" : "opacity-0")} />
-              <span className={cn("shrink-0 font-mono", n.name.startsWith("@_") ? "text-amber-600" : "text-foreground")}>
-                {n.name.startsWith("@_") ? `@${n.name.slice(2)}` : `<${n.name}>`}
+              <span className={cn("shrink-0 font-mono", isAttr ? "text-amber-600" : n.isBlock ? "font-semibold text-primary" : "text-foreground")}>
+                {isAttr ? `@${n.name.slice(2)}` : `<${n.name}>`}
               </span>
+              {n.isBlock && <span className="shrink-0 rounded bg-primary/10 px-1 text-[10px] font-medium text-primary">Ürün Bloğu</span>}
               {n.value !== undefined && n.value !== "" && <span className="truncate text-muted-foreground">{n.value}</span>}
             </button>
             {n.children.length > 0 && <TreeRows nodes={n.children} depth={depth + 1} selected={selected} onSelect={onSelect} />}
@@ -67,6 +88,7 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [cachedAt, setCachedAt] = useState<string | undefined>();
+  const [detectedPath, setDetectedPath] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [sep, setSep] = useState(",");
   const [formEl, setFormEl] = useState<HTMLFormElement | null>(null);
@@ -100,7 +122,8 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
     setLoading(false);
     if (!res.ok) { setErr(res.error ?? "Hata"); setProducts([]); return; }
     setProducts(res.products ?? []); setIdx(0);
-    setCachedAt("cachedAt" in res ? res.cachedAt : undefined);
+    setDetectedPath(res.detectedPath ?? "");
+    setCachedAt("cachedAt" in res ? (res.cachedAt as string | undefined) : undefined);
   };
 
   const confirm = () => {
@@ -114,7 +137,7 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
     setOpen(false);
   };
 
-  const tree = products[idx] ? buildTree(products[idx].fields) : [];
+  const tree = products[idx] ? buildTree(products[idx].fields, detectedPath ? detectedPath.split(".") : []) : [];
 
   return (
     <>
