@@ -98,14 +98,16 @@ export async function getCompetitorComparison(): Promise<CompareRow[]> {
       out.push({ linkId: l.linkId, mscId: null, productName: l.productName, sku: null, targetName: l.targetName, url: l.url, ourPrice: null, compPrice: compRaw > 0 ? compRaw : null, diff: null, diffPct: null, status: "external", lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError });
       continue;
     }
-    let our = priceCache.get(l.mscId);
-    if (our === undefined) { const msc = await getMasterStockCard(t, l.mscId); our = msc ? mscPricingOf(msc).saleExVatTRY : 0; priceCache.set(l.mscId, our); }
+    let ourEx = priceCache.get(l.mscId);
+    if (ourEx === undefined) { const msc = await getMasterStockCard(t, l.mscId); ourEx = msc ? mscPricingOf(msc).saleExVatTRY : 0; priceCache.set(l.mscId, ourEx); }
     const vat = parseFloat(l.vatRate ?? "") || 0;
-    const compExVat = compRaw > 0 ? (l.pricesVatIncluded && vat > 0 ? compRaw / (1 + vat / 100) : compRaw) : null;
-    const diff = compExVat != null ? our - compExVat : null; // + = biz pahalıyız
-    const diffPct = compExVat != null && compExVat > 0 ? (diff! / compExVat) * 100 : null;
-    const status: CompareRow["status"] = compExVat == null ? "nodata" : Math.abs(diff!) < 0.01 ? "equal" : diff! > 0 ? "expensive" : "cheaper";
-    out.push({ linkId: l.linkId, mscId: l.mscId, productName: l.productName, sku: l.sku, targetName: l.targetName, url: l.url, ourPrice: our, compPrice: compExVat, diff, diffPct, status, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError });
+    // KDV DAHİL göster (kullanıcı sezgisiyle uyumlu). Rakip KDV dahil çekiliyorsa raw zaten dahil; değilse KDV ekle.
+    const ourInc = ourEx * (1 + vat / 100);
+    const compInc = compRaw > 0 ? (l.pricesVatIncluded ? compRaw : compRaw * (1 + vat / 100)) : null;
+    const diff = compInc != null ? ourInc - compInc : null; // + = biz pahalıyız
+    const diffPct = compInc != null && compInc > 0 ? (diff! / compInc) * 100 : null;
+    const status: CompareRow["status"] = compInc == null ? "nodata" : Math.abs(diff!) < 0.01 ? "equal" : diff! > 0 ? "expensive" : "cheaper";
+    out.push({ linkId: l.linkId, mscId: l.mscId, productName: l.productName, sku: l.sku, targetName: l.targetName, url: l.url, ourPrice: ourInc, compPrice: compInc, diff, diffPct, status, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError });
   }
   return out;
 }

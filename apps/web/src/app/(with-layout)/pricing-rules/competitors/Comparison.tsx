@@ -68,7 +68,7 @@ export function Comparison() {
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">Ürün</th><th className="px-3 py-2 font-medium">Rakip</th>
-              <th className="px-3 py-2 text-right font-medium">Bizim (KDV hariç)</th><th className="px-3 py-2 text-right font-medium">Rakip (KDV hariç)</th>
+              <th className="px-3 py-2 text-right font-medium">Bizim (KDV dahil)</th><th className="px-3 py-2 text-right font-medium">Rakip (KDV dahil)</th>
               <th className="px-3 py-2 text-right font-medium">Fark</th><th className="px-3 py-2 font-medium">Durum</th><th className="px-3 py-2"></th>
             </tr>
           </thead>
@@ -100,7 +100,7 @@ export function Comparison() {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">Fiyatlar KDV hariç karşılaştırılır (repricing motoruyla aynı baz). Rakip fiyatı son çekimden gelir; güncel için Rakip Siteler&apos;den çekim yapın.</p>
+      <p className="text-xs text-muted-foreground">Fiyatlar <strong>KDV dahil</strong> gösterilir. Rakip fiyatı son çekimden gelir; güncel için Rakip Siteler&apos;den çekim yapın. (Repricing motoru arka planda KDV hariç baz kullanır.)</p>
 
       <Modal open={ruleFor !== null} onClose={() => setRuleFor(null)} title="Kural Oluştur" className="max-w-md">
         {ruleFor && <QuickRule row={ruleFor} onDone={() => setRuleFor(null)} />}

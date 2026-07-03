@@ -389,9 +389,12 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
                         <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><Badge variant="outline" className="ml-2">{PLATFORM_LABEL[c.type] ?? c.type}</Badge><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
                         <div className="flex items-center gap-2">
                           {removed ? <Badge variant="destructive" title="Ürün tedarikçi XML'inden kaldırıldı; sitede silinmedi, stok sıfırlandı.">Yayından Kaldırıldı</Badge> : published ? (
-                            <a href={`${(c.storeUrl || "").replace(/\/$/, "")}/?p=${pub!.wooProductId}`} target="_blank" rel="noopener noreferrer" title="Ürünü sitede aç (yeni sekme)">
-                              <Badge variant="success" className="cursor-pointer hover:opacity-80">Yayında (#{pub!.wooProductId}) <ExternalLink className="ml-1 inline size-3" /></Badge>
-                            </a>
+                            c.type === "smartstore"
+                              // SmartStore public ürün URL'i (SeName) API'den gelmiyor → /?p= çalışmaz; yanlış link yerine düz rozet.
+                              ? <Badge variant="success" title="SmartStore ürün linki otomatik oluşturulamıyor">Yayında (#{pub!.wooProductId})</Badge>
+                              : <a href={`${(c.storeUrl || "").replace(/\/$/, "")}/?p=${pub!.wooProductId}`} target="_blank" rel="noopener noreferrer" title="Ürünü sitede aç (yeni sekme)">
+                                  <Badge variant="success" className="cursor-pointer hover:opacity-80">Yayında (#{pub!.wooProductId}) <ExternalLink className="ml-1 inline size-3" /></Badge>
+                                </a>
                           ) : pub ? <Badge variant="secondary">Taslak</Badge> : <Badge variant="outline">Gönderilmedi</Badge>}
                           <Button type="button" size="sm" variant="outline" onClick={() => setPublishCh(c.id)}><Send className="size-4" /> {published || removed ? "Düzenle" : "Yayınla"}</Button>
                           {(published || removed) && <Button type="button" size="sm" variant="ghost" disabled={pubBusy} onClick={() => onUnpublish(c.id)}>Kaldır</Button>}
