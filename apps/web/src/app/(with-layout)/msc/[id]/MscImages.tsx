@@ -59,9 +59,9 @@ export function MscImages({ mscId, images, onChange, onLock }: { mscId: string; 
       {images.length > 0 && (
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
           {images.map((url, i) => (
-            <div key={url + i} className="group relative aspect-square overflow-hidden rounded-md border bg-muted">
+            <div key={url + i} className="group relative aspect-square overflow-hidden rounded-md border bg-white">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="size-full object-cover" />
+              <img src={url} alt="" className="size-full object-contain p-1.5" />
               {i === 0 && <span className="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground"><Star className="size-3 fill-current" /> Kapak</span>}
               <div className="absolute inset-0 flex items-center justify-center gap-1 bg-black/40 opacity-0 transition group-hover:opacity-100">
                 <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded bg-white/90 p-1 text-black disabled:opacity-40" title="Sola al"><ArrowLeft className="size-3.5" /></button>

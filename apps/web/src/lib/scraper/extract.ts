@@ -1,6 +1,5 @@
 import * as cheerio from "cheerio";
-import { DOMParser } from "@xmldom/xmldom";
-import * as xpath from "xpath";
+import { JSDOM } from "jsdom";
 
 export interface Selectors {
   nameSel?: string | null; nameType?: "css" | "xpath";
@@ -26,29 +25,56 @@ export function parsePrice(s: string | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function selectAll(html: string, sel: string | null | undefined, type: "css" | "xpath"): string[] {
-  if (!sel) return [];
+function cssTexts($: cheerio.CheerioAPI, sel: string): string[] {
+  try { return $(sel).map((_, el) => $(el).text().trim()).get().filter(Boolean); } catch { return []; }
+}
+
+// XPath, gerçek dünya HTML'inde (kapanmamış etiketler vb.) katı XML parser'ıyla ÇALIŞMAZ — @xmldom
+// fatal ParseError atar ve her selector boş döner. jsdom tarayıcı gibi HTML5 parse eder + document.evaluate
+// ile XPath'i güvenilir çalıştırır (tarayıcının "Copy XPath" çıktısı da bu DOM'a göre üretildiği için uyumlu).
+// win/doc jsdom kaynaklı; lib.dom tipleriyle çakışmasın diye gevşek tutulur (sunucu tarafı yardımcı).
+function xpathTexts(win: { document: unknown; XPathResult: { ORDERED_NODE_SNAPSHOT_TYPE: number } }, sel: string): string[] {
   try {
-    if (type === "css") {
-      const $ = cheerio.load(html);
-      return $(sel).map((_, el) => $(el).text().trim()).get().filter(Boolean);
+    const doc = win.document as { evaluate: (s: string, c: unknown, r: null, t: number, n: null) => { snapshotLength: number; snapshotItem: (i: number) => { textContent?: string | null } | null } };
+    const res = doc.evaluate(sel, doc, null, win.XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    const out: string[] = [];
+    for (let i = 0; i < res.snapshotLength; i++) {
+      const t = (res.snapshotItem(i)?.textContent ?? "").trim();
+      if (t) out.push(t);
     }
-    const doc = new DOMParser({ errorHandler: () => {} }).parseFromString(html, "text/html");
-    const nodes = xpath.select(sel, doc as unknown as Node) as unknown as { textContent?: string; nodeValue?: string }[];
-    return (Array.isArray(nodes) ? nodes : [nodes]).map((n) => (n?.textContent ?? n?.nodeValue ?? "").trim()).filter(Boolean);
+    return out;
   } catch { return []; }
 }
-const first = (a: string[]): string | null => (a.length ? a[0] : null);
 
 export function extract(html: string, s: Selectors): Extracted {
-  const bc = selectAll(html, s.breadcrumbSel, s.breadcrumbType);
-  return {
-    name: first(selectAll(html, s.nameSel, s.nameType ?? "css")),
-    brand: first(selectAll(html, s.brandSel, s.brandType)),
-    category: bc.length ? bc.join(" › ") : null,
-    price: parsePrice(first(selectAll(html, s.priceSel, s.priceType))),
-    salePrice: parsePrice(first(selectAll(html, s.salePriceSel, s.salePriceType))),
-    sku: first(selectAll(html, s.skuSel, s.skuType)),
-    stock: first(selectAll(html, s.stockSel, s.stockType)),
+  const $ = cheerio.load(html);
+  // jsdom yalnızca gerçekten XPath gerekiyorsa (ve tek sefer) kurulur.
+  // win'i loose tutuyoruz: closure içinde atandığı için TS aksi halde tipini daraltıyor.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let win: any = null;
+  const all = (sel: string | null | undefined, type: "css" | "xpath"): string[] => {
+    if (!sel) return [];
+    if (type === "xpath") {
+      win ??= new JSDOM(html).window;
+      return xpathTexts(win, sel);
+    }
+    return cssTexts($, sel);
   };
+  const first = (sel: string | null | undefined, type: "css" | "xpath"): string | null => {
+    const a = all(sel, type);
+    return a.length ? a[0] : null;
+  };
+
+  const bc = all(s.breadcrumbSel, s.breadcrumbType);
+  const result: Extracted = {
+    name: first(s.nameSel, s.nameType ?? "css"),
+    brand: first(s.brandSel, s.brandType),
+    category: bc.length ? bc.join(" › ") : null,
+    price: parsePrice(first(s.priceSel, s.priceType)),
+    salePrice: parsePrice(first(s.salePriceSel, s.salePriceType)),
+    sku: first(s.skuSel, s.skuType),
+    stock: first(s.stockSel, s.stockType),
+  };
+  if (win) win.close();
+  return result;
 }

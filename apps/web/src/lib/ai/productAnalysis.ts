@@ -15,16 +15,16 @@ tahminleri "tahmin/eğilim" olarak ifade et. Yanıtı SADECE geçerli JSON olara
   "trends": ["ürün/kategoriye dair güncel ve öngörülen trendler (madde madde)"],
   "marketing": ["ürün nasıl pazarlanmalı — kanal, mesaj, hedef kitle önerileri (madde madde)"],
   "contentHierarchy": ["ürün sayfası için önerilen içerik hiyerarşisi/başlık akışı (sırayla)"],
-  "seo": ["klasik arama motoru (Google) SEO optimizasyon önerileri"],
-  "geo": ["üretken motor optimizasyonu (GEO) — ChatGPT/Claude/Gemini gibi asistanlarda görünürlük önerileri"],
-  "humanizer": ["doğal, insansı açıklama üretmek için ton/kalıp/şablon önerileri"],
+  "seo": ["klasik arama motoru (Google) SEO önerileri: h2/h3 başlık yapısı, hedef anahtar kelimelerle uyumlu outline, meta başlık/açıklama, iç bağlantı, şema (schema.org) işaretlemesi — EN AZ 5 SOMUT madde"],
+  "geo": ["üretken motor optimizasyonu (GEO): yapay zeka asistanlarının (ChatGPT/Claude/Gemini) bu ürünü ÖNERMESİ için gereken teknik detay/yapılandırılmış bilgi önerileri (malzeme, ölçü, kapasite, uyumluluk, kullanım senaryosu, soru-cevap kalıpları) — EN AZ 5 SOMUT madde"],
+  "humanizer": ["doğal/insansı açıklama için ton, cümle kalıbı, kaçınılacak AI klişeleri, örnek açılış cümleleri — EN AZ 5 SOMUT madde"],
   "salesForecast": [{"period": "yıl veya dönem", "note": "o döneme dair satış eğilimi tahmini"}],
   "stockMonths": ["stok yığmanın mantıklı olduğu aylar (ör. Kasım, Aralık)"],
   "marketingMonths": ["dijital pazarlama/reklam yoğunlaştırılacak aylar"],
   "sector": "ürünün bulunduğu sektörün geniş analizi (1-2 paragraf)"
 }
 
-Kurallar: Tüm alanları doldur. Diziler boş kalmasın. Kod bloğu/markdown kullanma, yalnız ham JSON döndür.`;
+Kurallar: TÜM alanları doldur; hiçbir dizi BOŞ kalmasın. Özellikle "seo", "geo" ve "humanizer" alanlarını mutlaka en az 5'er somut maddeyle doldur — bunları boş bırakmak veya "yok" yazmak yasak. Kod bloğu/markdown kullanma, yalnız ham JSON döndür.`;
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : []);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");

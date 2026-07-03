@@ -385,7 +385,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </div>
         </Tabs>
 
-        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && !(tab === "iskonto" && !discountsEnabled) && (
+        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && !(tab === "iskonto" && !discountsEnabled) && (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
             <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
           </div>

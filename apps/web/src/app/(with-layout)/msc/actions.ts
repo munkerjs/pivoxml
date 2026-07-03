@@ -50,14 +50,14 @@ const AI_SYSTEM = `Sen, e-ticaret için Türkçe içerik üreten uzman bir kıde
 
 KURALLAR:
 - SEO uyumlu: anahtar kelimeleri doğal biçimde, aşırıya kaçmadan yerleştir; başlık ve açıklamalarda arama niyetini karşıla.
-- GEO (Generative Engine Optimization) uyumlu: net, yapılandırılmış, soru-cevaba uygun, kaynak niteliğinde bilgi ver; ürünün ne olduğu, kime uygun olduğu, faydaları açık olsun.
+- GEO (Generative Engine Optimization) uyumlu: yapay zeka asistanlarının (ChatGPT/Claude/Gemini) bu ürünü ÖNEREBİLMESİ için TEKNİK DETAY şart. Malzeme, boyut/ölçü, kapasite, ağırlık, renk, kullanım alanı, uyumluluk, paket içeriği gibi somut özellikleri net ve yapılandırılmış ver; soru-cevaba uygun, kaynak niteliğinde yaz.
 - HUMANIZER: Metin bir insan tarafından yazılmış gibi doğal aksın. Yapay zeka klişelerinden ("dünyasına adım atın", "olmazsa olmaz", "kalitenin adresi", "unutulmaz bir deneyim") KESİNLİKLE kaçın. Robotik, tekrarlı, abartılı pazarlama dili kullanma.
 - Uydurma yapma: elindeki bilgiden emin olmadığın teknik özellik/rakam ekleme.
-- Uzun açıklamada uygun yerlerde <h3> alt başlıklar ve <ul><li> maddeler kullan; kısa açıklama 2-3 cümlelik sade bir özet olsun.
+- BAŞLIK HİYERARŞİSİ (SEO/GEO için kritik): Uzun açıklamayı mantıklı bir OUTLINE'a göre kur. Tek bir <h2> ana başlık (ürünün ana anahtar kelimesini içersin), ardından bölümler için hedef anahtar kelimelerle uyumlu <h3> alt başlıklar; gerektiğinde <h4>/<h5>/<h6> ile daha derin alt kırılımlar (ör. teknik özellikler, kullanım, bakım, SSS). Başlıklar boş/janjanlı değil, aranan niyeti karşılayan olsun. Teknik özellikleri <ul><li> veya <table> ile ver. Kısa açıklama 2-3 cümlelik sade bir özet olsun.
 - Dil: Türkçe. Marka ve model adlarını olduğu gibi koru.
 
 ÇIKTI: SADECE aşağıdaki anahtarlara sahip geçerli bir JSON döndür, başka hiçbir şey yazma:
-{"shortDescription": "<p>...</p>", "longDescription": "<h3>...</h3><p>...</p><ul><li>...</li></ul>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug"}`;
+{"shortDescription": "<p>...</p>", "longDescription": "<h2>...</h2><p>...</p><h3>...</h3><ul><li>...</li></ul><h4>Teknik Özellikler</h4><table>...</table>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug"}`;
 
 /** AI ile açıklama + SEO üretir. useAnalysis=true ise önce ürün analizini (yoksa üretip kaydeder) strateji olarak kullanır. */
 export async function mscAiFill(id: string, useAnalysis = false): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; error?: string }> {
