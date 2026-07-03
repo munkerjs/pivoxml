@@ -1,7 +1,7 @@
 "use server";
 import {
   listMscSources, removeMscSource, setPrimarySource, setMscStrategies,
-  listSourceCandidatesForMsc, acceptMergeSuggestion, getMasterStockCard,
+  acceptMergeSuggestion, getMasterStockCard,
   type MscSourceRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -56,7 +56,8 @@ export interface SourceComparison {
   rows: CompareRow[];
 }
 
-/** Bu ürünün sistemdeki tedarikçilerdeki karşılaştırması: bağlı kaynaklar + bekleyen adaylar, net maliyet ₺ ile. */
+/** Bu ürünün BAĞLI (gerçekten eklenmiş) tedarikçi kaynaklarının karşılaştırması, net maliyet ₺ ile.
+ *  Adaylar burada GÖSTERİLMEZ — onlar yalnız "Birleştirme Önerileri" sayfasından eklenir. */
 export async function getSourceComparison(mscId: string): Promise<SourceComparison | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
@@ -64,29 +65,19 @@ export async function getSourceComparison(mscId: string): Promise<SourceComparis
   if (!msc) return null;
 
   const linkedRows = await listMscSources(tid, mscId);
-  const candRows = await listSourceCandidatesForMsc(tid, mscId);
 
   const linkedSources: Source[] = linkedRows.map(toSource);
   const activeSrc = resolvePriceSource(linkedSources, (msc.priceStrategy as PriceStrategy) ?? "primary");
   const siteStock = linkedSources.length ? resolveStock(linkedSources, (msc.stockStrategy as StockStrategy) ?? "price_source", activeSrc) : 0;
   const activeFpId = activeSrc?.feedProductId ?? null;
 
-  const rows: CompareRow[] = [
-    ...linkedRows.map((r): CompareRow => ({
-      key: `s-${r.id}`, feedProductId: r.feedProductId, mscSourceId: r.id, suggestionId: null,
-      supplierName: r.supplierName ?? r.feedName ?? "Tedarikçi", feedName: r.feedName ?? "—",
-      productName: r.productName ?? "—", gtin: r.gtin,
-      currency: r.currency ?? "TRY", listPrice: r.listPrice ?? "0", netCostTRY: netCostTRY(toSource(r)), stock: r.stock ?? 0,
-      isPrimary: r.isPrimary, isActive: r.feedProductId === activeFpId, isCheapest: false,
-    })),
-    ...candRows.map((r): CompareRow => ({
-      key: `c-${r.suggestionId}`, feedProductId: r.feedProductId, mscSourceId: null, suggestionId: r.suggestionId,
-      supplierName: r.supplierName ?? r.feedName ?? "Tedarikçi", feedName: r.feedName ?? "—",
-      productName: r.productName ?? "—", gtin: r.gtin,
-      currency: r.currency ?? "TRY", listPrice: r.listPrice ?? "0", netCostTRY: netCostTRY(toSource(r)), stock: r.stock ?? 0,
-      isPrimary: false, isActive: false, isCheapest: false, method: r.method, score: r.score,
-    })),
-  ];
+  const rows: CompareRow[] = linkedRows.map((r): CompareRow => ({
+    key: `s-${r.id}`, feedProductId: r.feedProductId, mscSourceId: r.id, suggestionId: null,
+    supplierName: r.supplierName ?? r.feedName ?? "Tedarikçi", feedName: r.feedName ?? "—",
+    productName: r.productName ?? "—", gtin: r.gtin,
+    currency: r.currency ?? "TRY", listPrice: r.listPrice ?? "0", netCostTRY: netCostTRY(toSource(r)), stock: r.stock ?? 0,
+    isPrimary: r.isPrimary, isActive: r.feedProductId === activeFpId, isCheapest: false,
+  }));
 
   // En ucuz: stokta olan satırlar arasında en düşük net maliyet (hiçbiri stokta değilse tümü arasında).
   const pool = rows.some((r) => r.stock > 0) ? rows.filter((r) => r.stock > 0) : rows;
