@@ -51,6 +51,8 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
   const [tab, setTab] = React.useState("temel");
   const marginRef = React.useRef<HTMLInputElement>(null);
   const onTabChange = (v: string) => { setTab(v); if (v === "fiyat") setTimeout(() => { marginRef.current?.focus(); marginRef.current?.select(); }, 60); };
+  // md+ ekranda dikey (sol) sekme: tam genişlik, sola hizalı, doğal yükseklik.
+  const vTab = "md:h-auto md:w-full md:flex-none md:justify-start md:px-3 md:py-2";
   const formRef = React.useRef<HTMLFormElement>(null);
   const set = <K extends keyof F>(k: K, v: F[K]) => setF((s) => ({ ...s, [k]: v }));
   const router = useRouter();
@@ -209,21 +211,23 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
       </div>
 
       <form ref={formRef} onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
-        <Tabs value={tab} onValueChange={onTabChange}>
-          <TabsList className="flex-wrap">
-            <TabsTrigger value="temel">Temel Bilgiler</TabsTrigger>
-            <TabsTrigger value="gorsel">Görseller {images.length > 0 && <Badge variant="secondary" className="ml-1">{images.length}</Badge>}</TabsTrigger>
-            <TabsTrigger value="fiyat">Fiyatlandırma</TabsTrigger>
-            <TabsTrigger value="iskonto">Kademeli İskonto</TabsTrigger>
-            <TabsTrigger value="stok">Stok &amp; Sipariş</TabsTrigger>
-            <TabsTrigger value="nakliye">Nakliye</TabsTrigger>
-            <TabsTrigger value="seo">SEO</TabsTrigger>
-            <TabsTrigger value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
-            <TabsTrigger value="analiz">Ürün Analizi</TabsTrigger>
-            <TabsTrigger value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
-            <TabsTrigger value="rakip">Rakip Fiyatları</TabsTrigger>
-            <TabsTrigger value="sites">Aktif Siteler</TabsTrigger>
+        <Tabs value={tab} onValueChange={onTabChange} orientation="vertical" className="md:flex-row md:items-start md:gap-4">
+          <TabsList className="h-auto w-full flex-wrap justify-start md:sticky md:top-4 md:w-52 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch">
+            <TabsTrigger className={vTab} value="temel">Temel Bilgiler</TabsTrigger>
+            <TabsTrigger className={vTab} value="gorsel">Görseller {images.length > 0 && <Badge variant="secondary" className="ml-1">{images.length}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="fiyat">Fiyatlandırma</TabsTrigger>
+            <TabsTrigger className={vTab} value="iskonto">Kademeli İskonto</TabsTrigger>
+            <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
+            <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
+            <TabsTrigger className={vTab} value="seo">SEO</TabsTrigger>
+            <TabsTrigger className={vTab} value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="analiz">Ürün Analizi</TabsTrigger>
+            <TabsTrigger className={vTab} value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
+            <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
+            <TabsTrigger className={vTab} value="sites">Aktif Siteler</TabsTrigger>
           </TabsList>
+
+          <div className="min-w-0 flex-1">
 
           <TabsContent value="temel" className="space-y-4 pt-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -378,6 +382,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
                 </div>
               )}
           </TabsContent>
+          </div>
         </Tabs>
 
         {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && !(tab === "iskonto" && !discountsEnabled) && (
