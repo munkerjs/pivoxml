@@ -47,7 +47,7 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
       // Erişim hatası mı yoksa selector eşleşmedi mi? — teşhis için ayır.
       const fetchFailed = !res.ok;
       const reason = fetchFailed ? (res.error ?? "erişim hatası") : "sayfa açıldı ama fiyat selector'ı eşleşmedi";
-      if ((res.error ?? "").includes("404")) removed404.add(l.mscId); // sayfa kaldırılmış → aday
+      if (l.mscId && (res.error ?? "").includes("404")) removed404.add(l.mscId); // sayfa kaldırılmış → aday (yalnız bize ait ürün)
       await recordObservation(tenantId, l.id, { price: null, salePrice: null, stock: null, brand: null, category: null, sku: null, error: reason });
       await logScrapeEvent(tenantId, { targetId, linkId: l.id, mscId: l.mscId, kind: fetchFailed ? "fetch_error" : "selector_miss", message: `${l.url} — ${reason}` });
       continue;
@@ -60,8 +60,11 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
     if (prevEff > 0 && Math.abs(prevEff - eff) >= 0.01) {
       await logScrapeEvent(tenantId, { targetId, linkId: l.id, mscId: l.mscId, kind: "price_change", oldValue: prevEff, newValue: eff, message: l.url });
     }
-    const prev = bestByMsc.get(l.mscId);
-    if (prev == null || eff < prev) bestByMsc.set(l.mscId, eff);
+    // Bize ait olmayan (mscId=null) linkler yalnız gözlemlenir, repricing'e girmez.
+    if (l.mscId) {
+      const prev = bestByMsc.get(l.mscId);
+      if (prev == null || eff < prev) bestByMsc.set(l.mscId, eff);
+    }
   }
 
   for (const [mscId, comp] of bestByMsc) {

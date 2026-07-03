@@ -32,22 +32,30 @@ export async function searchProducts(q: string): Promise<MscSkuHit[]> {
   const t = await currentTenantId();
   return t && q.trim().length >= 2 ? searchMscBySku(t, q.trim(), 15) : [];
 }
-/** Takip ekranından rakip link ekle (ürün detayına gitmeden). */
-export async function addTrackingLink(mscId: string, targetId: string, url: string): Promise<{ ok: boolean; error?: string }> {
+/** Takip ekranından rakip link ekle. mscId null → bize ait olmayan ürün (title zorunlu, sadece takip). */
+export async function addTrackingLink(mscId: string | null, title: string | null, targetId: string, url: string): Promise<{ ok: boolean; error?: string }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum yok." };
-  if (!mscId || !targetId || !url.trim()) return { ok: false, error: "Ürün, rakip site ve URL gerekli." };
+  if (!targetId || !url.trim()) return { ok: false, error: "Rakip site ve URL gerekli." };
+  if (!mscId && !(title ?? "").trim()) return { ok: false, error: "Bir ürün seçin ya da takip adı girin." };
   const limitErr = await checkTrackLimit(t, mscId);
   if (limitErr) return { ok: false, error: limitErr };
-  await addCompetitorLink(t, { mscId, targetId, url: url.trim() });
+  await addCompetitorLink(t, { mscId, targetId, url: url.trim(), title: mscId ? null : (title ?? "").trim() });
   return { ok: true };
+}
+/** Rakip takip kullanımı: kaç ürün takipte + paket limiti (null = sınırsız). */
+export async function getTrackingUsage(): Promise<{ count: number; limit: number | null }> {
+  const t = await currentTenantId();
+  if (!t) return { count: 0, limit: null };
+  const [count, limit] = await Promise.all([countTrackedProducts(t), getTenantLimit(t, "maxCompetitorProducts")]);
+  return { count, limit };
 }
 
 /** Paket limiti: yeni bir ürün (henüz takipte değil) eklerken maxCompetitorProducts aşılırsa hata metni döner. */
-async function checkTrackLimit(tenantId: string, mscId: string): Promise<string | null> {
+async function checkTrackLimit(tenantId: string, mscId: string | null): Promise<string | null> {
   const limit = await getTenantLimit(tenantId, "maxCompetitorProducts");
   if (limit == null) return null; // sınırsız
-  if (await isMscTracked(tenantId, mscId)) return null; // zaten takipte → yeni ürün sayılmaz
+  if (mscId && await isMscTracked(tenantId, mscId)) return null; // zaten takipte → yeni ürün sayılmaz
   if ((await countTrackedProducts(tenantId)) >= limit) {
     return `Paket limitiniz doldu: en fazla ${limit} ürün rakip takibine alınabilir. Yeni ürün eklemek için paketinizi yükseltin.`;
   }
@@ -72,20 +80,26 @@ export async function createProductRule(mscId: string, productName: string, kind
 }
 
 export interface CompareRow {
-  linkId: string; mscId: string; productName: string; sku: string | null; targetName: string; url: string;
-  ourPrice: number; compPrice: number | null; diff: number | null; diffPct: number | null;
-  status: "cheaper" | "expensive" | "equal" | "nodata"; lastScrapedAt: string | null; lastError: string | null;
+  linkId: string; mscId: string | null; productName: string; sku: string | null; targetName: string; url: string;
+  ourPrice: number | null; compPrice: number | null; diff: number | null; diffPct: number | null;
+  status: "cheaper" | "expensive" | "equal" | "nodata" | "external"; lastScrapedAt: string | null; lastError: string | null;
 }
-/** Takip edilen ürünler: bizim fiyat (KDV hariç) vs rakip (KDV hariç normalize) + fark/durum. */
+/** Takip edilen ürünler: bizim fiyat (KDV hariç) vs rakip (KDV hariç normalize) + fark/durum.
+ *  mscId=null (bize ait olmayan) → karşılaştırma yok, yalnız rakip fiyatı gösterilir (status "external"). */
 export async function getCompetitorComparison(): Promise<CompareRow[]> {
   const t = await currentTenantId(); if (!t) return [];
   const links = await listCompetitorLinksForTenant(t);
   const priceCache = new Map<string, number>();
   const out: CompareRow[] = [];
   for (const l of links) {
+    const compRaw = parseFloat(l.lastSalePrice ?? l.lastPrice ?? "") || 0;
+    if (!l.mscId) {
+      // Bize ait değil: karşılaştırma yok. Rakip fiyatını ham gösteririz (KDV normalizasyonu için ürünümüz yok).
+      out.push({ linkId: l.linkId, mscId: null, productName: l.productName, sku: null, targetName: l.targetName, url: l.url, ourPrice: null, compPrice: compRaw > 0 ? compRaw : null, diff: null, diffPct: null, status: "external", lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError });
+      continue;
+    }
     let our = priceCache.get(l.mscId);
     if (our === undefined) { const msc = await getMasterStockCard(t, l.mscId); our = msc ? mscPricingOf(msc).saleExVatTRY : 0; priceCache.set(l.mscId, our); }
-    const compRaw = parseFloat(l.lastSalePrice ?? l.lastPrice ?? "") || 0;
     const vat = parseFloat(l.vatRate ?? "") || 0;
     const compExVat = compRaw > 0 ? (l.pricesVatIncluded && vat > 0 ? compRaw / (1 + vat / 100) : compRaw) : null;
     const diff = compExVat != null ? our - compExVat : null; // + = biz pahalıyız

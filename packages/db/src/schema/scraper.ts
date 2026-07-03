@@ -34,7 +34,9 @@ export const scrapeTargets = pgTable("scrape_targets", {
 export const competitorLinks = pgTable("competitor_links", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-  mscId: uuid("msc_id").notNull().references(() => masterStockCards.id, { onDelete: "cascade" }),
+  // Null = bize ait olmayan ürün (sadece rakip fiyat takibi). Bu durumda title kullanılır.
+  mscId: uuid("msc_id").references(() => masterStockCards.id, { onDelete: "cascade" }),
+  title: text("title"), // MSC yoksa gösterilecek takip adı
   targetId: uuid("target_id").notNull().references(() => scrapeTargets.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
   lastPrice: numeric("last_price", { precision: 14, scale: 4 }),

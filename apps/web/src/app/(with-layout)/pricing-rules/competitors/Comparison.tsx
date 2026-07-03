@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
-import { getCompetitorComparison, createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, type CompareRow } from "./actions";
+import { getCompetitorComparison, createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, getTrackingUsage, type CompareRow } from "./actions";
 
 const selCls = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 
@@ -21,7 +21,8 @@ export function Comparison() {
   const [filter, setFilter] = React.useState<"all" | "expensive" | "cheaper">("all");
   const [ruleFor, setRuleFor] = React.useState<CompareRow | null>(null);
   const [adding, setAdding] = React.useState(false);
-  const load = React.useCallback(async () => { setRows(null); setRows(await getCompetitorComparison()); }, []);
+  const [usage, setUsage] = React.useState<{ count: number; limit: number | null } | null>(null);
+  const load = React.useCallback(async () => { setRows(null); const [r, u] = await Promise.all([getCompetitorComparison(), getTrackingUsage()]); setRows(r); setUsage(u); }, []);
   React.useEffect(() => { load(); }, [load]);
 
   const filtered = React.useMemo(() => {
@@ -55,7 +56,8 @@ export function Comparison() {
           <Button size="sm" variant={filter === "expensive" ? "default" : "outline"} onClick={() => setFilter("expensive")} className={filter === "expensive" ? "" : "text-red-600"}>Pahalıyız ({nExp})</Button>
           <Button size="sm" variant={filter === "cheaper" ? "default" : "outline"} onClick={() => setFilter("cheaper")} className={filter === "cheaper" ? "" : "text-emerald-600"}>Ucuzuz ({nChp})</Button>
         </div>
-        <div className="ml-auto flex gap-1">
+        <div className="ml-auto flex items-center gap-2">
+          <UsageBadge usage={usage} />
           <Button size="sm" variant="ghost" onClick={load}><RefreshCw className="size-4" /> Yenile</Button>
           <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" /> Rakip Link Ekle</Button>
         </div>
@@ -73,7 +75,7 @@ export function Comparison() {
           <tbody className="divide-y">
             {filtered.map((r) => (
               <tr key={r.linkId} className="hover:bg-muted/20">
-                <td className="px-3 py-2"><Link href={`/msc/${r.mscId}`} className="font-medium hover:underline">{r.productName}</Link>{r.sku && <span className="ml-1 font-mono text-xs text-muted-foreground">· {r.sku}</span>}</td>
+                <td className="px-3 py-2">{r.mscId ? <Link href={`/msc/${r.mscId}`} className="font-medium hover:underline">{r.productName}</Link> : <span className="font-medium">{r.productName} <Badge variant="outline" className="ml-1">Takip</Badge></span>}{r.sku && <span className="ml-1 font-mono text-xs text-muted-foreground">· {r.sku}</span>}</td>
                 <td className="px-3 py-2 text-muted-foreground">{r.targetName}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{fmt(r.ourPrice)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{r.lastError && r.compPrice == null ? <span title={r.lastError} className="text-amber-600">okunamadı</span> : fmt(r.compPrice)}</td>
@@ -82,11 +84,12 @@ export function Comparison() {
                   {r.status === "expensive" ? <Badge variant="destructive"><TrendingUp className="mr-1 size-3" />Pahalıyız</Badge>
                     : r.status === "cheaper" ? <Badge variant="success"><TrendingDown className="mr-1 size-3" />Ucuzuz</Badge>
                     : r.status === "equal" ? <Badge variant="secondary"><Minus className="mr-1 size-3" />Eşit</Badge>
+                    : r.status === "external" ? <Badge variant="secondary">Sadece takip</Badge>
                     : <Badge variant="outline">Veri yok</Badge>}
                 </td>
                 <td className="px-3 py-2">
                   <div className="flex items-center justify-end gap-1">
-                    <Button size="sm" variant="outline" className="h-7" onClick={() => setRuleFor(r)}><Gavel className="size-3.5" /> Kural</Button>
+                    {r.mscId && <Button size="sm" variant="outline" className="h-7" onClick={() => setRuleFor(r)}><Gavel className="size-3.5" /> Kural</Button>}
                     <a href={r.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası" className="p-1"><ExternalLink className="size-4 text-muted-foreground hover:text-foreground" /></a>
                     <button type="button" title="Rakip linki sil" onClick={async () => { if (await removeTrackingLink(r.linkId).then((x) => x.ok)) { toast.success("Silindi"); load(); } }} className="p-1"><Trash2 className="size-4 text-muted-foreground hover:text-destructive" /></button>
                   </div>
@@ -109,11 +112,22 @@ export function Comparison() {
   );
 }
 
-/** Takip ekranından: ürün ara + rakip site seç + URL → link ekle. */
+function UsageBadge({ usage }: { usage: { count: number; limit: number | null } | null }) {
+  if (!usage) return null;
+  const { count, limit } = usage;
+  if (limit == null) return <span className="text-xs text-muted-foreground">Takip: {count} ürün</span>;
+  const remaining = Math.max(0, limit - count);
+  const full = count >= limit;
+  return <span className={`rounded-md border px-2 py-1 text-xs ${full ? "border-red-500/40 bg-red-500/10 text-red-600" : "text-muted-foreground"}`}>Takip: {count}/{limit} · kalan {remaining}</span>;
+}
+
+/** Takip ekranından: (opsiyonel) ürün ara + rakip site seç + URL → link ekle. Ürün bize ait değilse takip adı girilir. */
 function AddLinkForm({ onDone }: { onDone: () => void }) {
   const [q, setQ] = React.useState("");
   const [hits, setHits] = React.useState<MscSkuHit[]>([]);
   const [picked, setPicked] = React.useState<MscSkuHit | null>(null);
+  const [notOurs, setNotOurs] = React.useState(false);
+  const [title, setTitle] = React.useState("");
   const [targets, setTargets] = React.useState<{ id: string; name: string }[]>([]);
   const [targetId, setTargetId] = React.useState("");
   const [url, setUrl] = React.useState("");
@@ -121,23 +135,32 @@ function AddLinkForm({ onDone }: { onDone: () => void }) {
 
   React.useEffect(() => { getTargets().then((ts) => setTargets(ts.map((t) => ({ id: t.id, name: t.name })))); }, []);
   React.useEffect(() => {
-    if (picked || q.trim().length < 2) { setHits([]); return; }
+    if (notOurs || picked || q.trim().length < 2) { setHits([]); return; }
     const id = setTimeout(() => { searchProducts(q).then(setHits); }, 250);
     return () => clearTimeout(id);
-  }, [q, picked]);
+  }, [q, picked, notOurs]);
 
   const save = async () => {
-    if (!picked) { toast.error("Ürün seçin."); return; }
+    if (!notOurs && !picked) { toast.error("Ürün seçin veya 'bize ait değil'i işaretleyin."); return; }
+    if (notOurs && !title.trim()) { toast.error("Takip adı girin."); return; }
     if (!targetId) { toast.error("Rakip site seçin."); return; }
     if (!url.trim()) { toast.error("Rakip ürün URL'si gerekli."); return; }
     setSaving(true);
-    const r = await addTrackingLink(picked.id, targetId, url);
+    const r = await addTrackingLink(notOurs ? null : picked!.id, notOurs ? title.trim() : null, targetId, url);
     setSaving(false);
     if (r.ok) { toast.success("Rakip link eklendi"); onDone(); } else toast.error(r.error ?? "Eklenemedi");
   };
 
   return (
     <div className="space-y-3">
+      <label className="flex items-center gap-2 rounded-lg border bg-muted/20 p-2.5 text-sm">
+        <input type="checkbox" checked={notOurs} onChange={(e) => { setNotOurs(e.target.checked); setPicked(null); }} className="size-4" />
+        <span>Bu ürün <strong>bize ait değil</strong> — sadece rakip fiyatını takip et (karşılaştırma yapılmaz).</span>
+      </label>
+
+      {notOurs ? (
+        <div className="space-y-1.5"><Label>Takip Adı</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ör. Rakip XYZ kalem seti" autoFocus /></div>
+      ) : (
       <div className="space-y-1.5">
         <Label>Ürün (isim veya SKU ara)</Label>
         {picked ? (
@@ -160,6 +183,7 @@ function AddLinkForm({ onDone }: { onDone: () => void }) {
           </>
         )}
       </div>
+      )}
       <div className="space-y-1.5">
         <Label>Rakip Site</Label>
         <select className={selCls} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
@@ -179,6 +203,7 @@ function QuickRule({ row, onDone }: { row: CompareRow; onDone: () => void }) {
   const [percent, setPercent] = React.useState("1");
   const [saving, setSaving] = React.useState(false);
   const save = async () => {
+    if (!row.mscId) return;
     setSaving(true);
     const r = await createProductRule(row.mscId, row.productName, kind, parseFloat(percent) || 0);
     setSaving(false);
