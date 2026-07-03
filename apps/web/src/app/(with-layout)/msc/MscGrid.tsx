@@ -70,7 +70,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}${baseFilter?.sold === "yes" ? "?from=sold" : ""}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
-    { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
+    { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => { const v = (getValue() as string) || "—"; return <span title={v} className="block max-w-[200px] truncate">{v}</span>; } },
     { accessorKey: "listPrice", header: "Liste Fiyatı", cell: ({ row }) => {
       const r = row.original;
       const dts = [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num).filter((d) => d > 0);
