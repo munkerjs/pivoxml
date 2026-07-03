@@ -1,11 +1,11 @@
 "use server";
 import {
   listMscSources, removeMscSource, setPrimarySource, setMscStrategies,
-  acceptMergeSuggestion, getMasterStockCard,
+  acceptMergeSuggestion, getMasterStockCard, getFeedProduct, getFeed, getSupplier,
   type MscSourceRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { toSource } from "@/lib/msc/publishCore";
+import { toSource, mscPricingOf } from "@/lib/msc/publishCore";
 import { netCostTRY, resolvePriceSource, resolveStock, type Source, type PriceStrategy, type StockStrategy } from "@/lib/msc/activeSource";
 
 export async function getMscSources(mscId: string): Promise<MscSourceRow[]> {
@@ -65,6 +65,25 @@ export async function getSourceComparison(mscId: string): Promise<SourceComparis
   if (!msc) return null;
 
   const linkedRows = await listMscSources(tid, mscId);
+
+  // Hiç bağlı kaynak yoksa (ürün birleştirilmemiş) → ürünün KENDİ kaynak feed'ini sentezle ki tab boş kalmasın.
+  if (linkedRows.length === 0 && msc.sourceFeedProductId) {
+    let supplierName = "Kaynak Feed", feedName = "—";
+    const fp = await getFeedProduct(tid, msc.sourceFeedProductId);
+    if (fp) {
+      const feed = await getFeed(tid, fp.feedId);
+      feedName = feed?.name ?? "—";
+      if (feed?.supplierId) { const sup = await getSupplier(tid, feed.supplierId); supplierName = sup?.name ?? feedName; }
+    }
+    const pricing = mscPricingOf(msc);
+    const origin: CompareRow = {
+      key: "origin", feedProductId: msc.sourceFeedProductId, mscSourceId: null, suggestionId: null,
+      supplierName, feedName, productName: msc.name, gtin: msc.barcode ?? null,
+      currency: msc.costCurrency ?? "TRY", listPrice: msc.listPrice ?? "0", netCostTRY: pricing.netCostTRY, stock: msc.stock ?? 0,
+      isPrimary: true, isActive: true, isCheapest: true,
+    };
+    return { priceStrategy: msc.priceStrategy, stockStrategy: msc.stockStrategy, linkedCount: 0, activeSupplier: supplierName, activeNetCost: pricing.netCostTRY, siteStock: msc.stock ?? 0, rows: [origin] };
+  }
 
   const linkedSources: Source[] = linkedRows.map(toSource);
   const activeSrc = resolvePriceSource(linkedSources, (msc.priceStrategy as PriceStrategy) ?? "primary");
