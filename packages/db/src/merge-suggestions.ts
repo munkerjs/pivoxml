@@ -1,4 +1,4 @@
-import { and, eq, sql, desc } from "drizzle-orm";
+import { and, eq, sql, desc, inArray } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -62,6 +62,88 @@ export async function listPendingMergeSuggestions(tenantId: string): Promise<Mer
       .orderBy(desc(ms.score), desc(ms.createdAt));
     return rows as MergeSuggestionRow[];
   });
+}
+
+/** Sayfalı/filtreli birleştirme önerileri — grid için (her iki üründen görsel + fiyat/stok alanları). */
+export interface MergeGridRow {
+  id: string; method: "barcode" | "trigram"; score: string;
+  mscId: string; mscName: string; mscBarcode: string | null; mscBrand: string | null; mscSku: string | null; mscImages: string[] | null;
+  mscListPrice: string | null; mscFxRate: string | null; mscCostCurrency: string | null;
+  mscD1: string | null; mscD2: string | null; mscD3: string | null; mscD4: string | null; mscD5: string | null;
+  candFeedProductId: string; candName: string | null; candGtin: string | null; candBrand: string | null; candImages: string[] | null;
+  candSupplier: string | null; candFeed: string | null;
+  candPrice: string | null; candCurrency: string | null; candPriceConverted: string | null; candStock: number; candDiscountsEnabled: boolean;
+  candD1: string | null; candD2: string | null; candD3: string | null; candD4: string | null; candD5: string | null;
+}
+export interface MergeGridResult { rows: MergeGridRow[]; total: number; barcodeCount: number }
+
+export async function listMergeSuggestionsPage(
+  tenantId: string,
+  opts: { pageIndex: number; pageSize: number; method?: "barcode" | "trigram"; search?: string },
+): Promise<MergeGridResult> {
+  return withTenant(tenantId, async (tx) => {
+    const ms = schema.mergeSuggestions, m = schema.masterStockCards, fp = schema.feedProducts, sup = schema.suppliers, sf = schema.supplierFeeds;
+    const conds = [eq(ms.tenantId, tenantId), eq(ms.status, "pending")];
+    if (opts.method) conds.push(eq(ms.method, opts.method));
+    if (opts.search && opts.search.trim()) {
+      const q = `%${opts.search.trim().toLowerCase()}%`;
+      conds.push(sql`(lower(${m.name}) like ${q} or lower(${fp.name}) like ${q} or lower(coalesce(${m.brand},'')) like ${q} or ${m.barcode} like ${q} or ${fp.gtin} like ${q})`);
+    }
+    const where = and(...conds);
+
+    const rows = await tx
+      .select({
+        id: ms.id, method: ms.method, score: ms.score,
+        mscId: m.id, mscName: m.name, mscBarcode: m.barcode, mscBrand: m.brand, mscSku: m.sku, mscImages: m.images,
+        mscListPrice: m.listPrice, mscFxRate: m.fxRate, mscCostCurrency: m.costCurrency,
+        mscD1: m.discount1, mscD2: m.discount2, mscD3: m.discount3, mscD4: m.discount4, mscD5: m.discount5,
+        candFeedProductId: fp.id, candName: fp.name, candGtin: fp.gtin, candBrand: fp.brand, candImages: fp.images,
+        candSupplier: sup.name, candFeed: sf.name,
+        candPrice: fp.price, candCurrency: fp.currency, candPriceConverted: fp.priceConverted, candStock: fp.stock, candDiscountsEnabled: sf.discountsEnabled,
+        candD1: fp.discount1, candD2: fp.discount2, candD3: fp.discount3, candD4: fp.discount4, candD5: fp.discount5,
+      })
+      .from(ms)
+      .innerJoin(m, eq(m.id, ms.mscId))
+      .innerJoin(fp, eq(fp.id, ms.candidateFeedProductId))
+      .leftJoin(sf, eq(sf.id, fp.feedId))
+      .leftJoin(sup, eq(sup.id, fp.supplierId))
+      .where(where)
+      .orderBy(desc(ms.method), desc(ms.score), desc(ms.createdAt))
+      .limit(opts.pageSize).offset(opts.pageIndex * opts.pageSize);
+
+    const [{ total }] = await tx.select({ total: sql<number>`count(*)::int` }).from(ms)
+      .innerJoin(m, eq(m.id, ms.mscId)).innerJoin(fp, eq(fp.id, ms.candidateFeedProductId)).where(where);
+    const [{ barcodeCount }] = await tx.select({ barcodeCount: sql<number>`count(*)::int` }).from(ms)
+      .where(and(eq(ms.tenantId, tenantId), eq(ms.status, "pending"), eq(ms.method, "barcode")));
+
+    return { rows: rows as MergeGridRow[], total, barcodeCount };
+  });
+}
+
+/** Birden çok öneriyi reddeder. */
+export async function rejectMergeSuggestions(tenantId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.mergeSuggestions).set({ status: "rejected", updatedAt: new Date() })
+      .where(and(eq(schema.mergeSuggestions.tenantId, tenantId), inArray(schema.mergeSuggestions.id, ids)));
+  });
+}
+
+/** Birden çok öneriyi kabul eder (tek tek acceptMergeSuggestion). Kaç tanesi başarılı döner. */
+export async function acceptMergeSuggestions(tenantId: string, ids: string[]): Promise<number> {
+  let ok = 0;
+  for (const id of ids) { const r = await acceptMergeSuggestion(tenantId, id); if (r.ok) ok++; }
+  return ok;
+}
+
+/** Tüm bekleyen BARKOD eşleşmelerini (yüksek güven) toplu birleştirir. Kaç tanesi eklendi döner. */
+export async function acceptAllBarcodeSuggestions(tenantId: string): Promise<number> {
+  const ids = await withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ id: schema.mergeSuggestions.id }).from(schema.mergeSuggestions)
+      .where(and(eq(schema.mergeSuggestions.tenantId, tenantId), eq(schema.mergeSuggestions.status, "pending"), eq(schema.mergeSuggestions.method, "barcode")));
+    return rows.map((r) => r.id);
+  });
+  return acceptMergeSuggestions(tenantId, ids);
 }
 
 /** Bekleyen öneri sayısı (nav rozeti için). */
