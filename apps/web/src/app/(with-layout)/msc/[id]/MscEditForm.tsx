@@ -364,7 +364,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </TabsContent>
 
           <TabsContent value="kaynaklar" className="pt-4">
-            <SourcesTab mscId={msc.id} priceStrategy={msc.priceStrategy} stockStrategy={msc.stockStrategy} />
+            <SourcesTab mscId={msc.id} />
           </TabsContent>
 
           <TabsContent value="rakip" className="pt-4">

@@ -3,12 +3,12 @@ import { auth } from "@/auth";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import {
   listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
-  listChannelsPage, pendingMergeCount, listMyNotifications,
+  listChannelsPage, listMyNotifications,
 } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/feeds/format";
 import {
-  Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, GitMerge,
+  Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Radar,
   ArrowRight, Bell, ClipboardList, SlidersHorizontal,
 } from "lucide-react";
 
@@ -22,27 +22,26 @@ export default async function DashboardPage() {
   const [session, tid, uid] = await Promise.all([auth(), currentTenantId(), currentUserId()]);
   const active = ((session?.user as { memberships?: Membership[] } | undefined)?.memberships ?? [])[0];
 
-  let nSup = 0, nFeed = 0, nPool = 0, nPending = 0, nPublished = 0, nChan = 0, nMerge = 0;
+  let nSup = 0, nFeed = 0, nPool = 0, nPending = 0, nPublished = 0, nChan = 0;
   let notifs: Awaited<ReturnType<typeof listMyNotifications>> = [];
   if (tid) {
-    const [sup, feed, pool, pend, pub, chan, merge, ns] = await Promise.all([
+    const [sup, feed, pool, pend, pub, chan, ns] = await Promise.all([
       listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
       listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
       getAllFeedProductTabCounts(tid),
       listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "no" } }),
       listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "yes" } }),
       listChannelsPage(tid, { pageIndex: 0, pageSize: 1 }),
-      pendingMergeCount(tid),
       uid ? listMyNotifications(tid, uid, 6) : Promise.resolve([]),
     ]);
-    nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; nMerge = merge; notifs = ns;
+    nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; notifs = ns;
   }
 
   const stats = [
     { label: "Tedarikçiler", value: nSup, icon: Truck, href: "/suppliers" },
     { label: "Tedarikçi Feed'leri", value: nFeed, icon: CloudDownload, href: "/feeds" },
     { label: "Bağlı Siteler", value: nChan, icon: Store, href: "/channels" },
-    { label: "Bekleyen Birleştirme", value: nMerge, icon: GitMerge, href: "/pricing-rules/merge", accent: nMerge > 0 },
+    { label: "Rakip Fiyat Takibi", value: "", icon: Radar, href: "/pricing-rules/competitors" },
   ];
 
   const pipeline = [
@@ -55,7 +54,7 @@ export default async function DashboardPage() {
     { label: "Tedarikçi Feedleri", href: "/feeds", icon: CloudDownload },
     { label: "Ürün Havuzu", href: "/feeds/products", icon: PackageSearch },
     { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
-    { label: "Birleştirme Önerileri", href: "/pricing-rules/merge", icon: GitMerge },
+    { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
     { label: "Siteler", href: "/channels", icon: Store },
     { label: "Siparişler", href: "/channels/orders", icon: ClipboardList },
   ];
@@ -73,10 +72,10 @@ export default async function DashboardPage() {
           const Icon = s.icon;
           return (
             <Link key={s.label} href={s.href}>
-              <Card className={`transition-colors hover:border-primary/50 ${s.accent ? "border-primary/40 bg-primary/5" : ""}`}>
+              <Card className="transition-colors hover:border-primary/50">
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                   <CardTitle className="text-sm font-medium text-muted-foreground">{s.label}</CardTitle>
-                  <Icon className={`size-4 ${s.accent ? "text-primary" : "text-muted-foreground"}`} />
+                  <Icon className="size-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent><div className="text-2xl font-bold">{s.value}</div></CardContent>
               </Card>
