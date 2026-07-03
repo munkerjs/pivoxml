@@ -353,7 +353,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </TabsContent>
 
           <TabsContent value="analiz" className="pt-4">
-            <ProductAnalysisTab mscId={msc.id} onGenerateContent={(opts) => runAi(true, opts)} />
+            <ProductAnalysisTab mscId={msc.id} productName={msc.name} onGenerateContent={(opts) => runAi(true, opts)} />
           </TabsContent>
 
           <TabsContent value="kaynaklar" className="pt-4">

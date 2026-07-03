@@ -1,13 +1,15 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Sparkles, Loader2, RefreshCw, TrendingUp, Megaphone, ListTree, Search, Bot, PenLine, CalendarDays, Package, LineChart, Tag, ArrowUpRight, ArrowDownRight, ArrowRight } from "lucide-react";
+import { Sparkles, Loader2, RefreshCw, TrendingUp, Megaphone, ListTree, Search, Bot, PenLine, CalendarDays, Package, LineChart, Tag, ArrowUpRight, ArrowDownRight, ArrowRight, Download, FileText, FileSpreadsheet, Printer, Mail } from "lucide-react";
 import type { AnalysisRow, AnalysisResult } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { getProductAnalysis, runProductAnalysisAction, type AnalysisTarget } from "@/app/(with-layout)/msc/analysisActions";
 import { listLinkableProducts, type AiFillOptions } from "@/app/(with-layout)/msc/actions";
+import { exportAnalysis } from "./analysisExport";
 
 /** Bölüm başlığı + ikon. wide → lg'de tam satır kaplar. */
 function Section({ icon: Icon, title, children, wide }: { icon: React.ElementType; title: string; children: React.ReactNode; wide?: boolean }) {
@@ -101,7 +103,7 @@ const fmtDate = (d: Date | string) => new Date(d).toLocaleString("tr-TR", { date
 
 /** Ürün Analizi tabı — kayıtlı analizi gösterir; yoksa AI ile üretir. MSC veya feed ürününe göre ortak.
  *  onGenerateContent verilirse: analizden sonra "bu strateji ile açıklama & SEO üret" butonu gösterilir. */
-export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateContent }: AnalysisTarget & { initial?: AnalysisRow | null; onGenerateContent?: (opts: AiFillOptions) => Promise<void> | void }) {
+export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateContent, productName }: AnalysisTarget & { initial?: AnalysisRow | null; onGenerateContent?: (opts: AiFillOptions) => Promise<void> | void; productName?: string }) {
   const target = React.useMemo<AnalysisTarget>(() => ({ mscId, feedProductId }), [mscId, feedProductId]);
   const [row, setRow] = React.useState<AnalysisRow | null>(initial ?? null);
   const [loading, setLoading] = React.useState(initial === undefined);
@@ -168,6 +170,17 @@ export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateCo
               {genBusy ? "Üretiliyor…" : "Bu strateji ile açıklama & SEO üret"}
             </Button>
           )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm"><Download className="size-4" /> Dışa Aktar</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => exportAnalysis("pdf", row.result, productName ?? "Ürün Analizi")}><Printer className="size-4" /> PDF (yazdır)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportAnalysis("word", row.result, productName ?? "Ürün Analizi")}><FileText className="size-4" /> Word (.doc)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportAnalysis("excel", row.result, productName ?? "Ürün Analizi")}><FileSpreadsheet className="size-4" /> Excel (.csv)</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportAnalysis("mail", row.result, productName ?? "Ürün Analizi")}><Mail className="size-4" /> E-posta gönder</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" size="sm" onClick={run} disabled={running || genBusy}>
             {running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
             {running ? "Yenileniyor…" : "Yeniden Analiz Et"}
