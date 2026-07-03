@@ -2,12 +2,16 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Search, ExternalLink, RefreshCw, TrendingDown, TrendingUp, Minus, Gavel, ArrowDown, ArrowUp, PackageX } from "lucide-react";
+import { Loader2, Search, ExternalLink, RefreshCw, TrendingDown, TrendingUp, Minus, Gavel, ArrowDown, ArrowUp, PackageX, Plus, Trash2 } from "lucide-react";
+import type { MscSkuHit } from "@velocity/db";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
-import { getCompetitorComparison, createProductRule, type CompareRow } from "./actions";
+import { getCompetitorComparison, createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, type CompareRow } from "./actions";
+
+const selCls = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 
 const fmt = (x: number | null) => (x == null ? "—" : x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₺");
 
@@ -16,6 +20,7 @@ export function Comparison() {
   const [q, setQ] = React.useState("");
   const [filter, setFilter] = React.useState<"all" | "expensive" | "cheaper">("all");
   const [ruleFor, setRuleFor] = React.useState<CompareRow | null>(null);
+  const [adding, setAdding] = React.useState(false);
   const load = React.useCallback(async () => { setRows(null); setRows(await getCompetitorComparison()); }, []);
   React.useEffect(() => { load(); }, [load]);
 
@@ -30,7 +35,13 @@ export function Comparison() {
   const nExp = rows.filter((r) => r.status === "expensive").length;
   const nChp = rows.filter((r) => r.status === "cheaper").length;
 
-  if (rows.length === 0) return <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">Takip edilen ürün yok. Ürün detayındaki &quot;Rakip Fiyatları&quot; sekmesinden rakip link ekleyin.</p>;
+  if (rows.length === 0) return (
+    <div className="space-y-3">
+      <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" /> Rakip Link Ekle</Button></div>
+      <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">Takip edilen ürün yok. &quot;Rakip Link Ekle&quot; ile ya da ürün detayındaki &quot;Rakip Fiyatları&quot; sekmesinden ekleyin.</p>
+      <Modal open={adding} onClose={() => setAdding(false)} title="Rakip Link Ekle" className="max-w-lg"><AddLinkForm onDone={() => { setAdding(false); load(); }} /></Modal>
+    </div>
+  );
 
   return (
     <div className="space-y-3">
@@ -44,7 +55,10 @@ export function Comparison() {
           <Button size="sm" variant={filter === "expensive" ? "default" : "outline"} onClick={() => setFilter("expensive")} className={filter === "expensive" ? "" : "text-red-600"}>Pahalıyız ({nExp})</Button>
           <Button size="sm" variant={filter === "cheaper" ? "default" : "outline"} onClick={() => setFilter("cheaper")} className={filter === "cheaper" ? "" : "text-emerald-600"}>Ucuzuz ({nChp})</Button>
         </div>
-        <Button size="sm" variant="ghost" onClick={load} className="ml-auto"><RefreshCw className="size-4" /> Yenile</Button>
+        <div className="ml-auto flex gap-1">
+          <Button size="sm" variant="ghost" onClick={load}><RefreshCw className="size-4" /> Yenile</Button>
+          <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" /> Rakip Link Ekle</Button>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-lg border">
@@ -73,7 +87,8 @@ export function Comparison() {
                 <td className="px-3 py-2">
                   <div className="flex items-center justify-end gap-1">
                     <Button size="sm" variant="outline" className="h-7" onClick={() => setRuleFor(r)}><Gavel className="size-3.5" /> Kural</Button>
-                    <a href={r.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası"><ExternalLink className="size-4 text-muted-foreground hover:text-foreground" /></a>
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası" className="p-1"><ExternalLink className="size-4 text-muted-foreground hover:text-foreground" /></a>
+                    <button type="button" title="Rakip linki sil" onClick={async () => { if (await removeTrackingLink(r.linkId).then((x) => x.ok)) { toast.success("Silindi"); load(); } }} className="p-1"><Trash2 className="size-4 text-muted-foreground hover:text-destructive" /></button>
                   </div>
                 </td>
               </tr>
@@ -87,6 +102,74 @@ export function Comparison() {
       <Modal open={ruleFor !== null} onClose={() => setRuleFor(null)} title="Kural Oluştur" className="max-w-md">
         {ruleFor && <QuickRule row={ruleFor} onDone={() => setRuleFor(null)} />}
       </Modal>
+      <Modal open={adding} onClose={() => setAdding(false)} title="Rakip Link Ekle" className="max-w-lg">
+        <AddLinkForm onDone={() => { setAdding(false); load(); }} />
+      </Modal>
+    </div>
+  );
+}
+
+/** Takip ekranından: ürün ara + rakip site seç + URL → link ekle. */
+function AddLinkForm({ onDone }: { onDone: () => void }) {
+  const [q, setQ] = React.useState("");
+  const [hits, setHits] = React.useState<MscSkuHit[]>([]);
+  const [picked, setPicked] = React.useState<MscSkuHit | null>(null);
+  const [targets, setTargets] = React.useState<{ id: string; name: string }[]>([]);
+  const [targetId, setTargetId] = React.useState("");
+  const [url, setUrl] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+
+  React.useEffect(() => { getTargets().then((ts) => setTargets(ts.map((t) => ({ id: t.id, name: t.name })))); }, []);
+  React.useEffect(() => {
+    if (picked || q.trim().length < 2) { setHits([]); return; }
+    const id = setTimeout(() => { searchProducts(q).then(setHits); }, 250);
+    return () => clearTimeout(id);
+  }, [q, picked]);
+
+  const save = async () => {
+    if (!picked) { toast.error("Ürün seçin."); return; }
+    if (!targetId) { toast.error("Rakip site seçin."); return; }
+    if (!url.trim()) { toast.error("Rakip ürün URL'si gerekli."); return; }
+    setSaving(true);
+    const r = await addTrackingLink(picked.id, targetId, url);
+    setSaving(false);
+    if (r.ok) { toast.success("Rakip link eklendi"); onDone(); } else toast.error(r.error ?? "Eklenemedi");
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5">
+        <Label>Ürün (isim veya SKU ara)</Label>
+        {picked ? (
+          <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-sm">
+            <span><strong>{picked.name}</strong>{picked.sku && <span className="ml-1 font-mono text-xs text-muted-foreground">· {picked.sku}</span>}</span>
+            <button type="button" onClick={() => { setPicked(null); setQ(""); }} className="text-xs text-primary hover:underline">değiştir</button>
+          </div>
+        ) : (
+          <>
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="En az 2 karakter…" autoFocus />
+            {hits.length > 0 && (
+              <div className="max-h-48 overflow-y-auto rounded-md border">
+                {hits.map((h) => (
+                  <button type="button" key={h.id} onClick={() => { setPicked(h); setHits([]); }} className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
+                    <span className="truncate">{h.name}</span><span className="shrink-0 font-mono text-xs text-muted-foreground">{h.sku}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <Label>Rakip Site</Label>
+        <select className={selCls} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+          <option value="">— Seçin —</option>
+          {targets.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        {targets.length === 0 && <p className="text-xs text-muted-foreground">Önce &quot;Rakip Siteler&quot; sekmesinden bir site tanımlayın.</p>}
+      </div>
+      <div className="space-y-1.5"><Label>Rakip Ürün URL&apos;si</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://rakip.com/urun/..." /></div>
+      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Ekle</Button></div>
     </div>
   );
 }

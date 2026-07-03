@@ -4,17 +4,21 @@ import { Targets } from "./Targets";
 import { Rules } from "./Rules";
 import { Comparison } from "./Comparison";
 
+const vTab = "md:h-auto md:w-full md:flex-none md:justify-start md:px-3 md:py-2";
+
 export function CompetitorsView() {
   return (
-    <Tabs defaultValue="targets">
-      <TabsList>
-        <TabsTrigger value="targets">Rakip Siteler</TabsTrigger>
-        <TabsTrigger value="tracked">Takip Edilen Ürünler</TabsTrigger>
-        <TabsTrigger value="rules">Repricing Kuralları</TabsTrigger>
+    <Tabs defaultValue="tracked" orientation="vertical" className="md:flex-row md:items-start md:gap-4">
+      <TabsList className="h-auto w-full flex-wrap justify-start md:sticky md:top-4 md:w-56 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch">
+        <TabsTrigger className={vTab} value="tracked">Takip Edilen Ürünler</TabsTrigger>
+        <TabsTrigger className={vTab} value="targets">Rakip Siteler</TabsTrigger>
+        <TabsTrigger className={vTab} value="rules">Repricing Kuralları</TabsTrigger>
       </TabsList>
-      <TabsContent value="targets" className="pt-4"><Targets /></TabsContent>
-      <TabsContent value="tracked" className="pt-4"><Comparison /></TabsContent>
-      <TabsContent value="rules" className="pt-4"><Rules /></TabsContent>
+      <div className="min-w-0 flex-1">
+        <TabsContent value="tracked" className="pt-1"><Comparison /></TabsContent>
+        <TabsContent value="targets" className="pt-1"><Targets /></TabsContent>
+        <TabsContent value="rules" className="pt-1"><Rules /></TabsContent>
+      </div>
     </Tabs>
   );
 }

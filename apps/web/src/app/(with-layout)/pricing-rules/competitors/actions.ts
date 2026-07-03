@@ -2,8 +2,8 @@
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents, getBrandCategoryFacets,
-  listCompetitorLinksForTenant, getMasterStockCard,
-  type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
+  listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink,
+  type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets, type MscSkuHit,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
@@ -25,6 +25,27 @@ export async function saveRule(id: string | null, input: RepricingRuleInput & { 
 }
 export async function removeRule(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteRepricingRule(t, id); return { ok: true }; }
 export async function getScopeFacets(): Promise<BrandCategoryFacets> { const t = await currentTenantId(); return t ? getBrandCategoryFacets(t) : { brands: [], categories: [] }; }
+
+/** Takip ekranından ürün arama (isim/SKU) — rakip link eklerken ürün seçmek için. */
+export async function searchProducts(q: string): Promise<MscSkuHit[]> {
+  const t = await currentTenantId();
+  return t && q.trim().length >= 2 ? searchMscBySku(t, q.trim(), 15) : [];
+}
+/** Takip ekranından rakip link ekle (ürün detayına gitmeden). */
+export async function addTrackingLink(mscId: string, targetId: string, url: string): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, error: "Oturum yok." };
+  if (!mscId || !targetId || !url.trim()) return { ok: false, error: "Ürün, rakip site ve URL gerekli." };
+  await addCompetitorLink(t, { mscId, targetId, url: url.trim() });
+  return { ok: true };
+}
+/** Takip ekranından rakip link sil. */
+export async function removeTrackingLink(linkId: string): Promise<{ ok: boolean }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false };
+  await deleteCompetitorLink(t, linkId);
+  return { ok: true };
+}
 
 /** Takip grid'inden ürün bazlı basit kural: rakibin altına/üstüne veya kaldırılırsa kapat. */
 export async function createProductRule(mscId: string, productName: string, kind: "below" | "above" | "close", percent: number): Promise<{ ok: boolean; error?: string }> {
