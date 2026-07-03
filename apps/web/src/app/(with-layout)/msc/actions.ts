@@ -65,7 +65,7 @@ KURALLAR:
 - Dil: Türkçe. Marka ve model adlarını olduğu gibi koru.
 
 ÇIKTI: SADECE aşağıdaki anahtarlara sahip geçerli bir JSON döndür, başka hiçbir şey yazma:
-{"shortDescription": "<p>...<b>anahtar</b>...</p>", "longDescription": "<h2>...</h2><p>...<b>anahtar</b>...</p><h3>...</h3><ul><li>...</li></ul><h4>Teknik Özellikler</h4><table>...</table>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug", "dimensions": {"weight": "kg cinsinden sayı veya boş", "en": "cm veya boş", "boy": "cm veya boş", "yukseklik": "cm veya boş"}}
+{"shortDescription": "<p>...<b>anahtar</b>...</p>", "longDescription": "<h2>...</h2><p>...<b>anahtar</b>... <a href=\"URL\" target=\"_blank\">ilgili ürün</a> ...</p><h3>...</h3><ul><li>...</li></ul><h4>Teknik Özellikler</h4><table>...</table>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug", "dimensions": {"weight": "kg cinsinden sayı veya boş", "en": "cm veya boş", "boy": "cm veya boş", "yukseklik": "cm veya boş"}}
 "dimensions": Ürünün TİPİK fiziksel ölçülerini biliyorsan tahmini olarak doldur (yalnızca sayı, birim yazma); emin değilsen ilgili alanı BOŞ string bırak — asla uydurma.`;
 
 /** AI ile açıklama + SEO üretir. useAnalysis=true ise önce ürün analizini (yoksa üretip kaydeder) strateji olarak kullanır. */
@@ -115,7 +115,7 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
   const extraBlock = extra ? `\n\nKULLANICI EK TALİMATLARI (öncelikli, mutlaka uygula):\n${extra}` : "";
   const links = (opts?.internalLinks ?? []).filter((l) => l.name && l.url);
   const linkBlock = links.length
-    ? `\n\nİÇ LİNKLEME: Uzun açıklama içinde, bağlamsal olarak UYGUN yerlerde aşağıdaki ürünlere <a href="URL">ürün adı</a> şeklinde doğal iç link ver (zorlama; alakasızsa verme). Yalnızca bu listedeki URL'leri kullan, başka link uydurma:\n${links.map((l) => `- ${l.name} → ${l.url}`).join("\n")}`
+    ? `\n\nİÇ LİNKLEME (ZORUNLU): Uzun açıklama (longDescription) içinde, aşağıdaki ürünlerin HER BİRİNE en az bir kez tam olarak <a href="URL" target="_blank">ürün adı</a> biçiminde iç link ver. Linkleri doğal, bağlamsal cümlelere yerleştir (ör. "…konusunda X ürünümüzü de inceleyebilirsiniz"). SADECE aşağıdaki URL'leri kullan, başka link uydurma. Ürünler:\n${links.map((l) => `- ${l.name} → ${l.url}`).join("\n")}`
     : "";
 
   try {

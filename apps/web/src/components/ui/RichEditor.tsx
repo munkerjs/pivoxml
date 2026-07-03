@@ -3,7 +3,7 @@ import * as React from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
-import { Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, Quote, Link2, Unlink, Undo, Redo } from "lucide-react";
+import { Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, Quote, Link2, Unlink, Undo, Redo, Code2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function ToolBtn({ active, disabled, onClick, title, children }: { active?: boolean; disabled?: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
@@ -22,6 +22,7 @@ const Sep = () => <div className="mx-0.5 my-1 w-px bg-border" />;
  */
 export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number }) {
   const [html, setHtml] = React.useState(defaultValue);
+  const [source, setSource] = React.useState(false); // HTML kaynak (kod) görünümü
   const editor = useEditor({
     extensions: [
       StarterKit,
@@ -67,10 +68,13 @@ export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce }:
         <ToolBtn title="Bağlantı ekle" active={editor.isActive("link")} onClick={setLink}><Link2 className="size-4" /></ToolBtn>
         <ToolBtn title="Bağlantıyı kaldır" disabled={!editor.isActive("link")} onClick={() => editor.chain().focus().unsetLink().run()}><Unlink className="size-4" /></ToolBtn>
         <Sep />
-        <ToolBtn title="Geri al" disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}><Undo className="size-4" /></ToolBtn>
-        <ToolBtn title="Yinele" disabled={!editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}><Redo className="size-4" /></ToolBtn>
+        <ToolBtn title="Geri al" disabled={source || !editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}><Undo className="size-4" /></ToolBtn>
+        <ToolBtn title="Yinele" disabled={source || !editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}><Redo className="size-4" /></ToolBtn>
+        <div className="ml-auto"><ToolBtn title="Kod ile gör/düzenle (HTML)" active={source} onClick={() => { if (source) editor.commands.setContent(html); setSource((s) => !s); }}><Code2 className="size-4" /></ToolBtn></div>
       </div>
-      <EditorContent editor={editor} />
+      {source
+        ? <textarea value={html} onChange={(e) => setHtml(e.target.value)} spellCheck={false} className="min-h-[220px] w-full resize-y bg-transparent p-3 font-mono text-xs leading-relaxed focus:outline-none" />
+        : <EditorContent editor={editor} />}
       <input type="hidden" name={name} value={html} />
     </div>
   );
