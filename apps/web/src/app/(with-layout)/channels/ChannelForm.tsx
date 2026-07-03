@@ -24,6 +24,7 @@ export function ChannelForm({ channel, onDone }: { channel?: ChannelRow; onDone?
     username: channel?.username ?? "",
     appPassword: "",
     pricesTaxInclusive: channel?.pricesTaxInclusive ?? false,
+    smartMatchField: channel?.smartMatchField ?? "sku",
     status: channel?.status ?? true,
   });
   const [saving, setSaving] = useState(false);
@@ -75,6 +76,13 @@ export function ChannelForm({ channel, onDone }: { channel?: ChannelRow; onDone?
             <select name="pricesTaxInclusive" value={f.pricesTaxInclusive ? "inc" : "exc"} onChange={(e) => set("pricesTaxInclusive", e.target.value === "inc")} className={sel}>
               <option value="exc">Fiyatlar KDV hariç yayınlanıyor</option>
               <option value="inc">Fiyatlar KDV dahil yayınlanıyor</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="flex items-center">Eşleştirme Alanı<InfoTip text="SmartStore'da ürünü hangi alanla bulup güncelleyelim? SKU veya Web Servis Numarası (ManufacturerPartNumber). Yayında girdiğiniz eşleştirme değeri bu alanla karşılaştırılır." /></Label>
+            <select name="smartMatchField" value={f.smartMatchField} onChange={(e) => set("smartMatchField", e.target.value as "sku" | "mpn")} className={sel}>
+              <option value="sku">SKU (stok kodu) ile eşleştir</option>
+              <option value="mpn">Web Servis Numarası (ManufacturerPartNumber) ile eşleştir</option>
             </select>
           </div>
         </>

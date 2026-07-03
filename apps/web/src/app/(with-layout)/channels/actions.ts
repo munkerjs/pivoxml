@@ -28,6 +28,7 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
     username: str("username") || null,
     appPassword: String(formData.get("appPassword") ?? ""),
     pricesTaxInclusive: formData.get("pricesTaxInclusive") === "inc",
+    smartMatchField: (str("smartMatchField") || "sku") as "sku" | "mpn",
     status: formData.get("status") === "on",
   };
   if (!input.name) return { ok: false, error: "Site adı zorunludur." };

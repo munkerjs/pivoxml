@@ -8,7 +8,7 @@ import { currentTenantId } from "@/lib/tenant";
 import { wooRequest, wpV2Request } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
 import {
-  smartFindBySku, toPrRules, channelExVatPrice, smartExVatPrice, channelStock, fieldGate,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, channelStock, fieldGate,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 
@@ -144,7 +144,8 @@ export async function checkSmartSku(channelId: string, sku: string): Promise<{ o
   if (!c) return { ok: false, found: false, error: "Site bulunamadı." };
   if (!sku.trim()) return { ok: true, found: false };
   try {
-    const filter = encodeURIComponent(`Sku eq '${sku.trim().replace(/'/g, "''")}'`);
+    // Kanalın eşleştirme alanına göre ara: SKU ya da ManufacturerPartNumber (Web Servis No).
+    const filter = encodeURIComponent(`${smartMatchColumn(c)} eq '${sku.trim().replace(/'/g, "''")}'`);
     const r = await smartRequest(c, `/Products?$filter=${filter}&$top=1&$select=Id,Name`);
     if (!r.ok) return { ok: false, found: false, error: await smartErr(r) };
     const j = (await r.json()) as { value?: { Id?: number; Name?: string }[] };
@@ -230,8 +231,10 @@ async function resolveMscImages(tid: string, msc: MscRow): Promise<string[]> {
  *  - Yoksa → yeni ürün + görsel yükleme + kategori/marka bağlama. */
 async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub: PublicationRow | null, s: PublishSettings, channelId: string): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
   try {
-    const targetSku = (s.externalSku && s.externalSku.trim()) ? s.externalSku.trim() : (msc.sku ?? "").trim();
-    if (!targetSku) return { ok: false, error: "SKU yok. Ürünün SKU'su veya SmartStore SKU alanı gerekli." };
+    // Eşleştirme değeri kanal ayarına göre (SKU ya da ManufacturerPartNumber/Web Servis No).
+    const matchValue = smartMatchValue(c, msc, s.externalSku);
+    if (!matchValue) return { ok: false, error: `Eşleştirme değeri yok. Ürünün ${c.smartMatchField === "mpn" ? "Web Servis No (model no)" : "SKU"}'su veya mağaza eşleştirme alanı gerekli.` };
+    const targetSku = c.smartMatchField === "sku" ? matchValue : ((msc.sku ?? "").trim() || matchValue);
     const price = Number((await smartFinalPrice(tid, c, msc, channelId)).toFixed(2));
     const totalStock = channelStock(msc, s.manualStock);
     const minOrder = Math.max(1, msc.minStock ?? 1);
@@ -245,7 +248,8 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       IsShippingEnabled: true,
     };
     if (msc.barcode) fullBody.Gtin = msc.barcode;
-    if (msc.modelNo) fullBody.ManufacturerPartNumber = msc.modelNo;
+    // MPN eşleştirmede eşleşme değeri = Web Servis No; onu yaz. Aksi halde ürünün model no'su.
+    { const mpn = c.smartMatchField === "mpn" ? matchValue : msc.modelNo; if (mpn) fullBody.ManufacturerPartNumber = mpn; }
     if (s.quantityUnitId) fullBody.QuantityUnitId = s.quantityUnitId;
     if (s.taxCategoryId) fullBody.TaxCategoryId = s.taxCategoryId;
     // Ağırlık/boyut: en=genişlik, boy=uzunluk, yükseklik=height
@@ -259,7 +263,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     // NOT: SeName body'de yazılamaz → aşağıda UrlRecord ile ayarlanır.
 
     const linkedId = pub?.wooProductId ?? null;
-    const foundId = linkedId ?? await smartFindBySku(c, targetSku);
+    const foundId = linkedId ?? await smartFindProduct(c, matchValue);
     let productId: number;
 
     // Görsel: JSON gövde alanı değil (SaveFiles multipart, ekleme mantığı) → FIELD_TO_SMART dışında ayrı ele alınır.

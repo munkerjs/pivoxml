@@ -4,6 +4,8 @@ import { masterStockCards } from "./feeds";
 
 export const channelType = pgEnum("channel_type", ["woocommerce", "smartstore"]);
 export const channelAuthMethod = pgEnum("channel_auth_method", ["rest_api", "app_password"]);
+// SmartStore'da ürünü hangi alanla eşleştirelim: SKU ya da ManufacturerPartNumber (Web Servis Numarası).
+export const smartMatchField = pgEnum("smart_match_field", ["sku", "mpn"]);
 
 /** Satış sitesi (kanal). WooCommerce (REST/App Password) veya SmartStore (OData + public/secret key). */
 export const channels = pgTable("channels", {
@@ -21,6 +23,8 @@ export const channels = pgTable("channels", {
   appPasswordEnc: text("app_password_enc"),
   // SmartStore: mağaza fiyatları KDV dahil mi yayınlanıyor?
   pricesTaxInclusive: boolean("prices_tax_inclusive").notNull().default(false),
+  // SmartStore ürün eşleştirme alanı: "sku" (varsayılan) veya "mpn" (ManufacturerPartNumber / Web Servis No).
+  smartMatchField: smartMatchField("smart_match_field").notNull().default("sku"),
   status: boolean("status").notNull().default(true),
   lastConnectedAt: timestamp("last_connected_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

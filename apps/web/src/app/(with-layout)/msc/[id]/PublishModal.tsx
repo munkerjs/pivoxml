@@ -172,8 +172,8 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
   return (
     <div className="space-y-4">
       <div className="space-y-1.5 rounded-lg border p-3">
-        <Label className="flex items-center gap-2">SmartStore SKU <span className="text-xs font-normal text-muted-foreground">(boş = ürünün kendi SKU'su: {mscSku || "—"})</span></Label>
-        <Input value={externalSku} onChange={(e) => setExternalSku(e.target.value)} placeholder={mscSku || "SmartStore'daki ürün SKU'su"} />
+        <Label className="flex items-center gap-2">SmartStore Eşleştirme Değeri <span className="text-xs font-normal text-muted-foreground">(SKU ya da Web Servis No — site ayarına göre; boş = ürünün kendi değeri)</span></Label>
+        <Input value={externalSku} onChange={(e) => setExternalSku(e.target.value)} placeholder={mscSku || "SmartStore'daki eşleştirme değeri"} />
         {targetSku && (
           <div className="flex items-center gap-1.5 text-sm">
             {sku.status === "checking" && <><Loader2 className="size-4 animate-spin text-muted-foreground" /><span className="text-muted-foreground">SmartStore'da kontrol ediliyor…</span></>}

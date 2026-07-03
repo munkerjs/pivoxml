@@ -11,9 +11,19 @@ import { smartRequest } from "../smartstore/client";
 import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
 
-/** SmartStore'da SKU ile ürünü bulur (varsa Id döner). */
-export async function smartFindBySku(c: ChannelCredentials, sku: string): Promise<number | null> {
-  const filter = encodeURIComponent(`Sku eq '${sku.replace(/'/g, "''")}'`);
+/** Kanalın eşleştirme alanına göre SmartStore OData alan adı (SKU ya da ManufacturerPartNumber). */
+export const smartMatchColumn = (c: ChannelCredentials) => (c.smartMatchField === "mpn" ? "ManufacturerPartNumber" : "Sku");
+
+/** Eşleştirmede kullanılacak değer: yayına özel externalSku > (mpn ise modelNo, değilse sku). */
+export function smartMatchValue(c: ChannelCredentials, msc: MscRow, externalSku?: string | null): string {
+  const own = c.smartMatchField === "mpn" ? msc.modelNo : msc.sku;
+  return (externalSku && externalSku.trim()) || own || "";
+}
+
+/** SmartStore'da ürünü kanalın eşleştirme alanı (SKU/ManufacturerPartNumber) ile bulur (varsa Id döner). */
+export async function smartFindProduct(c: ChannelCredentials, value: string): Promise<number | null> {
+  if (!value) return null;
+  const filter = encodeURIComponent(`${smartMatchColumn(c)} eq '${value.replace(/'/g, "''")}'`);
   const res = await smartRequest(c, `/Products?$filter=${filter}&$top=1&$select=Id`);
   if (!res.ok) return null;
   const j = (await res.json()) as { value?: { Id?: number }[] };
@@ -91,7 +101,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
       const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
       const vat = parseFloat(msc.vatRate ?? "") || 0;
       const price = c.pricesTaxInclusive ? priceExOrInc * (1 + vat / 100) : priceExOrInc;
-      const id = pub.wooProductId ?? await smartFindBySku(c, pub.externalSku || msc.sku || "");
+      const id = pub.wooProductId ?? await smartFindProduct(c, smartMatchValue(c, msc, pub.externalSku));
       if (!id) { failed++; continue; }
       const body: Record<string, unknown> = { Published: true };
       if (wantPrice) body.Price = Number(price.toFixed(2));

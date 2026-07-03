@@ -5,26 +5,27 @@ import { encryptSecret, decryptSecret } from "./crypto";
 
 export type ChannelType = "woocommerce" | "smartstore";
 export type ChannelAuthMethod = "rest_api" | "app_password";
+export type SmartMatchField = "sku" | "mpn";
 
 export interface ChannelRow {
   id: string; tenantId: string; name: string; type: ChannelType; storeUrl: string;
   authMethod: ChannelAuthMethod; consumerKey: string | null; username: string | null;
-  hasConsumerSecret: boolean; hasAppPassword: boolean; pricesTaxInclusive: boolean; status: boolean;
+  hasConsumerSecret: boolean; hasAppPassword: boolean; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField; status: boolean;
   lastConnectedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 
 export interface ChannelInput {
   name: string; type?: ChannelType; storeUrl?: string; authMethod?: ChannelAuthMethod;
   consumerKey?: string | null; consumerSecret?: string; username?: string | null; appPassword?: string;
-  pricesTaxInclusive?: boolean; status?: boolean;
+  pricesTaxInclusive?: boolean; smartMatchField?: SmartMatchField; status?: boolean;
 }
 
 export interface ChannelCredentials {
-  type: ChannelType; authMethod: ChannelAuthMethod; storeUrl: string; pricesTaxInclusive: boolean;
+  type: ChannelType; authMethod: ChannelAuthMethod; storeUrl: string; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField;
   consumerKey: string | null; consumerSecret: string | null; username: string | null; appPassword: string | null;
 }
 
-const ASSIGNABLE = ["name", "type", "storeUrl", "authMethod", "consumerKey", "username", "pricesTaxInclusive", "status"] as const;
+const ASSIGNABLE = ["name", "type", "storeUrl", "authMethod", "consumerKey", "username", "pricesTaxInclusive", "smartMatchField", "status"] as const;
 
 function applyInput(set: Record<string, unknown>, input: Partial<ChannelInput>) {
   for (const k of ASSIGNABLE) if (input[k] !== undefined) set[k] = input[k];
@@ -36,6 +37,7 @@ const ROW_COLS = {
   id: schema.channels.id, tenantId: schema.channels.tenantId, name: schema.channels.name, type: schema.channels.type,
   storeUrl: schema.channels.storeUrl, authMethod: schema.channels.authMethod, consumerKey: schema.channels.consumerKey,
   username: schema.channels.username, pricesTaxInclusive: schema.channels.pricesTaxInclusive,
+  smartMatchField: schema.channels.smartMatchField,
   status: schema.channels.status, lastConnectedAt: schema.channels.lastConnectedAt,
   createdAt: schema.channels.createdAt, updatedAt: schema.channels.updatedAt,
   consumerSecretEnc: schema.channels.consumerSecretEnc, appPasswordEnc: schema.channels.appPasswordEnc,
@@ -97,7 +99,7 @@ export async function getChannelCredentials(tenantId: string, id: string): Promi
     if (!row) return null;
     return {
       type: row.type as ChannelType, authMethod: row.authMethod as ChannelAuthMethod, storeUrl: row.storeUrl,
-      pricesTaxInclusive: row.pricesTaxInclusive,
+      pricesTaxInclusive: row.pricesTaxInclusive, smartMatchField: row.smartMatchField as SmartMatchField,
       consumerKey: row.consumerKey, consumerSecret: row.consumerSecretEnc ? decryptSecret(row.consumerSecretEnc) : null,
       username: row.username, appPassword: row.appPasswordEnc ? decryptSecret(row.appPasswordEnc) : null,
     };
