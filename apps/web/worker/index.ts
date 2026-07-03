@@ -1,9 +1,11 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets } from "@velocity/db";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
+import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
+import { runScrapeTarget } from "../src/lib/scraper/engine";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
@@ -53,6 +55,14 @@ const worker = new Worker<FeedRunJob>(
 
 worker.on("failed", (job, err) => console.error(`[feed-worker] ${job?.data?.feedId} başarısız:`, err.message));
 worker.on("completed", (job) => console.log(`[feed-worker] ${job.data.feedId} tamam`));
+
+const scrapeWorker = new Worker<ScrapeJob>(SCRAPE_QUEUE, async (job) => {
+  const { tenantId, targetId } = job.data;
+  try { const r = await runScrapeTarget(tenantId, targetId); console.log(`[scrape] ${targetId} tamam`, r); }
+  catch (e) { console.error(`[scrape] ${targetId} hata`, (e as Error).message); }
+}, { connection, concurrency: 2 });
+scrapeWorker.on("error", (e) => console.error("[scrape-worker] error", e.message));
+
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 
 // Canlılık sinyali: admin Cron paneli worker'ın ayakta olup olmadığını buradan anlar.
@@ -81,6 +91,15 @@ setInterval(async () => {
       const next = nextAfter(f.cronExpr, from);
       if (next && next.getTime() <= now.getTime()) {
         await enqueueFeedRun({ tenantId: f.tenantId, feedId: f.id, trigger: "scheduled" });
+      }
+    }
+
+    for (const t of await listScheduledTargets()) {
+      if (!t.cron || t.cron === "manual") continue;
+      const from = new Date(now.getTime() - 86400000);
+      const next = nextAfter(t.cron, from);
+      if (next && next.getTime() <= now.getTime()) {
+        await enqueueScrape({ tenantId: t.tenantId, targetId: t.id, trigger: "scheduled" });
       }
     }
   } catch (e) { console.error("[feed-scheduler]", (e as Error).message); }
