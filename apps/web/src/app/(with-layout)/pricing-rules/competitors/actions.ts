@@ -2,10 +2,12 @@
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents, getBrandCategoryFacets,
+  listCompetitorLinksForTenant, getMasterStockCard,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
+import { mscPricingOf } from "@/lib/msc/publishCore";
 
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
@@ -23,3 +25,28 @@ export async function saveRule(id: string | null, input: RepricingRuleInput & { 
 }
 export async function removeRule(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteRepricingRule(t, id); return { ok: true }; }
 export async function getScopeFacets(): Promise<BrandCategoryFacets> { const t = await currentTenantId(); return t ? getBrandCategoryFacets(t) : { brands: [], categories: [] }; }
+
+export interface CompareRow {
+  linkId: string; mscId: string; productName: string; sku: string | null; targetName: string; url: string;
+  ourPrice: number; compPrice: number | null; diff: number | null; diffPct: number | null;
+  status: "cheaper" | "expensive" | "equal" | "nodata"; lastScrapedAt: string | null; lastError: string | null;
+}
+/** Takip edilen ürünler: bizim fiyat (KDV hariç) vs rakip (KDV hariç normalize) + fark/durum. */
+export async function getCompetitorComparison(): Promise<CompareRow[]> {
+  const t = await currentTenantId(); if (!t) return [];
+  const links = await listCompetitorLinksForTenant(t);
+  const priceCache = new Map<string, number>();
+  const out: CompareRow[] = [];
+  for (const l of links) {
+    let our = priceCache.get(l.mscId);
+    if (our === undefined) { const msc = await getMasterStockCard(t, l.mscId); our = msc ? mscPricingOf(msc).saleExVatTRY : 0; priceCache.set(l.mscId, our); }
+    const compRaw = parseFloat(l.lastSalePrice ?? l.lastPrice ?? "") || 0;
+    const vat = parseFloat(l.vatRate ?? "") || 0;
+    const compExVat = compRaw > 0 ? (l.pricesVatIncluded && vat > 0 ? compRaw / (1 + vat / 100) : compRaw) : null;
+    const diff = compExVat != null ? our - compExVat : null; // + = biz pahalıyız
+    const diffPct = compExVat != null && compExVat > 0 ? (diff! / compExVat) * 100 : null;
+    const status: CompareRow["status"] = compExVat == null ? "nodata" : Math.abs(diff!) < 0.01 ? "equal" : diff! > 0 ? "expensive" : "cheaper";
+    out.push({ linkId: l.linkId, mscId: l.mscId, productName: l.productName, sku: l.sku, targetName: l.targetName, url: l.url, ourPrice: our, compPrice: compExVat, diff, diffPct, status, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError });
+  }
+  return out;
+}

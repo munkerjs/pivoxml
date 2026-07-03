@@ -25,6 +25,24 @@ export async function listLinksForTargetAdmin(targetId: string): Promise<{ id: s
     lastPrice: schema.competitorLinks.lastPrice, lastSalePrice: schema.competitorLinks.lastSalePrice,
   }).from(schema.competitorLinks).where(eq(schema.competitorLinks.targetId, targetId));
 }
+export interface CompetitorCompareLink {
+  linkId: string; mscId: string; url: string; productName: string; sku: string | null; vatRate: string | null;
+  targetName: string; pricesVatIncluded: boolean; lastPrice: string | null; lastSalePrice: string | null; lastScrapedAt: Date | null; lastError: string | null;
+}
+/** Tenant genelinde tüm rakip linkleri + ürün/hedef bilgisi (Takip Edilen Ürünler grid'i için). */
+export async function listCompetitorLinksForTenant(tenantId: string): Promise<CompetitorCompareLink[]> {
+  return withTenant(tenantId, (tx) => tx.select({
+    linkId: schema.competitorLinks.id, mscId: schema.competitorLinks.mscId, url: schema.competitorLinks.url,
+    lastPrice: schema.competitorLinks.lastPrice, lastSalePrice: schema.competitorLinks.lastSalePrice,
+    lastScrapedAt: schema.competitorLinks.lastScrapedAt, lastError: schema.competitorLinks.lastError,
+    productName: schema.masterStockCards.name, sku: schema.masterStockCards.sku, vatRate: schema.masterStockCards.vatRate,
+    targetName: schema.scrapeTargets.name, pricesVatIncluded: schema.scrapeTargets.pricesVatIncluded,
+  }).from(schema.competitorLinks)
+    .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.competitorLinks.mscId))
+    .innerJoin(schema.scrapeTargets, eq(schema.scrapeTargets.id, schema.competitorLinks.targetId))
+    .orderBy(asc(schema.masterStockCards.name)));
+}
+
 export async function recordObservation(tenantId: string, linkId: string, o: { price: number | null; salePrice: number | null; stock: string | null; brand: string | null; category: string | null; sku: string | null; error?: string | null }): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     if (o.error) {
