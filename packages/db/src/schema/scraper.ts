@@ -59,6 +59,24 @@ export const competitorObservations = pgTable("competitor_observations", {
   scrapedAt: timestamp("scraped_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ linkIdx: index("competitor_observations_link_idx").on(t.linkId, t.scrapedAt) }));
 
+export const scrapeEventKind = pgEnum("scrape_event_kind", ["fetch_error", "selector_miss", "price_change", "repriced", "run_summary"]);
+
+export const scrapeEvents = pgTable("scrape_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  targetId: uuid("target_id").notNull().references(() => scrapeTargets.id, { onDelete: "cascade" }),
+  linkId: uuid("link_id").references(() => competitorLinks.id, { onDelete: "set null" }),
+  mscId: uuid("msc_id").references(() => masterStockCards.id, { onDelete: "set null" }),
+  kind: scrapeEventKind("kind").notNull(),
+  message: text("message").notNull().default(""),
+  oldValue: numeric("old_value", { precision: 14, scale: 4 }),
+  newValue: numeric("new_value", { precision: 14, scale: 4 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tenantIdx: index("scrape_events_tenant_idx").on(t.tenantId, t.createdAt),
+  targetIdx: index("scrape_events_target_idx").on(t.targetId, t.createdAt),
+}));
+
 export const repriceEffect = pgEnum("reprice_effect", ["percent_below", "fixed_below"]);
 export const repriceScope = pgEnum("reprice_scope", ["all", "brand", "category"]);
 

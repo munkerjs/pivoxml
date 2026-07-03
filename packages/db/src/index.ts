@@ -91,3 +91,5 @@ export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, listObservati
 export type { CompetitorLinkRow } from "./competitor-links";
 export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, setMscReprice } from "./repricing-rules";
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";
+export { logScrapeEvent, listScrapeEvents } from "./scrape-events";
+export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";

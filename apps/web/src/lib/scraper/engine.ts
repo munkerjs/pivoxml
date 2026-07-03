@@ -1,6 +1,6 @@
 import {
   getScrapeTarget, listLinksForTargetAdmin, recordObservation, setTargetHealth,
-  listActiveRepricingRules, setMscReprice, getMasterStockCard, createNotification, type RepricingRuleRow,
+  listActiveRepricingRules, setMscReprice, getMasterStockCard, createNotification, logScrapeEvent, type RepricingRuleRow,
 } from "@velocity/db";
 import { userAgentFor, fetchHtml, fetchHtmlHeadless } from "./fetch";
 import { extract, type Selectors } from "./extract";
@@ -41,12 +41,22 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
       if (hd.ok && hd.html) { res = hd; data = extract(hd.html, sels); }
     }
     if (!res.ok || !data || data.price == null) {
-      failed++; await recordObservation(tenantId, l.id, { price: null, salePrice: null, stock: null, brand: null, category: null, sku: null, error: res.error ?? "fiyat yakalanamadı" });
+      failed++;
+      // Erişim hatası mı yoksa selector eşleşmedi mi? — teşhis için ayır.
+      const fetchFailed = !res.ok;
+      const reason = fetchFailed ? (res.error ?? "erişim hatası") : "sayfa açıldı ama fiyat selector'ı eşleşmedi";
+      await recordObservation(tenantId, l.id, { price: null, salePrice: null, stock: null, brand: null, category: null, sku: null, error: reason });
+      await logScrapeEvent(tenantId, { targetId, linkId: l.id, mscId: l.mscId, kind: fetchFailed ? "fetch_error" : "selector_miss", message: `${l.url} — ${reason}` });
       continue;
     }
     scraped++;
     await recordObservation(tenantId, l.id, data);
     const eff = data.salePrice != null && data.salePrice > 0 ? data.salePrice : data.price;
+    // Önceki gözleme göre fiyat değişimini logla (l.* recordObservation'dan önceki anlık değerlerdir).
+    const prevEff = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
+    if (prevEff > 0 && Math.abs(prevEff - eff) >= 0.01) {
+      await logScrapeEvent(tenantId, { targetId, linkId: l.id, mscId: l.mscId, kind: "price_change", oldValue: prevEff, newValue: eff, message: l.url });
+    }
     const prev = bestByMsc.get(l.mscId);
     if (prev == null || eff < prev) bestByMsc.set(l.mscId, eff);
   }
@@ -65,10 +75,18 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
       effectType: rule.effectType, effectValue: parseFloat(rule.effectValue) || 0, minMarginPct: parseFloat(rule.minMarginPct) || 0,
     });
     await setMscReprice(tenantId, mscId, newPrice, newPrice != null ? rule.id : null);
-    if (newPrice != null) { repriced++; await syncPublishedPricesFor(tenantId, mscId); }
+    if (newPrice != null) {
+      repriced++;
+      await logScrapeEvent(tenantId, {
+        targetId, mscId, kind: "repriced", oldValue: pricing.saleExVatTRY, newValue: newPrice,
+        message: `${msc.name ?? mscId} — kural: ${rule.name} (rakip ${compExVat.toFixed(2)} ₺ KDV hariç)`,
+      });
+      await syncPublishedPricesFor(tenantId, mscId);
+    }
   }
 
   await setTargetHealth(tenantId, targetId, failed > 0 && scraped === 0 ? "failing" : "ok");
+  await logScrapeEvent(tenantId, { targetId, kind: "run_summary", message: `Çekildi: ${scraped} · fiyat güncellendi: ${repriced} · başarısız: ${failed}` });
   if (failed > 0) await createNotification(tenantId, { level: "warning", source: "system", title: `Rakip çekimi: ${failed} link başarısız — ${t.name}`, body: "Selector'lar veya erişim kontrol edilmeli. Rakip Fiyat Takibi." });
   return { scraped, repriced, failed };
 }

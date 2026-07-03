@@ -30,7 +30,8 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { maxOutputTokens: maxTokens },
+        // 2.5-pro "thinking" token yiyor → bütçeye pay bırak; JSON modu temiz/geçerli çıktı verir.
+        generationConfig: { maxOutputTokens: Math.max(maxTokens, 8192), responseMimeType: "application/json" },
       }),
     });
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
@@ -46,7 +47,40 @@ export function extractJson<T>(text: string): T {
   let s = text.trim();
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) s = fence[1].trim();
-  const start = s.indexOf("{"), end = s.lastIndexOf("}");
-  if (start >= 0 && end > start) s = s.slice(start, end + 1);
-  return JSON.parse(s) as T;
+  const start = s.indexOf("{");
+  if (start > 0) s = s.slice(start);
+  const end = s.lastIndexOf("}");
+  const sliced = end > 0 ? s.slice(0, end + 1) : s;
+  try {
+    return JSON.parse(sliced) as T;
+  } catch {
+    // Kesik/bozuk JSON (ör. token limiti) → dengeli olacak şekilde onarmayı dene.
+    return JSON.parse(repairJson(s)) as T;
+  }
+}
+
+/** Kesik JSON'ı, açık string/paranteze göre kapatarak parse edilebilir hale getirir. */
+function repairJson(s: string): string {
+  let out = "";
+  let inStr = false, esc = false;
+  const stack: string[] = [];
+  for (const ch of s) {
+    out += ch;
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{") stack.push("}");
+    else if (ch === "[") stack.push("]");
+    else if (ch === "}" || ch === "]") stack.pop();
+  }
+  // Yarıda kalan string'i, olası eksik değeri ve açık parantezleri kapat.
+  out = out.replace(/,\s*$/, "");
+  if (inStr) out += '"';
+  out = out.replace(/:\s*$/, ": null").replace(/,\s*$/, "");
+  while (stack.length) out += stack.pop();
+  return out;
 }

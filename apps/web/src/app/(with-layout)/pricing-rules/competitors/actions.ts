@@ -1,8 +1,8 @@
 "use server";
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
-  listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule,
-  type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput,
+  listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents,
+  type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
@@ -14,6 +14,7 @@ export async function saveTarget(id: string | null, input: ScrapeTargetInput & {
 }
 export async function removeTarget(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteScrapeTarget(t, id); return { ok: true }; }
 export async function runTargetNow(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await enqueueScrape({ tenantId: t, targetId: id, trigger: "manual" }); return { ok: true }; }
+export async function getTargetEvents(targetId: string): Promise<ScrapeEventRow[]> { const t = await currentTenantId(); return t ? listScrapeEvents(t, { targetId, limit: 60 }) : []; }
 
 export async function getRules(): Promise<RepricingRuleRow[]> { const t = await currentTenantId(); return t ? listRepricingRules(t) : []; }
 export async function saveRule(id: string | null, input: RepricingRuleInput & { name: string }): Promise<{ ok: boolean }> {

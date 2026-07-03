@@ -1,14 +1,14 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, Play, Trash2, Pencil } from "lucide-react";
-import type { ScrapeTargetRow } from "@velocity/db";
+import { Loader2, Plus, Play, Trash2, Pencil, ScrollText } from "lucide-react";
+import type { ScrapeTargetRow, ScrapeEventRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
-import { getTargets, saveTarget, removeTarget, runTargetNow } from "./actions";
+import { getTargets, saveTarget, removeTarget, runTargetNow, getTargetEvents } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 const FIELDS: { key: string; label: string; vat?: boolean }[] = [
@@ -20,6 +20,7 @@ const FIELDS: { key: string; label: string; vat?: boolean }[] = [
 export function Targets() {
   const [rows, setRows] = React.useState<ScrapeTargetRow[] | null>(null);
   const [edit, setEdit] = React.useState<ScrapeTargetRow | null | "new">(null);
+  const [logFor, setLogFor] = React.useState<ScrapeTargetRow | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const load = React.useCallback(async () => setRows(await getTargets()), []);
   React.useEffect(() => { load(); }, [load]);
@@ -45,7 +46,8 @@ export function Targets() {
                 <div className="truncate text-xs text-muted-foreground">{t.baseUrl} · {t.cron === "manual" ? "manuel" : t.cron}{t.lastRunAt ? ` · son: ${new Date(t.lastRunAt).toLocaleString("tr-TR")}` : ""}</div>
               </div>
               <div className="flex shrink-0 gap-1">
-                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => act(t.id, () => runTargetNow(t.id), "Çekim kuyruğa alındı")}><Play className="size-4" /></Button>
+                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => act(t.id, () => runTargetNow(t.id), "Çekim kuyruğa alındı")} title="Şimdi çek"><Play className="size-4" /></Button>
+                <Button size="sm" variant="ghost" onClick={() => setLogFor(t)} title="Olaylar / log"><ScrollText className="size-4" /></Button>
                 <Button size="sm" variant="ghost" onClick={() => setEdit(t)}><Pencil className="size-4" /></Button>
                 <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => act(t.id, () => removeTarget(t.id), "Silindi")}><Trash2 className="size-4" /></Button>
               </div>
@@ -56,6 +58,48 @@ export function Targets() {
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Rakip Site Ekle" : "Rakip Site Düzenle"} className="max-w-2xl">
         {edit !== null && <TargetForm row={edit === "new" ? null : edit} onDone={() => { setEdit(null); load(); }} />}
       </Modal>
+      <Modal open={logFor !== null} onClose={() => setLogFor(null)} title={logFor ? `Olaylar — ${logFor.name}` : "Olaylar"} className="max-w-2xl">
+        {logFor && <EventsLog targetId={logFor.id} />}
+      </Modal>
+    </div>
+  );
+}
+
+const KIND_META: Record<string, { label: string; cls: string }> = {
+  fetch_error: { label: "Erişim hatası", cls: "bg-red-500/15 text-red-600" },
+  selector_miss: { label: "Selector eşleşmedi", cls: "bg-amber-500/15 text-amber-600" },
+  price_change: { label: "Fiyat değişimi", cls: "bg-blue-500/15 text-blue-600" },
+  repriced: { label: "Yeniden fiyatlandı", cls: "bg-emerald-500/15 text-emerald-600" },
+  run_summary: { label: "Çalıştırma özeti", cls: "bg-muted text-muted-foreground" },
+};
+
+function EventsLog({ targetId }: { targetId: string }) {
+  const [events, setEvents] = React.useState<ScrapeEventRow[] | null>(null);
+  React.useEffect(() => { getTargetEvents(targetId).then(setEvents); }, [targetId]);
+  if (events === null) return <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
+  if (events.length === 0) return <p className="py-10 text-center text-sm text-muted-foreground">Henüz olay yok. Bir çekim çalıştırın (▶) — sonuçlar burada listelenir.</p>;
+  const num = (v: string | null) => (v == null ? null : Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  return (
+    <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+      {events.map((e) => {
+        const m = KIND_META[e.kind] ?? { label: e.kind, cls: "bg-muted text-muted-foreground" };
+        return (
+          <div key={e.id} className="rounded-lg border p-2.5 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${m.cls}`}>{m.label}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{new Date(e.createdAt).toLocaleString("tr-TR")}</span>
+            </div>
+            {(e.oldValue != null || e.newValue != null) && (
+              <div className="mt-1 text-xs">
+                {num(e.oldValue) != null && <span className="text-muted-foreground line-through">{num(e.oldValue)} ₺</span>}
+                {num(e.oldValue) != null && num(e.newValue) != null && <span className="mx-1">→</span>}
+                {num(e.newValue) != null && <span className="font-medium">{num(e.newValue)} ₺</span>}
+              </div>
+            )}
+            {e.message && <div className="mt-1 break-words text-xs text-muted-foreground">{e.message}</div>}
+          </div>
+        );
+      })}
     </div>
   );
 }

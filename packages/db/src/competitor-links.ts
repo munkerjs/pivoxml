@@ -19,9 +19,11 @@ export async function deleteCompetitorLink(tenantId: string, id: string): Promis
 export async function listObservations(tenantId: string, linkId: string, limit = 60): Promise<(typeof schema.competitorObservations.$inferSelect)[]> {
   return withTenant(tenantId, (tx) => tx.select().from(schema.competitorObservations).where(eq(schema.competitorObservations.linkId, linkId)).orderBy(desc(schema.competitorObservations.scrapedAt)).limit(limit));
 }
-export async function listLinksForTargetAdmin(targetId: string): Promise<{ id: string; tenantId: string; mscId: string; url: string }[]> {
-  return getDb().select({ id: schema.competitorLinks.id, tenantId: schema.competitorLinks.tenantId, mscId: schema.competitorLinks.mscId, url: schema.competitorLinks.url })
-    .from(schema.competitorLinks).where(eq(schema.competitorLinks.targetId, targetId));
+export async function listLinksForTargetAdmin(targetId: string): Promise<{ id: string; tenantId: string; mscId: string; url: string; lastPrice: string | null; lastSalePrice: string | null }[]> {
+  return getDb().select({
+    id: schema.competitorLinks.id, tenantId: schema.competitorLinks.tenantId, mscId: schema.competitorLinks.mscId, url: schema.competitorLinks.url,
+    lastPrice: schema.competitorLinks.lastPrice, lastSalePrice: schema.competitorLinks.lastSalePrice,
+  }).from(schema.competitorLinks).where(eq(schema.competitorLinks.targetId, targetId));
 }
 export async function recordObservation(tenantId: string, linkId: string, o: { price: number | null; salePrice: number | null; stock: string | null; brand: string | null; category: string | null; sku: string | null; error?: string | null }): Promise<void> {
   await withTenant(tenantId, async (tx) => {
