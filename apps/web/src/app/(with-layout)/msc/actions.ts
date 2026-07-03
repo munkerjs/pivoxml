@@ -3,6 +3,7 @@ import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, ge
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
+import { resyncPublishedFull } from "./[id]/publishActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
@@ -51,6 +52,7 @@ export interface AiFillOptions {
   extraInstructions?: string;
   internalLinks?: { name: string; url: string }[];
   estimateDimensions?: boolean;
+  persist?: boolean; // true → üretilen içeriği MSC'ye kaydet + yayındaki sitelere gönder ("Bu strateji ile üret")
 }
 
 const AI_SYSTEM = `Sen, e-ticaret için Türkçe içerik üreten uzman bir kıdemli içerik yazarısın. Görevin, verilen ürün için satışa dönük, doğru ve özgün metinler yazmak.
@@ -69,7 +71,7 @@ KURALLAR:
 "dimensions": Ürünün TİPİK fiziksel ölçülerini biliyorsan tahmini olarak doldur (yalnızca sayı, birim yazma); emin değilsen ilgili alanı BOŞ string bırak — asla uydurma.`;
 
 /** AI ile açıklama + SEO üretir. useAnalysis=true ise önce ürün analizini (yoksa üretip kaydeder) strateji olarak kullanır. */
-export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOptions): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; error?: string }> {
+export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOptions): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; synced?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const msc = await getMasterStockCard(tid, id);
@@ -122,15 +124,26 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
     const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}${extraBlock}${linkBlock}`, useAnalysis ? 3600 : 2800);
     const c = extractJson<Partial<MscAiContent> & { dimensions?: { weight?: string; en?: string; boy?: string; yukseklik?: string } }>(raw);
     const dim = c.dimensions ?? {};
-    return {
-      ok: true, usedAnalysis: useAnalysis,
-      content: {
-        shortDescription: String(c.shortDescription ?? ""), longDescription: String(c.longDescription ?? ""),
-        metaTitle: String(c.metaTitle ?? ""), metaDescription: String(c.metaDescription ?? ""),
-        metaKeywords: Array.isArray(c.metaKeywords) ? c.metaKeywords.map(String) : [], sefUrl: String(c.sefUrl ?? ""),
-        weight: String(dim.weight ?? ""), en: String(dim.en ?? ""), boy: String(dim.boy ?? ""), yukseklik: String(dim.yukseklik ?? ""),
-      },
+    const content: MscAiContent = {
+      shortDescription: String(c.shortDescription ?? ""), longDescription: String(c.longDescription ?? ""),
+      metaTitle: String(c.metaTitle ?? ""), metaDescription: String(c.metaDescription ?? ""),
+      metaKeywords: Array.isArray(c.metaKeywords) ? c.metaKeywords.map(String) : [], sefUrl: String(c.sefUrl ?? ""),
+      weight: String(dim.weight ?? ""), en: String(dim.en ?? ""), boy: String(dim.boy ?? ""), yukseklik: String(dim.yukseklik ?? ""),
     };
+    let synced: number | undefined;
+    if (opts?.persist) {
+      // İçeriği MSC'ye kaydet + ilgili alanları kilitle (feed senkronu ezmesin) + yayındaki sitelere gönder.
+      const lockKeys = ["shortDescription", "longDescription", "metaTitle", "metaDescription", "metaKeywords", "sefUrl"];
+      const locked = Array.from(new Set([...(msc.lockedFields ?? []), ...lockKeys]));
+      await updateMasterStockCard(tid, id, {
+        shortDescription: content.shortDescription || null, longDescription: content.longDescription || null,
+        metaTitle: content.metaTitle || null, metaDescription: content.metaDescription || null,
+        metaKeywords: content.metaKeywords, sefUrl: content.sefUrl || null, lockedFields: locked,
+      });
+      const sync = await resyncPublishedFull(id);
+      synced = sync.updated;
+    }
+    return { ok: true, usedAnalysis: useAnalysis, content, synced };
   } catch (e) {
     return { ok: false, error: "AI içerik üretilemedi: " + (e as Error).message };
   }

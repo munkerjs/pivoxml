@@ -22,7 +22,7 @@ import {
 } from "../../feeds/products/MscModal";
 import { useRouter } from "next/navigation";
 import { updateMsc, mscAiFill, enableFeedDiscounts, type AiFillOptions } from "../actions";
-import { getPublications, unpublishFromChannel, syncPublishedPrices, verifyPublications } from "./publishActions";
+import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications } from "./publishActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
 import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
@@ -94,7 +94,13 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
     setShortInject(c.shortDescription); setLongInject(c.longDescription); setInjectNonce((n) => n + 1);
     setLocked((l) => Array.from(new Set([...l, "shortDescription", "longDescription", "metaTitle", "metaDescription", "sefUrl"])));
     const dimNote = (c.weight || c.en || c.boy || c.yukseklik) ? " Boş ölçü alanları AI tahminiyle dolduruldu (kontrol edin)." : "";
-    toast.success("AI içerikleri dolduruldu ve ilgili alanlar kilitlendi." + dimNote + " Kaydetmeyi unutmayın.");
+    if (opts?.persist) {
+      // "Bu strateji ile üret": server'da kaydedildi + sitelere gönderildi (r.synced).
+      toast.success(`İçerik üretildi ve kaydedildi.${r.synced ? ` ${r.synced} sitede güncellendi.` : ""}${dimNote}`);
+      loadPubs();
+    } else {
+      toast.success("AI içerikleri dolduruldu ve ilgili alanlar kilitlendi." + dimNote + " Kaydetmeyi unutmayın.");
+    }
   };
 
   const discounts = [f.d1, f.d2, f.d3, f.d4, f.d5].map((d) => parseFloat(d) || 0);
@@ -177,9 +183,10 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
     const res = await updateMsc(msc.id, patch);
     if (res.ok) {
       toast.success("Ürün güncellendi");
-      // Fiyat/marj değişmiş olabilir → yayındaki sitelerde anında güncelle.
-      const sync = await syncPublishedPrices(msc.id);
-      if (sync.ok && sync.updated > 0) toast.success(`${sync.updated} sitede fiyat/stok güncellendi`);
+      // Değişiklikler (fiyat/marj + içerik/SEO/görsel…) → yayındaki sitelerde seçili TÜM alanları güncelle.
+      const sync = await resyncPublishedFull(msc.id);
+      if (sync.ok && sync.updated > 0) toast.success(`${sync.updated} sitede güncellendi`);
+      if (sync.failed > 0) toast.error(`${sync.failed} sitede güncelleme başarısız`);
       loadPubs();
     } else toast.error(res.error ?? "Kaydedilemedi");
     setSaving(false);

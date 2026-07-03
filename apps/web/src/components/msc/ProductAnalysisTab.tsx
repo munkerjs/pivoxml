@@ -120,7 +120,7 @@ export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateCo
   const submitGen = async () => {
     const internalLinks = linkOn && candidates ? candidates.filter((c) => picked.includes(c.id)).map((c) => ({ name: c.name, url: c.url })) : [];
     setGenOpen(false); setGenBusy(true);
-    try { await onGenerateContent?.({ extraInstructions: extra.trim() || undefined, internalLinks }); } finally { setGenBusy(false); }
+    try { await onGenerateContent?.({ extraInstructions: extra.trim() || undefined, internalLinks, persist: true }); } finally { setGenBusy(false); }
   };
 
   React.useEffect(() => {
