@@ -8,6 +8,7 @@ import { computeReprice } from "./reprice";
 import { mscPricingOf, syncPublishedPricesFor } from "../msc/publishCore";
 
 const selectorsOf = (t: NonNullable<Awaited<ReturnType<typeof getScrapeTarget>>>): Selectors => ({
+  nameSel: t.nameSel, nameType: t.nameType,
   brandSel: t.brandSel, brandType: t.brandType, breadcrumbSel: t.breadcrumbSel, breadcrumbType: t.breadcrumbType,
   priceSel: t.priceSel, priceType: t.priceType, salePriceSel: t.salePriceSel, salePriceType: t.salePriceType,
   skuSel: t.skuSel, skuType: t.skuType, stockSel: t.stockSel, stockType: t.stockType,
@@ -56,8 +57,11 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
     const rule = rules.find((r) => ruleMatches(r, msc));
     if (!rule) continue;
     const pricing = mscPricingOf(msc);
+    // Rakip fiyatını KDV-HARİÇ'e normalize et: site KDV dahil yayınlıyorsa çıkar (bizim currentSalePrice de KDV hariç).
+    const vat = parseFloat(msc.vatRate ?? "") || 0;
+    const compExVat = t.pricesVatIncluded && vat > 0 ? comp / (1 + vat / 100) : comp;
     const newPrice = computeReprice({
-      competitorEffective: comp, netCostTRY: pricing.netCostTRY, currentSalePrice: pricing.saleExVatTRY,
+      competitorEffective: compExVat, netCostTRY: pricing.netCostTRY, currentSalePrice: pricing.saleExVatTRY,
       effectType: rule.effectType, effectValue: parseFloat(rule.effectValue) || 0, minMarginPct: parseFloat(rule.minMarginPct) || 0,
     });
     await setMscReprice(tenantId, mscId, newPrice, newPrice != null ? rule.id : null);

@@ -11,9 +11,10 @@ import { Modal } from "@/components/ui/Modal";
 import { getTargets, saveTarget, removeTarget, runTargetNow } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
-const FIELDS: { key: string; label: string }[] = [
-  { key: "brand", label: "Marka" }, { key: "breadcrumb", label: "Kategori (breadcrumb)" }, { key: "price", label: "Fiyat" },
-  { key: "salePrice", label: "İndirimli Fiyat" }, { key: "sku", label: "SKU" }, { key: "stock", label: "Stok" },
+const FIELDS: { key: string; label: string; vat?: boolean }[] = [
+  { key: "name", label: "Ürün Adı" }, { key: "brand", label: "Marka" }, { key: "breadcrumb", label: "Kategori" },
+  { key: "price", label: "Fiyat", vat: true }, { key: "salePrice", label: "İndirimli Fiyat", vat: true },
+  { key: "sku", label: "SKU" }, { key: "stock", label: "Stok Durumu" },
 ];
 
 export function Targets() {
@@ -59,52 +60,101 @@ export function Targets() {
   );
 }
 
+const STEPS = ["Temel Bilgiler", "Bağlantı & Zamanlama", "Selector'lar"];
+
 function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: () => void }) {
+  const [step, setStep] = React.useState(0);
   const [f, setF] = React.useState<Record<string, string>>(() => {
-    const base: Record<string, string> = { name: row?.name ?? "", baseUrl: row?.baseUrl ?? "", uaPreset: row?.uaPreset ?? "chrome", uaCustom: row?.uaCustom ?? "", cron: row?.cron ?? "manual", scheduleActive: row?.scheduleActive ? "1" : "" };
+    const base: Record<string, string> = {
+      name: row?.name ?? "", baseUrl: row?.baseUrl ?? "", uaPreset: row?.uaPreset ?? "chrome", uaCustom: row?.uaCustom ?? "",
+      cron: row?.cron ?? "manual", scheduleActive: row?.scheduleActive ? "1" : "",
+      pricesVatIncluded: row ? (row.pricesVatIncluded ? "1" : "") : "1",
+    };
     for (const x of FIELDS) { base[`${x.key}Sel`] = (row as unknown as Record<string, string>)?.[`${x.key}Sel`] ?? ""; base[`${x.key}Type`] = (row as unknown as Record<string, string>)?.[`${x.key}Type`] ?? "css"; }
     return base;
   });
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
   const [saving, setSaving] = React.useState(false);
+
+  const next = () => {
+    if (step === 0 && !f.name.trim()) { toast.error("Ad gerekli"); return; }
+    setStep((s) => Math.min(2, s + 1));
+  };
   const submit = async () => {
-    if (!f.name.trim()) { toast.error("Ad gerekli"); return; }
+    if (!f.name.trim()) { setStep(0); toast.error("Ad gerekli"); return; }
     setSaving(true);
     const input = {
       name: f.name.trim(), baseUrl: f.baseUrl.trim(), uaPreset: f.uaPreset as "chrome", uaCustom: f.uaCustom || null,
-      cron: f.cron || "manual", scheduleActive: !!f.scheduleActive,
+      cron: f.cron || "manual", scheduleActive: !!f.scheduleActive, pricesVatIncluded: !!f.pricesVatIncluded,
       ...Object.fromEntries(FIELDS.flatMap((x) => [[`${x.key}Sel`, f[`${x.key}Sel`] || null], [`${x.key}Type`, f[`${x.key}Type`]]])),
     } as Parameters<typeof saveTarget>[1];
     const r = await saveTarget(row?.id ?? null, input);
     setSaving(false);
     if (r.ok) { toast.success("Kaydedildi"); onDone(); } else toast.error(r.error ?? "Kaydedilemedi");
   };
+
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label>Ad *</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>Base URL</Label><Input value={f.baseUrl} onChange={(e) => set("baseUrl", e.target.value)} placeholder="https://rakip.com" /></div>
-        <div className="space-y-1.5"><Label>User-Agent</Label>
-          <select className={sel} value={f.uaPreset} onChange={(e) => set("uaPreset", e.target.value)}>
-            <option value="chrome">Chrome (masaüstü)</option><option value="googlebot">Googlebot</option><option value="bingbot">Bingbot</option><option value="custom">Özel</option>
-          </select></div>
-        {f.uaPreset === "custom" && <div className="space-y-1.5"><Label>Özel UA</Label><Input value={f.uaCustom} onChange={(e) => set("uaCustom", e.target.value)} /></div>}
-        <div className="space-y-1.5"><Label>Cron (manuel için &quot;manual&quot;)</Label><Input value={f.cron} onChange={(e) => set("cron", e.target.value)} placeholder="0 */6 * * *" /></div>
-        <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.scheduleActive} onChange={(e) => set("scheduleActive", e.target.checked ? "1" : "")} className="size-4" /> Zamanlama aktif</label></div>
-      </div>
-      <div className="rounded-lg border p-3">
-        <p className="mb-2 text-sm font-medium">Selector&apos;lar (CSS veya XPath)</p>
-        <div className="grid gap-2">
-          {FIELDS.map((x) => (
-            <div key={x.key} className="grid grid-cols-[130px_1fr_90px] items-center gap-2">
-              <Label className="text-xs">{x.label}</Label>
-              <Input value={f[`${x.key}Sel`]} onChange={(e) => set(`${x.key}Sel`, e.target.value)} placeholder=".price / //span[@class]" className="h-8" />
-              <select className={sel + " h-8"} value={f[`${x.key}Type`]} onChange={(e) => set(`${x.key}Type`, e.target.value)}><option value="css">CSS</option><option value="xpath">XPath</option></select>
+    <div className="space-y-4">
+      {/* Adım göstergesi */}
+      <div className="flex items-center gap-2">
+        {STEPS.map((s, i) => (
+          <React.Fragment key={s}>
+            <div className={`flex items-center gap-1.5 text-sm ${i === step ? "font-medium text-foreground" : i < step ? "text-emerald-600" : "text-muted-foreground"}`}>
+              <span className={`flex size-5 items-center justify-center rounded-full text-xs ${i === step ? "bg-primary text-primary-foreground" : i < step ? "bg-emerald-500/20 text-emerald-600" : "bg-muted"}`}>{i + 1}</span>
+              <span className="hidden sm:inline">{s}</span>
             </div>
-          ))}
+            {i < STEPS.length - 1 && <div className="h-px flex-1 bg-border" />}
+          </React.Fragment>
+        ))}
+      </div>
+
+      {step === 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>Ad *</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Örn. Rakip Kırtasiye" autoFocus /></div>
+          <div className="space-y-1.5"><Label>Base URL</Label><Input value={f.baseUrl} onChange={(e) => set("baseUrl", e.target.value)} placeholder="https://rakip.com" /></div>
+        </div>
+      )}
+
+      {step === 1 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>User-Agent</Label>
+            <select className={sel} value={f.uaPreset} onChange={(e) => set("uaPreset", e.target.value)}>
+              <option value="chrome">Chrome (masaüstü)</option><option value="googlebot">Googlebot</option><option value="bingbot">Bingbot</option><option value="custom">Özel</option>
+            </select>
+            <p className="text-xs text-muted-foreground">Googlebot çoğu sitede bloklanmayı azaltır (SEO için tam içerik sunulur).</p>
+          </div>
+          {f.uaPreset === "custom" && <div className="space-y-1.5"><Label>Özel UA</Label><Input value={f.uaCustom} onChange={(e) => set("uaCustom", e.target.value)} /></div>}
+          <div className="space-y-1.5"><Label>Cron Ayarı (manuel için &quot;manual&quot;)</Label><Input value={f.cron} onChange={(e) => set("cron", e.target.value)} placeholder="0 */6 * * *" /><p className="text-xs text-muted-foreground">Örn. &quot;0 */6 * * *&quot; = 6 saatte bir.</p></div>
+          <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.scheduleActive} onChange={(e) => set("scheduleActive", e.target.checked ? "1" : "")} className="size-4" /> Zamanlama aktif (cron ile otomatik çek)</label></div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Her alan için rakip sayfadaki CSS veya XPath selector'ı girin. Boş bırakılan alan çekilmez.</p>
+          <div className="grid gap-2">
+            {FIELDS.map((x) => (
+              <div key={x.key} className="grid grid-cols-[130px_1fr_90px] items-center gap-2">
+                <Label className="text-xs">{x.label}</Label>
+                <Input value={f[`${x.key}Sel`]} onChange={(e) => set(`${x.key}Sel`, e.target.value)} placeholder=".price / //span[@class]" className="h-8" />
+                <select className={sel + " h-8"} value={f[`${x.key}Type`]} onChange={(e) => set(`${x.key}Type`, e.target.value)}><option value="css">CSS</option><option value="xpath">XPath</option></select>
+              </div>
+            ))}
+          </div>
+          <label className="flex items-start gap-2 rounded-lg border bg-muted/20 p-3 text-sm">
+            <input type="checkbox" checked={!!f.pricesVatIncluded} onChange={(e) => set("pricesVatIncluded", e.target.checked ? "1" : "")} className="mt-0.5 size-4" />
+            <span>Bu sitedeki fiyatlar <strong>KDV dahil</strong> yayınlanıyor.<br /><span className="text-xs text-muted-foreground">Kapatırsanız fiyatlar KDV hariç kabul edilir. (Fiyat ve İndirimli Fiyat için; repricing karşılaştırması buna göre normalize edilir.)</span></span>
+          </label>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between border-t pt-3">
+        <Button variant="ghost" onClick={onDone}>Vazgeç</Button>
+        <div className="flex gap-2">
+          {step > 0 && <Button variant="outline" onClick={() => setStep((s) => s - 1)}>Geri</Button>}
+          {step < 2 ? <Button onClick={next}>İleri</Button> : <Button disabled={saving} onClick={submit}>{saving ? "Kaydediliyor…" : "Kaydet"}</Button>}
         </div>
       </div>
-      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={onDone}>Vazgeç</Button><Button disabled={saving} onClick={submit}>{saving ? "Kaydediliyor…" : "Kaydet"}</Button></div>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { DOMParser } from "@xmldom/xmldom";
 import * as xpath from "xpath";
 
 export interface Selectors {
+  nameSel?: string | null; nameType?: "css" | "xpath";
   brandSel?: string | null; brandType: "css" | "xpath";
   breadcrumbSel?: string | null; breadcrumbType: "css" | "xpath";
   priceSel?: string | null; priceType: "css" | "xpath";
@@ -11,7 +12,7 @@ export interface Selectors {
   stockSel?: string | null; stockType: "css" | "xpath";
 }
 export interface Extracted {
-  brand: string | null; category: string | null; price: number | null; salePrice: number | null;
+  name: string | null; brand: string | null; category: string | null; price: number | null; salePrice: number | null;
   sku: string | null; stock: string | null;
 }
 
@@ -42,6 +43,7 @@ const first = (a: string[]): string | null => (a.length ? a[0] : null);
 export function extract(html: string, s: Selectors): Extracted {
   const bc = selectAll(html, s.breadcrumbSel, s.breadcrumbType);
   return {
+    name: first(selectAll(html, s.nameSel, s.nameType ?? "css")),
     brand: first(selectAll(html, s.brandSel, s.brandType)),
     category: bc.length ? bc.join(" › ") : null,
     price: parsePrice(first(selectAll(html, s.priceSel, s.priceType))),
