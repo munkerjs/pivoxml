@@ -1,0 +1,65 @@
+"use client";
+import React from "react";
+import { toast } from "sonner";
+import { Loader2, Plus, Trash2 } from "lucide-react";
+import type { RepricingRuleRow } from "@velocity/db";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/ui/Modal";
+import { getRules, saveRule, removeRule } from "./actions";
+
+const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
+
+export function Rules() {
+  const [rows, setRows] = React.useState<RepricingRuleRow[] | null>(null);
+  const [edit, setEdit] = React.useState<RepricingRuleRow | null | "new">(null);
+  const load = React.useCallback(async () => setRows(await getRules()), []);
+  React.useEffect(() => { load(); }, [load]);
+  if (rows === null) return <div className="flex justify-center py-8"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Repricing Kuralları</h3><Button size="sm" variant="outline" onClick={() => setEdit("new")}><Plus className="size-4" /> Kural</Button></div>
+      {rows.length === 0 ? <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">Kural yok.</p> : (
+        <div className="divide-y rounded-lg border">
+          {rows.map((r) => (
+            <div key={r.id} className="flex items-center justify-between p-3 text-sm">
+              <div><span className="font-medium">{r.name}</span> <span className="text-muted-foreground">— {r.scope === "all" ? "tüm ürünler" : `${r.scope}: ${r.scopeValue}`} · rakip {r.effectType === "percent_below" ? `%${r.effectValue} altı` : `−${r.effectValue}₺`} · min marj %{r.minMarginPct}</span></div>
+              <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}>Düzenle</Button><Button size="sm" variant="ghost" onClick={async () => { await removeRule(r.id); load(); }}><Trash2 className="size-4" /></Button></div>
+            </div>
+          ))}
+        </div>
+      )}
+      <Modal open={edit !== null} onClose={() => setEdit(null)} title="Repricing Kuralı" className="max-w-lg">
+        {edit !== null && <RuleForm row={edit === "new" ? null : edit} onDone={() => { setEdit(null); load(); }} />}
+      </Modal>
+    </div>
+  );
+}
+
+function RuleForm({ row, onDone }: { row: RepricingRuleRow | null; onDone: () => void }) {
+  const [f, setF] = React.useState({
+    name: row?.name ?? "", scope: row?.scope ?? "all", scopeValue: row?.scopeValue ?? "",
+    effectType: row?.effectType ?? "percent_below", effectValue: row?.effectValue ?? "5", minMarginPct: row?.minMarginPct ?? "10", isActive: row?.isActive ?? true,
+  });
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  const submit = async () => {
+    if (!f.name.trim()) { toast.error("Ad gerekli"); return; }
+    const r = await saveRule(row?.id ?? null, { name: f.name.trim(), scope: f.scope as "all", scopeValue: f.scope === "all" ? null : f.scopeValue, effectType: f.effectType as "percent_below", effectValue: f.effectValue, minMarginPct: f.minMarginPct, isActive: f.isActive });
+    if (r.ok) { toast.success("Kaydedildi"); onDone(); } else toast.error("Kaydedilemedi");
+  };
+  return (
+    <div className="space-y-3">
+      <div className="space-y-1.5"><Label>Ad *</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5"><Label>Kapsam</Label><select className={sel} value={f.scope} onChange={(e) => set("scope", e.target.value as "all")}><option value="all">Tüm ürünler</option><option value="brand">Marka</option><option value="category">Kategori</option></select></div>
+        {f.scope !== "all" && <div className="space-y-1.5"><Label>Değer</Label><Input value={f.scopeValue} onChange={(e) => set("scopeValue", e.target.value)} /></div>}
+        <div className="space-y-1.5"><Label>Aksiyon</Label><select className={sel} value={f.effectType} onChange={(e) => set("effectType", e.target.value as "percent_below")}><option value="percent_below">Rakibin % altı</option><option value="fixed_below">Rakip − ₺</option></select></div>
+        <div className="space-y-1.5"><Label>{f.effectType === "percent_below" ? "% değer" : "₺ değer"}</Label><Input type="number" step="0.01" value={f.effectValue} onChange={(e) => set("effectValue", e.target.value)} /></div>
+        <div className="space-y-1.5"><Label>Min. Marj %</Label><Input type="number" step="0.01" value={f.minMarginPct} onChange={(e) => set("minMarginPct", e.target.value)} /></div>
+        <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.isActive} onChange={(e) => set("isActive", e.target.checked)} className="size-4" /> Aktif</label></div>
+      </div>
+      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={onDone}>Vazgeç</Button><Button onClick={submit}>Kaydet</Button></div>
+    </div>
+  );
+}
