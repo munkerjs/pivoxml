@@ -9,6 +9,40 @@ export interface MergeSuggestionRow {
   candPrice: string | null; candStock: number;
 }
 
+/** Bir MSC için bekleyen aday kaynaklar — fiyat/stok/iskonto alanlarıyla (karşılaştırma tablosu için).
+ *  Şekil `MscSourceRow` ile uyumlu (id=suggestionId, isPrimary=false, priority=0) + suggestionId/method/score. */
+export interface SourceCandidateRow {
+  id: string; suggestionId: string; method: "barcode" | "trigram"; score: string;
+  feedProductId: string; feedId: string | null; supplierId: string | null;
+  isPrimary: boolean; priority: number;
+  supplierName: string | null; feedName: string | null;
+  productName: string | null; gtin: string | null;
+  listPrice: string | null; currency: string | null; priceConverted: string | null; stock: number;
+  discount1: string | null; discount2: string | null; discount3: string | null; discount4: string | null; discount5: string | null;
+  discountsEnabled: boolean;
+}
+
+export async function listSourceCandidatesForMsc(tenantId: string, mscId: string): Promise<SourceCandidateRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const ms = schema.mergeSuggestions, fp = schema.feedProducts, sup = schema.suppliers, sf = schema.supplierFeeds;
+    const rows = await tx
+      .select({
+        id: ms.id, suggestionId: ms.id, method: ms.method, score: ms.score,
+        feedProductId: fp.id, feedId: fp.feedId, supplierId: fp.supplierId,
+        supplierName: sup.name, feedName: sf.name, productName: fp.name, gtin: fp.gtin,
+        listPrice: fp.price, currency: fp.currency, priceConverted: fp.priceConverted, stock: fp.stock,
+        discount1: fp.discount1, discount2: fp.discount2, discount3: fp.discount3, discount4: fp.discount4, discount5: fp.discount5,
+        discountsEnabled: sf.discountsEnabled,
+      })
+      .from(ms)
+      .innerJoin(fp, eq(fp.id, ms.candidateFeedProductId))
+      .leftJoin(sf, eq(sf.id, fp.feedId))
+      .leftJoin(sup, eq(sup.id, fp.supplierId))
+      .where(and(eq(ms.tenantId, tenantId), eq(ms.mscId, mscId), eq(ms.status, "pending")));
+    return rows.map((r) => ({ ...r, isPrimary: false, priority: 0 })) as SourceCandidateRow[];
+  });
+}
+
 /** Bekleyen birleştirme önerileri (her iki taraftan bilgiyle). */
 export async function listPendingMergeSuggestions(tenantId: string): Promise<MergeSuggestionRow[]> {
   return withTenant(tenantId, async (tx) => {

@@ -64,8 +64,8 @@ export type { AnalysisRow, AnalysisResult, SaveAnalysisInput } from "./product-a
 export { listMscSources, addMscSource, removeMscSource, setPrimarySource, setSourcePriorities, setMscStrategies } from "./msc-sources";
 export type { MscSourceRow } from "./msc-sources";
 export { scanMergeCandidates } from "./matching";
-export { listPendingMergeSuggestions, pendingMergeCount, rejectMergeSuggestion, acceptMergeSuggestion } from "./merge-suggestions";
-export type { MergeSuggestionRow } from "./merge-suggestions";
+export { listPendingMergeSuggestions, pendingMergeCount, rejectMergeSuggestion, acceptMergeSuggestion, listSourceCandidatesForMsc } from "./merge-suggestions";
+export type { MergeSuggestionRow, SourceCandidateRow } from "./merge-suggestions";
 export {
   listTenantsPage, getTenantAdminDetail, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
 } from "./tenantsAdmin";
