@@ -95,3 +95,5 @@ export { listRepricingRules, listActiveRepricingRules, createRepricingRule, upda
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";
 export { logScrapeEvent, listScrapeEvents } from "./scrape-events";
 export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";
+export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estimateShipping } from "./shipping";
+export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingEstimate } from "./shipping";

@@ -64,6 +64,7 @@ export const appNav: NavGroup[] = [
     icon: Wrench,
     items: [
       { label: "Yapay Zeka", href: "/tools/ai", icon: Sparkles },
+      { label: "Kargolar", href: "/tools/shipping", icon: Truck },
     ],
   },
 ];

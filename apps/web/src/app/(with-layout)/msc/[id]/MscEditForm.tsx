@@ -4,6 +4,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink } from "lucide-react";
 import { computeDesi } from "@/lib/shipping/desi";
+import { estimateForDesi } from "../../tools/shipping/actions";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -317,7 +318,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
               <Field label="Yükseklik (cm)"><Input type="number" step="0.001" value={f.yukseklik} onChange={(e) => set("yukseklik", e.target.value)} /></Field>
               <Field label="Ekstra Kargo Ücreti (₺)"><Input type="number" step="0.01" value={f.extraShipping} onChange={(e) => set("extraShipping", e.target.value)} /></Field>
             </div>
-            <DesiCard en={f.en} boy={f.boy} yukseklik={f.yukseklik} weight={f.weight} extraShipping={f.extraShipping} />
+            <DesiCard en={f.en} boy={f.boy} yukseklik={f.yukseklik} weight={f.weight} extraShipping={f.extraShipping} onAddExtra={(amt) => set("extraShipping", String(amt))} />
           </TabsContent>
 
           <TabsContent value="seo" className="space-y-4 pt-4">
@@ -429,13 +430,16 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
   );
 }
 
-/** Nakliye tabı — girilen ölçü/ağırlığa göre hesaplanan desi. */
-function DesiCard({ en, boy, yukseklik, weight, extraShipping }: { en: string; boy: string; yukseklik: string; weight: string; extraShipping: string }) {
+/** Nakliye tabı — girilen ölçü/ağırlığa göre hesaplanan desi + tanımlı kargolardan tahmini ücret. */
+function DesiCard({ en, boy, yukseklik, weight, extraShipping, onAddExtra }: { en: string; boy: string; yukseklik: string; weight: string; extraShipping: string; onAddExtra: (amount: number) => void }) {
   const n = (v: string) => parseFloat(v) || 0;
   const { volumetric, chargeable } = computeDesi(n(en), n(boy), n(yukseklik), n(weight));
   const fmt = (x: number) => x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const hasDims = n(en) > 0 && n(boy) > 0 && n(yukseklik) > 0;
   const extra = n(extraShipping);
+  const [est, setEst] = React.useState<{ carrierId: string; name: string; total: number; base: number; extras: number }[] | null>(null);
+  const [estBusy, setEstBusy] = React.useState(false);
+  const calcEst = async () => { setEstBusy(true); try { setEst(await estimateForDesi(chargeable)); } finally { setEstBusy(false); } };
   return (
     <div className="rounded-xl border bg-muted/20 p-4">
       <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><Truck className="size-4 text-primary" /> Hesaplanan Desi</div>
@@ -459,8 +463,27 @@ function DesiCard({ en, boy, yukseklik, weight, extraShipping }: { en: string; b
           </div>
         </div>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">
-        Tahmini kargo ücreti için <a href="/tools/shipping" className="text-primary hover:underline">Araçlar → Kargolar</a>&apos;dan desi aralığı/tutar tanımlayın.
+      {(hasDims || n(weight) > 0) && (
+        <div className="mt-3 space-y-2 border-t pt-3">
+          <Button type="button" size="sm" variant="outline" disabled={estBusy || chargeable <= 0} onClick={calcEst}>
+            {estBusy ? <Loader2 className="size-4 animate-spin" /> : <Truck className="size-4" />} Tahmini Kargo Ücreti Hesapla
+          </Button>
+          {est && (est.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Tanımlı kargo tarifesi yok. <a href="/tools/shipping" className="text-primary hover:underline">Araçlar → Kargolar</a>&apos;dan ekleyin.</p>
+          ) : (
+            <div className="space-y-1.5">
+              {est.map((e) => (
+                <div key={e.carrierId} className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-sm">
+                  <span><strong>{e.name}</strong> · {fmt(e.total)} ₺{e.extras > 0 && <span className="text-xs text-muted-foreground"> ({fmt(e.base)} + {fmt(e.extras)} ekstra)</span>}</span>
+                  <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => onAddExtra(e.total)}>Ek kargoya ekle</Button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">
+        Tarife tanımları: <a href="/tools/shipping" className="text-primary hover:underline">Araçlar → Kargolar</a>.
         {extra > 0 && <> Bu ürüne ek kargo ücreti olarak <strong>{fmt(extra)} ₺</strong> eklenecektir.</>}
       </p>
     </div>

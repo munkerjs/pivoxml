@@ -9,3 +9,4 @@ export * from "./pricing-rules";
 export * from "./product-analyses";
 export * from "./merge";
 export * from "./scraper";
+export * from "./shipping";

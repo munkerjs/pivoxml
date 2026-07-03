@@ -379,6 +379,13 @@
       "when": 1783069307676,
       "tag": "0053_deep_inertia",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1783077270759,
+      "tag": "0054_brave_karen_page",
+      "breakpoints": true
     }
   ]
 }
