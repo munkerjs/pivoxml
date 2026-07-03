@@ -55,6 +55,8 @@ export async function streamProducts(
     stack.push(newFrame(attrs));
   });
   parser.on("text", (t) => { if (capturing && stack.length) stack[stack.length - 1].text += t; });
+  // CDATA (ör. <Baslik><![CDATA[...]]></Baslik>) ayrı event ile gelir; metne dahil et yoksa değer kaybolur.
+  parser.on("cdata", (t) => { if (capturing && stack.length) stack[stack.length - 1].text += t; });
   parser.on("closetag", (tag) => {
     if (!capturing) return;
     const frame = stack.pop()!;
