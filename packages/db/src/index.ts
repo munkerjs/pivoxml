@@ -81,7 +81,7 @@ export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listL
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
 export type { MailTemplateRow, MailTemplateInput } from "./mail";
-export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule } from "./subscriptions";
+export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit } from "./subscriptions";
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
 export { createOrder, updateOrderStatus, listOrdersPage } from "./orders";
 export type { OrderRow, CreateOrderInput, OrdersPageQuery } from "./orders";
@@ -89,7 +89,7 @@ export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
 export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets } from "./scrape-targets";
 export type { ScrapeTargetRow, ScrapeTargetInput } from "./scrape-targets";
-export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant } from "./competitor-links";
+export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked } from "./competitor-links";
 export type { CompetitorLinkRow, CompetitorCompareLink } from "./competitor-links";
 export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, setMscReprice } from "./repricing-rules";
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";

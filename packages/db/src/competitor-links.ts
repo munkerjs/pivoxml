@@ -1,8 +1,24 @@
-import { eq, asc, desc } from "drizzle-orm";
+import { eq, asc, desc, sql } from "drizzle-orm";
 import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
 
 export type CompetitorLinkRow = typeof schema.competitorLinks.$inferSelect;
+
+/** Takip edilen DISTINCT ürün (msc) sayısı — paket limiti için. */
+export async function countTrackedProducts(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select({ n: sql<number>`count(distinct ${schema.competitorLinks.mscId})::int` }).from(schema.competitorLinks);
+    return r?.n ?? 0;
+  });
+}
+
+/** Bu msc zaten takipte mi? (limit kontrolünde yeni ürün mü olduğunu anlamak için) */
+export async function isMscTracked(tenantId: string, mscId: string): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select({ id: schema.competitorLinks.id }).from(schema.competitorLinks).where(eq(schema.competitorLinks.mscId, mscId)).limit(1);
+    return !!r;
+  });
+}
 
 export async function listLinksForMsc(tenantId: string, mscId: string): Promise<CompetitorLinkRow[]> {
   return withTenant(tenantId, (tx) => tx.select().from(schema.competitorLinks).where(eq(schema.competitorLinks.mscId, mscId)).orderBy(asc(schema.competitorLinks.createdAt)));

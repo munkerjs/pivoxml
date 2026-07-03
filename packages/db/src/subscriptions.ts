@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
 import { getPackage } from "./packages";
-import type { ModuleKey } from "./catalog";
+import type { ModuleKey, LimitKey } from "./catalog";
 
 export interface SubscriptionRow {
   id: string; tenantId: string; packageId: string;
@@ -61,4 +61,13 @@ export async function tenantHasModule(tenantId: string, moduleKey: ModuleKey, db
   if (!sub) return false;
   const pkg = await getPackage(sub.packageId, db);
   return !!pkg?.modules.includes(moduleKey);
+}
+
+/** Aktif paketteki sayısal limit. Tanımsız/null → sınırsız (null döner). */
+export async function getTenantLimit(tenantId: string, limitKey: LimitKey, db: Database = getDb()): Promise<number | null> {
+  const sub = await getActiveSubscription(tenantId, db);
+  if (!sub) return null;
+  const pkg = await getPackage(sub.packageId, db);
+  const v = pkg?.limits?.[limitKey];
+  return typeof v === "number" ? v : null;
 }

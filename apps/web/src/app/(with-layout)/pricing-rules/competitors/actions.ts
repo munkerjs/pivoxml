@@ -3,6 +3,7 @@ import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents, getBrandCategoryFacets,
   listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink,
+  getTenantLimit, countTrackedProducts, isMscTracked,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets, type MscSkuHit,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -36,8 +37,21 @@ export async function addTrackingLink(mscId: string, targetId: string, url: stri
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum yok." };
   if (!mscId || !targetId || !url.trim()) return { ok: false, error: "Ürün, rakip site ve URL gerekli." };
+  const limitErr = await checkTrackLimit(t, mscId);
+  if (limitErr) return { ok: false, error: limitErr };
   await addCompetitorLink(t, { mscId, targetId, url: url.trim() });
   return { ok: true };
+}
+
+/** Paket limiti: yeni bir ürün (henüz takipte değil) eklerken maxCompetitorProducts aşılırsa hata metni döner. */
+async function checkTrackLimit(tenantId: string, mscId: string): Promise<string | null> {
+  const limit = await getTenantLimit(tenantId, "maxCompetitorProducts");
+  if (limit == null) return null; // sınırsız
+  if (await isMscTracked(tenantId, mscId)) return null; // zaten takipte → yeni ürün sayılmaz
+  if ((await countTrackedProducts(tenantId)) >= limit) {
+    return `Paket limitiniz doldu: en fazla ${limit} ürün rakip takibine alınabilir. Yeni ürün eklemek için paketinizi yükseltin.`;
+  }
+  return null;
 }
 /** Takip ekranından rakip link sil. */
 export async function removeTrackingLink(linkId: string): Promise<{ ok: boolean }> {
