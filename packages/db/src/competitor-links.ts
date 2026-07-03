@@ -1,0 +1,41 @@
+import { eq, asc, desc } from "drizzle-orm";
+import { withTenant, getDb } from "./client";
+import * as schema from "./schema";
+
+export type CompetitorLinkRow = typeof schema.competitorLinks.$inferSelect;
+
+export async function listLinksForMsc(tenantId: string, mscId: string): Promise<CompetitorLinkRow[]> {
+  return withTenant(tenantId, (tx) => tx.select().from(schema.competitorLinks).where(eq(schema.competitorLinks.mscId, mscId)).orderBy(asc(schema.competitorLinks.createdAt)));
+}
+export async function addCompetitorLink(tenantId: string, input: { mscId: string; targetId: string; url: string }): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.insert(schema.competitorLinks).values({ tenantId, ...input }).onConflictDoNothing().returning({ id: schema.competitorLinks.id });
+    return { id: r?.id ?? "" };
+  });
+}
+export async function deleteCompetitorLink(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.competitorLinks).where(eq(schema.competitorLinks.id, id)));
+}
+export async function listObservations(tenantId: string, linkId: string, limit = 60): Promise<(typeof schema.competitorObservations.$inferSelect)[]> {
+  return withTenant(tenantId, (tx) => tx.select().from(schema.competitorObservations).where(eq(schema.competitorObservations.linkId, linkId)).orderBy(desc(schema.competitorObservations.scrapedAt)).limit(limit));
+}
+export async function listLinksForTargetAdmin(targetId: string): Promise<{ id: string; tenantId: string; mscId: string; url: string }[]> {
+  return getDb().select({ id: schema.competitorLinks.id, tenantId: schema.competitorLinks.tenantId, mscId: schema.competitorLinks.mscId, url: schema.competitorLinks.url })
+    .from(schema.competitorLinks).where(eq(schema.competitorLinks.targetId, targetId));
+}
+export async function recordObservation(tenantId: string, linkId: string, o: { price: number | null; salePrice: number | null; stock: string | null; brand: string | null; category: string | null; sku: string | null; error?: string | null }): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    if (o.error) {
+      await tx.update(schema.competitorLinks).set({ lastError: o.error, lastScrapedAt: new Date() }).where(eq(schema.competitorLinks.id, linkId));
+      return;
+    }
+    await tx.insert(schema.competitorObservations).values({
+      tenantId, linkId, price: o.price != null ? String(o.price) : null, salePrice: o.salePrice != null ? String(o.salePrice) : null,
+      stock: o.stock, brand: o.brand, category: o.category, sku: o.sku,
+    });
+    await tx.update(schema.competitorLinks).set({
+      lastPrice: o.price != null ? String(o.price) : null, lastSalePrice: o.salePrice != null ? String(o.salePrice) : null,
+      lastStock: o.stock, lastScrapedAt: new Date(), lastError: null,
+    }).where(eq(schema.competitorLinks.id, linkId));
+  });
+}
