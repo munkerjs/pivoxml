@@ -29,9 +29,10 @@ function buildLeafTree(fields: { path: string; value: string }[]): TreeNode[] {
   return roots;
 }
 
-/** Kök→…→ürün bloğu atalarını (detectedPath) üste ekler; blok düğümü tam yolla seçilebilir (Ürün Bloğu alanı için). */
-function buildTree(fields: { path: string; value: string }[], ancestors: string[]): TreeNode[] {
-  const leaves = buildLeafTree(fields);
+/** Kök→…→ürün bloğu atalarını (detectedPath) üste ekler; blok düğümü tam yolla seçilebilir (Ürün Bloğu alanı için).
+ *  structureOnly: yalnız iskelet (root + ara düğüm + blok); ürün içeriği (alanlar) gösterilmez. */
+function buildTree(fields: { path: string; value: string }[], ancestors: string[], structureOnly = false): TreeNode[] {
+  const leaves = structureOnly ? [] : buildLeafTree(fields);
   if (ancestors.length === 0) return leaves;
   const roots: TreeNode[] = [];
   let children = roots;
@@ -65,7 +66,17 @@ function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; dep
               {n.isBlock && <span className="shrink-0 rounded bg-primary/10 px-1 text-[10px] font-medium text-primary">Ürün Bloğu</span>}
               {n.value !== undefined && n.value !== "" && <span className="truncate text-muted-foreground">{n.value}</span>}
             </button>
-            {n.children.length > 0 && <TreeRows nodes={n.children} depth={depth + 1} selected={selected} onSelect={onSelect} />}
+            {n.children.length > 0 && (
+              <>
+                <TreeRows nodes={n.children} depth={depth + 1} selected={selected} onSelect={onSelect} />
+                {/* Kapanış etiketi (salt gösterim) — tam XML bloğu görünümü için. */}
+                <div className="flex items-center gap-2 px-1 py-1 text-xs" aria-hidden>
+                  <span style={{ paddingLeft: depth * 14 }} />
+                  <span className="size-3.5 shrink-0" />
+                  <span className="shrink-0 font-mono text-muted-foreground/60">{`</${n.name}>`}</span>
+                </div>
+              </>
+            )}
           </React.Fragment>
         );
       })}
@@ -78,9 +89,9 @@ function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; dep
  * - `feedId` ile kayıtlı feed'den (DB cache'li, kota dostu; Yenile ile tazelenir) çeker.
  * - aksi halde içinde bulunduğu formdan canlı çeker (yeni feed formu).
  */
-export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = false, label = "XML'den Getir" }: {
+export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = false, label = "XML'den Getir", structureOnly = false }: {
   targetField?: string; feedId?: string; onPick?: (path: string) => void;
-  onPickMany?: (paths: string[], separator: string) => void; multi?: boolean; label?: string;
+  onPickMany?: (paths: string[], separator: string) => void; multi?: boolean; label?: string; structureOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [products, setProducts] = useState<ParsedProduct[]>([]);
@@ -137,7 +148,7 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
     setOpen(false);
   };
 
-  const tree = products[idx] ? buildTree(products[idx].fields, detectedPath ? detectedPath.split(".") : []) : [];
+  const tree = products[idx] ? buildTree(products[idx].fields, detectedPath ? detectedPath.split(".") : [], structureOnly) : [];
 
   return (
     <>

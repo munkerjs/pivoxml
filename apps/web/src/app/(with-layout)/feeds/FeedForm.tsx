@@ -107,7 +107,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
             <Label className="flex items-center">XML&apos;deki Ürün Bloğu<InfoTip text="XML'de tekrar eden ürün düğümünün yolu. Sağdaki 'XML Yapısını Getir' ile ağaçtan tıklayarak seçebilirsiniz." /></Label>
             <div className="flex items-end gap-2">
               <Input name="productNodePath" defaultValue={feed?.productNodePath ?? ""} placeholder="ör. Root.Products.Product" className="flex-1" />
-              <XmlExplorer targetField="productNodePath" label="XML Yapısını Getir" />
+              <XmlExplorer targetField="productNodePath" label="XML Yapısını Getir" structureOnly />
             </div>
           </div>
         </TabsContent>

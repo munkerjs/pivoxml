@@ -25,11 +25,20 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
     const res = await enqueueRun(feedId);
     if (!res.ok) { setErr(res.error ?? "Hata"); setRunning(false); return; }
     const enqueuedAt = Date.now();
+    let ticks = 0;
     timer.current = setInterval(async () => {
+      ticks++;
       const s = await getRunStatus(feedId);
-      if (s && s.startedAt && new Date(s.startedAt).getTime() < enqueuedAt - 5000) return; // eski run'ı sayma
+      const terminal = !!s && (s.status === "success" || s.status === "error" || s.status === "canceled");
+      // Yalnız BİTMİŞ eski run'ı atla; aktif/çalışan run her zaman gösterilir (zaten çalışan job'da modal takılmasın).
+      const staleTerminal = terminal && !!s?.startedAt && new Date(s.startedAt).getTime() < enqueuedAt - 5000;
+      if (!s || staleTerminal) {
+        // Worker yanıt vermiyor / yeni run başlamıyorsa ~30 sn sonra vazgeç ve bilgilendir (sonsuz dönme olmasın).
+        if (ticks > 20) { stopPolling(); const m = "İşlem başlatılamadı — worker çalışmıyor olabilir. Birazdan tekrar deneyin."; setErr(m); toast.error(m); }
+        return;
+      }
       setSt(s);
-      if (s && (s.status === "success" || s.status === "error" || s.status === "canceled")) {
+      if (terminal) {
         stopPolling();
         if (s.status === "success") toast.success(`Senkron tamamlandı — ${s.inserted} eklendi, ${s.updated} güncellendi, ${s.skipped} atlandı`);
         else if (s.status === "error") { setErr(s.errorMessage ?? "Hata"); toast.error(s.errorMessage ?? "Senkron başarısız"); }
