@@ -1,7 +1,8 @@
 "use server";
+import * as cron from "cron-parser";
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
-  listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents, getBrandCategoryFacets,
+  listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
   listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
   getTenantLimit, countTrackedProducts, isMscTracked,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets, type MscSkuHit,
@@ -18,6 +19,34 @@ export async function saveTarget(id: string | null, input: ScrapeTargetInput & {
 export async function removeTarget(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteScrapeTarget(t, id); return { ok: true }; }
 export async function runTargetNow(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await enqueueScrape({ tenantId: t, targetId: id, trigger: "manual" }); return { ok: true }; }
 export async function getTargetEvents(targetId: string): Promise<ScrapeEventRow[]> { const t = await currentTenantId(); return t ? listScrapeEvents(t, { targetId, limit: 60 }) : []; }
+
+// ————— Çalışma Takvimi & Loglar —————
+function cronNext(expr: string, from: Date): Date | null {
+  try {
+    const anyCron = cron as unknown as { CronExpressionParser?: { parse: (e: string, o: object) => { next: () => { toDate: () => Date } } }; default?: { parseExpression: (e: string, o: object) => { next: () => { toDate: () => Date } } }; parseExpression?: (e: string, o: object) => { next: () => { toDate: () => Date } } };
+    if (anyCron.CronExpressionParser) return anyCron.CronExpressionParser.parse(expr, { currentDate: from }).next().toDate();
+    const p = anyCron.default ?? anyCron;
+    return p.parseExpression!(expr, { currentDate: from }).next().toDate();
+  } catch { return null; }
+}
+export interface ScheduleRow { id: string; name: string; cron: string; scheduleActive: boolean; lastRunAt: string | null; nextRunAt: string | null; health: string }
+export async function getSchedule(): Promise<ScheduleRow[]> {
+  const t = await currentTenantId(); if (!t) return [];
+  const now = new Date();
+  return (await listScrapeTargets(t))
+    .filter((x) => x.active && x.cron && x.cron !== "manual")
+    .map((x) => ({ id: x.id, name: x.name, cron: x.cron, scheduleActive: x.scheduleActive, lastRunAt: x.lastRunAt ? new Date(x.lastRunAt).toISOString() : null, nextRunAt: x.scheduleActive ? (cronNext(x.cron, now)?.toISOString() ?? null) : null, health: x.health }));
+}
+
+export interface LogRow { id: string; kind: string; message: string; oldValue: string | null; newValue: string | null; createdAt: string; targetName: string }
+export async function getScrapeLogs(): Promise<LogRow[]> {
+  const t = await currentTenantId(); if (!t) return [];
+  const [events, targets] = await Promise.all([listScrapeEvents(t, { limit: 300 }), listScrapeTargets(t)]);
+  const nameById = new Map(targets.map((x) => [x.id, x.name]));
+  return events.map((e) => ({ id: e.id, kind: e.kind, message: e.message, oldValue: e.oldValue, newValue: e.newValue, createdAt: new Date(e.createdAt).toISOString(), targetName: nameById.get(e.targetId) ?? "—" }));
+}
+export async function deleteLogs(ids: string[]): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteScrapeEvents(t, ids); return { ok: true }; }
+export async function clearAllLogs(): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await clearScrapeEvents(t); return { ok: true }; }
 
 export async function getRules(): Promise<RepricingRuleRow[]> { const t = await currentTenantId(); return t ? listRepricingRules(t) : []; }
 export async function saveRule(id: string | null, input: RepricingRuleInput & { name: string }): Promise<{ ok: boolean }> {

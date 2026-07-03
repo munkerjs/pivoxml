@@ -1,4 +1,4 @@
-import { and, eq, desc } from "drizzle-orm";
+import { and, eq, desc, inArray } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -23,6 +23,16 @@ export async function logScrapeEvent(tenantId: string, e: ScrapeEventInput): Pro
     oldValue: e.oldValue != null ? String(e.oldValue) : null,
     newValue: e.newValue != null ? String(e.newValue) : null,
   }));
+}
+
+/** Seçili olay kayıtlarını siler (toplu). */
+export async function deleteScrapeEvents(tenantId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  await withTenant(tenantId, (tx) => tx.delete(schema.scrapeEvents).where(and(eq(schema.scrapeEvents.tenantId, tenantId), inArray(schema.scrapeEvents.id, ids))));
+}
+/** Tüm olayları (veya bir target'ınkileri) temizler. */
+export async function clearScrapeEvents(tenantId: string, targetId?: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(schema.scrapeEvents).where(targetId ? and(eq(schema.scrapeEvents.tenantId, tenantId), eq(schema.scrapeEvents.targetId, targetId)) : eq(schema.scrapeEvents.tenantId, tenantId)));
 }
 
 /** Olay geçmişini yeniden-eskiye döner; targetId verilirse o hedefe daraltır. */

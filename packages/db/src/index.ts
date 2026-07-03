@@ -93,7 +93,7 @@ export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, updateCompeti
 export type { CompetitorLinkRow, CompetitorCompareLink } from "./competitor-links";
 export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, setMscReprice } from "./repricing-rules";
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";
-export { logScrapeEvent, listScrapeEvents } from "./scrape-events";
+export { logScrapeEvent, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents } from "./scrape-events";
 export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";
 export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estimateShipping } from "./shipping";
 export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingEstimate } from "./shipping";
