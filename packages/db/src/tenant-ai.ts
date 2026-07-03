@@ -21,7 +21,8 @@ export interface TenantAiSettingsPatch {
 
 async function ensureRow(tenantId: string) {
   return withTenant(tenantId, async (tx) => {
-    const found = await tx.query.tenantAiSettings.findFirst({ where: eq(schema.tenantAiSettings.tenantId, tenantId) });
+    // Not: relational query API (tx.query.*) global db cache'i yüzünden yeni tabloyu tanımayabilir → select() kullan.
+    const [found] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
     if (found) return found;
     const [created] = await tx.insert(schema.tenantAiSettings).values({ tenantId }).returning();
     return created;
@@ -51,10 +52,10 @@ export async function updateTenantAiSettings(tenantId: string, patch: TenantAiSe
 /** Tenant'ın seçtiği model (global katalog) + kendi çözülmüş API anahtarı. Eksikse null. */
 export async function getActiveAiConfigForTenant(tenantId: string): Promise<ActiveAiConfig | null> {
   return withTenant(tenantId, async (tx) => {
-    const r = await tx.query.tenantAiSettings.findFirst({ where: eq(schema.tenantAiSettings.tenantId, tenantId) });
+    const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
     if (!r || !r.activeAiModelId) return null;
     // aiModels global katalog (RLS'siz) — aynı tx ile okunabilir.
-    const m = await tx.query.aiModels.findFirst({ where: eq(schema.aiModels.id, r.activeAiModelId) });
+    const [m] = await tx.select().from(schema.aiModels).where(eq(schema.aiModels.id, r.activeAiModelId)).limit(1);
     if (!m || !m.isActive) return null;
     const provider = m.provider as AiProviderKind;
     const enc = provider === "openai" ? r.openaiKeyEnc : provider === "gemini" ? r.geminiKeyEnc : r.anthropicKeyEnc;
