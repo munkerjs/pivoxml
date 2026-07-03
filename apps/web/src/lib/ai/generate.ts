@@ -1,6 +1,6 @@
 import type { ActiveAiConfig } from "@velocity/db";
 
-/** Sağlayıcıdan (Anthropic/OpenAI) metin üretir. Düz metin döner. */
+/** Sağlayıcıdan (Anthropic/OpenAI/Gemini) metin üretir. Düz metin döner. */
 export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000): Promise<string> {
   if (cfg.provider === "anthropic") {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -22,7 +22,23 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     const j = await res.json();
     return (j.choices?.[0]?.message?.content ?? "").trim();
   }
-  throw new Error("Bu sağlayıcı (gemini) henüz desteklenmiyor.");
+  if (cfg.provider === "gemini") {
+    const model = cfg.modelId.replace(/^models\//, "");
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { maxOutputTokens: maxTokens },
+      }),
+    });
+    if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
+    const j = await res.json();
+    const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
+    return parts.map((p) => p.text ?? "").join("").trim();
+  }
+  throw new Error(`Bu sağlayıcı (${cfg.provider}) henüz desteklenmiyor.`);
 }
 
 /** Metinden ilk JSON nesnesini çıkarıp parse eder (model bazen ```json ile sarar). */
