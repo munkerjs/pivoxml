@@ -7,6 +7,23 @@ import * as schema from "./schema";
  * KİLİTLİ alanlara (locked_fields) DOKUNMAZ. Fiyat/stok/iskonto her zaman kaynağı takip eder (kural bazlı).
  * name/sku/barkod/model/marka/kategori/açıklamalar/meta/sef/ağırlık/birim: kilitli DEĞİLSE XML'den güncellenir.
  */
+/** İç link verilebilecek yayınlanmış ürünler: aktif Woo yayını olanlar. URL = mağaza/?p=<wooId> (404-güvenli). */
+export async function listPublishedProductLinks(tenantId: string): Promise<{ id: string; name: string; url: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select distinct on (m.id) m.id, m.name, ch.store_url as store_url, mp.woo_product_id as woo_id
+      from msc_publications mp
+      join channels ch on ch.id = mp.channel_id
+      join master_stock_cards m on m.id = mp.msc_id
+      where mp.woo_product_id is not null and ch.status = true and coalesce(ch.store_url, '') <> ''
+      order by m.id, m.name
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    return (list as { id: string; name: string; store_url: string; woo_id: string | number }[])
+      .map((r) => ({ id: r.id, name: r.name, url: `${String(r.store_url).replace(/\/$/, "")}/?p=${r.woo_id}` }));
+  });
+}
+
 export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const [feed] = await tx.select({ d: schema.supplierFeeds.discountsEnabled }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);

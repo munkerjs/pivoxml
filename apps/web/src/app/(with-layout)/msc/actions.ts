@@ -1,5 +1,5 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
@@ -44,6 +44,13 @@ export async function getSourceImages(mscId: string): Promise<string[]> {
 export interface MscAiContent {
   shortDescription: string; longDescription: string;
   metaTitle: string; metaDescription: string; metaKeywords: string[]; sefUrl: string;
+  // #5: AI'nın tahmini fiziksel ölçüleri (biliniyorsa). Boş string = emin değil.
+  weight?: string; en?: string; boy?: string; yukseklik?: string;
+}
+export interface AiFillOptions {
+  extraInstructions?: string;
+  internalLinks?: { name: string; url: string }[];
+  estimateDimensions?: boolean;
 }
 
 const AI_SYSTEM = `Sen, e-ticaret için Türkçe içerik üreten uzman bir kıdemli içerik yazarısın. Görevin, verilen ürün için satışa dönük, doğru ve özgün metinler yazmak.
@@ -54,13 +61,15 @@ KURALLAR:
 - HUMANIZER: Metin bir insan tarafından yazılmış gibi doğal aksın. Yapay zeka klişelerinden ("dünyasına adım atın", "olmazsa olmaz", "kalitenin adresi", "unutulmaz bir deneyim") KESİNLİKLE kaçın. Robotik, tekrarlı, abartılı pazarlama dili kullanma.
 - Uydurma yapma: elindeki bilgiden emin olmadığın teknik özellik/rakam ekleme.
 - BAŞLIK HİYERARŞİSİ (SEO/GEO için kritik): Uzun açıklamayı mantıklı bir OUTLINE'a göre kur. Tek bir <h2> ana başlık (ürünün ana anahtar kelimesini içersin), ardından bölümler için hedef anahtar kelimelerle uyumlu <h3> alt başlıklar; gerektiğinde <h4>/<h5>/<h6> ile daha derin alt kırılımlar (ör. teknik özellikler, kullanım, bakım, SSS). Başlıklar boş/janjanlı değil, aranan niyeti karşılayan olsun. Teknik özellikleri <ul><li> veya <table> ile ver. Kısa açıklama 2-3 cümlelik sade bir özet olsun.
+- ANAHTAR KELİME VURGUSU: Hem kısa hem uzun açıklama metninde, hedef anahtar kelimelerin İLK geçtiği yeri <b>...</b> ile sarmala (aşırıya kaçma; her anahtar kelime için bir kez yeter).
 - Dil: Türkçe. Marka ve model adlarını olduğu gibi koru.
 
 ÇIKTI: SADECE aşağıdaki anahtarlara sahip geçerli bir JSON döndür, başka hiçbir şey yazma:
-{"shortDescription": "<p>...</p>", "longDescription": "<h2>...</h2><p>...</p><h3>...</h3><ul><li>...</li></ul><h4>Teknik Özellikler</h4><table>...</table>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug"}`;
+{"shortDescription": "<p>...<b>anahtar</b>...</p>", "longDescription": "<h2>...</h2><p>...<b>anahtar</b>...</p><h3>...</h3><ul><li>...</li></ul><h4>Teknik Özellikler</h4><table>...</table>", "metaTitle": "en fazla 60 karakter", "metaDescription": "70-160 karakter", "metaKeywords": ["...","..."], "sefUrl": "kucuk-harf-tireli-slug", "dimensions": {"weight": "kg cinsinden sayı veya boş", "en": "cm veya boş", "boy": "cm veya boş", "yukseklik": "cm veya boş"}}
+"dimensions": Ürünün TİPİK fiziksel ölçülerini biliyorsan tahmini olarak doldur (yalnızca sayı, birim yazma); emin değilsen ilgili alanı BOŞ string bırak — asla uydurma.`;
 
 /** AI ile açıklama + SEO üretir. useAnalysis=true ise önce ürün analizini (yoksa üretip kaydeder) strateji olarak kullanır. */
-export async function mscAiFill(id: string, useAnalysis = false): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; error?: string }> {
+export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOptions): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const msc = await getMasterStockCard(tid, id);
@@ -101,20 +110,38 @@ export async function mscAiFill(id: string, useAnalysis = false): Promise<{ ok: 
     }
   } catch { /* analiz alınamazsa stratejisiz devam */ }
 
+  // #4: kullanıcının ek talimatları. #9: iç linkleme (yalnız verilen aktif ürün URL'lerine).
+  const extra = (opts?.extraInstructions ?? "").trim();
+  const extraBlock = extra ? `\n\nKULLANICI EK TALİMATLARI (öncelikli, mutlaka uygula):\n${extra}` : "";
+  const links = (opts?.internalLinks ?? []).filter((l) => l.name && l.url);
+  const linkBlock = links.length
+    ? `\n\nİÇ LİNKLEME: Uzun açıklama içinde, bağlamsal olarak UYGUN yerlerde aşağıdaki ürünlere <a href="URL">ürün adı</a> şeklinde doğal iç link ver (zorlama; alakasızsa verme). Yalnızca bu listedeki URL'leri kullan, başka link uydurma:\n${links.map((l) => `- ${l.name} → ${l.url}`).join("\n")}`
+    : "";
+
   try {
-    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}`, useAnalysis ? 3200 : 2500);
-    const c = extractJson<Partial<MscAiContent>>(raw);
+    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}${extraBlock}${linkBlock}`, useAnalysis ? 3600 : 2800);
+    const c = extractJson<Partial<MscAiContent> & { dimensions?: { weight?: string; en?: string; boy?: string; yukseklik?: string } }>(raw);
+    const dim = c.dimensions ?? {};
     return {
       ok: true, usedAnalysis: useAnalysis,
       content: {
         shortDescription: String(c.shortDescription ?? ""), longDescription: String(c.longDescription ?? ""),
         metaTitle: String(c.metaTitle ?? ""), metaDescription: String(c.metaDescription ?? ""),
         metaKeywords: Array.isArray(c.metaKeywords) ? c.metaKeywords.map(String) : [], sefUrl: String(c.sefUrl ?? ""),
+        weight: String(dim.weight ?? ""), en: String(dim.en ?? ""), boy: String(dim.boy ?? ""), yukseklik: String(dim.yukseklik ?? ""),
       },
     };
   } catch (e) {
     return { ok: false, error: "AI içerik üretilemedi: " + (e as Error).message };
   }
+}
+
+/** #9: İç link verilebilecek YAYINLANMIŞ ürünler (aktif Woo yayını olanlar). URL = mağaza/?p=<wooId> (404-güvenli). */
+export async function listLinkableProducts(excludeId?: string): Promise<{ id: string; name: string; url: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const all = await listPublishedProductLinks(tid);
+  return excludeId ? all.filter((p) => p.id !== excludeId) : all;
 }
 
 export async function fetchMscPage(q: DataGridQuery, filters?: MscFilters): Promise<{ rows: MscRow[]; total: number }> {

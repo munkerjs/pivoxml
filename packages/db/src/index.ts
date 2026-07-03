@@ -42,7 +42,7 @@ export {
 export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, FeedRunsPageQuery } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
-export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku } from "./msc";
+export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku, listPublishedProductLinks } from "./msc";
 export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, BrandCategoryFacets, MscSkuHit } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, ChannelCredentials, ChannelsPageQuery } from "./channels";

@@ -4,7 +4,10 @@ import { toast } from "sonner";
 import { Sparkles, Loader2, RefreshCw, TrendingUp, Megaphone, ListTree, Search, Bot, PenLine, CalendarDays, Package, LineChart, Tag, ArrowUpRight, ArrowDownRight, ArrowRight } from "lucide-react";
 import type { AnalysisRow, AnalysisResult } from "@velocity/db";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/Modal";
+import { Switch } from "@/components/ui/switch";
 import { getProductAnalysis, runProductAnalysisAction, type AnalysisTarget } from "@/app/(with-layout)/msc/analysisActions";
+import { listLinkableProducts, type AiFillOptions } from "@/app/(with-layout)/msc/actions";
 
 /** Bölüm başlığı + ikon. wide → lg'de tam satır kaplar. */
 function Section({ icon: Icon, title, children, wide }: { icon: React.ElementType; title: string; children: React.ReactNode; wide?: boolean }) {
@@ -98,13 +101,25 @@ const fmtDate = (d: Date | string) => new Date(d).toLocaleString("tr-TR", { date
 
 /** Ürün Analizi tabı — kayıtlı analizi gösterir; yoksa AI ile üretir. MSC veya feed ürününe göre ortak.
  *  onGenerateContent verilirse: analizden sonra "bu strateji ile açıklama & SEO üret" butonu gösterilir. */
-export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateContent }: AnalysisTarget & { initial?: AnalysisRow | null; onGenerateContent?: () => Promise<void> | void }) {
+export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateContent }: AnalysisTarget & { initial?: AnalysisRow | null; onGenerateContent?: (opts: AiFillOptions) => Promise<void> | void }) {
   const target = React.useMemo<AnalysisTarget>(() => ({ mscId, feedProductId }), [mscId, feedProductId]);
   const [row, setRow] = React.useState<AnalysisRow | null>(initial ?? null);
   const [loading, setLoading] = React.useState(initial === undefined);
   const [running, setRunning] = React.useState(false);
   const [genBusy, setGenBusy] = React.useState(false);
-  const genContent = async () => { setGenBusy(true); try { await onGenerateContent?.(); } finally { setGenBusy(false); } };
+  // #4 + #9: üretim popup'ı (ek talimat + iç linkleme).
+  const [genOpen, setGenOpen] = React.useState(false);
+  const [extra, setExtra] = React.useState("");
+  const [linkOn, setLinkOn] = React.useState(false);
+  const [candidates, setCandidates] = React.useState<{ id: string; name: string; url: string }[] | null>(null);
+  const [picked, setPicked] = React.useState<string[]>([]);
+
+  const openGen = () => { setGenOpen(true); if (candidates === null && mscId) listLinkableProducts(mscId).then(setCandidates); };
+  const submitGen = async () => {
+    const internalLinks = linkOn && candidates ? candidates.filter((c) => picked.includes(c.id)).map((c) => ({ name: c.name, url: c.url })) : [];
+    setGenOpen(false); setGenBusy(true);
+    try { await onGenerateContent?.({ extraInstructions: extra.trim() || undefined, internalLinks }); } finally { setGenBusy(false); }
+  };
 
   React.useEffect(() => {
     if (initial !== undefined) return; // sunucudan geldi
@@ -148,7 +163,7 @@ export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateCo
         <p className="text-xs text-muted-foreground">Son analiz: {fmtDate(row.updatedAt)}{row.model ? ` · ${row.model}` : ""}</p>
         <div className="flex items-center gap-2">
           {onGenerateContent && (
-            <Button size="sm" onClick={genContent} disabled={genBusy || running}>
+            <Button size="sm" onClick={openGen} disabled={genBusy || running}>
               {genBusy ? <Loader2 className="size-4 animate-spin" /> : <PenLine className="size-4" />}
               {genBusy ? "Üretiliyor…" : "Bu strateji ile açıklama & SEO üret"}
             </Button>
@@ -160,6 +175,44 @@ export function ProductAnalysisTab({ mscId, feedProductId, initial, onGenerateCo
         </div>
       </div>
       <AnalysisView r={row.result} />
+
+      <Modal open={genOpen} onClose={() => setGenOpen(false)} title="Açıklama & SEO Üret" className="max-w-lg">
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Eklemek istedikleriniz <span className="font-normal text-muted-foreground">(opsiyonel)</span></label>
+            <textarea value={extra} onChange={(e) => setExtra(e.target.value)} rows={3}
+              placeholder="Örn. anahtar kelimelerde 'ofis kırtasiye' de kullan; teknik özelliklere ağırlık ver; resmi bir ton kullan…"
+              className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm" />
+            <p className="text-xs text-muted-foreground">AI bu talimatları stratejiyle birlikte öncelikli olarak uygular.</p>
+          </div>
+
+          <div className="rounded-lg border p-3">
+            <label className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium">İç linkleme</span>
+              <Switch checked={linkOn} onCheckedChange={setLinkOn} />
+            </label>
+            <p className="mt-1 text-xs text-muted-foreground">AI açıklama içinde seçtiğiniz yayınlanmış ürünlere doğal iç link verir. <strong>Yalnız sitede canlı ürünler</strong> listelenir (aksi halde 404).</p>
+            {linkOn && (
+              <div className="mt-2 max-h-48 space-y-1 overflow-y-auto rounded border p-1">
+                {candidates === null ? <p className="p-2 text-xs text-muted-foreground">Yükleniyor…</p>
+                  : candidates.length === 0 ? <p className="p-2 text-xs text-muted-foreground">Link verilebilecek yayınlanmış ürün yok.</p>
+                  : candidates.map((c) => (
+                    <label key={c.id} className="flex items-start gap-2 rounded px-1.5 py-1 text-xs hover:bg-accent">
+                      <input type="checkbox" className="mt-0.5 size-3.5" checked={picked.includes(c.id)}
+                        onChange={(e) => setPicked((p) => (e.target.checked ? [...p, c.id] : p.filter((x) => x !== c.id)))} />
+                      <span className="min-w-0"><span className="font-medium">{c.name}</span><br /><span className="break-all text-muted-foreground">{c.url}</span></span>
+                    </label>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 border-t pt-3">
+            <Button variant="outline" size="sm" onClick={() => setGenOpen(false)}>Vazgeç</Button>
+            <Button size="sm" onClick={submitGen}><PenLine className="size-4" /> Üret</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

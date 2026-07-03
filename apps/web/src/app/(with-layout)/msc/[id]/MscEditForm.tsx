@@ -20,7 +20,7 @@ import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { useRouter } from "next/navigation";
-import { updateMsc, mscAiFill, enableFeedDiscounts } from "../actions";
+import { updateMsc, mscAiFill, enableFeedDiscounts, type AiFillOptions } from "../actions";
 import { getPublications, unpublishFromChannel, syncPublishedPrices, verifyPublications } from "./publishActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
@@ -69,7 +69,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
   const [longInject, setLongInject] = React.useState<string>();
   const [injectNonce, setInjectNonce] = React.useState(0);
   const [ai, setAi] = React.useState<{ running: boolean; useAnalysis: boolean; progress: number }>({ running: false, useAnalysis: false, progress: 0 });
-  const runAi = async (useAnalysis: boolean) => {
+  const runAi = async (useAnalysis: boolean, opts?: AiFillOptions) => {
     setAi({ running: true, useAnalysis, progress: 3 });
     const est = useAnalysis ? 95000 : 32000; // tahmini süre (ms)
     const start = Date.now();
@@ -77,17 +77,23 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
       const pct = Math.min(93, 3 + ((Date.now() - start) / est) * 90);
       setAi((s) => (s.running ? { ...s, progress: pct } : s));
     }, 400);
-    const r = await mscAiFill(msc.id, useAnalysis);
+    const r = await mscAiFill(msc.id, useAnalysis, opts);
     clearInterval(timer);
     setAi((s) => ({ ...s, progress: 100 }));
     setTimeout(() => setAi({ running: false, useAnalysis, progress: 0 }), 500);
     if (!r.ok || !r.content) { toast.error(r.error ?? "AI içerik üretilemedi"); return; }
     const c = r.content;
-    setF((s) => ({ ...s, metaTitle: c.metaTitle || s.metaTitle, metaDescription: c.metaDescription || s.metaDescription, sefUrl: c.sefUrl || s.sefUrl }));
+    setF((s) => ({
+      ...s,
+      metaTitle: c.metaTitle || s.metaTitle, metaDescription: c.metaDescription || s.metaDescription, sefUrl: c.sefUrl || s.sefUrl,
+      // #5: AI ölçü tahmini — yalnız boş olan alanları doldur (kullanıcı değerini ezme).
+      weight: s.weight || c.weight || "", en: s.en || c.en || "", boy: s.boy || c.boy || "", yukseklik: s.yukseklik || c.yukseklik || "",
+    }));
     if (c.metaKeywords.length) setKeywords(c.metaKeywords);
     setShortInject(c.shortDescription); setLongInject(c.longDescription); setInjectNonce((n) => n + 1);
     setLocked((l) => Array.from(new Set([...l, "shortDescription", "longDescription", "metaTitle", "metaDescription", "sefUrl"])));
-    toast.success("AI içerikleri dolduruldu ve ilgili alanlar kilitlendi. Kaydetmeyi unutmayın.");
+    const dimNote = (c.weight || c.en || c.boy || c.yukseklik) ? " Boş ölçü alanları AI tahminiyle dolduruldu (kontrol edin)." : "";
+    toast.success("AI içerikleri dolduruldu ve ilgili alanlar kilitlendi." + dimNote + " Kaydetmeyi unutmayın.");
   };
 
   const discounts = [f.d1, f.d2, f.d3, f.d4, f.d5].map((d) => parseFloat(d) || 0);
@@ -346,7 +352,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
           </TabsContent>
 
           <TabsContent value="analiz" className="pt-4">
-            <ProductAnalysisTab mscId={msc.id} onGenerateContent={() => runAi(true)} />
+            <ProductAnalysisTab mscId={msc.id} onGenerateContent={(opts) => runAi(true, opts)} />
           </TabsContent>
 
           <TabsContent value="kaynaklar" className="pt-4">
