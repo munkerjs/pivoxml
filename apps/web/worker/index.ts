@@ -96,7 +96,7 @@ setInterval(async () => {
 
     for (const t of await listScheduledTargets()) {
       if (!t.cron || t.cron === "manual") continue;
-      const from = new Date(now.getTime() - 86400000);
+      const from = t.lastRunAt ?? new Date(now.getTime() - 86400000);
       const next = nextAfter(t.cron, from);
       if (next && next.getTime() <= now.getTime()) {
         await enqueueScrape({ tenantId: t.tenantId, targetId: t.id, trigger: "scheduled" });

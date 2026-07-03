@@ -29,8 +29,8 @@ export async function deleteScrapeTarget(tenantId: string, id: string): Promise<
 export async function setTargetHealth(tenantId: string, id: string, health: "ok" | "failing"): Promise<void> {
   await withTenant(tenantId, (tx) => tx.update(schema.scrapeTargets).set({ health, lastRunAt: new Date(), updatedAt: new Date() }).where(eq(schema.scrapeTargets.id, id)));
 }
-export async function listScheduledTargets(): Promise<{ id: string; tenantId: string; cron: string }[]> {
-  const rows = await getDb().select({ id: schema.scrapeTargets.id, tenantId: schema.scrapeTargets.tenantId, cron: schema.scrapeTargets.cron })
+export async function listScheduledTargets(): Promise<{ id: string; tenantId: string; cron: string; lastRunAt: Date | null }[]> {
+  const rows = await getDb().select({ id: schema.scrapeTargets.id, tenantId: schema.scrapeTargets.tenantId, cron: schema.scrapeTargets.cron, lastRunAt: schema.scrapeTargets.lastRunAt })
     .from(schema.scrapeTargets).where(and(eq(schema.scrapeTargets.active, true), eq(schema.scrapeTargets.scheduleActive, true)));
   return rows;
 }
