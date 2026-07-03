@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
-  ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar,
+  ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench,
 } from "lucide-react";
 
 export interface NavItem {
@@ -56,6 +56,13 @@ export const appNav: NavGroup[] = [
       { label: "Genel Bakış", href: "/reports", icon: Gauge },
       { label: "Yeni Ürünler", href: "/reports/new", icon: PackagePlus },
       { label: "Kaldırılan Ürünler", href: "/reports/removed", icon: PackageX },
+    ],
+  },
+  {
+    label: "Araçlar",
+    icon: Wrench,
+    items: [
+      { label: "Yapay Zeka", href: "/tools/ai", icon: Sparkles },
     ],
   },
 ];

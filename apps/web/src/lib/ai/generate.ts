@@ -1,9 +1,21 @@
 import type { ActiveAiConfig } from "@velocity/db";
 
+/** fetch'i zaman aşımı + anlaşılır hata mesajıyla sarar ("fetch failed" yerine gerçek sebep). */
+async function callApi(provider: string, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) });
+  } catch (e) {
+    const err = e as Error & { cause?: { message?: string; code?: string } };
+    if (err.name === "TimeoutError") throw new Error(`${provider}: istek zaman aşımına uğradı (90sn).`);
+    const detail = err.cause?.message || err.cause?.code || err.message || "bilinmeyen ağ hatası";
+    throw new Error(`${provider} bağlantı hatası: ${detail} — API adresine erişim (ağ/DNS/firewall) veya model adı kontrol edilmeli.`);
+  }
+}
+
 /** Sağlayıcıdan (Anthropic/OpenAI/Gemini) metin üretir. Düz metin döner. */
 export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000): Promise<string> {
   if (cfg.provider === "anthropic") {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
+    const res = await callApi("Anthropic", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
@@ -13,7 +25,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     return (j.content?.[0]?.text ?? "").trim();
   }
   if (cfg.provider === "openai") {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await callApi("OpenAI", "https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json" },
       body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
@@ -24,7 +36,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
   }
   if (cfg.provider === "gemini") {
     const model = cfg.modelId.replace(/^models\//, "");
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const res = await callApi("Gemini", `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey },
       body: JSON.stringify({

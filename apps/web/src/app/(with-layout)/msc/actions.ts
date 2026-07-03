@@ -1,5 +1,5 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfig, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
@@ -65,8 +65,8 @@ export async function mscAiFill(id: string, useAnalysis = false): Promise<{ ok: 
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const msc = await getMasterStockCard(tid, id);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
-  const cfg = await getActiveAiConfig();
-  if (!cfg) return { ok: false, error: "Sistemde tanımlı aktif AI modeli veya API anahtarı yok (Yönetim → Genel Ayarlar)." };
+  const cfg = await getActiveAiConfigForTenant(tid);
+  if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Yapay Zeka." };
 
   const ctx = [
     `Ürün adı: ${msc.name}`,

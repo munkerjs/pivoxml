@@ -1,5 +1,5 @@
 "use server";
-import { getMasterStockCard, getFeedProduct, getActiveAiConfig, saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct, type AnalysisRow } from "@velocity/db";
+import { getMasterStockCard, getFeedProduct, getActiveAiConfigForTenant, saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct, type AnalysisRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
 
@@ -22,8 +22,8 @@ export async function getProductAnalysis(t: AnalysisTarget): Promise<AnalysisRow
 export async function runProductAnalysisAction(t: AnalysisTarget): Promise<{ ok: boolean; analysis?: AnalysisRow; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  const cfg = await getActiveAiConfig();
-  if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Ayarlar → Yapay Zeka." };
+  const cfg = await getActiveAiConfigForTenant(tid);
+  if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Yapay Zeka." };
 
   let input: { name: string; brand?: string | null; category?: string | null; description?: string | null; sku?: string | null };
   let mscId: string | undefined;

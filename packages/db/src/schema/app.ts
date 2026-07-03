@@ -60,6 +60,17 @@ export const aiModels = pgTable("ai_models", {
   modelIdx: uniqueIndex("ai_models_model_idx").on(t.modelId),
 }));
 
+// Müşteri (tenant) kendi AI yapılandırması: katalogdan bir model seçer + kendi API anahtarını girer (kendi maliyeti).
+export const tenantAiSettings = pgTable("tenant_ai_settings", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  activeAiModelId: uuid("active_ai_model_id"), // aiModels.id (global katalog); katalog silinirse yok sayılır.
+  anthropicKeyEnc: text("anthropic_key_enc"),
+  openaiKeyEnc: text("openai_key_enc"),
+  geminiKeyEnc: text("gemini_key_enc"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const aiUsageLogs = pgTable("ai_usage_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
