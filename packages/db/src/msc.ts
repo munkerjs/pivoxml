@@ -82,6 +82,7 @@ export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "locked
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
   priceStrategy: "cheapest" | "primary" | "manual"; stockStrategy: "sum" | "price_source" | "max"; // çoklu tedarikçi kaynak stratejisi
+  repricePrice: string | null; // scraper motorunun hesapladığı repriced KDV-hariç satış fiyatı (min marj ile taban sınırlı)
 }
 
 const ASSIGNABLE = [

@@ -59,9 +59,9 @@ export function mscPricingOf(msc: MscRow, src?: Source | null) {
   });
 }
 
-/** Bir kanala giden KDV-hariç fiyat: baz fiyat + o kanala uygun (kanal-özel + tüm-site) fiyat kuralları. */
+/** Bir kanala giden KDV-hariç fiyat: reprice override (varsa) veya baz fiyat + kurallar. */
 export function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
-  return applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
+  return channelExVatPriceSrc(msc, rules, channelId, null);
 }
 
 /** SmartStore KDV-hariç fiyatı: kanal fiyatı + Ek Kargo Ücreti (Smart'ta ayrı gönderilmez, fiyata dahil edilir). */
@@ -86,7 +86,9 @@ export function activeSourceOf(msc: MscRow, sources: Source[]): Source | null {
 
 /** Kaynak-farkında KDV-hariç kanal fiyatı: aktif kaynak + fiyat kuralları. */
 export function channelExVatPriceSrc(msc: MscRow, rules: PrRule[], channelId: string, src: Source | null): number {
-  return applyPricingRules(mscPricingOf(msc, src).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
+  const reprice = parseFloat(msc.repricePrice ?? "") || 0;
+  const base = reprice > 0 ? reprice : mscPricingOf(msc, src).saleExVatTRY;
+  return applyPricingRules(base, prCtx(msc), rules, channelId).finalExVat;
 }
 
 /** Kaynak-farkında siteye giden stok (+ manuel). Kaynak yoksa MSC.stock. */
