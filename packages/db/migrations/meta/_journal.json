@@ -421,6 +421,13 @@
       "when": 1783194044705,
       "tag": "0059_omniscient_major_mapleleaf",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1783199571644,
+      "tag": "0060_tiresome_avengers",
+      "breakpoints": true
     }
   ]
 }

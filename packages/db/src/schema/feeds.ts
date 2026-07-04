@@ -265,6 +265,7 @@ export const masterStockCards = pgTable("master_stock_cards", {
   sefUrl: text("sef_url"),
   // Kilitli alanlar (senkron bunları güncellemez)
   lockedFields: jsonb("locked_fields").$type<string[]>().notNull().default([]),
+  customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
