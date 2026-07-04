@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchCustomFields, saveCustomField, removeCustomField, type WooChannelOpt } from "./actions";
@@ -19,6 +20,7 @@ export function CustomFieldsManager({ initial, channels }: { initial: CustomFiel
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [q, setQ] = React.useState("");
+  const formRef = React.useRef<HTMLFormElement>(null);
 
   const reload = async () => setRows(await fetchCustomFields());
   const chName = (id: string) => channels.find((c) => c.id === id)?.name ?? "—";
@@ -26,8 +28,10 @@ export function CustomFieldsManager({ initial, channels }: { initial: CustomFiel
 
   const save = async () => {
     if (!draft) return;
+    // Hedef siteler MultiSelect (uncontrolled) → gizli input'lardan oku.
+    const channelIds = formRef.current ? new FormData(formRef.current).getAll("channelIds").map(String) : draft.channelIds;
     setSaving(true);
-    const r = await saveCustomField(draft.id, { label: draft.label, acfKey: draft.acfKey, fieldKey: draft.fieldKey || null, channelIds: draft.channelIds });
+    const r = await saveCustomField(draft.id, { label: draft.label, acfKey: draft.acfKey, fieldKey: draft.fieldKey || null, channelIds });
     setSaving(false);
     if (r.ok) { toast.success("Kaydedildi"); setDraft(null); reload(); }
     else toast.error(r.error ?? "Kaydedilemedi");
@@ -68,30 +72,21 @@ export function CustomFieldsManager({ initial, channels }: { initial: CustomFiel
 
       <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Özel Alanı Düzenle" : "Yeni Özel Alan"}>
         {draft && (
-          <div className="space-y-3">
+          <form ref={formRef} onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3">
             <div className="space-y-1.5"><Label>Ad</Label><Input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Uyumlu Modeller" /></div>
             <div className="space-y-1.5"><Label>ACF Anahtarı</Label><Input value={draft.acfKey} onChange={(e) => setDraft({ ...draft, acfKey: e.target.value })} placeholder="uyumlu_modeller" /><p className="text-xs text-muted-foreground">Sitedeki ACF alanının adı (meta anahtarı). Alan sitede ACF ile tanımlı olmalı.</p></div>
             <div className="space-y-1.5"><Label>ACF Field Key (opsiyonel)</Label><Input value={draft.fieldKey} onChange={(e) => setDraft({ ...draft, fieldKey: e.target.value })} placeholder="field_abc123" /><p className="text-xs text-muted-foreground">Girilirse ACF get_field() tam çalışır. Emin değilseniz boş bırakın.</p></div>
             <div className="space-y-1.5"><Label>Hedef Siteler (WooCommerce)</Label>
-              <div className="flex flex-wrap gap-2">
-                {channels.length === 0 ? <p className="text-xs text-muted-foreground">Aktif WooCommerce sitesi yok.</p> : channels.map((c) => {
-                  const on = draft.channelIds.includes(c.id);
-                  return (
-                    <button type="button" key={c.id}
-                      onClick={() => setDraft({ ...draft, channelIds: on ? draft.channelIds.filter((x) => x !== c.id) : [...draft.channelIds, c.id] })}
-                      className={`rounded-lg border px-3 py-1.5 text-sm ${on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:border-primary/40"}`}>
-                      {c.name}
-                    </button>
-                  );
-                })}
-              </div>
+              {channels.length === 0
+                ? <p className="text-xs text-muted-foreground">Aktif WooCommerce sitesi yok.</p>
+                : <MultiSelect key={draft.id ?? "new"} name="channelIds" options={channels.map((c) => ({ key: c.id, label: c.name }))} defaultValue={draft.channelIds} placeholder="Site seçin…" />}
               <p className="text-xs text-muted-foreground">Yalnız seçili WooCommerce sitelerine yazılır (SmartStore listelenmez).</p>
             </div>
             <div className="flex justify-end gap-2 border-t pt-3">
-              <Button variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button>
-              <Button disabled={saving} onClick={save}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
+              <Button type="button" variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button>
+              <Button type="submit" disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
             </div>
-          </div>
+          </form>
         )}
       </Modal>
     </div>
