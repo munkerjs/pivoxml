@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { listChannelsPage } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { AllOrders } from "./AllOrders";
@@ -11,7 +12,7 @@ export default async function AllOrdersPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100 });
-  const channels = rows.filter((c) => c.status).map((c) => ({ id: c.id, name: c.name }));
+  const channels = rows.filter((c) => c.status && channelOrdersEnabled(c)).map((c) => ({ id: c.id, name: c.name }));
 
   return (
     <div>
