@@ -92,3 +92,5 @@ export { logScrapeEvent, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents
 export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";
 export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estimateShipping } from "./shipping";
 export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingEstimate } from "./shipping";
+export { listCustomFields, createCustomField, updateCustomField, deleteCustomField } from "./custom-fields";
+export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
