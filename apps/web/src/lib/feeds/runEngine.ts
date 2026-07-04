@@ -22,15 +22,10 @@ const SKIP_MSG: Record<string, string> = {
 const MAX_EVENTS = 500;
 const MAX_UPDATE_EVENTS = 500; // güncelleme diff'leri için ayrı kota (bittiğinde yakalama kapanır → sıcak yol hızlanır)
 
-/** Güncelleme diff'ini "Fiyat X → Y · Stok Z → V" biçiminde metne çevirir (yalnız değişen alan). */
+/** Güncelleme diff'ini "Alan: X → Y · …" biçiminde metne çevirir. Uzun/dizi alanlarda yalnız "değişti". */
 function changeMessage(c: FeedProductChange): string {
-  const num = (v: string | null) => { if (v == null || v === "") return null; const n = Number(String(v).replace(",", ".")); return isNaN(n) ? v : n; };
-  const p = (v: string | null) => (v == null || v === "" ? "—" : v);
-  const cur = c.currency ? ` ${c.currency}` : "";
-  const parts: string[] = [];
-  if (num(c.oldPrice) !== num(c.newPrice)) parts.push(`Fiyat ${p(c.oldPrice)}${cur} → ${p(c.newPrice)}${cur}`);
-  if ((c.oldStock ?? null) !== (c.newStock ?? null)) parts.push(`Stok ${c.oldStock ?? "—"} → ${c.newStock ?? "—"}`);
-  return parts.join(" · ");
+  if (c.diffs.length === 0) return "Güncellendi";
+  return c.diffs.map((d) => d.long ? `${d.label} değişti` : `${d.label}: ${d.old ?? "—"} → ${d.new ?? "—"}`).join(" · ");
 }
 
 /** XML'i akış halinde okuyup pipeline'ı çalıştırır; parti başına ilerleme yield eder, sonucu loglar. */
@@ -94,8 +89,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       if (r.changes?.length) {
         const evs: FeedRunEventInput[] = r.changes.slice(0, updateBudget).map((c) => ({
           runId, feedId, level: "info", type: "updated" as const, productRef: c.matchValue,
-          productName: c.name, productSku: c.sku, productPrice: c.newPrice,
-          productStock: c.newStock == null ? null : String(c.newStock),
+          productName: c.name, productSku: c.sku, productPrice: c.price,
+          productStock: c.stock == null ? null : String(c.stock),
           productCurrency: c.currency, productStockUnit: c.stockUnit, productVat: c.vat,
           message: changeMessage(c),
         }));

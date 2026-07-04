@@ -57,13 +57,57 @@ export async function upsertFeedProduct(tenantId: string, input: FeedProductInpu
   });
 }
 
-/** Güncellenen bir üründe fiyat/stok değişimi (loglara "Fiyat X→Y · Stok Z→V" notu için). */
+/** Güncellenen bir üründe değişen tek bir alan (loglara "ne idi → ne oldu" notu için). */
+export interface FieldDiff { field: string; label: string; old: string | null; new: string | null; long?: boolean }
+/** Güncellenen bir ürün (dataHash değişmiş) ve değişen alanları. */
 export interface FeedProductChange {
   matchValue: string; name: string | null; sku: string | null;
   currency: string | null; stockUnit: string | null; vat: string | null;
-  oldPrice: string | null; newPrice: string | null; oldStock: number | null; newStock: number | null;
+  price: string | null; stock: number | null; // yeni değerler (olay anlık görüntü kolonları)
+  diffs: FieldDiff[];
 }
 export interface BulkUpsertResult { inserted: number; updated: number; skipped: number; changes?: FeedProductChange[] }
+
+/** Diff'te izlenen alanlar. long: değeri uzun/dizi (metni gösterme, yalnız "değişti" de). */
+const DIFF_FIELDS: { key: keyof FeedProductInput; label: string; numeric?: boolean; long?: boolean }[] = [
+  { key: "name", label: "Ürün Adı" },
+  { key: "sku", label: "SKU" },
+  { key: "mpn", label: "MPN" },
+  { key: "gtin", label: "Barkod" },
+  { key: "brand", label: "Marka" },
+  { key: "category", label: "Kategori" },
+  { key: "price", label: "Fiyat", numeric: true },
+  { key: "priceConverted", label: "Fiyat (₺)", numeric: true },
+  { key: "currency", label: "Para Birimi" },
+  { key: "vat", label: "KDV", numeric: true },
+  { key: "stock", label: "Stok", numeric: true },
+  { key: "stockUnit", label: "Stok Birimi" },
+  { key: "minOrder", label: "Min. Sipariş", numeric: true },
+  { key: "maxOrder", label: "Maks. Sipariş", numeric: true },
+  { key: "weight", label: "Ağırlık", numeric: true },
+  { key: "discount1", label: "İskonto 1", numeric: true },
+  { key: "discount2", label: "İskonto 2", numeric: true },
+  { key: "discount3", label: "İskonto 3", numeric: true },
+  { key: "discount4", label: "İskonto 4", numeric: true },
+  { key: "discount5", label: "İskonto 5", numeric: true },
+  { key: "shortDescription", label: "Kısa Açıklama", long: true },
+  { key: "description", label: "Açıklama", long: true },
+  { key: "images", label: "Görseller", long: true },
+];
+
+const diffNum = (v: unknown): string | number | null => {
+  if (v == null || v === "") return null;
+  const n = Number(String(v).replace(",", "."));
+  return isNaN(n) ? String(v) : n;
+};
+const diffStr = (v: unknown): string => (v == null ? "" : String(v)).trim();
+/** Bir alanın eski/yeni değeri farklı mı? */
+function fieldDiffers(cfg: { key: string; numeric?: boolean; long?: boolean }, ov: unknown, nv: unknown): boolean {
+  if (cfg.key === "images") return JSON.stringify(ov ?? []) !== JSON.stringify(nv ?? []);
+  if (cfg.numeric) return diffNum(ov) !== diffNum(nv);
+  return diffStr(ov) !== diffStr(nv);
+}
+const diffVal = (v: unknown): string | null => { const s = v == null ? "" : String(v).trim(); return s === "" ? null : s; };
 
 /**
  * Çok-satırlı ON CONFLICT upsert: dataHash değişmeyen satırlar güncellenmez (atlanır).
@@ -86,13 +130,12 @@ export async function bulkUpsertFeedProducts(
   const capture = Math.max(0, opts?.captureChanges ?? 0);
 
   return withTenant(tenantId, async (tx) => {
-    // Değişim yakalama açıksa: upsert ÖNCESİ mevcut fiyat/stoku oku (eski değerler).
-    let oldMap: Map<string, { price: string | null; stock: number | null }> | null = null;
+    // Değişim yakalama açıksa: upsert ÖNCESİ mevcut satırların tamamını oku (eski değerler).
+    let oldMap: Map<string, Record<string, unknown>> | null = null;
     if (capture > 0) {
-      const existing = await tx.select({ matchValue: schema.feedProducts.matchValue, price: schema.feedProducts.price, stock: schema.feedProducts.stock })
-        .from(schema.feedProducts)
+      const existing = await tx.select().from(schema.feedProducts)
         .where(and(eq(schema.feedProducts.feedId, rows[0].feedId), inArray(schema.feedProducts.matchValue, rows.map((r) => r.matchValue))));
-      oldMap = new Map(existing.map((e) => [e.matchValue, { price: e.price, stock: e.stock }]));
+      oldMap = new Map(existing.map((e) => [e.matchValue as string, e as Record<string, unknown>]));
     }
 
     const values = rows.map((r) => ({
@@ -145,27 +188,26 @@ export async function bulkUpsertFeedProducts(
         .where(and(eq(schema.feedProducts.feedId, rows[0].feedId), inArray(schema.feedProducts.matchValue, rows.map((r) => r.matchValue))));
     }
 
-    // Fiyat/stok değişimlerini derle (yalnız güncellenen — yeni eklenenlerde "eski değer" yok).
+    // Güncellenen (dataHash değişen) ürünlerde değişen ALANLARI derle — yeni eklenenlerde "eski değer" yok.
     let changes: FeedProductChange[] | undefined;
     if (oldMap) {
-      const pNorm = (v: string | null): string | number | null => {
-        if (v == null || v === "") return null;
-        const n = Number(String(v).replace(",", "."));
-        return isNaN(n) ? String(v) : n;
-      };
       changes = [];
       for (const r of ret) {
         if (r.inserted || changes.length >= capture) continue;
-        const old = oldMap.get(r.matchValue); const src = byMatch.get(r.matchValue);
+        const old = oldMap.get(r.matchValue); const src = byMatch.get(r.matchValue) as unknown as Record<string, unknown> | undefined;
         if (!old || !src) continue;
-        const np = src.price ?? null, ns = src.stock ?? null;
-        const priceChanged = pNorm(old.price) !== pNorm(np);
-        const stockChanged = (old.stock ?? null) !== (ns ?? null);
-        if (!priceChanged && !stockChanged) continue;
+        const diffs: FieldDiff[] = [];
+        for (const cfg of DIFF_FIELDS) {
+          const ov = old[cfg.key], nv = src[cfg.key];
+          if (!fieldDiffers(cfg, ov, nv)) continue;
+          diffs.push(cfg.long
+            ? { field: cfg.key, label: cfg.label, old: null, new: null, long: true }
+            : { field: cfg.key, label: cfg.label, old: diffVal(ov), new: diffVal(nv) });
+        }
         changes.push({
-          matchValue: r.matchValue, name: src.name ?? null, sku: src.sku ?? null,
-          currency: src.currency ?? null, stockUnit: src.stockUnit ?? null, vat: src.vat ?? null,
-          oldPrice: old.price, newPrice: np, oldStock: old.stock, newStock: ns,
+          matchValue: r.matchValue, name: (src.name as string) ?? null, sku: (src.sku as string) ?? null,
+          currency: (src.currency as string) ?? null, stockUnit: (src.stockUnit as string) ?? null, vat: (src.vat as string) ?? null,
+          price: (src.price as string) ?? null, stock: (src.stock as number) ?? null, diffs,
         });
       }
     }
