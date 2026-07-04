@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -40,6 +40,6 @@ export async function updateCustomField(tenantId: string, id: string, patch: Par
 
 export async function deleteCustomField(tenantId: string, id: string): Promise<void> {
   return withTenant(tenantId, async (tx) => {
-    await tx.delete(schema.customFields).where(and(eq(schema.customFields.id, id)));
+    await tx.delete(schema.customFields).where(eq(schema.customFields.id, id));
   });
 }
