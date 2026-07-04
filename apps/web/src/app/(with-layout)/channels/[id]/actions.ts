@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, listChannelPublishedProductIds, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
@@ -266,4 +266,12 @@ export async function updateSiteProduct(channelId: string, productId: number, pa
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Site detayı İzinler sekmesi: bu sitenin siparişleri toplu ekranda çekilsin mi? */
+export async function setSiteOrdersEnabled(channelId: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  await setChannelSettings(tid, channelId, { orders: { enabled } });
+  return { ok: true };
 }
