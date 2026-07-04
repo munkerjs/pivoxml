@@ -32,7 +32,7 @@ import { CompetitorTab } from "./CompetitorTab";
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore" };
 
-export function MscEditForm({ msc, channels, discountsEnabled = true, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; discountsEnabled?: boolean; backHref?: string; backLabel?: string }) {
+export function MscEditForm({ msc, channels, customFields = [], discountsEnabled = true, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; customFields?: { id: string; label: string }[]; discountsEnabled?: boolean; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
     name: msc.name ?? "", sku: msc.sku ?? "", barcode: msc.barcode ?? "", modelNo: msc.modelNo ?? "",
     brand: msc.brand ?? "", category: msc.category ?? "", published: msc.published,
@@ -49,6 +49,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
   const [keywords, setKeywords] = React.useState<string[]>(msc.metaKeywords ?? []);
   const [kwInput, setKwInput] = React.useState("");
   const [locked, setLocked] = React.useState<string[]>(msc.lockedFields ?? []);
+  const [customValues, setCustomValues] = React.useState<Record<string, string>>(msc.customValues ?? {});
   const [saving, setSaving] = React.useState(false);
   const [tab, setTab] = React.useState("temel");
   const marginRef = React.useRef<HTMLInputElement>(null);
@@ -178,7 +179,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
       images,
-      metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked,
+      metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked, customValues,
     };
     const res = await updateMsc(msc.id, patch);
     if (res.ok) {
@@ -235,6 +236,7 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
             <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
             <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
             <TabsTrigger className={vTab} value="seo">SEO</TabsTrigger>
+            <TabsTrigger className={vTab} value="ozel">Özel Alanlar {customFields.length > 0 && <Badge variant="secondary" className="ml-1">{customFields.length}</Badge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="analiz">Ürün Analizi</TabsTrigger>
             <TabsTrigger className={vTab} value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
@@ -346,6 +348,20 @@ export function MscEditForm({ msc, channels, discountsEnabled = true, backHref =
               </div>
             </Field>
             <Field label="SEF URL"><Input value={f.sefUrl} onChange={(e) => set("sefUrl", e.target.value)} /></Field>
+          </TabsContent>
+
+          <TabsContent value="ozel" className="space-y-3 pt-4">
+            {customFields.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                Henüz özel alan tanımı yok. <a href="/tools/custom-fields" className="text-primary hover:underline">Araçlar → Özel Alanlar (ACF)</a>&apos;den ekleyin.
+              </p>
+            ) : customFields.map((cf) => (
+              <div key={cf.id} className="space-y-1.5">
+                <Label>{cf.label}</Label>
+                <Input value={customValues[cf.id] ?? ""} onChange={(e) => setCustomValues((v) => ({ ...v, [cf.id]: e.target.value }))} />
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">Değerler, tanımın hedef WooCommerce sitelerine yayında ACF alanı olarak gönderilir.</p>
           </TabsContent>
 
           <TabsContent value="kilit" className="space-y-3 pt-4">

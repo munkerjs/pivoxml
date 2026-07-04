@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getMasterStockCard, listChannelsPage, getFeed } from "@velocity/db";
+import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { MscEditForm } from "./MscEditForm";
 
@@ -12,6 +12,7 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
   const msc = await getMasterStockCard(tid, id);
   if (!msc) notFound();
   const { rows: channels } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100 });
+  const customFields = await listCustomFields(tid);
   const sold = (await searchParams)?.from === "sold";
   // Feed'de "İskonto Kullan" kapalıysa kademeli iskonto tabı bilgilendirme kartıyla pasifleşir.
   const feed = msc.feedId ? await getFeed(tid, msc.feedId) : undefined;
@@ -21,6 +22,7 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
     <MscEditForm
       msc={msc}
       channels={channels.map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl, status: c.status, type: c.type }))}
+      customFields={customFields.map((d) => ({ id: d.id, label: d.label }))}
       discountsEnabled={discountsEnabled}
       backHref={sold ? "/msc/sold" : "/msc"}
       backLabel={sold ? "Yayınlanan Ürünler" : "İşlem Bekleyenler"}
