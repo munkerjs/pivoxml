@@ -119,9 +119,7 @@ export async function listWooAttributes(channelId: string): Promise<{ ok: boolea
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
-    const res = await wooRequest(c, "/products/attributes?per_page=100");
-    if (!res.ok) return { ok: false, error: await errMsg(res) };
-    const arr = (await res.json()) as Record<string, any>[];
+    const arr = await listPaged(c, "/products/attributes");
     return { ok: true, items: arr.map((t) => ({ id: Number(t.id), name: String(t.name ?? ""), slug: String(t.slug ?? ""), type: String(t.type ?? "select"), orderBy: String(t.order_by ?? "menu_order"), hasArchives: !!t.has_archives })) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
