@@ -389,9 +389,10 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     body.images = abs.map((srcUrl) => ({ src: srcUrl })); // boş dizi galeriyi boşaltır
   }
 
-  // SEO eklentisi (Rank Math / SEOPress) meta'sı — kanalda eklenti seçiliyse ve "seo" alanı gate'te ise.
+  // SEO eklentisi (Rank Math / SEOPress) meta'sı — kanalda eklenti seçiliyse HER yayın/güncellemede gönderilir
+  // (updateFields gate'ine bağlı DEĞİL). Kapatmak için kanalın SEO eklentisini "Yok" yap.
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
-  if (seoPlugin && want("seo")) {
+  if (seoPlugin) {
     const seoMeta = wooSeoMeta(seoPlugin, {
       title: msc.metaTitle, description: msc.metaDescription, focusKeyword: msc.metaKeywords?.[0] ?? null,
     });

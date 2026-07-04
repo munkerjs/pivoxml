@@ -62,9 +62,9 @@ const FIELD_LABELS: Record<string, string> = {
   minOrder: "Min. Sipariş Adedi", maxOrder: "Maks. Sipariş Adedi",
   quantityStep: "Miktar Adımı", shipping: "Kargo Aktif",
   metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut",
-  seo: "SEO (meta)",
 };
-const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand", "images", "seo"];
+// Not: SEO meta'sı per-ürün alan değil; kanalda SEO eklentisi seçiliyse yayında otomatik gider (bkz. publishActions).
+const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand", "images"];
 const SMART_FIELDS = [
   "name", "price", "stock", "shortDescription", "longDescription", "images",
   "barcode", "modelNo", "unit", "tax", "minOrder", "maxOrder", "quantityStep", "shipping",
