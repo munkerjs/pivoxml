@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
+import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { fetchSiteProducts, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, type WooProduct, type WooOrder } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -35,14 +36,24 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
       </div>
 
       <Tabs defaultValue="products">
-        <TabsList>
+        <TabsList className="flex-wrap">
           <TabsTrigger value="products">Ürünler</TabsTrigger>
           <TabsTrigger value="orders">Siparişler</TabsTrigger>
+          {channel.type === "woocommerce" && <>
+            <TabsTrigger value="categories">Kategoriler</TabsTrigger>
+            <TabsTrigger value="brands">Markalar</TabsTrigger>
+            <TabsTrigger value="attributes">Nitelikler</TabsTrigger>
+          </>}
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
         </TabsList>
         <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} /></TabsContent>
+        {channel.type === "woocommerce" && <>
+          <TabsContent value="categories" className="pt-4"><CategoryManager channelId={channel.id} /></TabsContent>
+          <TabsContent value="brands" className="pt-4"><BrandManager channelId={channel.id} /></TabsContent>
+          <TabsContent value="attributes" className="pt-4"><AttributeManager channelId={channel.id} /></TabsContent>
+        </>}
         <TabsContent value="settings" className="pt-4"><SettingsTab channel={channel} /></TabsContent>
         <TabsContent value="permissions" className="pt-4"><PermissionsTab channel={channel} /></TabsContent>
       </Tabs>
