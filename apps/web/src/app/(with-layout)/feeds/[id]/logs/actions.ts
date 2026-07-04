@@ -7,7 +7,7 @@ import type { DataGridQuery } from "@/components/common/DataGrid";
 export async function fetchRunEventsPage(runId: string, q: DataGridQuery, filters?: RunEventFilters): Promise<{ rows: FeedRunEventRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listFeedRunEventsPage(tid, runId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, filters });
+  return listFeedRunEventsPage(tid, runId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, filters, sort: q.sorting[0] });
 }
 
 export async function fetchRunEventFacets(runId: string): Promise<{ currencies: string[]; stockUnits: string[] }> {

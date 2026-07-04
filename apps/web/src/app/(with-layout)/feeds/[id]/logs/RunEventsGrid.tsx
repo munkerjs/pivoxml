@@ -35,20 +35,21 @@ export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "").length;
 
   const columns = useMemo<ColumnDef<FeedRunEventRow, unknown>[]>(() => [
-    { id: "type", header: "Tür", enableSorting: false, cell: ({ row }) => {
+    { id: "type", header: "Tür", cell: ({ row }) => {
       const t = row.original.type;
       const variant = row.original.level === "error" ? "destructive" : t === "updated" ? "success" : "secondary";
       return <Badge variant={variant}>{TYPE_LABEL[t] ?? t}</Badge>;
     } },
-    { accessorKey: "productName", header: "Ürün Adı", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "productSku", header: "SKU", enableSorting: false, cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
-    { accessorKey: "productPrice", header: "Fiyat", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "productCurrency", header: "Para Birimi", enableSorting: false, cell: ({ row }) => row.original.productCurrency ? `${currencySymbol(row.original.productCurrency)} ${row.original.productCurrency}` : "—" },
-    { accessorKey: "productStock", header: "Stok", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "productStockUnit", header: "Stok Birimi", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
-    { accessorKey: "productVat", header: "KDV", enableSorting: false, cell: ({ row }) => fmtVat(row.original.productVat) },
+    { accessorKey: "productName", header: "Ürün Adı", cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productSku", header: "SKU", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
+    { accessorKey: "productPrice", header: "Fiyat", cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productCurrency", header: "Para Birimi", cell: ({ row }) => row.original.productCurrency ? `${currencySymbol(row.original.productCurrency)} ${row.original.productCurrency}` : "—" },
+    { accessorKey: "productStock", header: "Stok", cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productStockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productVat", header: "KDV", cell: ({ row }) => fmtVat(row.original.productVat) },
     { accessorKey: "productRef", header: "Eşleştirme", enableSorting: false, cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
     { accessorKey: "message", header: "Açıklama", enableSorting: false, cell: ({ getValue }) => <span className="text-muted-foreground">{(getValue() as string) ?? ""}</span> },
+    { accessorKey: "createdAt", header: "Zaman", cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{new Date(row.original.createdAt).toLocaleString("tr-TR")}</span> },
   ], []);
 
   const filtersSlot = (
@@ -78,6 +79,8 @@ export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string
         fetcher={(q: DataGridQuery) => fetchRunEventsPage(runId, q, filters)}
         getRowId={(e) => e.id}
         searchPlaceholder="Ürün adı / SKU ile ara…"
+        enableColumnToggle
+        defaultSort={[{ id: "createdAt", desc: true }]}
         filtersSlot={filtersSlot}
         onApplyFilters={apply}
         onClearFilters={clear}

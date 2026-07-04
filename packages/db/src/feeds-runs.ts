@@ -152,7 +152,7 @@ export async function getLatestFeedRun(tenantId: string, feedId: string): Promis
 export interface RunEventFilters {
   type?: string; productName?: string; sku?: string; currency?: string; stockUnit?: string; vat?: string;
 }
-export interface RunEventsPageQuery { pageIndex: number; pageSize: number; search?: string; filters?: RunEventFilters }
+export interface RunEventsPageQuery { pageIndex: number; pageSize: number; search?: string; filters?: RunEventFilters; sort?: { id: string; desc: boolean } }
 export async function listFeedRunEventsPage(tenantId: string, runId: string, q: RunEventsPageQuery): Promise<{ rows: FeedRunEventRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const e = schema.feedRunEvents;
@@ -170,7 +170,14 @@ export async function listFeedRunEventsPage(tenantId: string, runId: string, q: 
     if (f.vat) conds.push(ilike(e.productVat, `%${f.vat}%`));
     const where = and(...conds);
     const [{ value: total }] = await tx.select({ value: count() }).from(e).where(where);
-    const rows = await tx.select().from(e).where(where).orderBy(asc(e.createdAt)).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    const COLS = {
+      type: e.type, productName: e.productName, productSku: e.productSku, productPrice: e.productPrice,
+      productStock: e.productStock, productCurrency: e.productCurrency, productStockUnit: e.productStockUnit,
+      productVat: e.productVat, createdAt: e.createdAt,
+    } as const;
+    const col = (q.sort && q.sort.id in COLS) ? COLS[q.sort.id as keyof typeof COLS] : e.createdAt;
+    const order = q.sort ? (q.sort.desc ? desc(col) : asc(col)) : asc(e.createdAt);
+    const rows = await tx.select().from(e).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as FeedRunEventRow[], total };
   });
 }
