@@ -1,6 +1,6 @@
 "use server";
 import {
-  getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct,
+  getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields,
   upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
   type PublicationRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
@@ -9,6 +9,7 @@ import { wooRequest, wpV2Request } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
+import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
   smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, channelStock, fieldGate,
   syncPublishedPricesFor, syncManyPublished,
@@ -389,15 +390,17 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     body.images = abs.map((srcUrl) => ({ src: srcUrl })); // boş dizi galeriyi boşaltır
   }
 
-  // SEO eklentisi (Rank Math / SEOPress) meta'sı — kanalda eklenti seçiliyse HER yayın/güncellemede gönderilir
-  // (updateFields gate'ine bağlı DEĞİL). Kapatmak için kanalın SEO eklentisini "Yok" yap.
+  // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
+  const metaData: { key: string; value: string }[] = [];
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
   if (seoPlugin) {
-    const seoMeta = wooSeoMeta(seoPlugin, {
+    metaData.push(...wooSeoMeta(seoPlugin, {
       title: msc.metaTitle, description: msc.metaDescription, focusKeyword: msc.metaKeywords?.[0] ?? null,
-    });
-    if (seoMeta.length) body.meta_data = seoMeta;
+    }));
   }
+  const acfDefs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
+  metaData.push(...customFieldMeta(acfDefs, (msc.customValues ?? {}) as Record<string, string>));
+  if (metaData.length) body.meta_data = metaData;
 
   try {
     const res = existingId
