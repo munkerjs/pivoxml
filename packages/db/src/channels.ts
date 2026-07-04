@@ -7,10 +7,14 @@ export type ChannelType = "woocommerce" | "smartstore";
 export type ChannelAuthMethod = "rest_api" | "app_password";
 export type SmartMatchField = "sku" | "mpn";
 
+export interface ChannelSettings {
+  orders?: { enabled?: boolean };
+}
+
 export interface ChannelRow {
   id: string; tenantId: string; name: string; type: ChannelType; storeUrl: string;
   authMethod: ChannelAuthMethod; consumerKey: string | null; username: string | null;
-  hasConsumerSecret: boolean; hasAppPassword: boolean; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField; status: boolean;
+  hasConsumerSecret: boolean; hasAppPassword: boolean; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField; settings: ChannelSettings; status: boolean;
   lastConnectedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 
@@ -38,6 +42,7 @@ const ROW_COLS = {
   storeUrl: schema.channels.storeUrl, authMethod: schema.channels.authMethod, consumerKey: schema.channels.consumerKey,
   username: schema.channels.username, pricesTaxInclusive: schema.channels.pricesTaxInclusive,
   smartMatchField: schema.channels.smartMatchField,
+  settings: schema.channels.settings,
   status: schema.channels.status, lastConnectedAt: schema.channels.lastConnectedAt,
   createdAt: schema.channels.createdAt, updatedAt: schema.channels.updatedAt,
   consumerSecretEnc: schema.channels.consumerSecretEnc, appPasswordEnc: schema.channels.appPasswordEnc,
@@ -109,5 +114,16 @@ export async function getChannelCredentials(tenantId: string, id: string): Promi
 export async function setChannelConnected(tenantId: string, id: string): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.update(schema.channels).set({ lastConnectedAt: new Date() }).where(eq(schema.channels.id, id));
+  });
+}
+
+/** Kanal ayarlarını (settings jsonb) üst-anahtar bazında birleştirerek yazar (diğer anahtarları korur). */
+export async function setChannelSettings(tenantId: string, id: string, patch: ChannelSettings): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select({ settings: schema.channels.settings }).from(schema.channels).where(eq(schema.channels.id, id)).limit(1);
+    const cur = (row?.settings ?? {}) as ChannelSettings;
+    const merged: ChannelSettings = { ...cur, ...patch };
+    if (patch.orders) merged.orders = { ...cur.orders, ...patch.orders };
+    await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
 }
