@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -172,6 +172,17 @@ export async function listFeedRunEventsPage(tenantId: string, runId: string, q: 
     const [{ value: total }] = await tx.select({ value: count() }).from(e).where(where);
     const rows = await tx.select().from(e).where(where).orderBy(asc(e.createdAt)).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as FeedRunEventRow[], total };
+  });
+}
+
+/** Bir çalıştırmanın olaylarındaki benzersiz para birimi + stok birimi değerleri (filtre açılır listeleri için). */
+export async function getRunEventFacets(tenantId: string, runId: string): Promise<{ currencies: string[]; stockUnits: string[] }> {
+  return withTenant(tenantId, async (tx) => {
+    const e = schema.feedRunEvents;
+    const cur = await tx.selectDistinct({ v: e.productCurrency }).from(e).where(and(eq(e.runId, runId), isNotNull(e.productCurrency)));
+    const unit = await tx.selectDistinct({ v: e.productStockUnit }).from(e).where(and(eq(e.runId, runId), isNotNull(e.productStockUnit)));
+    const clean = (rows: { v: string | null }[]) => [...new Set(rows.map((r) => r.v).filter((x): x is string => !!x && x.trim() !== ""))].sort();
+    return { currencies: clean(cur), stockUnits: clean(unit) };
   });
 }
 

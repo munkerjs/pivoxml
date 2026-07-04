@@ -95,6 +95,22 @@ export function DataGrid<T>({
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>(defaultColumnVisibility ?? {});
   const [globalFilter, setGlobalFilter] = React.useState("");
+
+  // Filtreler offcanvas'ı açıkken herhangi bir metin girişinde Enter → uygula. Belge düzeyinde
+  // dinlenir çünkü SearchSelect açılır listesi body'ye portal edilir (offcanvas alt ağacında değil).
+  React.useEffect(() => {
+    if (!filtersOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.shiftKey) return;
+      const el = e.target as HTMLElement | null;
+      if (!el || el.tagName !== "INPUT") return;
+      e.preventDefault();
+      onApplyFilters?.();
+      setFiltersOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [filtersOpen, onApplyFilters]);
   const [search, setSearch] = React.useState("");
 
   // Sütun görünürlüğünü grid'e özgü bir anahtarla localStorage'da sakla (yenilemede korunur).
@@ -326,17 +342,7 @@ export function DataGrid<T>({
               <Button size="sm" onClick={() => { onApplyFilters?.(); setFiltersOpen(false); }}>Uygula</Button>
             </div>
           }>
-          <div
-            className="space-y-4"
-            onKeyDown={(e) => {
-              // Offcanvas içindeki bir input'ta Enter → doğrudan filtrele.
-              if (e.key === "Enter" && !e.shiftKey && (e.target as HTMLElement).tagName === "INPUT") {
-                e.preventDefault();
-                onApplyFilters?.();
-                setFiltersOpen(false);
-              }
-            }}
-          >
+          <div className="space-y-4">
             {!hideSearch && (
               <div className="space-y-1.5">
                 <Label className="text-xs">Arama</Label>

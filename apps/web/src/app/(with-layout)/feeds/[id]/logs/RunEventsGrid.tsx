@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtVat, currencySymbol } from "@/lib/feeds/format";
-import { fetchRunEventsPage } from "./actions";
+import { fetchRunEventsPage, fetchRunEventFacets } from "./actions";
 
 const TYPE_LABEL: Record<string, string> = {
   updated: "Güncellendi",
@@ -25,6 +25,9 @@ export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string
   const [draft, setDraft] = useState<RunEventFilters>(EMPTY);
   const [filters, setFilters] = useState<RunEventFilters>(EMPTY);
   const [reloadKey, setReloadKey] = useState(0);
+  const [facets, setFacets] = useState<{ currencies: string[]; stockUnits: string[] }>({ currencies: [], stockUnits: [] });
+
+  React.useEffect(() => { fetchRunEventFacets(runId).then(setFacets).catch(() => {}); }, [runId]);
 
   const set = <K extends keyof RunEventFilters>(k: K, v: RunEventFilters[K]) => setDraft((d) => ({ ...d, [k]: v || undefined }));
   const apply = () => { setFilters(draft); setReloadKey((k) => k + 1); };
@@ -54,8 +57,8 @@ export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string
       <Field label="Ürün Adı"><Input value={draft.productName ?? ""} onChange={(e) => set("productName", e.target.value)} /></Field>
       <Field label="SKU"><Input value={draft.sku ?? ""} onChange={(e) => set("sku", e.target.value)} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Para Birimi"><Input value={draft.currency ?? ""} onChange={(e) => set("currency", e.target.value)} placeholder="TRY / USD…" /></Field>
-        <Field label="Stok Birimi"><Input value={draft.stockUnit ?? ""} onChange={(e) => set("stockUnit", e.target.value)} placeholder="Adet…" /></Field>
+        <Field label="Para Birimi"><SearchSelect value={draft.currency ?? ""} onChange={(v) => set("currency", v)} options={facets.currencies.map((c) => ({ value: c, label: `${currencySymbol(c)} ${c}` }))} /></Field>
+        <Field label="Stok Birimi"><SearchSelect value={draft.stockUnit ?? ""} onChange={(v) => set("stockUnit", v)} options={facets.stockUnits.map((u) => ({ value: u, label: u }))} /></Field>
       </div>
       <Field label="KDV"><Input value={draft.vat ?? ""} onChange={(e) => set("vat", e.target.value)} placeholder="20…" /></Field>
     </div>

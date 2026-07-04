@@ -35,7 +35,7 @@ export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertRes
 export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct, diagnoseProduct } from "./feeds-pipeline";
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot, DiagnoseResult, DiagnoseOutcome, MapFieldTrace, RuleTraceEntry } from "./feeds-pipeline";
 export {
-  createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, getFeedRun, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
+  createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, getFeedRun, getRunEventFacets, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, getLatestFeedRun, listFeedRunEventsPage,
   requestCancelLatestRun, isRunCanceled, listFeedRunsPage, deleteFeedRuns,
 } from "./feeds-runs";
