@@ -123,6 +123,8 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     const [row] = await tx.select({ settings: schema.channels.settings }).from(schema.channels).where(eq(schema.channels.id, id)).limit(1);
     const cur = (row?.settings ?? {}) as ChannelSettings;
     const merged: ChannelSettings = { ...cur, ...patch };
+    // İç içe her anahtar için ayrı derin-birleştirme gerekir; yeni bölüm (ör. seo/acf) eklerken
+    // sibling alt-anahtarların ezilmemesi için buraya benzer bir satır ekle.
     if (patch.orders) merged.orders = { ...cur.orders, ...patch.orders };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
