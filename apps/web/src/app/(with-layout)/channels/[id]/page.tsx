@@ -11,5 +11,5 @@ export default async function SiteDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const channel = await getChannel(tid, id);
   if (!channel) notFound();
-  return <SiteDetail channel={{ id: channel.id, name: channel.name, storeUrl: channel.storeUrl, status: channel.status }} />;
+  return <SiteDetail channel={channel} />;
 }

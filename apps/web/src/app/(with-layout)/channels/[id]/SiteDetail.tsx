@@ -1,21 +1,25 @@
 "use client";
 import React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, RefreshCw, ChevronLeft, ChevronRight, Loader2, ExternalLink } from "lucide-react";
+import type { ChannelRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { fetchSiteProducts, fetchSiteOrders, updateSiteProduct, type WooProduct, type WooOrder } from "./actions";
+import { ChannelForm } from "../ChannelForm";
+import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
+import { fetchSiteProducts, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, type WooProduct, type WooOrder } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
-interface Ch { id: string; name: string; storeUrl: string; status: boolean }
 
-export function SiteDetail({ channel }: { channel: Ch }) {
+export function SiteDetail({ channel }: { channel: ChannelRow }) {
   return (
     <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
@@ -24,7 +28,7 @@ export function SiteDetail({ channel }: { channel: Ch }) {
       <div className="mb-4">
         <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
         <div className="mt-1.5 flex flex-wrap items-center gap-3 text-sm">
-          <Badge variant="secondary">WooCommerce</Badge>
+          <Badge variant="secondary">{channel.type === "smartstore" ? "SmartStore" : "WooCommerce"}</Badge>
           {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
           <a href={channel.storeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:underline">{channel.storeUrl} <ExternalLink className="size-3" /></a>
         </div>
@@ -34,9 +38,13 @@ export function SiteDetail({ channel }: { channel: Ch }) {
         <TabsList>
           <TabsTrigger value="products">Ürünler</TabsTrigger>
           <TabsTrigger value="orders">Siparişler</TabsTrigger>
+          <TabsTrigger value="settings">Ayarlar</TabsTrigger>
+          <TabsTrigger value="permissions">İzinler</TabsTrigger>
         </TabsList>
         <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} /></TabsContent>
+        <TabsContent value="settings" className="pt-4"><SettingsTab channel={channel} /></TabsContent>
+        <TabsContent value="permissions" className="pt-4"><PermissionsTab channel={channel} /></TabsContent>
       </Tabs>
     </div>
   );
@@ -187,5 +195,44 @@ function OrdersTab({ channelId }: { channelId: string }) {
         </div>
       </CardContent></Card>
     </div>
+  );
+}
+
+function SettingsTab({ channel }: { channel: ChannelRow }) {
+  const router = useRouter();
+  return (
+    <Card>
+      <CardContent className="max-w-2xl pt-6">
+        <ChannelForm channel={channel} onDone={() => router.refresh()} />
+      </CardContent>
+    </Card>
+  );
+}
+
+function PermissionsTab({ channel }: { channel: ChannelRow }) {
+  const router = useRouter();
+  const [enabled, setEnabled] = React.useState(channelOrdersEnabled(channel));
+  const [saving, setSaving] = React.useState(false);
+
+  const toggle = async (v: boolean) => {
+    setEnabled(v); setSaving(true);
+    const r = await setSiteOrdersEnabled(channel.id, v);
+    setSaving(false);
+    if (r.ok) { toast.success(v ? "Siparişler bu site için açıldı" : "Siparişler bu site için kapatıldı"); router.refresh(); }
+    else { setEnabled(!v); toast.error(r.error ?? "Kaydedilemedi"); }
+  };
+
+  return (
+    <Card>
+      <CardContent className="max-w-2xl divide-y pt-2">
+        <div className="flex items-center justify-between gap-4 py-4">
+          <div>
+            <p className="text-sm font-medium">Siparişleri çek</p>
+            <p className="text-xs text-muted-foreground">Kapalıysa bu site, toplu Siparişler ekranında çekilmez.</p>
+          </div>
+          <Switch checked={enabled} disabled={saving} onCheckedChange={toggle} />
+        </div>
+      </CardContent>
+    </Card>
   );
 }
