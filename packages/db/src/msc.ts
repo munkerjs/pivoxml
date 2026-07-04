@@ -111,6 +111,7 @@ export interface MscInput {
   images?: string[];
   metaTitle?: string | null; metaDescription?: string | null; metaKeywords?: string[]; sefUrl?: string | null;
   lockedFields?: string[];
+  customValues?: Record<string, string>;
 }
 
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
@@ -127,7 +128,7 @@ const ASSIGNABLE = [
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
   "stock", "minStock", "maxStock", "orderIncrement", "unit",
   "weight", "en", "boy", "yukseklik", "extraShipping", "images",
-  "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields",
+  "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields", "customValues",
 ] as const;
 
 export async function createMasterStockCard(tenantId: string, input: MscInput): Promise<{ id: string }> {
