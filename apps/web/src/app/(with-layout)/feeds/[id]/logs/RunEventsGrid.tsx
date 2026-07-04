@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { fmtVat, currencySymbol } from "@/lib/feeds/format";
+import { fmtVat, fmtPrice, currencySymbol } from "@/lib/feeds/format";
 import { fetchRunEventsPage, fetchRunEventFacets } from "./actions";
 
 const TYPE_LABEL: Record<string, string> = {
@@ -42,7 +42,7 @@ export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string
     } },
     { accessorKey: "productName", header: "Ürün Adı", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "productSku", header: "SKU", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
-    { accessorKey: "productPrice", header: "Fiyat", cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "productPrice", header: "Fiyat", cell: ({ row }) => fmtPrice(row.original.productPrice, row.original.productCurrency) },
     { accessorKey: "productCurrency", header: "Para Birimi", cell: ({ row }) => row.original.productCurrency ? `${currencySymbol(row.original.productCurrency)} ${row.original.productCurrency}` : "—" },
     { accessorKey: "productStock", header: "Stok", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "productStockUnit", header: "Stok Birimi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
