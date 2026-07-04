@@ -10,7 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { getCompetitorComparison } from "../pricing-rules/competitors/actions";
 import {
   Truck, Store, Radar, PackageSearch, PackageCheck, ShoppingCart,
-  PackagePlus, Unlink, ArrowRight, TrendingUp, TrendingDown, Minus, Eye,
+  PackagePlus, Unlink, ArrowRight, TrendingUp, TrendingDown, Minus, Eye, BarChart3,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -157,6 +157,7 @@ export default async function ReportsOverviewPage() {
         {[
           { label: "Bekleme Havuzu", href: "/feeds/products", icon: PackageSearch },
           { label: "İşlem Bekleyenler", href: "/msc", icon: PackageCheck },
+          { label: "Satış Analizi", href: "/reports/sales", icon: BarChart3 },
           { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
           { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
           { label: "404 Monitörü", href: "/reports/404", icon: Unlink },
