@@ -1,12 +1,14 @@
 "use server";
 import {
-  getChannelCredentials, getMasterStockCard, getFeedProduct,
+  getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct,
   upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
   type PublicationRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest, wpV2Request } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
+import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
+import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import {
   smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, channelStock, fieldGate,
   syncPublishedPricesFor, syncManyPublished,
@@ -385,6 +387,15 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     // WooCommerce görseli URL'den çeker → sadece mutlak/erişilebilir URL'ler gönderilir.
     const abs = imgs.map(toAbsoluteImage).filter((u): u is string => !!u);
     body.images = abs.map((srcUrl) => ({ src: srcUrl })); // boş dizi galeriyi boşaltır
+  }
+
+  // SEO eklentisi (Rank Math / SEOPress) meta'sı — kanalda eklenti seçiliyse ve "seo" alanı gate'te ise.
+  const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
+  if (seoPlugin && want("seo")) {
+    const seoMeta = wooSeoMeta(seoPlugin, {
+      title: msc.metaTitle, description: msc.metaDescription, focusKeyword: msc.metaKeywords?.[0] ?? null,
+    });
+    if (seoMeta.length) body.meta_data = seoMeta;
   }
 
   try {
