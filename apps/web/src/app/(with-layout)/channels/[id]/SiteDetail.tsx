@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
-import { fetchSiteProducts, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProducts, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, type WooProduct, type WooOrder } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
@@ -213,6 +213,8 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
   const router = useRouter();
   const [enabled, setEnabled] = React.useState(channelOrdersEnabled(channel));
   const [saving, setSaving] = React.useState(false);
+  const [seo, setSeo] = React.useState<"rankmath" | "seopress" | "none">(channel.settings?.seo?.plugin ?? "none");
+  const [seoSaving, setSeoSaving] = React.useState(false);
 
   const toggle = async (v: boolean) => {
     setEnabled(v); setSaving(true);
@@ -220,6 +222,14 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
     setSaving(false);
     if (r.ok) { toast.success(v ? "Siparişler bu site için açıldı" : "Siparişler bu site için kapatıldı"); router.refresh(); }
     else { setEnabled(!v); toast.error(r.error ?? "Kaydedilemedi"); }
+  };
+
+  const changeSeo = async (v: "rankmath" | "seopress" | "none") => {
+    const prev = seo; setSeo(v); setSeoSaving(true);
+    const r = await setSiteSeoPlugin(channel.id, v);
+    setSeoSaving(false);
+    if (r.ok) { toast.success("SEO eklentisi kaydedildi"); router.refresh(); }
+    else { setSeo(prev); toast.error(r.error ?? "Kaydedilemedi"); }
   };
 
   return (
@@ -232,6 +242,20 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
           </div>
           <Switch checked={enabled} disabled={saving} onCheckedChange={toggle} />
         </div>
+        {channel.type === "woocommerce" && (
+          <div className="flex items-center justify-between gap-4 py-4">
+            <div>
+              <p className="text-sm font-medium">SEO Eklentisi</p>
+              <p className="text-xs text-muted-foreground">Seçiliyse ürün yayınlarken meta başlık/açıklama/odak kelime bu eklentiye yazılır.</p>
+            </div>
+            <select className={sel} style={{ maxWidth: 200 }} value={seo} disabled={seoSaving}
+              onChange={(e) => changeSeo(e.target.value as "rankmath" | "seopress" | "none")}>
+              <option value="none">Yok</option>
+              <option value="rankmath">Rank Math</option>
+              <option value="seopress">SEOPress</option>
+            </select>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
