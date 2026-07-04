@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { confirmDialog } from "@/lib/confirm";
 import {
   fetchWooTaxonomy, createWooBrand, createWooCategory, publishToChannel, fetchSmartTaxonomy, checkSmartSku,
   type WooTerm, type WooCategory, type WooTaxClass, type SmartTerm, type PublishSettings,
@@ -268,6 +269,14 @@ function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: Co
   const totalStock = mscStock + (parseInt(manualStock) || 0);
 
   const publish = async () => {
+    // Yeni yayında kategori/marka seçilmediyse onay iste (kategorisiz → Woo "Genel/Kategorisiz"e düşürür).
+    if (!existing?.wooProductId && (!categoryId || !brandId)) {
+      const miss: string[] = [];
+      if (!categoryId) miss.push("Kategori seçilmedi — ürün varsayılan (Genel/Kategorisiz) altında yayınlanır");
+      if (!brandId) miss.push("Marka seçilmedi");
+      const ok = await confirmDialog({ text: miss.join(".\n") + ".\nYine de yayınlansın mı?", confirmText: "Evet, yayınla" });
+      if (!ok) return;
+    }
     setPublishing(true);
     const settings: PublishSettings = {
       taxClass: tax, brandId: brandId ? Number(brandId) : null, brandName: brands.find((b) => String(b.id) === brandId)?.name ?? null,
