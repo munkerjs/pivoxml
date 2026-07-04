@@ -15,14 +15,14 @@ yayınında değerleri `meta_data` ile ilgili ACF alanına yazmak.
 ## Kapsam dışı (D2 / sonraki)
 
 - **XML→özel alan otomatik eşleme** (feed'den otomatik doldurma) — D2, ayrı spec. Bu faz yalnız ELLE giriş.
-- Per-kanal ACF bayrağı/eşleme (global tanımlar yeterli).
 - ACF dışı alan tipleri, tekrarlayıcı/grup ACF alanları (yalnız düz metin değer).
-- SmartStore (WP eklentisi; dokunulmaz).
+- SmartStore (WP eklentisi; ACF yok → site seçicide görünmez; hattı dokunulmaz).
 
 ## Kararlar (onaylı)
 
-- Tanımlar **global (kiracı düzeyi)**, per-kanal değil.
-- Yayında **her zaman** gönderilir (değer varsa) — `updateFields` gate'ine bağlı değil (SEO ile tutarlı).
+- Her tanım bir veya birden çok **WooCommerce** sitesini hedefler (çoklu seçim). Site seçicide YALNIZ
+  WooCommerce kanalları listelenir (SmartStore hariç). Yayında yalnız hedef sitelere gönderilir.
+- Değer varsa hedef sitede **her zaman** gönderilir — `updateFields` gate'ine bağlı değil (SEO ile tutarlı).
 - **Opsiyonel `fieldKey`** (ACF `field_xxx`): girilirse `get_field()` tam çalışsın diye `_acfKey` referans meta'sı da yazılır.
 - Yönetim ekranı **Araçlar → "Özel Alanlar (ACF)"** altında.
 
@@ -36,6 +36,7 @@ id uuid pk, tenant_id uuid fk→tenants (cascade),
 label text notnull,            -- "Uyumlu Modeller"
 acf_key text notnull,          -- "uyumlu_modeller" (WP meta anahtarı / ACF alan adı)
 field_key text,                -- opsiyonel "field_abc123" (ACF field key; get_field() için)
+channel_ids jsonb notnull default '[]',  -- hedef WooCommerce kanal id'leri (string[]); yalnız bu sitelere yazılır
 sort_order integer notnull default 0,
 created_at timestamptz notnull default now(), updated_at timestamptz notnull default now()
 ```
@@ -48,7 +49,7 @@ created_at timestamptz notnull default now(), updated_at timestamptz notnull def
 
 ### 2. DB modülü (`packages/db/src/custom-fields.ts` + index export)
 
-- `CustomFieldRow`, `CustomFieldInput` tipleri.
+- `CustomFieldRow` (içinde `channelIds: string[]`), `CustomFieldInput` tipleri.
 - `listCustomFields(tenantId): Promise<CustomFieldRow[]>` — `sortOrder`, sonra `createdAt` sıralı.
 - `createCustomField(tenantId, input): Promise<{ id }>`
 - `updateCustomField(tenantId, id, patch): Promise<void>`
@@ -76,26 +77,31 @@ export function customFieldMeta(defs: CustomFieldDef[], values: Record<string, s
   // SEO (mevcut)
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
   if (seoPlugin) metaData.push(...wooSeoMeta(seoPlugin, { title: msc.metaTitle, description: msc.metaDescription, focusKeyword: msc.metaKeywords?.[0] ?? null }));
-  // Özel alanlar (ACF)
-  const defs = await listCustomFields(tid);
+  // Özel alanlar (ACF) — yalnız BU kanalı hedefleyen tanımlar
+  const defs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
   metaData.push(...customFieldMeta(defs, (msc.customValues ?? {}) as Record<string, string>));
   if (metaData.length) body.meta_data = metaData;
   ```
 - Mevcut SEO `if (seoPlugin) { ... body.meta_data = seoMeta }` bloğu bu birleşik yapıyla DEĞİŞTİRİLİR
   (tek `body.meta_data`; iki kaynak birleşir).
-- Değer varsa her yayın/güncellemede gider (gate yok). Tanım/değer yoksa `metaData` boş → `body.meta_data` set edilmez (no-op). SmartStore dalı değişmez.
+- Özel alanlar yalnız `channelIds`'i o kanalı içeren tanımlardan gelir (WooCommerce dalı zaten SmartStore
+  erken-return'ünden sonra). Değer varsa her yayın/güncellemede gider (gate yok). Tanım/değer yoksa
+  `metaData` boş → `body.meta_data` set edilmez (no-op). SmartStore dalı değişmez.
 
 ### 5. UI
 
 **(a) Tanımlar sayfası** — `apps/web/src/app/(with-layout)/tools/custom-fields/`
 - Nav: `nav-data.ts` Araçlar grubuna `{ label: "Özel Alanlar (ACF)", href: "/tools/custom-fields", icon: Tags }` (lucide `Tags` import edilir).
-- Ara+sırala DataGrid (label, acfKey, fieldKey) + modal form (Ekle/Düzenle: Label, ACF Anahtarı, ops. Field Key)
-  + satır sil (tablo & modal konvansiyonu). Server actions: list/create/update/delete.
+- Ara+sırala DataGrid (label, acfKey, hedef siteler) + modal form (Ekle/Düzenle: Label, ACF Anahtarı, ops.
+  Field Key, **Hedef Siteler**) + satır sil (tablo & modal konvansiyonu). Server actions: list/create/update/delete.
+- **Hedef Siteler:** `MultiSelect` — YALNIZ aktif WooCommerce kanalları listelenir (SmartStore görünmez).
+  En az bir site seçilmeli (form doğrulaması). Sayfa server component'i aktif Woo kanallarını (id+ad) forma geçirir.
 - `acfKey` alanı için ipucu: "WordPress'teki ACF alanının adı (meta anahtarı). Alan sitede ACF ile tanımlı olmalı."
 
 **(b) MSC "Özel Alanlar" sekmesi** — `MscEditForm.tsx`
-- Sol dikey sekmelere `Özel Alanlar` eklenir. İçerik: tanım listesini alır (server'dan), her tanım için bir
-  `Input` (label etiketiyle), değerler `customValues[def.id]`'de. Kaydet mevcut MSC kaydetme akışına dahil
+- Sol dikey sekmelere `Özel Alanlar` eklenir. İçerik: TÜM tanımları alır (server'dan), her tanım için bir
+  `Input` (label etiketiyle; yanında küçük hedef-site ipucu), değerler `customValues[def.id]`'de. Değer bir kez
+  girilir; yayında yalnız o tanımın hedef sitelerine gider. Kaydet mevcut MSC kaydetme akışına dahil
   (form state → `updateMasterStockCard`'a `customValues`).
 - Hiç tanım yoksa: "Henüz özel alan tanımı yok — Araçlar → Özel Alanlar (ACF)'den ekleyin." linki.
 
