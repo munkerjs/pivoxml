@@ -6,7 +6,8 @@ export type RunTrigger = "manual" | "scheduled";
 export type RunStatus = "running" | "success" | "error" | "canceled";
 export type RunEventType =
   | "skipped_no_match" | "skipped_rule" | "skipped_no_value"
-  | "mapping_failed" | "http_error" | "parse_error" | "error";
+  | "mapping_failed" | "http_error" | "parse_error" | "error"
+  | "updated"; // fiyat/stok değişimi (level=info)
 
 export interface FeedRunRow {
   id: string; tenantId: string; feedId: string; trigger: RunTrigger; status: RunStatus;
@@ -15,7 +16,7 @@ export interface FeedRunRow {
   processedCount: number; totalBytes: number; lastRef: string | null; lastName: string | null; lastImage: string | null; cancelRequested: boolean;
 }
 export interface FeedRunEventRow {
-  id: string; tenantId: string; runId: string; feedId: string; level: "warn" | "error";
+  id: string; tenantId: string; runId: string; feedId: string; level: "info" | "warn" | "error";
   type: RunEventType; productRef: string | null;
   productName: string | null; productSku: string | null; productPrice: string | null; productStock: string | null;
   productCurrency: string | null; productStockUnit: string | null; productVat: string | null;
@@ -39,20 +40,39 @@ export async function finishFeedRun(tenantId: string, runId: string, patch: Fini
   });
 }
 
-export async function addFeedRunEvent(tenantId: string, e: {
-  runId: string; feedId: string; level: "warn" | "error"; type: RunEventType; productRef?: string | null;
+export interface FeedRunEventInput {
+  runId: string; feedId: string; level: "info" | "warn" | "error"; type: RunEventType; productRef?: string | null;
   productName?: string | null; productSku?: string | null; productPrice?: string | null; productStock?: string | null;
   productCurrency?: string | null; productStockUnit?: string | null; productVat?: string | null;
   message?: string;
-}): Promise<void> {
+}
+
+const eventValues = (tenantId: string, e: FeedRunEventInput) => ({
+  tenantId, runId: e.runId, feedId: e.feedId, level: e.level, type: e.type,
+  productRef: e.productRef ?? null, productName: e.productName ?? null, productSku: e.productSku ?? null,
+  productPrice: e.productPrice ?? null, productStock: e.productStock ?? null,
+  productCurrency: e.productCurrency ?? null, productStockUnit: e.productStockUnit ?? null, productVat: e.productVat ?? null,
+  message: e.message ?? "",
+});
+
+export async function addFeedRunEvent(tenantId: string, e: FeedRunEventInput): Promise<void> {
   await withTenant(tenantId, async (tx) => {
-    await tx.insert(schema.feedRunEvents).values({
-      tenantId, runId: e.runId, feedId: e.feedId, level: e.level, type: e.type,
-      productRef: e.productRef ?? null, productName: e.productName ?? null, productSku: e.productSku ?? null,
-      productPrice: e.productPrice ?? null, productStock: e.productStock ?? null,
-      productCurrency: e.productCurrency ?? null, productStockUnit: e.productStockUnit ?? null, productVat: e.productVat ?? null,
-      message: e.message ?? "",
-    });
+    await tx.insert(schema.feedRunEvents).values(eventValues(tenantId, e));
+  });
+}
+
+/** Çoklu run olayını tek sorguda yazar (ör. bir partideki güncelleme diff'leri). */
+export async function addFeedRunEvents(tenantId: string, events: FeedRunEventInput[]): Promise<void> {
+  if (events.length === 0) return;
+  await withTenant(tenantId, async (tx) => {
+    await tx.insert(schema.feedRunEvents).values(events.map((e) => eventValues(tenantId, e)));
+  });
+}
+
+export async function getFeedRun(tenantId: string, runId: string): Promise<FeedRunRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select().from(schema.feedRuns).where(eq(schema.feedRuns.id, runId)).limit(1);
+    return (rows[0] as FeedRunRow) ?? null;
   });
 }
 
@@ -129,7 +149,10 @@ export async function getLatestFeedRun(tenantId: string, feedId: string): Promis
   });
 }
 
-export interface RunEventsPageQuery { pageIndex: number; pageSize: number; search?: string }
+export interface RunEventFilters {
+  type?: string; productName?: string; sku?: string; currency?: string; stockUnit?: string; vat?: string;
+}
+export interface RunEventsPageQuery { pageIndex: number; pageSize: number; search?: string; filters?: RunEventFilters }
 export async function listFeedRunEventsPage(tenantId: string, runId: string, q: RunEventsPageQuery): Promise<{ rows: FeedRunEventRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const e = schema.feedRunEvents;
@@ -138,6 +161,13 @@ export async function listFeedRunEventsPage(tenantId: string, runId: string, q: 
       const s = `%${q.search}%`;
       conds.push(or(ilike(e.productName, s), ilike(e.productSku, s), ilike(e.productRef, s))!);
     }
+    const f = q.filters ?? {};
+    if (f.type) conds.push(eq(e.type, f.type));
+    if (f.productName) conds.push(ilike(e.productName, `%${f.productName}%`));
+    if (f.sku) conds.push(ilike(e.productSku, `%${f.sku}%`));
+    if (f.currency) conds.push(ilike(e.productCurrency, `%${f.currency}%`));
+    if (f.stockUnit) conds.push(ilike(e.productStockUnit, `%${f.stockUnit}%`));
+    if (f.vat) conds.push(ilike(e.productVat, `%${f.vat}%`));
     const where = and(...conds);
     const [{ value: total }] = await tx.select({ value: count() }).from(e).where(where);
     const rows = await tx.select().from(e).where(where).orderBy(asc(e.createdAt)).limit(q.pageSize).offset(q.pageIndex * q.pageSize);

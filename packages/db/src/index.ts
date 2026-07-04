@@ -31,15 +31,15 @@ export {
 } from "./feeds-rules";
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
 export { upsertFeedProduct, bulkUpsertFeedProducts, markRemovedProducts, getFeedProductTabCounts, listFeedProductsPage, countFeedProducts, getFeedProductFacets, getFeedProduct, getProductHistory, listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts } from "./feeds-products";
-export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult, BulkUpsertResult, FeedProductFilters, FeedProductFacets, ProductHistoryRow, ProductView, FeedProductTabCounts, PoolProductRow, PoolProductFilters, PoolProductsPageQuery, PoolFacets } from "./feeds-products";
+export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult, BulkUpsertResult, FeedProductChange, FeedProductFilters, FeedProductFacets, ProductHistoryRow, ProductView, FeedProductTabCounts, PoolProductRow, PoolProductFilters, PoolProductsPageQuery, PoolFacets } from "./feeds-products";
 export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct, diagnoseProduct } from "./feeds-pipeline";
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot, DiagnoseResult, DiagnoseOutcome, MapFieldTrace, RuleTraceEntry } from "./feeds-pipeline";
 export {
-  createFeedRun, finishFeedRun, addFeedRunEvent, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
+  createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, getFeedRun, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, getLatestFeedRun, listFeedRunEventsPage,
   requestCancelLatestRun, isRunCanceled, listFeedRunsPage, deleteFeedRuns,
 } from "./feeds-runs";
-export type { FeedRunRow, FeedRunEventRow, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, FeedRunsPageQuery } from "./feeds-runs";
+export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku, listPublishedProductLinks, listRemovedPublications } from "./msc";

@@ -57,14 +57,25 @@ export async function upsertFeedProduct(tenantId: string, input: FeedProductInpu
   });
 }
 
-export interface BulkUpsertResult { inserted: number; updated: number; skipped: number }
+/** Güncellenen bir üründe fiyat/stok değişimi (loglara "Fiyat X→Y · Stok Z→V" notu için). */
+export interface FeedProductChange {
+  matchValue: string; name: string | null; sku: string | null;
+  currency: string | null; stockUnit: string | null; vat: string | null;
+  oldPrice: string | null; newPrice: string | null; oldStock: number | null; newStock: number | null;
+}
+export interface BulkUpsertResult { inserted: number; updated: number; skipped: number; changes?: FeedProductChange[] }
 
 /**
  * Çok-satırlı ON CONFLICT upsert: dataHash değişmeyen satırlar güncellenmez (atlanır).
  * runId verilirse, partideki tüm ürünler "bu run'da görüldü" olarak işaretlenir (lastSeenRunId) ve
  * daha önce kaldırılmış olanlar (removedAt) yeniden aktifleşir. Kaldırma tespiti için markRemovedProducts kullanılır.
+ * opts.captureChanges > 0 ise, güncellenen ürünlerde fiyat/stok değişimi (eskiye kıyasla) yakalanıp
+ * `changes` ile döner (en çok captureChanges kayıt). Bu, upsert öncesi ek bir SELECT gerektirir; sıcak yolu
+ * yavaşlatmamak için çağıran bütçeyi (kalan olay kotası) geçirir — kota bitince yakalama devre dışı kalır.
  */
-export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProductInput[], runId?: string): Promise<BulkUpsertResult> {
+export async function bulkUpsertFeedProducts(
+  tenantId: string, inputs: FeedProductInput[], runId?: string, opts?: { captureChanges?: number },
+): Promise<BulkUpsertResult> {
   if (inputs.length === 0) return { inserted: 0, updated: 0, skipped: 0 };
   // Parti-içi dedupe (aynı matchValue ON CONFLICT'te iki kez satır etkileyemez) — son kazanır.
   const byMv = new Map<string, FeedProductInput>();
@@ -72,7 +83,18 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
   const rows = [...byMv.values()];
   const dupSkipped = inputs.length - rows.length;
 
+  const capture = Math.max(0, opts?.captureChanges ?? 0);
+
   return withTenant(tenantId, async (tx) => {
+    // Değişim yakalama açıksa: upsert ÖNCESİ mevcut fiyat/stoku oku (eski değerler).
+    let oldMap: Map<string, { price: string | null; stock: number | null }> | null = null;
+    if (capture > 0) {
+      const existing = await tx.select({ matchValue: schema.feedProducts.matchValue, price: schema.feedProducts.price, stock: schema.feedProducts.stock })
+        .from(schema.feedProducts)
+        .where(and(eq(schema.feedProducts.feedId, rows[0].feedId), inArray(schema.feedProducts.matchValue, rows.map((r) => r.matchValue))));
+      oldMap = new Map(existing.map((e) => [e.matchValue, { price: e.price, stock: e.stock }]));
+    }
+
     const values = rows.map((r) => ({
       tenantId, feedId: r.feedId, supplierId: r.supplierId ?? null, matchValue: r.matchValue,
       category: r.category ?? null,
@@ -123,10 +145,35 @@ export async function bulkUpsertFeedProducts(tenantId: string, inputs: FeedProdu
         .where(and(eq(schema.feedProducts.feedId, rows[0].feedId), inArray(schema.feedProducts.matchValue, rows.map((r) => r.matchValue))));
     }
 
+    // Fiyat/stok değişimlerini derle (yalnız güncellenen — yeni eklenenlerde "eski değer" yok).
+    let changes: FeedProductChange[] | undefined;
+    if (oldMap) {
+      const pNorm = (v: string | null): string | number | null => {
+        if (v == null || v === "") return null;
+        const n = Number(String(v).replace(",", "."));
+        return isNaN(n) ? String(v) : n;
+      };
+      changes = [];
+      for (const r of ret) {
+        if (r.inserted || changes.length >= capture) continue;
+        const old = oldMap.get(r.matchValue); const src = byMatch.get(r.matchValue);
+        if (!old || !src) continue;
+        const np = src.price ?? null, ns = src.stock ?? null;
+        const priceChanged = pNorm(old.price) !== pNorm(np);
+        const stockChanged = (old.stock ?? null) !== (ns ?? null);
+        if (!priceChanged && !stockChanged) continue;
+        changes.push({
+          matchValue: r.matchValue, name: src.name ?? null, sku: src.sku ?? null,
+          currency: src.currency ?? null, stockUnit: src.stockUnit ?? null, vat: src.vat ?? null,
+          oldPrice: old.price, newPrice: np, oldStock: old.stock, newStock: ns,
+        });
+      }
+    }
+
     const inserted = ret.filter((r) => r.inserted).length;
     const updated = ret.length - inserted;
     const skipped = rows.length - ret.length + dupSkipped;
-    return { inserted, updated, skipped };
+    return { inserted, updated, skipped, changes };
   });
 }
 

@@ -1,13 +1,13 @@
 "use server";
-import { listFeedRunEventsPage, listFeedRunsPage, deleteFeedRuns, requestCancelLatestRun, type FeedRunEventRow, type FeedRunRow } from "@velocity/db";
+import { listFeedRunEventsPage, listFeedRunsPage, deleteFeedRuns, requestCancelLatestRun, type FeedRunEventRow, type FeedRunRow, type RunEventFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { feedQueue } from "@/lib/feeds/queue";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
-export async function fetchRunEventsPage(runId: string, q: DataGridQuery): Promise<{ rows: FeedRunEventRow[]; total: number }> {
+export async function fetchRunEventsPage(runId: string, q: DataGridQuery, filters?: RunEventFilters): Promise<{ rows: FeedRunEventRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listFeedRunEventsPage(tid, runId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined });
+  return listFeedRunEventsPage(tid, runId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, filters });
 }
 
 export async function fetchRunsPage(feedId: string, q: DataGridQuery): Promise<{ rows: FeedRunRow[]; total: number }> {

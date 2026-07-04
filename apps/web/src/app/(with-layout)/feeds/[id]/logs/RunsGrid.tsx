@@ -1,12 +1,11 @@
 "use client";
 import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { FeedRunRow } from "@velocity/db";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
-import { Modal } from "@/components/ui/Modal";
 import { confirmDialog } from "@/lib/confirm";
-import { RunEventsGrid } from "./RunEventsGrid";
 import { fetchRunsPage, deleteRuns, cancelRunFromLogs } from "./actions";
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
@@ -25,7 +24,7 @@ function dur(a: Date | string, b: Date | string | null): string {
 }
 
 export function RunsGrid({ feedId, initialData }: { feedId: string; initialData?: { rows: FeedRunRow[]; total: number } }) {
-  const [detailRunId, setDetailRunId] = useState<string | null>(null);
+  const router = useRouter();
   const [reloadKey, setReloadKey] = useState(0);
 
   const columns = useMemo<ColumnDef<FeedRunRow, unknown>[]>(() => [
@@ -41,28 +40,23 @@ export function RunsGrid({ feedId, initialData }: { feedId: string; initialData?
   ], []);
 
   const rowActions = (r: FeedRunRow): RowAction[] => {
-    const acts: RowAction[] = [{ label: "Detay", onClick: () => setDetailRunId(r.id) }];
+    const acts: RowAction[] = [{ label: "Detay", onClick: () => router.push(`/feeds/${feedId}/logs/${r.id}`) }];
     if (r.status === "running") acts.push({ label: "İptal Et", danger: true, onClick: async () => { await cancelRunFromLogs(r.feedId); setReloadKey((k) => k + 1); } });
     acts.push({ label: "Sil", danger: true, onClick: async () => { if (await confirmDialog({ text: "Bu log kaydı silinecek. Devam edilsin mi?", danger: true, confirmText: "Evet, sil" })) { await deleteRuns([r.id]); setReloadKey((k) => k + 1); } } });
     return acts;
   };
 
   return (
-    <>
-      <DataGrid<FeedRunRow>
-        columns={columns}
-        fetcher={(q: DataGridQuery) => fetchRunsPage(feedId, q)}
-        getRowId={(r) => r.id}
-        hideSearch
-        enableSelection
-        bulkActions={[{ label: "Seçilenleri sil", run: deleteRuns, confirm: "Seçili log kayıtları silinsin mi?" }]}
-        rowActions={rowActions}
-        reloadKey={reloadKey}
-        initialData={reloadKey === 0 ? initialData : undefined}
-      />
-      <Modal open={!!detailRunId} onClose={() => setDetailRunId(null)} title="Çalıştırma Detayı (sorunlar)" className="max-w-5xl">
-        {detailRunId && <RunEventsGrid feedId={feedId} runId={detailRunId} />}
-      </Modal>
-    </>
+    <DataGrid<FeedRunRow>
+      columns={columns}
+      fetcher={(q: DataGridQuery) => fetchRunsPage(feedId, q)}
+      getRowId={(r) => r.id}
+      hideSearch
+      enableSelection
+      bulkActions={[{ label: "Seçilenleri sil", run: deleteRuns, confirm: "Seçili log kayıtları silinsin mi?" }]}
+      rowActions={rowActions}
+      reloadKey={reloadKey}
+      initialData={reloadKey === 0 ? initialData : undefined}
+    />
   );
 }

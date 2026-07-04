@@ -1,8 +1,8 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
-  bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, purgeFeedRunsOlderThan,
+  bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed,
-  type PField, type RunTrigger, type RunEventType, type FeedProductInput, type NotificationLevel,
+  type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel,
 } from "@velocity/db";
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
@@ -20,6 +20,18 @@ const SKIP_MSG: Record<string, string> = {
   skipped_no_value: "Eşleştirme değeri (matchValue) boş.",
 };
 const MAX_EVENTS = 500;
+const MAX_UPDATE_EVENTS = 500; // güncelleme diff'leri için ayrı kota (bittiğinde yakalama kapanır → sıcak yol hızlanır)
+
+/** Güncelleme diff'ini "Fiyat X → Y · Stok Z → V" biçiminde metne çevirir (yalnız değişen alan). */
+function changeMessage(c: FeedProductChange): string {
+  const num = (v: string | null) => { if (v == null || v === "") return null; const n = Number(String(v).replace(",", ".")); return isNaN(n) ? v : n; };
+  const p = (v: string | null) => (v == null || v === "" ? "—" : v);
+  const cur = c.currency ? ` ${c.currency}` : "";
+  const parts: string[] = [];
+  if (num(c.oldPrice) !== num(c.newPrice)) parts.push(`Fiyat ${p(c.oldPrice)}${cur} → ${p(c.newPrice)}${cur}`);
+  if ((c.oldStock ?? null) !== (c.newStock ?? null)) parts.push(`Stok ${c.oldStock ?? "—"} → ${c.newStock ?? "—"}`);
+  return parts.join(" · ");
+}
 
 /** XML'i akış halinde okuyup pipeline'ı çalıştırır; parti başına ilerleme yield eder, sonucu loglar. */
 export async function* runFeedPipeline(tid: string, feedId: string, trigger: RunTrigger = "manual"): AsyncGenerator<RunProgress> {
@@ -71,14 +83,24 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const totalBytes = Number(res.headers.get("content-length") || 0);
     const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 1000;
-    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, skipped = 0, eventCount = 0, lastRef = "", lastName = "", lastImage = "", canceled = false;
+    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, skipped = 0, eventCount = 0, updateBudget = MAX_UPDATE_EVENTS, lastRef = "", lastName = "", lastImage = "", canceled = false;
     let buffer: FeedProductInput[] = [];
     const progressQueue: RunProgress[] = [];
 
     const flush = async () => {
       if (buffer.length === 0) return;
-      const r = await bulkUpsertFeedProducts(tid, buffer, runId);
+      const r = await bulkUpsertFeedProducts(tid, buffer, runId, updateBudget > 0 ? { captureChanges: updateBudget } : undefined);
       inserted += r.inserted; updated += r.updated; skipped += r.skipped;
+      if (r.changes?.length) {
+        const evs: FeedRunEventInput[] = r.changes.slice(0, updateBudget).map((c) => ({
+          runId, feedId, level: "info", type: "updated" as const, productRef: c.matchValue,
+          productName: c.name, productSku: c.sku, productPrice: c.newPrice,
+          productStock: c.newStock == null ? null : String(c.newStock),
+          productCurrency: c.currency, productStockUnit: c.stockUnit, productVat: c.vat,
+          message: changeMessage(c),
+        }));
+        if (evs.length) { await addFeedRunEvents(tid, evs); updateBudget -= evs.length; }
+      }
       buffer = [];
       await updateFeedRunProgress(tid, runId, { processedCount: processed, totalBytes, lastRef, lastName, lastImage });
       if (await isRunCanceled(tid, runId)) canceled = true;

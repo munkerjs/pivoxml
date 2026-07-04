@@ -1,22 +1,42 @@
 "use client";
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { FeedRunEventRow } from "@velocity/db";
+import type { FeedRunEventRow, RunEventFilters } from "@velocity/db";
 import { FileSpreadsheet } from "lucide-react";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { fetchRunEventsPage } from "./actions";
 
 const TYPE_LABEL: Record<string, string> = {
+  updated: "Güncellendi",
   skipped_no_match: "Eşleşme yok", skipped_rule: "Kuralla atlandı", skipped_no_value: "MatchValue boş",
   mapping_failed: "Eşleştirme başarısız", http_error: "HTTP hatası", parse_error: "Ayrıştırma hatası", error: "Hata",
 };
+const TYPE_OPTIONS = Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }));
+
+const EMPTY: RunEventFilters = {};
 
 export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string }) {
+  const [draft, setDraft] = useState<RunEventFilters>(EMPTY);
+  const [filters, setFilters] = useState<RunEventFilters>(EMPTY);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const set = <K extends keyof RunEventFilters>(k: K, v: RunEventFilters[K]) => setDraft((d) => ({ ...d, [k]: v || undefined }));
+  const apply = () => { setFilters(draft); setReloadKey((k) => k + 1); };
+  const clear = () => { setDraft(EMPTY); setFilters(EMPTY); setReloadKey((k) => k + 1); };
+  const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "").length;
+
   const columns = useMemo<ColumnDef<FeedRunEventRow, unknown>[]>(() => [
-    { id: "type", header: "Tür", enableSorting: false, cell: ({ row }) => <Badge variant={row.original.level === "error" ? "destructive" : "secondary"}>{TYPE_LABEL[row.original.type] ?? row.original.type}</Badge> },
+    { id: "type", header: "Tür", enableSorting: false, cell: ({ row }) => {
+      const t = row.original.type;
+      const variant = row.original.level === "error" ? "destructive" : t === "updated" ? "success" : "secondary";
+      return <Badge variant={variant}>{TYPE_LABEL[t] ?? t}</Badge>;
+    } },
     { accessorKey: "productName", header: "Ürün Adı", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "productSku", header: "SKU", enableSorting: false, cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
     { accessorKey: "productPrice", header: "Fiyat", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
@@ -27,6 +47,19 @@ export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string
     { accessorKey: "productRef", header: "Eşleştirme", enableSorting: false, cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) ?? "—"}</span> },
     { accessorKey: "message", header: "Açıklama", enableSorting: false, cell: ({ getValue }) => <span className="text-muted-foreground">{(getValue() as string) ?? ""}</span> },
   ], []);
+
+  const filtersSlot = (
+    <div className="space-y-3">
+      <Field label="Tür"><SearchSelect value={draft.type ?? ""} onChange={(v) => set("type", v)} options={TYPE_OPTIONS} /></Field>
+      <Field label="Ürün Adı"><Input value={draft.productName ?? ""} onChange={(e) => set("productName", e.target.value)} /></Field>
+      <Field label="SKU"><Input value={draft.sku ?? ""} onChange={(e) => set("sku", e.target.value)} /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Para Birimi"><Input value={draft.currency ?? ""} onChange={(e) => set("currency", e.target.value)} placeholder="TRY / USD…" /></Field>
+        <Field label="Stok Birimi"><Input value={draft.stockUnit ?? ""} onChange={(e) => set("stockUnit", e.target.value)} placeholder="Adet…" /></Field>
+      </div>
+      <Field label="KDV"><Input value={draft.vat ?? ""} onChange={(e) => set("vat", e.target.value)} placeholder="20…" /></Field>
+    </div>
+  );
 
   return (
     <div className="space-y-3">
@@ -39,10 +72,19 @@ export function RunEventsGrid({ feedId, runId }: { feedId: string; runId: string
       </div>
       <DataGrid<FeedRunEventRow>
         columns={columns}
-        fetcher={(q: DataGridQuery) => fetchRunEventsPage(runId, q)}
+        fetcher={(q: DataGridQuery) => fetchRunEventsPage(runId, q, filters)}
         getRowId={(e) => e.id}
         searchPlaceholder="Ürün adı / SKU ile ara…"
+        filtersSlot={filtersSlot}
+        onApplyFilters={apply}
+        onClearFilters={clear}
+        activeFilterCount={activeCount}
+        reloadKey={reloadKey}
       />
     </div>
   );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
 }
