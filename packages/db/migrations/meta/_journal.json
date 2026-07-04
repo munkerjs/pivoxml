@@ -414,6 +414,13 @@
       "when": 1783091954614,
       "tag": "0058_gifted_stature",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1783194044705,
+      "tag": "0059_omniscient_major_mapleleaf",
+      "breakpoints": true
     }
   ]
 }
