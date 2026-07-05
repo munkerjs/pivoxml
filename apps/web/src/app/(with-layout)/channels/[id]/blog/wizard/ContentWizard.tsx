@@ -16,7 +16,7 @@ import { RichEditor } from "@/components/ui/RichEditor";
 import { cn } from "@/lib/utils";
 import { excerptFromHtml, insertImagesIntoContent, slugify } from "@/lib/blog/pure";
 import {
-  listWpCategories, listWpTags, getBlogSeoPlugin, saveWpPost, getWpPost,
+  listWpCategories, listWpTags, getBlogSeoPlugin, saveWpPost, getWpPost, suggestTopic,
   generateStoryAction, generateBlogTitles, generateBlogOutline, generateBlogSeo, generateBlogContent,
   getIndexNowInfo, saveIndexNowKey, submitIndexNow,
   type WpTerm, type OutlineItem,
@@ -69,6 +69,13 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
   const back = () => router.push(`/channels/${channelId}?tab=blog`);
 
   // ————— AI adımları —————
+  const suggest = async () => {
+    if (d.contentType === "product" && !d.productName) return toast.error("Önce tanıtılacak ürünü seçin.");
+    setBusy("suggest");
+    const r = await suggestTopic(channelId, d.contentType, d.productName || undefined, d.language);
+    setBusy("");
+    if (r.ok && r.topic) set("topic", r.topic); else toast.error(r.error ?? "Konu önerilemedi");
+  };
   const genTitles = async () => { setBusy("titles"); const r = await generateBlogTitles(channelId, d.topic, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("titles", r.titles ?? []); else toast.error(r.error ?? "Hata"); };
   const genOutline = async () => { if (!d.title.trim()) return toast.error("Önce başlık girin/seçin."); setBusy("outline"); const r = await generateBlogOutline(d.topic, d.title, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("outline", r.outline ?? []); else toast.error(r.error ?? "Hata"); };
   const genSeo = async () => {
@@ -168,7 +175,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
 
         {/* Adım içeriği */}
         <div className="rounded-xl border p-5">
-          {step === 1 && <Step1 d={d} set={set} products={products} />}
+          {step === 1 && <Step1 d={d} set={set} products={products} busy={busy} onSuggest={suggest} />}
           {step === 2 && <Step2 d={d} set={set} />}
           {step === 3 && <Step3 d={d} set={set} busy={busy} genTitles={genTitles} genOutline={genOutline} />}
           {step === 4 && <Step4 d={d} set={set} busy={busy} genSeo={genSeo} />}
@@ -185,7 +192,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
 // ————————————————————————————————————— Adımlar —————————————————————————————————————
 type SetFn = <K extends keyof WizardDraft>(k: K, v: WizardDraft[K]) => void;
 
-function Step1({ d, set, products }: { d: WizardDraft; set: SetFn; products: { id: string; name: string; url: string }[] }) {
+function Step1({ d, set, products, busy, onSuggest }: { d: WizardDraft; set: SetFn; products: { id: string; name: string; url: string }[]; busy: string; onSuggest: () => void }) {
   const pick = (id: string) => { const p = products.find((x) => x.id === id); set("productId", id); if (p) { set("productName", p.name); set("productUrl", p.url); } };
   return (
     <div className="space-y-5">
@@ -200,7 +207,14 @@ function Step1({ d, set, products }: { d: WizardDraft; set: SetFn; products: { i
           <SearchSelect value={d.productId} onChange={pick} options={products.map((p) => ({ value: p.id, label: p.name }))} placeholder="Ürün seç…" allLabel="— Ürün yok —" />
         </div>
       )}
-      <div className="space-y-1.5"><Label>Konu</Label><textarea className={inp + " min-h-16 py-2"} value={d.topic} onChange={(e) => set("topic", e.target.value)} placeholder="Örn: Kışın pencere/kapı yalıtımı, ısı kaçağını önleme" /></div>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between">
+          <Label>Konu</Label>
+          <Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={onSuggest}>{busy === "suggest" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Öner</Button>
+        </div>
+        <textarea className={inp + " min-h-16 py-2"} value={d.topic} onChange={(e) => set("topic", e.target.value)} placeholder="Örn: Kışın pencere/kapı yalıtımı, ısı kaçağını önleme" />
+        <p className="text-xs text-muted-foreground">{d.contentType === "product" ? "Öneri, seçili ürüne göre üretilir." : "Öneri, sitedeki yayınlanmış yazılar ve ürünlere göre (tekrarsız) üretilir."}</p>
+      </div>
     </div>
   );
 }

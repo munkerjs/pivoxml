@@ -1,13 +1,13 @@
 "use server";
-import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, setChannelSettings, listGeneratedTitles, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, setChannelSettings, listGeneratedTitles, listPublishedProductLinksForChannel, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta, seoMetaKeys, type SeoPlugin } from "@/lib/msc/seoMeta";
 import {
-  generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateProductStory, generateOnePost,
+  generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateProductStory, generateTopicSuggestion, generateOnePost,
   DEFAULT_SETTINGS,
-  type OutlineItem, type BlogSeoFields, type GeneratedPost, type ContentSettings, type SeoResult,
+  type OutlineItem, type BlogSeoFields, type GeneratedPost, type ContentSettings, type SeoResult, type ContentType,
 } from "@/lib/blog/generate";
 
 export type { OutlineItem, BlogSeoFields, GeneratedPost, ContentSettings, SeoResult, ContentType, Tone, Person, LengthKey, HeadingLevel, Enrich, ImagePlacement } from "@/lib/blog/generate";
@@ -339,6 +339,23 @@ async function gatherAvoidTitles(channelId: string, tid: string): Promise<string
 }
 
 const sett = (s?: ContentSettings): ContentSettings => s ?? DEFAULT_SETTINGS;
+
+/** Konu önerisi: ürün tanıtımında üründen; blogda sitedeki yayınlanmış yazı+ürün bağlamından. */
+export async function suggestTopic(channelId: string, contentType: ContentType, productName?: string, language?: string): Promise<{ ok: boolean; topic?: string; error?: string }> {
+  const tid = await currentTenantId(); if (!tid) return { ok: false, error: "Oturum yok." };
+  const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
+  if (contentType === "product" && !productName?.trim()) return { ok: false, error: "Önce tanıtılacak ürünü seçin." };
+  try {
+    let existingTitles: string[] | undefined; let productNames: string[] | undefined;
+    if (contentType !== "product") {
+      try { const r = await listWpPosts(channelId); if (r.ok) existingTitles = (r.items ?? []).map((p) => p.title).filter(Boolean); } catch { /* yok */ }
+      try { productNames = (await listPublishedProductLinksForChannel(tid, channelId)).map((p) => p.name); } catch { /* yok */ }
+    }
+    const topic = await generateTopicSuggestion(a.cfg, { contentType, language: language || "Türkçe", productName, existingTitles, productNames });
+    if (!topic) return { ok: false, error: "Konu üretilemedi." };
+    return { ok: true, topic };
+  } catch (e) { return { ok: false, error: "Konu önerilemedi: " + (e as Error).message }; }
+}
 
 /** Ürün Tanıtım türü için kısa anlatı/açı (outline+içerik bunu kullanır). */
 export async function generateStoryAction(productName: string, topic: string, settings?: ContentSettings): Promise<{ ok: boolean; story?: string; error?: string }> {

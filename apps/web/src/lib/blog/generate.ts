@@ -3,7 +3,7 @@ import { normalizeBlogTitle } from "@velocity/db";
 import { generateText, extractJson } from "../ai/generate";
 import {
   DEFAULT_SETTINGS, LENGTH_MAP, styleDirectives, excerptFromHtml,
-  type ContentSettings, type OutlineItem, type SeoResult, type GeneratedPost, type GenerateOptions,
+  type ContentType, type ContentSettings, type OutlineItem, type SeoResult, type GeneratedPost, type GenerateOptions,
 } from "./pure";
 
 // Blog AI üretim çekirdeği — SERVER/worker tarafı (generateText + @velocity/db kullanır).
@@ -11,6 +11,25 @@ import {
 export * from "./pure";
 
 const prodCtx = (name?: string) => (name && name.trim() ? ` Bu içerik "${name.trim()}" ürününü doğal biçimde öne çıkarmalı (aşırıya kaçmadan, kullanım senaryolarıyla).` : "");
+
+/** Konu önerisi: ürün tanıtımında üründen; blogda sitedeki mevcut yazı/ürün bağlamından (tekrarsız). */
+export async function generateTopicSuggestion(cfg: ActiveAiConfig, opts: { contentType: ContentType; language: string; productName?: string; existingTitles?: string[]; productNames?: string[] }): Promise<string> {
+  const system = `Sen bir içerik stratejistisin. ${opts.language} dilinde, tek bir blog KONUSU önerirsin (başlık değil, kısa konu cümlesi). YALNIZ düz metin — tek satır konu döndür, tırnak/işaret yok.`;
+  let user: string;
+  if (opts.contentType === "product" && opts.productName?.trim()) {
+    user = `Ürün: "${opts.productName.trim()}". Bu ürünü doğal biçimde tanıtacak, kullanım senaryosu/problem-çözüm açısı olan ilgi çekici tek bir blog konusu öner.`;
+  } else {
+    const titles = (opts.existingTitles ?? []).slice(0, 30);
+    const prods = (opts.productNames ?? []).slice(0, 40);
+    user = [
+      "Bu web sitesine uygun YENİ bir blog konusu öner.",
+      prods.length ? `Sitede satılan ürünler: ${prods.map((p) => `"${p}"`).join(", ")}.` : "",
+      titles.length ? `Zaten yayınlanmış yazı başlıkları (bunları TEKRARLAMA, farklı bir açı bul): ${titles.map((t) => `"${t}"`).join(", ")}.` : "",
+      "Konu; sitenin nişine ve ürünlerine uygun, mevcut içerikleri tamamlayan, arama hacmi olabilecek bir konu olsun.",
+    ].filter(Boolean).join(" ");
+  }
+  return (await generateText(cfg, system, user, 120)).trim().replace(/^["']|["']$/g, "").split("\n")[0].trim();
+}
 
 /** Ürün Tanıtım türü: ürüne dair kısa bir anlatı/açı üretir (outline+içerik bunu kullanır). */
 export async function generateProductStory(cfg: ActiveAiConfig, productName: string, topic: string, s: ContentSettings): Promise<string> {
