@@ -30,6 +30,9 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
   const [savingImg, setSavingImg] = React.useState(false);
   const [pexelsSet, setPexelsSet] = React.useState(!!settings?.pexelsKeySet);
   const [unsplashSet, setUnsplashSet] = React.useState(!!settings?.unsplashKeySet);
+  // IndexNow (hızlı indeksleme) anahtarı — gizli değil, site kökünde <key>.txt olarak yayınlanır.
+  const [indexNow, setIndexNow] = React.useState(settings?.indexNowKey ?? "");
+  const [savingIx, setSavingIx] = React.useState(false);
 
   const selected = models.find((m) => m.id === modelId);
   const provider = selected?.provider;
@@ -144,6 +147,22 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
 
       <div className="border-t pt-4">
         <Button onClick={saveImageKeys} disabled={savingImg}>{savingImg ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "Görsel Anahtarlarını Kaydet"}</Button>
+      </div>
+    </div>
+
+    <div className="space-y-4 rounded-xl border p-5">
+      <div className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4 text-primary" /> IndexNow (Hızlı İndeksleme)</div>
+      <p className="text-xs text-muted-foreground">Blog yazıları yayınlandığında arama motorlarına (Bing/Yandex) anında bildirilir. <strong>Tek anahtar</strong> tüm siteleriniz için kullanılır — her seferinde yeniden üretilmez.</p>
+      <div className="space-y-1.5">
+        <Label>IndexNow Anahtarı</Label>
+        <div className="flex gap-2">
+          <Input value={indexNow} onChange={(e) => setIndexNow(e.target.value.replace(/[^a-zA-Z0-9-]/g, ""))} placeholder="Anahtar (yoksa Üret'e basın)" autoComplete="off" />
+          <Button type="button" variant="outline" onClick={() => setIndexNow(Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""))}>Üret</Button>
+        </div>
+        {indexNow && <p className="text-xs text-muted-foreground">Bu dosyayı her sitenin köküne yükleyin: <code>{indexNow}.txt</code> (içeriği yalnızca anahtarın kendisi olsun).</p>}
+      </div>
+      <div className="border-t pt-4">
+        <Button onClick={async () => { setSavingIx(true); const r = await saveAiSettings({ indexNowKey: indexNow.trim() }); setSavingIx(false); if (r.ok) toast.success("IndexNow anahtarı kaydedildi"); else toast.error(r.error ?? "Kaydedilemedi"); }} disabled={savingIx}>{savingIx ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "IndexNow Anahtarını Kaydet"}</Button>
       </div>
     </div>
     </div>

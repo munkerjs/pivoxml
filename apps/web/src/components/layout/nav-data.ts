@@ -63,7 +63,7 @@ export const appNav: NavGroup[] = [
     label: "Araçlar",
     icon: Wrench,
     items: [
-      { label: "Yapay Zeka", href: "/tools/ai", icon: Sparkles },
+      { label: "Entegrasyonlar", href: "/tools/ai", icon: Sparkles },
       { label: "Kargolar", href: "/tools/shipping", icon: Truck },
       { label: "Özel Alanlar (ACF)", href: "/tools/custom-fields", icon: Tags },
     ],

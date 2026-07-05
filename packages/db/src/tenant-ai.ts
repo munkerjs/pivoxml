@@ -12,6 +12,7 @@ export interface TenantAiSettingsView {
   geminiKeySet: boolean;
   pexelsKeySet: boolean;
   unsplashKeySet: boolean;
+  indexNowKey: string | null; // gizli değil → istemciye döner
 }
 
 export interface TenantAiSettingsPatch {
@@ -21,6 +22,7 @@ export interface TenantAiSettingsPatch {
   geminiApiKey?: string;
   pexelsApiKey?: string;
   unsplashApiKey?: string;
+  indexNowKey?: string; // "" → temizle
 }
 
 async function ensureRow(tenantId: string) {
@@ -42,7 +44,16 @@ export async function getTenantAiSettings(tenantId: string): Promise<TenantAiSet
     geminiKeySet: !!r.geminiKeyEnc,
     pexelsKeySet: !!r.pexelsKeyEnc,
     unsplashKeySet: !!r.unsplashKeyEnc,
+    indexNowKey: r.indexnowKey ?? null,
   };
+}
+/** IndexNow anahtarı (yoksa üretip kaydeder). Gizli değil. */
+export async function getOrCreateIndexNowKey(tenantId: string): Promise<string> {
+  const r = await ensureRow(tenantId);
+  if (r.indexnowKey) return r.indexnowKey;
+  const key = Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
+  await withTenant(tenantId, (tx) => tx.update(schema.tenantAiSettings).set({ indexnowKey: key, updatedAt: new Date() }).where(eq(schema.tenantAiSettings.tenantId, tenantId)));
+  return key;
 }
 
 export async function updateTenantAiSettings(tenantId: string, patch: TenantAiSettingsPatch): Promise<void> {
@@ -54,6 +65,7 @@ export async function updateTenantAiSettings(tenantId: string, patch: TenantAiSe
   if (patch.geminiApiKey) set.geminiKeyEnc = encryptSecret(patch.geminiApiKey);
   if (patch.pexelsApiKey) set.pexelsKeyEnc = encryptSecret(patch.pexelsApiKey);
   if (patch.unsplashApiKey) set.unsplashKeyEnc = encryptSecret(patch.unsplashApiKey);
+  if (patch.indexNowKey !== undefined) set.indexnowKey = patch.indexNowKey.trim() || null;
   await withTenant(tenantId, (tx) => tx.update(schema.tenantAiSettings).set(set).where(eq(schema.tenantAiSettings.tenantId, tenantId)));
 }
 

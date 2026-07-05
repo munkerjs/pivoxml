@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, setChannelSettings, listGeneratedTitles, listPublishedProductLinksForChannel, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, getTenantAiSettings, getOrCreateIndexNowKey, listGeneratedTitles, listPublishedProductLinksForChannel, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
@@ -42,17 +42,17 @@ export async function getBlogSeoPlugin(channelId: string): Promise<{ plugin: Seo
 // ————————————————————————————————— IndexNow (hızlı indeksleme) —————————————————————————————————
 function host(url: string): string { try { return new URL(url).host; } catch { return ""; } }
 
+// IndexNow anahtarı artık TENANT düzeyinde (Entegrasyonlar sayfası) — tek anahtar tüm sitelerde kullanılır.
 export async function getIndexNowInfo(channelId: string): Promise<{ key: string | null; host: string }> {
   const tid = await currentTenantId();
   if (!tid) return { key: null, host: "" };
-  const ch = await getChannel(tid, channelId);
-  return { key: ch?.settings?.indexnow?.key ?? null, host: ch ? host(ch.storeUrl) : "" };
+  const [s, ch] = await Promise.all([getTenantAiSettings(tid), getChannel(tid, channelId)]);
+  return { key: s.indexNowKey, host: ch ? host(ch.storeUrl) : "" };
 }
-export async function saveIndexNowKey(channelId: string, key?: string): Promise<{ ok: boolean; key?: string; error?: string }> {
+export async function saveIndexNowKey(_channelId: string, _key?: string): Promise<{ ok: boolean; key?: string; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  const k = (key?.trim()) || Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, "0")).join("");
-  try { await setChannelSettings(tid, channelId, { indexnow: { key: k } }); return { ok: true, key: k }; }
+  try { return { ok: true, key: await getOrCreateIndexNowKey(tid) }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 /** IndexNow'a URL bildirir (Bing/Yandex vb.). Anahtar dosyası <host>/<key>.txt sitede yayında olmalı. */
@@ -61,9 +61,9 @@ export async function submitIndexNow(channelId: string, urls: string[]): Promise
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
   if (!ch) return { ok: false, error: "Site bulunamadı." };
-  const key = ch.settings?.indexnow?.key;
+  const key = (await getTenantAiSettings(tid)).indexNowKey;
   const h = host(ch.storeUrl);
-  if (!key || !h) return { ok: false, error: "IndexNow anahtarı ayarlanmadı." };
+  if (!key || !h) return { ok: false, error: "IndexNow anahtarı ayarlanmadı (Entegrasyonlar)." };
   const list = urls.filter(Boolean);
   if (!list.length) return { ok: false, error: "Bildirilecek URL yok." };
   try {

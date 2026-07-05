@@ -456,6 +456,13 @@
       "when": 1783240234114,
       "tag": "0064_keen_hitman",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1783248942835,
+      "tag": "0065_early_shinobi_shaw",
+      "breakpoints": true
     }
   ]
 }
