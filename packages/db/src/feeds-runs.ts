@@ -1,6 +1,32 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
+
+export interface FeedActivityPoint { day: string; inserted: number; updated: number; skipped: number; processed: number; errors: number }
+
+/** Tenant'ın son N günlük feed senkron aktivitesi, güne göre gruplu (kontrol paneli seçmeli grafik). */
+export async function feedActivityDailyForTenant(tenantId: string, days = 30): Promise<FeedActivityPoint[]> {
+  return withTenant(tenantId, async (tx) => {
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const rows = await tx.execute(sql`
+      select to_char(started_at, 'YYYY-MM-DD') as day,
+        coalesce(sum(inserted_count),0)::int  as inserted,
+        coalesce(sum(updated_count),0)::int   as updated,
+        coalesce(sum(skipped_count),0)::int   as skipped,
+        coalesce(sum(processed_count),0)::int as processed,
+        coalesce(sum(error_count),0)::int     as errors
+      from feed_runs
+      where started_at >= ${since}::timestamptz
+      group by to_char(started_at, 'YYYY-MM-DD')
+      order by day
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    return (list as Record<string, unknown>[]).map((r) => ({
+      day: String(r.day), inserted: Number(r.inserted), updated: Number(r.updated),
+      skipped: Number(r.skipped), processed: Number(r.processed), errors: Number(r.errors),
+    }));
+  });
+}
 
 export type RunTrigger = "manual" | "scheduled";
 export type RunStatus = "running" | "success" | "error" | "canceled";

@@ -4,15 +4,15 @@ import { currentTenantId, currentUserId } from "@/lib/tenant";
 import {
   listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
   listChannelsPage, listMyNotifications, aiUsageDailyForTenant, aiCostByModelForTenant,
-  mscFinanceSummary, mscCountBySupplier,
-  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary,
+  mscFinanceSummary, mscCountBySupplier, feedActivityDailyForTenant,
+  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary, type FeedActivityPoint,
 } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/feeds/format";
-import { AiCostChart, PipelineDonut, ByModelBars } from "./DashboardCharts";
+import { FeedActivityChart, PipelineDonut, ByModelBars } from "./DashboardCharts";
 import {
   Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Radar,
-  ArrowRight, Bell, ClipboardList, SlidersHorizontal, Bot,
+  ArrowRight, Bell, ClipboardList, SlidersHorizontal, Bot, Activity,
   TrendingUp, Wallet, Percent, Boxes, AlertTriangle, Rocket,
 } from "lucide-react";
 
@@ -34,8 +34,9 @@ export default async function DashboardPage() {
   let aiDaily: AiDailyPoint[] = [], aiByModel: AiCostByModel[] = [];
   let fin: MscFinanceSummary = { publishedCount: 0, potentialProfitTRY: 0, stockCostTRY: 0, stockSaleValueTRY: 0, avgMarginPct: 0, totalStockUnits: 0, lowStockCount: 0 };
   let bySupplier: { name: string; count: number }[] = [];
+  let feedActivity: FeedActivityPoint[] = [];
   if (tid) {
-    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs] = await Promise.all([
+    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs, fa] = await Promise.all([
       listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
       listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
       getAllFeedProductTabCounts(tid),
@@ -47,9 +48,10 @@ export default async function DashboardPage() {
       aiCostByModelForTenant(tid),
       mscFinanceSummary(tid),
       mscCountBySupplier(tid),
+      feedActivityDailyForTenant(tid, 30),
     ]);
     nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; notifs = ns;
-    aiDaily = ad; aiByModel = am; fin = fs; bySupplier = bs;
+    aiDaily = ad; aiByModel = am; fin = fs; bySupplier = bs; feedActivity = fa;
   }
   const aiCost30 = aiDaily.reduce((s, d) => s + d.costUsd, 0);
 
@@ -160,10 +162,10 @@ export default async function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="flex items-center gap-2 text-base"><Bot className="size-4" /> AI Kullanım Maliyeti (30 gün)</CardTitle>
-            <Link href="/tools/ai" className="text-xs text-primary hover:underline">Ayarlar</Link>
+            <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Feed Aktivitesi (30 gün)</CardTitle>
+            <Link href="/feeds" className="text-xs text-primary hover:underline">Feed&apos;ler</Link>
           </CardHeader>
-          <CardContent><AiCostChart points={aiDaily} days={30} /></CardContent>
+          <CardContent><FeedActivityChart points={feedActivity} days={30} /></CardContent>
         </Card>
         {/* Model bazında AI */}
         <Card>
@@ -185,7 +187,7 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Tedarikçi Bazlı Ürün Dağılımı</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Tedarikçi Bazlı Dağılım <span className="text-xs font-normal text-muted-foreground">(yayındaki ürünler)</span></CardTitle></CardHeader>
           <CardContent>
             <PipelineDonut segments={bySupplier.map((s, i) => ({ label: s.name, value: s.count, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
           </CardContent>

@@ -115,14 +115,14 @@ export async function mscFinanceSummary(tenantId: string): Promise<MscFinanceSum
   });
 }
 
-/** Yayınlanan MSC kartlarının tedarikçi bazlı dağılımı (kontrol paneli donut). */
+/** Sitede YAYINDA olan (bir kanala woo ürün olarak yayınlanmış) ürünlerin tedarikçi bazlı dağılımı (kontrol paneli donut). */
 export async function mscCountBySupplier(tenantId: string, limit = 6): Promise<{ name: string; count: number }[]> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.execute(sql`
-      select coalesce(s.name, 'Tedarikçisiz') as name, count(*)::int as count
+      select coalesce(s.name, 'Tedarikçisiz') as name, count(distinct m.id)::int as count
       from master_stock_cards m
+      join msc_publications mp on mp.msc_id = m.id and mp.woo_product_id is not null
       left join suppliers s on s.id = m.supplier_id
-      where m.published = true
       group by coalesce(s.name, 'Tedarikçisiz')
       order by count desc
     `);

@@ -38,8 +38,9 @@ export {
   createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, getFeedRun, getRunEventFacets, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, getLatestFeedRun, listFeedRunEventsPage,
   requestCancelLatestRun, isRunCanceled, listFeedRunsPage, deleteFeedRuns,
+  feedActivityDailyForTenant,
 } from "./feeds-runs";
-export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery } from "./feeds-runs";
+export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery, FeedActivityPoint } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku, listPublishedProductLinks, listPublishedProductLinksForChannel, listMscMarginsForChannel, listChannelWooToMsc, listRemovedPublications, mscFinanceSummary, mscCountBySupplier } from "./msc";

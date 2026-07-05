@@ -1,6 +1,6 @@
 "use client";
 import React, { useMemo, useState } from "react";
-import type { AiDailyPoint } from "@velocity/db";
+import type { AiDailyPoint, FeedActivityPoint } from "@velocity/db";
 
 const CHART = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 const fmtUsd = (n: number) => "$" + n.toFixed(n < 1 ? 4 : 2);
@@ -71,6 +71,88 @@ export function AiCostChart({ points, days = 30 }: { points: AiDailyPoint[]; day
           );
         })()}
       </svg>
+    </div>
+  );
+}
+
+type FeedMetric = keyof Omit<FeedActivityPoint, "day">;
+const FEED_METRICS: { key: FeedMetric; label: string; color: string }[] = [
+  { key: "updated", label: "Güncellenen", color: "var(--chart-2)" },
+  { key: "inserted", label: "Eklenen", color: "var(--chart-1)" },
+  { key: "processed", label: "İşlenen", color: "var(--chart-3)" },
+  { key: "skipped", label: "Atlanan", color: "var(--chart-4)" },
+  { key: "errors", label: "Hatalı", color: "var(--chart-5)" },
+];
+
+/** Feed senkron aktivitesi — metrik seçilebilen günlük bar grafiği. */
+export function FeedActivityChart({ points, days = 30 }: { points: FeedActivityPoint[]; days?: number }) {
+  const [metric, setMetric] = useState<FeedMetric>("updated");
+  const active = FEED_METRICS.find((m) => m.key === metric)!;
+  const [hi, setHi] = useState<number | null>(null);
+
+  const data = useMemo(() => {
+    const map = new Map(points.map((p) => [p.day, p]));
+    const out: FeedActivityPoint[] = [];
+    const today = new Date();
+    for (let i = days - 1; i >= 0; i--) {
+      const key = new Date(today.getTime() - i * 86_400_000).toISOString().slice(0, 10);
+      out.push(map.get(key) ?? { day: key, inserted: 0, updated: 0, skipped: 0, processed: 0, errors: 0 });
+    }
+    return out;
+  }, [points, days]);
+
+  const total = data.reduce((s, d) => s + d[metric], 0);
+  const w = 720, h = 200, padL = 44, padB = 22, padT = 12;
+  const maxV = Math.max(...data.map((d) => d[metric]), 1);
+  const innerW = w - padL - 8, innerH = h - padB - padT;
+  const bw = innerW / data.length;
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {FEED_METRICS.map((m) => (
+          <button key={m.key} onClick={() => setMetric(m.key)}
+            className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${metric === m.key ? "text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/70"}`}
+            style={metric === m.key ? { background: m.color } : undefined}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <div className="mb-1"><span className="text-2xl font-bold">{total.toLocaleString("tr-TR")}</span><span className="ml-1.5 text-xs text-muted-foreground">{active.label.toLowerCase()} · son {days} gün</span></div>
+      {total === 0 ? <Empty label="Bu dönemde kayıt yok." /> : (
+        <svg viewBox={`0 0 ${w} ${h}`} className="w-full">
+          <line x1={padL} y1={padT} x2={padL} y2={h - padB} className="stroke-border" />
+          <line x1={padL} y1={h - padB} x2={w - 8} y2={h - padB} className="stroke-border" />
+          <text x={padL - 6} y={padT + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{maxV.toLocaleString("tr-TR")}</text>
+          <text x={padL - 6} y={h - padB} textAnchor="end" className="fill-muted-foreground text-[10px]">0</text>
+          {data.map((d, i) => {
+            const v = d[metric];
+            const bh = (v / maxV) * innerH;
+            const x = padL + i * bw;
+            return (
+              <g key={d.day}>
+                {bh > 0 && <rect x={x + bw * 0.15} y={h - padB - bh} width={bw * 0.7} height={bh} rx={1.5} style={{ fill: active.color }} opacity={hi === null || hi === i ? 1 : 0.4} />}
+                <rect x={x} y={padT} width={bw} height={innerH} fill="transparent" style={{ cursor: "pointer" }}
+                  onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi((c) => (c === i ? null : c))} />
+              </g>
+            );
+          })}
+          {[0, Math.floor(data.length / 2), data.length - 1].map((i) => (
+            <text key={i} x={padL + i * bw + bw / 2} y={h - padB + 14} textAnchor="middle" className="fill-muted-foreground text-[10px]">{fmtDayLabel(data[i].day)}</text>
+          ))}
+          {hi != null && (() => {
+            const d = data[hi]; const x = padL + hi * bw + bw / 2;
+            const bwd = 150, bhd = 34; const bx = Math.min(Math.max(x - bwd / 2, 2), w - bwd - 2);
+            return (
+              <g pointerEvents="none">
+                <rect x={bx} y={padT} width={bwd} height={bhd} rx={6} className="fill-popover stroke-border" />
+                <text x={bx + 8} y={padT + 15} className="fill-foreground text-[12px] font-semibold">{d[metric].toLocaleString("tr-TR")} {active.label.toLowerCase()}</text>
+                <text x={bx + 8} y={padT + 28} className="fill-muted-foreground text-[10px]">{new Date(d.day + "T00:00:00").toLocaleDateString("tr-TR")}</text>
+              </g>
+            );
+          })()}
+        </svg>
+      )}
     </div>
   );
 }
