@@ -1,11 +1,17 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { cancelTenantSubscription, adminAssignPackage, setPlatformAdmin } from "@velocity/db";
+import { cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 
 export async function cancelSubAction(tenantId: string): Promise<void> {
   await requirePlatformAdmin();
   await cancelTenantSubscription(tenantId);
+  revalidatePath(`/admin/tenants/${tenantId}`);
+}
+
+export async function setStatusAction(tenantId: string, status: "active" | "suspended"): Promise<void> {
+  await requirePlatformAdmin();
+  await setTenantStatus(tenantId, status);
   revalidatePath(`/admin/tenants/${tenantId}`);
 }
 

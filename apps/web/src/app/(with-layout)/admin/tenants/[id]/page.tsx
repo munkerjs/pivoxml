@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { cancelSubAction, assignPackageAction, setAdminAction } from "./actions";
+import { cancelSubAction, assignPackageAction, setAdminAction, setStatusAction } from "./actions";
 
 const statusBadge: Record<string, React.ReactNode> = {
   active: <Badge variant="success">Aktif</Badge>,
@@ -62,9 +62,16 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
 
   return (
     <div>
-      <div className="mb-4 flex items-center gap-3">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <PageHeader title={detail.tenant.name} parent="Müşteriler" parentHref="/admin/tenants" />
         {statusBadge[detail.tenant.status]}
+        <div className="ml-auto">
+          {detail.tenant.status === "suspended" ? (
+            <form action={setStatusAction.bind(null, id, "active")}><Button type="submit" size="sm" variant="outline">Aktifleştir</Button></form>
+          ) : (
+            <form action={setStatusAction.bind(null, id, "suspended")}><Button type="submit" size="sm" variant="outline" className="text-destructive hover:text-destructive">Askıya Al</Button></form>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
