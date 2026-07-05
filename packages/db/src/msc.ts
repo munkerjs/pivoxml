@@ -71,6 +71,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
         weight           = CASE WHEN m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
         unit             = CASE WHEN m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
         images           = CASE WHEN m.locked_fields ? 'images'           THEN m.images           ELSE p.images END,
+        custom_values = COALESCE(m.custom_values, '{}'::jsonb) || COALESCE(p.custom_values, '{}'::jsonb),
         updated_at = now()
       FROM feed_products p
       WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}
