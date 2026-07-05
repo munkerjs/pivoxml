@@ -14,8 +14,8 @@ import { DataGrid, type DataGridQuery, type RowAction } from "@/components/commo
 import { confirmDialog } from "@/lib/confirm";
 import { fetchCustomFields, saveCustomField, removeCustomField, type WooChannelOpt } from "./actions";
 
-type Draft = { id: string | null; label: string; acfKey: string; fieldKey: string; channelIds: string[] };
-const EMPTY: Draft = { id: null, label: "", acfKey: "", fieldKey: "", channelIds: [] };
+type Draft = { id: string | null; label: string; acfKey: string; fieldKey: string; channelIds: string[]; template: string };
+const EMPTY: Draft = { id: null, label: "", acfKey: "", fieldKey: "", channelIds: [], template: "" };
 type Filters = { name: string; channelId: string };
 const NO_FILTERS: Filters = { name: "", channelId: "" };
 
@@ -31,7 +31,7 @@ export function CustomFieldsManager({ initial, channels }: { initial: CustomFiel
   const chName = (id: string) => channels.find((c) => c.id === id)?.name ?? "—";
   const bump = () => setReloadKey((k) => k + 1);
   const reload = async () => { setRows(await fetchCustomFields()); bump(); };
-  const openEdit = (r: CustomFieldRow) => setDraft({ id: r.id, label: r.label, acfKey: r.acfKey, fieldKey: r.fieldKey ?? "", channelIds: r.channelIds });
+  const openEdit = (r: CustomFieldRow) => setDraft({ id: r.id, label: r.label, acfKey: r.acfKey, fieldKey: r.fieldKey ?? "", channelIds: r.channelIds, template: r.template ?? "" });
 
   // Bellek-içi listeyi DataGrid'e süz/sırala/sayfala.
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
@@ -78,7 +78,7 @@ export function CustomFieldsManager({ initial, channels }: { initial: CustomFiel
     if (!draft.acfKey.trim()) return toast.error("ACF anahtarı zorunlu.");
     if (channelIds.length === 0) return toast.error("En az bir hedef site seçin.");
     setSaving(true);
-    const r = await saveCustomField(draft.id, { label: draft.label, acfKey: draft.acfKey, fieldKey: draft.fieldKey || null, channelIds });
+    const r = await saveCustomField(draft.id, { label: draft.label, acfKey: draft.acfKey, fieldKey: draft.fieldKey || null, channelIds, template: draft.template || null });
     setSaving(false);
     if (r.ok) { toast.success("Kaydedildi"); setDraft(null); reload(); }
     else toast.error(r.error ?? "Kaydedilemedi");
@@ -121,6 +121,7 @@ export function CustomFieldsManager({ initial, channels }: { initial: CustomFiel
             <div className="space-y-1.5"><Label>Ad</Label><Input value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} placeholder="Uyumlu Modeller" /></div>
             <div className="space-y-1.5"><Label>ACF Anahtarı</Label><Input value={draft.acfKey} onChange={(e) => setDraft({ ...draft, acfKey: e.target.value })} placeholder="uyumlu_modeller" /><p className="text-xs text-muted-foreground">Sitedeki ACF alanının adı (meta anahtarı). Alan sitede ACF ile tanımlı olmalı.</p></div>
             <div className="space-y-1.5"><Label>ACF Field Key (opsiyonel)</Label><Input value={draft.fieldKey} onChange={(e) => setDraft({ ...draft, fieldKey: e.target.value })} placeholder="field_abc123" /><p className="text-xs text-muted-foreground">Girilirse ACF get_field() tam çalışır. Emin değilseniz boş bırakın.</p></div>
+            <div className="space-y-1.5"><Label>Şablon (opsiyonel)</Label><textarea className="min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" value={draft.template} onChange={(e) => setDraft({ ...draft, template: e.target.value })} placeholder="Örn: Bu ürünün garantisi {deger} olarak sunulmaktadır." /><p className="text-xs text-muted-foreground">XML&apos;den gelen değer <code>{"{deger}"}</code> yer tutucusuyla değiştirilir. Boşsa ham değer yazılır. (Yalnız feed eşlemeli değerlere uygulanır.)</p></div>
             <div className="space-y-1.5"><Label>Hedef Siteler (WooCommerce)</Label>
               {channels.length === 0
                 ? <p className="text-xs text-muted-foreground">Aktif WooCommerce sitesi yok.</p>
