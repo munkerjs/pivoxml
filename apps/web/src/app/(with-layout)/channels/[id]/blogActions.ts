@@ -1,5 +1,6 @@
 "use server";
-import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, getTenantAiSettings, getOrCreateIndexNowKey, listGeneratedTitles, listPublishedProductLinksForChannel, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, setChannelSettings, listGeneratedTitles, listPublishedProductLinksForChannel, logAiUsage, type ChannelCredentials } from "@velocity/db";
+import { randomUUID } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
@@ -50,18 +51,24 @@ export async function getAiReadiness(): Promise<{ aiConfigured: boolean; geminiC
 // ————————————————————————————————— IndexNow (hızlı indeksleme) —————————————————————————————————
 function host(url: string): string { try { return new URL(url).host; } catch { return ""; } }
 
-// IndexNow anahtarı artık TENANT düzeyinde (Entegrasyonlar sayfası) — tek anahtar tüm sitelerde kullanılır.
+// IndexNow anahtarı SİTE (kanal) düzeyinde — her sitenin kök dizininde <key>.txt barındırılmalı.
 export async function getIndexNowInfo(channelId: string): Promise<{ key: string | null; host: string }> {
   const tid = await currentTenantId();
   if (!tid) return { key: null, host: "" };
-  const [s, ch] = await Promise.all([getTenantAiSettings(tid), getChannel(tid, channelId)]);
-  return { key: s.indexNowKey, host: ch ? host(ch.storeUrl) : "" };
+  const ch = await getChannel(tid, channelId);
+  return { key: ch?.settings?.indexnow?.key ?? null, host: ch ? host(ch.storeUrl) : "" };
 }
-export async function saveIndexNowKey(_channelId: string, _key?: string): Promise<{ ok: boolean; key?: string; error?: string }> {
+export async function saveIndexNowKey(channelId: string, key?: string): Promise<{ ok: boolean; key?: string; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  try { return { ok: true, key: await getOrCreateIndexNowKey(tid) }; }
-  catch (e) { return { ok: false, error: (e as Error).message }; }
+  try {
+    const ch = await getChannel(tid, channelId);
+    if (!ch) return { ok: false, error: "Site bulunamadı." };
+    const trimmed = (key ?? "").trim();
+    const finalKey = trimmed || ch.settings?.indexnow?.key || randomUUID().replace(/-/g, "");
+    await setChannelSettings(tid, channelId, { indexnow: { key: finalKey } });
+    return { ok: true, key: finalKey };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 /** IndexNow'a URL bildirir (Bing/Yandex vb.). Anahtar dosyası <host>/<key>.txt sitede yayında olmalı. */
 export async function submitIndexNow(channelId: string, urls: string[]): Promise<{ ok: boolean; error?: string }> {
@@ -69,9 +76,9 @@ export async function submitIndexNow(channelId: string, urls: string[]): Promise
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
   if (!ch) return { ok: false, error: "Site bulunamadı." };
-  const key = (await getTenantAiSettings(tid)).indexNowKey;
+  const key = ch.settings?.indexnow?.key;
   const h = host(ch.storeUrl);
-  if (!key || !h) return { ok: false, error: "IndexNow anahtarı ayarlanmadı (Entegrasyonlar)." };
+  if (!key || !h) return { ok: false, error: "IndexNow anahtarı ayarlanmadı (Site Ayarları)." };
   const list = urls.filter(Boolean);
   if (!list.length) return { ok: false, error: "Bildirilecek URL yok." };
   try {
@@ -341,6 +348,11 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
     });
     if (!res.ok) return { ok: false, error: `Gemini ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}` };
     const j = (await res.json()) as any;
+    const um = j.usageMetadata ?? {};
+    void logAiUsage({
+      tenantId: tid, provider: "gemini", modelId: "gemini-2.5-flash-image",
+      inputTokens: um.promptTokenCount ?? 0, outputTokens: (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0),
+    }).catch(() => {});
     const parts = (j.candidates?.[0]?.content?.parts ?? []) as any[];
     const inline = parts.find((p) => p?.inlineData?.data)?.inlineData;
     if (!inline?.data) return { ok: false, error: "Gemini görsel döndürmedi (içerik politikası veya model erişimi olabilir)." };

@@ -22,6 +22,7 @@ import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/Taxo
 import { BlogManager } from "./blog/BlogManager";
 import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, type WooProduct, type WooOrder } from "./actions";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
+import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 
 const marginFmt = (m?: { marginType: string; marginValue: string | null }) => {
@@ -111,7 +112,7 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
     { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => openProduct(row.original)} title={mscMap[row.original.id] ? "Bizden yayınlandı — MSC detayı" : "WooCommerce'de düzenle"}>{row.original.name || "—"}</button> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums whitespace-nowrap">{priceFmt(row.original.regularPrice || row.original.price)}</span> },
-    { id: "margin", header: "Kâr Marjı", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-emerald-600">{marginFmt(margins[row.original.id])}</span> },
+    { id: "margin", header: "Hedef Marj", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-emerald-600">{marginFmt(margins[row.original.id])}</span> },
     { id: "sales", header: "Satış", cell: ({ row }) => <span className="tabular-nums" title="Bugüne kadar satış adedi">{row.original.totalSales || 0}</span> },
     { id: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.stock ?? <span className="text-muted-foreground">{row.original.stockStatus === "instock" ? "Var" : "Yok"}</span>}</span> },
     { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{row.original.status}</Badge> },
@@ -214,7 +215,9 @@ function OrdersTab({ channelId, isWoo }: { channelId: string; isWoo: boolean }) 
   const [newStatus, setNewStatus] = React.useState("processing");
   const [applying, setApplying] = React.useState(false);
 
+  const DANGER_STATUS = new Set(["cancelled", "refunded", "failed"]);
   const applyStatus = async () => {
+    if (DANGER_STATUS.has(newStatus) && !window.confirm(`${selIds.length} sipariş "${ORDER_STATUS[newStatus] ?? newStatus}" yapılacak. Bu işlem geri alınamaz. Devam edilsin mi?`)) return;
     setApplying(true);
     const r = await bulkSetOrderStatus(channelId, selIds.map(Number), newStatus);
     setApplying(false);
@@ -284,6 +287,20 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
   const [saving, setSaving] = React.useState(false);
   const [seo, setSeo] = React.useState<"rankmath" | "seopress" | "none">(channel.settings?.seo?.plugin ?? "none");
   const [seoSaving, setSeoSaving] = React.useState(false);
+  const [ixKey, setIxKey] = React.useState(channel.settings?.indexnow?.key ?? "");
+  const [ixHost, setIxHost] = React.useState("");
+  const [ixSaving, setIxSaving] = React.useState(false);
+
+  React.useEffect(() => { getIndexNowInfo(channel.id).then((r) => { setIxKey(r.key ?? ""); setIxHost(r.host); }); }, [channel.id]);
+
+  const saveIx = async () => {
+    setIxSaving(true);
+    const r = await saveIndexNowKey(channel.id, ixKey.trim());
+    setIxSaving(false);
+    if (r.ok) { setIxKey(r.key ?? ""); toast.success("IndexNow anahtarı kaydedildi"); }
+    else toast.error(r.error ?? "Kaydedilemedi");
+  };
+  const genIx = () => setIxKey(Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""));
 
   const toggle = async (v: boolean) => {
     setEnabled(v); setSaving(true);
@@ -325,6 +342,21 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
             </select>
           </div>
         )}
+        <div className="py-4">
+          <p className="text-sm font-medium">IndexNow (Hızlı İndeksleme)</p>
+          <p className="text-xs text-muted-foreground">Bu sitede yayınlanan içerikleri Bing/Yandex&apos;e anında bildirir. Anahtar bu siteye özeldir.</p>
+          <div className="mt-2 flex gap-2">
+            <Input value={ixKey} onChange={(e) => setIxKey(e.target.value.replace(/[^a-zA-Z0-9-]/g, ""))} placeholder="Anahtar (yoksa Üret'e basın)" autoComplete="off" className="font-mono text-xs" />
+            <Button type="button" variant="outline" onClick={genIx}>Üret</Button>
+            <Button type="button" onClick={saveIx} disabled={ixSaving || !ixKey.trim()}>{ixSaving ? "Kaydediliyor…" : "Kaydet"}</Button>
+          </div>
+          {ixKey.trim() && ixHost && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Bu dosyayı sitenin köküne yükleyin (içeriği yalnızca anahtarın kendisi olsun):{" "}
+              <code className="rounded bg-muted px-1">{`https://${ixHost}/${ixKey.trim()}.txt`}</code>
+            </p>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

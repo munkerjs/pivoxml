@@ -81,7 +81,7 @@ export interface PlatformSettingsPatch {
   paymentSecretKey?: string;
 }
 
-export interface ActiveAiConfig { provider: "anthropic" | "openai" | "gemini"; modelId: string; apiKey: string }
+export interface ActiveAiConfig { provider: "anthropic" | "openai" | "gemini"; modelId: string; apiKey: string; tenantId?: string | null; userId?: string | null }
 /** Sistemde tanımlı varsayılan (aktif) AI modeli + çözülmüş API anahtarı. Anahtar yoksa null. */
 export async function getActiveAiConfig(db: Database = getDb()): Promise<ActiveAiConfig | null> {
   const r = await ensureRow(db);

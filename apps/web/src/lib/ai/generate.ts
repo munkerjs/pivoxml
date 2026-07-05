@@ -1,4 +1,14 @@
-import type { ActiveAiConfig } from "@velocity/db";
+import { logAiUsage, type ActiveAiConfig } from "@velocity/db";
+
+/** Kullanımı arka planda loglar; hata olursa üretimi ASLA bozmaz. */
+function recordUsage(cfg: ActiveAiConfig, inTok: number, outTok: number) {
+  if (!cfg.tenantId || (!inTok && !outTok)) return;
+  void logAiUsage({
+    tenantId: cfg.tenantId, userId: cfg.userId ?? null,
+    provider: cfg.provider, modelId: cfg.modelId,
+    inputTokens: Math.max(0, Math.round(inTok)), outputTokens: Math.max(0, Math.round(outTok)),
+  }).catch(() => {});
+}
 
 /** fetch'i zaman aşımı + anlaşılır hata mesajıyla sarar ("fetch failed" yerine gerçek sebep). */
 async function callApi(provider: string, url: string, init: RequestInit): Promise<Response> {
@@ -23,6 +33,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     });
     if (!res.ok) throw new Error(`Anthropic ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
+    recordUsage(cfg, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0);
     return (j.content?.[0]?.text ?? "").trim();
   }
   if (cfg.provider === "openai") {
@@ -33,6 +44,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     });
     if (!res.ok) throw new Error(`OpenAI ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
+    recordUsage(cfg, j.usage?.prompt_tokens ?? 0, j.usage?.completion_tokens ?? 0);
     return (j.choices?.[0]?.message?.content ?? "").trim();
   }
   if (cfg.provider === "gemini") {
@@ -50,6 +62,8 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     });
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
+    const um = j.usageMetadata ?? {};
+    recordUsage(cfg, um.promptTokenCount ?? 0, (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0));
     const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
     return parts.map((p) => p.text ?? "").join("").trim();
   }

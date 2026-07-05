@@ -110,3 +110,24 @@ export async function costByModel(db: Database = getDb()): Promise<AiCostByModel
   }).from(schema.aiUsageLogs).groupBy(schema.aiUsageLogs.modelId);
   return rows as AiCostByModel[];
 }
+
+export interface AiCostByTenant {
+  tenantId: string | null; tenantName: string | null;
+  total: string; inputTokens: number; outputTokens: number; count: number;
+}
+
+/** Müşteri (tenant) bazında AI harcaması — kim ne kadar token/maliyet tüketmiş. Platform-admin raporu. */
+export async function costByTenant(db: Database = getDb()): Promise<AiCostByTenant[]> {
+  const rows = await db.select({
+    tenantId: schema.aiUsageLogs.tenantId,
+    tenantName: schema.tenants.name,
+    total: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`,
+    inputTokens: sql<number>`coalesce(sum(${schema.aiUsageLogs.inputTokens}),0)::int`,
+    outputTokens: sql<number>`coalesce(sum(${schema.aiUsageLogs.outputTokens}),0)::int`,
+    count: count(),
+  }).from(schema.aiUsageLogs)
+    .leftJoin(schema.tenants, eq(schema.tenants.id, schema.aiUsageLogs.tenantId))
+    .groupBy(schema.aiUsageLogs.tenantId, schema.tenants.name)
+    .orderBy(desc(sql`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`));
+  return rows as AiCostByTenant[];
+}

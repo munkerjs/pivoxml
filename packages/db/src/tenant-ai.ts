@@ -94,6 +94,6 @@ export async function getActiveAiConfigForTenant(tenantId: string): Promise<Acti
     const provider = m.provider as AiProviderKind;
     const enc = provider === "openai" ? r.openaiKeyEnc : provider === "gemini" ? r.geminiKeyEnc : r.anthropicKeyEnc;
     if (!enc) return null;
-    return { provider, modelId: m.modelId, apiKey: decryptSecret(enc) };
+    return { provider, modelId: m.modelId, apiKey: decryptSecret(enc), tenantId };
   });
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
-import { listAiModels, getAiTotalCostUsd, listAiUsageRecent } from "@velocity/db";
+import { listAiModels, getAiTotalCostUsd, listAiUsageRecent, costByTenant } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AiPage() {
   await requirePlatformAdmin();
-  const [models, total, recent] = await Promise.all([listAiModels(), getAiTotalCostUsd(), listAiUsageRecent(20)]);
+  const [models, total, recent, byTenant] = await Promise.all([listAiModels(), getAiTotalCostUsd(), listAiUsageRecent(20), costByTenant()]);
 
   return (
     <div>
@@ -48,6 +48,30 @@ export default async function AiPage() {
               </div>
             </div>
           ))}
+        </CardContent>
+      </Card>
+
+      <Card className="mb-4">
+        <CardHeader><CardTitle>Müşteri Bazında AI Harcaması</CardTitle></CardHeader>
+        <CardContent>
+          {byTenant.length === 0 ? <p className="text-muted-foreground">Henüz kullanım kaydı yok.</p> : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader><TableRow><TableHead>Müşteri</TableHead><TableHead className="text-right">İşlem</TableHead><TableHead className="text-right">Giriş Token</TableHead><TableHead className="text-right">Çıkış Token</TableHead><TableHead className="text-right">Maliyet</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {byTenant.map((t) => (
+                    <TableRow key={t.tenantId ?? "none"}>
+                      <TableCell className="font-medium">{t.tenantName ?? "—"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{t.count.toLocaleString("tr-TR")}</TableCell>
+                      <TableCell className="text-right tabular-nums">{t.inputTokens.toLocaleString("tr-TR")}</TableCell>
+                      <TableCell className="text-right tabular-nums">{t.outputTokens.toLocaleString("tr-TR")}</TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">${Number(t.total).toFixed(4)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
 
