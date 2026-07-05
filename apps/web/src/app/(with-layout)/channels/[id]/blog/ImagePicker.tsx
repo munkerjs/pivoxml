@@ -137,7 +137,7 @@ export function ImagePicker({ open, onClose, onUploaded, channelId, postId, defa
               placeholder="Örn: Kış mevsiminde pencere kenarına silikon uygulayan bir usta, sıcak tonlar, fotogerçekçi"
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" />
             <Button type="button" onClick={genAi} disabled={busy}><Sparkles className="size-4" /> Görsel Üret</Button>
-            <p className="text-xs text-muted-foreground">Gemini anahtarı Araçlar → Yapay Zeka&apos;dan alınır.{referenceImageUrl ? "" : " (Ürün seçiliyse ilk görseli otomatik referans alınır.)"}</p>
+            <p className="text-xs text-muted-foreground">Gemini anahtarı Araçlar → Entegrasyonlar&apos;dan alınır.{referenceImageUrl ? "" : " (Ürün seçiliyse ilk görseli otomatik referans alınır.)"}</p>
           </div>
         )}
       </div>

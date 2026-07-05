@@ -23,7 +23,7 @@ export async function runProductAnalysisAction(t: AnalysisTarget): Promise<{ ok:
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const cfg = await getActiveAiConfigForTenant(tid);
-  if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Yapay Zeka." };
+  if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Entegrasyonlar." };
 
   let input: { name: string; brand?: string | null; category?: string | null; description?: string | null; sku?: string | null };
   let mscId: string | undefined;

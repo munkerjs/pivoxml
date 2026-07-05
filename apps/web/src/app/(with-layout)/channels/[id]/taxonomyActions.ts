@@ -21,13 +21,13 @@ async function errMsg(res: Response): Promise<string> {
 }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-/** Kategori/marka için AI ile SEO uyumlu HTML açıklama üretir (Araçlar → Yapay Zeka ayarlarını kullanır). */
+/** Kategori/marka için AI ile SEO uyumlu HTML açıklama üretir (Araçlar → Entegrasyonlar ayarlarını kullanır). */
 export async function generateTaxonomyDescription(kind: "category" | "brand", name: string): Promise<{ ok: boolean; html?: string; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!name.trim()) return { ok: false, error: "Önce ad girin." };
   const cfg = await getActiveAiConfigForTenant(tid);
-  if (!cfg) return { ok: false, error: "AI yapılandırması yok. Araçlar → Yapay Zeka'dan API anahtarı + model seçin." };
+  if (!cfg) return { ok: false, error: "AI yapılandırması yok. Araçlar → Entegrasyonlar'dan API anahtarı + model seçin." };
   const label = kind === "category" ? "ürün kategorisi" : "marka";
   const system = "Sen bir e-ticaret SEO içerik yazarısın. Kısa, akıcı ve SEO uyumlu Türkçe açıklamalar yazarsın. YALNIZ HTML gövde etiketleri döndür (p, ul, li, strong, h3); <html>/<head>/<body> ekleme, kod bloğu veya markdown kullanma.";
   const user = `"${name}" adlı ${label} için 2-3 kısa paragraflık, SEO uyumlu bir açıklama yaz. Doğal, satışa teşvik eden ve arama motoru dostu olsun. HTML olarak döndür.`;

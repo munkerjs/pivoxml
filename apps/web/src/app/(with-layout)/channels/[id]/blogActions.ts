@@ -39,6 +39,14 @@ export async function getBlogSeoPlugin(channelId: string): Promise<{ plugin: Seo
   return { plugin: await siteSeoPlugin(channelId) };
 }
 
+/** AI hazırlık durumu — içerik üretimi Gemini anahtarı gerektirir (görsel üretimi için zorunlu). */
+export async function getAiReadiness(): Promise<{ aiConfigured: boolean; geminiConfigured: boolean }> {
+  const tid = await currentTenantId();
+  if (!tid) return { aiConfigured: false, geminiConfigured: false };
+  const [cfg, keys] = await Promise.all([getActiveAiConfigForTenant(tid), getImageProviderKeysForTenant(tid)]);
+  return { aiConfigured: !!cfg, geminiConfigured: !!keys.gemini };
+}
+
 // ————————————————————————————————— IndexNow (hızlı indeksleme) —————————————————————————————————
 function host(url: string): string { try { return new URL(url).host; } catch { return ""; } }
 
@@ -226,14 +234,14 @@ export async function searchStockImages(source: ImageSource, query: string, page
   const keys = await getImageProviderKeysForTenant(tid);
   try {
     if (source === "pexels") {
-      if (!keys.pexels) return { ok: false, error: "Pexels anahtarı yok. Araçlar → Yapay Zeka'dan ekleyin." };
+      if (!keys.pexels) return { ok: false, error: "Pexels anahtarı yok. Araçlar → Entegrasyonlar'dan ekleyin." };
       const res = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=24&page=${page}&locale=tr-TR`, { headers: { Authorization: keys.pexels } });
       if (!res.ok) return { ok: false, error: `Pexels HTTP ${res.status}` };
       const j = (await res.json()) as any;
       const items: StockImage[] = (j.photos ?? []).map((p: any) => ({ id: String(p.id), thumb: String(p.src?.medium ?? p.src?.small ?? ""), full: String(p.src?.large2x ?? p.src?.large ?? p.src?.original ?? ""), alt: String(p.alt ?? query), credit: String(p.photographer ?? "Pexels"), creditUrl: String(p.url ?? "https://www.pexels.com") }));
       return { ok: true, items };
     }
-    if (!keys.unsplash) return { ok: false, error: "Unsplash anahtarı yok. Araçlar → Yapay Zeka'dan ekleyin." };
+    if (!keys.unsplash) return { ok: false, error: "Unsplash anahtarı yok. Araçlar → Entegrasyonlar'dan ekleyin." };
     const res = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=24&page=${page}`, { headers: { Authorization: `Client-ID ${keys.unsplash}` } });
     if (!res.ok) return { ok: false, error: `Unsplash HTTP ${res.status}` };
     const j = (await res.json()) as any;
@@ -304,7 +312,7 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const keys = await getImageProviderKeysForTenant(tid);
-  if (!keys.gemini) return { ok: false, error: "Gemini anahtarı yok. Araçlar → Yapay Zeka'dan bir Gemini anahtarı kaydedin." };
+  if (!keys.gemini) return { ok: false, error: "Gemini anahtarı yok. Araçlar → Entegrasyonlar'dan bir Gemini anahtarı kaydedin." };
   try {
     // Referans görseli (ürün) indirip parça olarak ekle → ürüne sadık, konuyla ilgili görsel.
     const reqParts: any[] = [];
@@ -322,6 +330,8 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
         }
       } catch { /* referans indirilemedi → prompt-only devam */ }
     }
+    // Görsel üzerinde KESİNLİKLE metin/yazı olmasın.
+    promptText = `${promptText} ÇOK ÖNEMLİ: Görselin üzerinde HİÇBİR yazı, harf, kelime, rakam, başlık, alt yazı, filigran veya logo OLMASIN — yalnızca saf görsel/fotoğraf üret.`;
     reqParts.push({ text: promptText });
     const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent", {
       method: "POST",
@@ -360,7 +370,7 @@ async function aiCfg() {
   const tid = await currentTenantId();
   if (!tid) return { err: "Oturum yok." as const };
   const cfg = await getActiveAiConfigForTenant(tid);
-  if (!cfg) return { err: "AI yapılandırması yok. Araçlar → Yapay Zeka'dan API anahtarı + model seçin." as const };
+  if (!cfg) return { err: "AI yapılandırması yok. Araçlar → Entegrasyonlar'dan API anahtarı + model seçin." as const };
   return { cfg };
 }
 

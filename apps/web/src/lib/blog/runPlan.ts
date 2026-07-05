@@ -26,7 +26,7 @@ export async function runBlogPlan(tenantId: string, planId: string, _trigger: "m
   const plan = await getBlogPlan(tenantId, planId);
   if (!plan) return { ok: false, error: "Plan bulunamadı." };
   const cfg = await getActiveAiConfigForTenant(tenantId);
-  if (!cfg) { await setBlogPlanRun(tenantId, planId, "AI yapılandırması yok"); return { ok: false, error: "AI yapılandırması yok (Araçlar → Yapay Zeka)." }; }
+  if (!cfg) { await setBlogPlanRun(tenantId, planId, "AI yapılandırması yok"); return { ok: false, error: "AI yapılandırması yok (Araçlar → Entegrasyonlar)." }; }
   const cred = await getChannelCredentials(tenantId, plan.channelId);
   if (!cred) { await setBlogPlanRun(tenantId, planId, "Site bulunamadı"); return { ok: false, error: "Site bulunamadı." }; }
 

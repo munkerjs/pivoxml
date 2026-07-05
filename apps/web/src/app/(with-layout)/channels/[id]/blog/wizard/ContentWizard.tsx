@@ -18,7 +18,7 @@ import { excerptFromHtml, insertImagesIntoContent, slugify } from "@/lib/blog/pu
 import {
   listWpCategories, listWpTags, getBlogSeoPlugin, saveWpPost, getWpPost, suggestTopic,
   generateStoryAction, generateBlogTitles, generateBlogOutline, generateBlogSeo, generateBlogContent, generateGeoQuestionsAction,
-  getIndexNowInfo, saveIndexNowKey, submitIndexNow, generateContentImages,
+  getIndexNowInfo, saveIndexNowKey, submitIndexNow, generateContentImages, getAiReadiness,
   type WpTerm, type OutlineItem,
 } from "../../blogActions";
 import { listChannelProductLinks } from "../../blogPlanActions";
@@ -67,6 +67,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
   const [indexKey, setIndexKey] = React.useState<string | null>(null);
   const [picker, setPicker] = React.useState<null | "featured" | "content">(null);
   const [lightbox, setLightbox] = React.useState<string | null>(null);
+  const [aiReady, setAiReady] = React.useState(true); // Gemini anahtarı tanımlı mı
   const reviewForm = React.useRef<HTMLFormElement>(null);
 
   React.useEffect(() => {
@@ -75,6 +76,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
     listChannelProductLinks(channelId).then((r) => { if (r.ok) setProducts(r.items ?? []); });
     getBlogSeoPlugin(channelId).then((r) => setSeoPlugin(r.plugin));
     getIndexNowInfo(channelId).then((r) => setIndexKey(r.key));
+    getAiReadiness().then((r) => setAiReady(r.geminiConfigured));
     // Mevcut yazıyı düzenle → doğrudan HTML editör önizlemesine yükle.
     if (postId) getWpPost(channelId, postId).then((r) => {
       if (r.ok && r.item) {
@@ -99,7 +101,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
   };
   // Başlık seçilince outline VE Meta/SEO'yu paralel üret (ekstra tık/istek gerekmez).
   const pickTitle = async (title: string) => {
-    setD((p) => ({ ...p, title, titles: [] }));
+    setD((p) => ({ ...p, title })); // öneriler kaybolmasın; başka başlığa geçilebilsin
     setBusy("outline");
     const [ro, rs] = await Promise.all([
       generateBlogOutline(d.topic, title, draftSettings(d), d.productName || undefined, d.story || undefined),
@@ -135,6 +137,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
 
   // ————— Görsel —————
   const genContentImages = async () => {
+    if (!aiReady) return toast.error("Gemini API anahtarı gerekli (Araçlar → Entegrasyonlar).");
     if (!d.topic.trim() && !d.title.trim()) return toast.error("Önce konu/başlık girin.");
     setBusy("images");
     const ref = products.find((p) => p.id === d.productId)?.image ?? undefined;
@@ -150,6 +153,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
 
   // ————— Üret → önizleme —————
   const generate = async () => {
+    if (!aiReady) return toast.error("Gemini API anahtarı gerekli (Araçlar → Entegrasyonlar).");
     if (!d.title.trim()) return toast.error("Başlık gerekli (3. adım).");
     setBusy("generate");
     const internal = d.internalLinkEnabled && d.internalName ? { name: d.internalName, url: d.internalUrl } : undefined;
@@ -197,7 +201,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
     setStep((s) => Math.min(LAST_STEP, s + 1));
   };
 
-  if (mode === "review") return <ReviewStep d={d} set={set} reviewForm={reviewForm} busy={busy} onBack={backFromReview} onPublish={publish} />;
+  if (mode === "review") return <ReviewStep d={d} set={set} cats={cats} tags={tags} reviewForm={reviewForm} busy={busy} onBack={backFromReview} onPublish={publish} />;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -207,10 +211,15 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
         <div className="ml-auto flex gap-2">
           {step > 1 && <Button type="button" variant="outline" size="sm" onClick={() => setStep((s) => s - 1)}>Geri</Button>}
           {step < LAST_STEP ? <Button type="button" size="sm" onClick={next} disabled={!!busy}>{busy === "story" ? <Loader2 className="size-4 animate-spin" /> : null} Devam Et <ArrowRight className="size-4" /></Button>
-            : <Button type="button" size="sm" onClick={generate} disabled={busy === "generate"}>{busy === "generate" ? <><Loader2 className="size-4 animate-spin" /> Üretiliyor…</> : <><Wand2 className="size-4" /> İçeriği Oluştur</>}</Button>}
+            : <Button type="button" size="sm" onClick={generate} disabled={busy === "generate" || !aiReady} title={!aiReady ? "Gemini API anahtarı gerekli (Entegrasyonlar)" : undefined}>{busy === "generate" ? <><Loader2 className="size-4 animate-spin" /> Üretiliyor…</> : <><Wand2 className="size-4" /> İçeriği Oluştur</>}</Button>}
         </div>
       </div>
 
+      {!aiReady && (
+        <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700">
+          AI içerik ve görsel üretimi için <strong>Gemini API anahtarı</strong> gerekli. <a href="/tools/ai" className="underline">Araçlar → Entegrasyonlar</a>&apos;dan tanımlayın; aksi halde &quot;İçeriği Oluştur&quot; ve görsel üretimi çalışmaz.
+        </div>
+      )}
       <div className="grid gap-6 md:grid-cols-[190px_1fr]">
         {/* Stepper */}
         <ol className="space-y-1">
@@ -335,9 +344,9 @@ function Step3({ d, set, busy, genTitles, genOutline, onPickTitle }: { d: Wizard
         <div className="mb-1 flex items-center justify-between"><Label>Başlık</Label><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={genTitles}>{busy === "titles" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Başlık Öner</Button></div>
         <Input value={d.title} onChange={(e) => set("title", e.target.value)} placeholder="Yazı başlığı" />
         {d.titles.length > 0 && <div className="mt-2 space-y-1">
-          <p className="text-xs text-muted-foreground">Başlık seçin — outline otomatik oluşturulur:</p>
+          <p className="text-xs text-muted-foreground">Başlık seçin — outline + SEO otomatik oluşturulur (başka birine tıklayarak değiştirebilirsiniz):</p>
           {[...d.titles].sort((a, b) => b.score - a.score).map((t, i) => (
-            <button key={i} type="button" disabled={!!busy} onClick={() => onPickTitle(t.title)} className="flex w-full items-center gap-2 rounded border bg-background px-2 py-1.5 text-left text-sm hover:border-primary/50 disabled:opacity-60">
+            <button key={i} type="button" disabled={!!busy} onClick={() => onPickTitle(t.title)} className={cn("flex w-full items-center gap-2 rounded border bg-background px-2 py-1.5 text-left text-sm hover:border-primary/50 disabled:opacity-60", d.title === t.title && "border-primary bg-primary/5 ring-1 ring-primary")}>
               <span className={cn("flex h-6 w-9 shrink-0 items-center justify-center rounded text-xs font-semibold", t.score >= 80 ? "bg-emerald-500/15 text-emerald-600" : t.score >= 60 ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground")} title="SEO + tıklanabilirlik puanı">{t.score}</span>
               <span className="flex-1">{t.title}</span>
             </button>
@@ -535,8 +544,9 @@ function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }:
   );
 }
 
-function ReviewStep({ d, set, reviewForm, busy, onBack, onPublish }: { d: WizardDraft; set: SetFn; reviewForm: React.RefObject<HTMLFormElement | null>; busy: string; onBack: () => void; onPublish: () => void }) {
+function ReviewStep({ d, set, cats, tags, reviewForm, busy, onBack, onPublish }: { d: WizardDraft; set: SetFn; cats: WpTerm[]; tags: WpTerm[]; reviewForm: React.RefObject<HTMLFormElement | null>; busy: string; onBack: () => void; onPublish: () => void }) {
   const [box, setBox] = React.useState<string | null>(null);
+  const [openSettings, setOpenSettings] = React.useState(false);
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mb-4 flex items-center gap-2">
@@ -567,10 +577,29 @@ function ReviewStep({ d, set, reviewForm, busy, onBack, onPublish }: { d: Wizard
         <RichEditor name="content" defaultValue={d.content} />
       </form>
       <p className="mt-2 text-xs text-muted-foreground">Tam HTML kontrolü için editördeki <strong>kod (&lt;/&gt;)</strong> düğmesini kullanın. Görselin üstüne tıklayarak büyütebilirsiniz.</p>
+
+      {/* Yazı ayarları: kategori/etiket/SEO (özellikle mevcut yazıyı düzenlerken) */}
+      <div className="mt-4 rounded-lg border">
+        <button type="button" onClick={() => setOpenSettings((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-medium hover:bg-muted/40">
+          <Sparkles className="size-4 text-primary" /> Yazı Ayarları (kategori, etiket, SEO)
+          <ChevronDownIcon open={openSettings} />
+        </button>
+        {openSettings && (
+          <div className="grid gap-3 border-t p-3 lg:grid-cols-2">
+            <div className="space-y-1.5"><Label>Kategoriler</Label><MultiSelect name="rCats" options={cats.map((c) => ({ key: String(c.id), label: c.name }))} defaultValue={d.categoryIds.map(String)} placeholder="Kategori seç…" onChange={(v) => set("categoryIds", v.map(Number))} /></div>
+            <div className="space-y-1.5"><Label>Etiketler</Label><MultiSelect name="rTags" options={tags.map((t) => ({ key: String(t.id), label: t.name }))} defaultValue={d.tagIds.map(String)} placeholder="Etiket seç…" onChange={(v) => set("tagIds", v.map(Number))} /></div>
+            <div className="space-y-1.5"><Label>SEO Başlığı</Label><Input value={d.seoTitle} onChange={(e) => set("seoTitle", e.target.value)} maxLength={80} /></div>
+            <div className="space-y-1.5"><Label>Odak Anahtar Kelime</Label><Input value={d.focusKeyword} onChange={(e) => set("focusKeyword", e.target.value)} /></div>
+            <div className="space-y-1.5 lg:col-span-2"><Label>Meta Açıklaması</Label><textarea className={inp + " min-h-16 py-2"} value={d.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} maxLength={180} /></div>
+          </div>
+        )}
+      </div>
+
       {box && <Lightbox url={box} onClose={() => setBox(null)} />}
     </div>
   );
 }
+function ChevronDownIcon({ open }: { open: boolean }) { return <span className={cn("ml-auto text-muted-foreground transition-transform", open && "rotate-180")}>▾</span>; }
 
 // GEO adımı — yapay zeka aramaları için optimizasyon ayarları.
 function StepGeo({ d, set, busy, onFillQuestions }: { d: WizardDraft; set: SetFn; busy: string; onFillQuestions: () => void }) {

@@ -38,9 +38,9 @@ function PostsTab({ channelId }: { channelId: string }) {
 
   const compose = (postId?: number) => router.push(`/channels/${channelId}/blog/compose${postId ? `?post=${postId}` : ""}`);
   const del = async (p: WpPost) => {
-    if (!(await confirmDialog({ text: `"${p.title}" yazısı silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return;
+    if (!(await confirmDialog({ text: `"${p.title}" yazısı WordPress sitesinden KALICI olarak silinecek (ve yazıya ait görseller medyadan temizlenecek). Emin misiniz?`, danger: true, confirmText: "Evet, siteden sil" }))) return;
     const r = await deleteWpPost(channelId, p.id);
-    if (r.ok) { toast.success(r.mediaDeleted ? `Silindi (${r.mediaDeleted} görsel de temizlendi)` : "Silindi"); load(); } else toast.error(r.error ?? "Silinemedi");
+    if (r.ok) { toast.success(r.mediaDeleted ? `Siteden silindi (${r.mediaDeleted} görsel de temizlendi)` : "Siteden silindi"); load(); } else toast.error(r.error ?? "Silinemedi");
   };
 
   const fetcher = React.useCallback(async (q: DataGridQuery): Promise<{ rows: WpPost[]; total: number }> => {

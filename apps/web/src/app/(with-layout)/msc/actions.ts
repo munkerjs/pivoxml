@@ -77,7 +77,7 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
   const msc = await getMasterStockCard(tid, id);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
   const cfg = await getActiveAiConfigForTenant(tid);
-  if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Yapay Zeka." };
+  if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Entegrasyonlar." };
 
   const ctx = [
     `Ürün adı: ${msc.name}`,
