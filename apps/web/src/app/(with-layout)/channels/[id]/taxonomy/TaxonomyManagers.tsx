@@ -1,12 +1,16 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, RefreshCw, ListTree } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Plus, Pencil, Trash2, Loader2, RefreshCw, ListTree, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { RichEditor } from "@/components/ui/RichEditor";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -14,10 +18,12 @@ import {
   listWooBrands, saveWooBrand, deleteWooBrand, type WooBrand,
   listWooAttributes, saveWooAttribute, deleteWooAttribute, type WooAttr,
   listWooAttributeTerms, saveWooAttributeTerm, deleteWooAttributeTerm, type WooTermRow,
+  generateTaxonomyDescription,
 } from "../taxonomyActions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 const ta = "min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
+const nf = (n: number) => n.toLocaleString("tr-TR");
 
 function useList<T>(load: () => Promise<{ ok: boolean; items?: T[]; error?: string }>) {
   const [rows, setRows] = React.useState<T[]>([]);
@@ -35,68 +41,108 @@ function useList<T>(load: () => Promise<{ ok: boolean; items?: T[]; error?: stri
 
 function Spinner() { return <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>; }
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>; }
-function Toolbar({ q, setQ, onNew, onReload, newLabel }: { q: string; setQ: (v: string) => void; onNew: () => void; onReload: () => void; newLabel: string }) {
+const match = (q: string, ...vals: string[]) => vals.join(" ").toLowerCase().includes(q.trim().toLowerCase());
+
+/** AI ile Doldur + RichEditor açıklama alanı (kategori/marka için ortak). */
+function DescriptionField({ kind, name, defaultValue, editorKey }: { kind: "category" | "brand"; name: string; defaultValue: string; editorKey: string }) {
+  const [inject, setInject] = React.useState<{ html?: string; nonce: number }>({ nonce: 0 });
+  const [busy, setBusy] = React.useState(false);
+  const fill = async () => {
+    if (!name.trim()) return toast.error("Önce ad girin.");
+    setBusy(true);
+    const r = await generateTaxonomyDescription(kind, name);
+    setBusy(false);
+    if (r.ok && r.html) setInject({ html: r.html, nonce: Date.now() });
+    else toast.error(r.error ?? "AI üretemedi");
+  };
   return (
-    <div className="mb-3 flex items-center gap-2">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="max-w-xs" />
-      <Button variant="outline" size="sm" onClick={onReload}><RefreshCw className="size-4" /></Button>
-      <Button size="sm" className="ml-auto" onClick={onNew}><Plus className="size-4" /> {newLabel}</Button>
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label>Açıklama</Label>
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={fill}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur</Button>
+      </div>
+      <RichEditor key={editorKey} name="description" defaultValue={defaultValue} injectHtml={inject.html} injectNonce={inject.nonce} />
     </div>
   );
 }
-const match = (q: string, ...vals: string[]) => vals.join(" ").toLowerCase().includes(q.trim().toLowerCase());
 
 // ————————————————————————————————— Kategoriler —————————————————————————————————
+type CatFilters = { name: string; parent: string };
+const CAT_NF: CatFilters = { name: "", parent: "" };
+
 export function CategoryManager({ channelId }: { channelId: string }) {
   const { rows, loading, reload } = useList<WooCat>(() => listWooCategories(channelId));
-  const [q, setQ] = React.useState("");
   const [draft, setDraft] = React.useState<Partial<WooCat> | null>(null);
   const [saving, setSaving] = React.useState(false);
-  const shown = rows.filter((r) => match(q, r.name, r.slug));
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [filters, setFilters] = React.useState<CatFilters>(CAT_NF);
+  const [df, setDf] = React.useState<CatFilters>(CAT_NF);
+  const formRef = React.useRef<HTMLFormElement>(null);
   const catName = (id: number) => rows.find((r) => r.id === id)?.name ?? "—";
+  React.useEffect(() => { setReloadKey((k) => k + 1); }, [rows]);
+
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    let out = rows.slice();
+    const g = q.globalFilter.trim().toLowerCase();
+    if (g) out = out.filter((r) => `${r.name} ${r.slug}`.toLowerCase().includes(g));
+    if (filters.name) out = out.filter((r) => r.name.toLowerCase().includes(filters.name.toLowerCase()));
+    if (filters.parent) out = out.filter((r) => String(r.parent) === filters.parent);
+    const s = q.sorting[0];
+    if (s && (s.id === "name" || s.id === "slug")) { out.sort((a, b) => String(a[s.id as "name" | "slug"]).localeCompare(String(b[s.id as "name" | "slug"]), "tr")); if (s.desc) out.reverse(); }
+    else if (s && s.id === "count") { out.sort((a, b) => a.count - b.count); if (s.desc) out.reverse(); }
+    return { rows: out.slice(q.pageIndex * q.pageSize, q.pageIndex * q.pageSize + q.pageSize), total: out.length };
+  }, [rows, filters]);
+
+  const columns = React.useMemo<ColumnDef<WooCat, unknown>[]>(() => [
+    { accessorKey: "name", header: "Ad", cell: ({ row }) => <button type="button" className="font-medium text-primary hover:underline" onClick={() => setDraft(row.original)}>{row.original.name}</button> },
+    { accessorKey: "slug", header: "Slug", cell: ({ row }) => <span className="font-mono text-xs text-muted-foreground">{row.original.slug}</span> },
+    { id: "parent", header: "Üst", enableSorting: false, cell: ({ row }) => <span className="text-xs text-muted-foreground">{row.original.parent ? catName(row.original.parent) : "—"}</span> },
+    { accessorKey: "count", header: "Ürün", cell: ({ row }) => <span className="tabular-nums">{nf(row.original.count)}</span> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [rows]);
+
+  const rowActions = (r: WooCat): RowAction[] => [
+    { label: "Düzenle", onClick: () => setDraft(r) },
+    { label: "Sil", danger: true, onClick: async () => { if (!(await confirmDialog({ text: `"${r.name}" kategorisi silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return; const res = await deleteWooCategory(channelId, r.id); if (res.ok) { toast.success("Silindi"); reload(); } else toast.error(res.error ?? "Silinemedi"); } },
+  ];
 
   const save = async () => {
     if (!draft?.name?.trim()) return;
+    const description = formRef.current ? String(new FormData(formRef.current).get("description") ?? "") : (draft.description ?? "");
     setSaving(true);
-    const r = await saveWooCategory(channelId, { id: draft.id, name: draft.name, slug: draft.slug, parent: draft.parent ?? 0, description: draft.description ?? "", display: draft.display || "default" });
+    const r = await saveWooCategory(channelId, { id: draft.id, name: draft.name, slug: draft.slug, parent: draft.parent ?? 0, description, display: draft.display || "default" });
     setSaving(false);
     if (r.ok) { toast.success("Kaydedildi"); setDraft(null); reload(); } else toast.error(r.error ?? "Kaydedilemedi");
   };
-  const del = async (r: WooCat) => {
-    if (!(await confirmDialog({ text: `"${r.name}" kategorisi silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return;
-    const res = await deleteWooCategory(channelId, r.id);
-    if (res.ok) { toast.success("Silindi"); reload(); } else toast.error(res.error ?? "Silinemedi");
-  };
 
-  if (loading) return <Spinner />;
+  const filtersSlot = (
+    <div className="space-y-3">
+      <Field label="Ad"><Input value={df.name} onChange={(e) => setDf((f) => ({ ...f, name: e.target.value }))} /></Field>
+      <Field label="Üst Kategori"><SearchSelect value={df.parent} onChange={(v) => setDf((f) => ({ ...f, parent: v }))} options={rows.map((r) => ({ value: String(r.id), label: r.name }))} /></Field>
+    </div>
+  );
+
+  if (loading && rows.length === 0) return <Spinner />;
   return (
-    <div>
-      <Toolbar q={q} setQ={setQ} onNew={() => setDraft({ name: "", parent: 0, display: "default" })} onReload={reload} newLabel="Yeni Kategori" />
-      <div className="rounded-lg border"><Table>
-        <TableHeader><TableRow><TableHead>Ad</TableHead><TableHead>Slug</TableHead><TableHead>Üst</TableHead><TableHead className="text-right">Ürün</TableHead><TableHead className="text-right">İşlem</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {shown.length === 0 ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">Kayıt yok.</TableCell></TableRow>
-            : shown.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell><button type="button" className="font-medium text-primary hover:underline" onClick={() => setDraft(r)}>{r.name}</button></TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">{r.slug}</TableCell>
-                <TableCell className="text-xs text-muted-foreground">{r.parent ? catName(r.parent) : "—"}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.count}</TableCell>
-                <TableCell className="text-right whitespace-nowrap"><Button variant="ghost" size="sm" onClick={() => setDraft(r)}><Pencil className="size-4" /></Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => del(r)}><Trash2 className="size-4" /></Button></TableCell>
-              </TableRow>
-            ))}
-        </TableBody>
-      </Table></div>
-      <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Kategori Düzenle" : "Yeni Kategori"}>
+    <div className="space-y-3">
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={reload}><RefreshCw className="size-4" /> Yenile</Button>
+        <Button size="sm" onClick={() => setDraft({ name: "", parent: 0, display: "default" })}><Plus className="size-4" /> Yeni Kategori</Button>
+      </div>
+      <DataGrid<WooCat> columns={columns} fetcher={fetcher} getRowId={(r) => String(r.id)} searchPlaceholder="Ad / slug ile ara…" rowActions={rowActions}
+        filtersSlot={filtersSlot} onApplyFilters={() => { setFilters(df); setReloadKey((k) => k + 1); }} onClearFilters={() => { setDf(CAT_NF); setFilters(CAT_NF); setReloadKey((k) => k + 1); }}
+        activeFilterCount={(filters.name ? 1 : 0) + (filters.parent ? 1 : 0)} reloadKey={reloadKey} />
+
+      <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Kategori Düzenle" : "Yeni Kategori"} className="max-w-2xl">
         {draft && (
-          <div className="space-y-3">
+          <form ref={formRef} onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3">
             <Field label="Ad"><Input value={draft.name ?? ""} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             <Field label="Slug (opsiyonel)"><Input value={draft.slug ?? ""} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} placeholder="otomatik" /></Field>
-            <Field label="Üst Kategori"><select className={sel} value={String(draft.parent ?? 0)} onChange={(e) => setDraft({ ...draft, parent: Number(e.target.value) })}><option value="0">— Yok —</option>{rows.filter((r) => r.id !== draft.id).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
-            <Field label="Açıklama"><textarea className={ta} value={draft.description ?? ""} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
+            <Field label="Üst Kategori"><SearchSelect value={String(draft.parent ?? 0) === "0" ? "" : String(draft.parent)} onChange={(v) => setDraft({ ...draft, parent: Number(v) || 0 })} options={rows.filter((r) => r.id !== draft.id).map((r) => ({ value: String(r.id), label: r.name }))} placeholder="— Yok —" allLabel="— Yok —" /></Field>
+            <DescriptionField kind="category" name={draft.name ?? ""} defaultValue={draft.description ?? ""} editorKey={`cat-${draft.id ?? "new"}`} />
             <Field label="Görünüm"><select className={sel} value={draft.display || "default"} onChange={(e) => setDraft({ ...draft, display: e.target.value })}><option value="default">Varsayılan</option><option value="products">Ürünler</option><option value="subcategories">Alt kategoriler</option><option value="both">İkisi</option></select></Field>
-            <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button disabled={saving || !draft.name?.trim()} onClick={save}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
-          </div>
+            <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button type="submit" disabled={saving || !draft.name?.trim()}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
+          </form>
         )}
       </Modal>
     </div>
@@ -106,50 +152,66 @@ export function CategoryManager({ channelId }: { channelId: string }) {
 // ————————————————————————————————— Markalar —————————————————————————————————
 export function BrandManager({ channelId }: { channelId: string }) {
   const { rows, loading, reload } = useList<WooBrand>(() => listWooBrands(channelId));
-  const [q, setQ] = React.useState("");
   const [draft, setDraft] = React.useState<Partial<WooBrand> | null>(null);
   const [saving, setSaving] = React.useState(false);
-  const shown = rows.filter((r) => match(q, r.name, r.slug));
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [filters, setFilters] = React.useState<{ name: string }>({ name: "" });
+  const [dfName, setDfName] = React.useState("");
+  const formRef = React.useRef<HTMLFormElement>(null);
+  React.useEffect(() => { setReloadKey((k) => k + 1); }, [rows]);
+
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    let out = rows.slice();
+    const g = q.globalFilter.trim().toLowerCase();
+    if (g) out = out.filter((r) => `${r.name} ${r.slug}`.toLowerCase().includes(g));
+    if (filters.name) out = out.filter((r) => r.name.toLowerCase().includes(filters.name.toLowerCase()));
+    const s = q.sorting[0];
+    if (s && (s.id === "name" || s.id === "slug")) { out.sort((a, b) => String(a[s.id as "name" | "slug"]).localeCompare(String(b[s.id as "name" | "slug"]), "tr")); if (s.desc) out.reverse(); }
+    else if (s && s.id === "count") { out.sort((a, b) => a.count - b.count); if (s.desc) out.reverse(); }
+    return { rows: out.slice(q.pageIndex * q.pageSize, q.pageIndex * q.pageSize + q.pageSize), total: out.length };
+  }, [rows, filters]);
+
+  const columns = React.useMemo<ColumnDef<WooBrand, unknown>[]>(() => [
+    { accessorKey: "name", header: "Ad", cell: ({ row }) => <button type="button" className="font-medium text-primary hover:underline" onClick={() => setDraft(row.original)}>{row.original.name}</button> },
+    { accessorKey: "slug", header: "Slug", cell: ({ row }) => <span className="font-mono text-xs text-muted-foreground">{row.original.slug}</span> },
+    { accessorKey: "count", header: "Ürün", cell: ({ row }) => <span className="tabular-nums">{nf(row.original.count)}</span> },
+  ], []);
+
+  const rowActions = (r: WooBrand): RowAction[] => [
+    { label: "Düzenle", onClick: () => setDraft(r) },
+    { label: "Sil", danger: true, onClick: async () => { if (!(await confirmDialog({ text: `"${r.name}" markası silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return; const res = await deleteWooBrand(channelId, r.id); if (res.ok) { toast.success("Silindi"); reload(); } else toast.error(res.error ?? "Silinemedi"); } },
+  ];
 
   const save = async () => {
     if (!draft?.name?.trim()) return;
+    const description = formRef.current ? String(new FormData(formRef.current).get("description") ?? "") : (draft.description ?? "");
     setSaving(true);
-    const r = await saveWooBrand(channelId, { id: draft.id, name: draft.name, slug: draft.slug, description: draft.description ?? "" });
+    const r = await saveWooBrand(channelId, { id: draft.id, name: draft.name, slug: draft.slug, description });
     setSaving(false);
     if (r.ok) { toast.success("Kaydedildi"); setDraft(null); reload(); } else toast.error(r.error ?? "Kaydedilemedi");
   };
-  const del = async (r: WooBrand) => {
-    if (!(await confirmDialog({ text: `"${r.name}" markası silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return;
-    const res = await deleteWooBrand(channelId, r.id);
-    if (res.ok) { toast.success("Silindi"); reload(); } else toast.error(res.error ?? "Silinemedi");
-  };
 
-  if (loading) return <Spinner />;
+  const filtersSlot = <div className="space-y-3"><Field label="Ad"><Input value={dfName} onChange={(e) => setDfName(e.target.value)} /></Field></div>;
+
+  if (loading && rows.length === 0) return <Spinner />;
   return (
-    <div>
-      <Toolbar q={q} setQ={setQ} onNew={() => setDraft({ name: "" })} onReload={reload} newLabel="Yeni Marka" />
-      <div className="rounded-lg border"><Table>
-        <TableHeader><TableRow><TableHead>Ad</TableHead><TableHead>Slug</TableHead><TableHead className="text-right">Ürün</TableHead><TableHead className="text-right">İşlem</TableHead></TableRow></TableHeader>
-        <TableBody>
-          {shown.length === 0 ? <TableRow><TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">Kayıt yok.</TableCell></TableRow>
-            : shown.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell><button type="button" className="font-medium text-primary hover:underline" onClick={() => setDraft(r)}>{r.name}</button></TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">{r.slug}</TableCell>
-                <TableCell className="text-right tabular-nums">{r.count}</TableCell>
-                <TableCell className="text-right whitespace-nowrap"><Button variant="ghost" size="sm" onClick={() => setDraft(r)}><Pencil className="size-4" /></Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => del(r)}><Trash2 className="size-4" /></Button></TableCell>
-              </TableRow>
-            ))}
-        </TableBody>
-      </Table></div>
-      <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Marka Düzenle" : "Yeni Marka"}>
+    <div className="space-y-3">
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={reload}><RefreshCw className="size-4" /> Yenile</Button>
+        <Button size="sm" onClick={() => setDraft({ name: "" })}><Plus className="size-4" /> Yeni Marka</Button>
+      </div>
+      <DataGrid<WooBrand> columns={columns} fetcher={fetcher} getRowId={(r) => String(r.id)} searchPlaceholder="Ad / slug ile ara…" rowActions={rowActions}
+        filtersSlot={filtersSlot} onApplyFilters={() => { setFilters({ name: dfName }); setReloadKey((k) => k + 1); }} onClearFilters={() => { setDfName(""); setFilters({ name: "" }); setReloadKey((k) => k + 1); }}
+        activeFilterCount={filters.name ? 1 : 0} reloadKey={reloadKey} />
+
+      <Modal open={!!draft} onClose={() => setDraft(null)} title={draft?.id ? "Marka Düzenle" : "Yeni Marka"} className="max-w-2xl">
         {draft && (
-          <div className="space-y-3">
+          <form ref={formRef} onSubmit={(e) => { e.preventDefault(); save(); }} className="space-y-3">
             <Field label="Ad"><Input value={draft.name ?? ""} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             <Field label="Slug (opsiyonel)"><Input value={draft.slug ?? ""} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} placeholder="otomatik" /></Field>
-            <Field label="Açıklama"><textarea className={ta} value={draft.description ?? ""} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
-            <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button disabled={saving || !draft.name?.trim()} onClick={save}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
-          </div>
+            <DescriptionField kind="brand" name={draft.name ?? ""} defaultValue={draft.description ?? ""} editorKey={`brand-${draft.id ?? "new"}`} />
+            <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button type="submit" disabled={saving || !draft.name?.trim()}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
+          </form>
         )}
       </Modal>
     </div>
@@ -157,6 +219,16 @@ export function BrandManager({ channelId }: { channelId: string }) {
 }
 
 // ————————————————————————————————— Nitelikler —————————————————————————————————
+function Toolbar({ q, setQ, onNew, onReload, newLabel }: { q: string; setQ: (v: string) => void; onNew: () => void; onReload: () => void; newLabel: string }) {
+  return (
+    <div className="mb-3 flex items-center gap-2">
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="max-w-xs" />
+      <Button variant="outline" size="sm" onClick={onReload}><RefreshCw className="size-4" /></Button>
+      <Button size="sm" className="ml-auto" onClick={onNew}><Plus className="size-4" /> {newLabel}</Button>
+    </div>
+  );
+}
+
 export function AttributeManager({ channelId }: { channelId: string }) {
   const { rows, loading, reload } = useList<WooAttr>(() => listWooAttributes(channelId));
   const [q, setQ] = React.useState("");
@@ -251,7 +323,7 @@ function TermsPanel({ channelId, attrId }: { channelId: string; attrId: number }
                   <TableRow key={r.id} className={draft.id === r.id ? "bg-primary/5" : ""}>
                     <TableCell><button type="button" className="font-medium text-primary hover:underline" onClick={() => setDraft(r)}>{r.name}</button></TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">{r.slug}</TableCell>
-                    <TableCell className="text-right tabular-nums">{r.count}</TableCell>
+                    <TableCell className="text-right tabular-nums">{nf(r.count)}</TableCell>
                     <TableCell className="text-right whitespace-nowrap"><Button variant="ghost" size="sm" onClick={() => setDraft(r)}><Pencil className="size-4" /></Button><Button variant="ghost" size="sm" className="text-destructive" onClick={() => del(r)}><Trash2 className="size-4" /></Button></TableCell>
                   </TableRow>
                 ))}

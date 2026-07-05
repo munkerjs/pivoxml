@@ -1,7 +1,8 @@
 "use server";
-import { getChannelCredentials, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
+import { generateText } from "@/lib/ai/generate";
 
 // ————————————————————————————————————————————————————————————————
 // WooCommerce taksonomi yönetimi (Kategoriler / Markalar / Nitelikler) — canlı REST.
@@ -19,6 +20,22 @@ async function errMsg(res: Response): Promise<string> {
   return m;
 }
 /* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** Kategori/marka için AI ile SEO uyumlu HTML açıklama üretir (Araçlar → Yapay Zeka ayarlarını kullanır). */
+export async function generateTaxonomyDescription(kind: "category" | "brand", name: string): Promise<{ ok: boolean; html?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!name.trim()) return { ok: false, error: "Önce ad girin." };
+  const cfg = await getActiveAiConfigForTenant(tid);
+  if (!cfg) return { ok: false, error: "AI yapılandırması yok. Araçlar → Yapay Zeka'dan API anahtarı + model seçin." };
+  const label = kind === "category" ? "ürün kategorisi" : "marka";
+  const system = "Sen bir e-ticaret SEO içerik yazarısın. Kısa, akıcı ve SEO uyumlu Türkçe açıklamalar yazarsın. YALNIZ HTML gövde etiketleri döndür (p, ul, li, strong, h3); <html>/<head>/<body> ekleme, kod bloğu veya markdown kullanma.";
+  const user = `"${name}" adlı ${label} için 2-3 kısa paragraflık, SEO uyumlu bir açıklama yaz. Doğal, satışa teşvik eden ve arama motoru dostu olsun. HTML olarak döndür.`;
+  try {
+    const html = await generateText(cfg, system, user, 900);
+    return { ok: true, html: html.trim() };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
 
 // ————————————————————————————————— Kategoriler —————————————————————————————————
 export interface WooCat { id: number; name: string; slug: string; parent: number; description: string; count: number; display: string }
