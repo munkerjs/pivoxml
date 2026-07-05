@@ -70,6 +70,8 @@ export const tenantAiSettings = pgTable("tenant_ai_settings", {
   // Blog görsel kaynakları (Faz C2) için API anahtarları — şifreli saklanır, istemciye dönmez.
   pexelsKeyEnc: text("pexels_key_enc"),
   unsplashKeyEnc: text("unsplash_key_enc"),
+  // AI Görünürlük (Perplexity sonar) API anahtarı — şifreli, istemciye dönmez.
+  perplexityKeyEnc: text("perplexity_key_enc"),
   // IndexNow anahtarı — GİZLİ DEĞİL (site kökünde <key>.txt olarak yayınlanır), şifresiz saklanır.
   indexnowKey: text("indexnow_key"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

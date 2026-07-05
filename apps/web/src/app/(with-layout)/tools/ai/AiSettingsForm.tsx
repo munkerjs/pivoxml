@@ -30,6 +30,19 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
   const [savingImg, setSavingImg] = React.useState(false);
   const [pexelsSet, setPexelsSet] = React.useState(!!settings?.pexelsKeySet);
   const [unsplashSet, setUnsplashSet] = React.useState(!!settings?.unsplashKeySet);
+  // AI Görünürlük (Perplexity) anahtarı.
+  const [perplexityKey, setPerplexityKey] = React.useState("");
+  const [perplexitySet, setPerplexitySet] = React.useState(!!settings?.perplexityKeySet);
+  const [savingPplx, setSavingPplx] = React.useState(false);
+
+  const savePerplexity = async () => {
+    if (!perplexityKey.trim()) { toast.error("Anahtar girin."); return; }
+    setSavingPplx(true);
+    const r = await saveAiSettings({ perplexityApiKey: perplexityKey.trim() });
+    setSavingPplx(false);
+    if (r.ok) { toast.success("Perplexity anahtarı kaydedildi"); setPerplexitySet(true); setPerplexityKey(""); }
+    else toast.error(r.error ?? "Kaydedilemedi");
+  };
 
   const selected = models.find((m) => m.id === modelId);
   const provider = selected?.provider;
@@ -144,6 +157,21 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
 
       <div className="border-t pt-4">
         <Button onClick={saveImageKeys} disabled={savingImg}>{savingImg ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "Görsel Anahtarlarını Kaydet"}</Button>
+      </div>
+    </div>
+
+    <div className="space-y-5 rounded-xl border p-5">
+      <div className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4 text-primary" /> AI Görünürlük (Perplexity)</div>
+      <p className="text-xs text-muted-foreground">Raporlar &gt; AI Görünürlük ölçümü için Perplexity API anahtarı (atıf/kaynak sinyali). Şifreli saklanır, geri gösterilmez. Gemini görünürlüğü mevcut Gemini anahtarını kullanır.</p>
+      <div className="space-y-1.5">
+        <Label className="flex items-center gap-1.5"><KeyRound className="size-3.5" /> Perplexity API Anahtarı</Label>
+        <Input type="password" value={perplexityKey} onChange={(e) => setPerplexityKey(e.target.value)} placeholder={perplexitySet ? "•••••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "API anahtarınızı yapıştırın"} autoComplete="off" />
+        <p className="text-xs text-muted-foreground">
+          {perplexitySet ? <span className="text-emerald-600">✓ Kayıtlı.</span> : "Anahtar henüz kaydedilmedi."} {" "}Anahtar alın: perplexity.ai/settings/api
+        </p>
+      </div>
+      <div className="border-t pt-4">
+        <Button onClick={savePerplexity} disabled={savingPplx}>{savingPplx ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "Perplexity Anahtarını Kaydet"}</Button>
       </div>
     </div>
     </div>

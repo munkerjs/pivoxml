@@ -71,8 +71,8 @@ export {
   aiUsageDailyForTenant, aiCostByModelForTenant,
 } from "./ai";
 export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiCostByModel, AiCostByTenant, AiDailyPoint } from "./ai";
-export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getOrCreateIndexNowKey } from "./tenant-ai";
-export type { TenantAiSettingsView, TenantAiSettingsPatch, TenantImageProviderKeys } from "./tenant-ai";
+export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getOrCreateIndexNowKey, getVisibilityKeysForTenant } from "./tenant-ai";
+export type { TenantAiSettingsView, TenantAiSettingsPatch, TenantImageProviderKeys, VisibilityKeys } from "./tenant-ai";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";

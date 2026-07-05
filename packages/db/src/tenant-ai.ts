@@ -12,6 +12,7 @@ export interface TenantAiSettingsView {
   geminiKeySet: boolean;
   pexelsKeySet: boolean;
   unsplashKeySet: boolean;
+  perplexityKeySet: boolean;
   indexNowKey: string | null; // gizli değil → istemciye döner
 }
 
@@ -22,6 +23,7 @@ export interface TenantAiSettingsPatch {
   geminiApiKey?: string;
   pexelsApiKey?: string;
   unsplashApiKey?: string;
+  perplexityApiKey?: string;
   indexNowKey?: string; // "" → temizle
 }
 
@@ -44,6 +46,7 @@ export async function getTenantAiSettings(tenantId: string): Promise<TenantAiSet
     geminiKeySet: !!r.geminiKeyEnc,
     pexelsKeySet: !!r.pexelsKeyEnc,
     unsplashKeySet: !!r.unsplashKeyEnc,
+    perplexityKeySet: !!r.perplexityKeyEnc,
     indexNowKey: r.indexnowKey ?? null,
   };
 }
@@ -65,6 +68,7 @@ export async function updateTenantAiSettings(tenantId: string, patch: TenantAiSe
   if (patch.geminiApiKey) set.geminiKeyEnc = encryptSecret(patch.geminiApiKey);
   if (patch.pexelsApiKey) set.pexelsKeyEnc = encryptSecret(patch.pexelsApiKey);
   if (patch.unsplashApiKey) set.unsplashKeyEnc = encryptSecret(patch.unsplashApiKey);
+  if (patch.perplexityApiKey) set.perplexityKeyEnc = encryptSecret(patch.perplexityApiKey);
   if (patch.indexNowKey !== undefined) set.indexnowKey = patch.indexNowKey.trim() || null;
   await withTenant(tenantId, (tx) => tx.update(schema.tenantAiSettings).set(set).where(eq(schema.tenantAiSettings.tenantId, tenantId)));
 }
@@ -78,6 +82,18 @@ export async function getImageProviderKeysForTenant(tenantId: string): Promise<T
     return {
       pexels: r?.pexelsKeyEnc ? decryptSecret(r.pexelsKeyEnc) : null,
       unsplash: r?.unsplashKeyEnc ? decryptSecret(r.unsplashKeyEnc) : null,
+      gemini: r?.geminiKeyEnc ? decryptSecret(r.geminiKeyEnc) : null,
+    };
+  });
+}
+
+/** AI Görünürlük motorları için çözülmüş anahtarlar (yalnız sunucu — istemciye dönmez). */
+export interface VisibilityKeys { perplexity: string | null; gemini: string | null }
+export async function getVisibilityKeysForTenant(tenantId: string): Promise<VisibilityKeys> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
+    return {
+      perplexity: r?.perplexityKeyEnc ? decryptSecret(r.perplexityKeyEnc) : null,
       gemini: r?.geminiKeyEnc ? decryptSecret(r.geminiKeyEnc) : null,
     };
   });
