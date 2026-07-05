@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, RefreshCw, ChevronLeft, ChevronRight, Loader2, ExternalLink } from "lucide-react";
 import type { ChannelRow } from "@velocity/db";
@@ -25,6 +25,7 @@ import { fetchSiteProductsPage, fetchSiteOrders, updateSiteProduct, setSiteOrder
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
 export function SiteDetail({ channel }: { channel: ChannelRow }) {
+  const initialTab = useSearchParams().get("tab") ?? "products";
   return (
     <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
@@ -39,7 +40,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
         </div>
       </div>
 
-      <Tabs defaultValue="products">
+      <Tabs defaultValue={initialTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="products">Ürünler</TabsTrigger>
           <TabsTrigger value="orders">Siparişler</TabsTrigger>
