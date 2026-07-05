@@ -2,7 +2,7 @@
 import { getChannelCredentials, getActiveAiConfigForTenant, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
-import { generateText } from "@/lib/ai/generate";
+import { generateText, extractJson } from "@/lib/ai/generate";
 
 // ————————————————————————————————————————————————————————————————
 // WordPress Yazılar (Blog) + AI içerik üretimi — canlı WP REST (/wp/v2).
@@ -31,10 +31,15 @@ export async function listWpPosts(channelId: string): Promise<{ ok: boolean; ite
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
-    const res = await wpV2Request(c, "/posts?per_page=20&status=publish,draft,pending,private&orderby=date&order=desc&_fields=id,title,status,date,link");
-    if (!res.ok) return { ok: false, error: await errMsg(res) };
-    const arr = (await res.json()) as Record<string, any>[];
-    return { ok: true, items: arr.map((p) => ({ id: Number(p.id), title: String(p.title?.rendered ?? "(başlıksız)"), status: String(p.status ?? ""), date: String(p.date ?? ""), link: String(p.link ?? "") })) };
+    const items: WpPost[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const res = await wpV2Request(c, `/posts?per_page=100&page=${page}&status=publish,draft,pending,private,future&orderby=date&order=desc&_fields=id,title,status,date,link`);
+      if (!res.ok) return { ok: false, error: await errMsg(res) };
+      const arr = (await res.json()) as Record<string, any>[];
+      items.push(...arr.map((p) => ({ id: Number(p.id), title: String(p.title?.rendered ?? "(başlıksız)"), status: String(p.status ?? ""), date: String(p.date ?? ""), link: String(p.link ?? "") })));
+      if (arr.length < 100) break;
+    }
+    return { ok: true, items };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -112,32 +117,29 @@ async function aiCfg() {
   if (!cfg) return { err: "AI yapılandırması yok. Araçlar → Yapay Zeka'dan API anahtarı + model seçin." as const };
   return { cfg };
 }
-/** ```json çitlerini temizleyip JSON.parse dener. */
-function parseJsonLoose(raw: string): any {
-  const s = raw.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-  return JSON.parse(s);
-}
 const prodCtx = (name?: string) => (name && name.trim() ? ` Bu içerik "${name.trim()}" ürününü doğal biçimde öne çıkarmalı (aşırıya kaçmadan, kullanım senaryolarıyla).` : "");
 
 export async function generateBlogTitles(topic: string, productName?: string): Promise<{ ok: boolean; titles?: string[]; error?: string }> {
   if (!topic.trim()) return { ok: false, error: "Önce konu girin." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
-  const system = "Sen bir SEO içerik stratejistisin. Türkçe, tıklanabilir ama spam olmayan blog başlıkları üretirsin. YALNIZ bir JSON string dizisi döndür (5 başlık), başka metin yok.";
-  const user = `Konu: "${topic}".${prodCtx(productName)} Bu konuda arama motoru (SERP) ve yapay zeka aramalarında (GEO) öne çıkacak 5 blog başlığı öner. Örn: ["Başlık 1", ...].`;
+  const system = "Sen bir SEO içerik stratejistisin. Türkçe, tıklanabilir ama spam olmayan blog başlıkları üretirsin. YALNIZ şu biçimde JSON döndür: {\"basliklar\":[\"...\",\"...\"]}. Başka metin yok.";
+  const user = `Konu: "${topic}".${prodCtx(productName)} Bu konuda arama motoru (SERP) ve yapay zeka aramalarında (GEO) öne çıkacak 5 blog başlığı öner.`;
   try {
-    const arr = parseJsonLoose(await generateText(a.cfg, system, user, 400));
-    return { ok: true, titles: Array.isArray(arr) ? arr.map(String).filter(Boolean).slice(0, 8) : [] };
+    const obj = extractJson<{ basliklar?: string[] }>(await generateText(a.cfg, system, user, 400));
+    const titles = (obj?.basliklar ?? []).map(String).filter(Boolean).slice(0, 8);
+    if (!titles.length) return { ok: false, error: "Başlık üretilemedi." };
+    return { ok: true, titles };
   } catch (e) { return { ok: false, error: "Başlıklar üretilemedi: " + (e as Error).message }; }
 }
 
 export async function generateBlogOutline(topic: string, title: string, productName?: string): Promise<{ ok: boolean; outline?: OutlineItem[]; error?: string }> {
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
-  const system = "Sen bir SEO içerik editörüsün. Türkçe blog için hiyerarşik outline üretirsin. YALNIZ JSON dizisi döndür: [{\"level\":\"h2\",\"heading\":\"...\"}]. level yalnız h2/h3/h4. Başka metin yok.";
+  const system = "Sen bir SEO içerik editörüsün. Türkçe blog için hiyerarşik outline üretirsin. YALNIZ şu biçimde JSON döndür: {\"outline\":[{\"level\":\"h2\",\"heading\":\"...\"}]}. level yalnız h2/h3/h4. Başka metin yok.";
   const user = `Konu: "${topic}". Başlık: "${title}".${prodCtx(productName)} Problemi tanıtan, çözüm sunan, kullanım senaryolarıyla ilerleyen ve SERP+GEO için uygun 5-9 maddelik bir outline üret.`;
   try {
-    const arr = parseJsonLoose(await generateText(a.cfg, system, user, 700));
-    const outline: OutlineItem[] = (Array.isArray(arr) ? arr : []).map((x: any) => ({ level: (["h2", "h3", "h4"].includes(x?.level) ? x.level : "h2") as OutlineItem["level"], heading: String(x?.heading ?? x?.title ?? "").trim() })).filter((x: OutlineItem) => x.heading);
+    const obj = extractJson<{ outline?: any[] }>(await generateText(a.cfg, system, user, 800));
+    const outline: OutlineItem[] = (obj?.outline ?? []).map((x: any) => ({ level: (["h2", "h3", "h4"].includes(x?.level) ? x.level : "h2") as OutlineItem["level"], heading: String(x?.heading ?? x?.title ?? "").trim() })).filter((x: OutlineItem) => x.heading);
     if (!outline.length) return { ok: false, error: "Outline boş döndü." };
     return { ok: true, outline };
   } catch (e) { return { ok: false, error: "Outline üretilemedi: " + (e as Error).message }; }
@@ -147,10 +149,11 @@ export async function generateBlogContent(topic: string, title: string, outline:
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
   const outlineText = outline.map((o) => `${o.level.toUpperCase()}: ${o.heading}`).join("\n");
+  const cta = productUrl && productUrl.trim() ? `<a href="${productUrl.trim()}">Ürünü İncele →</a>` : "bir 'Ürünü İncele →' bağlantısı (yer tutucu #)";
   const productLine = productName && productName.trim()
-    ? `\nİçeriğin SONUNDA, "${productName.trim()}" ürününü öne çıkaran bir ürün kartı ekle: <div class="urun-karti" style="border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin-top:24px"> içine ürün adı (strong), kısa bir öneri cümlesi ve ${productUrl && productUrl.trim() ? `<a href="${productUrl.trim()}">Ürünü İncele</a>` : "bir 'Ürünü İncele' bağlantısı (yer tutucu #)"} CTA'sı koy.`
+    ? `\nİçeriğin SONUNDA, "${productName.trim()}" ürününü öne çıkaran bir ürün kartı ekle. Kartı MUTLAKA <blockquote> ile sar (div KULLANMA): <blockquote><p><strong>${productName.trim()}</strong> — kısa bir öneri cümlesi.</p><p>${cta}</p></blockquote>`
     : "";
-  const system = "Sen deneyimli bir SEO+GEO içerik yazarısın. Türkçe, akıcı, özgün, arama motoru ve yapay zeka aramaları için optimize blog yazıları yazarsın. Çıktı YALNIZ HTML gövde etiketleri (h2/h3/h4/p/ul/li/strong/a); <html>/<head>/<body>, markdown veya kod bloğu YOK.";
+  const system = "Sen deneyimli bir SEO+GEO içerik yazarısın. Türkçe, akıcı, özgün, arama motoru ve yapay zeka aramaları için optimize blog yazıları yazarsın. Çıktı YALNIZ şu HTML gövde etiketleri: h2/h3/h4/p/ul/ol/li/strong/em/a/blockquote. <div>, <span>, inline style, <html>/<head>/<body>, markdown veya kod bloğu KULLANMA.";
   const user = `Konu: "${topic}". Başlık: "${title}". Aşağıdaki outline'ı AYNI sırada ve verilen başlık seviyeleriyle (h2/h3/h4) kullan; her başlık altında bilgilendirici, doğal paragraflar yaz.${prodCtx(productName)} Metin problem→çözüm akışında, kullanım senaryolı ve güven verici olsun.${productLine}\n\nOutline:\n${outlineText}`;
   try {
     const html = await generateText(a.cfg, system, user, 3500);
