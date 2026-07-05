@@ -30,7 +30,6 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
   const [savingImg, setSavingImg] = React.useState(false);
   const [pexelsSet, setPexelsSet] = React.useState(!!settings?.pexelsKeySet);
   const [unsplashSet, setUnsplashSet] = React.useState(!!settings?.unsplashKeySet);
-  // IndexNow (hızlı indeksleme) anahtarı — gizli değil, site kökünde <key>.txt olarak yayınlanır.
 
   const selected = models.find((m) => m.id === modelId);
   const provider = selected?.provider;
