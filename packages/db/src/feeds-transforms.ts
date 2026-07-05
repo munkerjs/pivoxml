@@ -52,6 +52,7 @@ export const PRODUCT_FIELDS = [
   { key: "brand", label: "Marka" },
   { key: "description", label: "Açıklama" },
   { key: "shortDescription", label: "Kısa Açıklama" },
+  { key: "images", label: "Görseller" },
   { key: "sefUrl", label: "SEF URL" },
   { key: "metaTitle", label: "Meta Başlık (Meta Title)" },
   { key: "metaDescription", label: "Meta Açıklama (Meta Description)" },
@@ -73,7 +74,6 @@ export const PRODUCT_FIELDS = [
   { key: "discount3", label: "İskonto 3 (%)" },
   { key: "discount4", label: "İskonto 4 (%)" },
   { key: "discount5", label: "İskonto 5 (%)" },
-  { key: "images", label: "Görseller" },
 ] as const;
 
 export function productFieldLabel(key: string): string {
@@ -81,7 +81,7 @@ export function productFieldLabel(key: string): string {
 }
 
 /** Sistemin sağlıklı çalışması için bir ürünün mutlaka taşıması gereken hedef alanlar. */
-export const REQUIRED_PRODUCT_FIELDS: readonly string[] = ["name", "matchValue", "price", "stock", "sefUrl"];
+export const REQUIRED_PRODUCT_FIELDS: readonly string[] = ["name", "matchValue", "price", "stock", "sefUrl", "stockUnit", "currency", "vat"];
 
 const trUpper = (s: string) => s.replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
 const trLower = (s: string) => s.replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase();
