@@ -14,7 +14,8 @@ const prodCtx = (name?: string) => (name && name.trim() ? ` Bu içerik "${name.t
 
 /** Konu önerisi: ürün tanıtımında üründen; blogda sitedeki mevcut yazı/ürün bağlamından (tekrarsız). */
 export async function generateTopicSuggestion(cfg: ActiveAiConfig, opts: { contentType: ContentType; language: string; productName?: string; existingTitles?: string[]; productNames?: string[] }): Promise<string> {
-  const system = `Sen bir içerik stratejistisin. ${opts.language} dilinde, tek bir blog KONUSU önerirsin (başlık değil, kısa konu cümlesi). YALNIZ düz metin — tek satır konu döndür, tırnak/işaret yok.`;
+  // Not: Gemini JSON modunda çalışır → düz metin yerine JSON iste ve parse et (tüm sağlayıcılarda tutarlı).
+  const system = `Sen bir içerik stratejistisin. ${opts.language} dilinde, tek bir blog KONUSU önerirsin (başlık değil, kısa konu cümlesi). YALNIZ JSON döndür: {"konu":"..."}. Başka metin yok.`;
   let user: string;
   if (opts.contentType === "product" && opts.productName?.trim()) {
     user = `Ürün: "${opts.productName.trim()}". Bu ürünü doğal biçimde tanıtacak, kullanım senaryosu/problem-çözüm açısı olan ilgi çekici tek bir blog konusu öner.`;
@@ -28,14 +29,17 @@ export async function generateTopicSuggestion(cfg: ActiveAiConfig, opts: { conte
       "Konu; sitenin nişine ve ürünlerine uygun, mevcut içerikleri tamamlayan, arama hacmi olabilecek bir konu olsun.",
     ].filter(Boolean).join(" ");
   }
-  return (await generateText(cfg, system, user, 120)).trim().replace(/^["']|["']$/g, "").split("\n")[0].trim();
+  const obj = extractJson<{ konu?: string; topic?: string }>(await generateText(cfg, system, user, 200));
+  return String(obj?.konu ?? obj?.topic ?? "").trim();
 }
 
 /** Ürün Tanıtım türü: ürüne dair kısa bir anlatı/açı üretir (outline+içerik bunu kullanır). */
 export async function generateProductStory(cfg: ActiveAiConfig, productName: string, topic: string, s: ContentSettings): Promise<string> {
-  const system = `Sen bir içerik stratejistisin. ${s.language} dilinde, bir ürünü doğal biçimde tanıtacak blog yazısı için 3-4 cümlelik bir anlatı/açı (hikâye çerçevesi) üretirsin. YALNIZ düz metin döndür.`;
+  // Gemini JSON modunda çalışır → JSON iste, parse et.
+  const system = `Sen bir içerik stratejistisin. ${s.language} dilinde, bir ürünü doğal biçimde tanıtacak blog yazısı için 3-4 cümlelik bir anlatı/açı (hikâye çerçevesi) üretirsin. YALNIZ JSON döndür: {"metin":"..."}. Başka metin yok.`;
   const user = `Ürün: "${productName}". Konu/bağlam: "${topic}". Bu ürünü bir problem-çözüm hikâyesiyle tanıtacak kısa bir açı yaz (kullanım senaryosu, kime hitap ettiği).`;
-  return (await generateText(cfg, system, user, 400)).trim();
+  const obj = extractJson<{ metin?: string; text?: string }>(await generateText(cfg, system, user, 500));
+  return String(obj?.metin ?? obj?.text ?? "").trim();
 }
 
 /** Başlık önerileri. avoid verilirse "bunları tekrarlama" denir. */
@@ -71,7 +75,7 @@ export async function generateContentCore(cfg: ActiveAiConfig, topic: string, ti
   if (enrich.faq) parts.push(`En sonda "Sıkça Sorulan Sorular" başlıklı (h2) 3-5 soruluk bir SSS bölümü ekle (her soru <h3>, cevap <p>).`);
   const system = `Sen deneyimli bir SEO+GEO içerik yazarısın. ${styleDirectives(s)} Çıktı YALNIZ şu HTML gövde etiketleri: h2/h3/h4/h5/h6/p/ul/ol/li/strong/em/a/blockquote. <div>, <span>, inline style, <html>/<head>/<body>, markdown veya kod bloğu KULLANMA.`;
   const user = `Konu: "${topic}". Başlık: "${title}".${prodCtx(opts?.productName)}${opts?.story ? ` Açı: ${opts.story}` : ""} Aşağıdaki outline'ı AYNI sırada ve seviyelerle kullan; her başlık altında doğal, bilgilendirici paragraflar yaz. Problem→çözüm akışı.${parts.length ? "\n- " + parts.join("\n- ") : ""}\n\nOutline:\n${outlineText}`;
-  return (await generateText(cfg, system, user, 4000)).trim();
+  return (await generateText(cfg, system, user, 4000, { json: false })).trim();
 }
 
 export async function generateSeoCore(cfg: ActiveAiConfig, title: string, s: ContentSettings, topic?: string, contentHtml?: string): Promise<SeoResult> {

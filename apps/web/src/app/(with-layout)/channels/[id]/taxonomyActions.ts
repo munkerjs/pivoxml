@@ -32,7 +32,7 @@ export async function generateTaxonomyDescription(kind: "category" | "brand", na
   const system = "Sen bir e-ticaret SEO içerik yazarısın. Kısa, akıcı ve SEO uyumlu Türkçe açıklamalar yazarsın. YALNIZ HTML gövde etiketleri döndür (p, ul, li, strong, h3); <html>/<head>/<body> ekleme, kod bloğu veya markdown kullanma.";
   const user = `"${name}" adlı ${label} için 2-3 kısa paragraflık, SEO uyumlu bir açıklama yaz. Doğal, satışa teşvik eden ve arama motoru dostu olsun. HTML olarak döndür.`;
   try {
-    const html = await generateText(cfg, system, user, 900);
+    const html = await generateText(cfg, system, user, 900, { json: false });
     return { ok: true, html: html.trim() };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

@@ -12,8 +12,9 @@ async function callApi(provider: string, url: string, init: RequestInit): Promis
   }
 }
 
-/** Sağlayıcıdan (Anthropic/OpenAI/Gemini) metin üretir. Düz metin döner. */
-export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000): Promise<string> {
+/** Sağlayıcıdan (Anthropic/OpenAI/Gemini) metin üretir. Düz metin döner.
+ * opts.json=false → Gemini JSON modu KAPANIR (HTML/düz metin çıktıları için; varsayılan JSON modu açık). */
+export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000, opts?: { json?: boolean }): Promise<string> {
   if (cfg.provider === "anthropic") {
     const res = await callApi("Anthropic", "https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -42,8 +43,9 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: user }] }],
-        // 2.5-pro "thinking" token yiyor → bütçeye pay bırak; JSON modu temiz/geçerli çıktı verir.
-        generationConfig: { maxOutputTokens: Math.max(maxTokens, 8192), responseMimeType: "application/json" },
+        // 2.5-pro "thinking" token yiyor → bütçeye pay bırak. JSON modu yalnız JSON bekleyen çağrılarda
+        // (opts.json !== false); HTML/düz metin çıktılarda kapalı olmalı yoksa çıktı bozulur.
+        generationConfig: { maxOutputTokens: Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },
       }),
     });
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
