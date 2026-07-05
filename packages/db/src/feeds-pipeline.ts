@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { applyMultiValue, applyTransforms, combineValues, normalizeVatRate, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
+import { applyMultiValue, applyTransforms, applyTemplate, combineValues, normalizeVatRate, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
 import { ruleMatches, applyRuleAction, type ActionType } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
@@ -96,7 +96,7 @@ export function evaluateProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number> },
+  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; customTemplates?: Record<string, string | null> },
 ): EvalOutcome {
   const mapped = mapProduct(fields, mappings);
   if ("missingField" in mapped) return { kind: "skip", reason: "mapping_failed", ref: "", snapshot: EMPTY_SNAP, missingField: mapped.missingField };
@@ -110,6 +110,16 @@ export function evaluateProduct(
   // bağlı türetilmiş TRY değeri) hariç tutulur — böylece kur oynasa da veri değişmeyen ürün
   // "güncellendi" sayılmaz (son güncelleme tarihi korunur).
   const hashSrc = { ...fin }; delete hashSrc.priceConverted;
+  // Özel alan hedefleri (custom:<defId>) — mapped.product'tan al, şablon uygula, customValues'a yaz.
+  const customValues: Record<string, string> = {};
+  for (const k of Object.keys(mapped.product)) {
+    if (!k.startsWith("custom:")) continue;
+    const raw = String((mapped.product as Record<string, unknown>)[k] ?? "");
+    if (raw === "") continue;
+    customValues[k.slice(7)] = applyTemplate(opts.customTemplates?.[k.slice(7)], raw);
+  }
+  for (const hk of Object.keys(hashSrc)) if (hk.startsWith("custom:")) delete (hashSrc as Record<string, unknown>)[hk];
+  if (Object.keys(customValues).length) (hashSrc as Record<string, unknown>).customValues = customValues;
   const input: FeedProductInput = {
     feedId: opts.feedId, supplierId: opts.supplierId, matchValue, category: sOrNull(fin.category), gtin: sOrNull(fin.gtin),
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
@@ -120,7 +130,7 @@ export function evaluateProduct(
     stockUnit: sOrNull(fin.stockUnit), en: sOrNull(fin.en), boy: sOrNull(fin.boy), yukseklik: sOrNull(fin.yukseklik),
     genislik: sOrNull(fin.genislik), weight: sOrNull(fin.weight), extraShipping: sOrNull(fin.extraShipping),
     discount1: sOrNull(fin.discount1), discount2: sOrNull(fin.discount2), discount3: sOrNull(fin.discount3), discount4: sOrNull(fin.discount4), discount5: sOrNull(fin.discount5),
-    images: mapped.images, status: true, dataHash: dataHash(hashSrc, mapped.images),
+    images: mapped.images, status: true, customValues: Object.keys(customValues).length ? customValues : undefined, dataHash: dataHash(hashSrc, mapped.images),
   };
   return { kind: "ready", input };
 }
