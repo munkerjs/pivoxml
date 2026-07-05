@@ -296,8 +296,11 @@ function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker:
   const removeImg = (i: number) => set("contentImages", d.contentImages.filter((_, j) => j !== i));
   const headings = d.outline.map((o) => o.heading);
   const en = <K extends keyof WizardDraft["enrich"]>(k: K, v: boolean) => set("enrich", { ...d.enrich, [k]: v });
+  const imgsFor = (h: string | null) => d.contentImages.filter((c) => (c.heading ?? null) === h);
+  const tail = imgsFor(null);
+  const hasAny = d.featuredUrl || d.contentImages.length > 0;
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="space-y-6"><div className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-4">
         <SectionTitle icon={<ImageIcon className="size-4 text-pink-500" />}>Görsel Medya</SectionTitle>
         <div className="space-y-2 rounded-lg border p-3">
@@ -322,8 +325,49 @@ function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker:
         <Toggle label="Sıkça Sorulan Sorular (FAQ)" desc="Makale sonuna SSS bölümü ekler." checked={d.enrich.faq} onChange={(v) => en("faq", v)} />
         <Toggle label="Önemli Yerleri Kalınlaştır" desc="Anahtar kelimeleri vurgular." checked={d.enrich.boldKeywords} onChange={(v) => en("boldKeywords", v)} />
         <Toggle label="Sonuç Bölümü" desc="Özetleyici bir sonuç paragrafı ekler." checked={d.enrich.conclusion} onChange={(v) => en("conclusion", v)} />
-        <Toggle label="YouTube Videosu Ekle" desc="Konuyla ilgili bir video araması bağlantısı eklenir." checked={d.enrich.youtube} onChange={(v) => en("youtube", v)} />
       </div>
+    </div>
+
+    {/* Görsel yerleşim önizlemesi */}
+    <div className="rounded-lg border p-4">
+      <SectionTitle icon={<ImageIcon className="size-4 text-primary" />}>Görsel Yerleşim Önizlemesi</SectionTitle>
+      {!hasAny ? <p className="mt-2 text-sm text-muted-foreground">Henüz görsel eklenmedi.</p> : (
+        <div className="mt-3 space-y-2">
+          {d.featuredUrl && (
+            <div className="flex items-center gap-3 rounded-lg bg-muted/30 p-2">
+              <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Öne çıkan</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={d.featuredUrl} alt="" className="h-12 w-16 rounded object-cover" />
+              <span className="text-xs text-muted-foreground">Yazının en üstünde görünür.</span>
+            </div>
+          )}
+          {d.outline.length === 0
+            ? <p className="text-xs text-muted-foreground">Başlık-altı yerleşim için 3. adımda outline oluşturun. Atanmamış görseller içeriğin sonuna eklenir.</p>
+            : d.outline.map((o, i) => {
+              const imgs = imgsFor(o.heading);
+              const pad = ({ h2: 0, h3: 16, h4: 32, h5: 48, h6: 64 } as Record<string, number>)[o.level] ?? 0;
+              return (
+                <div key={i} style={{ marginLeft: pad }} className="border-l-2 pl-3">
+                  <p className="text-sm font-medium"><span className="mr-1 text-xs text-muted-foreground">{o.level.toUpperCase()}</span>{o.heading}</p>
+                  {imgs.length > 0 && <div className="mt-1 flex flex-wrap gap-2">{imgs.map((c, j) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={j} src={c.url} alt={c.alt} className="h-14 w-20 rounded border object-cover" />
+                  ))}</div>}
+                </div>
+              );
+            })}
+          {tail.length > 0 && (
+            <div className="border-l-2 border-dashed pl-3">
+              <p className="text-sm font-medium text-muted-foreground">İçerik sonu</p>
+              <div className="mt-1 flex flex-wrap gap-2">{tail.map((c, j) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={j} src={c.url} alt={c.alt} className="h-14 w-20 rounded border object-cover" />
+              ))}</div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
     </div>
   );
 }
