@@ -1,8 +1,10 @@
 "use server";
-import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
 import { generateText, extractJson } from "@/lib/ai/generate";
+import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
+import { wooSeoMeta, seoMetaKeys, type SeoPlugin } from "@/lib/msc/seoMeta";
 
 // ————————————————————————————————————————————————————————————————
 // WordPress Yazılar (Blog) + AI içerik üretimi — canlı WP REST (/wp/v2).
@@ -19,12 +21,23 @@ async function errMsg(res: Response): Promise<string> {
   try { const j = await res.json(); if (j?.message) m = String(j.message); } catch { /* json değil */ }
   return m;
 }
+
+/** Sitede seçili SEO eklentisi (rankmath/seopress) veya null. */
+async function siteSeoPlugin(channelId: string): Promise<SeoPlugin | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  const ch = await getChannel(tid, channelId);
+  return ch ? channelSeoPlugin({ settings: ch.settings }) : null;
+}
+export async function getBlogSeoPlugin(channelId: string): Promise<{ plugin: SeoPlugin | null }> {
+  return { plugin: await siteSeoPlugin(channelId) };
+}
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // ————————————————————————————————— Yazılar (CRUD) —————————————————————————————————
 export interface WpPost { id: number; title: string; status: string; date: string; link: string }
-export interface WpPostDetail { id: number; title: string; content: string; excerpt: string; status: string; categoryIds: number[]; tagIds: number[]; featuredMediaId: number; featuredImageUrl: string | null }
-export interface WpPostInput { id?: number; title: string; content: string; excerpt?: string; status?: string; categoryIds?: number[]; tagIds?: number[]; featuredMediaId?: number | null; attachMediaIds?: number[] }
+export interface WpPostDetail { id: number; title: string; content: string; excerpt: string; status: string; categoryIds: number[]; tagIds: number[]; featuredMediaId: number; featuredImageUrl: string | null; seoTitle: string; seoDescription: string; focusKeyword: string }
+export interface WpPostInput { id?: number; title: string; content: string; excerpt?: string; status?: string; categoryIds?: number[]; tagIds?: number[]; featuredMediaId?: number | null; attachMediaIds?: number[]; seoTitle?: string; seoDescription?: string; focusKeyword?: string }
 export interface WpTerm { id: number; name: string }
 
 export async function listWpPosts(channelId: string): Promise<{ ok: boolean; items?: WpPost[]; error?: string }> {
@@ -53,10 +66,14 @@ export async function getWpPost(channelId: string, id: number): Promise<{ ok: bo
     const featuredMediaId = Number(p.featured_media ?? 0) || 0;
     const embedded = p._embedded?.["wp:featuredmedia"]?.[0];
     const featuredImageUrl = embedded?.source_url ? String(embedded.source_url) : null;
+    // SEO meta'sını sitedeki eklentinin anahtarlarından oku (REST'te kayıtlıysa gelir).
+    const plugin = await siteSeoPlugin(channelId);
+    let seoTitle = "", seoDescription = "", focusKeyword = "";
+    if (plugin && p.meta) { const k = seoMetaKeys(plugin); seoTitle = String(p.meta[k.title] ?? ""); seoDescription = String(p.meta[k.description] ?? ""); focusKeyword = String(p.meta[k.focus] ?? ""); }
     return { ok: true, item: {
       id: Number(p.id), title: String(p.title?.raw ?? p.title?.rendered ?? ""), content: String(p.content?.raw ?? ""), excerpt: String(p.excerpt?.raw ?? ""),
       status: String(p.status ?? "draft"), categoryIds: (p.categories ?? []).map(Number), tagIds: (p.tags ?? []).map(Number),
-      featuredMediaId, featuredImageUrl,
+      featuredMediaId, featuredImageUrl, seoTitle, seoDescription, focusKeyword,
     } };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
@@ -71,6 +88,12 @@ export async function saveWpPost(channelId: string, input: WpPostInput): Promise
   };
   // featured_media: sayı → ayarla, 0/null → temizle. undefined → dokunma.
   if (input.featuredMediaId !== undefined) body.featured_media = input.featuredMediaId ?? 0;
+  // SEO meta'sını sitedeki eklentiye göre yaz (Rank Math / SEOPress). Eklenti yoksa gönderilmez.
+  const plugin = await siteSeoPlugin(channelId);
+  if (plugin && (input.seoTitle !== undefined || input.seoDescription !== undefined || input.focusKeyword !== undefined)) {
+    const pairs = wooSeoMeta(plugin, { title: input.seoTitle, description: input.seoDescription, focusKeyword: input.focusKeyword });
+    if (pairs.length) body.meta = Object.fromEntries(pairs.map((x) => [x.key, x.value]));
+  }
   try {
     const res = input.id
       ? await wpV2Request(c, `/posts/${input.id}`, { method: "POST", body: JSON.stringify(body) })
@@ -305,4 +328,22 @@ export async function generateBlogContent(topic: string, title: string, outline:
     const html = await generateText(a.cfg, system, user, 3500);
     return { ok: true, html: html.trim() };
   } catch (e) { return { ok: false, error: "İçerik üretilemedi: " + (e as Error).message }; }
+}
+
+export interface BlogSeo { seoTitle: string; seoDescription: string; focusKeyword: string }
+/** Sitedeki SEO eklentisi (Rank Math/SEOPress) için SEO başlığı/açıklaması/odak kelime üretir. */
+export async function generateBlogSeo(channelId: string, title: string, topic?: string, content?: string): Promise<{ ok: boolean; seo?: BlogSeo; error?: string }> {
+  if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
+  const plugin = await siteSeoPlugin(channelId);
+  if (!plugin) return { ok: false, error: "Sitede SEO eklentisi seçili değil (İzinler → SEO)." };
+  const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
+  const plain = (content ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
+  const system = "Sen bir SEO uzmanısın. Türkçe. YALNIZ şu biçimde JSON döndür: {\"seoTitle\":\"...\",\"seoDescription\":\"...\",\"focusKeyword\":\"...\"}. seoTitle ≤60 karakter, seoDescription ≤155 karakter, focusKeyword tek bir kısa öbek. Başka metin yok.";
+  const user = `Başlık: "${title}".${topic ? ` Konu: "${topic}".` : ""}${plain ? `\nİçerik özeti: ${plain}` : ""}\nSERP ve GEO için optimize, tıklanabilir bir SEO başlığı, meta açıklaması ve odak anahtar kelime üret.`;
+  try {
+    const obj = extractJson<Partial<BlogSeo>>(await generateText(a.cfg, system, user, 400));
+    const seo: BlogSeo = { seoTitle: String(obj?.seoTitle ?? "").trim(), seoDescription: String(obj?.seoDescription ?? "").trim(), focusKeyword: String(obj?.focusKeyword ?? "").trim() };
+    if (!seo.seoTitle && !seo.seoDescription) return { ok: false, error: "SEO üretilemedi." };
+    return { ok: true, seo };
+  } catch (e) { return { ok: false, error: "SEO üretilemedi: " + (e as Error).message }; }
 }

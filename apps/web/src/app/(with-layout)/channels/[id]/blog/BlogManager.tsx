@@ -10,11 +10,14 @@ import { RichEditor } from "@/components/ui/RichEditor";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { confirmDialog } from "@/lib/confirm";
 import {
-  listWpPosts, getWpPost, saveWpPost, deleteWpPost, listWpCategories, listWpTags,
+  listWpPosts, getWpPost, saveWpPost, deleteWpPost, listWpCategories, listWpTags, getBlogSeoPlugin, generateBlogSeo,
   generateBlogTitles, generateBlogOutline, generateBlogContent,
   type WpPost, type WpTerm, type OutlineItem,
 } from "../blogActions";
 import { ImagePicker, type UploadedImage } from "./ImagePicker";
+
+type BlogSeoPlugin = "rankmath" | "seopress" | null;
+const SEO_PLUGIN_LABEL: Record<"rankmath" | "seopress", string> = { rankmath: "Rank Math", seopress: "SEOPress" };
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 const ta = "min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -23,9 +26,10 @@ type EditorState = {
   id?: number; title: string; content: string; excerpt: string; status: string;
   categoryIds: number[]; tagIds: number[];
   featuredMediaId: number; featuredImageUrl: string | null; uploadedMediaIds: number[];
+  seoTitle: string; seoDescription: string; focusKeyword: string;
   topic: string; productName: string; productUrl: string;
 };
-const EMPTY: EditorState = { title: "", content: "", excerpt: "", status: "draft", categoryIds: [], tagIds: [], featuredMediaId: 0, featuredImageUrl: null, uploadedMediaIds: [], topic: "", productName: "", productUrl: "" };
+const EMPTY: EditorState = { title: "", content: "", excerpt: "", status: "draft", categoryIds: [], tagIds: [], featuredMediaId: 0, featuredImageUrl: null, uploadedMediaIds: [], seoTitle: "", seoDescription: "", focusKeyword: "", topic: "", productName: "", productUrl: "" };
 
 export function BlogManager({ channelId }: { channelId: string }) {
   const [posts, setPosts] = React.useState<WpPost[] | null>(null);
@@ -33,6 +37,7 @@ export function BlogManager({ channelId }: { channelId: string }) {
   const [tags, setTags] = React.useState<WpTerm[]>([]);
   const [editor, setEditor] = React.useState<EditorState | null>(null);
   const [loadingPost, setLoadingPost] = React.useState(false);
+  const [seoPlugin, setSeoPlugin] = React.useState<BlogSeoPlugin>(null);
 
   const loadPosts = React.useCallback(async () => {
     const r = await listWpPosts(channelId);
@@ -42,6 +47,7 @@ export function BlogManager({ channelId }: { channelId: string }) {
   React.useEffect(() => {
     listWpCategories(channelId).then((r) => { if (r.ok) setCats(r.items ?? []); });
     listWpTags(channelId).then((r) => { if (r.ok) setTags(r.items ?? []); });
+    getBlogSeoPlugin(channelId).then((r) => setSeoPlugin(r.plugin));
   }, [channelId]);
 
   const openNew = () => setEditor({ ...EMPTY });
@@ -50,7 +56,7 @@ export function BlogManager({ channelId }: { channelId: string }) {
     const r = await getWpPost(channelId, p.id);
     setLoadingPost(false);
     if (!r.ok || !r.item) return toast.error(r.error ?? "Yazı alınamadı");
-    setEditor({ id: r.item.id, title: r.item.title, content: r.item.content, excerpt: r.item.excerpt, status: r.item.status, categoryIds: r.item.categoryIds, tagIds: r.item.tagIds, featuredMediaId: r.item.featuredMediaId, featuredImageUrl: r.item.featuredImageUrl, uploadedMediaIds: [], topic: "", productName: "", productUrl: "" });
+    setEditor({ id: r.item.id, title: r.item.title, content: r.item.content, excerpt: r.item.excerpt, status: r.item.status, categoryIds: r.item.categoryIds, tagIds: r.item.tagIds, featuredMediaId: r.item.featuredMediaId, featuredImageUrl: r.item.featuredImageUrl, uploadedMediaIds: [], seoTitle: r.item.seoTitle, seoDescription: r.item.seoDescription, focusKeyword: r.item.focusKeyword, topic: "", productName: "", productUrl: "" });
   };
   const del = async (p: WpPost) => {
     if (!(await confirmDialog({ text: `"${p.title}" yazısı silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return;
@@ -58,7 +64,7 @@ export function BlogManager({ channelId }: { channelId: string }) {
     if (r.ok) { toast.success(r.mediaDeleted ? `Silindi (${r.mediaDeleted} görsel de temizlendi)` : "Silindi"); loadPosts(); } else toast.error(r.error ?? "Silinemedi");
   };
 
-  if (editor) return <Editor channelId={channelId} cats={cats} tags={tags} state={editor} setState={setEditor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); loadPosts(); }} />;
+  if (editor) return <Editor channelId={channelId} cats={cats} tags={tags} seoPlugin={seoPlugin} state={editor} setState={setEditor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); loadPosts(); }} />;
 
   if (posts === null || loadingPost) return <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
   return (
@@ -89,14 +95,14 @@ export function BlogManager({ channelId }: { channelId: string }) {
   );
 }
 
-function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
-  channelId: string; cats: WpTerm[]; tags: WpTerm[]; state: EditorState;
+function Editor({ channelId, cats, tags, seoPlugin, state, setState, onClose, onSaved }: {
+  channelId: string; cats: WpTerm[]; tags: WpTerm[]; seoPlugin: BlogSeoPlugin; state: EditorState;
   setState: React.Dispatch<React.SetStateAction<EditorState | null>>; onClose: () => void; onSaved: () => void;
 }) {
   const set = <K extends keyof EditorState>(k: K, v: EditorState[K]) => setState((s) => (s ? { ...s, [k]: v } : s));
   const [outline, setOutline] = React.useState<OutlineItem[]>([]);
   const [titles, setTitles] = React.useState<string[]>([]);
-  const [busy, setBusy] = React.useState<"" | "titles" | "outline" | "content" | "save">("");
+  const [busy, setBusy] = React.useState<"" | "titles" | "outline" | "content" | "seo" | "save">("");
   const [inject, setInject] = React.useState<{ html?: string; nonce: number }>({ nonce: 0 });
   const [injectImg, setInjectImg] = React.useState<{ src: string; alt: string; nonce: number }>({ src: "", alt: "", nonce: 0 });
   const [picker, setPicker] = React.useState<null | "featured" | "content">(null);
@@ -126,6 +132,17 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
     else toast.error(r.error ?? "Hata");
   };
 
+  const genSeo = async () => {
+    if (!state.title.trim()) return toast.error("Önce başlık girin/seçin.");
+    const fd = formRef.current ? new FormData(formRef.current) : null;
+    const content = fd ? String(fd.get("content") ?? "") : state.content;
+    setBusy("seo");
+    const r = await generateBlogSeo(channelId, state.title, state.topic, content);
+    setBusy("");
+    if (r.ok && r.seo) setState((s) => (s ? { ...s, seoTitle: r.seo!.seoTitle, seoDescription: r.seo!.seoDescription, focusKeyword: r.seo!.focusKeyword } : s));
+    else toast.error(r.error ?? "SEO üretilemedi");
+  };
+
   const addOutline = () => setOutline((o) => [...o, { level: "h2", heading: "" }]);
   const moveOutline = (i: number, d: -1 | 1) => setOutline((o) => { const n = [...o]; const j = i + d; if (j < 0 || j >= n.length) return o; [n[i], n[j]] = [n[j], n[i]]; return n; });
 
@@ -136,7 +153,7 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
     const categoryIds = fd ? fd.getAll("categoryIds").map(Number) : state.categoryIds;
     const tagIds = fd ? fd.getAll("tagIds").map(Number) : state.tagIds;
     setBusy("save");
-    const r = await saveWpPost(channelId, { id: state.id, title: state.title, content, excerpt: state.excerpt, status: state.status, categoryIds, tagIds, featuredMediaId: state.featuredMediaId, attachMediaIds: state.uploadedMediaIds });
+    const r = await saveWpPost(channelId, { id: state.id, title: state.title, content, excerpt: state.excerpt, status: state.status, categoryIds, tagIds, featuredMediaId: state.featuredMediaId, attachMediaIds: state.uploadedMediaIds, seoTitle: state.seoTitle, seoDescription: state.seoDescription, focusKeyword: state.focusKeyword });
     setBusy("");
     if (r.ok) { toast.success(state.id ? "Yazı güncellendi" : "Yazı oluşturuldu"); onSaved(); } else toast.error(r.error ?? "Kaydedilemedi");
   };
@@ -219,6 +236,21 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
         <Field label="Kategoriler"><MultiSelect name="categoryIds" options={cats.map((c) => ({ key: String(c.id), label: c.name }))} defaultValue={state.categoryIds.map(String)} placeholder="Kategori seç…" /></Field>
         <Field label="Etiketler"><MultiSelect name="tagIds" options={tags.map((t) => ({ key: String(t.id), label: t.name }))} defaultValue={state.tagIds.map(String)} placeholder="Etiket seç…" /></Field>
       </div>
+
+      {/* SEO — yalnız sitede eklenti seçiliyse; o eklentinin alanlarını doldurur */}
+      {seoPlugin && (
+        <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+          <div className="flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-sm font-medium"><Sparkles className="size-4 text-primary" /> SEO ({SEO_PLUGIN_LABEL[seoPlugin]})</p>
+            <Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={genSeo}>{busy === "seo" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile SEO Üret</Button>
+          </div>
+          <Field label="SEO Başlığı"><Input value={state.seoTitle} onChange={(e) => set("seoTitle", e.target.value)} placeholder="Arama sonuçlarında görünecek başlık (≤60)" maxLength={80} /></Field>
+          <Field label="Meta Açıklaması"><textarea className={ta} value={state.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} placeholder="Arama sonuçlarındaki açıklama (≤155)" maxLength={180} /></Field>
+          <Field label="Odak Anahtar Kelime"><Input value={state.focusKeyword} onChange={(e) => set("focusKeyword", e.target.value)} placeholder="Örn: pencere silikonu" /></Field>
+          <p className="text-xs text-muted-foreground">Bu alanlar sitedeki <strong>{SEO_PLUGIN_LABEL[seoPlugin]}</strong> eklentisinin yazı meta&apos;sına yazılır.</p>
+        </div>
+      )}
+
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={onClose}>Vazgeç</Button>
         <Button type="submit" disabled={busy === "save"}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>

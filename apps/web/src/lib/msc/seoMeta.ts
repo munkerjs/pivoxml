@@ -6,6 +6,11 @@ const KEYS: Record<SeoPlugin, { title: string; description: string; focus: strin
   seopress: { title: "_seopress_titles_title", description: "_seopress_titles_desc", focus: "_seopress_analysis_target_kw" },
 };
 
+/** Eklentinin post-meta anahtar adları (okuma/ters eşleme için). */
+export function seoMetaKeys(plugin: SeoPlugin): { title: string; description: string; focus: string } {
+  return KEYS[plugin];
+}
+
 /** SEO eklentisinin post-meta anahtarlarına eşler. Boş (trim sonrası) değerler atlanır. */
 export function wooSeoMeta(plugin: SeoPlugin, i: SeoMetaInput): { key: string; value: string }[] {
   const k = KEYS[plugin];
