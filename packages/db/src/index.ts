@@ -97,3 +97,5 @@ export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estim
 export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingEstimate } from "./shipping";
 export { listCustomFields, createCustomField, updateCustomField, deleteCustomField } from "./custom-fields";
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
+export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";
+export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
