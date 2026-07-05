@@ -47,6 +47,22 @@ export async function listScheduledBlogPlans(): Promise<{ id: string; tenantId: 
     .from(schema.blogPlans).where(eq(schema.blogPlans.scheduleActive, true));
 }
 
+export interface BlogPlanAdminRow {
+  id: string; tenantName: string | null; name: string; topic: string; cron: string;
+  scheduleActive: boolean; targetStatus: string; lastRunAt: Date | null; lastError: string | null;
+}
+/** Admin: tüm içerik planları (cross-tenant; mobese içerik planı panosu). */
+export async function listBlogPlansAdmin(limit = 200): Promise<BlogPlanAdminRow[]> {
+  const rows = await getDb().select({
+    id: schema.blogPlans.id, tenantName: schema.tenants.name, name: schema.blogPlans.name, topic: schema.blogPlans.topic,
+    cron: schema.blogPlans.cron, scheduleActive: schema.blogPlans.scheduleActive, targetStatus: schema.blogPlans.targetStatus,
+    lastRunAt: schema.blogPlans.lastRunAt, lastError: schema.blogPlans.lastError,
+  }).from(schema.blogPlans)
+    .leftJoin(schema.tenants, eq(schema.tenants.id, schema.blogPlans.tenantId))
+    .orderBy(desc(schema.blogPlans.scheduleActive), desc(schema.blogPlans.updatedAt)).limit(limit);
+  return rows as BlogPlanAdminRow[];
+}
+
 // ————————————————————————————————— Dedup log —————————————————————————————————
 /** Kanaldaki daha önce üretilmiş başlıklar (normalize). Dedup + "şunları tekrarlama" bağlamı için. */
 export async function listGeneratedTitles(tenantId: string, channelId: string, limit = 200): Promise<{ title: string; titleNorm: string }[]> {

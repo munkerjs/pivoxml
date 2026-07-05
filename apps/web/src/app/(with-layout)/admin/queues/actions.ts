@@ -1,8 +1,70 @@
 "use server";
 import * as cron from "cron-parser";
-import { listScheduledFeedsAdmin, setFeedScheduleStatus, getFeedTenant } from "@velocity/db";
+import { listScheduledFeedsAdmin, setFeedScheduleStatus, getFeedTenant, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, listBlogPlansAdmin, type BlogPlanAdminRow } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import { feedQueue, connection, WORKER_HEARTBEAT_KEY, enqueueFeedRun } from "@/lib/feeds/queue";
+import { scrapeQueue } from "@/lib/scraper/queue";
+import { blogQueue } from "@/lib/blog/queue";
+import { visibilityQueue } from "@/lib/aiVisibility/queue";
+import type { Queue } from "bullmq";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const QUEUE_REG: { key: string; label: string; q: Queue<any> }[] = [
+  { key: "feed", label: "Feed Senkron", q: feedQueue },
+  { key: "scrape", label: "Rakip Scrape", q: scrapeQueue },
+  { key: "blog", label: "Blog Üretim", q: blogQueue },
+  { key: "visibility", label: "AI Görünürlük", q: visibilityQueue },
+];
+/* eslint-enable @typescript-eslint/no-explicit-any */
+const byKey = (key: string) => QUEUE_REG.find((r) => r.key === key)?.q;
+
+export interface QueueCard { key: string; label: string; counts: Record<string, number>; paused: boolean }
+export interface MobeseOverview {
+  worker: { alive: boolean; lastBeat: number | null };
+  queues: QueueCard[];
+  totals: { waiting: number; active: number; delayed: number; failed: number };
+  scheduled: { feeds: number; scrape: number; blog: number; visibility: number };
+}
+
+/** Mobese: worker canlılığı + tüm kuyrukların sayaçları + zamanlı iş sayıları. */
+export async function getMobeseOverview(): Promise<MobeseOverview> {
+  await requirePlatformAdmin();
+  let workerLastBeat: number | null = null;
+  try { const v = await connection.get(WORKER_HEARTBEAT_KEY); workerLastBeat = v ? Number(v) : null; } catch { /* redis yok */ }
+  const queues: QueueCard[] = await Promise.all(QUEUE_REG.map(async ({ key, label, q }) => {
+    const counts = await q.getJobCounts("waiting", "active", "completed", "failed", "delayed", "paused");
+    return { key, label, counts: counts as Record<string, number>, paused: await q.isPaused() };
+  }));
+  const sum = (s: string) => queues.reduce((a, x) => a + (x.counts[s] ?? 0), 0);
+  const [f, sc, bl, vi] = await Promise.all([listScheduledFeeds(), listScheduledTargets(), listScheduledBlogPlans(), listScheduledVisibilityTargets()]);
+  return {
+    worker: { alive: workerLastBeat != null && Date.now() - workerLastBeat < 35_000, lastBeat: workerLastBeat },
+    queues,
+    totals: { waiting: sum("waiting"), active: sum("active"), delayed: sum("delayed"), failed: sum("failed") },
+    scheduled: { feeds: f.length, scrape: sc.length, blog: bl.length, visibility: vi.length },
+  };
+}
+
+/** Belirli kuyruğu duraklat/devam ettir. */
+export async function pauseQueue(key: string, paused: boolean): Promise<{ ok: boolean }> {
+  await requirePlatformAdmin();
+  const q = byKey(key); if (!q) return { ok: false };
+  if (paused) await q.pause(); else await q.resume();
+  return { ok: true };
+}
+/** Belirli kuyruğun başarısız işlerini yeniden dener. */
+export async function retryQueueFailed(key: string): Promise<{ count: number }> {
+  await requirePlatformAdmin();
+  const q = byKey(key); if (!q) return { count: 0 };
+  const jobs = await q.getJobs(["failed"], 0, 499, false);
+  let count = 0; for (const j of jobs) { try { await j.retry(); count++; } catch { /* atla */ } }
+  return { count };
+}
+/** İçerik planları (mobese). */
+export async function getContentPlans(): Promise<BlogPlanAdminRow[]> {
+  await requirePlatformAdmin();
+  return listBlogPlansAdmin(200);
+}
 
 export type JobState = "waiting" | "active" | "delayed" | "failed" | "completed";
 
