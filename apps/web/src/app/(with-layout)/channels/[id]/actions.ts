@@ -247,14 +247,14 @@ export async function setOrderStatus(channelId: string, orderId: number, status:
 /** Siparişi "Kargoya Verildi" durumuna alır: kargo firması + takip no order meta'sına yazılır, müşteriye not düşülür.
  *  NOT: statusSlug'ın WooCommerce'de kayıtlı bir sipariş durumu olması gerekir (kargo takip eklentisi vb.). */
 export async function setOrderShipped(channelId: string, orderId: number, carrier: string, tracking: string, statusSlug = "kargoya-verildi"): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
-  const r = await putOrder(channelId, orderId, {
-    status: statusSlug,
-    meta_data: [
-      { key: "_kargo_firma", value: carrier },
-      { key: "_kargo_takip_no", value: tracking },
-    ],
-  });
+  // 1) Kargo bilgisini durumdan bağımsız garanti et (meta).
+  let r = await putOrder(channelId, orderId, { meta_data: [{ key: "_kargo_firma", value: carrier }, { key: "_kargo_takip_no", value: tracking }] });
   if (!r.ok) return r;
+  // 2) Durumu değiştirmeyi dene; özel "kargoya-verildi" durumu store'da kayıtlı değilse (invalid status)
+  //    "completed"e düş — böylece "parametreler geçersiz: status" hatası kullanıcıya yansımaz.
+  let sr = await putOrder(channelId, orderId, { status: statusSlug });
+  if (!sr.ok && /status/i.test(sr.error ?? "")) sr = await putOrder(channelId, orderId, { status: "completed" });
+  if (sr.ok) r = sr;
   const parts = [carrier ? `Kargo firması: ${carrier}` : "", tracking ? `Takip no: ${tracking}` : ""].filter(Boolean).join(" · ");
   await addOrderNote(channelId, orderId, `Siparişiniz kargoya verildi.${parts ? " " + parts : ""}`, true).catch(() => {});
   return r;
