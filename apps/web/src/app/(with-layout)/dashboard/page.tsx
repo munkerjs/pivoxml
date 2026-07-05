@@ -4,7 +4,8 @@ import { currentTenantId, currentUserId } from "@/lib/tenant";
 import {
   listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
   listChannelsPage, listMyNotifications, aiUsageDailyForTenant, aiCostByModelForTenant,
-  type AiDailyPoint, type AiCostByModel,
+  mscFinanceSummary, mscCountBySupplier,
+  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary,
 } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/feeds/format";
@@ -12,7 +13,11 @@ import { AiCostChart, PipelineDonut, ByModelBars } from "./DashboardCharts";
 import {
   Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Radar,
   ArrowRight, Bell, ClipboardList, SlidersHorizontal, Bot,
+  TrendingUp, Wallet, Percent, Boxes, AlertTriangle, Rocket,
 } from "lucide-react";
+
+const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+const fmtTRY = (n: number) => "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 0 });
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +32,10 @@ export default async function DashboardPage() {
   let nSup = 0, nFeed = 0, nPool = 0, nPending = 0, nPublished = 0, nChan = 0;
   let notifs: Awaited<ReturnType<typeof listMyNotifications>> = [];
   let aiDaily: AiDailyPoint[] = [], aiByModel: AiCostByModel[] = [];
+  let fin: MscFinanceSummary = { publishedCount: 0, potentialProfitTRY: 0, stockCostTRY: 0, stockSaleValueTRY: 0, avgMarginPct: 0, totalStockUnits: 0, lowStockCount: 0 };
+  let bySupplier: { name: string; count: number }[] = [];
   if (tid) {
-    const [sup, feed, pool, pend, pub, chan, ns, ad, am] = await Promise.all([
+    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs] = await Promise.all([
       listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
       listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
       getAllFeedProductTabCounts(tid),
@@ -38,11 +45,22 @@ export default async function DashboardPage() {
       uid ? listMyNotifications(tid, uid, 6) : Promise.resolve([]),
       aiUsageDailyForTenant(tid, 30),
       aiCostByModelForTenant(tid),
+      mscFinanceSummary(tid),
+      mscCountBySupplier(tid),
     ]);
     nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; notifs = ns;
-    aiDaily = ad; aiByModel = am;
+    aiDaily = ad; aiByModel = am; fin = fs; bySupplier = bs;
   }
   const aiCost30 = aiDaily.reduce((s, d) => s + d.costUsd, 0);
+
+  const finance = [
+    { label: "Potansiyel Kâr", value: fmtTRY(fin.potentialProfitTRY), icon: TrendingUp, hint: "Yayındaki stok satılırsa", accent: "text-emerald-600" },
+    { label: "Satışa Çıkarılan", value: fin.publishedCount.toLocaleString("tr-TR"), icon: Rocket, hint: "Yayınlanan ürün adedi", href: "/msc/sold" },
+    { label: "Toplam Stok Maliyeti", value: fmtTRY(fin.stockCostTRY), icon: Wallet, hint: "Envantere bağlı sermaye" },
+    { label: "Ortalama Kâr Marjı", value: fin.avgMarginPct.toFixed(1) + "%", icon: Percent, hint: "Ağırlıklı net marj" },
+    { label: "Toplam Stok Adedi", value: fin.totalStockUnits.toLocaleString("tr-TR"), icon: Boxes, hint: "Yayındaki toplam stok" },
+    { label: "Düşük Stok", value: fin.lowStockCount.toLocaleString("tr-TR"), icon: AlertTriangle, hint: "Min. stok altındaki ürün", accent: fin.lowStockCount > 0 ? "text-amber-600" : undefined, href: "/msc/sold" },
+  ];
 
   const stats = [
     { label: "Tedarikçiler", value: nSup, icon: Truck, href: "/suppliers" },
@@ -91,6 +109,29 @@ export default async function DashboardPage() {
         })}
       </div>
 
+      {/* Finansal özet */}
+      <div>
+        <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Finansal Özet</h3>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          {finance.map((f) => {
+            const Icon = f.icon;
+            const inner = (
+              <Card className={f.href ? "h-full transition-colors hover:border-primary/50" : "h-full"}>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1.5">
+                  <CardTitle className="text-xs font-medium text-muted-foreground">{f.label}</CardTitle>
+                  <Icon className="size-4 text-muted-foreground" />
+                </CardHeader>
+                <CardContent>
+                  <div className={`text-xl font-bold ${f.accent ?? ""}`}>{f.value}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{f.hint}</div>
+                </CardContent>
+              </Card>
+            );
+            return f.href ? <Link key={f.label} href={f.href}>{inner}</Link> : <div key={f.label}>{inner}</div>;
+          })}
+        </div>
+      </div>
+
       {/* Ürün hattı */}
       <div>
         <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Ürün Hattı</h3>
@@ -124,6 +165,15 @@ export default async function DashboardPage() {
           </CardHeader>
           <CardContent><AiCostChart points={aiDaily} days={30} /></CardContent>
         </Card>
+        {/* Model bazında AI */}
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Model Bazında AI Harcaması</CardTitle></CardHeader>
+          <CardContent><ByModelBars rows={aiByModel} /></CardContent>
+        </Card>
+      </div>
+
+      {/* Dağılım donutları */}
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="pb-2"><CardTitle className="text-base">Ürün Hattı Dağılımı</CardTitle></CardHeader>
           <CardContent>
@@ -134,15 +184,15 @@ export default async function DashboardPage() {
             ]} />
           </CardContent>
         </Card>
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Tedarikçi Bazlı Ürün Dağılımı</CardTitle></CardHeader>
+          <CardContent>
+            <PipelineDonut segments={bySupplier.map((s, i) => ({ label: s.name, value: s.count, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Model bazında AI */}
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Model Bazında AI Harcaması</CardTitle></CardHeader>
-          <CardContent><ByModelBars rows={aiByModel} /></CardContent>
-        </Card>
-
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* Son bildirimler */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">

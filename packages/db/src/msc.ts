@@ -54,6 +54,87 @@ export async function listChannelWooToMsc(tenantId: string, channelId: string): 
   });
 }
 
+export interface MscFinanceSummary {
+  publishedCount: number;
+  potentialProfitTRY: number;   // Σ (birim net kâr × stok) — yayınlanan kartlar
+  stockCostTRY: number;         // Σ (net maliyet TRY × stok)
+  stockSaleValueTRY: number;    // Σ (satış KDV hariç TRY × stok)
+  avgMarginPct: number;         // ağırlıklı: kâr / maliyet
+  totalStockUnits: number;
+  lowStockCount: number;        // min_stock altına düşen yayınlanan kart sayısı
+}
+
+/** Yayınlanan MSC kartları üzerinden finansal özet — kâr motoru (computeMscPricing) SQL'de birebir. */
+export async function mscFinanceSummary(tenantId: string): Promise<MscFinanceSummary> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      with p as (
+        select
+          coalesce(list_price,0)
+            * (1 - coalesce(discount1,0)/100) * (1 - coalesce(discount2,0)/100)
+            * (1 - coalesce(discount3,0)/100) * (1 - coalesce(discount4,0)/100)
+            * (1 - coalesce(discount5,0)/100)                                  as cost_foreign,
+          coalesce(fx_rate,1) as fx, coalesce(supplier_margin,0) as sup,
+          coalesce(margin_value,0) as mv, margin_type,
+          coalesce(extra_shipping,0) as extra, coalesce(stock,0) as stock, min_stock
+        from master_stock_cards where published = true
+      ), c as (
+        select
+          cost_foreign * fx as net_cost_try,
+          (case margin_type
+            when 'percent'    then (cost_foreign*(1+sup/100)) * (1 + mv/100)
+            when 'fixed'      then (cost_foreign*(1+sup/100)) + mv
+            when 'multiplier' then (case when mv=0 then cost_foreign*(1+sup/100) else (cost_foreign*(1+sup/100))*mv end)
+            else (cost_foreign*(1+sup/100))
+          end) * fx as sale_exvat_try,
+          extra, stock, min_stock
+        from p
+      )
+      select
+        count(*)                                                              as published_count,
+        coalesce(sum((sale_exvat_try - net_cost_try - extra) * stock),0)      as potential_profit,
+        coalesce(sum(net_cost_try * stock),0)                                 as stock_cost,
+        coalesce(sum(sale_exvat_try * stock),0)                               as stock_sale_value,
+        coalesce(sum(stock),0)                                                as stock_units,
+        count(*) filter (where min_stock is not null and stock < min_stock)   as low_stock
+      from c
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    const r = (list as Record<string, unknown>[])[0] ?? {};
+    const profit = Number(r.potential_profit ?? 0);
+    const cost = Number(r.stock_cost ?? 0);
+    return {
+      publishedCount: Number(r.published_count ?? 0),
+      potentialProfitTRY: profit,
+      stockCostTRY: cost,
+      stockSaleValueTRY: Number(r.stock_sale_value ?? 0),
+      avgMarginPct: cost > 0 ? (profit / cost) * 100 : 0,
+      totalStockUnits: Number(r.stock_units ?? 0),
+      lowStockCount: Number(r.low_stock ?? 0),
+    };
+  });
+}
+
+/** Yayınlanan MSC kartlarının tedarikçi bazlı dağılımı (kontrol paneli donut). */
+export async function mscCountBySupplier(tenantId: string, limit = 6): Promise<{ name: string; count: number }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select coalesce(s.name, 'Tedarikçisiz') as name, count(*)::int as count
+      from master_stock_cards m
+      left join suppliers s on s.id = m.supplier_id
+      where m.published = true
+      group by coalesce(s.name, 'Tedarikçisiz')
+      order by count desc
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    const all = (list as { name: string; count: number | string }[]).map((r) => ({ name: r.name, count: Number(r.count) }));
+    if (all.length <= limit) return all;
+    const top = all.slice(0, limit - 1);
+    const other = all.slice(limit - 1).reduce((s, x) => s + x.count, 0);
+    return [...top, { name: "Diğer", count: other }];
+  });
+}
+
 /** Kanaldaki yayınlanmış ürünlerin (wooProductId) kâr marjı ayarları — Ürünler gridinde göstermek için. */
 export async function listMscMarginsForChannel(tenantId: string, channelId: string): Promise<{ wooId: number; marginType: string; marginValue: string | null }[]> {
   return withTenant(tenantId, async (tx) => {
