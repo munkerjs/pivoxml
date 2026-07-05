@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -65,6 +65,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const mappings = await listMappings(tid, feedId);
     const rules = await getRulesWithConditions(tid, feedId);
+    const customTemplates: Record<string, string | null> = Object.fromEntries((await listCustomFields(tid)).map((d) => [d.id, d.template]));
     // Döviz kurları (para birimi → TRY). Manuel: feed'deki 3 kur; XML: akışta attribute'tan; TCMB: USD/TRY.
     const rates: Record<string, number> = {};
     let fxAttrs: { usd?: string | null; eur?: string | null; gbp?: string | null } | undefined;
@@ -109,7 +110,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       async (obj) => {
         processed++;
         const fields = flatten(obj) as PField[];
-        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rates });
+        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rates, customTemplates });
         if (out.kind === "skip") {
           skipped++; lastRef = out.ref || out.snapshot.name || "";
           if (eventCount < MAX_EVENTS) {
