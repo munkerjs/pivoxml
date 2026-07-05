@@ -20,7 +20,14 @@ import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, type WooProduct, type WooOrder } from "./actions";
+
+const marginFmt = (m?: { marginType: string; marginValue: string | null }) => {
+  if (!m || m.marginValue == null) return "—";
+  const n = parseFloat(m.marginValue); if (isNaN(n)) return "—";
+  const v = n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+  return m.marginType === "percent" ? `%${v}` : m.marginType === "multiplier" ? `×${v}` : `+${v}`;
+};
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
@@ -78,7 +85,8 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
   const [filters, setFilters] = React.useState<PFilters>(P_NF);
   const [df, setDf] = React.useState<PFilters>(P_NF);
   const [cur, setCur] = React.useState<{ code: string; symbol: string }>({ code: "", symbol: "" });
-  React.useEffect(() => { getStoreCurrency(channelId).then(setCur); }, [channelId]);
+  const [margins, setMargins] = React.useState<Record<number, { marginType: string; marginValue: string | null }>>({});
+  React.useEffect(() => { getStoreCurrency(channelId).then(setCur); getProductMargins(channelId).then(setMargins); }, [channelId]);
   const priceFmt = (v: string) => { const s = money(v); return s === "—" ? s : (cur.symbol ? `${s} ${cur.symbol}` : cur.code ? `${s} ${cur.code}` : s); };
   const adminBase = (storeUrl || "").replace(/\/+$/, "");
 
@@ -93,6 +101,8 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
     { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => setEdit(row.original)}>{row.original.name || "—"}</button> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums whitespace-nowrap">{priceFmt(row.original.regularPrice || row.original.price)}</span> },
+    { id: "margin", header: "Kâr Marjı", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-emerald-600">{marginFmt(margins[row.original.id])}</span> },
+    { id: "sales", header: "Satış", cell: ({ row }) => <span className="tabular-nums" title="Bugüne kadar satış adedi">{row.original.totalSales || 0}</span> },
     { id: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.stock ?? <span className="text-muted-foreground">{row.original.stockStatus === "instock" ? "Var" : "Yok"}</span>}</span> },
     { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{row.original.status}</Badge> },
     { id: "links", header: "Bağlantılar", enableSorting: false, cell: ({ row }) => (
@@ -101,7 +111,7 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
         {adminBase && <a href={`${adminBase}/wp-admin/post.php?post=${row.original.id}&action=edit`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline"><ExternalLink className="size-3.5" /> Detay</a>}
       </div>
     ) },
-  ], [adminBase]);
+  ], [adminBase, margins, cur]);
 
   const rowActions = (p: WooProduct): RowAction[] => [{ label: "Düzenle", onClick: () => setEdit(p) }];
 

@@ -41,6 +41,21 @@ export async function listPublishedProductLinksForChannel(tenantId: string, chan
   });
 }
 
+/** Kanaldaki yayınlanmış ürünlerin (wooProductId) kâr marjı ayarları — Ürünler gridinde göstermek için. */
+export async function listMscMarginsForChannel(tenantId: string, channelId: string): Promise<{ wooId: number; marginType: string; marginValue: string | null }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select mp.woo_product_id as woo_id, m.margin_type as margin_type, m.margin_value as margin_value
+      from msc_publications mp
+      join master_stock_cards m on m.id = mp.msc_id
+      where mp.channel_id = ${channelId} and mp.woo_product_id is not null
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    return (list as { woo_id: string | number; margin_type: string | null; margin_value: string | null }[])
+      .map((r) => ({ wooId: Number(r.woo_id), marginType: String(r.margin_type ?? "percent"), marginValue: r.margin_value != null ? String(r.margin_value) : null }));
+  });
+}
+
 export interface RemovedPublicationRow { pubId: string; mscId: string; productName: string; sku: string | null; siteName: string; removedAt: Date }
 /** 404 Monitörü: XML'den kaldırıldığı için yayını "removed" işaretlenen (stoğu 0'a çekilen) ürünler. */
 export async function listRemovedPublications(tenantId: string): Promise<RemovedPublicationRow[]> {
