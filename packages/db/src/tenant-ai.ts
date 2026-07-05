@@ -57,14 +57,16 @@ export async function updateTenantAiSettings(tenantId: string, patch: TenantAiSe
   await withTenant(tenantId, (tx) => tx.update(schema.tenantAiSettings).set(set).where(eq(schema.tenantAiSettings.tenantId, tenantId)));
 }
 
-/** Blog görsel kaynakları için çözülmüş anahtarlar (yalnız sunucu tarafı — istemciye asla dönmez). */
-export interface TenantImageProviderKeys { pexels: string | null; unsplash: string | null }
+/** Blog görsel kaynakları için çözülmüş anahtarlar (yalnız sunucu tarafı — istemciye asla dönmez).
+ * gemini = AI görsel üretimi (Gemini 2.5 Flash Image); sohbet için kullanılan gemini anahtarıyla aynıdır. */
+export interface TenantImageProviderKeys { pexels: string | null; unsplash: string | null; gemini: string | null }
 export async function getImageProviderKeysForTenant(tenantId: string): Promise<TenantImageProviderKeys> {
   return withTenant(tenantId, async (tx) => {
     const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
     return {
       pexels: r?.pexelsKeyEnc ? decryptSecret(r.pexelsKeyEnc) : null,
       unsplash: r?.unsplashKeyEnc ? decryptSecret(r.unsplashKeyEnc) : null,
+      gemini: r?.geminiKeyEnc ? decryptSecret(r.geminiKeyEnc) : null,
     };
   });
 }

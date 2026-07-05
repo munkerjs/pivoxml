@@ -10,11 +10,11 @@ import { RichEditor } from "@/components/ui/RichEditor";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { confirmDialog } from "@/lib/confirm";
 import {
-  listWpPosts, getWpPost, saveWpPost, deleteWpPost, listWpCategories, listWpTags, uploadImageToWp,
+  listWpPosts, getWpPost, saveWpPost, deleteWpPost, listWpCategories, listWpTags,
   generateBlogTitles, generateBlogOutline, generateBlogContent,
-  type WpPost, type WpTerm, type OutlineItem, type StockImage,
+  type WpPost, type WpTerm, type OutlineItem,
 } from "../blogActions";
-import { ImagePicker } from "./ImagePicker";
+import { ImagePicker, type UploadedImage } from "./ImagePicker";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 const ta = "min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -100,22 +100,17 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
   const [inject, setInject] = React.useState<{ html?: string; nonce: number }>({ nonce: 0 });
   const [injectImg, setInjectImg] = React.useState<{ src: string; alt: string; nonce: number }>({ src: "", alt: "", nonce: 0 });
   const [picker, setPicker] = React.useState<null | "featured" | "content">(null);
-  const [uploading, setUploading] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement>(null);
 
-  // Görsel seçilince WP'ye yükle; öne çıkan ise state'e yaz, içerik ise editöre enjekte et. Her iki durumda medya id takip edilir.
-  const onPickImage = async (img: StockImage) => {
+  // Picker WP'ye yükledikten sonra çağırır: öne çıkan ise state'e yaz, içerik ise editöre enjekte et. Her durumda medya id takip edilir.
+  const onUploaded = (img: UploadedImage) => {
     const mode = picker;
-    setUploading(true);
-    const r = await uploadImageToWp(channelId, img.full, img.alt, state.id, img.downloadTrigger);
-    setUploading(false);
-    if (!r.ok || !r.sourceUrl || !r.mediaId) return toast.error(r.error ?? "Görsel yüklenemedi");
-    setState((s) => (s ? { ...s, uploadedMediaIds: [...s.uploadedMediaIds, r.mediaId!] } : s));
+    setState((s) => (s ? { ...s, uploadedMediaIds: [...s.uploadedMediaIds, img.mediaId] } : s));
     if (mode === "featured") {
-      setState((s) => (s ? { ...s, featuredMediaId: r.mediaId!, featuredImageUrl: r.sourceUrl! } : s));
+      setState((s) => (s ? { ...s, featuredMediaId: img.mediaId, featuredImageUrl: img.sourceUrl } : s));
       toast.success("Öne çıkan görsel ayarlandı");
     } else {
-      setInjectImg({ src: r.sourceUrl, alt: img.alt, nonce: Date.now() });
+      setInjectImg({ src: img.sourceUrl, alt: img.alt, nonce: Date.now() });
       toast.success("Görsel içeriğe eklendi");
     }
   };
@@ -204,16 +199,16 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
                 className="absolute -right-2 -top-2 rounded-full border bg-background p-0.5 text-destructive shadow"><X className="size-3.5" /></button>
             </div>
           ) : <div className="flex h-20 w-32 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">Görsel yok</div>}
-          <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => setPicker("featured")}>
-            {uploading && picker === "featured" ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />} {state.featuredImageUrl ? "Değiştir" : "Görsel Seç"}
+          <Button type="button" variant="outline" size="sm" onClick={() => setPicker("featured")}>
+            <ImagePlus className="size-4" /> {state.featuredImageUrl ? "Değiştir" : "Görsel Seç"}
           </Button>
         </div>
       </div>
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between"><Label>İçerik</Label>
-          <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => setPicker("content")}>
-            {uploading && picker === "content" ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />} İçeriğe Görsel Ekle
+          <Button type="button" variant="outline" size="sm" onClick={() => setPicker("content")}>
+            <ImagePlus className="size-4" /> İçeriğe Görsel Ekle
           </Button>
         </div>
         <RichEditor key={state.id ?? "new"} name="content" defaultValue={state.content} injectHtml={inject.html} injectNonce={inject.nonce} injectImage={{ src: injectImg.src, alt: injectImg.alt }} injectImageNonce={injectImg.nonce} />
@@ -229,7 +224,7 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
         <Button type="submit" disabled={busy === "save"}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
       </div>
 
-      <ImagePicker open={picker !== null} onClose={() => setPicker(null)} onSelect={onPickImage} defaultQuery={state.topic || state.productName || state.title} />
+      <ImagePicker open={picker !== null} onClose={() => setPicker(null)} onUploaded={onUploaded} channelId={channelId} postId={state.id} defaultQuery={state.topic || state.productName || state.title} />
     </form>
   );
 }

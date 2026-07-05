@@ -174,36 +174,83 @@ export async function searchStockImages(source: ImageSource, query: string, page
   } catch (e) { return { ok: false, error: "Görsel araması başarısız: " + (e as Error).message }; }
 }
 
+type UploadResult = { ok: boolean; mediaId?: number; sourceUrl?: string; error?: string };
+
+/** Ham bayt'ı WP medya kütüphanesine yükler; alt metni + (varsa) yazıya (parent) bağlar. Ortak yükleme çekirdeği. */
+async function pushBufferToWp(c: ChannelCredentials, buf: Uint8Array, contentType: string, alt: string, postId?: number): Promise<UploadResult> {
+  const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : contentType.includes("gif") ? "gif" : "jpg";
+  const safe = (alt || "gorsel").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "gorsel";
+  const filename = `${safe}-${Date.now()}.${ext}`;
+  const res = await wpV2Request(c, "/media", { method: "POST", headers: { "Content-Type": contentType, "Content-Disposition": `attachment; filename="${filename}"` }, body: buf as unknown as BodyInit });
+  if (!res.ok) return { ok: false, error: await errMsg(res) };
+  const m = (await res.json()) as Record<string, any>;
+  const mediaId = Number(m.id);
+  const patch: Record<string, unknown> = { alt_text: alt || "" };
+  if (postId) patch.post = postId;
+  try { await wpV2Request(c, `/media/${mediaId}`, { method: "POST", body: JSON.stringify(patch) }); } catch { /* meta güncellenemedi — kritik değil */ }
+  return { ok: true, mediaId, sourceUrl: String(m.source_url ?? m.guid?.rendered ?? "") };
+}
+
 /**
  * Uzak görseli indirip WordPress medya kütüphanesine yükler. postId verilirse ekleme (parent) olarak bağlar
  * (yazı silinince ?parent ile temizlenebilsin). Unsplash için download_location tetiklenir (API kuralı).
  */
-export async function uploadImageToWp(channelId: string, imageUrl: string, alt: string, postId?: number, downloadTrigger?: string): Promise<{ ok: boolean; mediaId?: number; sourceUrl?: string; error?: string }> {
+export async function uploadImageToWp(channelId: string, imageUrl: string, alt: string, postId?: number, downloadTrigger?: string): Promise<UploadResult> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
     if (downloadTrigger) {
       const tid = await currentTenantId();
-      const keys = tid ? await getImageProviderKeysForTenant(tid) : { unsplash: null, pexels: null };
+      const keys = tid ? await getImageProviderKeysForTenant(tid) : { unsplash: null };
       if (keys.unsplash) { try { await fetch(`${downloadTrigger}${downloadTrigger.includes("?") ? "&" : "?"}client_id=${keys.unsplash}`); } catch { /* tetikleme başarısız — kritik değil */ } }
     }
     const img = await fetch(imageUrl);
     if (!img.ok) return { ok: false, error: `Görsel indirilemedi (HTTP ${img.status}).` };
     const contentType = img.headers.get("content-type") || "image/jpeg";
-    const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
     const buf = Buffer.from(await img.arrayBuffer());
-    const safe = (alt || "gorsel").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "gorsel";
-    const filename = `${safe}-${Date.now()}.${ext}`;
-    const res = await wpV2Request(c, "/media", { method: "POST", headers: { "Content-Type": contentType, "Content-Disposition": `attachment; filename="${filename}"` }, body: buf });
-    if (!res.ok) return { ok: false, error: await errMsg(res) };
-    const m = (await res.json()) as Record<string, any>;
-    const mediaId = Number(m.id);
-    // alt metni + (varsa) yazıya bağla.
-    const patch: Record<string, unknown> = { alt_text: alt || "" };
-    if (postId) patch.post = postId;
-    try { await wpV2Request(c, `/media/${mediaId}`, { method: "POST", body: JSON.stringify(patch) }); } catch { /* meta güncellenemedi — kritik değil */ }
-    return { ok: true, mediaId, sourceUrl: String(m.source_url ?? m.guid?.rendered ?? "") };
+    return await pushBufferToWp(c, buf, contentType, alt, postId);
   } catch (e) { return { ok: false, error: "Yükleme başarısız: " + (e as Error).message }; }
+}
+
+/** Kullanıcının cihazından seçtiği görseli (data URL) WP medya kütüphanesine yükler. */
+export async function uploadLocalImageToWp(channelId: string, dataUrl: string, alt: string, postId?: number): Promise<UploadResult> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  const m = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(dataUrl);
+  if (!m) return { ok: false, error: "Geçersiz görsel verisi." };
+  const contentType = (m[1] || "image/jpeg").trim();
+  if (!contentType.startsWith("image/")) return { ok: false, error: "Yalnız görsel dosyaları yüklenebilir." };
+  try {
+    const buf = m[2] ? Buffer.from(m[3], "base64") : Buffer.from(decodeURIComponent(m[3]), "utf8");
+    if (!buf.length) return { ok: false, error: "Görsel boş." };
+    return await pushBufferToWp(c, buf, contentType, alt, postId);
+  } catch (e) { return { ok: false, error: "Yükleme başarısız: " + (e as Error).message }; }
+}
+
+/** Gemini 2.5 Flash Image ile prompt'tan görsel üretip WP medya kütüphanesine yükler. */
+export async function generateAiBlogImage(channelId: string, prompt: string, postId?: number): Promise<UploadResult> {
+  if (!prompt.trim()) return { ok: false, error: "Görsel için bir açıklama (prompt) girin." };
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const keys = await getImageProviderKeysForTenant(tid);
+  if (!keys.gemini) return { ok: false, error: "Gemini anahtarı yok. Araçlar → Yapay Zeka'dan bir Gemini anahtarı kaydedin." };
+  try {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": keys.gemini },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt.trim() }] }], generationConfig: { responseModalities: ["IMAGE"] } }),
+      signal: AbortSignal.timeout(90_000),
+    });
+    if (!res.ok) return { ok: false, error: `Gemini ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}` };
+    const j = (await res.json()) as any;
+    const parts = (j.candidates?.[0]?.content?.parts ?? []) as any[];
+    const inline = parts.find((p) => p?.inlineData?.data)?.inlineData;
+    if (!inline?.data) return { ok: false, error: "Gemini görsel döndürmedi (içerik politikası veya model erişimi olabilir)." };
+    const buf = Buffer.from(String(inline.data), "base64");
+    return await pushBufferToWp(c, buf, String(inline.mimeType || "image/png"), prompt.trim().slice(0, 80), postId);
+  } catch (e) { return { ok: false, error: "AI görsel üretilemedi: " + (e as Error).message }; }
 }
 
 // ————————————————————————————————— AI içerik üretimi —————————————————————————————————
