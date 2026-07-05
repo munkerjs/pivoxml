@@ -20,7 +20,7 @@ import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
-import { fetchSiteProductsPage, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, type WooProduct, type WooOrder } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
@@ -77,6 +77,9 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
   const [reloadKey, setReloadKey] = React.useState(0);
   const [filters, setFilters] = React.useState<PFilters>(P_NF);
   const [df, setDf] = React.useState<PFilters>(P_NF);
+  const [cur, setCur] = React.useState<{ code: string; symbol: string }>({ code: "", symbol: "" });
+  React.useEffect(() => { getStoreCurrency(channelId).then(setCur); }, [channelId]);
+  const priceFmt = (v: string) => { const s = money(v); return s === "—" ? s : (cur.symbol ? `${s} ${cur.symbol}` : cur.code ? `${s} ${cur.code}` : s); };
   const adminBase = (storeUrl || "").replace(/\/+$/, "");
 
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
@@ -89,7 +92,7 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => { const img = row.original.image; /* eslint-disable-next-line @next/next/no-img-element */ return img ? <img src={img} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />; } },
     { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => setEdit(row.original)}>{row.original.name || "—"}</button> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
-    { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums">{money(row.original.regularPrice || row.original.price)}</span> },
+    { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums whitespace-nowrap">{priceFmt(row.original.regularPrice || row.original.price)}</span> },
     { id: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.stock ?? <span className="text-muted-foreground">{row.original.stockStatus === "instock" ? "Var" : "Yok"}</span>}</span> },
     { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{row.original.status}</Badge> },
     { id: "links", header: "Bağlantılar", enableSorting: false, cell: ({ row }) => (

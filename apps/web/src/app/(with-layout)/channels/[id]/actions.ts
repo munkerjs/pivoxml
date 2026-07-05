@@ -51,6 +51,17 @@ async function cred(channelId: string): Promise<ChannelCredentials | null> {
   if (!tid) return null;
   return getChannelCredentials(tid, channelId);
 }
+/** Mağaza para birimi (kod + sembol) — Woo /data/currencies/current. */
+export async function getStoreCurrency(channelId: string): Promise<{ code: string; symbol: string }> {
+  const c = await cred(channelId);
+  if (!c) return { code: "", symbol: "" };
+  try {
+    const res = await wooRequest(c, "/data/currencies/current");
+    if (!res.ok) return { code: "", symbol: "" };
+    const j = (await res.json()) as { code?: string; symbol?: string };
+    return { code: String(j.code ?? ""), symbol: String(j.symbol ?? "") };
+  } catch { return { code: "", symbol: "" }; }
+}
 async function errMsg(res: Response): Promise<string> {
   let m = `HTTP ${res.status}`;
   try { const j = await res.json(); if (j?.message) m = String(j.message); } catch { /* json değil */ }
