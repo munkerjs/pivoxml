@@ -13,7 +13,7 @@ export function PackagesGrid() {
   const router = useRouter();
   const [reloadKey, setReloadKey] = useState(0);
   const columns = useMemo<ColumnDef<PackageRow, unknown>[]>(() => [
-    { accessorKey: "name", header: "Ad" },
+    { accessorKey: "name", header: "Ad", cell: ({ row }) => <button onClick={() => router.push(`/admin/packages/${row.original.id}`)} className="font-medium text-primary hover:underline">{row.original.name}</button> },
     { accessorKey: "priceMonthlyUsd", header: "Aylık (USD)", enableSorting: false, cell: ({ getValue }) => `$${getValue()}` },
     { accessorKey: "priceYearlyUsd", header: "Yıllık (USD)", enableSorting: false, cell: ({ getValue }) => `$${getValue()}` },
     { accessorKey: "modules", header: "Modül", enableSorting: false, cell: ({ getValue }) => (getValue() as string[]).length },

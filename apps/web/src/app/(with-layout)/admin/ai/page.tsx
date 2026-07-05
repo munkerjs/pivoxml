@@ -1,38 +1,31 @@
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
-import { listAiModels, getAiTotalCostUsd, listAiUsagePage, costByTenant } from "@velocity/db";
+import { listAiModels } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { AiModelForm } from "./AiModelForm";
-import { AiUsageLog } from "./AiUsageLog";
 import { deleteModel } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AiPage() {
   await requirePlatformAdmin();
-  const [models, total, usage, byTenant] = await Promise.all([listAiModels(), getAiTotalCostUsd(), listAiUsagePage({ pageIndex: 0, pageSize: 1 }), costByTenant()]);
+  const models = await listAiModels();
 
   return (
     <div>
-      <PageHeader title="Yapay Zeka" parent="Yönetim" parentHref="/admin" />
-
-      <div className="mb-4 grid gap-4 sm:grid-cols-3">
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Toplam AI Maliyeti</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">${total.toFixed(2)}</div></CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Tanımlı Model</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{models.length}</div></CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Toplam AI İsteği</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{usage.total.toLocaleString("tr-TR")}</div></CardContent></Card>
-      </div>
+      <PageHeader title="AI Modelleri" parent="Yönetim" parentHref="/admin" />
+      <p className="mb-4 text-sm text-muted-foreground">Kullanılabilir AI modelleri ve 1M token başına ücret politikaları. Maliyet raporu için <Link href="/admin/settings" className="text-primary hover:underline">Genel Ayarlar → Yapay Zeka Ayarları</Link>.</p>
 
       <Card className="mb-4">
         <CardHeader><CardTitle>Yeni Model</CardTitle></CardHeader>
         <CardContent><AiModelForm /></CardContent>
       </Card>
 
-      <Card className="mb-4">
+      <Card>
         <CardHeader><CardTitle>Modeller</CardTitle></CardHeader>
         <CardContent className="divide-y p-0">
           {models.length === 0 ? <div className="py-6 text-center text-muted-foreground">Henüz model yok.</div> : models.map((m) => (
@@ -50,35 +43,6 @@ export default async function AiPage() {
             </div>
           ))}
         </CardContent>
-      </Card>
-
-      <Card className="mb-4">
-        <CardHeader><CardTitle>Müşteri Bazında AI Harcaması</CardTitle></CardHeader>
-        <CardContent>
-          {byTenant.length === 0 ? <p className="text-muted-foreground">Henüz kullanım kaydı yok.</p> : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader><TableRow><TableHead>Müşteri</TableHead><TableHead className="text-right">İşlem</TableHead><TableHead className="text-right">Giriş Token</TableHead><TableHead className="text-right">Çıkış Token</TableHead><TableHead className="text-right">Maliyet</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {byTenant.map((t) => (
-                    <TableRow key={t.tenantId ?? "none"}>
-                      <TableCell className="font-medium">{t.tenantName ?? "—"}</TableCell>
-                      <TableCell className="text-right tabular-nums">{t.count.toLocaleString("tr-TR")}</TableCell>
-                      <TableCell className="text-right tabular-nums">{t.inputTokens.toLocaleString("tr-TR")}</TableCell>
-                      <TableCell className="text-right tabular-nums">{t.outputTokens.toLocaleString("tr-TR")}</TableCell>
-                      <TableCell className="text-right tabular-nums font-medium">${Number(t.total).toFixed(4)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader><CardTitle>AI İstek Logu</CardTitle></CardHeader>
-        <CardContent><AiUsageLog /></CardContent>
       </Card>
     </div>
   );

@@ -1,13 +1,20 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createAiModel, updateAiModel, deleteAiModels, listAiUsagePage, type AiProviderKind, type AiUsageRow } from "@velocity/db";
+import { createAiModel, updateAiModel, deleteAiModels, listAiUsagePage, getAiTotalCostUsd, costByTenant, type AiProviderKind, type AiUsageRow, type AiCostByTenant } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 
 /** Admin: tüm AI isteklerinin sayfalı logu (DataGrid fetcher). */
 export async function fetchAiUsage(q: { pageIndex: number; pageSize: number }, filters: { status?: string; feature?: string }): Promise<{ rows: AiUsageRow[]; total: number }> {
   await requirePlatformAdmin();
   return listAiUsagePage({ pageIndex: q.pageIndex, pageSize: q.pageSize, status: filters.status || undefined, feature: filters.feature || undefined });
+}
+
+/** Admin: AI maliyet özeti (toplam + istek sayısı + müşteri kırılımı). */
+export async function getAiCostSummary(): Promise<{ total: number; requestCount: number; byTenant: AiCostByTenant[] }> {
+  await requirePlatformAdmin();
+  const [total, page, byTenant] = await Promise.all([getAiTotalCostUsd(), listAiUsagePage({ pageIndex: 0, pageSize: 1 }), costByTenant()]);
+  return { total, requestCount: page.total, byTenant };
 }
 
 export async function saveModel(formData: FormData): Promise<void> {

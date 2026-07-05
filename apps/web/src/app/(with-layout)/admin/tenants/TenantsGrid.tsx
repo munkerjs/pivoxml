@@ -16,7 +16,7 @@ const statusBadge: Record<string, React.ReactNode> = {
 export function TenantsGrid() {
   const router = useRouter();
   const columns = useMemo<ColumnDef<TenantListRow, unknown>[]>(() => [
-    { accessorKey: "name", header: "Müşteri", enableSorting: false },
+    { accessorKey: "name", header: "Müşteri", enableSorting: false, cell: ({ row }) => <button onClick={() => router.push(`/admin/tenants/${row.original.id}`)} className="font-medium text-primary hover:underline">{row.original.name}</button> },
     { accessorKey: "slug", header: "Slug", enableSorting: false },
     { accessorKey: "packageName", header: "Paket", enableSorting: false, cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "memberCount", header: "Kullanıcı", enableSorting: false },

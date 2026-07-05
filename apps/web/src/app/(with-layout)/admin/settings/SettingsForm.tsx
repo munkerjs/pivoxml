@@ -10,11 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { saveSettings } from "./actions";
+import { AiCostReport } from "../ai/AiCostReport";
 
 const secretBadge = (set: boolean) =>
   set ? <Badge variant="success">kayıtlı</Badge> : <Badge variant="secondary">boş</Badge>;
-
-const PROVIDER_LABEL: Record<string, string> = { anthropic: "Anthropic API Anahtarı", openai: "OpenAI API Anahtarı", gemini: "Gemini API Anahtarı" };
 
 function Field({ label, children, badge }: { label: string; children: React.ReactNode; badge?: React.ReactNode }) {
   return (
@@ -40,8 +39,6 @@ function Select({ name, defaultValue, options }: { name: string; defaultValue: s
 export default function SettingsForm({ settings: s, aiModels }: { settings: PlatformSettingsView; aiModels: AiModelRow[] }) {
   const [saving, setSaving] = useState(false);
   const [activeModelId, setActiveModelId] = useState(s.activeAiModelId ?? "");
-  const activeProvider = aiModels.find((m) => m.id === activeModelId)?.provider as "anthropic" | "openai" | "gemini" | undefined;
-  const providerKeySet: Record<string, boolean> = { anthropic: s.anthropicKeySet, openai: s.openaiKeySet, gemini: s.geminiKeySet };
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -155,25 +152,10 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
                 </select>
               </Field>
               {aiModels.length === 0 && (
-                <p className="text-sm text-muted-foreground">Henüz model yok. <a href="/admin/ai" className="text-foreground hover:underline">Yapay Zeka</a> sayfasından ücret politikasıyla model ekleyin.</p>
+                <p className="text-sm text-muted-foreground">Henüz model yok. <a href="/admin/ai" className="text-foreground hover:underline">AI Modelleri</a> sayfasından ücret politikasıyla model ekleyin.</p>
               )}
-              {activeProvider && !providerKeySet[activeProvider] && (
-                <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-sm text-amber-700 dark:text-amber-400">
-                  Seçili model <strong>{activeProvider}</strong> sağlayıcısını kullanıyor, ancak <strong>{activeProvider}</strong> API anahtarı kayıtlı değil. Aşağıdan <strong>{PROVIDER_LABEL[activeProvider]}</strong> alanına anahtarı girip kaydedin.
-                </p>
-              )}
-              <p className="text-sm text-muted-foreground">Seçilen modelin sağlayıcısına ait API anahtarı kullanılır; tüm kullanımlar loglanır.</p>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Anthropic API Anahtarı" badge={secretBadge(s.anthropicKeySet)}>
-                  <Input name="anthropicApiKey" type="password" placeholder={s.anthropicKeySet ? "Değiştirmek için girin" : "sk-ant-..."} />
-                </Field>
-                <Field label="OpenAI API Anahtarı" badge={secretBadge(s.openaiKeySet)}>
-                  <Input name="openaiApiKey" type="password" placeholder={s.openaiKeySet ? "Değiştirmek için girin" : "sk-..."} />
-                </Field>
-                <Field label="Gemini API Anahtarı" badge={secretBadge(s.geminiKeySet)}>
-                  <Input name="geminiApiKey" type="password" placeholder={s.geminiKeySet ? "Değiştirmek için girin" : "AIza..."} />
-                </Field>
-              </div>
+              <p className="rounded-md border bg-muted/40 p-2 text-sm text-muted-foreground">API anahtarları artık <strong>her müşteri kendi hesabından</strong> yönetir (Araçlar → Entegrasyonlar). Platform anahtarı tutulmaz. Aşağıda tüm müşterilerin AI kullanımı ve maliyeti raporlanır.</p>
+              <AiCostReport />
             </TabsContent>
 
             <TabsContent value="payment">

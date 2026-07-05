@@ -73,25 +73,37 @@ export const appNav: NavGroup[] = [
 
 export const adminNav: NavGroup[] = [
   {
-    label: "Yönetim",
-    icon: ShieldCheck,
+    label: "Genel Bakış",
+    icon: Gauge,
     items: [
       { label: "Yönetim Paneli", href: "/admin", icon: ShieldCheck },
-      { label: "Müşteriler", href: "/admin/tenants", icon: Building2 },
-      { label: "Paketler", href: "/admin/packages", icon: Package },
-      { label: "İçerikler", href: "/admin/content", icon: FileText },
-      { label: "Genel Ayarlar", href: "/admin/settings", icon: Settings },
     ],
   },
   {
-    label: "Diğer",
-    icon: MoreHorizontal,
+    label: "Müşteri Yönetimi",
+    icon: Building2,
     items: [
-      { label: "Bildirim Gönder", href: "/admin/notifications", icon: BellRing },
-      { label: "Cron & Kuyruk", href: "/admin/queues", icon: Timer },
-      { label: "Mail Şablonları", href: "/admin/mail-templates", icon: Mail },
+      { label: "Müşteriler", href: "/admin/tenants", icon: Building2 },
+      { label: "Paketler", href: "/admin/packages", icon: Package },
       { label: "Provizyonlar", href: "/admin/provisions", icon: Receipt },
-      { label: "Yapay Zeka", href: "/admin/ai", icon: Sparkles },
+    ],
+  },
+  {
+    label: "İçerik & İletişim",
+    icon: FileText,
+    items: [
+      { label: "İçerikler", href: "/admin/content", icon: FileText },
+      { label: "Mail Şablonları", href: "/admin/mail-templates", icon: Mail },
+      { label: "Bildirim Gönder", href: "/admin/notifications", icon: BellRing },
+    ],
+  },
+  {
+    label: "Sistem & İzleme",
+    icon: Timer,
+    items: [
+      { label: "Cron & Kuyruk", href: "/admin/queues", icon: Timer },
+      { label: "AI Modelleri", href: "/admin/ai", icon: Sparkles },
+      { label: "Genel Ayarlar", href: "/admin/settings", icon: Settings },
       { label: "Geliştirme Notları", href: "/admin/dev-notes", icon: NotebookPen },
     ],
   },

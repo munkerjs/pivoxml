@@ -60,7 +60,7 @@ export function NotificationBell() {
         <Button variant="ghost" size="icon" className="relative" aria-label="Bildirimler">
           <Bell className="size-5" />
           {unread > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold leading-4 text-destructive-foreground">
+            <span className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
               {unread > 99 ? "99+" : unread}
             </span>
           )}
