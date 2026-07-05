@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, RefreshCw, ArrowLeft, ExternalLink, Sparkles, ChevronUp, ChevronDown, X } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, RefreshCw, ArrowLeft, ExternalLink, Sparkles, ChevronUp, ChevronDown, X, ImagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,10 +10,11 @@ import { RichEditor } from "@/components/ui/RichEditor";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { confirmDialog } from "@/lib/confirm";
 import {
-  listWpPosts, getWpPost, saveWpPost, deleteWpPost, listWpCategories, listWpTags,
+  listWpPosts, getWpPost, saveWpPost, deleteWpPost, listWpCategories, listWpTags, uploadImageToWp,
   generateBlogTitles, generateBlogOutline, generateBlogContent,
-  type WpPost, type WpTerm, type OutlineItem,
+  type WpPost, type WpTerm, type OutlineItem, type StockImage,
 } from "../blogActions";
+import { ImagePicker } from "./ImagePicker";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 const ta = "min-h-16 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -21,9 +22,10 @@ const ta = "min-h-16 w-full rounded-md border border-input bg-transparent px-3 p
 type EditorState = {
   id?: number; title: string; content: string; excerpt: string; status: string;
   categoryIds: number[]; tagIds: number[];
+  featuredMediaId: number; featuredImageUrl: string | null; uploadedMediaIds: number[];
   topic: string; productName: string; productUrl: string;
 };
-const EMPTY: EditorState = { title: "", content: "", excerpt: "", status: "draft", categoryIds: [], tagIds: [], topic: "", productName: "", productUrl: "" };
+const EMPTY: EditorState = { title: "", content: "", excerpt: "", status: "draft", categoryIds: [], tagIds: [], featuredMediaId: 0, featuredImageUrl: null, uploadedMediaIds: [], topic: "", productName: "", productUrl: "" };
 
 export function BlogManager({ channelId }: { channelId: string }) {
   const [posts, setPosts] = React.useState<WpPost[] | null>(null);
@@ -48,12 +50,12 @@ export function BlogManager({ channelId }: { channelId: string }) {
     const r = await getWpPost(channelId, p.id);
     setLoadingPost(false);
     if (!r.ok || !r.item) return toast.error(r.error ?? "Yazı alınamadı");
-    setEditor({ id: r.item.id, title: r.item.title, content: r.item.content, excerpt: r.item.excerpt, status: r.item.status, categoryIds: r.item.categoryIds, tagIds: r.item.tagIds, topic: "", productName: "", productUrl: "" });
+    setEditor({ id: r.item.id, title: r.item.title, content: r.item.content, excerpt: r.item.excerpt, status: r.item.status, categoryIds: r.item.categoryIds, tagIds: r.item.tagIds, featuredMediaId: r.item.featuredMediaId, featuredImageUrl: r.item.featuredImageUrl, uploadedMediaIds: [], topic: "", productName: "", productUrl: "" });
   };
   const del = async (p: WpPost) => {
     if (!(await confirmDialog({ text: `"${p.title}" yazısı silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return;
     const r = await deleteWpPost(channelId, p.id);
-    if (r.ok) { toast.success("Silindi"); loadPosts(); } else toast.error(r.error ?? "Silinemedi");
+    if (r.ok) { toast.success(r.mediaDeleted ? `Silindi (${r.mediaDeleted} görsel de temizlendi)` : "Silindi"); loadPosts(); } else toast.error(r.error ?? "Silinemedi");
   };
 
   if (editor) return <Editor channelId={channelId} cats={cats} tags={tags} state={editor} setState={setEditor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); loadPosts(); }} />;
@@ -96,7 +98,27 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
   const [titles, setTitles] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState<"" | "titles" | "outline" | "content" | "save">("");
   const [inject, setInject] = React.useState<{ html?: string; nonce: number }>({ nonce: 0 });
+  const [injectImg, setInjectImg] = React.useState<{ src: string; alt: string; nonce: number }>({ src: "", alt: "", nonce: 0 });
+  const [picker, setPicker] = React.useState<null | "featured" | "content">(null);
+  const [uploading, setUploading] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement>(null);
+
+  // Görsel seçilince WP'ye yükle; öne çıkan ise state'e yaz, içerik ise editöre enjekte et. Her iki durumda medya id takip edilir.
+  const onPickImage = async (img: StockImage) => {
+    const mode = picker;
+    setUploading(true);
+    const r = await uploadImageToWp(channelId, img.full, img.alt, state.id, img.downloadTrigger);
+    setUploading(false);
+    if (!r.ok || !r.sourceUrl || !r.mediaId) return toast.error(r.error ?? "Görsel yüklenemedi");
+    setState((s) => (s ? { ...s, uploadedMediaIds: [...s.uploadedMediaIds, r.mediaId!] } : s));
+    if (mode === "featured") {
+      setState((s) => (s ? { ...s, featuredMediaId: r.mediaId!, featuredImageUrl: r.sourceUrl! } : s));
+      toast.success("Öne çıkan görsel ayarlandı");
+    } else {
+      setInjectImg({ src: r.sourceUrl, alt: img.alt, nonce: Date.now() });
+      toast.success("Görsel içeriğe eklendi");
+    }
+  };
 
   const genTitles = async () => { setBusy("titles"); const r = await generateBlogTitles(state.topic, state.productName); setBusy(""); if (r.ok) setTitles(r.titles ?? []); else toast.error(r.error ?? "Hata"); };
   const genOutline = async () => { setBusy("outline"); const r = await generateBlogOutline(state.topic, state.title, state.productName); setBusy(""); if (r.ok) setOutline(r.outline ?? []); else toast.error(r.error ?? "Hata"); };
@@ -119,7 +141,7 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
     const categoryIds = fd ? fd.getAll("categoryIds").map(Number) : state.categoryIds;
     const tagIds = fd ? fd.getAll("tagIds").map(Number) : state.tagIds;
     setBusy("save");
-    const r = await saveWpPost(channelId, { id: state.id, title: state.title, content, excerpt: state.excerpt, status: state.status, categoryIds, tagIds });
+    const r = await saveWpPost(channelId, { id: state.id, title: state.title, content, excerpt: state.excerpt, status: state.status, categoryIds, tagIds, featuredMediaId: state.featuredMediaId, attachMediaIds: state.uploadedMediaIds });
     setBusy("");
     if (r.ok) { toast.success(state.id ? "Yazı güncellendi" : "Yazı oluşturuldu"); onSaved(); } else toast.error(r.error ?? "Kaydedilemedi");
   };
@@ -169,7 +191,33 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
 
       {/* Yazı alanları */}
       <Field label="Başlık"><Input value={state.title} onChange={(e) => set("title", e.target.value)} placeholder="Yazı başlığı" /></Field>
-      <div className="space-y-1.5"><Label>İçerik</Label><RichEditor key={state.id ?? "new"} name="content" defaultValue={state.content} injectHtml={inject.html} injectNonce={inject.nonce} /></div>
+
+      {/* Öne çıkan görsel */}
+      <div className="space-y-1.5">
+        <Label>Öne Çıkan Görsel</Label>
+        <div className="flex items-center gap-3">
+          {state.featuredImageUrl ? (
+            <div className="relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={state.featuredImageUrl} alt="Öne çıkan" className="h-20 w-32 rounded-md border object-cover" />
+              <button type="button" title="Kaldır" onClick={() => setState((s) => (s ? { ...s, featuredMediaId: 0, featuredImageUrl: null } : s))}
+                className="absolute -right-2 -top-2 rounded-full border bg-background p-0.5 text-destructive shadow"><X className="size-3.5" /></button>
+            </div>
+          ) : <div className="flex h-20 w-32 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">Görsel yok</div>}
+          <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => setPicker("featured")}>
+            {uploading && picker === "featured" ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />} {state.featuredImageUrl ? "Değiştir" : "Görsel Seç"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between"><Label>İçerik</Label>
+          <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => setPicker("content")}>
+            {uploading && picker === "content" ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />} İçeriğe Görsel Ekle
+          </Button>
+        </div>
+        <RichEditor key={state.id ?? "new"} name="content" defaultValue={state.content} injectHtml={inject.html} injectNonce={inject.nonce} injectImage={{ src: injectImg.src, alt: injectImg.alt }} injectImageNonce={injectImg.nonce} />
+      </div>
       <Field label="Özet (opsiyonel)"><textarea className={ta} value={state.excerpt} onChange={(e) => set("excerpt", e.target.value)} /></Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Durum"><select className={sel} value={state.status} onChange={(e) => set("status", e.target.value)}><option value="draft">Taslak</option><option value="publish">Yayında</option><option value="pending">Beklemede</option><option value="private">Gizli</option></select></Field>
@@ -180,6 +228,8 @@ function Editor({ channelId, cats, tags, state, setState, onClose, onSaved }: {
         <Button type="button" variant="outline" onClick={onClose}>Vazgeç</Button>
         <Button type="submit" disabled={busy === "save"}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
       </div>
+
+      <ImagePicker open={picker !== null} onClose={() => setPicker(null)} onSelect={onPickImage} defaultQuery={state.topic || state.productName || state.title} />
     </form>
   );
 }

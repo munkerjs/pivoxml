@@ -3,6 +3,7 @@ import * as React from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
+import Image from "@tiptap/extension-image";
 import { Bold, Italic, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, Quote, Link2, Unlink, Undo, Redo, Code2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -19,14 +20,16 @@ const Sep = () => <div className="mx-0.5 my-1 w-px bg-border" />;
 /**
  * Tiptap zengin editör; HTML çıktısını `name` adlı gizli input'a yazar.
  * injectNonce her değiştiğinde injectHtml editöre programatik yazılır (ör. AI ile Doldur).
+ * injectImageNonce her değiştiğinde injectImage ({src, alt}) imleç konumuna görsel olarak eklenir.
  */
-export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number }) {
+export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce, injectImage, injectImageNonce }: { name: string; defaultValue?: string; injectHtml?: string; injectNonce?: number; injectImage?: { src: string; alt?: string }; injectImageNonce?: number }) {
   const [html, setHtml] = React.useState(defaultValue);
   const [source, setSource] = React.useState(false); // HTML kaynak (kod) görünümü
   const editor = useEditor({
     extensions: [
       StarterKit,
       Link.configure({ openOnClick: false, autolink: true, HTMLAttributes: { class: "text-primary underline", rel: "noopener noreferrer", target: "_blank" } }),
+      Image.configure({ inline: false, HTMLAttributes: { class: "rounded-md max-w-full h-auto" } }),
     ],
     content: defaultValue,
     immediatelyRender: false,
@@ -38,6 +41,14 @@ export function RichEditor({ name, defaultValue = "", injectHtml, injectNonce }:
     if (injectNonce && editor && injectHtml != null) { editor.commands.setContent(injectHtml); setHtml(injectHtml); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [injectNonce]);
+
+  React.useEffect(() => {
+    if (injectImageNonce && editor && injectImage?.src) {
+      editor.chain().focus().setImage({ src: injectImage.src, alt: injectImage.alt ?? "" }).run();
+      setHtml(editor.getHTML());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [injectImageNonce]);
 
   const setLink = React.useCallback(() => {
     if (!editor) return;

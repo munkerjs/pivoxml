@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getActiveAiConfigForTenant, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
 import { generateText, extractJson } from "@/lib/ai/generate";
@@ -23,8 +23,8 @@ async function errMsg(res: Response): Promise<string> {
 
 // ————————————————————————————————— Yazılar (CRUD) —————————————————————————————————
 export interface WpPost { id: number; title: string; status: string; date: string; link: string }
-export interface WpPostDetail { id: number; title: string; content: string; excerpt: string; status: string; categoryIds: number[]; tagIds: number[] }
-export interface WpPostInput { id?: number; title: string; content: string; excerpt?: string; status?: string; categoryIds?: number[]; tagIds?: number[] }
+export interface WpPostDetail { id: number; title: string; content: string; excerpt: string; status: string; categoryIds: number[]; tagIds: number[]; featuredMediaId: number; featuredImageUrl: string | null }
+export interface WpPostInput { id?: number; title: string; content: string; excerpt?: string; status?: string; categoryIds?: number[]; tagIds?: number[]; featuredMediaId?: number | null; attachMediaIds?: number[] }
 export interface WpTerm { id: number; name: string }
 
 export async function listWpPosts(channelId: string): Promise<{ ok: boolean; items?: WpPost[]; error?: string }> {
@@ -47,12 +47,16 @@ export async function getWpPost(channelId: string, id: number): Promise<{ ok: bo
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
-    const res = await wpV2Request(c, `/posts/${id}?context=edit`);
+    const res = await wpV2Request(c, `/posts/${id}?context=edit&_embed=wp:featuredmedia`);
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     const p = (await res.json()) as Record<string, any>;
+    const featuredMediaId = Number(p.featured_media ?? 0) || 0;
+    const embedded = p._embedded?.["wp:featuredmedia"]?.[0];
+    const featuredImageUrl = embedded?.source_url ? String(embedded.source_url) : null;
     return { ok: true, item: {
       id: Number(p.id), title: String(p.title?.raw ?? p.title?.rendered ?? ""), content: String(p.content?.raw ?? ""), excerpt: String(p.excerpt?.raw ?? ""),
       status: String(p.status ?? "draft"), categoryIds: (p.categories ?? []).map(Number), tagIds: (p.tags ?? []).map(Number),
+      featuredMediaId, featuredImageUrl,
     } };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
@@ -65,23 +69,58 @@ export async function saveWpPost(channelId: string, input: WpPostInput): Promise
     title: input.title, content: input.content ?? "", excerpt: input.excerpt ?? "", status: input.status || "draft",
     categories: input.categoryIds ?? [], tags: input.tagIds ?? [],
   };
+  // featured_media: sayı → ayarla, 0/null → temizle. undefined → dokunma.
+  if (input.featuredMediaId !== undefined) body.featured_media = input.featuredMediaId ?? 0;
   try {
     const res = input.id
       ? await wpV2Request(c, `/posts/${input.id}`, { method: "POST", body: JSON.stringify(body) })
       : await wpV2Request(c, "/posts", { method: "POST", body: JSON.stringify(body) });
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     const p = (await res.json()) as Record<string, any>;
-    return { ok: true, id: Number(p.id), link: String(p.link ?? "") };
+    const postId = Number(p.id);
+    // Bu oturumda yüklenen tüm medyayı yazıya bağla (post silinince ?parent ile temizlenebilsin).
+    if (postId && input.attachMediaIds?.length) {
+      await Promise.allSettled(input.attachMediaIds.map((mid) =>
+        wpV2Request(c, `/media/${mid}`, { method: "POST", body: JSON.stringify({ post: postId }) })));
+    }
+    return { ok: true, id: postId, link: String(p.link ?? "") };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-export async function deleteWpPost(channelId: string, id: number): Promise<{ ok: boolean; error?: string }> {
+export async function deleteWpPost(channelId: string, id: number): Promise<{ ok: boolean; error?: string; mediaDeleted?: number; mediaFailed?: number }> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try {
+    // 1) Silmeden ÖNCE bu yazıya ait medya kimliklerini topla: öne çıkan + parent==postId ekleri.
+    //    (WordPress yazıyı silince eklenmiş medyayı otomatik silmez.)
+    const mediaIds = new Set<number>();
+    try {
+      const meta = await wpV2Request(c, `/posts/${id}?context=edit&_fields=featured_media`);
+      if (meta.ok) { const fm = Number(((await meta.json()) as any)?.featured_media ?? 0); if (fm > 0) mediaIds.add(fm); }
+    } catch { /* öne çıkan alınamadı — devam */ }
+    try {
+      for (let page = 1; page <= 10; page++) {
+        const m = await wpV2Request(c, `/media?parent=${id}&per_page=100&page=${page}&_fields=id`);
+        if (!m.ok) break;
+        const arr = (await m.json()) as Record<string, any>[];
+        arr.forEach((x) => { const mid = Number(x?.id ?? 0); if (mid > 0) mediaIds.add(mid); });
+        if (arr.length < 100) break;
+      }
+    } catch { /* ekli medya listelenemedi — devam */ }
+
+    // 2) Yazıyı sil.
     const res = await wpV2Request(c, `/posts/${id}?force=true`, { method: "DELETE" });
     if (!res.ok) return { ok: false, error: await errMsg(res) };
-    return { ok: true };
+
+    // 3) Toplanan medyayı temizle (hatalar yazı silmeyi bozmaz).
+    let mediaDeleted = 0, mediaFailed = 0;
+    for (const mid of mediaIds) {
+      try {
+        const dm = await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" });
+        if (dm.ok) mediaDeleted++; else mediaFailed++;
+      } catch { mediaFailed++; }
+    }
+    return { ok: true, mediaDeleted, mediaFailed };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -105,6 +144,66 @@ export async function listWpTags(channelId: string): Promise<{ ok: boolean; item
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   try { return { ok: true, items: await listTerms(c, "tags") }; } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+// ————————————————————————————————— Görseller (Pexels/Unsplash + WP medya) —————————————————————————————————
+export type ImageSource = "pexels" | "unsplash";
+export interface StockImage { id: string; thumb: string; full: string; alt: string; credit: string; creditUrl: string; downloadTrigger?: string }
+
+/** Kiracının kayıtlı anahtarıyla Pexels/Unsplash görsel araması. channelId gereksiz — kiracı bağlamı yeterli. */
+export async function searchStockImages(source: ImageSource, query: string, page = 1): Promise<{ ok: boolean; items?: StockImage[]; error?: string }> {
+  if (!query.trim()) return { ok: false, error: "Arama terimi girin." };
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const keys = await getImageProviderKeysForTenant(tid);
+  try {
+    if (source === "pexels") {
+      if (!keys.pexels) return { ok: false, error: "Pexels anahtarı yok. Araçlar → Yapay Zeka'dan ekleyin." };
+      const res = await fetch(`https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=24&page=${page}&locale=tr-TR`, { headers: { Authorization: keys.pexels } });
+      if (!res.ok) return { ok: false, error: `Pexels HTTP ${res.status}` };
+      const j = (await res.json()) as any;
+      const items: StockImage[] = (j.photos ?? []).map((p: any) => ({ id: String(p.id), thumb: String(p.src?.medium ?? p.src?.small ?? ""), full: String(p.src?.large2x ?? p.src?.large ?? p.src?.original ?? ""), alt: String(p.alt ?? query), credit: String(p.photographer ?? "Pexels"), creditUrl: String(p.url ?? "https://www.pexels.com") }));
+      return { ok: true, items };
+    }
+    if (!keys.unsplash) return { ok: false, error: "Unsplash anahtarı yok. Araçlar → Yapay Zeka'dan ekleyin." };
+    const res = await fetch(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=24&page=${page}`, { headers: { Authorization: `Client-ID ${keys.unsplash}` } });
+    if (!res.ok) return { ok: false, error: `Unsplash HTTP ${res.status}` };
+    const j = (await res.json()) as any;
+    const items: StockImage[] = (j.results ?? []).map((p: any) => ({ id: String(p.id), thumb: String(p.urls?.small ?? p.urls?.thumb ?? ""), full: String(p.urls?.regular ?? p.urls?.full ?? ""), alt: String(p.alt_description ?? p.description ?? query), credit: String(p.user?.name ?? "Unsplash"), creditUrl: String(p.links?.html ?? "https://unsplash.com"), downloadTrigger: p.links?.download_location ? String(p.links.download_location) : undefined }));
+    return { ok: true, items };
+  } catch (e) { return { ok: false, error: "Görsel araması başarısız: " + (e as Error).message }; }
+}
+
+/**
+ * Uzak görseli indirip WordPress medya kütüphanesine yükler. postId verilirse ekleme (parent) olarak bağlar
+ * (yazı silinince ?parent ile temizlenebilsin). Unsplash için download_location tetiklenir (API kuralı).
+ */
+export async function uploadImageToWp(channelId: string, imageUrl: string, alt: string, postId?: number, downloadTrigger?: string): Promise<{ ok: boolean; mediaId?: number; sourceUrl?: string; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    if (downloadTrigger) {
+      const tid = await currentTenantId();
+      const keys = tid ? await getImageProviderKeysForTenant(tid) : { unsplash: null, pexels: null };
+      if (keys.unsplash) { try { await fetch(`${downloadTrigger}${downloadTrigger.includes("?") ? "&" : "?"}client_id=${keys.unsplash}`); } catch { /* tetikleme başarısız — kritik değil */ } }
+    }
+    const img = await fetch(imageUrl);
+    if (!img.ok) return { ok: false, error: `Görsel indirilemedi (HTTP ${img.status}).` };
+    const contentType = img.headers.get("content-type") || "image/jpeg";
+    const ext = contentType.includes("png") ? "png" : contentType.includes("webp") ? "webp" : "jpg";
+    const buf = Buffer.from(await img.arrayBuffer());
+    const safe = (alt || "gorsel").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "gorsel";
+    const filename = `${safe}-${Date.now()}.${ext}`;
+    const res = await wpV2Request(c, "/media", { method: "POST", headers: { "Content-Type": contentType, "Content-Disposition": `attachment; filename="${filename}"` }, body: buf });
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    const m = (await res.json()) as Record<string, any>;
+    const mediaId = Number(m.id);
+    // alt metni + (varsa) yazıya bağla.
+    const patch: Record<string, unknown> = { alt_text: alt || "" };
+    if (postId) patch.post = postId;
+    try { await wpV2Request(c, `/media/${mediaId}`, { method: "POST", body: JSON.stringify(patch) }); } catch { /* meta güncellenemedi — kritik değil */ }
+    return { ok: true, mediaId, sourceUrl: String(m.source_url ?? m.guid?.rendered ?? "") };
+  } catch (e) { return { ok: false, error: "Yükleme başarısız: " + (e as Error).message }; }
 }
 
 // ————————————————————————————————— AI içerik üretimi —————————————————————————————————
