@@ -3,13 +3,15 @@ import { auth } from "@/auth";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import {
   listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
-  listChannelsPage, listMyNotifications,
+  listChannelsPage, listMyNotifications, aiUsageDailyForTenant, aiCostByModelForTenant,
+  type AiDailyPoint, type AiCostByModel,
 } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/feeds/format";
+import { AiCostChart, PipelineDonut, ByModelBars } from "./DashboardCharts";
 import {
   Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Radar,
-  ArrowRight, Bell, ClipboardList, SlidersHorizontal,
+  ArrowRight, Bell, ClipboardList, SlidersHorizontal, Bot,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +26,9 @@ export default async function DashboardPage() {
 
   let nSup = 0, nFeed = 0, nPool = 0, nPending = 0, nPublished = 0, nChan = 0;
   let notifs: Awaited<ReturnType<typeof listMyNotifications>> = [];
+  let aiDaily: AiDailyPoint[] = [], aiByModel: AiCostByModel[] = [];
   if (tid) {
-    const [sup, feed, pool, pend, pub, chan, ns] = await Promise.all([
+    const [sup, feed, pool, pend, pub, chan, ns, ad, am] = await Promise.all([
       listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
       listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
       getAllFeedProductTabCounts(tid),
@@ -33,15 +36,19 @@ export default async function DashboardPage() {
       listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "yes" } }),
       listChannelsPage(tid, { pageIndex: 0, pageSize: 1 }),
       uid ? listMyNotifications(tid, uid, 6) : Promise.resolve([]),
+      aiUsageDailyForTenant(tid, 30),
+      aiCostByModelForTenant(tid),
     ]);
     nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; notifs = ns;
+    aiDaily = ad; aiByModel = am;
   }
+  const aiCost30 = aiDaily.reduce((s, d) => s + d.costUsd, 0);
 
   const stats = [
     { label: "Tedarikçiler", value: nSup, icon: Truck, href: "/suppliers" },
     { label: "Tedarikçi Feed'leri", value: nFeed, icon: CloudDownload, href: "/feeds" },
     { label: "Bağlı Siteler", value: nChan, icon: Store, href: "/channels" },
-    { label: "Rakip Fiyat Takibi", value: "", icon: Radar, href: "/pricing-rules/competitors" },
+    { label: "AI Maliyeti (30g)", value: "$" + aiCost30.toFixed(2), icon: Bot, href: "/tools/ai" },
   ];
 
   const pipeline = [
@@ -108,7 +115,34 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Grafikler */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="flex items-center gap-2 text-base"><Bot className="size-4" /> AI Kullanım Maliyeti (30 gün)</CardTitle>
+            <Link href="/tools/ai" className="text-xs text-primary hover:underline">Ayarlar</Link>
+          </CardHeader>
+          <CardContent><AiCostChart points={aiDaily} days={30} /></CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Ürün Hattı Dağılımı</CardTitle></CardHeader>
+          <CardContent>
+            <PipelineDonut segments={[
+              { label: "Bekleme Havuzu", value: nPool, color: "var(--chart-1)" },
+              { label: "İşlem Bekleyen", value: nPending, color: "var(--chart-4)" },
+              { label: "Yayında", value: nPublished, color: "var(--chart-2)" },
+            ]} />
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        {/* Model bazında AI */}
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Model Bazında AI Harcaması</CardTitle></CardHeader>
+          <CardContent><ByModelBars rows={aiByModel} /></CardContent>
+        </Card>
+
         {/* Son bildirimler */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">

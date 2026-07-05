@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
 
@@ -114,6 +114,37 @@ export async function costByModel(db: Database = getDb()): Promise<AiCostByModel
 export interface AiCostByTenant {
   tenantId: string | null; tenantName: string | null;
   total: string; inputTokens: number; outputTokens: number; count: number;
+}
+
+export interface AiDailyPoint { day: string; costUsd: number; inputTokens: number; outputTokens: number; count: number }
+
+/** Bir tenant'ın son N günlük AI harcaması, güne göre gruplu (kontrol paneli grafiği). */
+export async function aiUsageDailyForTenant(tenantId: string, days = 30, db: Database = getDb()): Promise<AiDailyPoint[]> {
+  const since = new Date(Date.now() - days * 86_400_000);
+  const dayExpr = sql<string>`to_char(${schema.aiUsageLogs.createdAt}, 'YYYY-MM-DD')`;
+  const rows = await db.select({
+    day: dayExpr,
+    costUsd: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`,
+    inputTokens: sql<number>`coalesce(sum(${schema.aiUsageLogs.inputTokens}),0)::int`,
+    outputTokens: sql<number>`coalesce(sum(${schema.aiUsageLogs.outputTokens}),0)::int`,
+    count: count(),
+  }).from(schema.aiUsageLogs)
+    .where(and(eq(schema.aiUsageLogs.tenantId, tenantId), gte(schema.aiUsageLogs.createdAt, since)))
+    .groupBy(dayExpr).orderBy(dayExpr);
+  return rows.map((r) => ({ day: r.day, costUsd: Number(r.costUsd), inputTokens: r.inputTokens, outputTokens: r.outputTokens, count: r.count }));
+}
+
+/** Bir tenant'ın model bazında AI harcaması (kontrol paneli grafiği). */
+export async function aiCostByModelForTenant(tenantId: string, db: Database = getDb()): Promise<AiCostByModel[]> {
+  const rows = await db.select({
+    modelId: schema.aiUsageLogs.modelId,
+    total: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`,
+    count: count(),
+  }).from(schema.aiUsageLogs)
+    .where(eq(schema.aiUsageLogs.tenantId, tenantId))
+    .groupBy(schema.aiUsageLogs.modelId)
+    .orderBy(desc(sql`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`));
+  return rows as AiCostByModel[];
 }
 
 /** Müşteri (tenant) bazında AI harcaması — kim ne kadar token/maliyet tüketmiş. Platform-admin raporu. */
