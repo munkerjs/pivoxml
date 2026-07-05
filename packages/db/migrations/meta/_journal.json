@@ -442,6 +442,13 @@
       "when": 1783233126915,
       "tag": "0062_funny_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1783237871881,
+      "tag": "0063_flaky_the_stranger",
+      "breakpoints": true
     }
   ]
 }

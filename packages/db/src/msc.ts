@@ -24,6 +24,23 @@ export async function listPublishedProductLinks(tenantId: string): Promise<{ id:
   });
 }
 
+/** Belirli bir kanala (siteye) yayınlanmış ürünler + o sitedeki canlı linkleri (blog ürün seçici için). */
+export async function listPublishedProductLinksForChannel(tenantId: string, channelId: string): Promise<{ id: string; name: string; url: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select m.id, m.name, ch.store_url as store_url, mp.woo_product_id as woo_id
+      from msc_publications mp
+      join channels ch on ch.id = mp.channel_id
+      join master_stock_cards m on m.id = mp.msc_id
+      where mp.channel_id = ${channelId} and mp.woo_product_id is not null and coalesce(ch.store_url, '') <> ''
+      order by m.name
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    return (list as { id: string; name: string; store_url: string; woo_id: string | number }[])
+      .map((r) => ({ id: r.id, name: r.name, url: `${String(r.store_url).replace(/\/$/, "")}/?p=${r.woo_id}` }));
+  });
+}
+
 export interface RemovedPublicationRow { pubId: string; mscId: string; productName: string; sku: string | null; siteName: string; removedAt: Date }
 /** 404 Monitörü: XML'den kaldırıldığı için yayını "removed" işaretlenen (stoğu 0'a çekilen) ürünler. */
 export async function listRemovedPublications(tenantId: string): Promise<RemovedPublicationRow[]> {

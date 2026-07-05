@@ -42,7 +42,7 @@ export {
 export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
-export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku, listPublishedProductLinks, listRemovedPublications } from "./msc";
+export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku, listPublishedProductLinks, listPublishedProductLinksForChannel, listRemovedPublications } from "./msc";
 export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, BrandCategoryFacets, MscSkuHit, RemovedPublicationRow } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected, setChannelSettings } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, SmartMatchField, ChannelSettings, ChannelCredentials, ChannelsPageQuery } from "./channels";
@@ -84,6 +84,8 @@ export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
 export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets } from "./scrape-targets";
 export type { ScrapeTargetRow, ScrapeTargetInput } from "./scrape-targets";
+export { normalizeBlogTitle, listBlogPlans, getBlogPlan, createBlogPlan, updateBlogPlan, deleteBlogPlan, setBlogPlanRun, listScheduledBlogPlans, listGeneratedTitles, isGeneratedTitleUsed, logGeneratedPost } from "./blog-plans";
+export type { BlogPlanRow, BlogPlanInput } from "./blog-plans";
 export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked } from "./competitor-links";
 export type { CompetitorLinkRow, CompetitorCompareLink } from "./competitor-links";
 export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, setMscReprice } from "./repricing-rules";
