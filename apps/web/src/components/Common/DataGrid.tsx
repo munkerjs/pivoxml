@@ -67,6 +67,8 @@ export interface DataGridProps<T> {
   onClearFilters?: () => void;
   /** Filtreler butonundaki aktif filtre rozeti. */
   activeFilterCount?: number;
+  /** Seçim değiştikçe seçili satır id'lerini üst bileşene bildirir (özel toplu işlem çubuğu için). */
+  onSelectionChange?: (ids: string[]) => void;
 }
 
 function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -83,7 +85,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
   enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft,
-  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility,
+  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
@@ -216,6 +218,8 @@ export function DataGrid<T>({
   }, [load, reloadKey]);
 
   const selectedIds = Object.keys(rowSelection).filter((k) => rowSelection[k]);
+  React.useEffect(() => { onSelectionChange?.(selectedIds); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [rowSelection]);
+  React.useEffect(() => { setRowSelection({}); }, [reloadKey]); // yeniden yüklemede seçimi temizle
 
   const runBulk = async (a: BulkAction) => {
     if (a.confirm && !(await confirmDialog({ text: a.confirm, danger: true, confirmText: "Evet" }))) return;

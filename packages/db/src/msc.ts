@@ -41,6 +41,19 @@ export async function listPublishedProductLinksForChannel(tenantId: string, chan
   });
 }
 
+/** Kanaldaki wooProductId → mscId eşlemesi (bizden yayınlanan ürünleri MSC detayına yönlendirmek için). */
+export async function listChannelWooToMsc(tenantId: string, channelId: string): Promise<{ wooId: number; mscId: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select mp.woo_product_id as woo_id, mp.msc_id as msc_id
+      from msc_publications mp
+      where mp.channel_id = ${channelId} and mp.woo_product_id is not null
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    return (list as { woo_id: string | number; msc_id: string }[]).map((r) => ({ wooId: Number(r.woo_id), mscId: String(r.msc_id) }));
+  });
+}
+
 /** Kanaldaki yayınlanmış ürünlerin (wooProductId) kâr marjı ayarları — Ürünler gridinde göstermek için. */
 export async function listMscMarginsForChannel(tenantId: string, channelId: string): Promise<{ wooId: number; marginType: string; marginValue: string | null }[]> {
   return withTenant(tenantId, async (tx) => {

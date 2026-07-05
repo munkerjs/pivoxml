@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
@@ -32,8 +32,8 @@ async function smartErr(res: Response): Promise<string> {
 }
 
 export interface WooProduct {
-  id: number; name: string; sku: string; price: string; regularPrice: string;
-  stock: number | null; stockStatus: string; status: string; image: string | null; permalink: string; totalSales: number;
+  id: number; name: string; sku: string; price: string; regularPrice: string; salePrice: string;
+  stock: number | null; stockStatus: string; status: string; image: string | null; permalink: string; totalSales: number; categoryIds: number[];
 }
 export interface WooOrder { id: number; number: string; status: string; total: string; currency: string; customer: string; email: string; origin: string; date: string }
 
@@ -51,6 +51,18 @@ async function cred(channelId: string): Promise<ChannelCredentials | null> {
   if (!tid) return null;
   return getChannelCredentials(tid, channelId);
 }
+/** wooProductId → mscId eşlemesi (bizden yayınlanan ürünler MSC detayına yönlendirilir). */
+export async function getProductMscMap(channelId: string): Promise<Record<number, string>> {
+  const tid = await currentTenantId();
+  if (!tid) return {};
+  try {
+    const rows = await listChannelWooToMsc(tid, channelId);
+    const map: Record<number, string> = {};
+    for (const r of rows) map[r.wooId] = r.mscId;
+    return map;
+  } catch { return {}; }
+}
+
 /** Kanaldaki ürünlerin kâr marjı ayarları (wooProductId → { marginType, marginValue }). */
 export async function getProductMargins(channelId: string): Promise<Record<number, { marginType: string; marginValue: string | null }>> {
   const tid = await currentTenantId();
@@ -100,7 +112,7 @@ async function fetchSmartProducts(c: ChannelCredentials, channelId: string, sear
           id: Number(p.Id), name: String(p.Name ?? ""), sku: String(p.Sku ?? ""),
           price: String(p.Price ?? ""), regularPrice: String(p.Price ?? ""),
           stock, stockStatus: (stock ?? 0) > 0 ? "instock" : "outofstock",
-          status: p.Published ? "publish" : "draft", image: null, permalink: "", totalSales: 0,
+          status: p.Published ? "publish" : "draft", image: null, permalink: "", totalSales: 0, salePrice: "", categoryIds: [],
         });
       }
     }
@@ -124,6 +136,7 @@ export async function fetchSiteProducts(channelId: string, page = 1, search?: st
         regularPrice: String(p.regular_price ?? ""), stock: p.stock_quantity == null ? null : Number(p.stock_quantity),
         stockStatus: String(p.stock_status ?? ""), status: String(p.status ?? ""),
         image: (p.images as { src?: string }[] | undefined)?.[0]?.src ?? null, permalink: String(p.permalink ?? ""), totalSales: Number(p.total_sales ?? 0),
+        salePrice: String(p.sale_price ?? ""), categoryIds: (p.categories as { id?: number }[] | undefined)?.map((c) => Number(c.id)) ?? [],
       })),
     };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
@@ -167,6 +180,7 @@ export async function fetchSiteProductsPage(
         regularPrice: String(p.regular_price ?? ""), stock: p.stock_quantity == null ? null : Number(p.stock_quantity),
         stockStatus: String(p.stock_status ?? ""), status: String(p.status ?? ""),
         image: (p.images as { src?: string }[] | undefined)?.[0]?.src ?? null, permalink: String(p.permalink ?? ""), totalSales: Number(p.total_sales ?? 0),
+        salePrice: String(p.sale_price ?? ""), categoryIds: (p.categories as { id?: number }[] | undefined)?.map((c) => Number(c.id)) ?? [],
       })),
     };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
@@ -346,7 +360,7 @@ export async function addOrderNote(channelId: string, orderId: number, note: str
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-export interface WooProductPatch { name?: string; regular_price?: string; stock_quantity?: number; status?: string }
+export interface WooProductPatch { name?: string; regular_price?: string; sale_price?: string; stock_quantity?: number; status?: string; categoryIds?: number[] }
 export async function updateSiteProduct(channelId: string, productId: number, patch: WooProductPatch): Promise<{ ok: boolean; error?: string }> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
@@ -364,8 +378,10 @@ export async function updateSiteProduct(channelId: string, productId: number, pa
     const body: Record<string, unknown> = {};
     if (patch.name != null) body.name = patch.name;
     if (patch.regular_price != null) body.regular_price = patch.regular_price;
+    if (patch.sale_price != null) body.sale_price = patch.sale_price; // "" → indirim kaldırılır
     if (patch.stock_quantity != null) { body.stock_quantity = patch.stock_quantity; body.manage_stock = true; }
     if (patch.status != null) body.status = patch.status;
+    if (patch.categoryIds != null) body.categories = patch.categoryIds.map((id) => ({ id }));
     const res = await wooRequest(c, `/products/${productId}`, { method: "PUT", body: JSON.stringify(body) });
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     return { ok: true };

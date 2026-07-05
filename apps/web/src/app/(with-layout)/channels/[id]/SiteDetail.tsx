@@ -20,7 +20,9 @@ import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, type WooProduct, type WooOrder } from "./actions";
+import { listWooCategories, type WooCat } from "./taxonomyActions";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 
 const marginFmt = (m?: { marginType: string; marginValue: string | null }) => {
   if (!m || m.marginValue == null) return "—";
@@ -84,9 +86,17 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
   const [reloadKey, setReloadKey] = React.useState(0);
   const [filters, setFilters] = React.useState<PFilters>(P_NF);
   const [df, setDf] = React.useState<PFilters>(P_NF);
+  const router = useRouter();
   const [cur, setCur] = React.useState<{ code: string; symbol: string }>({ code: "", symbol: "" });
   const [margins, setMargins] = React.useState<Record<number, { marginType: string; marginValue: string | null }>>({});
-  React.useEffect(() => { getStoreCurrency(channelId).then(setCur); getProductMargins(channelId).then(setMargins); }, [channelId]);
+  const [mscMap, setMscMap] = React.useState<Record<number, string>>({});
+  const [cats, setCats] = React.useState<WooCat[]>([]);
+  React.useEffect(() => {
+    getStoreCurrency(channelId).then(setCur); getProductMargins(channelId).then(setMargins);
+    getProductMscMap(channelId).then(setMscMap); listWooCategories(channelId).then((r) => { if (r.ok) setCats(r.items ?? []); });
+  }, [channelId]);
+  // Bizden yayınlanmışsa MSC detayına git; değilse WooCommerce düzenle popup'ı.
+  const openProduct = (p: WooProduct) => { const mscId = mscMap[p.id]; if (mscId) router.push(`/msc/${mscId}`); else setEdit(p); };
   const priceFmt = (v: string) => { const s = money(v); return s === "—" ? s : (cur.symbol ? `${s} ${cur.symbol}` : cur.code ? `${s} ${cur.code}` : s); };
   const adminBase = (storeUrl || "").replace(/\/+$/, "");
 
@@ -98,22 +108,20 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
 
   const columns = React.useMemo<ColumnDef<WooProduct, unknown>[]>(() => [
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => { const img = row.original.image; /* eslint-disable-next-line @next/next/no-img-element */ return img ? <img src={img} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />; } },
-    { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => setEdit(row.original)}>{row.original.name || "—"}</button> },
+    { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => openProduct(row.original)} title={mscMap[row.original.id] ? "Bizden yayınlandı — MSC detayı" : "WooCommerce'de düzenle"}>{row.original.name || "—"}</button> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums whitespace-nowrap">{priceFmt(row.original.regularPrice || row.original.price)}</span> },
     { id: "margin", header: "Kâr Marjı", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-emerald-600">{marginFmt(margins[row.original.id])}</span> },
     { id: "sales", header: "Satış", cell: ({ row }) => <span className="tabular-nums" title="Bugüne kadar satış adedi">{row.original.totalSales || 0}</span> },
     { id: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.stock ?? <span className="text-muted-foreground">{row.original.stockStatus === "instock" ? "Var" : "Yok"}</span>}</span> },
     { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{row.original.status}</Badge> },
-    { id: "links", header: "Bağlantılar", enableSorting: false, cell: ({ row }) => (
-      <div className="flex items-center gap-3 whitespace-nowrap">
-        {row.original.permalink && <a href={row.original.permalink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><ExternalLink className="size-3.5" /> Sitede Gör</a>}
-        {adminBase && <a href={`${adminBase}/wp-admin/post.php?post=${row.original.id}&action=edit`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline"><ExternalLink className="size-3.5" /> Detay</a>}
-      </div>
-    ) },
-  ], [adminBase, margins, cur]);
+  ], [adminBase, margins, cur, mscMap]);
 
-  const rowActions = (p: WooProduct): RowAction[] => [{ label: "Düzenle", onClick: () => setEdit(p) }];
+  const rowActions = (p: WooProduct): RowAction[] => [
+    { label: mscMap[p.id] ? "Ürün Detayı (bizde)" : "Düzenle", onClick: () => openProduct(p) },
+    ...(p.permalink ? [{ label: "Sitede Gör", onClick: () => window.open(p.permalink, "_blank", "noopener") }] : []),
+    ...(adminBase ? [{ label: "WordPress'te Düzenle", onClick: () => window.open(`${adminBase}/wp-admin/post.php?post=${p.id}&action=edit`, "_blank", "noopener") }] : []),
+  ];
 
   const filtersSlot = (
     <div className="space-y-3">
@@ -131,24 +139,27 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
         filtersSlot={filtersSlot} onApplyFilters={() => { setFilters(df); setReloadKey((k) => k + 1); }} onClearFilters={() => { setDf(P_NF); setFilters(P_NF); setReloadKey((k) => k + 1); }}
         activeFilterCount={activeCount} reloadKey={reloadKey} />
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Ürünü Düzenle (WooCommerce)" className="max-w-lg">
-        {edit && <EditProduct channelId={channelId} product={edit} onDone={() => { setEdit(null); setReloadKey((k) => k + 1); }} />}
+        {edit && <EditProduct channelId={channelId} product={edit} cats={cats} onDone={() => { setEdit(null); setReloadKey((k) => k + 1); }} />}
       </Modal>
     </div>
   );
 }
 
-function EditProduct({ channelId, product, onDone }: { channelId: string; product: WooProduct; onDone: () => void }) {
+function EditProduct({ channelId, product, cats, onDone }: { channelId: string; product: WooProduct; cats: WooCat[]; onDone: () => void }) {
   const [name, setName] = React.useState(product.name);
   const [price, setPrice] = React.useState(product.regularPrice || product.price);
+  const [sale, setSale] = React.useState(product.salePrice || "");
   const [stock, setStock] = React.useState(product.stock == null ? "" : String(product.stock));
   const [status, setStatus] = React.useState(product.status);
+  const [catIds, setCatIds] = React.useState<number[]>(product.categoryIds);
   const [saving, setSaving] = React.useState(false);
 
   const save = async () => {
     setSaving(true);
     const r = await updateSiteProduct(channelId, product.id, {
-      name, regular_price: price, status,
+      name, regular_price: price, sale_price: sale.trim(), status,
       stock_quantity: stock.trim() === "" ? undefined : Number(stock),
+      categoryIds: catIds,
     });
     setSaving(false);
     if (r.ok) { toast.success("Ürün güncellendi"); onDone(); } else toast.error(r.error ?? "Güncellenemedi");
@@ -157,10 +168,12 @@ function EditProduct({ channelId, product, onDone }: { channelId: string; produc
   return (
     <div className="space-y-4">
       <div className="space-y-1.5"><Label>Ürün Adı</Label><Input value={name} onChange={(e) => setName(e.target.value)} /></div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-3 gap-4">
         <div className="space-y-1.5"><Label>Fiyat</Label><Input type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>Stok Adedi</Label><Input type="number" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="Yönetilmiyorsa boş" /></div>
+        <div className="space-y-1.5"><Label>İndirimli Fiyat</Label><Input type="number" step="0.01" value={sale} onChange={(e) => setSale(e.target.value)} placeholder="İndirim yoksa boş" /></div>
+        <div className="space-y-1.5"><Label>Stok</Label><Input type="number" value={stock} onChange={(e) => setStock(e.target.value)} placeholder="Boş = yönetilmiyor" /></div>
       </div>
+      <div className="space-y-1.5"><Label>Kategoriler</Label><MultiSelect name="prodCats" options={cats.map((c) => ({ key: String(c.id), label: c.name }))} defaultValue={catIds.map(String)} placeholder="Kategori seç…" onChange={(v) => setCatIds(v.map(Number))} /></div>
       <div className="space-y-1.5"><Label>Durum</Label>
         <select className={sel} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="publish">Yayında</option><option value="draft">Taslak</option><option value="pending">Beklemede</option><option value="private">Gizli</option>
@@ -196,16 +209,20 @@ function OrdersTab({ channelId, isWoo }: { channelId: string; isWoo: boolean }) 
     { accessorKey: "date", header: "Tarih", cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{row.original.date ? new Date(row.original.date).toLocaleString("tr-TR") : "—"}</span> },
   ], [channelId]);
 
-  const bulkStatus = async (ids: string[], status: string, label: string) => {
-    const r = await bulkSetOrderStatus(channelId, ids.map(Number), status);
-    if (r.ok) { toast.success(`${ids.length} sipariş "${label}" yapıldı`); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Değiştirilemedi");
+  const [selIds, setSelIds] = React.useState<string[]>([]);
+  const [statusOpen, setStatusOpen] = React.useState(false);
+  const [newStatus, setNewStatus] = React.useState("processing");
+  const [applying, setApplying] = React.useState(false);
+
+  const applyStatus = async () => {
+    setApplying(true);
+    const r = await bulkSetOrderStatus(channelId, selIds.map(Number), newStatus);
+    setApplying(false);
+    if (r.ok) {
+      toast.success(`${selIds.length} sipariş "${ORDER_STATUS[newStatus] ?? newStatus}" yapıldı`);
+      setStatusOpen(false); setReloadKey((k) => k + 1);
+    } else toast.error(r.error ?? "Değiştirilemedi");
   };
-  const bulkActions = isWoo ? [
-    { label: "Hazırlanıyor yap", run: (ids: string[]) => bulkStatus(ids, "processing", "Hazırlanıyor") },
-    { label: "Tamamlandı yap", run: (ids: string[]) => bulkStatus(ids, "completed", "Tamamlandı"), confirm: "Seçili siparişler Tamamlandı yapılsın mı?" },
-    { label: "Beklemede yap", run: (ids: string[]) => bulkStatus(ids, "on-hold", "Beklemede") },
-    { label: "İptal yap", run: (ids: string[]) => bulkStatus(ids, "cancelled", "İptal"), confirm: "Seçili siparişler İPTAL edilsin mi?" },
-  ] : undefined;
 
   const filtersSlot = (
     <div className="space-y-3">
@@ -218,13 +235,34 @@ function OrdersTab({ channelId, isWoo }: { channelId: string; isWoo: boolean }) 
   return (
     <div>
       {!isWoo && <p className="mb-3 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground">SmartStore siparişleri salt-okunurdur; toplu durum değiştirme yalnız WooCommerce&apos;de kullanılabilir.</p>}
+      {isWoo && selIds.length > 0 && (
+        <div className="mb-3 flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2">
+          <span className="text-sm text-muted-foreground">{selIds.length} sipariş seçili</span>
+          <Button size="sm" onClick={() => setStatusOpen(true)}>Durumu Değiştir</Button>
+        </div>
+      )}
       <DataGrid
         columns={columns} fetcher={fetcher} getRowId={(o) => String(o.id)} reloadKey={reloadKey}
-        enableSelection={isWoo} bulkActions={bulkActions} searchPlaceholder="Sipariş/müşteri ara…"
+        enableSelection={isWoo} onSelectionChange={setSelIds} searchPlaceholder="Sipariş/müşteri ara…"
         defaultSort={[{ id: "date", desc: true }]} filtersSlot={filtersSlot} activeFilterCount={activeCount}
         onApplyFilters={() => { setFilters(df); setReloadKey((k) => k + 1); }}
         onClearFilters={() => { setDf(O_NF); setFilters(O_NF); setReloadKey((k) => k + 1); }}
       />
+      <Modal open={statusOpen} onClose={() => setStatusOpen(false)} title="Toplu Durum Değiştir" className="max-w-md">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">{selIds.length} sipariş için yeni durum seçin.</p>
+          <div className="space-y-1.5">
+            <Label>Yeni Durum</Label>
+            <select className={sel} value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>
+              {Object.entries(ORDER_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2 border-t pt-4">
+            <Button variant="outline" onClick={() => setStatusOpen(false)}>Vazgeç</Button>
+            <Button disabled={applying} onClick={applyStatus}>{applying ? "Uygulanıyor…" : "Uygula"}</Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
