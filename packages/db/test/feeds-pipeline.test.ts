@@ -102,3 +102,29 @@ test("evaluateProduct ready/skip sonuçları", () => {
   expect(noMv.kind).toBe("skip");
   if (noMv.kind === "skip") expect(noMv.reason).toBe("skipped_no_value");
 });
+
+test("evaluateProduct custom:<defId> hedefi — şablon uygulanır, boş atlanır", () => {
+  const f = [
+    { path: "P.Sku", value: "SKU-G" },
+    { path: "P.Garanti", value: "24 ay" },
+  ];
+  const ms = [
+    map({ targetField: "matchValue", sourcePath: "P.Sku" }),
+    map({ targetField: "custom:def1", sourcePath: "P.Garanti" }),
+  ];
+  const base = { feedId: "f", supplierId: "s", fallbackCurrency: "TRY", rates: {} };
+
+  // Şablonlu → değer şablona gömülür
+  const withTpl = evaluateProduct(f, ms, [], { ...base, customTemplates: { def1: "Garanti {deger} olarak sunulur." } });
+  expect(withTpl.kind).toBe("ready");
+  if (withTpl.kind === "ready") expect(withTpl.input.customValues).toEqual({ def1: "Garanti 24 ay olarak sunulur." });
+
+  // Şablonsuz → ham değer
+  const noTpl = evaluateProduct(f, ms, [], base);
+  if (noTpl.kind === "ready") expect(noTpl.input.customValues).toEqual({ def1: "24 ay" });
+
+  // Boş değer → customValues'a girmez
+  const emptyF = [{ path: "P.Sku", value: "SKU-G" }, { path: "P.Garanti", value: "" }];
+  const empty = evaluateProduct(emptyF, ms, [], base);
+  if (empty.kind === "ready") expect(empty.input.customValues).toBeUndefined();
+});
