@@ -24,11 +24,11 @@ export async function listPublishedProductLinks(tenantId: string): Promise<{ id:
   });
 }
 
-/** Belirli bir kanala (siteye) yayınlanmış ürünler + o sitedeki canlı linkleri (blog ürün seçici için). */
-export async function listPublishedProductLinksForChannel(tenantId: string, channelId: string): Promise<{ id: string; name: string; url: string }[]> {
+/** Belirli bir kanala (siteye) yayınlanmış ürünler + o sitedeki canlı linkleri + ilk görsel (blog ürün seçici + AI görsel referansı için). */
+export async function listPublishedProductLinksForChannel(tenantId: string, channelId: string): Promise<{ id: string; name: string; url: string; image: string | null }[]> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.execute(sql`
-      select m.id, m.name, ch.store_url as store_url, mp.woo_product_id as woo_id
+      select m.id, m.name, m.images as images, ch.store_url as store_url, mp.woo_product_id as woo_id
       from msc_publications mp
       join channels ch on ch.id = mp.channel_id
       join master_stock_cards m on m.id = mp.msc_id
@@ -36,8 +36,8 @@ export async function listPublishedProductLinksForChannel(tenantId: string, chan
       order by m.name
     `);
     const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
-    return (list as { id: string; name: string; store_url: string; woo_id: string | number }[])
-      .map((r) => ({ id: r.id, name: r.name, url: `${String(r.store_url).replace(/\/$/, "")}/?p=${r.woo_id}` }));
+    return (list as { id: string; name: string; images: string[] | null; store_url: string; woo_id: string | number }[])
+      .map((r) => ({ id: r.id, name: r.name, url: `${String(r.store_url).replace(/\/$/, "")}/?p=${r.woo_id}`, image: Array.isArray(r.images) && r.images.length ? String(r.images[0]) : null }));
   });
 }
 

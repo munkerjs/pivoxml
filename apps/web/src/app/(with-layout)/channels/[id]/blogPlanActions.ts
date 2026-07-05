@@ -61,7 +61,7 @@ export async function runBlogPlanNowAction(id: string): Promise<{ ok: boolean; s
   return runBlogPlan(tid, id, "manual");
 }
 
-export async function listChannelProductLinks(channelId: string): Promise<{ ok: boolean; items?: { id: string; name: string; url: string }[]; error?: string }> {
+export async function listChannelProductLinks(channelId: string): Promise<{ ok: boolean; items?: { id: string; name: string; url: string; image: string | null }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try { return { ok: true, items: await listPublishedProductLinksForChannel(tid, channelId) }; }

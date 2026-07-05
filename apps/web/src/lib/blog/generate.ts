@@ -69,7 +69,7 @@ function parseOutlineLoose(raw: string): OutlineItem[] {
 export async function generateOutlineCore(cfg: ActiveAiConfig, topic: string, title: string, s: ContentSettings, productName?: string, story?: string): Promise<OutlineItem[]> {
   const len = LENGTH_MAP[s.lengthKey];
   const levels = s.useH3 ? "h2/h3/h4" : "yalnız h2";
-  const system = `Sen bir SEO içerik editörüsün. ${s.language} dilinde hiyerarşik outline üretirsin. YALNIZ JSON: {"outline":[{"level":"h2","heading":"..."}]}. level ${levels} olabilir. ${NO_QUOTES} Başka metin yok.`;
+  const system = `Sen bir SEO içerik editörüsün. ${s.language} dilinde hiyerarşik outline üretirsin. Başlıklar DOĞAL, tam bir ifade/soru gibi olmalı; iki nokta üst üste (:) KULLANMA ve "Konu: alt konu" kalıbından KAÇIN (bir insan editörün yazacağı gibi akıcı başlıklar). YALNIZ JSON: {"outline":[{"level":"h2","heading":"..."}]}. level ${levels} olabilir. ${NO_QUOTES} Başka metin yok.`;
   const user = `Konu: "${topic}". Başlık: "${title}".${productFocus(s, productName)}${story ? ` Açı: ${story}` : ""} ${styleDirectives(s)} Yaklaşık ${len.h2} ana bölüm (H2) içeren, problem→çözüm akışlı bir outline üret.`;
   const raw = await generateText(cfg, system, user, 900);
   const ok = ["h2", "h3", "h4", "h5", "h6"];
@@ -92,7 +92,23 @@ export async function generateContentCore(cfg: ActiveAiConfig, topic: string, ti
   if (enrich.boldKeywords && opts?.keyword?.trim()) parts.push(`Odak anahtar kelimeyi ("${opts.keyword.trim()}") ve önemli terimleri metinde <strong> ile vurgula (abartma).`);
   if (enrich.conclusion) parts.push(`En sonda "Sonuç" başlıklı (h2) özetleyici bir bölüm ekle.`);
   if (enrich.faq) parts.push(`En sonda "Sıkça Sorulan Sorular" başlıklı (h2) 3-5 soruluk bir SSS bölümü ekle (her soru <h3>, cevap <p>).`);
-  const system = `Sen deneyimli bir SEO+GEO içerik yazarısın. ${styleDirectives(s)} Çıktı YALNIZ şu HTML gövde etiketleri: h2/h3/h4/h5/h6/p/ul/ol/li/strong/em/a/blockquote. <div>, <span>, inline style, <html>/<head>/<body>, markdown veya kod bloğu KULLANMA.`;
+  // SEO: doğal anahtar kelime yoğunluğu; başlıklarda ":" kullanma (insansı).
+  parts.push(`SEO: odak kelimeyi ve eş anlamlılarını doğal biçimde serpiştir (aşırı tekrar yok); başlıklarda iki nokta üst üste (:) kullanma.`);
+  // GEO: yapay zeka aramaları (üretken arama motorları) için optimizasyon.
+  if (s.geo?.enabled) {
+    const g = s.geo;
+    const geo: string[] = ["GEO (yapay zeka aramaları) için: soruları net biçimde yanıtla, önce kısa doğrudan cevap ver sonra detaylandır."];
+    if (g.conversational) geo.push("Doğal, soru-cevap tonunda yaz; kullanıcının sorabileceği soruları başlık/paragraf olarak karşıla.");
+    if (g.entityClarity) geo.push("Varlıkları/terimleri açıkça tanımla (ne olduğu, ne işe yaradığı) ki AI motorları bağlamı anlasın.");
+    if (g.citeStats) geo.push("Mümkünse somut veri/istatistik/örnek ver ve iddiaları gerekçelendir (uydurma sayı verme).");
+    if (g.authorAuthority) geo.push("Uzman ve güven veren (E-E-A-T) bir dil kullan; deneyim ve yetkinlik hissettir.");
+    if (g.targetQuestions?.trim()) geo.push(`Şu soruları içerikte mutlaka doğal biçimde yanıtla: ${g.targetQuestions.split("\n").map((q) => q.trim()).filter(Boolean).map((q) => `'${q}'`).join(", ")}.`);
+    parts.push(geo.join(" "));
+  }
+  const humanize = s.humanize !== false
+    ? " ÇOK ÖNEMLİ — İNSAN GİBİ YAZ: cümle uzunluklarını ve ritmi değiştir, doğal geçişler kur, klişe/kalıp AI ifadelerinden ('Bu makalede', 'Sonuç olarak', 'Unutmayın ki' aşırı kullanımı) kaçın, gereksiz liste-doldurma yapma, ara sıra retorik soru/örnek/günlük dil kullan. Metin deneyimli bir insan tarafından yazılmış gibi okunmalı ve AI-içerik dedektörlerinden geçmeli."
+    : "";
+  const system = `Sen deneyimli bir SEO+GEO içerik yazarısın. ${styleDirectives(s)}${humanize} Çıktı YALNIZ şu HTML gövde etiketleri: h2/h3/h4/h5/h6/p/ul/ol/li/strong/em/a/blockquote. <div>, <span>, inline style, <html>/<head>/<body>, markdown veya kod bloğu KULLANMA.`;
   const user = `Konu: "${topic}". Başlık: "${title}".${prodCtx(opts?.productName)}${opts?.story ? ` Açı: ${opts.story}` : ""} Aşağıdaki outline'ı AYNI sırada ve seviyelerle kullan; her başlık altında doğal, bilgilendirici paragraflar yaz. Problem→çözüm akışı.${parts.length ? "\n- " + parts.join("\n- ") : ""}\n\nOutline:\n${outlineText}`;
   return (await generateText(cfg, system, user, 4000, { json: false })).trim();
 }

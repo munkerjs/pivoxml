@@ -12,9 +12,9 @@ type Tab = "stock" | "upload" | "ai";
 const MAX_BYTES = 4_500_000; // serverActions bodySizeLimit 5mb; base64 şişmesine pay bırak.
 
 /** Görsel seçme/üretme modalı: Pexels/Unsplash arama, cihazdan yükleme, Gemini ile üretim. Yükleme içeride yapılır. */
-export function ImagePicker({ open, onClose, onUploaded, channelId, postId, defaultQuery = "" }: {
+export function ImagePicker({ open, onClose, onUploaded, channelId, postId, defaultQuery = "", referenceImageUrl }: {
   open: boolean; onClose: () => void; onUploaded: (img: UploadedImage) => void;
-  channelId: string; postId?: number; defaultQuery?: string;
+  channelId: string; postId?: number; defaultQuery?: string; referenceImageUrl?: string;
 }) {
   const [tab, setTab] = React.useState<Tab>("stock");
   const [source, setSource] = React.useState<ImageSource>("pexels");
@@ -62,7 +62,7 @@ export function ImagePicker({ open, onClose, onUploaded, channelId, postId, defa
   const genAi = async () => {
     if (!aiPrompt.trim()) { toast.error("Görsel açıklaması girin."); return; }
     setBusy(true);
-    const r = await generateAiBlogImage(channelId, aiPrompt.trim(), postId);
+    const r = await generateAiBlogImage(channelId, aiPrompt.trim(), postId, referenceImageUrl || undefined);
     setBusy(false);
     finish(r, aiPrompt.trim().slice(0, 80));
   };
@@ -126,11 +126,18 @@ export function ImagePicker({ open, onClose, onUploaded, channelId, postId, defa
         {tab === "ai" && (
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">Gemini 2.5 Flash ile görsel üret. Ne istediğinizi açıkça tarif edin.</p>
+            {referenceImageUrl && (
+              <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={referenceImageUrl} alt="Referans" className="h-14 w-14 rounded object-cover" />
+                <span className="text-xs text-muted-foreground">Ürün görseli <strong>referans</strong> alınacak → daha tutarlı ve konuya uygun görsel.</span>
+              </div>
+            )}
             <textarea value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} rows={3}
               placeholder="Örn: Kış mevsiminde pencere kenarına silikon uygulayan bir usta, sıcak tonlar, fotogerçekçi"
               className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" />
             <Button type="button" onClick={genAi} disabled={busy}><Sparkles className="size-4" /> Görsel Üret</Button>
-            <p className="text-xs text-muted-foreground">Gemini anahtarı Araçlar → Yapay Zeka&apos;dan alınır.</p>
+            <p className="text-xs text-muted-foreground">Gemini anahtarı Araçlar → Yapay Zeka&apos;dan alınır.{referenceImageUrl ? "" : " (Ürün seçiliyse ilk görseli otomatik referans alınır.)"}</p>
           </div>
         )}
       </div>

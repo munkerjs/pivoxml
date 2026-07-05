@@ -1,4 +1,4 @@
-import type { ContentType, Tone, Person, LengthKey, Enrich, OutlineItem, TitleSuggestion } from "../../blogActions";
+import type { ContentType, Tone, Person, LengthKey, Enrich, OutlineItem, TitleSuggestion, GeoSettings } from "../../blogActions";
 
 export interface ContentImage { mediaId: number; url: string; alt: string; heading: string | null }
 
@@ -8,7 +8,8 @@ export interface WizardDraft {
   productId: string; productName: string; productUrl: string;
   topic: string; story: string;
   // 2 · Ayarlar
-  language: string; tone: Tone; person: Person; lengthKey: LengthKey; useH3: boolean;
+  language: string; tone: Tone; person: Person; lengthKey: LengthKey; useH3: boolean; humanize: boolean;
+  geo: GeoSettings;
   // 3 · Yapı
   title: string; outline: OutlineItem[]; titles: TitleSuggestion[];
   // 4 · Meta & SEO
@@ -28,7 +29,8 @@ export interface WizardDraft {
 
 export const EMPTY_DRAFT: WizardDraft = {
   contentType: "blog", productId: "", productName: "", productUrl: "", topic: "", story: "",
-  language: "Türkçe", tone: "profesyonel", person: "third", lengthKey: "normal", useH3: true,
+  language: "Türkçe", tone: "profesyonel", person: "third", lengthKey: "normal", useH3: true, humanize: true,
+  geo: { enabled: true, targetQuestions: "", entityClarity: true, citeStats: true, authorAuthority: true, conversational: true },
   title: "", outline: [], titles: [],
   seoTitle: "", seoDescription: "", focusKeyword: "", keywords: [], slug: "",
   featuredMediaId: 0, featuredUrl: null, contentImages: [],
@@ -62,5 +64,5 @@ export const HEADING_LEVELS = ["h2", "h3", "h4", "h5", "h6"] as const;
 
 /** Draft → engine ContentSettings (server action'lara geçmek için). */
 export function draftSettings(d: WizardDraft) {
-  return { contentType: d.contentType, language: d.language, tone: d.tone, person: d.person, lengthKey: d.lengthKey, useH3: d.useH3, enrich: d.enrich };
+  return { contentType: d.contentType, language: d.language, tone: d.tone, person: d.person, lengthKey: d.lengthKey, useH3: d.useH3, humanize: d.humanize, enrich: d.enrich, geo: d.geo };
 }

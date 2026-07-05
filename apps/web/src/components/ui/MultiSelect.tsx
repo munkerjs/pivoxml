@@ -15,8 +15,10 @@ export function MultiSelect({ name, options, defaultValue = [], placeholder, onC
   const [open, setOpen] = useState(false);
   const labelOf = (k: string) => options.find((o) => o.key === k)?.label ?? k;
   const available = options.filter((o) => !selected.includes(o.key) && o.label.toLowerCase().includes(q.toLowerCase()));
-  const add = (k: string) => { setSelected((s) => { const n = [...s, k]; onChange?.(n); return n; }); setQ(""); };
-  const remove = (k: string) => setSelected((s) => { const n = s.filter((x) => x !== k); onChange?.(n); return n; });
+  // Not: onChange'i setState güncelleyicisi İÇİNDE çağırmak "render sırasında başka bileşeni güncelleme"
+  // hatası verir. Bu yüzden yeni diziyi güncelleyicinin dışında hesaplayıp ayrıca bildiriyoruz.
+  const add = (k: string) => { const n = [...selected, k]; setSelected(n); setQ(""); onChange?.(n); };
+  const remove = (k: string) => { const n = selected.filter((x) => x !== k); setSelected(n); onChange?.(n); };
 
   return (
     <div className="relative">

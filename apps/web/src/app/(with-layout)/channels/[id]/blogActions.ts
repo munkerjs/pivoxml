@@ -10,7 +10,7 @@ import {
   type OutlineItem, type BlogSeoFields, type GeneratedPost, type ContentSettings, type SeoResult, type ContentType, type TitleSuggestion,
 } from "@/lib/blog/generate";
 
-export type { OutlineItem, BlogSeoFields, GeneratedPost, ContentSettings, SeoResult, ContentType, Tone, Person, LengthKey, HeadingLevel, Enrich, ImagePlacement, TitleSuggestion } from "@/lib/blog/generate";
+export type { OutlineItem, BlogSeoFields, GeneratedPost, ContentSettings, SeoResult, ContentType, Tone, Person, LengthKey, HeadingLevel, Enrich, ImagePlacement, TitleSuggestion, GeoSettings } from "@/lib/blog/generate";
 
 // ————————————————————————————————————————————————————————————————
 // WordPress Yazılar (Blog) + AI içerik üretimi — canlı WP REST (/wp/v2).
@@ -295,8 +295,9 @@ export async function uploadLocalImageToWp(channelId: string, dataUrl: string, a
   } catch (e) { return { ok: false, error: "Yükleme başarısız: " + (e as Error).message }; }
 }
 
-/** Gemini 2.5 Flash Image ile prompt'tan görsel üretip WP medya kütüphanesine yükler. */
-export async function generateAiBlogImage(channelId: string, prompt: string, postId?: number): Promise<UploadResult> {
+/** Gemini 2.5 Flash Image ile prompt'tan görsel üretip WP medya kütüphanesine yükler.
+ * referenceImageUrl verilirse (ör. ürünün ilk görseli) referans olarak eklenir → daha tutarlı/ilgili görsel. */
+export async function generateAiBlogImage(channelId: string, prompt: string, postId?: number, referenceImageUrl?: string): Promise<UploadResult> {
   if (!prompt.trim()) return { ok: false, error: "Görsel için bir açıklama (prompt) girin." };
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
@@ -305,10 +306,27 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
   const keys = await getImageProviderKeysForTenant(tid);
   if (!keys.gemini) return { ok: false, error: "Gemini anahtarı yok. Araçlar → Yapay Zeka'dan bir Gemini anahtarı kaydedin." };
   try {
+    // Referans görseli (ürün) indirip parça olarak ekle → ürüne sadık, konuyla ilgili görsel.
+    const reqParts: any[] = [];
+    let promptText = prompt.trim();
+    if (referenceImageUrl) {
+      try {
+        const ri = await fetch(referenceImageUrl, { signal: AbortSignal.timeout(20_000) });
+        if (ri.ok) {
+          const ct = ri.headers.get("content-type") || "image/jpeg";
+          if (ct.startsWith("image/")) {
+            const b64 = Buffer.from(await ri.arrayBuffer()).toString("base64");
+            reqParts.push({ inlineData: { mimeType: ct, data: b64 } });
+            promptText = `Referans görseldeki ürünü/nesneyi koruyarak, ona sadık ve konuyla tutarlı yeni bir blog görseli üret. ${promptText}`;
+          }
+        }
+      } catch { /* referans indirilemedi → prompt-only devam */ }
+    }
+    reqParts.push({ text: promptText });
     const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent", {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": keys.gemini },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt.trim() }] }], generationConfig: { responseModalities: ["IMAGE"] } }),
+      body: JSON.stringify({ contents: [{ role: "user", parts: reqParts }], generationConfig: { responseModalities: ["IMAGE"] } }),
       signal: AbortSignal.timeout(90_000),
     });
     if (!res.ok) return { ok: false, error: `Gemini ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}` };

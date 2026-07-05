@@ -12,6 +12,14 @@ export interface BlogSeoFields { seoTitle: string; seoDescription: string; focus
 export interface SeoResult extends BlogSeoFields { keywords: string[] }
 export interface TitleSuggestion { title: string; score: number } // score: 0-100 (SEO + tıklanabilirlik)
 
+export interface GeoSettings {
+  enabled: boolean;          // GEO (yapay zeka aramaları) optimizasyonu
+  targetQuestions: string;   // hedeflenen sorular (satır satır)
+  entityClarity: boolean;    // varlık/terim netliği
+  citeStats: boolean;        // istatistik/kaynak vurgusu
+  authorAuthority: boolean;  // E-E-A-T / otorite dili
+  conversational: boolean;   // sohbet/soru-cevap tonu (AI cevaplarına uygun)
+}
 export interface ContentSettings {
   contentType: ContentType;
   language: string;
@@ -19,11 +27,15 @@ export interface ContentSettings {
   person: Person;
   lengthKey: LengthKey;
   useH3: boolean;
+  humanize: boolean;         // AI Humanizer: insan yazımı gibi, dedektörlere yakalanmayan
   enrich: Enrich;
+  geo: GeoSettings;
 }
+export const DEFAULT_GEO: GeoSettings = { enabled: true, targetQuestions: "", entityClarity: true, citeStats: true, authorAuthority: true, conversational: true };
 export const DEFAULT_SETTINGS: ContentSettings = {
-  contentType: "blog", language: "Türkçe", tone: "profesyonel", person: "third", lengthKey: "normal", useH3: true,
+  contentType: "blog", language: "Türkçe", tone: "profesyonel", person: "third", lengthKey: "normal", useH3: true, humanize: true,
   enrich: { faq: false, boldKeywords: true, conclusion: false, youtube: false },
+  geo: DEFAULT_GEO,
 };
 
 export const LENGTH_MAP: Record<LengthKey, { words: string; h2: string; label: string }> = {

@@ -5,12 +5,12 @@ import {
 import { wpV2Request } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "../msc/seoMeta";
-import { generateOnePost, DEFAULT_SETTINGS, type ContentSettings } from "./generate";
+import { generateOnePost, DEFAULT_SETTINGS, DEFAULT_GEO, type ContentSettings } from "./generate";
 
 /** Plan.settings (jsonb) → tam ContentSettings (varsayılanlarla derin-birleşir). */
 function planSettings(raw: unknown): ContentSettings {
   const p = (raw ?? {}) as Partial<ContentSettings>;
-  return { ...DEFAULT_SETTINGS, ...p, enrich: { ...DEFAULT_SETTINGS.enrich, ...(p.enrich ?? {}) } };
+  return { ...DEFAULT_SETTINGS, ...p, enrich: { ...DEFAULT_SETTINGS.enrich, ...(p.enrich ?? {}) }, geo: { ...DEFAULT_GEO, ...(p.geo ?? {}) } };
 }
 
 export interface RunPlanResult { ok: boolean; skipped?: boolean; wpPostId?: number; title?: string; error?: string }

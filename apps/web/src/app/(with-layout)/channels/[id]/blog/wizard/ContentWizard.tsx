@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Wand2, FileText, Package, Plus, Trash2, GripVertical,
-  Image as ImageIcon, Globe, Rocket,
+  Image as ImageIcon, Globe, Rocket, X, ZoomIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,8 +32,10 @@ const inp = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-
 const STEPS = [
   { n: 1, title: "Konsept", sub: "İçerik Türü" }, { n: 2, title: "Ayarlar", sub: "Yapı & Ton" },
   { n: 3, title: "Yapı", sub: "Başlık & Outline" }, { n: 4, title: "Meta & SEO", sub: "" },
-  { n: 5, title: "Görsel", sub: "& Zenginleştirme" }, { n: 6, title: "Yayınla", sub: "Özet & Onay" },
+  { n: 5, title: "GEO", sub: "AI Aramaları" }, { n: 6, title: "Görsel", sub: "& Zenginleştirme" },
+  { n: 7, title: "Yayınla", sub: "Özet & Onay" },
 ];
+const LAST_STEP = 7;
 
 export function ContentWizard({ channelId, postId }: { channelId: string; postId?: number }) {
   const router = useRouter();
@@ -60,10 +62,11 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
   const [busy, setBusy] = React.useState("");
   const [cats, setCats] = React.useState<WpTerm[]>([]);
   const [tags, setTags] = React.useState<WpTerm[]>([]);
-  const [products, setProducts] = React.useState<{ id: string; name: string; url: string }[]>([]);
+  const [products, setProducts] = React.useState<{ id: string; name: string; url: string; image: string | null }[]>([]);
   const [seoPlugin, setSeoPlugin] = React.useState<"rankmath" | "seopress" | null>(null);
   const [indexKey, setIndexKey] = React.useState<string | null>(null);
   const [picker, setPicker] = React.useState<null | "featured" | "content">(null);
+  const [lightbox, setLightbox] = React.useState<string | null>(null);
   const reviewForm = React.useRef<HTMLFormElement>(null);
 
   React.useEffect(() => {
@@ -156,7 +159,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
       setBusy("story"); const r = await generateStoryAction(d.productName, d.topic, draftSettings(d)); setBusy("");
       if (r.ok) set("story", r.story ?? "");
     }
-    setStep((s) => Math.min(6, s + 1));
+    setStep((s) => Math.min(LAST_STEP, s + 1));
   };
 
   if (mode === "review") return <ReviewStep d={d} reviewForm={reviewForm} busy={busy} onBack={backFromReview} onPublish={publish} />;
@@ -168,7 +171,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
         <span className="text-lg font-semibold">Yeni İçerik Oluştur</span>
         <div className="ml-auto flex gap-2">
           {step > 1 && <Button type="button" variant="outline" size="sm" onClick={() => setStep((s) => s - 1)}>Geri</Button>}
-          {step < 6 ? <Button type="button" size="sm" onClick={next} disabled={!!busy}>{busy === "story" ? <Loader2 className="size-4 animate-spin" /> : null} Devam Et <ArrowRight className="size-4" /></Button>
+          {step < LAST_STEP ? <Button type="button" size="sm" onClick={next} disabled={!!busy}>{busy === "story" ? <Loader2 className="size-4 animate-spin" /> : null} Devam Et <ArrowRight className="size-4" /></Button>
             : <Button type="button" size="sm" onClick={generate} disabled={busy === "generate"}>{busy === "generate" ? <><Loader2 className="size-4 animate-spin" /> Üretiliyor…</> : <><Wand2 className="size-4" /> İçeriği Oluştur</>}</Button>}
         </div>
       </div>
@@ -196,12 +199,14 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
           {step === 2 && <Step2 d={d} set={set} />}
           {step === 3 && <Step3 d={d} set={set} busy={busy} genTitles={genTitles} genOutline={genOutline} />}
           {step === 4 && <Step4 d={d} set={set} busy={busy} genSeo={genSeo} />}
-          {step === 5 && <Step5 d={d} set={set} openPicker={setPicker} />}
-          {step === 6 && <Step6 d={d} set={set} cats={cats} tags={tags} products={products} seoPlugin={seoPlugin} indexKey={indexKey} onSaveKey={async () => { const r = await saveIndexNowKey(channelId); if (r.ok) { setIndexKey(r.key ?? null); toast.success("IndexNow anahtarı üretildi"); } }} />}
+          {step === 5 && <StepGeo d={d} set={set} />}
+          {step === 6 && <Step5 d={d} set={set} openPicker={setPicker} onPreview={setLightbox} />}
+          {step === 7 && <Step6 d={d} set={set} cats={cats} tags={tags} products={products} seoPlugin={seoPlugin} indexKey={indexKey} onSaveKey={async () => { const r = await saveIndexNowKey(channelId); if (r.ok) { setIndexKey(r.key ?? null); toast.success("IndexNow anahtarı üretildi"); } }} />}
         </div>
       </div>
 
-      <ImagePicker open={picker !== null} onClose={() => setPicker(null)} onUploaded={onUploaded} channelId={channelId} defaultQuery={d.topic || d.title} />
+      <ImagePicker open={picker !== null} onClose={() => setPicker(null)} onUploaded={onUploaded} channelId={channelId} defaultQuery={d.topic || d.title} referenceImageUrl={products.find((p) => p.id === d.productId)?.image ?? undefined} />
+      {lightbox && <Lightbox url={lightbox} onClose={() => setLightbox(null)} />}
     </div>
   );
 }
@@ -209,7 +214,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
 // ————————————————————————————————————— Adımlar —————————————————————————————————————
 type SetFn = <K extends keyof WizardDraft>(k: K, v: WizardDraft[K]) => void;
 
-function Step1({ d, set, products, busy, onSuggest }: { d: WizardDraft; set: SetFn; products: { id: string; name: string; url: string }[]; busy: string; onSuggest: () => void }) {
+function Step1({ d, set, products, busy, onSuggest }: { d: WizardDraft; set: SetFn; products: { id: string; name: string; url: string; image: string | null }[]; busy: string; onSuggest: () => void }) {
   const pick = (id: string) => { const p = products.find((x) => x.id === id); set("productId", id); if (p) { set("productName", p.name); set("productUrl", p.url); } };
   return (
     <div className="space-y-5">
@@ -259,6 +264,10 @@ function Step2({ d, set }: { d: WizardDraft; set: SetFn }) {
         <label className="mt-2 flex items-center justify-between rounded-lg border p-3">
           <span><span className="block text-sm font-medium">H3 Başlıkları Kullan</span><span className="block text-xs text-muted-foreground">Daha detaylı hiyerarşi için H3 eklenir.</span></span>
           <Switch checked={d.useH3} onCheckedChange={(v) => set("useH3", v)} />
+        </label>
+        <label className="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 p-3">
+          <span><span className="block text-sm font-medium">AI Humanizer</span><span className="block text-xs text-muted-foreground">İnsan yazımı gibi; yapay/kalıp AI dilinden kaçınır, dedektörleri geçmeyi hedefler.</span></span>
+          <Switch checked={d.humanize} onCheckedChange={(v) => set("humanize", v)} />
         </label>
       </div>
     </div>
@@ -329,33 +338,49 @@ function Step3({ d, set, busy, genTitles, genOutline }: { d: WizardDraft; set: S
 }
 
 function Step4({ d, set, busy, genSeo }: { d: WizardDraft; set: SetFn; busy: string; genSeo: () => void }) {
+  const slug = d.slug || slugify(d.title) || "yazi-adresi";
+  const desc = d.seoDescription || "Meta açıklaması buraya gelecek; Google arama sonucunda bu metin görünür.";
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between"><SectionTitle icon={<Sparkles className="size-4 text-primary" />}>Meta & SEO</SectionTitle><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={genSeo}>{busy === "seo" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur</Button></div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3">
-          <div className="space-y-1.5"><Label>Meta Başlık</Label><textarea className={inp + " min-h-16 py-2"} value={d.seoTitle} onChange={(e) => set("seoTitle", e.target.value)} maxLength={70} /><p className="text-xs text-muted-foreground">{d.seoTitle.length}/60 karakter</p></div>
-          <div className="space-y-1.5"><Label>Meta Açıklaması</Label><textarea className={inp + " min-h-24 py-2"} value={d.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} maxLength={170} placeholder="Arama sonuçlarında gösterilecek açıklama (maks. 160)" /><p className="text-xs text-muted-foreground">{d.seoDescription.length}/160 karakter</p></div>
+          <div className="space-y-1.5"><Label>Meta Başlık</Label><textarea className={inp + " min-h-16 py-2"} value={d.seoTitle} onChange={(e) => set("seoTitle", e.target.value)} maxLength={70} placeholder={d.title || "Arama sonucunda görünecek başlık"} /><p className={cn("text-xs", d.seoTitle.length > 60 ? "text-amber-600" : "text-muted-foreground")}>{d.seoTitle.length}/60 karakter</p></div>
+          <div className="space-y-1.5"><Label>Meta Açıklaması</Label><textarea className={inp + " min-h-24 py-2"} value={d.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} maxLength={170} placeholder="Arama sonuçlarında gösterilecek açıklama (maks. 160)" /><p className={cn("text-xs", d.seoDescription.length > 160 ? "text-amber-600" : "text-muted-foreground")}>{d.seoDescription.length}/160 karakter</p></div>
         </div>
         <div className="space-y-3">
-          <div className="space-y-1.5"><Label>Ana Anahtar Kelime</Label>
-            <select className={inp} value={d.focusKeyword} onChange={(e) => set("focusKeyword", e.target.value)}>
-              <option value="">Bir anahtar kelime seçin…</option>
-              {[d.focusKeyword, ...d.keywords].filter((v, i, a) => v && a.indexOf(v) === i).map((k) => <option key={k} value={k}>{k}</option>)}
-            </select>
-            {!d.focusKeyword && <p className="text-xs text-destructive">Lütfen bir ana anahtar kelime seçin.</p>}
+          <div className="space-y-1.5"><Label>Odak Anahtar Kelime <span className="font-normal text-muted-foreground">(opsiyonel — AI önerir)</span></Label>
+            <Input value={d.focusKeyword} onChange={(e) => set("focusKeyword", e.target.value)} placeholder="Örn: pencere silikonu (boş bırakabilirsiniz)" />
+            {d.keywords.length > 0 && <div className="flex flex-wrap gap-1.5">{d.keywords.map((k) => <button key={k} type="button" onClick={() => set("focusKeyword", k)} className={cn("rounded-full border px-2 py-0.5 text-xs", d.focusKeyword === k ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>{k}</button>)}</div>}
+            <p className="text-xs text-muted-foreground">Belirlediğiniz kelime SEO&apos;da öncelikli kullanılır. Zorunlu değil; &quot;AI ile Doldur&quot; öneri getirir.</p>
           </div>
           <div className="space-y-1.5"><Label>Permalink (slug)</Label>
             <div className="flex items-center gap-1 text-sm"><span className="text-muted-foreground">…/</span><Input value={d.slug} onChange={(e) => set("slug", slugify(e.target.value))} placeholder={slugify(d.title) || "url-slug"} /></div>
-            <div className="rounded-lg border bg-muted/30 p-2 text-sm"><p className="truncate text-emerald-700">{"…/" + (d.slug || slugify(d.title) || "url")}</p><p className="font-medium text-blue-700">{d.seoTitle || d.title || "Başlık"}</p><p className="text-xs text-muted-foreground">{d.seoDescription || "Meta açıklaması burada görünecek."}</p></div>
           </div>
         </div>
+      </div>
+
+      {/* Google'da nasıl görünür — canlı SERP önizleme */}
+      <div className="rounded-xl border bg-muted/20 p-4">
+        <SectionTitle icon={<Globe className="size-4 text-blue-500" />}>Google&apos;da Nasıl Görünür?</SectionTitle>
+        <div className="mt-3 max-w-xl rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
+          <div className="flex items-center gap-2">
+            <span className="flex size-6 items-center justify-center rounded-full border bg-muted text-[10px] font-bold text-muted-foreground">S</span>
+            <div className="leading-tight">
+              <p className="text-xs text-zinc-800 dark:text-zinc-200">Siteniz</p>
+              <p className="text-xs text-zinc-500">siteniz.com &rsaquo; blog &rsaquo; {slug}</p>
+            </div>
+          </div>
+          <p className="mt-1 truncate text-lg text-[#1a0dab] hover:underline dark:text-blue-400">{d.seoTitle || d.title || "Yazı başlığınız burada görünecek"}</p>
+          <p className="line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">{desc}</p>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">Yukarıdaki alanları düzenledikçe önizleme anlık güncellenir.</p>
       </div>
     </div>
   );
 }
 
-function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker: (m: "featured" | "content") => void }) {
+function Step5({ d, set, openPicker, onPreview }: { d: WizardDraft; set: SetFn; openPicker: (m: "featured" | "content") => void; onPreview: (url: string) => void }) {
   const setImgHeading = (i: number, h: string) => set("contentImages", d.contentImages.map((c, j) => (j === i ? { ...c, heading: h || null } : c)));
   const removeImg = (i: number) => set("contentImages", d.contentImages.filter((_, j) => j !== i));
   const headings = d.outline.map((o) => o.heading);
@@ -369,7 +394,7 @@ function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker:
         <SectionTitle icon={<ImageIcon className="size-4 text-pink-500" />}>Görsel Medya</SectionTitle>
         <div className="space-y-2 rounded-lg border p-3">
           <Label>Öne Çıkan Görsel</Label>
-          {d.featuredUrl ? <div className="flex items-center gap-3">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={d.featuredUrl} alt="" className="h-16 w-24 rounded border object-cover" /><Button type="button" variant="outline" size="sm" onClick={() => openPicker("featured")}>Değiştir</Button><button type="button" className="text-destructive" onClick={() => { set("featuredMediaId", 0); set("featuredUrl", null); }}><Trash2 className="size-4" /></button></div>
+          {d.featuredUrl ? <div className="flex items-center gap-3"><Thumb url={d.featuredUrl} className="h-16 w-24" onPreview={onPreview} /><Button type="button" variant="outline" size="sm" onClick={() => openPicker("featured")}>Değiştir</Button><button type="button" className="text-destructive" onClick={() => { set("featuredMediaId", 0); set("featuredUrl", null); }}><Trash2 className="size-4" /></button></div>
             : <Button type="button" variant="outline" size="sm" onClick={() => openPicker("featured")}><Plus className="size-4" /> Görsel Seç (AI/Stok/Yükle)</Button>}
         </div>
         <div className="space-y-2 rounded-lg border p-3">
@@ -377,7 +402,7 @@ function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker:
           {d.contentImages.length === 0 ? <p className="text-xs text-muted-foreground">Görselleri ekleyip hangi başlık altında görüneceğini seçebilirsiniz.</p>
             : d.contentImages.map((c, i) => (
               <div key={i} className="flex items-center gap-2 rounded border p-1.5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}<img src={c.url} alt={c.alt} className="size-10 rounded object-cover" />
+                <Thumb url={c.url} alt={c.alt} className="size-10" onPreview={onPreview} />
                 <select className={inp} value={c.heading ?? ""} onChange={(e) => setImgHeading(i, e.target.value)}><option value="">Sona ekle</option>{headings.map((h, j) => <option key={j} value={h}>{h}</option>)}</select>
                 <button type="button" className="text-destructive" onClick={() => removeImg(i)}><Trash2 className="size-4" /></button>
               </div>
@@ -400,8 +425,7 @@ function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker:
           {d.featuredUrl && (
             <div className="flex items-center gap-3 rounded-lg bg-muted/30 p-2">
               <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">Öne çıkan</span>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={d.featuredUrl} alt="" className="h-12 w-16 rounded object-cover" />
+              <Thumb url={d.featuredUrl} className="h-12 w-16" onPreview={onPreview} />
               <span className="text-xs text-muted-foreground">Yazının en üstünde görünür.</span>
             </div>
           )}
@@ -413,20 +437,14 @@ function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker:
               return (
                 <div key={i} style={{ marginLeft: pad }} className="border-l-2 pl-3">
                   <p className="text-sm font-medium"><span className="mr-1 text-xs text-muted-foreground">{o.level.toUpperCase()}</span>{o.heading}</p>
-                  {imgs.length > 0 && <div className="mt-1 flex flex-wrap gap-2">{imgs.map((c, j) => (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img key={j} src={c.url} alt={c.alt} className="h-14 w-20 rounded border object-cover" />
-                  ))}</div>}
+                  {imgs.length > 0 && <div className="mt-1 flex flex-wrap gap-2">{imgs.map((c, j) => <Thumb key={j} url={c.url} alt={c.alt} className="h-14 w-20" onPreview={onPreview} />)}</div>}
                 </div>
               );
             })}
           {tail.length > 0 && (
             <div className="border-l-2 border-dashed pl-3">
               <p className="text-sm font-medium text-muted-foreground">İçerik sonu</p>
-              <div className="mt-1 flex flex-wrap gap-2">{tail.map((c, j) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={j} src={c.url} alt={c.alt} className="h-14 w-20 rounded border object-cover" />
-              ))}</div>
+              <div className="mt-1 flex flex-wrap gap-2">{tail.map((c, j) => <Thumb key={j} url={c.url} alt={c.alt} className="h-14 w-20" onPreview={onPreview} />)}</div>
             </div>
           )}
         </div>
@@ -437,7 +455,7 @@ function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker:
 }
 
 function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }: {
-  d: WizardDraft; set: SetFn; cats: WpTerm[]; tags: WpTerm[]; products: { id: string; name: string; url: string }[];
+  d: WizardDraft; set: SetFn; cats: WpTerm[]; tags: WpTerm[]; products: { id: string; name: string; url: string; image: string | null }[];
   seoPlugin: "rankmath" | "seopress" | null; indexKey: string | null; onSaveKey: () => void;
 }) {
   const pickInternal = (id: string) => { const p = products.find((x) => x.id === id); set("internalProductId", id); if (p) { set("internalName", p.name); set("internalUrl", p.url); } };
@@ -480,6 +498,7 @@ function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }:
 }
 
 function ReviewStep({ d, reviewForm, busy, onBack, onPublish }: { d: WizardDraft; reviewForm: React.RefObject<HTMLFormElement | null>; busy: string; onBack: () => void; onPublish: () => void }) {
+  const [box, setBox] = React.useState<string | null>(null);
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mb-4 flex items-center gap-2">
@@ -487,12 +506,70 @@ function ReviewStep({ d, reviewForm, busy, onBack, onPublish }: { d: WizardDraft
         <span className="text-lg font-semibold">Önizle & Düzenle</span>
         <Button type="button" size="sm" className="ml-auto" onClick={onPublish} disabled={busy === "publish"}>{busy === "publish" ? <><Loader2 className="size-4 animate-spin" /> Yayınlanıyor…</> : <><Rocket className="size-4" /> {d.publishMode === "publish" ? "Yayınla" : d.publishMode === "schedule" ? "Planla" : "Taslak Kaydet"}</>}</Button>
       </div>
+
+      {/* Blog başlığı görünümü: öne çıkan görsel + başlık (bir blog sayfasındaki gibi) */}
+      <article className="mb-4 overflow-hidden rounded-xl border">
+        {d.featuredUrl && (
+          <button type="button" onClick={() => setBox(d.featuredUrl!)} className="block w-full" title="Büyüt">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={d.featuredUrl} alt="Öne çıkan" className="max-h-72 w-full object-cover" />
+          </button>
+        )}
+        <div className="p-4"><h1 className="text-2xl font-bold tracking-tight">{d.title || "Başlık"}</h1>{d.seoDescription && <p className="mt-1 text-sm text-muted-foreground">{d.seoDescription}</p>}</div>
+      </article>
+
       <form ref={reviewForm}>
-        <div className="mb-2 text-sm text-muted-foreground">Başlık: <span className="font-medium text-foreground">{d.title}</span></div>
+        <Label className="mb-1 block">İçerik (düzenlenebilir)</Label>
         <RichEditor name="content" defaultValue={d.content} />
       </form>
-      <p className="mt-2 text-xs text-muted-foreground">Tam HTML kontrolü için editördeki <strong>kod (&lt;/&gt;)</strong> düğmesini kullanın.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Tam HTML kontrolü için editördeki <strong>kod (&lt;/&gt;)</strong> düğmesini kullanın. Görselin üstüne tıklayarak büyütebilirsiniz.</p>
+      {box && <Lightbox url={box} onClose={() => setBox(null)} />}
     </div>
+  );
+}
+
+// GEO adımı — yapay zeka aramaları için optimizasyon ayarları.
+function StepGeo({ d, set }: { d: WizardDraft; set: SetFn }) {
+  const g = d.geo;
+  const gset = <K extends keyof WizardDraft["geo"]>(k: K, v: WizardDraft["geo"][K]) => set("geo", { ...g, [k]: v });
+  return (
+    <div className="space-y-4">
+      <SectionTitle icon={<Globe className="size-4 text-primary" />}>GEO — Yapay Zeka Aramaları için Optimizasyon</SectionTitle>
+      <p className="text-xs text-muted-foreground">GEO (Generative Engine Optimization): içeriğin ChatGPT/Gemini gibi yapay zeka cevap motorlarında öne çıkması için ayarlar. SEO&apos;ya ek olarak çalışır.</p>
+      <Toggle label="GEO Optimizasyonu" desc="AI aramaları için içeriği optimize et (doğrudan yanıt + soru-cevap netliği)." checked={g.enabled} onChange={(v) => gset("enabled", v)} />
+      {g.enabled && <>
+        <Toggle label="Sohbet / Soru-Cevap Tonu" desc="Kullanıcının sorabileceği soruları doğal biçimde karşılar." checked={g.conversational} onChange={(v) => gset("conversational", v)} />
+        <Toggle label="Varlık / Terim Netliği" desc="Terimleri açıkça tanımlar; AI motorları bağlamı daha iyi anlar." checked={g.entityClarity} onChange={(v) => gset("entityClarity", v)} />
+        <Toggle label="İstatistik / Kaynak Vurgusu" desc="Somut veri ve gerekçelerle güven verir." checked={g.citeStats} onChange={(v) => gset("citeStats", v)} />
+        <Toggle label="Otorite / E-E-A-T Dili" desc="Uzmanlık ve deneyim hissettiren dil." checked={g.authorAuthority} onChange={(v) => gset("authorAuthority", v)} />
+        <div className="space-y-1.5"><Label>Hedeflenen Sorular (opsiyonel — her satıra bir soru)</Label>
+          <textarea className={inp + " min-h-24 py-2"} value={g.targetQuestions} onChange={(e) => gset("targetQuestions", e.target.value)} placeholder={"Silikon kaç saatte kurur?\nDış cephe silikonu iç mekanda kullanılır mı?"} />
+          <p className="text-xs text-muted-foreground">Bu sorular içerikte doğal biçimde yanıtlanır (AI cevap motorlarında öne çıkmak için).</p>
+        </div>
+      </>}
+    </div>
+  );
+}
+
+// Görsel büyütme (lightbox).
+function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-6" onClick={onClose}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" className="max-h-[90vh] max-w-full rounded-lg object-contain shadow-2xl" onClick={(e) => e.stopPropagation()} />
+      <button type="button" onClick={onClose} className="absolute right-4 top-4 rounded-full bg-white/90 p-2 text-black shadow"><X className="size-5" /></button>
+    </div>
+  );
+}
+
+// Tıklayınca büyüyen görsel (önizleme).
+function Thumb({ url, alt, className, onPreview }: { url: string; alt?: string; className?: string; onPreview: (u: string) => void }) {
+  return (
+    <button type="button" onClick={() => onPreview(url)} className={cn("group relative overflow-hidden rounded border", className)} title="Büyüt">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={alt ?? ""} className="size-full object-cover" />
+      <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-white opacity-0 transition group-hover:bg-black/30 group-hover:opacity-100"><ZoomIn className="size-5" /></span>
+    </button>
   );
 }
 
