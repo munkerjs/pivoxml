@@ -56,10 +56,10 @@ export async function listChannelWooToMsc(tenantId: string, channelId: string): 
 
 export interface MscFinanceSummary {
   publishedCount: number;
-  potentialProfitTRY: number;   // Σ (birim net kâr × stok) — yayınlanan kartlar
-  stockCostTRY: number;         // Σ (net maliyet TRY × stok)
+  potentialProfitTRY: number;   // Σ birim net kâr (ürün başına 1 adet satış) — yayınlanan kartlar
+  stockCostTRY: number;         // Σ (net maliyet TRY × stok) — envantere bağlı sermaye
   stockSaleValueTRY: number;    // Σ (satış KDV hariç TRY × stok)
-  avgMarginPct: number;         // ağırlıklı: kâr / maliyet
+  avgMarginPct: number;         // birim bazlı: Σ kâr / Σ maliyet
   totalStockUnits: number;
   lowStockCount: number;        // min_stock altına düşen yayınlanan kart sayısı
 }
@@ -92,7 +92,8 @@ export async function mscFinanceSummary(tenantId: string): Promise<MscFinanceSum
       )
       select
         count(*)                                                              as published_count,
-        coalesce(sum((sale_exvat_try - net_cost_try - extra) * stock),0)      as potential_profit,
+        coalesce(sum(sale_exvat_try - net_cost_try - extra),0)                as potential_profit,
+        coalesce(sum(net_cost_try),0)                                         as unit_cost,
         coalesce(sum(net_cost_try * stock),0)                                 as stock_cost,
         coalesce(sum(sale_exvat_try * stock),0)                               as stock_sale_value,
         coalesce(sum(stock),0)                                                as stock_units,
@@ -102,13 +103,13 @@ export async function mscFinanceSummary(tenantId: string): Promise<MscFinanceSum
     const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
     const r = (list as Record<string, unknown>[])[0] ?? {};
     const profit = Number(r.potential_profit ?? 0);
-    const cost = Number(r.stock_cost ?? 0);
+    const unitCost = Number(r.unit_cost ?? 0);
     return {
       publishedCount: Number(r.published_count ?? 0),
       potentialProfitTRY: profit,
-      stockCostTRY: cost,
+      stockCostTRY: Number(r.stock_cost ?? 0),
       stockSaleValueTRY: Number(r.stock_sale_value ?? 0),
-      avgMarginPct: cost > 0 ? (profit / cost) * 100 : 0,
+      avgMarginPct: unitCost > 0 ? (profit / unitCost) * 100 : 0,
       totalStockUnits: Number(r.stock_units ?? 0),
       lowStockCount: Number(r.low_stock ?? 0),
     };

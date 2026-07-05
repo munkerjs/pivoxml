@@ -2,6 +2,31 @@ import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, lte, s
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
+export interface ProductRegPoint { day: string; created: number; updated: number }
+
+/** Tenant'ın son N günlük kayıtlı (havuz) ürün logları: güne göre yeni kayıt + güncellenen. */
+export async function productRegistrationDailyForTenant(tenantId: string, days = 30): Promise<ProductRegPoint[]> {
+  return withTenant(tenantId, async (tx) => {
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const rows = await tx.execute(sql`
+      with c as (
+        select to_char(created_at, 'YYYY-MM-DD') as d, count(*) as n
+        from feed_products where created_at >= ${since}::timestamptz group by 1
+      ), u as (
+        select to_char(updated_at, 'YYYY-MM-DD') as d, count(*) as n
+        from feed_products where updated_at >= ${since}::timestamptz group by 1
+      )
+      select coalesce(c.d, u.d) as day, coalesce(c.n,0)::int as created, coalesce(u.n,0)::int as updated
+      from c full outer join u on c.d = u.d
+      order by day
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    return (list as Record<string, unknown>[]).map((r) => ({
+      day: String(r.day), created: Number(r.created), updated: Number(r.updated),
+    }));
+  });
+}
+
 export interface FeedProductInput {
   feedId: string;
   supplierId?: string | null;
