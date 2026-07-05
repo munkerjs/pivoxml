@@ -10,6 +10,7 @@ export type SmartMatchField = "sku" | "mpn";
 export interface ChannelSettings {
   orders?: { enabled?: boolean };
   seo?: { plugin?: "rankmath" | "seopress" | "none" };
+  indexnow?: { key?: string };
 }
 
 export interface ChannelRow {
@@ -128,6 +129,7 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     // sibling alt-anahtarların ezilmemesi için buraya benzer bir satır ekle.
     if (patch.orders) merged.orders = { ...cur.orders, ...patch.orders };
     if (patch.seo) merged.seo = { ...cur.seo, ...patch.seo };
+    if (patch.indexnow) merged.indexnow = { ...cur.indexnow, ...patch.indexnow };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
 }

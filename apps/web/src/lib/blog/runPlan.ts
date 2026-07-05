@@ -5,7 +5,13 @@ import {
 import { wpV2Request } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "../msc/seoMeta";
-import { generateOnePost } from "./generate";
+import { generateOnePost, DEFAULT_SETTINGS, type ContentSettings } from "./generate";
+
+/** Plan.settings (jsonb) → tam ContentSettings (varsayılanlarla derin-birleşir). */
+function planSettings(raw: unknown): ContentSettings {
+  const p = (raw ?? {}) as Partial<ContentSettings>;
+  return { ...DEFAULT_SETTINGS, ...p, enrich: { ...DEFAULT_SETTINGS.enrich, ...(p.enrich ?? {}) } };
+}
 
 export interface RunPlanResult { ok: boolean; skipped?: boolean; wpPostId?: number; title?: string; error?: string }
 
@@ -43,7 +49,7 @@ export async function runBlogPlan(tenantId: string, planId: string, _trigger: "m
 
     const post = await generateOnePost(cfg, {
       topic: plan.topic, productName: plan.productName ?? undefined, productUrl: plan.productUrl ?? undefined,
-      avoidTitles: [...avoid], withSeo: !!plugin,
+      settings: planSettings(plan.settings), avoidTitles: [...avoid], withSeo: !!plugin,
     });
 
     // Üretilen başlık yine çakışıyorsa bu turu atla (loglanır).

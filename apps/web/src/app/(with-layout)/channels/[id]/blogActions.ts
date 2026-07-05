@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, listGeneratedTitles, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, setChannelSettings, listGeneratedTitles, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
@@ -38,12 +38,49 @@ async function siteSeoPlugin(channelId: string): Promise<SeoPlugin | null> {
 export async function getBlogSeoPlugin(channelId: string): Promise<{ plugin: SeoPlugin | null }> {
   return { plugin: await siteSeoPlugin(channelId) };
 }
+
+// ————————————————————————————————— IndexNow (hızlı indeksleme) —————————————————————————————————
+function host(url: string): string { try { return new URL(url).host; } catch { return ""; } }
+
+export async function getIndexNowInfo(channelId: string): Promise<{ key: string | null; host: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { key: null, host: "" };
+  const ch = await getChannel(tid, channelId);
+  return { key: ch?.settings?.indexnow?.key ?? null, host: ch ? host(ch.storeUrl) : "" };
+}
+export async function saveIndexNowKey(channelId: string, key?: string): Promise<{ ok: boolean; key?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const k = (key?.trim()) || Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, "0")).join("");
+  try { await setChannelSettings(tid, channelId, { indexnow: { key: k } }); return { ok: true, key: k }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+/** IndexNow'a URL bildirir (Bing/Yandex vb.). Anahtar dosyası <host>/<key>.txt sitede yayında olmalı. */
+export async function submitIndexNow(channelId: string, urls: string[]): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Site bulunamadı." };
+  const key = ch.settings?.indexnow?.key;
+  const h = host(ch.storeUrl);
+  if (!key || !h) return { ok: false, error: "IndexNow anahtarı ayarlanmadı." };
+  const list = urls.filter(Boolean);
+  if (!list.length) return { ok: false, error: "Bildirilecek URL yok." };
+  try {
+    const res = await fetch("https://api.indexnow.org/indexnow", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ host: h, key, keyLocation: `https://${h}/${key}.txt`, urlList: list }),
+    });
+    if (!res.ok && res.status !== 202 && res.status !== 200) return { ok: false, error: `IndexNow HTTP ${res.status}` };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: "IndexNow gönderilemedi: " + (e as Error).message }; }
+}
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // ————————————————————————————————— Yazılar (CRUD) —————————————————————————————————
 export interface WpPost { id: number; title: string; status: string; date: string; link: string }
 export interface WpPostDetail { id: number; title: string; content: string; excerpt: string; status: string; categoryIds: number[]; tagIds: number[]; featuredMediaId: number; featuredImageUrl: string | null; seoTitle: string; seoDescription: string; focusKeyword: string }
-export interface WpPostInput { id?: number; title: string; content: string; excerpt?: string; status?: string; categoryIds?: number[]; tagIds?: number[]; featuredMediaId?: number | null; attachMediaIds?: number[]; seoTitle?: string; seoDescription?: string; focusKeyword?: string }
+export interface WpPostInput { id?: number; title: string; content: string; excerpt?: string; status?: string; slug?: string; date?: string; categoryIds?: number[]; tagIds?: number[]; featuredMediaId?: number | null; attachMediaIds?: number[]; seoTitle?: string; seoDescription?: string; focusKeyword?: string }
 export interface WpTerm { id: number; name: string }
 
 export async function listWpPosts(channelId: string): Promise<{ ok: boolean; items?: WpPost[]; error?: string }> {
@@ -92,6 +129,8 @@ export async function saveWpPost(channelId: string, input: WpPostInput): Promise
     title: input.title, content: input.content ?? "", excerpt: input.excerpt ?? "", status: input.status || "draft",
     categories: input.categoryIds ?? [], tags: input.tagIds ?? [],
   };
+  if (input.slug?.trim()) body.slug = input.slug.trim();
+  if (input.date) body.date = input.date; // "Planla" için ileri tarih (ISO)
   // featured_media: sayı → ayarla, 0/null → temizle. undefined → dokunma.
   if (input.featuredMediaId !== undefined) body.featured_media = input.featuredMediaId ?? 0;
   // SEO meta'sını sitedeki eklentiye göre yaz (Rank Math / SEOPress). Eklenti yoksa gönderilmez.

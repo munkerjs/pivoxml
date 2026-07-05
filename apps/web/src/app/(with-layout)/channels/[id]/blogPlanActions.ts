@@ -19,6 +19,7 @@ export interface BlogPlanFormInput {
   productUrl?: string;
   categoryIds: number[];
   tagIds: number[];
+  settings?: Record<string, unknown>; // sihirbaz üretim ayarları (tür/dil/ton/uzunluk/zenginleştirme/link/indexnow)
 }
 
 export async function listBlogPlansAction(channelId: string): Promise<{ ok: boolean; plans?: BlogPlanRow[]; error?: string }> {
@@ -37,7 +38,7 @@ export async function saveBlogPlanAction(channelId: string, input: BlogPlanFormI
     name: input.name.trim(), topic: input.topic.trim(), cron: input.cron || "manual",
     scheduleActive: input.scheduleActive, targetStatus: input.targetStatus === "publish" ? "publish" : "draft",
     productName: input.productName?.trim() || null, productUrl: input.productUrl?.trim() || null,
-    categoryIds: input.categoryIds ?? [], tagIds: input.tagIds ?? [],
+    categoryIds: input.categoryIds ?? [], tagIds: input.tagIds ?? [], settings: input.settings ?? {},
   };
   try {
     if (input.id) { await updateBlogPlan(tid, input.id, patch); return { ok: true, id: input.id }; }

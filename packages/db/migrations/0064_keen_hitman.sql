@@ -1,0 +1,1 @@
+ALTER TABLE "blog_plans" ADD COLUMN "settings" jsonb DEFAULT '{}'::jsonb NOT NULL;

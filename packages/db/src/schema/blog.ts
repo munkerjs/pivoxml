@@ -16,6 +16,8 @@ export const blogPlans = pgTable("blog_plans", {
   productUrl: text("product_url"),
   categoryIds: jsonb("category_ids").$type<number[]>().notNull().default([]),
   tagIds: jsonb("tag_ids").$type<number[]>().notNull().default([]),
+  // Sihirbaz üretim ayarları (tür, dil, ton, uzunluk, zenginleştirme, link, indexnow vb.).
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   lastError: text("last_error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
