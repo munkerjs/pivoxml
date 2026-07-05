@@ -97,6 +97,48 @@ export async function getTenantAdminDetail(tenantId: string, db: Database = getD
   };
 }
 
+export interface PlatformStats {
+  tenants: { total: number; active: number; onboarding: number; suspended: number };
+  users: number; platformAdmins: number;
+  activeSubscriptions: number; mrrUsd: number;
+  aiCostUsd: number; aiRequests: number;
+  signups30d: number;
+  recentTenants: { id: string; name: string; status: string; createdAt: Date; packageName: string | null }[];
+}
+
+/** Admin panosu için platform geneli istatistikler. */
+export async function getPlatformStats(db: Database = getDb()): Promise<PlatformStats> {
+  const [tenAgg] = await db.select({
+    total: count(),
+    active: sql<number>`count(*) filter (where ${schema.tenants.status} = 'active')::int`,
+    onboarding: sql<number>`count(*) filter (where ${schema.tenants.status} = 'onboarding')::int`,
+    suspended: sql<number>`count(*) filter (where ${schema.tenants.status} = 'suspended')::int`,
+    signups30: sql<number>`count(*) filter (where ${schema.tenants.createdAt} > now() - interval '30 days')::int`,
+  }).from(schema.tenants);
+  const [{ value: users }] = await db.select({ value: count() }).from(schema.users);
+  const [{ value: platformAdmins }] = await db.select({ value: count() }).from(schema.users).where(eq(schema.users.isPlatformAdmin, true));
+  const [subAgg] = await db.select({
+    activeSubscriptions: count(),
+    mrr: sql<string>`coalesce(sum(case when ${schema.subscriptions.billingCycle} = 'yearly' then ${schema.subscriptions.priceUsd}/12 else ${schema.subscriptions.priceUsd} end),0)`,
+  }).from(schema.subscriptions).where(eq(schema.subscriptions.status, "active"));
+  const [ai] = await db.select({ cost: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`, n: count() }).from(schema.aiUsageLogs);
+  const recentTenants = await db.select({
+    id: schema.tenants.id, name: schema.tenants.name, status: schema.tenants.status, createdAt: schema.tenants.createdAt,
+    packageName: schema.packages.name,
+  }).from(schema.tenants)
+    .leftJoin(schema.subscriptions, and(eq(schema.subscriptions.tenantId, schema.tenants.id), eq(schema.subscriptions.status, "active")))
+    .leftJoin(schema.packages, eq(schema.packages.id, schema.subscriptions.packageId))
+    .orderBy(desc(schema.tenants.createdAt)).limit(8);
+  return {
+    tenants: { total: Number(tenAgg.total), active: tenAgg.active, onboarding: tenAgg.onboarding, suspended: tenAgg.suspended },
+    users: Number(users), platformAdmins: Number(platformAdmins),
+    activeSubscriptions: Number(subAgg.activeSubscriptions), mrrUsd: Number(subAgg.mrr),
+    aiCostUsd: Number(ai?.cost ?? 0), aiRequests: Number(ai?.n ?? 0),
+    signups30d: tenAgg.signups30,
+    recentTenants: recentTenants.map((r) => ({ ...r, status: String(r.status) })) as PlatformStats["recentTenants"],
+  };
+}
+
 export interface TenantUsage {
   suppliers: number; feeds: number; poolProducts: number; mscCards: number; channels: number;
   competitorTracked: number; aiVisibilityTargets: number; users: number;
@@ -127,6 +169,11 @@ export async function getTenantUsage(tenantId: string, db: Database = getDb()): 
     aiCostUsd: Number(ai?.cost ?? 0), aiRequests: Number(ai?.n ?? 0),
     limits: (subPkg?.limits as PackageLimits) ?? {},
   };
+}
+
+/** Admin: müşteriyi askıya al / aktifleştir (aboneliğe dokunmaz). */
+export async function setTenantStatus(tenantId: string, status: "active" | "suspended", db: Database = getDb()): Promise<void> {
+  await db.update(schema.tenants).set({ status, updatedAt: new Date() }).where(eq(schema.tenants.id, tenantId));
 }
 
 export async function cancelTenantSubscription(tenantId: string, db: Database = getDb()): Promise<void> {

@@ -62,9 +62,9 @@ export type {
 export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct } from "./product-analyses";
 export type { AnalysisRow, AnalysisResult, SaveAnalysisInput } from "./product-analyses";
 export {
-  listTenantsPage, getTenantAdminDetail, getTenantUsage, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin,
+  listTenantsPage, getTenantAdminDetail, getTenantUsage, getPlatformStats, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus,
 } from "./tenantsAdmin";
-export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage } from "./tenantsAdmin";
+export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage, PlatformStats } from "./tenantsAdmin";
 export {
   createAiModel, updateAiModel, getAiModel, listAiModels, deleteAiModels,
   logAiUsage, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
