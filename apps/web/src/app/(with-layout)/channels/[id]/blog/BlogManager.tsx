@@ -8,12 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
 import { confirmDialog } from "@/lib/confirm";
 import { listWpPosts, deleteWpPost, listWpCategories, type WpPost, type WpTerm } from "../blogActions";
-import { PlanningPanel } from "./PlanningPanel";
 
 const STATUS_LABEL: Record<string, string> = { publish: "Yayında", draft: "Taslak", pending: "Beklemede", private: "Gizli", future: "Zamanlanmış" };
 type PostFilters = { status: string; category: string; from: string; to: string };
@@ -95,14 +93,6 @@ function PostsTab({ channelId }: { channelId: string }) {
 }
 
 export function BlogManager({ channelId }: { channelId: string }) {
-  return (
-    <Tabs defaultValue="posts">
-      <TabsList>
-        <TabsTrigger value="posts">Yazılar</TabsTrigger>
-        <TabsTrigger value="planning">Planlama</TabsTrigger>
-      </TabsList>
-      <TabsContent value="posts" className="pt-4"><PostsTab channelId={channelId} /></TabsContent>
-      <TabsContent value="planning" className="pt-4"><PlanningPanel channelId={channelId} /></TabsContent>
-    </Tabs>
-  );
+  // Planlama sekmesi şimdilik kaldırıldı (otomasyon tasarımı netleşene kadar). PlanningPanel dosyası korunuyor.
+  return <PostsTab channelId={channelId} />;
 }
