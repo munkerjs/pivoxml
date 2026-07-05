@@ -3,14 +3,14 @@ import { withTenant } from "./client";
 import * as schema from "./schema";
 
 export interface CustomFieldRow {
-  id: string; tenantId: string; label: string; acfKey: string; fieldKey: string | null;
+  id: string; tenantId: string; label: string; acfKey: string; fieldKey: string | null; template: string | null;
   channelIds: string[]; sortOrder: number; createdAt: Date; updatedAt: Date;
 }
 export interface CustomFieldInput {
-  label: string; acfKey: string; fieldKey?: string | null; channelIds?: string[]; sortOrder?: number;
+  label: string; acfKey: string; fieldKey?: string | null; template?: string | null; channelIds?: string[]; sortOrder?: number;
 }
 
-const ASSIGNABLE = ["label", "acfKey", "fieldKey", "channelIds", "sortOrder"] as const;
+const ASSIGNABLE = ["label", "acfKey", "fieldKey", "channelIds", "sortOrder", "template"] as const;
 
 export async function listCustomFields(tenantId: string): Promise<CustomFieldRow[]> {
   return withTenant(tenantId, async (tx) => {
