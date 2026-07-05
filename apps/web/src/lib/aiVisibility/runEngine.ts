@@ -31,7 +31,7 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
       g.n++;
       try {
         const res = engine === "perplexity" ? await askPerplexity(keys.perplexity!, p.text) : await askGemini(keys.gemini!, GEMINI_MODEL, p.text);
-        if (res.usage) void logAiUsage({ tenantId, provider: engine, modelId: engine === "perplexity" ? "sonar" : GEMINI_MODEL, inputTokens: res.usage.input, outputTokens: res.usage.output }).catch(() => {});
+        if (res.usage) void logAiUsage({ tenantId, feature: "ai_visibility", provider: engine, modelId: engine === "perplexity" ? "sonar" : GEMINI_MODEL, inputTokens: res.usage.input, outputTokens: res.usage.output }).catch(() => {});
         const a = analyzeResponse(res, target.brandAliases, target.domain);
         if (a.mentioned) g.m++;
         if (a.cited) g.c++;

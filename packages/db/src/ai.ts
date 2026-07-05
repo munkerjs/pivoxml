@@ -59,13 +59,15 @@ export async function deleteAiModels(ids: string[], db: Database = getDb()): Pro
 export interface LogAiUsageInput {
   userId?: string | null;
   tenantId?: string | null;
+  feature?: string | null;   // blog/analiz/görünürlük/görsel/taksonomi/vb.
+  status?: string;           // 'ok' | 'error'
   provider: string;
   modelId: string;
   inputTokens: number;
   outputTokens: number;
 }
 
-/** Kullanımı loglar; maliyeti ilgili modelin 1M token başına ücretlerinden hesaplar. */
+/** Her AI isteğini loglar (başarısız/token'sız dahil); maliyeti modelin 1M token ücretinden hesaplar. */
 export async function logAiUsage(input: LogAiUsageInput, db: Database = getDb()): Promise<void> {
   const model = await db.query.aiModels.findFirst({ where: eq(schema.aiModels.modelId, input.modelId) });
   const inRate = model ? Number(model.inputCostPer1m) : 0;
@@ -73,10 +75,38 @@ export async function logAiUsage(input: LogAiUsageInput, db: Database = getDb())
   const cost = (input.inputTokens / 1_000_000) * inRate + (input.outputTokens / 1_000_000) * outRate;
   await db.insert(schema.aiUsageLogs).values({
     userId: input.userId ?? null, tenantId: input.tenantId ?? null,
+    feature: input.feature ?? null, status: input.status ?? "ok",
     provider: input.provider, modelId: input.modelId,
     inputTokens: input.inputTokens, outputTokens: input.outputTokens,
     costUsd: cost.toFixed(6),
   });
+}
+
+export interface AiUsageRow {
+  id: string; tenantName: string | null; email: string | null; feature: string | null; status: string;
+  provider: string; modelId: string; inputTokens: number; outputTokens: number; costUsd: string; createdAt: Date;
+}
+export interface AiUsagePageQuery { pageIndex: number; pageSize: number; tenantId?: string; status?: string; feature?: string }
+
+/** Tüm AI isteklerinin sayfalı logu (admin). */
+export async function listAiUsagePage(q: AiUsagePageQuery, db: Database = getDb()): Promise<{ rows: AiUsageRow[]; total: number }> {
+  const conds = [];
+  if (q.tenantId) conds.push(eq(schema.aiUsageLogs.tenantId, q.tenantId));
+  if (q.status) conds.push(eq(schema.aiUsageLogs.status, q.status));
+  if (q.feature) conds.push(eq(schema.aiUsageLogs.feature, q.feature));
+  const where = conds.length ? and(...conds) : undefined;
+  const [{ value: total }] = await db.select({ value: count() }).from(schema.aiUsageLogs).where(where);
+  const rows = await db.select({
+    id: schema.aiUsageLogs.id, tenantName: schema.tenants.name, email: schema.users.email,
+    feature: schema.aiUsageLogs.feature, status: schema.aiUsageLogs.status,
+    provider: schema.aiUsageLogs.provider, modelId: schema.aiUsageLogs.modelId,
+    inputTokens: schema.aiUsageLogs.inputTokens, outputTokens: schema.aiUsageLogs.outputTokens,
+    costUsd: schema.aiUsageLogs.costUsd, createdAt: schema.aiUsageLogs.createdAt,
+  }).from(schema.aiUsageLogs)
+    .leftJoin(schema.tenants, eq(schema.tenants.id, schema.aiUsageLogs.tenantId))
+    .leftJoin(schema.users, eq(schema.users.id, schema.aiUsageLogs.userId))
+    .where(where).orderBy(desc(schema.aiUsageLogs.createdAt)).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+  return { rows: rows as AiUsageRow[], total: Number(total) };
 }
 
 export async function getAiTotalCostUsd(db: Database = getDb()): Promise<number> {

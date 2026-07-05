@@ -67,10 +67,10 @@ export {
 export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage } from "./tenantsAdmin";
 export {
   createAiModel, updateAiModel, getAiModel, listAiModels, deleteAiModels,
-  logAiUsage, getAiTotalCostUsd, listAiUsageRecent, costByModel, costByTenant,
+  logAiUsage, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
   aiUsageDailyForTenant, aiCostByModelForTenant,
 } from "./ai";
-export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiCostByModel, AiCostByTenant, AiDailyPoint } from "./ai";
+export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiUsageRow, AiUsagePageQuery, AiCostByModel, AiCostByTenant, AiDailyPoint } from "./ai";
 export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getOrCreateIndexNowKey, getVisibilityKeysForTenant } from "./tenant-ai";
 export type { TenantAiSettingsView, TenantAiSettingsPatch, TenantImageProviderKeys, VisibilityKeys } from "./tenant-ai";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";

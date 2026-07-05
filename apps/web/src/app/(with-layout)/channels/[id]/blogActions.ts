@@ -350,7 +350,7 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
     const j = (await res.json()) as any;
     const um = j.usageMetadata ?? {};
     void logAiUsage({
-      tenantId: tid, provider: "gemini", modelId: "gemini-2.5-flash-image",
+      tenantId: tid, feature: "blog_image", provider: "gemini", modelId: "gemini-2.5-flash-image",
       inputTokens: um.promptTokenCount ?? 0, outputTokens: (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0),
     }).catch(() => {});
     const parts = (j.candidates?.[0]?.content?.parts ?? []) as any[];

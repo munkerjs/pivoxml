@@ -82,6 +82,8 @@ export const aiUsageLogs = pgTable("ai_usage_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  feature: text("feature"),                       // hangi işlem: blog/analiz/görünürlük/görsel/vb.
+  status: text("status").notNull().default("ok"), // ok | error
   provider: text("provider").notNull(),
   modelId: text("model_id").notNull(),
   inputTokens: integer("input_tokens").notNull().default(0),

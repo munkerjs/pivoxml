@@ -1,8 +1,14 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createAiModel, updateAiModel, deleteAiModels, type AiProviderKind } from "@velocity/db";
+import { createAiModel, updateAiModel, deleteAiModels, listAiUsagePage, type AiProviderKind, type AiUsageRow } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
+
+/** Admin: tüm AI isteklerinin sayfalı logu (DataGrid fetcher). */
+export async function fetchAiUsage(q: { pageIndex: number; pageSize: number }, filters: { status?: string; feature?: string }): Promise<{ rows: AiUsageRow[]; total: number }> {
+  await requirePlatformAdmin();
+  return listAiUsagePage({ pageIndex: q.pageIndex, pageSize: q.pageSize, status: filters.status || undefined, feature: filters.feature || undefined });
+}
 
 export async function saveModel(formData: FormData): Promise<void> {
   await requirePlatformAdmin();

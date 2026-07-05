@@ -1,10 +1,10 @@
 import { logAiUsage, type ActiveAiConfig } from "@velocity/db";
 
-/** Kullanımı arka planda loglar; hata olursa üretimi ASLA bozmaz. */
-function recordUsage(cfg: ActiveAiConfig, inTok: number, outTok: number) {
-  if (!cfg.tenantId || (!inTok && !outTok)) return;
+/** Her isteği arka planda loglar (başarı/başarısız, token'sız dahil); loglama üretimi ASLA bozmaz. */
+function recordUsage(cfg: ActiveAiConfig, inTok: number, outTok: number, feature?: string, status: "ok" | "error" = "ok") {
+  if (!cfg.tenantId) return;
   void logAiUsage({
-    tenantId: cfg.tenantId, userId: cfg.userId ?? null,
+    tenantId: cfg.tenantId, userId: cfg.userId ?? null, feature: feature ?? null, status,
     provider: cfg.provider, modelId: cfg.modelId,
     inputTokens: Math.max(0, Math.round(inTok)), outputTokens: Math.max(0, Math.round(outTok)),
   }).catch(() => {});
@@ -24,7 +24,9 @@ async function callApi(provider: string, url: string, init: RequestInit): Promis
 
 /** Sağlayıcıdan (Anthropic/OpenAI/Gemini) metin üretir. Düz metin döner.
  * opts.json=false → Gemini JSON modu KAPANIR (HTML/düz metin çıktıları için; varsayılan JSON modu açık). */
-export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000, opts?: { json?: boolean }): Promise<string> {
+export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000, opts?: { json?: boolean; feature?: string }): Promise<string> {
+  const feature = opts?.feature;
+  try {
   if (cfg.provider === "anthropic") {
     const res = await callApi("Anthropic", "https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -33,7 +35,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     });
     if (!res.ok) throw new Error(`Anthropic ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
-    recordUsage(cfg, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0);
+    recordUsage(cfg, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0, feature);
     return (j.content?.[0]?.text ?? "").trim();
   }
   if (cfg.provider === "openai") {
@@ -44,7 +46,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     });
     if (!res.ok) throw new Error(`OpenAI ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
-    recordUsage(cfg, j.usage?.prompt_tokens ?? 0, j.usage?.completion_tokens ?? 0);
+    recordUsage(cfg, j.usage?.prompt_tokens ?? 0, j.usage?.completion_tokens ?? 0, feature);
     return (j.choices?.[0]?.message?.content ?? "").trim();
   }
   if (cfg.provider === "gemini") {
@@ -63,11 +65,15 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
     const um = j.usageMetadata ?? {};
-    recordUsage(cfg, um.promptTokenCount ?? 0, (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0));
+    recordUsage(cfg, um.promptTokenCount ?? 0, (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0), feature);
     const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
     return parts.map((p) => p.text ?? "").join("").trim();
   }
   throw new Error(`Bu sağlayıcı (${cfg.provider}) henüz desteklenmiyor.`);
+  } catch (e) {
+    recordUsage(cfg, 0, 0, feature, "error");
+    throw e;
+  }
 }
 
 /** Metinden ilk JSON nesnesini çıkarıp parse eder (model bazen ```json ile sarar). */

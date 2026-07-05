@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
-import { listAiModels, getAiTotalCostUsd, listAiUsageRecent, costByTenant } from "@velocity/db";
+import { listAiModels, getAiTotalCostUsd, listAiUsagePage, costByTenant } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,13 +8,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { AiModelForm } from "./AiModelForm";
+import { AiUsageLog } from "./AiUsageLog";
 import { deleteModel } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AiPage() {
   await requirePlatformAdmin();
-  const [models, total, recent, byTenant] = await Promise.all([listAiModels(), getAiTotalCostUsd(), listAiUsageRecent(20), costByTenant()]);
+  const [models, total, usage, byTenant] = await Promise.all([listAiModels(), getAiTotalCostUsd(), listAiUsagePage({ pageIndex: 0, pageSize: 1 }), costByTenant()]);
 
   return (
     <div>
@@ -23,7 +24,7 @@ export default async function AiPage() {
       <div className="mb-4 grid gap-4 sm:grid-cols-3">
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Toplam AI Maliyeti</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">${total.toFixed(2)}</div></CardContent></Card>
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Tanımlı Model</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{models.length}</div></CardContent></Card>
-        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Kullanım Kaydı</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{recent.length}</div></CardContent></Card>
+        <Card><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">Toplam AI İsteği</CardTitle></CardHeader><CardContent><div className="text-2xl font-bold">{usage.total.toLocaleString("tr-TR")}</div></CardContent></Card>
       </div>
 
       <Card className="mb-4">
@@ -76,28 +77,8 @@ export default async function AiPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Son Kullanımlar</CardTitle></CardHeader>
-        <CardContent>
-          {recent.length === 0 ? <p className="text-muted-foreground">Henüz kullanım kaydı yok. (AI çağrıları `logAiUsage` ile loglanır.)</p> : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader><TableRow><TableHead>Tarih</TableHead><TableHead>Kullanıcı</TableHead><TableHead>Model</TableHead><TableHead>Giriş</TableHead><TableHead>Çıkış</TableHead><TableHead>Maliyet</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {recent.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell>{new Date(r.createdAt).toLocaleString("tr-TR")}</TableCell>
-                      <TableCell>{r.email ?? "—"}</TableCell>
-                      <TableCell>{r.modelId}</TableCell>
-                      <TableCell>{r.inputTokens.toLocaleString("tr-TR")}</TableCell>
-                      <TableCell>{r.outputTokens.toLocaleString("tr-TR")}</TableCell>
-                      <TableCell>${Number(r.costUsd).toFixed(4)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
+        <CardHeader><CardTitle>AI İstek Logu</CardTitle></CardHeader>
+        <CardContent><AiUsageLog /></CardContent>
       </Card>
     </div>
   );
