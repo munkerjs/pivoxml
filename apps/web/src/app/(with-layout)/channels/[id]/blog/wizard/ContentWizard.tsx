@@ -3,7 +3,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Wand2, FileText, Package, Plus, Trash2, ChevronUp, ChevronDown,
+  ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Wand2, FileText, Package, Plus, Trash2, GripVertical,
   Image as ImageIcon, Globe, Rocket,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -248,9 +248,26 @@ function Step2({ d, set }: { d: WizardDraft; set: SetFn }) {
   );
 }
 
+const lvlNum = (l: string) => Number(l.slice(1));
 function Step3({ d, set, busy, genTitles, genOutline }: { d: WizardDraft; set: SetFn; busy: string; genTitles: () => void; genOutline: () => void }) {
-  const upd = (i: number, patch: Partial<OutlineItem>) => set("outline", d.outline.map((x, j) => (j === i ? { ...x, ...patch } : x)));
-  const move = (i: number, dir: -1 | 1) => { const n = [...d.outline]; const j = i + dir; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; set("outline", n); };
+  const [dragIndex, setDragIndex] = React.useState<number | null>(null);
+  const [overIndex, setOverIndex] = React.useState<number | null>(null);
+  const out = d.outline;
+  const upd = (i: number, patch: Partial<OutlineItem>) => set("outline", out.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const del = (i: number) => set("outline", out.filter((_, j) => j !== i));
+
+  // Bir satırın "ebeveyni" = kendinden önce gelen, seviyesi daha sığ (küçük) ilk satır.
+  const parentLevel = (i: number) => { for (let j = i - 1; j >= 0; j--) if (lvlNum(out[j].level) < lvlNum(out[i].level)) return lvlNum(out[j].level); return 1; };
+  // Seviye seçimi: ebeveynden derin olmalı (H2→H3-H6, H3→H4-H6…). Kök satırlar H2'den başlar.
+  const selectLevels = (i: number): OutlineItem["level"][] => { const min = Math.max(2, parentLevel(i) + 1); return HEADING_LEVELS.filter((l) => lvlNum(l) >= min); };
+  const childLevels = (i: number): OutlineItem["level"][] => HEADING_LEVELS.filter((l) => lvlNum(l) > lvlNum(out[i].level));
+  // Alt bölümü, bu satırın alt ağacının hemen sonrasına ekle.
+  const addChild = (i: number, level: OutlineItem["level"]) => {
+    let j = i + 1; while (j < out.length && lvlNum(out[j].level) > lvlNum(out[i].level)) j++;
+    const n = [...out]; n.splice(j, 0, { level, heading: "Yeni Alt Bölüm" }); set("outline", n);
+  };
+  const reorder = (from: number, to: number) => { if (from === to) return; const n = [...out]; const [it] = n.splice(from, 1); n.splice(to, 0, it); set("outline", n); };
+
   return (
     <div className="space-y-4">
       <div className="rounded-lg bg-muted/40 p-3">
@@ -261,19 +278,30 @@ function Step3({ d, set, busy, genTitles, genOutline }: { d: WizardDraft; set: S
       <div className="flex items-center justify-between">
         <SectionTitle icon={<FileText className="size-4 text-primary" />}>İçerik Taslağı (Outline)</SectionTitle>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => set("outline", [...d.outline, { level: "h2", heading: "Yeni Bölüm" }])}><Plus className="size-4" /> Bölüm Ekle</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => set("outline", [...out, { level: "h2", heading: "Yeni Bölüm" }])}><Plus className="size-4" /> Bölüm Ekle</Button>
           <Button type="button" size="sm" disabled={!!busy} onClick={genOutline}>{busy === "outline" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Yeniden Oluştur</Button>
         </div>
       </div>
-      {d.outline.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Outline yok. &quot;Yeniden Oluştur&quot; veya &quot;Bölüm Ekle&quot;.</p>
-        : <div className="space-y-1.5">{d.outline.map((o, i) => (
-          <div key={i} className="flex items-center gap-2 rounded-lg border p-2">
-            <select className={inp} style={{ maxWidth: 72 }} value={o.level} onChange={(e) => upd(i, { level: e.target.value as OutlineItem["level"] })}>{HEADING_LEVELS.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select>
-            <Input value={o.heading} onChange={(e) => upd(i, { heading: e.target.value })} placeholder="Başlık" />
-            <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => move(i, -1)}><ChevronUp className="size-4" /></button>
-            <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => move(i, 1)}><ChevronDown className="size-4" /></button>
-            <button type="button" className="text-destructive" onClick={() => set("outline", d.outline.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
-          </div>))}</div>}
+      {out.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Outline yok. &quot;Yeniden Oluştur&quot; veya &quot;Bölüm Ekle&quot;.</p>
+        : <div className="space-y-1.5">{out.map((o, i) => {
+          const kids = childLevels(i);
+          return (
+            <div key={i} style={{ marginLeft: (lvlNum(o.level) - 2) * 24 }}
+              onDragOver={(e) => { e.preventDefault(); if (overIndex !== i) setOverIndex(i); }}
+              onDrop={() => { if (dragIndex !== null) reorder(dragIndex, i); setDragIndex(null); setOverIndex(null); }}
+              className={cn("flex items-center gap-2 rounded-lg border p-2", overIndex === i && dragIndex !== null && "border-primary bg-primary/5", dragIndex === i && "opacity-50")}>
+              <button type="button" draggable onDragStart={() => setDragIndex(i)} onDragEnd={() => { setDragIndex(null); setOverIndex(null); }} className="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing" title="Sürükle"><GripVertical className="size-4" /></button>
+              <select className={inp} style={{ maxWidth: 72 }} value={o.level} onChange={(e) => upd(i, { level: e.target.value as OutlineItem["level"] })}>{selectLevels(i).map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select>
+              <Input value={o.heading} onChange={(e) => upd(i, { heading: e.target.value })} placeholder="Başlık" />
+              <select className={inp} style={{ maxWidth: 84 }} value="" disabled={kids.length === 0} title="Alt bölüm ekle"
+                onChange={(e) => { if (e.target.value) addChild(i, e.target.value as OutlineItem["level"]); }}>
+                <option value="">+ Alt</option>
+                {kids.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+              </select>
+              <button type="button" className="text-destructive" onClick={() => del(i)}><Trash2 className="size-4" /></button>
+            </div>
+          );
+        })}</div>}
     </div>
   );
 }
