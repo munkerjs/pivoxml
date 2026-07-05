@@ -5,11 +5,12 @@ import { wpV2Request } from "@/lib/woo/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta, seoMetaKeys, type SeoPlugin } from "@/lib/msc/seoMeta";
 import {
-  generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateOnePost,
-  type OutlineItem, type BlogSeoFields, type GeneratedPost,
+  generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateProductStory, generateOnePost,
+  DEFAULT_SETTINGS,
+  type OutlineItem, type BlogSeoFields, type GeneratedPost, type ContentSettings, type SeoResult,
 } from "@/lib/blog/generate";
 
-export type { OutlineItem, BlogSeoFields, GeneratedPost } from "@/lib/blog/generate";
+export type { OutlineItem, BlogSeoFields, GeneratedPost, ContentSettings, SeoResult, ContentType, Tone, Person, LengthKey, HeadingLevel, Enrich, ImagePlacement } from "@/lib/blog/generate";
 
 // ————————————————————————————————————————————————————————————————
 // WordPress Yazılar (Blog) + AI içerik üretimi — canlı WP REST (/wp/v2).
@@ -298,60 +299,70 @@ async function gatherAvoidTitles(channelId: string, tid: string): Promise<string
   return [...set];
 }
 
-export async function generateBlogTitles(channelId: string, topic: string, productName?: string): Promise<{ ok: boolean; titles?: string[]; error?: string }> {
+const sett = (s?: ContentSettings): ContentSettings => s ?? DEFAULT_SETTINGS;
+
+/** Ürün Tanıtım türü için kısa anlatı/açı (outline+içerik bunu kullanır). */
+export async function generateStoryAction(productName: string, topic: string, settings?: ContentSettings): Promise<{ ok: boolean; story?: string; error?: string }> {
+  if (!productName.trim()) return { ok: false, error: "Ürün seçin." };
+  const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
+  try { return { ok: true, story: await generateProductStory(a.cfg, productName, topic, sett(settings)) }; }
+  catch (e) { return { ok: false, error: "Hikâye üretilemedi: " + (e as Error).message }; }
+}
+
+export async function generateBlogTitles(channelId: string, topic: string, settings?: ContentSettings, productName?: string, story?: string): Promise<{ ok: boolean; titles?: string[]; error?: string }> {
   if (!topic.trim()) return { ok: false, error: "Önce konu girin." };
   const tid = await currentTenantId(); if (!tid) return { ok: false, error: "Oturum yok." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
   try {
     const avoid = await gatherAvoidTitles(channelId, tid);
-    const titles = await generateTitlesCore(a.cfg, topic, productName, avoid);
+    const titles = await generateTitlesCore(a.cfg, topic, sett(settings), productName, avoid, story);
     if (!titles.length) return { ok: false, error: "Başlık üretilemedi." };
     return { ok: true, titles };
   } catch (e) { return { ok: false, error: "Başlıklar üretilemedi: " + (e as Error).message }; }
 }
 
-export async function generateBlogOutline(topic: string, title: string, productName?: string): Promise<{ ok: boolean; outline?: OutlineItem[]; error?: string }> {
+export async function generateBlogOutline(topic: string, title: string, settings?: ContentSettings, productName?: string, story?: string): Promise<{ ok: boolean; outline?: OutlineItem[]; error?: string }> {
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
   try {
-    const outline = await generateOutlineCore(a.cfg, topic, title, productName);
+    const outline = await generateOutlineCore(a.cfg, topic, title, sett(settings), productName, story);
     if (!outline.length) return { ok: false, error: "Outline boş döndü." };
     return { ok: true, outline };
   } catch (e) { return { ok: false, error: "Outline üretilemedi: " + (e as Error).message }; }
 }
 
-export async function generateBlogContent(topic: string, title: string, outline: OutlineItem[], productName?: string, productUrl?: string): Promise<{ ok: boolean; html?: string; error?: string }> {
+export interface ContentOpts { productName?: string; productUrl?: string; internalLink?: { name: string; url: string }; keyword?: string; story?: string }
+export async function generateBlogContent(topic: string, title: string, outline: OutlineItem[], settings?: ContentSettings, opts?: ContentOpts): Promise<{ ok: boolean; html?: string; error?: string }> {
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
   try {
-    const html = await generateContentCore(a.cfg, topic, title, outline, productName, productUrl);
+    const html = await generateContentCore(a.cfg, topic, title, outline, sett(settings), opts);
     return { ok: true, html };
   } catch (e) { return { ok: false, error: "İçerik üretilemedi: " + (e as Error).message }; }
 }
 
-export type BlogSeo = BlogSeoFields;
-/** Sitedeki SEO eklentisi (Rank Math/SEOPress) için SEO başlığı/açıklaması/odak kelime üretir. */
-export async function generateBlogSeo(channelId: string, title: string, topic?: string, content?: string): Promise<{ ok: boolean; seo?: BlogSeo; error?: string }> {
+export type BlogSeo = SeoResult;
+/** SEO başlığı/açıklaması/odak kelime + aday anahtar kelimeler üretir. */
+export async function generateBlogSeo(channelId: string, title: string, settings?: ContentSettings, topic?: string, content?: string): Promise<{ ok: boolean; seo?: SeoResult; error?: string }> {
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
-  const plugin = await siteSeoPlugin(channelId);
-  if (!plugin) return { ok: false, error: "Sitede SEO eklentisi seçili değil (İzinler → SEO)." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
   try {
-    const seo = await generateSeoCore(a.cfg, title, topic, content);
+    const seo = await generateSeoCore(a.cfg, title, sett(settings), topic, content);
     if (!seo.seoTitle && !seo.seoDescription) return { ok: false, error: "SEO üretilemedi." };
     return { ok: true, seo };
   } catch (e) { return { ok: false, error: "SEO üretilemedi: " + (e as Error).message }; }
 }
 
-/** Tam otomatik: konu(+ürün)dan başlık→outline→içerik→SEO zinciri; site+log başlıklarını tekrarlamaz. */
-export async function generateFullPost(channelId: string, topic: string, opts?: { title?: string; productName?: string; productUrl?: string }): Promise<{ ok: boolean; post?: GeneratedPost; error?: string }> {
+export interface FullPostOpts { title?: string; settings?: ContentSettings; productName?: string; productUrl?: string; internalLink?: { name: string; url: string }; outline?: OutlineItem[] }
+/** Tam otomatik: (hikâye)→başlık→outline→içerik→SEO; site+log başlıklarını tekrarlamaz. */
+export async function generateFullPost(channelId: string, topic: string, opts?: FullPostOpts): Promise<{ ok: boolean; post?: GeneratedPost; error?: string }> {
   if (!topic.trim()) return { ok: false, error: "Önce konu girin." };
   const tid = await currentTenantId(); if (!tid) return { ok: false, error: "Oturum yok." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
   try {
     const avoid = await gatherAvoidTitles(channelId, tid);
     const withSeo = !!(await siteSeoPlugin(channelId));
-    const post = await generateOnePost(a.cfg, { topic, title: opts?.title, productName: opts?.productName, productUrl: opts?.productUrl, avoidTitles: avoid, withSeo });
+    const post = await generateOnePost(a.cfg, { topic, title: opts?.title, settings: opts?.settings, productName: opts?.productName, productUrl: opts?.productUrl, internalLink: opts?.internalLink, outline: opts?.outline, avoidTitles: avoid, withSeo });
     return { ok: true, post };
   } catch (e) { return { ok: false, error: "İçerik üretilemedi: " + (e as Error).message }; }
 }
