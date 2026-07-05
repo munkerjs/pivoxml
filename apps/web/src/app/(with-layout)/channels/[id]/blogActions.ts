@@ -78,7 +78,7 @@ export async function submitIndexNow(channelId: string, urls: string[]): Promise
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 // ————————————————————————————————— Yazılar (CRUD) —————————————————————————————————
-export interface WpPost { id: number; title: string; status: string; date: string; link: string }
+export interface WpPost { id: number; title: string; status: string; date: string; link: string; categoryIds: number[] }
 export interface WpPostDetail { id: number; title: string; content: string; excerpt: string; status: string; categoryIds: number[]; tagIds: number[]; featuredMediaId: number; featuredImageUrl: string | null; seoTitle: string; seoDescription: string; focusKeyword: string }
 export interface WpPostInput { id?: number; title: string; content: string; excerpt?: string; status?: string; slug?: string; date?: string; categoryIds?: number[]; tagIds?: number[]; featuredMediaId?: number | null; attachMediaIds?: number[]; seoTitle?: string; seoDescription?: string; focusKeyword?: string }
 export interface WpTerm { id: number; name: string }
@@ -89,10 +89,10 @@ export async function listWpPosts(channelId: string): Promise<{ ok: boolean; ite
   try {
     const items: WpPost[] = [];
     for (let page = 1; page <= 10; page++) {
-      const res = await wpV2Request(c, `/posts?per_page=100&page=${page}&status=publish,draft,pending,private,future&orderby=date&order=desc&_fields=id,title,status,date,link`);
+      const res = await wpV2Request(c, `/posts?per_page=100&page=${page}&status=publish,draft,pending,private,future&orderby=date&order=desc&_fields=id,title,status,date,link,categories`);
       if (!res.ok) return { ok: false, error: await errMsg(res) };
       const arr = (await res.json()) as Record<string, any>[];
-      items.push(...arr.map((p) => ({ id: Number(p.id), title: String(p.title?.rendered ?? "(başlıksız)"), status: String(p.status ?? ""), date: String(p.date ?? ""), link: String(p.link ?? "") })));
+      items.push(...arr.map((p) => ({ id: Number(p.id), title: String(p.title?.rendered ?? "(başlıksız)"), status: String(p.status ?? ""), date: String(p.date ?? ""), link: String(p.link ?? ""), categoryIds: (p.categories ?? []).map(Number) })));
       if (arr.length < 100) break;
     }
     return { ok: true, items };
