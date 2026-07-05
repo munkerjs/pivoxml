@@ -1,23 +1,58 @@
+// Paket kataloğu: sistemdeki tüm özellikler (modüller) + sınırlar (limitler).
+// Modül anahtarları KALICIDIR (gating bunlara bağlı) — yeniden adlandırma yerine yeni ekle.
+
+export const MODULE_GROUPS = [
+  { key: "feed", label: "Besleme" },
+  { key: "product", label: "Ürün" },
+  { key: "sales", label: "Satış" },
+  { key: "pricing", label: "Fiyat" },
+  { key: "marketing", label: "Pazarlama & AI" },
+] as const;
+
 export const MODULES = [
-  { key: "suppliers", label: "Tedarikçiler" },
-  { key: "imports", label: "İçe Aktarma" },
-  { key: "rules", label: "Kurallar" },
-  { key: "matching", label: "Eşleştirme" },
-  { key: "products", label: "Ürünler" },
-  { key: "channels", label: "Kanallar" },
-  { key: "manual_trigger", label: "Manuel Tetikle" },
-  { key: "competitor_tracking", label: "Rakip Fiyat Takibi" },
+  // Besleme
+  { key: "suppliers", label: "Tedarikçiler", group: "feed" },
+  { key: "imports", label: "Feed İçe Aktarma", group: "feed" },
+  { key: "rules", label: "Dönüşüm Kuralları", group: "feed" },
+  { key: "matching", label: "Eşleştirme", group: "feed" },
+  { key: "manual_trigger", label: "Manuel Tetikle", group: "feed" },
+  // Ürün
+  { key: "products", label: "Ürün Havuzu", group: "product" },
+  { key: "msc", label: "Satış Kartları (MSC)", group: "product" },
+  { key: "custom_fields", label: "Özel Alanlar", group: "product" },
+  { key: "product_analysis", label: "AI Ürün Analizi", group: "product" },
+  // Satış
+  { key: "channels", label: "Siteler (WooCommerce)", group: "sales" },
+  { key: "publishing", label: "Siteye Yayınlama", group: "sales" },
+  { key: "orders", label: "Siparişler", group: "sales" },
+  { key: "taxonomy", label: "Woo Taksonomi Yönetimi", group: "sales" },
+  { key: "shipping", label: "Kargo / Desi", group: "sales" },
+  // Fiyat
+  { key: "pricing_rules", label: "Fiyatlandırma Kuralları", group: "pricing" },
+  { key: "competitor_tracking", label: "Rakip Fiyat Takibi", group: "pricing" },
+  { key: "repricing", label: "Otomatik Repricing", group: "pricing" },
+  // Pazarlama & AI
+  { key: "blog", label: "Blog & AI İçerik", group: "marketing" },
+  { key: "ai_visibility", label: "AI Görünürlük", group: "marketing" },
+  { key: "seo", label: "SEO / IndexNow", group: "marketing" },
+  { key: "ai_integrations", label: "AI Entegrasyonları", group: "marketing" },
 ] as const;
 
 export const LIMITS = [
   { key: "maxSuppliers", label: "Maks. Tedarikçi" },
-  { key: "maxProducts", label: "Maks. Ürün" },
-  { key: "maxChannels", label: "Maks. Kanal" },
+  { key: "maxFeeds", label: "Maks. Feed" },
+  { key: "maxProducts", label: "Maks. Havuz Ürünü" },
+  { key: "maxMscCards", label: "Maks. Satış Kartı" },
+  { key: "maxChannels", label: "Maks. Kanal (Site)" },
   { key: "maxImportsPerDay", label: "Günlük Maks. İçe Aktarma" },
   { key: "maxUsers", label: "Maks. Kullanıcı" },
   { key: "maxCompetitorProducts", label: "Maks. Rakip Takip Ürünü" },
+  { key: "maxBlogPostsPerMonth", label: "Aylık Maks. Blog Yazısı" },
+  { key: "maxAiVisibilityTargets", label: "Maks. AI Görünürlük Sitesi" },
+  { key: "maxAiRequestsPerMonth", label: "Aylık AI İstek Kotası" },
 ] as const;
 
+export type ModuleGroupKey = (typeof MODULE_GROUPS)[number]["key"];
 export type ModuleKey = (typeof MODULES)[number]["key"];
 export type LimitKey = (typeof LIMITS)[number]["key"];
 export type PackageLimits = Partial<Record<LimitKey, number | null>>;

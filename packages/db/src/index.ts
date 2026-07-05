@@ -6,8 +6,8 @@ export { getPlatformSettings, updatePlatformSettings, getDecryptedSecret, getAct
 export type { PlatformSettingsView, PlatformSettingsPatch, ActiveAiConfig } from "./settings";
 export { listUsersPage, deleteUsers } from "./users";
 export type { UsersPageQuery, UserRow } from "./users";
-export { MODULES, LIMITS } from "./catalog";
-export type { ModuleKey, LimitKey, PackageLimits } from "./catalog";
+export { MODULES, LIMITS, MODULE_GROUPS } from "./catalog";
+export type { ModuleKey, LimitKey, PackageLimits, ModuleGroupKey } from "./catalog";
 export {
   createPackage, getPackage, updatePackage, deletePackages,
   listActivePackages, listPackagesPage,

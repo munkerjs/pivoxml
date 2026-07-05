@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
-import type { PackageRow, ModuleKey, LimitKey } from "@velocity/db";
+import { toast } from "sonner";
+import type { PackageRow, ModuleKey, LimitKey, ModuleGroupKey } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -10,17 +11,25 @@ import { savePackage } from "./formActions";
 
 interface PackageFormProps {
   pkg?: PackageRow;
-  modules: readonly { key: ModuleKey; label: string }[];
+  modules: readonly { key: ModuleKey; label: string; group: ModuleGroupKey }[];
+  moduleGroups: readonly { key: ModuleGroupKey; label: string }[];
   limits: readonly { key: LimitKey; label: string }[];
 }
 
 const dtLocal = (d: Date | string | null | undefined) =>
   d ? new Date(d).toISOString().slice(0, 16) : "";
 
-export function PackageForm({ pkg, modules, limits }: PackageFormProps) {
+export function PackageForm({ pkg, modules, moduleGroups, limits }: PackageFormProps) {
   const [saving, setSaving] = useState(false);
+  const submit = async (fd: FormData) => {
+    if (Number(fd.get("priceMonthlyUsd") || 0) <= 0) { toast.error("Aylık fiyat 0'dan büyük olmalı — bu sistemde ücretsiz paket yoktur."); return; }
+    setSaving(true);
+    const r = await savePackage(fd);
+    setSaving(false);
+    if (r && !r.ok) toast.error(r.error ?? "Kaydedilemedi");
+  };
   return (
-    <form action={async (fd) => { setSaving(true); await savePackage(fd); }} className="space-y-6">
+    <form action={submit} className="space-y-6">
       {pkg && <input type="hidden" name="id" value={pkg.id} />}
 
       <Tabs defaultValue="general">
@@ -35,7 +44,7 @@ export function PackageForm({ pkg, modules, limits }: PackageFormProps) {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5"><Label htmlFor="name">Ad</Label><Input id="name" name="name" defaultValue={pkg?.name} required /></div>
             <div className="flex items-center gap-3 pt-6"><Switch id="isActive" name="isActive" defaultChecked={pkg?.isActive ?? true} /><Label htmlFor="isActive">Aktif</Label></div>
-            <div className="space-y-1.5"><Label htmlFor="priceMonthlyUsd">Aylık (USD)</Label><Input id="priceMonthlyUsd" name="priceMonthlyUsd" type="number" step="0.01" defaultValue={pkg?.priceMonthlyUsd ?? "0"} /></div>
+            <div className="space-y-1.5"><Label htmlFor="priceMonthlyUsd">Aylık (USD) <span className="text-destructive">*</span></Label><Input id="priceMonthlyUsd" name="priceMonthlyUsd" type="number" step="0.01" min="0.01" required defaultValue={pkg?.priceMonthlyUsd ?? ""} placeholder="0'dan büyük" /></div>
             <div className="space-y-1.5"><Label htmlFor="priceYearlyUsd">Yıllık (USD)</Label><Input id="priceYearlyUsd" name="priceYearlyUsd" type="number" step="0.01" defaultValue={pkg?.priceYearlyUsd ?? "0"} /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="description">Açıklama</Label><Input id="description" name="description" defaultValue={pkg?.description ?? ""} /></div>
           </div>
@@ -55,13 +64,24 @@ export function PackageForm({ pkg, modules, limits }: PackageFormProps) {
 
         <TabsContent value="features" className="pt-4">
           <p className="mb-3 text-sm text-muted-foreground">Pakete dahil olan modüller (müşteriye özellik olarak gösterilir).</p>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {modules.map((m) => (
-              <label key={m.key} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name={`mod_${m.key}`} defaultChecked={pkg?.modules.includes(m.key)} className="size-4 rounded border-input accent-primary" />
-                {m.label}
-              </label>
-            ))}
+          <div className="space-y-5">
+            {moduleGroups.map((g) => {
+              const mods = modules.filter((m) => m.group === g.key);
+              if (mods.length === 0) return null;
+              return (
+                <div key={g.key}>
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</h4>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {mods.map((m) => (
+                      <label key={m.key} className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name={`mod_${m.key}`} defaultChecked={pkg?.modules.includes(m.key)} className="size-4 rounded border-input accent-primary" />
+                        {m.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </TabsContent>
 

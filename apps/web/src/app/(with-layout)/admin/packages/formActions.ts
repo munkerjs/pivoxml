@@ -9,10 +9,12 @@ function slugify(s: string): string {
     .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }
 
-export async function savePackage(formData: FormData): Promise<void> {
+export async function savePackage(formData: FormData): Promise<{ ok: false; error: string } | void> {
   await requirePlatformAdmin();
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
+  // Bu sistemde ücretsiz paket yok: aylık fiyat > 0 zorunlu.
+  if (!(Number(formData.get("priceMonthlyUsd")) > 0)) return { ok: false, error: "Aylık fiyat 0'dan büyük olmalı (ücretsiz paket yok)." };
   const modules = MODULES.map((m) => m.key).filter((k) => formData.get(`mod_${k}`) === "on") as ModuleKey[];
   const limits: PackageLimits = {};
   for (const l of LIMITS) {
