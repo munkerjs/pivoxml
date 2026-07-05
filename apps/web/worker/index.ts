@@ -1,13 +1,15 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun } from "@velocity/db";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
 import { runScrapeTarget } from "../src/lib/scraper/engine";
 import { BLOG_QUEUE, enqueueBlogGenerate, type BlogJob } from "../src/lib/blog/queue";
 import { runBlogPlan } from "../src/lib/blog/runPlan";
+import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/lib/aiVisibility/queue";
+import { runVisibilityTarget } from "../src/lib/aiVisibility/runEngine";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
@@ -74,6 +76,13 @@ const blogWorker = new Worker<BlogJob>(BLOG_QUEUE, async (job) => {
 }, { connection, concurrency: 2 });
 blogWorker.on("error", (e) => console.error("[blog-worker] error", e.message));
 
+const visibilityWorker = new Worker<VisibilityJob>(VISIBILITY_QUEUE, async (job) => {
+  const { tenantId, targetId, trigger } = job.data;
+  try { const r = await runVisibilityTarget(tenantId, targetId, trigger); console.log(`[ai-visibility] ${targetId}`, r); }
+  catch (e) { console.error(`[ai-visibility] ${targetId} hata`, (e as Error).message); }
+}, { connection, concurrency: 1 });
+visibilityWorker.on("error", (e) => console.error("[ai-visibility-worker] error", e.message));
+
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 
 // Canlılık sinyali: admin Cron paneli worker'ın ayakta olup olmadığını buradan anlar.
@@ -120,6 +129,15 @@ setInterval(async () => {
       const next = nextAfter(b.cron, from);
       if (next && next.getTime() <= now.getTime()) {
         await enqueueBlogGenerate({ tenantId: b.tenantId, planId: b.id, trigger: "scheduled" });
+      }
+    }
+
+    // AI Görünürlük: haftalık (7 gün) hedefleri kuyruğa at. lastRunAt enqueue anında set edilir → tekrar kuyruğa girmez.
+    for (const t of await listScheduledVisibilityTargets()) {
+      const from = t.lastRunAt ?? new Date(0);
+      if (now.getTime() - from.getTime() >= 7 * 86400000) {
+        await enqueueVisibility({ tenantId: t.tenantId, targetId: t.id, trigger: "scheduled" });
+        await setVisibilityLastRun(t.tenantId, t.id, now);
       }
     }
   } catch (e) { console.error("[feed-scheduler]", (e as Error).message); }
