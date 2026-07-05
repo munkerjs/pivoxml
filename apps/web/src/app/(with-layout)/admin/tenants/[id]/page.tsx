@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getTenantAdminDetail, listActivePackages } from "@velocity/db";
+import { getTenantAdminDetail, getTenantUsage, listActivePackages, type TenantUsage, type LimitKey } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,12 +22,38 @@ function Select({ name, options }: { name: string; options: [string, string][] }
   );
 }
 
+function UsageRow({ label, current, limit }: { label: string; current: number; limit: number | null | undefined }) {
+  const hasLimit = limit != null && limit > 0;
+  const pctVal = hasLimit ? Math.min(100, (current / (limit as number)) * 100) : 0;
+  const over = hasLimit && current > (limit as number);
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between text-sm">
+        <span className="text-muted-foreground">{label}</span>
+        <span className={`tabular-nums ${over ? "font-semibold text-destructive" : ""}`}>{current.toLocaleString("tr-TR")}{hasLimit ? ` / ${(limit as number).toLocaleString("tr-TR")}` : " · sınırsız"}</span>
+      </div>
+      {hasLimit && <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${over ? "bg-destructive" : "bg-primary"}`} style={{ width: `${Math.max(pctVal, 2)}%` }} /></div>}
+    </div>
+  );
+}
+
+const USAGE_ROWS: { label: string; field: keyof TenantUsage; limit: LimitKey }[] = [
+  { label: "Tedarikçiler", field: "suppliers", limit: "maxSuppliers" },
+  { label: "Feed'ler", field: "feeds", limit: "maxFeeds" },
+  { label: "Havuz Ürünleri", field: "poolProducts", limit: "maxProducts" },
+  { label: "Satış Kartları", field: "mscCards", limit: "maxMscCards" },
+  { label: "Siteler", field: "channels", limit: "maxChannels" },
+  { label: "Rakip Takip", field: "competitorTracked", limit: "maxCompetitorProducts" },
+  { label: "AI Görünürlük Sitesi", field: "aiVisibilityTargets", limit: "maxAiVisibilityTargets" },
+  { label: "Kullanıcılar", field: "users", limit: "maxUsers" },
+];
+
 export default async function TenantDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requirePlatformAdmin();
   const { id } = await params;
   const detail = await getTenantAdminDetail(id);
   if (!detail) notFound();
-  const packages = await listActivePackages();
+  const [packages, usage] = await Promise.all([listActivePackages(), getTenantUsage(id)]);
 
   const sub = detail.subscription;
   const remainingDays = sub?.currentPeriodEnd
@@ -79,6 +105,26 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
                 </form>
               )}
             </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle>Kullanım & Limitler</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            {USAGE_ROWS.map((r) => <UsageRow key={r.field} label={r.label} current={usage[r.field] as number} limit={usage.limits[r.limit]} />)}
+            <p className="pt-1 text-xs text-muted-foreground">Limitler aktif paketten gelir. Boş limit = sınırsız.</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>AI Harcaması</CardTitle></CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex items-baseline gap-2"><span className="text-2xl font-bold">${usage.aiCostUsd.toFixed(2)}</span><span className="text-xs text-muted-foreground">toplam</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Toplam AI İsteği</span><span className="tabular-nums">{usage.aiRequests.toLocaleString("tr-TR")}</span></div>
+            <UsageRow label="Aylık AI İstek Kotası" current={usage.aiRequests} limit={usage.limits.maxAiRequestsPerMonth} />
+            <p className="pt-1 text-xs text-muted-foreground">Detay: Yönetim → Yapay Zeka.</p>
           </CardContent>
         </Card>
       </div>

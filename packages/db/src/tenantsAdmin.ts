@@ -1,6 +1,7 @@
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
+import type { PackageLimits } from "./catalog";
 
 export interface TenantListRow {
   id: string;
@@ -10,6 +11,7 @@ export interface TenantListRow {
   createdAt: Date;
   memberCount: number;
   packageName: string | null;
+  aiCostUsd: number;
 }
 
 export interface TenantsPageQuery {
@@ -38,10 +40,15 @@ export async function listTenantsPage(q: TenantsPageQuery, db: Database = getDb(
     .where(and(inArray(schema.subscriptions.tenantId, ids), eq(schema.subscriptions.status, "active")));
   const pkgMap = new Map(subRows.map((s) => [s.tenantId, s.packageName]));
 
+  const aiRows = await db.select({ tenantId: schema.aiUsageLogs.tenantId, cost: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)` })
+    .from(schema.aiUsageLogs).where(inArray(schema.aiUsageLogs.tenantId, ids)).groupBy(schema.aiUsageLogs.tenantId);
+  const aiMap = new Map(aiRows.map((a) => [a.tenantId, Number(a.cost)]));
+
   const rows: TenantListRow[] = tenants.map((t) => ({
     id: t.id, name: t.name, slug: t.slug, status: t.status, createdAt: t.createdAt,
     memberCount: memberMap.get(t.id) ?? 0,
     packageName: pkgMap.get(t.id) ?? null,
+    aiCostUsd: aiMap.get(t.id) ?? 0,
   }));
   return { rows, total };
 }
@@ -87,6 +94,38 @@ export async function getTenantAdminDetail(tenantId: string, db: Database = getD
     members: members as TenantMember[],
     subscription: sub[0] ?? null,
     company: company ? { legalName: company.legalName, taxNumber: company.taxNumber, city: company.city } : null,
+  };
+}
+
+export interface TenantUsage {
+  suppliers: number; feeds: number; poolProducts: number; mscCards: number; channels: number;
+  competitorTracked: number; aiVisibilityTargets: number; users: number;
+  aiCostUsd: number; aiRequests: number;
+  limits: PackageLimits;
+}
+
+/** Admin: bir müşterinin kullanım sayaçları + aktif paket limitleri + AI harcaması. RLS'siz (tenant_id filtresiyle). */
+export async function getTenantUsage(tenantId: string, db: Database = getDb()): Promise<TenantUsage> {
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const cntBy = async (table: { tenantId: any }): Promise<number> => {
+    const [r] = await db.select({ v: count() }).from(table as any).where(eq(table.tenantId, tenantId));
+    return Number(r.v);
+  };
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  const [suppliers, feeds, poolProducts, mscCards, channels, competitorTracked, aiVisibilityTargets, users] = await Promise.all([
+    cntBy(schema.suppliers), cntBy(schema.supplierFeeds), cntBy(schema.feedProducts), cntBy(schema.masterStockCards),
+    cntBy(schema.channels), cntBy(schema.competitorLinks), cntBy(schema.aiVisibilityTargets), cntBy(schema.memberships),
+  ]);
+  const [ai] = await db.select({ cost: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`, n: count() })
+    .from(schema.aiUsageLogs).where(eq(schema.aiUsageLogs.tenantId, tenantId));
+  const [subPkg] = await db.select({ limits: schema.packages.limits }).from(schema.subscriptions)
+    .innerJoin(schema.packages, eq(schema.packages.id, schema.subscriptions.packageId))
+    .where(and(eq(schema.subscriptions.tenantId, tenantId), eq(schema.subscriptions.status, "active")))
+    .orderBy(desc(schema.subscriptions.createdAt)).limit(1);
+  return {
+    suppliers, feeds, poolProducts, mscCards, channels, competitorTracked, aiVisibilityTargets, users,
+    aiCostUsd: Number(ai?.cost ?? 0), aiRequests: Number(ai?.n ?? 0),
+    limits: (subPkg?.limits as PackageLimits) ?? {},
   };
 }
 
