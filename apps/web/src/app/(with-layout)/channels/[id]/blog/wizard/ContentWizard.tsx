@@ -17,8 +17,8 @@ import { cn } from "@/lib/utils";
 import { excerptFromHtml, insertImagesIntoContent, slugify } from "@/lib/blog/pure";
 import {
   listWpCategories, listWpTags, getBlogSeoPlugin, saveWpPost, getWpPost, suggestTopic,
-  generateStoryAction, generateBlogTitles, generateBlogOutline, generateBlogSeo, generateBlogContent,
-  getIndexNowInfo, saveIndexNowKey, submitIndexNow,
+  generateStoryAction, generateBlogTitles, generateBlogOutline, generateBlogSeo, generateBlogContent, generateGeoQuestionsAction,
+  getIndexNowInfo, saveIndexNowKey, submitIndexNow, generateContentImages,
   type WpTerm, type OutlineItem,
 } from "../../blogActions";
 import { listChannelProductLinks } from "../../blogPlanActions";
@@ -97,13 +97,30 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
     if (r.ok && r.topic) { setD((p) => ({ ...p, topic: r.topic!, titles: r.titles ?? [] })); toast.success(r.titles?.length ? "Konu + başlıklar hazır (3. adımda seçebilirsiniz)" : "Konu önerildi"); }
     else toast.error(r.error ?? "Konu önerilemedi");
   };
-  // Başlık seçilince outline'ı doğrudan üret (ekstra tık gerekmez).
+  // Başlık seçilince outline VE Meta/SEO'yu paralel üret (ekstra tık/istek gerekmez).
   const pickTitle = async (title: string) => {
     setD((p) => ({ ...p, title, titles: [] }));
     setBusy("outline");
-    const r = await generateBlogOutline(d.topic, title, draftSettings(d), d.productName || undefined, d.story || undefined);
+    const [ro, rs] = await Promise.all([
+      generateBlogOutline(d.topic, title, draftSettings(d), d.productName || undefined, d.story || undefined),
+      generateBlogSeo(channelId, title, draftSettings(d), d.topic),
+    ]);
     setBusy("");
-    if (r.ok) set("outline", r.outline ?? []); else toast.error(r.error ?? "Outline üretilemedi");
+    setD((p) => ({ ...p,
+      outline: ro.ok ? (ro.outline ?? p.outline) : p.outline,
+      ...(rs.ok && rs.seo ? { seoTitle: rs.seo.seoTitle, seoDescription: rs.seo.seoDescription, focusKeyword: rs.seo.focusKeyword, keywords: rs.seo.keywords, slug: p.slug || slugify(title) } : {}),
+    }));
+    if (!ro.ok) toast.error(ro.error ?? "Outline üretilemedi");
+    else toast.success("Outline ve SEO hazırlandı");
+  };
+  // GEO hedeflenen sorular — AI ile doldur.
+  const fillGeoQuestions = async () => {
+    if (!d.title.trim() && !d.topic.trim()) return toast.error("Önce başlık/konu girin.");
+    setBusy("geo");
+    const r = await generateGeoQuestionsAction(d.title, d.topic, d.outline, draftSettings(d));
+    setBusy("");
+    if (r.ok && r.questions) set("geo", { ...d.geo, targetQuestions: r.questions.join("\n") });
+    else toast.error(r.error ?? "Sorular üretilemedi");
   };
   const genTitles = async () => { setBusy("titles"); const r = await generateBlogTitles(channelId, d.topic, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("titles", r.titles ?? []); else toast.error(r.error ?? "Hata"); };
   const genOutline = async () => { if (!d.title.trim()) return toast.error("Önce başlık girin/seçin."); setBusy("outline"); const r = await generateBlogOutline(d.topic, d.title, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("outline", r.outline ?? []); else toast.error(r.error ?? "Hata"); };
@@ -117,6 +134,15 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
   };
 
   // ————— Görsel —————
+  const genContentImages = async () => {
+    if (!d.topic.trim() && !d.title.trim()) return toast.error("Önce konu/başlık girin.");
+    setBusy("images");
+    const ref = products.find((p) => p.id === d.productId)?.image ?? undefined;
+    const r = await generateContentImages(channelId, d.topic, d.title, 3, ref);
+    setBusy("");
+    if (r.ok && r.images) { setD((p) => ({ ...p, contentImages: [...p.contentImages, ...r.images!.map((im) => ({ mediaId: im.mediaId, url: im.sourceUrl, alt: im.alt, heading: null }))] })); toast.success(`${r.images.length} görsel üretildi`); }
+    else toast.error(r.error ?? "Görsel üretilemedi");
+  };
   const onUploaded = (img: UploadedImage) => {
     if (picker === "featured") { setD((p) => ({ ...p, featuredMediaId: img.mediaId, featuredUrl: img.sourceUrl })); toast.success("Öne çıkan görsel eklendi"); }
     else { setD((p) => ({ ...p, contentImages: [...p.contentImages, { mediaId: img.mediaId, url: img.sourceUrl, alt: img.alt, heading: null }] })); toast.success("İçerik görseli eklendi"); }
@@ -171,7 +197,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
     setStep((s) => Math.min(LAST_STEP, s + 1));
   };
 
-  if (mode === "review") return <ReviewStep d={d} reviewForm={reviewForm} busy={busy} onBack={backFromReview} onPublish={publish} />;
+  if (mode === "review") return <ReviewStep d={d} set={set} reviewForm={reviewForm} busy={busy} onBack={backFromReview} onPublish={publish} />;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -208,8 +234,8 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
           {step === 2 && <Step2 d={d} set={set} />}
           {step === 3 && <Step3 d={d} set={set} busy={busy} genTitles={genTitles} genOutline={genOutline} onPickTitle={pickTitle} />}
           {step === 4 && <Step4 d={d} set={set} busy={busy} genSeo={genSeo} />}
-          {step === 5 && <StepGeo d={d} set={set} />}
-          {step === 6 && <Step5 d={d} set={set} openPicker={setPicker} onPreview={setLightbox} />}
+          {step === 5 && <StepGeo d={d} set={set} busy={busy} onFillQuestions={fillGeoQuestions} />}
+          {step === 6 && <Step5 d={d} set={set} openPicker={setPicker} onPreview={setLightbox} onGenImages={genContentImages} busy={busy} />}
           {step === 7 && <Step6 d={d} set={set} cats={cats} tags={tags} products={products} seoPlugin={seoPlugin} indexKey={indexKey} onSaveKey={async () => { const r = await saveIndexNowKey(channelId); if (r.ok) { setIndexKey(r.key ?? null); toast.success("IndexNow anahtarı üretildi"); } }} />}
         </div>
       </div>
@@ -392,7 +418,7 @@ function Step4({ d, set, busy, genSeo }: { d: WizardDraft; set: SetFn; busy: str
   );
 }
 
-function Step5({ d, set, openPicker, onPreview }: { d: WizardDraft; set: SetFn; openPicker: (m: "featured" | "content") => void; onPreview: (url: string) => void }) {
+function Step5({ d, set, openPicker, onPreview, onGenImages, busy }: { d: WizardDraft; set: SetFn; openPicker: (m: "featured" | "content") => void; onPreview: (url: string) => void; onGenImages: () => void; busy: string }) {
   const setImgHeading = (i: number, h: string) => set("contentImages", d.contentImages.map((c, j) => (j === i ? { ...c, heading: h || null } : c)));
   const removeImg = (i: number) => set("contentImages", d.contentImages.filter((_, j) => j !== i));
   const headings = d.outline.map((o) => o.heading);
@@ -410,8 +436,8 @@ function Step5({ d, set, openPicker, onPreview }: { d: WizardDraft; set: SetFn; 
             : <Button type="button" variant="outline" size="sm" onClick={() => openPicker("featured")}><Plus className="size-4" /> Görsel Seç (AI/Stok/Yükle)</Button>}
         </div>
         <div className="space-y-2 rounded-lg border p-3">
-          <div className="flex items-center justify-between"><Label>İçerik Görselleri</Label><Button type="button" variant="outline" size="sm" onClick={() => openPicker("content")}><Plus className="size-4" /> Görsel Ekle</Button></div>
-          {d.contentImages.length === 0 ? <p className="text-xs text-muted-foreground">Görselleri ekleyip hangi başlık altında görüneceğini seçebilirsiniz.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2"><Label>İçerik Görselleri</Label><div className="flex gap-2"><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={onGenImages}>{busy === "images" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile 3 Görsel</Button><Button type="button" variant="outline" size="sm" onClick={() => openPicker("content")}><Plus className="size-4" /> Görsel Ekle</Button></div></div>
+          {d.contentImages.length === 0 ? <p className="text-xs text-muted-foreground">&quot;AI ile 3 Görsel&quot; konuyla ilgili tutarlı bir seri üretir; veya tek tek ekleyin. Hangi başlık altında görüneceğini seçebilirsiniz.</p>
             : d.contentImages.map((c, i) => (
               <div key={i} className="flex items-center gap-2 rounded border p-1.5">
                 <Thumb url={c.url} alt={c.alt} className="size-10" onPreview={onPreview} />
@@ -478,7 +504,7 @@ function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }:
         <div className="space-y-1.5"><Label>Kategoriler</Label><MultiSelect name="wizCats" options={cats.map((c) => ({ key: String(c.id), label: c.name }))} defaultValue={d.categoryIds.map(String)} placeholder="Kategori seç…" onChange={(vals) => set("categoryIds", vals.map(Number))} /></div>
         <div className="space-y-2 rounded-lg border p-3">
           <label className="flex items-center justify-between"><span className="text-sm font-medium">Site İçi Linkleme (backlink)</span><Switch checked={d.internalLinkEnabled} onCheckedChange={(v) => set("internalLinkEnabled", v)} /></label>
-          {d.internalLinkEnabled && <div className="space-y-1.5"><p className="text-xs text-muted-foreground">İçerikte tanıtılacak yayınlanmış ürünü seçin.</p><SearchSelect value={d.internalProductId} onChange={pickInternal} options={products.map((p) => ({ value: p.id, label: p.name }))} placeholder="Ürün seç…" allLabel="— Yok —" /></div>}
+          {d.internalLinkEnabled && <div className="space-y-1.5"><p className="text-xs text-muted-foreground">İçerikte iç link verilecek yayınlanmış ürünü seçin (öne çıkarılan ürün hariç).</p><SearchSelect value={d.internalProductId} onChange={pickInternal} options={products.filter((p) => p.id !== d.productId).map((p) => ({ value: p.id, label: p.name }))} placeholder="Ürün seç…" allLabel="— Yok —" /></div>}
         </div>
         <div className="space-y-1.5">
           <Label>Yayın Durumu</Label>
@@ -509,14 +535,20 @@ function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }:
   );
 }
 
-function ReviewStep({ d, reviewForm, busy, onBack, onPublish }: { d: WizardDraft; reviewForm: React.RefObject<HTMLFormElement | null>; busy: string; onBack: () => void; onPublish: () => void }) {
+function ReviewStep({ d, set, reviewForm, busy, onBack, onPublish }: { d: WizardDraft; set: SetFn; reviewForm: React.RefObject<HTMLFormElement | null>; busy: string; onBack: () => void; onPublish: () => void }) {
   const [box, setBox] = React.useState<string | null>(null);
   return (
     <div className="mx-auto max-w-5xl">
       <div className="mb-4 flex items-center gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="size-4" /> Ayarlara Dön</Button>
         <span className="text-lg font-semibold">Önizle & Düzenle</span>
-        <Button type="button" size="sm" className="ml-auto" onClick={onPublish} disabled={busy === "publish"}>{busy === "publish" ? <><Loader2 className="size-4 animate-spin" /> Yayınlanıyor…</> : <><Rocket className="size-4" /> {d.publishMode === "publish" ? "Yayınla" : d.publishMode === "schedule" ? "Planla" : "Taslak Kaydet"}</>}</Button>
+        <div className="ml-auto flex items-center gap-2">
+          <select className="h-9 rounded-md border border-input bg-transparent px-2 text-sm" value={d.publishMode} onChange={(e) => set("publishMode", e.target.value as WizardDraft["publishMode"])} title="Yayın durumu">
+            <option value="draft">Taslak</option><option value="publish">Yayında</option><option value="schedule">Planla</option>
+          </select>
+          {d.publishMode === "schedule" && <Input type="datetime-local" className="h-9 w-auto" value={d.scheduleAt} onChange={(e) => set("scheduleAt", e.target.value)} />}
+          <Button type="button" size="sm" onClick={onPublish} disabled={busy === "publish"}>{busy === "publish" ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : <><Rocket className="size-4" /> {d.publishMode === "publish" ? "Yayınla" : d.publishMode === "schedule" ? "Planla" : "Taslak Kaydet"}</>}</Button>
+        </div>
       </div>
 
       {/* Blog başlığı görünümü: öne çıkan görsel + başlık (bir blog sayfasındaki gibi) */}
@@ -541,7 +573,7 @@ function ReviewStep({ d, reviewForm, busy, onBack, onPublish }: { d: WizardDraft
 }
 
 // GEO adımı — yapay zeka aramaları için optimizasyon ayarları.
-function StepGeo({ d, set }: { d: WizardDraft; set: SetFn }) {
+function StepGeo({ d, set, busy, onFillQuestions }: { d: WizardDraft; set: SetFn; busy: string; onFillQuestions: () => void }) {
   const g = d.geo;
   const gset = <K extends keyof WizardDraft["geo"]>(k: K, v: WizardDraft["geo"][K]) => set("geo", { ...g, [k]: v });
   return (
@@ -554,7 +586,8 @@ function StepGeo({ d, set }: { d: WizardDraft; set: SetFn }) {
         <Toggle label="Varlık / Terim Netliği" desc="Terimleri açıkça tanımlar; AI motorları bağlamı daha iyi anlar." checked={g.entityClarity} onChange={(v) => gset("entityClarity", v)} />
         <Toggle label="İstatistik / Kaynak Vurgusu" desc="Somut veri ve gerekçelerle güven verir." checked={g.citeStats} onChange={(v) => gset("citeStats", v)} />
         <Toggle label="Otorite / E-E-A-T Dili" desc="Uzmanlık ve deneyim hissettiren dil." checked={g.authorAuthority} onChange={(v) => gset("authorAuthority", v)} />
-        <div className="space-y-1.5"><Label>Hedeflenen Sorular (opsiyonel — her satıra bir soru)</Label>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between"><Label>Hedeflenen Sorular (her satıra bir soru)</Label><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={onFillQuestions}>{busy === "geo" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur</Button></div>
           <textarea className={inp + " min-h-24 py-2"} value={g.targetQuestions} onChange={(e) => gset("targetQuestions", e.target.value)} placeholder={"Silikon kaç saatte kurur?\nDış cephe silikonu iç mekanda kullanılır mı?"} />
           <p className="text-xs text-muted-foreground">Bu sorular içerikte doğal biçimde yanıtlanır (AI cevap motorlarında öne çıkmak için).</p>
         </div>

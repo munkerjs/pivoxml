@@ -5,7 +5,7 @@ import { wpV2Request } from "@/lib/woo/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta, seoMetaKeys, type SeoPlugin } from "@/lib/msc/seoMeta";
 import {
-  generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateProductStory, generateTopicWithTitles, generateOnePost,
+  generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateProductStory, generateTopicWithTitles, generateGeoQuestions, generateOnePost,
   DEFAULT_SETTINGS,
   type OutlineItem, type BlogSeoFields, type GeneratedPost, type ContentSettings, type SeoResult, type ContentType, type TitleSuggestion,
 } from "@/lib/blog/generate";
@@ -339,6 +339,22 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
   } catch (e) { return { ok: false, error: "AI görsel üretilemedi: " + (e as Error).message }; }
 }
 
+/** İçerik için AI ile birden çok (varsayılan 3) TUTARLI ve konuyla ilgili görsel üretir. */
+export async function generateContentImages(channelId: string, topic: string, title: string, count = 3, referenceImageUrl?: string): Promise<{ ok: boolean; images?: { mediaId: number; sourceUrl: string; alt: string }[]; error?: string }> {
+  if (!topic.trim() && !title.trim()) return { ok: false, error: "Önce konu/başlık girin." };
+  const n = Math.max(3, Math.min(5, count));
+  const base = (title || topic).trim();
+  const style = "Tümü AYNI görsel stil, tutarlı renk paleti ve ışık; fotogerçekçi, yüksek kalite; birbiriyle uyumlu bir görsel seri.";
+  try {
+    const jobs = Array.from({ length: n }, (_, i) =>
+      generateAiBlogImage(channelId, `"${base}" konulu blog yazısı için ${i + 1}/${n} numaralı içerik görseli. Konu: "${topic}". Görsel doğrudan bu konuyla İLGİLİ olmalı; alakasız sahne kullanma. ${style}`, undefined, referenceImageUrl));
+    const results = await Promise.all(jobs);
+    const images = results.filter((r) => r.ok && r.mediaId && r.sourceUrl).map((r, i) => ({ mediaId: r.mediaId!, sourceUrl: r.sourceUrl!, alt: `${topic || title} ${i + 1}` }));
+    if (!images.length) return { ok: false, error: results.find((r) => !r.ok)?.error ?? "Görsel üretilemedi." };
+    return { ok: true, images };
+  } catch (e) { return { ok: false, error: "Görseller üretilemedi: " + (e as Error).message }; }
+}
+
 // ————————————————————————————————— AI içerik üretimi —————————————————————————————————
 async function aiCfg() {
   const tid = await currentTenantId();
@@ -373,6 +389,17 @@ export async function suggestTopic(channelId: string, contentType: ContentType, 
     if (!topic) return { ok: false, error: "Konu üretilemedi." };
     return { ok: true, topic, titles };
   } catch (e) { return { ok: false, error: "Konu önerilemedi: " + (e as Error).message }; }
+}
+
+/** GEO hedeflenen sorular: başlık+konu+outline'dan AI ile üretir. */
+export async function generateGeoQuestionsAction(title: string, topic: string, outline: OutlineItem[], settings?: ContentSettings): Promise<{ ok: boolean; questions?: string[]; error?: string }> {
+  if (!title.trim() && !topic.trim()) return { ok: false, error: "Önce başlık/konu girin." };
+  const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
+  try {
+    const qs = await generateGeoQuestions(a.cfg, { title, topic, outline, language: sett(settings).language });
+    if (!qs.length) return { ok: false, error: "Soru üretilemedi." };
+    return { ok: true, questions: qs };
+  } catch (e) { return { ok: false, error: "Sorular üretilemedi: " + (e as Error).message }; }
 }
 
 /** Ürün Tanıtım türü için kısa anlatı/açı (outline+içerik bunu kullanır). */

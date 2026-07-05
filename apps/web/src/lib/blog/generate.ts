@@ -133,6 +133,15 @@ export async function generateContentCore(cfg: ActiveAiConfig, topic: string, ti
   return (await generateText(cfg, system, user, 4000, { json: false })).trim();
 }
 
+/** GEO için hedeflenen sorular (başlık+konu+outline'dan). AI cevap motorlarında öne çıkacak sorular. */
+export async function generateGeoQuestions(cfg: ActiveAiConfig, opts: { title: string; topic: string; outline: OutlineItem[]; language: string }): Promise<string[]> {
+  const outlineText = opts.outline.map((o) => o.heading).filter(Boolean).slice(0, 20).join(" | ");
+  const system = `Sen bir GEO (yapay zeka aramaları) uzmanısın. ${opts.language} dilinde, bu içeriğin yanıtlaması gereken, kullanıcıların AI aramalarında soracağı 5-7 gerçekçi soru üretirsin. YALNIZ JSON: {"sorular":["...","..."]}. ${NO_QUOTES} Başka metin yok.`;
+  const user = `Başlık: "${opts.title}". Konu: "${opts.topic}".${outlineText ? ` Outline: ${outlineText}.` : ""} Bu içeriğe uygun, arama niyeti taşıyan doğal sorular üret.`;
+  const obj = extractJson<{ sorular?: string[]; questions?: string[] }>(await generateText(cfg, system, user, 400));
+  return (obj?.sorular ?? obj?.questions ?? []).map(String).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+}
+
 export async function generateSeoCore(cfg: ActiveAiConfig, title: string, s: ContentSettings, topic?: string, contentHtml?: string): Promise<SeoResult> {
   const plain = (contentHtml ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
   const system = `Sen bir SEO uzmanısın. ${s.language} dilinde. YALNIZ JSON: {"seoTitle":"...","seoDescription":"...","focusKeyword":"...","keywords":["...","..."]}. seoTitle ≤60, seoDescription ≤155 karakter; keywords 4-6 aday anahtar kelime. ${NO_QUOTES} Başka metin yok.`;
