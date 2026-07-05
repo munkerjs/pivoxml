@@ -106,6 +106,49 @@ export async function fetchSiteProducts(channelId: string, page = 1, search?: st
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+export interface SiteProductFilters { sku?: string; status?: string; stockStatus?: string; minPrice?: string; maxPrice?: string }
+
+/** Site detayı Ürünler grid'i (DataGrid): sayfalı + arama + filtre + toplam sayı. Woo'da REST filtreleri, SmartStore'da bizim yayınladıklarımız. */
+export async function fetchSiteProductsPage(
+  channelId: string,
+  q: { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } },
+  filters?: SiteProductFilters,
+): Promise<{ ok: boolean; rows?: WooProduct[]; total?: number; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.type === "smartstore") {
+    const r = await fetchSmartProducts(c, channelId, q.search);
+    if (!r.ok) return { ok: false, error: r.error };
+    const all = r.products ?? [];
+    const start = q.pageIndex * q.pageSize;
+    return { ok: true, rows: all.slice(start, start + q.pageSize), total: all.length };
+  }
+  const f = filters ?? {};
+  const params = new URLSearchParams({ per_page: String(q.pageSize), page: String(q.pageIndex + 1) });
+  if (q.search) params.set("search", q.search);
+  if (f.sku) params.set("sku", f.sku);
+  if (f.status) params.set("status", f.status);
+  if (f.stockStatus) params.set("stock_status", f.stockStatus);
+  if (f.minPrice) params.set("min_price", f.minPrice);
+  if (f.maxPrice) params.set("max_price", f.maxPrice);
+  const orderby: Record<string, string> = { name: "title", price: "price" };
+  if (q.sort && orderby[q.sort.id]) { params.set("orderby", orderby[q.sort.id]); params.set("order", q.sort.desc ? "desc" : "asc"); }
+  try {
+    const res = await wooRequest(c, `/products?${params.toString()}`);
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    const total = Number(res.headers.get("X-WP-Total") ?? 0);
+    const arr = (await res.json()) as Record<string, unknown>[];
+    return {
+      ok: true, total, rows: arr.map((p) => ({
+        id: Number(p.id), name: String(p.name ?? ""), sku: String(p.sku ?? ""), price: String(p.price ?? ""),
+        regularPrice: String(p.regular_price ?? ""), stock: p.stock_quantity == null ? null : Number(p.stock_quantity),
+        stockStatus: String(p.stock_status ?? ""), status: String(p.status ?? ""),
+        image: (p.images as { src?: string }[] | undefined)?.[0]?.src ?? null, permalink: String(p.permalink ?? ""),
+      })),
+    };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 export async function fetchSiteOrders(channelId: string, page = 1): Promise<{ ok: boolean; orders?: WooOrder[]; error?: string }> {
   const c = await cred(channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };

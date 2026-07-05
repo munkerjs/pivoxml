@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, RefreshCw, ChevronLeft, ChevronRight, Loader2, ExternalLink } from "lucide-react";
 import type { ChannelRow } from "@velocity/db";
+import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,11 +13,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { Switch } from "@/components/ui/switch";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
-import { fetchSiteProducts, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrders, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, type WooProduct, type WooOrder } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
@@ -47,7 +50,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
         </TabsList>
-        <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} /></TabsContent>
+        <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} storeUrl={channel.storeUrl} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} /></TabsContent>
         {channel.type === "woocommerce" && <>
           <TabsContent value="categories" className="pt-4"><CategoryManager channelId={channel.id} /></TabsContent>
@@ -61,60 +64,57 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
   );
 }
 
-function ProductsTab({ channelId }: { channelId: string }) {
-  const [items, setItems] = React.useState<WooProduct[]>([]);
-  const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [err, setErr] = React.useState<string | null>(null);
-  const [edit, setEdit] = React.useState<WooProduct | null>(null);
+const money = (v: string) => { const n = parseFloat(v); return isNaN(n) ? "—" : n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+type PFilters = { sku: string; status: string; stockStatus: string; minPrice: string; maxPrice: string };
+const P_NF: PFilters = { sku: "", status: "", stockStatus: "", minPrice: "", maxPrice: "" };
 
-  const load = React.useCallback(async (p: number, q: string) => {
-    setLoading(true); setErr(null);
-    const r = await fetchSiteProducts(channelId, p, q || undefined);
-    if (r.ok) setItems(r.products ?? []); else { setErr(r.error ?? "Hata"); setItems([]); }
-    setLoading(false);
-  }, [channelId]);
-  React.useEffect(() => { load(page, search); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [page]);
+function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: string }) {
+  const [edit, setEdit] = React.useState<WooProduct | null>(null);
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [filters, setFilters] = React.useState<PFilters>(P_NF);
+  const [df, setDf] = React.useState<PFilters>(P_NF);
+  const adminBase = (storeUrl || "").replace(/\/+$/, "");
+
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    const r = await fetchSiteProductsPage(channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filters);
+    if (!r.ok) { toast.error(r.error ?? "Yüklenemedi"); return { rows: [], total: 0 }; }
+    return { rows: r.rows ?? [], total: r.total ?? 0 };
+  }, [channelId, filters]);
+
+  const columns = React.useMemo<ColumnDef<WooProduct, unknown>[]>(() => [
+    { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => { const img = row.original.image; /* eslint-disable-next-line @next/next/no-img-element */ return img ? <img src={img} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />; } },
+    { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => setEdit(row.original)}>{row.original.name || "—"}</button> },
+    { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
+    { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums">{money(row.original.regularPrice || row.original.price)}</span> },
+    { id: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.stock ?? <span className="text-muted-foreground">{row.original.stockStatus === "instock" ? "Var" : "Yok"}</span>}</span> },
+    { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{row.original.status}</Badge> },
+    { id: "links", header: "Bağlantılar", enableSorting: false, cell: ({ row }) => (
+      <div className="flex items-center gap-3 whitespace-nowrap">
+        {row.original.permalink && <a href={row.original.permalink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><ExternalLink className="size-3.5" /> Sitede Gör</a>}
+        {adminBase && <a href={`${adminBase}/wp-admin/post.php?post=${row.original.id}&action=edit`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline"><ExternalLink className="size-3.5" /> Detay</a>}
+      </div>
+    ) },
+  ], [adminBase]);
+
+  const rowActions = (p: WooProduct): RowAction[] => [{ label: "Düzenle", onClick: () => setEdit(p) }];
+
+  const filtersSlot = (
+    <div className="space-y-3">
+      <div className="space-y-1.5"><Label>SKU</Label><Input value={df.sku} onChange={(e) => setDf((f) => ({ ...f, sku: e.target.value }))} /></div>
+      <div className="space-y-1.5"><Label>Durum</Label><SearchSelect value={df.status} onChange={(v) => setDf((f) => ({ ...f, status: v }))} options={[{ value: "publish", label: "Yayında" }, { value: "draft", label: "Taslak" }, { value: "pending", label: "Beklemede" }, { value: "private", label: "Gizli" }]} /></div>
+      <div className="space-y-1.5"><Label>Stok Durumu</Label><SearchSelect value={df.stockStatus} onChange={(v) => setDf((f) => ({ ...f, stockStatus: v }))} options={[{ value: "instock", label: "Stokta" }, { value: "outofstock", label: "Tükendi" }, { value: "onbackorder", label: "Ön sipariş" }]} /></div>
+      <div className="space-y-1.5"><Label>Fiyat Aralığı</Label><div className="flex items-center gap-2"><Input type="number" placeholder="min" value={df.minPrice} onChange={(e) => setDf((f) => ({ ...f, minPrice: e.target.value }))} /><span className="text-muted-foreground">–</span><Input type="number" placeholder="max" value={df.maxPrice} onChange={(e) => setDf((f) => ({ ...f, maxPrice: e.target.value }))} /></div></div>
+    </div>
+  );
+  const activeCount = Object.values(filters).filter((v) => v !== "").length;
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input className="max-w-xs" placeholder="Üründe ara…" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { setPage(1); load(1, search); } }} />
-        <Button variant="outline" size="sm" disabled={loading} onClick={() => { setPage(1); load(1, search); }}><RefreshCw className="size-4" /> Yenile</Button>
-        <div className="ml-auto flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}><ChevronLeft className="size-4" /></Button>
-          <span className="text-sm text-muted-foreground">Sayfa {page}</span>
-          <Button variant="outline" size="sm" disabled={items.length < 20 || loading} onClick={() => setPage((p) => p + 1)}><ChevronRight className="size-4" /></Button>
-        </div>
-      </div>
-      {err && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{err}</p>}
-      <Card><CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground">
-              <tr><th className="px-3 py-2">Görsel</th><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Fiyat</th><th className="px-3 py-2">Stok</th><th className="px-3 py-2">Durum</th><th className="px-3 py-2 text-right">İşlem</th></tr>
-            </thead>
-            <tbody className="divide-y">
-              {loading && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
-              {!loading && items.length === 0 && !err && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">Ürün bulunamadı.</td></tr>}
-              {!loading && items.map((p) => (
-                <tr key={p.id} className="hover:bg-muted/30">
-                  <td className="px-3 py-2">{/* eslint-disable-next-line @next/next/no-img-element */}{p.image ? <img src={p.image} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />}</td>
-                  <td className="max-w-[280px] truncate px-3 py-2 font-medium">{p.name}</td>
-                  <td className="px-3 py-2 font-mono text-xs">{p.sku || "—"}</td>
-                  <td className="px-3 py-2 tabular-nums">{p.regularPrice || p.price || "—"}</td>
-                  <td className="px-3 py-2 tabular-nums">{p.stock ?? <span className="text-muted-foreground">{p.stockStatus === "instock" ? "Var" : "Yok"}</span>}</td>
-                  <td className="px-3 py-2">{p.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{p.status}</Badge>}</td>
-                  <td className="px-3 py-2 text-right"><Button variant="ghost" size="sm" onClick={() => setEdit(p)}>Düzenle</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CardContent></Card>
+      <DataGrid<WooProduct> columns={columns} fetcher={fetcher} getRowId={(p) => String(p.id)} searchPlaceholder="Üründe ara…" rowActions={rowActions}
+        filtersSlot={filtersSlot} onApplyFilters={() => { setFilters(df); setReloadKey((k) => k + 1); }} onClearFilters={() => { setDf(P_NF); setFilters(P_NF); setReloadKey((k) => k + 1); }}
+        activeFilterCount={activeCount} reloadKey={reloadKey} />
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Ürünü Düzenle (WooCommerce)" className="max-w-lg">
-        {edit && <EditProduct channelId={channelId} product={edit} onDone={() => { setEdit(null); load(page, search); }} />}
+        {edit && <EditProduct channelId={channelId} product={edit} onDone={() => { setEdit(null); setReloadKey((k) => k + 1); }} />}
       </Modal>
     </div>
   );
