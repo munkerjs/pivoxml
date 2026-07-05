@@ -15,7 +15,7 @@ const prodCtx = (name?: string) => (name && name.trim() ? ` Bu içerik "${name.t
 /** Konu önerisi: ürün tanıtımında üründen; blogda sitedeki mevcut yazı/ürün bağlamından (tekrarsız). */
 export async function generateTopicSuggestion(cfg: ActiveAiConfig, opts: { contentType: ContentType; language: string; productName?: string; existingTitles?: string[]; productNames?: string[] }): Promise<string> {
   // Not: Gemini JSON modunda çalışır → düz metin yerine JSON iste ve parse et (tüm sağlayıcılarda tutarlı).
-  const system = `Sen bir içerik stratejistisin. ${opts.language} dilinde, tek bir blog KONUSU önerirsin (başlık değil, kısa konu cümlesi). YALNIZ JSON döndür: {"konu":"..."}. Başka metin yok.`;
+  const system = `Sen bir içerik stratejistisin. ${opts.language} dilinde, tek bir blog KONUSU önerirsin (başlık değil, kısa konu cümlesi). YALNIZ JSON döndür: {"konu":"..."}. ${NO_QUOTES} Başka metin yok.`;
   let user: string;
   if (opts.contentType === "product" && opts.productName?.trim()) {
     user = `Ürün: "${opts.productName.trim()}". Bu ürünü doğal biçimde tanıtacak, kullanım senaryosu/problem-çözüm açısı olan ilgi çekici tek bir blog konusu öner.`;
@@ -36,29 +36,46 @@ export async function generateTopicSuggestion(cfg: ActiveAiConfig, opts: { conte
 /** Ürün Tanıtım türü: ürüne dair kısa bir anlatı/açı üretir (outline+içerik bunu kullanır). */
 export async function generateProductStory(cfg: ActiveAiConfig, productName: string, topic: string, s: ContentSettings): Promise<string> {
   // Gemini JSON modunda çalışır → JSON iste, parse et.
-  const system = `Sen bir içerik stratejistisin. ${s.language} dilinde, bir ürünü doğal biçimde tanıtacak blog yazısı için 3-4 cümlelik bir anlatı/açı (hikâye çerçevesi) üretirsin. YALNIZ JSON döndür: {"metin":"..."}. Başka metin yok.`;
+  const system = `Sen bir içerik stratejistisin. ${s.language} dilinde, bir ürünü doğal biçimde tanıtacak blog yazısı için 3-4 cümlelik bir anlatı/açı (hikâye çerçevesi) üretirsin. YALNIZ JSON döndür: {"metin":"..."}. ${NO_QUOTES} Başka metin yok.`;
   const user = `Ürün: "${productName}". Konu/bağlam: "${topic}". Bu ürünü bir problem-çözüm hikâyesiyle tanıtacak kısa bir açı yaz (kullanım senaryosu, kime hitap ettiği).`;
   const obj = extractJson<{ metin?: string; text?: string }>(await generateText(cfg, system, user, 500));
   return String(obj?.metin ?? obj?.text ?? "").trim();
 }
 
-/** Başlık önerileri. avoid verilirse "bunları tekrarlama" denir. */
+const NO_QUOTES = 'ÖNEMLİ: Metin/başlık değerlerinde çift tırnak (") KULLANMA (JSON bozulur); gerekirse tek tırnak (’) kullan.';
+const productFocus = (s: ContentSettings, name?: string) =>
+  s.contentType === "product" && name?.trim() ? ` Bu bir ÜRÜN TANITIM içeriği: başlıklar/bölümler "${name.trim()}" ürününü merkeze almalı; onun faydası, kullanımı ve çözdüğü problem üzerinden ilerlemeli.` : prodCtx(name);
+
+/** Başlık önerileri. avoid verilirse "bunları tekrarlama" denir. Ürün tanıtımda ürün-odaklı. */
 export async function generateTitlesCore(cfg: ActiveAiConfig, topic: string, s: ContentSettings, productName?: string, avoid?: string[], story?: string): Promise<string[]> {
-  const avoidLine = avoid && avoid.length ? `\nŞu başlıkları VE bunlara çok benzeyenleri KULLANMA: ${avoid.slice(0, 40).map((t) => `"${t}"`).join(", ")}.` : "";
-  const system = `Sen bir SEO içerik stratejistisin. ${s.language} dilinde, tıklanabilir ama spam olmayan blog başlıkları üretirsin. YALNIZ JSON: {"basliklar":["...","..."]}. Başka metin yok.`;
-  const user = `Konu: "${topic}".${prodCtx(productName)}${story ? ` Açı: ${story}` : ""} SERP ve GEO için öne çıkacak 6 blog başlığı öner.${avoidLine}`;
+  const avoidLine = avoid && avoid.length ? `\nŞu başlıkları VE bunlara çok benzeyenleri KULLANMA: ${avoid.slice(0, 40).map((t) => `'${t}'`).join(", ")}.` : "";
+  const system = `Sen bir SEO içerik stratejistisin. ${s.language} dilinde, tıklanabilir ama spam olmayan blog başlıkları üretirsin. YALNIZ JSON: {"basliklar":["...","..."]}. ${NO_QUOTES} Başka metin yok.`;
+  const user = `Konu: "${topic}".${productFocus(s, productName)}${story ? ` Açı: ${story}` : ""} SERP ve GEO için öne çıkacak 6 blog başlığı öner.${avoidLine}`;
   const obj = extractJson<{ basliklar?: string[] }>(await generateText(cfg, system, user, 400));
   return (obj?.basliklar ?? []).map(String).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+}
+
+/** Bozuk JSON'da outline'ı gevşek regex ile kurtar (kaçırılmamış tırnak/kesik JSON). */
+function parseOutlineLoose(raw: string): OutlineItem[] {
+  const items: OutlineItem[] = [];
+  const re = /"level"\s*:\s*"(h[2-6])"\s*,\s*"heading"\s*:\s*"([^"]*?)"/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(raw)) !== null) items.push({ level: m[1].toLowerCase() as OutlineItem["level"], heading: m[2].trim() });
+  return items.filter((x) => x.heading);
 }
 
 export async function generateOutlineCore(cfg: ActiveAiConfig, topic: string, title: string, s: ContentSettings, productName?: string, story?: string): Promise<OutlineItem[]> {
   const len = LENGTH_MAP[s.lengthKey];
   const levels = s.useH3 ? "h2/h3/h4" : "yalnız h2";
-  const system = `Sen bir SEO içerik editörüsün. ${s.language} dilinde hiyerarşik outline üretirsin. YALNIZ JSON: {"outline":[{"level":"h2","heading":"..."}]}. level ${levels} olabilir. Başka metin yok.`;
-  const user = `Konu: "${topic}". Başlık: "${title}".${prodCtx(productName)}${story ? ` Açı: ${story}` : ""} ${styleDirectives(s)} Yaklaşık ${len.h2} ana bölüm (H2) içeren, problem→çözüm akışlı bir outline üret.`;
-  const obj = extractJson<{ outline?: Array<{ level?: string; heading?: string; title?: string }> }>(await generateText(cfg, system, user, 900));
+  const system = `Sen bir SEO içerik editörüsün. ${s.language} dilinde hiyerarşik outline üretirsin. YALNIZ JSON: {"outline":[{"level":"h2","heading":"..."}]}. level ${levels} olabilir. ${NO_QUOTES} Başka metin yok.`;
+  const user = `Konu: "${topic}". Başlık: "${title}".${productFocus(s, productName)}${story ? ` Açı: ${story}` : ""} ${styleDirectives(s)} Yaklaşık ${len.h2} ana bölüm (H2) içeren, problem→çözüm akışlı bir outline üret.`;
+  const raw = await generateText(cfg, system, user, 900);
   const ok = ["h2", "h3", "h4", "h5", "h6"];
-  return (obj?.outline ?? []).map((x) => ({ level: (ok.includes(x?.level ?? "") ? x!.level : "h2") as OutlineItem["level"], heading: String(x?.heading ?? x?.title ?? "").trim() })).filter((x) => x.heading);
+  let arr: Array<{ level?: string; heading?: string; title?: string }> = [];
+  try { arr = extractJson<{ outline?: typeof arr }>(raw)?.outline ?? []; }
+  catch { const loose = parseOutlineLoose(raw); if (loose.length) return loose; throw new Error("Outline JSON çözümlenemedi"); }
+  const items = arr.map((x) => ({ level: (ok.includes(x?.level ?? "") ? x!.level : "h2") as OutlineItem["level"], heading: String(x?.heading ?? x?.title ?? "").trim() })).filter((x) => x.heading);
+  return items.length ? items : parseOutlineLoose(raw);
 }
 
 export async function generateContentCore(cfg: ActiveAiConfig, topic: string, title: string, outline: OutlineItem[], s: ContentSettings, opts?: { productName?: string; productUrl?: string; internalLink?: { name: string; url: string }; keyword?: string; story?: string }): Promise<string> {
@@ -80,7 +97,7 @@ export async function generateContentCore(cfg: ActiveAiConfig, topic: string, ti
 
 export async function generateSeoCore(cfg: ActiveAiConfig, title: string, s: ContentSettings, topic?: string, contentHtml?: string): Promise<SeoResult> {
   const plain = (contentHtml ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
-  const system = `Sen bir SEO uzmanısın. ${s.language} dilinde. YALNIZ JSON: {"seoTitle":"...","seoDescription":"...","focusKeyword":"...","keywords":["...","..."]}. seoTitle ≤60, seoDescription ≤155 karakter; keywords 4-6 aday anahtar kelime. Başka metin yok.`;
+  const system = `Sen bir SEO uzmanısın. ${s.language} dilinde. YALNIZ JSON: {"seoTitle":"...","seoDescription":"...","focusKeyword":"...","keywords":["...","..."]}. seoTitle ≤60, seoDescription ≤155 karakter; keywords 4-6 aday anahtar kelime. ${NO_QUOTES} Başka metin yok.`;
   const user = `Başlık: "${title}".${topic ? ` Konu: "${topic}".` : ""}${plain ? `\nÖzet: ${plain}` : ""} SERP+GEO için optimize SEO başlığı, meta açıklaması, odak kelime ve aday anahtar kelimeler üret.`;
   const obj = extractJson<Partial<SeoResult>>(await generateText(cfg, system, user, 500));
   const kws = (obj?.keywords ?? []).map(String).map((x) => x.trim()).filter(Boolean);

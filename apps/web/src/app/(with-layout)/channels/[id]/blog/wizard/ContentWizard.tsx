@@ -37,11 +37,26 @@ const STEPS = [
 
 export function ContentWizard({ channelId, postId }: { channelId: string; postId?: number }) {
   const router = useRouter();
+  const storageKey = `blogWizardDraft:${channelId}`;
   const [d, setD] = React.useState<WizardDraft>(EMPTY_DRAFT);
   const set = <K extends keyof WizardDraft>(k: K, v: WizardDraft[K]) => setD((p) => ({ ...p, [k]: v }));
   const [editId, setEditId] = React.useState<number | undefined>(postId);
   const [step, setStep] = React.useState(1);
   const [mode, setMode] = React.useState<"wizard" | "review">("wizard");
+  const loaded = React.useRef(false);
+
+  // Yeni içerik: taslağı sessionStorage'dan geri yükle (remount/HMR/sekme geçişinde kayıp olmasın).
+  React.useEffect(() => {
+    if (postId) { loaded.current = true; return; }
+    try { const s = sessionStorage.getItem(storageKey); if (s) { const j = JSON.parse(s); if (j?.d) setD({ ...EMPTY_DRAFT, ...j.d }); if (j?.step) setStep(j.step); } } catch { /* yok */ }
+    loaded.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Değiştikçe kaydet.
+  React.useEffect(() => {
+    if (!loaded.current || postId) return;
+    try { sessionStorage.setItem(storageKey, JSON.stringify({ d, step })); } catch { /* kota/yok */ }
+  }, [d, step, postId, storageKey]);
   const [busy, setBusy] = React.useState("");
   const [cats, setCats] = React.useState<WpTerm[]>([]);
   const [tags, setTags] = React.useState<WpTerm[]>([]);
@@ -66,7 +81,9 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
     });
   }, [channelId, postId]);
 
-  const back = () => router.push(`/channels/${channelId}?tab=blog`);
+  const back = () => { try { sessionStorage.removeItem(storageKey); } catch { /* yok */ } router.push(`/channels/${channelId}?tab=blog`); };
+  // Önizlemeden geri dönerken HTML editör düzenlemelerini taslağa yaz (kaybolmasın).
+  const backFromReview = () => { if (reviewForm.current) { const c = String(new FormData(reviewForm.current).get("content") ?? ""); if (c) set("content", c); } setMode("wizard"); };
 
   // ————— AI adımları —————
   const suggest = async () => {
@@ -142,7 +159,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
     setStep((s) => Math.min(6, s + 1));
   };
 
-  if (mode === "review") return <ReviewStep d={d} reviewForm={reviewForm} busy={busy} onBack={() => setMode("wizard")} onPublish={publish} />;
+  if (mode === "review") return <ReviewStep d={d} reviewForm={reviewForm} busy={busy} onBack={backFromReview} onPublish={publish} />;
 
   return (
     <div className="mx-auto max-w-6xl">
