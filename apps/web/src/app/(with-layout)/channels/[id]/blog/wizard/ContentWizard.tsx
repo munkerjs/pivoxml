@@ -14,7 +14,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { RichEditor } from "@/components/ui/RichEditor";
 import { cn } from "@/lib/utils";
-import { excerptFromHtml, insertImagesIntoContent, slugify } from "@/lib/blog/generate";
+import { excerptFromHtml, insertImagesIntoContent, slugify } from "@/lib/blog/pure";
 import {
   listWpCategories, listWpTags, getBlogSeoPlugin, saveWpPost, getWpPost,
   generateStoryAction, generateBlogTitles, generateBlogOutline, generateBlogSeo, generateBlogContent,
