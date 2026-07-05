@@ -46,15 +46,35 @@ const NO_QUOTES = 'ÖNEMLİ: Metin/başlık değerlerinde çift tırnak (") KULL
 const productFocus = (s: ContentSettings, name?: string) =>
   s.contentType === "product" && name?.trim() ? ` Bu bir ÜRÜN TANITIM içeriği: başlıklar/bölümler "${name.trim()}" ürününü merkeze almalı; onun faydası, kullanımı ve çözdüğü problem üzerinden ilerlemeli.` : prodCtx(name);
 
+// Başlık kuralı: "çengel: açıklama" kalıbı (iki nokta) YASAK — doğrudan, tek parça, insansı başlık.
+const TITLE_RULE = 'Başlıklarda iki nokta üst üste (:) ile "çengel: açıklama" kalıbını KULLANMA. Doğrudan, akıcı, tek parça, bir insan editörün yazacağı gibi başlıklar yaz.';
+const titleObj = (raw: Array<{ baslik?: string; title?: string; puan?: number | string; score?: number | string }> | undefined): TitleSuggestion[] =>
+  (raw ?? []).map((x) => ({ title: String(x?.baslik ?? x?.title ?? "").trim().replace(/\s*:\s*/g, " — "), score: Math.max(0, Math.min(100, Math.round(Number(x?.puan ?? x?.score ?? 0)) || 0)) })).filter((x) => x.title).slice(0, 8);
+
 /** Başlık önerileri + puan (0-100). avoid verilirse "bunları tekrarlama" denir. Ürün tanıtımda ürün-odaklı. */
 export async function generateTitlesCore(cfg: ActiveAiConfig, topic: string, s: ContentSettings, productName?: string, avoid?: string[], story?: string): Promise<TitleSuggestion[]> {
   const avoidLine = avoid && avoid.length ? `\nŞu başlıkları VE bunlara çok benzeyenleri KULLANMA: ${avoid.slice(0, 40).map((t) => `'${t}'`).join(", ")}.` : "";
-  const system = `Sen bir SEO içerik stratejistisin. ${s.language} dilinde, tıklanabilir ama spam olmayan blog başlıkları üretirsin. Her başlığa 0-100 arası bir PUAN ver (SEO uyumu + tıklanabilirlik). YALNIZ JSON: {"basliklar":[{"baslik":"...","puan":85}]}. ${NO_QUOTES} Başka metin yok.`;
+  const system = `Sen bir SEO içerik stratejistisin. ${s.language} dilinde, tıklanabilir ama spam olmayan blog başlıkları üretirsin. ${TITLE_RULE} Her başlığa 0-100 arası bir PUAN ver (SEO uyumu + tıklanabilirlik). YALNIZ JSON: {"basliklar":[{"baslik":"...","puan":85}]}. ${NO_QUOTES} Başka metin yok.`;
   const user = `Konu: "${topic}".${productFocus(s, productName)}${story ? ` Açı: ${story}` : ""} SERP ve GEO için öne çıkacak 6 blog başlığı öner ve puanla.${avoidLine}`;
-  const obj = extractJson<{ basliklar?: Array<{ baslik?: string; title?: string; puan?: number | string; score?: number | string }> }>(await generateText(cfg, system, user, 500));
-  return (obj?.basliklar ?? [])
-    .map((x) => ({ title: String(x?.baslik ?? x?.title ?? "").trim(), score: Math.max(0, Math.min(100, Math.round(Number(x?.puan ?? x?.score ?? 0)) || 0)) }))
-    .filter((x) => x.title).slice(0, 8);
+  const obj = extractJson<{ basliklar?: Array<{ baslik?: string; puan?: number | string }> }>(await generateText(cfg, system, user, 500));
+  return titleObj(obj?.basliklar);
+}
+
+/** Tek istekte: bağlama uygun bir KONU + o konuya puanlı başlıklar (daha az AI çağrısı). */
+export async function generateTopicWithTitles(cfg: ActiveAiConfig, opts: { contentType: ContentType; language: string; productName?: string; existingTitles?: string[]; productNames?: string[] }): Promise<{ topic: string; titles: TitleSuggestion[] }> {
+  const s = { ...DEFAULT_SETTINGS, contentType: opts.contentType, language: opts.language };
+  const avoid = (opts.existingTitles ?? []).slice(0, 30);
+  const ctx = opts.contentType === "product" && opts.productName?.trim()
+    ? `Ürün: "${opts.productName.trim()}". Bu ürünü tanıtacak, kullanım senaryosu/problem-çözüm açılı bir konu belirle.`
+    : [
+        "Bu web sitesine uygun YENİ bir blog konusu belirle.",
+        (opts.productNames ?? []).length ? `Sitedeki ürünler: ${(opts.productNames ?? []).slice(0, 40).map((p) => `'${p}'`).join(", ")}.` : "",
+        avoid.length ? `Yayınlanmış başlıklar (TEKRARLAMA): ${avoid.map((t) => `'${t}'`).join(", ")}.` : "",
+      ].filter(Boolean).join(" ");
+  const system = `Sen bir SEO içerik stratejistisin. ${opts.language} dilinde çalışırsın. ${productFocus(s, opts.productName)} ${TITLE_RULE} Başlıklara 0-100 puan ver. YALNIZ JSON: {"konu":"...","basliklar":[{"baslik":"...","puan":90}]}. ${NO_QUOTES} Başka metin yok.`;
+  const user = `${ctx} Ardından o konuya uygun, SERP+GEO için güçlü 6 başlık üret ve puanla.`;
+  const obj = extractJson<{ konu?: string; topic?: string; basliklar?: Array<{ baslik?: string; puan?: number | string }> }>(await generateText(cfg, system, user, 700));
+  return { topic: String(obj?.konu ?? obj?.topic ?? "").trim(), titles: titleObj(obj?.basliklar) };
 }
 
 /** Bozuk JSON'da outline'ı gevşek regex ile kurtar (kaçırılmamış tırnak/kesik JSON). */

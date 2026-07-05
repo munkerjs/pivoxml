@@ -94,7 +94,16 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
     setBusy("suggest");
     const r = await suggestTopic(channelId, d.contentType, d.productName || undefined, d.language);
     setBusy("");
-    if (r.ok && r.topic) set("topic", r.topic); else toast.error(r.error ?? "Konu önerilemedi");
+    if (r.ok && r.topic) { setD((p) => ({ ...p, topic: r.topic!, titles: r.titles ?? [] })); toast.success(r.titles?.length ? "Konu + başlıklar hazır (3. adımda seçebilirsiniz)" : "Konu önerildi"); }
+    else toast.error(r.error ?? "Konu önerilemedi");
+  };
+  // Başlık seçilince outline'ı doğrudan üret (ekstra tık gerekmez).
+  const pickTitle = async (title: string) => {
+    setD((p) => ({ ...p, title, titles: [] }));
+    setBusy("outline");
+    const r = await generateBlogOutline(d.topic, title, draftSettings(d), d.productName || undefined, d.story || undefined);
+    setBusy("");
+    if (r.ok) set("outline", r.outline ?? []); else toast.error(r.error ?? "Outline üretilemedi");
   };
   const genTitles = async () => { setBusy("titles"); const r = await generateBlogTitles(channelId, d.topic, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("titles", r.titles ?? []); else toast.error(r.error ?? "Hata"); };
   const genOutline = async () => { if (!d.title.trim()) return toast.error("Önce başlık girin/seçin."); setBusy("outline"); const r = await generateBlogOutline(d.topic, d.title, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("outline", r.outline ?? []); else toast.error(r.error ?? "Hata"); };
@@ -197,7 +206,7 @@ export function ContentWizard({ channelId, postId }: { channelId: string; postId
         <div className="rounded-xl border p-5">
           {step === 1 && <Step1 d={d} set={set} products={products} busy={busy} onSuggest={suggest} />}
           {step === 2 && <Step2 d={d} set={set} />}
-          {step === 3 && <Step3 d={d} set={set} busy={busy} genTitles={genTitles} genOutline={genOutline} />}
+          {step === 3 && <Step3 d={d} set={set} busy={busy} genTitles={genTitles} genOutline={genOutline} onPickTitle={pickTitle} />}
           {step === 4 && <Step4 d={d} set={set} busy={busy} genSeo={genSeo} />}
           {step === 5 && <StepGeo d={d} set={set} />}
           {step === 6 && <Step5 d={d} set={set} openPicker={setPicker} onPreview={setLightbox} />}
@@ -275,7 +284,7 @@ function Step2({ d, set }: { d: WizardDraft; set: SetFn }) {
 }
 
 const lvlNum = (l: string) => Number(l.slice(1));
-function Step3({ d, set, busy, genTitles, genOutline }: { d: WizardDraft; set: SetFn; busy: string; genTitles: () => void; genOutline: () => void }) {
+function Step3({ d, set, busy, genTitles, genOutline, onPickTitle }: { d: WizardDraft; set: SetFn; busy: string; genTitles: () => void; genOutline: () => void; onPickTitle: (t: string) => void }) {
   const [dragIndex, setDragIndex] = React.useState<number | null>(null);
   const [overIndex, setOverIndex] = React.useState<number | null>(null);
   const out = d.outline;
@@ -299,12 +308,15 @@ function Step3({ d, set, busy, genTitles, genOutline }: { d: WizardDraft; set: S
       <div className="rounded-lg bg-muted/40 p-3">
         <div className="mb-1 flex items-center justify-between"><Label>Başlık</Label><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={genTitles}>{busy === "titles" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Başlık Öner</Button></div>
         <Input value={d.title} onChange={(e) => set("title", e.target.value)} placeholder="Yazı başlığı" />
-        {d.titles.length > 0 && <div className="mt-2 space-y-1">{[...d.titles].sort((a, b) => b.score - a.score).map((t, i) => (
-          <button key={i} type="button" onClick={() => { set("title", t.title); set("titles", []); }} className="flex w-full items-center gap-2 rounded border bg-background px-2 py-1.5 text-left text-sm hover:border-primary/50">
-            <span className={cn("flex h-6 w-9 shrink-0 items-center justify-center rounded text-xs font-semibold", t.score >= 80 ? "bg-emerald-500/15 text-emerald-600" : t.score >= 60 ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground")} title="SEO + tıklanabilirlik puanı">{t.score}</span>
-            <span className="flex-1">{t.title}</span>
-          </button>
-        ))}</div>}
+        {d.titles.length > 0 && <div className="mt-2 space-y-1">
+          <p className="text-xs text-muted-foreground">Başlık seçin — outline otomatik oluşturulur:</p>
+          {[...d.titles].sort((a, b) => b.score - a.score).map((t, i) => (
+            <button key={i} type="button" disabled={!!busy} onClick={() => onPickTitle(t.title)} className="flex w-full items-center gap-2 rounded border bg-background px-2 py-1.5 text-left text-sm hover:border-primary/50 disabled:opacity-60">
+              <span className={cn("flex h-6 w-9 shrink-0 items-center justify-center rounded text-xs font-semibold", t.score >= 80 ? "bg-emerald-500/15 text-emerald-600" : t.score >= 60 ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground")} title="SEO + tıklanabilirlik puanı">{t.score}</span>
+              <span className="flex-1">{t.title}</span>
+            </button>
+          ))}
+        </div>}
       </div>
       <div className="flex items-center justify-between">
         <SectionTitle icon={<FileText className="size-4 text-primary" />}>İçerik Taslağı (Outline)</SectionTitle>
