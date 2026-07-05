@@ -173,3 +173,9 @@ export function combineValues(values: string[], mode: CombineMode, separator = "
     default: return values[0] ?? "";
   }
 }
+
+/** Özel alan şablonu: {deger}/{value} yer tutucularını değerle değiştirir. Şablon boşsa ham değer döner. */
+export function applyTemplate(template: string | null | undefined, value: string): string {
+  if (!template || !template.trim()) return value;
+  return template.replaceAll("{deger}", value).replaceAll("{value}", value);
+}
