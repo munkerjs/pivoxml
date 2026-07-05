@@ -32,7 +32,7 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['memberships','invitations','audit_logs','job_runs','consents','suppliers','supplier_feeds','feed_field_mappings','feed_filter_rules','feed_filter_conditions','feed_products','feed_product_history','feed_runs','feed_run_events','master_stock_cards','channels','msc_publications','notifications','notification_reads','pricing_rules','pricing_rule_conditions','product_analyses','scrape_targets','competitor_links','competitor_observations','repricing_rules','scrape_events','tenant_ai_settings','shipping_carriers','shipping_tiers','shipping_extras','custom_fields','blog_plans','blog_generated_posts']
+  FOREACH t IN ARRAY ARRAY['memberships','invitations','audit_logs','job_runs','consents','suppliers','supplier_feeds','feed_field_mappings','feed_filter_rules','feed_filter_conditions','feed_products','feed_product_history','feed_runs','feed_run_events','master_stock_cards','channels','msc_publications','notifications','notification_reads','pricing_rules','pricing_rule_conditions','product_analyses','scrape_targets','competitor_links','competitor_observations','repricing_rules','scrape_events','tenant_ai_settings','shipping_carriers','shipping_tiers','shipping_extras','custom_fields','blog_plans','blog_generated_posts','ai_visibility_targets','ai_visibility_prompts','ai_visibility_runs','ai_visibility_results']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', t);
