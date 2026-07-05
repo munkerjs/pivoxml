@@ -3,19 +3,20 @@ import React, { useState } from "react";
 import { X } from "lucide-react";
 
 /** Aranabilir, sıralı çoklu seçim (select2 benzeri). Seçilenler `name` ile gizli input olarak sırayla gönderilir. */
-export function MultiSelect({ name, options, defaultValue = [], placeholder }: {
+export function MultiSelect({ name, options, defaultValue = [], placeholder, onChange }: {
   name: string;
   options: readonly { key: string; label: string }[];
   defaultValue?: string[];
   placeholder?: string;
+  onChange?: (keys: string[]) => void;
 }) {
   const [selected, setSelected] = useState<string[]>(defaultValue);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const labelOf = (k: string) => options.find((o) => o.key === k)?.label ?? k;
   const available = options.filter((o) => !selected.includes(o.key) && o.label.toLowerCase().includes(q.toLowerCase()));
-  const add = (k: string) => { setSelected((s) => [...s, k]); setQ(""); };
-  const remove = (k: string) => setSelected((s) => s.filter((x) => x !== k));
+  const add = (k: string) => { setSelected((s) => { const n = [...s, k]; onChange?.(n); return n; }); setQ(""); };
+  const remove = (k: string) => setSelected((s) => { const n = s.filter((x) => x !== k); onChange?.(n); return n; });
 
   return (
     <div className="relative">

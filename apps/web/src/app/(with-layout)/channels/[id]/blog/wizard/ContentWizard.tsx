@@ -1,0 +1,399 @@
+"use client";
+import React from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  ArrowLeft, ArrowRight, Check, Loader2, Sparkles, Wand2, FileText, Package, Plus, Trash2, ChevronUp, ChevronDown,
+  Image as ImageIcon, Globe, Rocket,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { MultiSelect } from "@/components/ui/MultiSelect";
+import { RichEditor } from "@/components/ui/RichEditor";
+import { cn } from "@/lib/utils";
+import { excerptFromHtml, insertImagesIntoContent, slugify } from "@/lib/blog/generate";
+import {
+  listWpCategories, listWpTags, getBlogSeoPlugin, saveWpPost, getWpPost,
+  generateStoryAction, generateBlogTitles, generateBlogOutline, generateBlogSeo, generateBlogContent,
+  getIndexNowInfo, saveIndexNowKey, submitIndexNow,
+  type WpTerm, type OutlineItem,
+} from "../../blogActions";
+import { listChannelProductLinks } from "../../blogPlanActions";
+import { ImagePicker, type UploadedImage } from "../ImagePicker";
+import {
+  EMPTY_DRAFT, LANGUAGES, TONES, PERSONS, LENGTHS, HEADING_LEVELS, draftSettings,
+  type WizardDraft, type ContentImage,
+} from "./types";
+
+const inp = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
+const STEPS = [
+  { n: 1, title: "Konsept", sub: "İçerik Türü" }, { n: 2, title: "Ayarlar", sub: "Yapı & Ton" },
+  { n: 3, title: "Yapı", sub: "Başlık & Outline" }, { n: 4, title: "Meta & SEO", sub: "" },
+  { n: 5, title: "Görsel", sub: "& Zenginleştirme" }, { n: 6, title: "Yayınla", sub: "Özet & Onay" },
+];
+
+export function ContentWizard({ channelId, postId }: { channelId: string; postId?: number }) {
+  const router = useRouter();
+  const [d, setD] = React.useState<WizardDraft>(EMPTY_DRAFT);
+  const set = <K extends keyof WizardDraft>(k: K, v: WizardDraft[K]) => setD((p) => ({ ...p, [k]: v }));
+  const [editId, setEditId] = React.useState<number | undefined>(postId);
+  const [step, setStep] = React.useState(1);
+  const [mode, setMode] = React.useState<"wizard" | "review">("wizard");
+  const [busy, setBusy] = React.useState("");
+  const [cats, setCats] = React.useState<WpTerm[]>([]);
+  const [tags, setTags] = React.useState<WpTerm[]>([]);
+  const [products, setProducts] = React.useState<{ id: string; name: string; url: string }[]>([]);
+  const [seoPlugin, setSeoPlugin] = React.useState<"rankmath" | "seopress" | null>(null);
+  const [indexKey, setIndexKey] = React.useState<string | null>(null);
+  const [picker, setPicker] = React.useState<null | "featured" | "content">(null);
+  const reviewForm = React.useRef<HTMLFormElement>(null);
+
+  React.useEffect(() => {
+    listWpCategories(channelId).then((r) => { if (r.ok) setCats(r.items ?? []); });
+    listWpTags(channelId).then((r) => { if (r.ok) setTags(r.items ?? []); });
+    listChannelProductLinks(channelId).then((r) => { if (r.ok) setProducts(r.items ?? []); });
+    getBlogSeoPlugin(channelId).then((r) => setSeoPlugin(r.plugin));
+    getIndexNowInfo(channelId).then((r) => setIndexKey(r.key));
+    // Mevcut yazıyı düzenle → doğrudan HTML editör önizlemesine yükle.
+    if (postId) getWpPost(channelId, postId).then((r) => {
+      if (r.ok && r.item) {
+        setD((p) => ({ ...p, title: r.item!.title, content: r.item!.content, seoTitle: r.item!.seoTitle, seoDescription: r.item!.seoDescription, focusKeyword: r.item!.focusKeyword, categoryIds: r.item!.categoryIds, tagIds: r.item!.tagIds, featuredMediaId: r.item!.featuredMediaId, featuredUrl: r.item!.featuredImageUrl, publishMode: r.item!.status === "publish" ? "publish" : "draft" }));
+        setMode("review");
+      } else toast.error(r.error ?? "Yazı alınamadı");
+    });
+  }, [channelId, postId]);
+
+  const back = () => router.push(`/channels/${channelId}?tab=blog`);
+
+  // ————— AI adımları —————
+  const genTitles = async () => { setBusy("titles"); const r = await generateBlogTitles(channelId, d.topic, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("titles", r.titles ?? []); else toast.error(r.error ?? "Hata"); };
+  const genOutline = async () => { if (!d.title.trim()) return toast.error("Önce başlık girin/seçin."); setBusy("outline"); const r = await generateBlogOutline(d.topic, d.title, draftSettings(d), d.productName, d.story || undefined); setBusy(""); if (r.ok) set("outline", r.outline ?? []); else toast.error(r.error ?? "Hata"); };
+  const genSeo = async () => {
+    if (!d.title.trim()) return toast.error("Önce başlık girin.");
+    setBusy("seo");
+    const r = await generateBlogSeo(channelId, d.title, draftSettings(d), d.topic);
+    setBusy("");
+    if (r.ok && r.seo) setD((p) => ({ ...p, seoTitle: r.seo!.seoTitle, seoDescription: r.seo!.seoDescription, focusKeyword: r.seo!.focusKeyword, keywords: r.seo!.keywords, slug: p.slug || slugify(p.title || r.seo!.seoTitle) }));
+    else toast.error(r.error ?? "Hata");
+  };
+
+  // ————— Görsel —————
+  const onUploaded = (img: UploadedImage) => {
+    if (picker === "featured") { setD((p) => ({ ...p, featuredMediaId: img.mediaId, featuredUrl: img.sourceUrl })); toast.success("Öne çıkan görsel eklendi"); }
+    else { setD((p) => ({ ...p, contentImages: [...p.contentImages, { mediaId: img.mediaId, url: img.sourceUrl, alt: img.alt, heading: null }] })); toast.success("İçerik görseli eklendi"); }
+  };
+
+  // ————— Üret → önizleme —————
+  const generate = async () => {
+    if (!d.title.trim()) return toast.error("Başlık gerekli (3. adım).");
+    setBusy("generate");
+    const internal = d.internalLinkEnabled && d.internalName ? { name: d.internalName, url: d.internalUrl } : undefined;
+    const r = await generateBlogContent(d.topic, d.title, d.outline, draftSettings(d), { productName: d.productName || undefined, productUrl: d.productUrl || undefined, internalLink: internal, keyword: d.focusKeyword || undefined, story: d.story || undefined });
+    setBusy("");
+    if (!r.ok || !r.html) return toast.error(r.error ?? "İçerik üretilemedi");
+    const placements = d.contentImages.map((c) => ({ heading: c.heading, url: c.url, alt: c.alt }));
+    set("content", insertImagesIntoContent(r.html, placements));
+    setMode("review");
+  };
+
+  // ————— Yayınla —————
+  const publish = async () => {
+    const content = reviewForm.current ? String(new FormData(reviewForm.current).get("content") ?? d.content) : d.content;
+    const status = d.publishMode === "publish" ? "publish" : d.publishMode === "schedule" ? "future" : "draft";
+    if (d.publishMode === "schedule" && !d.scheduleAt) return toast.error("Planlama için tarih seçin.");
+    setBusy("publish");
+    const attach = [d.featuredMediaId, ...d.contentImages.map((c) => c.mediaId)].filter(Boolean);
+    const r = await saveWpPost(channelId, {
+      id: editId, title: d.title, content, excerpt: excerptFromHtml(content), status, slug: d.slug || undefined,
+      date: d.publishMode === "schedule" ? new Date(d.scheduleAt).toISOString() : undefined,
+      categoryIds: d.categoryIds, tagIds: d.tagIds, featuredMediaId: d.featuredMediaId || 0, attachMediaIds: attach,
+      seoTitle: d.seoTitle, seoDescription: d.seoDescription, focusKeyword: d.focusKeyword,
+    });
+    if (!r.ok) { setBusy(""); return toast.error(r.error ?? "Yayınlanamadı"); }
+    if (d.indexNow && d.publishMode === "publish" && r.link) { const ix = await submitIndexNow(channelId, [r.link]); if (!ix.ok) toast.warning("IndexNow: " + (ix.error ?? "bildirilemedi")); }
+    setBusy("");
+    toast.success(d.publishMode === "publish" ? "Yayınlandı" : d.publishMode === "schedule" ? "Planlandı" : "Taslak kaydedildi");
+    back();
+  };
+
+  // ————— Adım geçişi —————
+  const canNext = () => {
+    if (step === 1 && !d.topic.trim()) return false;
+    if (step === 3 && !d.title.trim()) return false;
+    return true;
+  };
+  const next = async () => {
+    if (!canNext()) { toast.error(step === 1 ? "Konu girin." : "Başlık girin/seçin."); return; }
+    // Konsept→Ayarlar: ürün tanıtımda hikâyeyi hazırla
+    if (step === 1 && d.contentType === "product" && d.productName && !d.story) {
+      setBusy("story"); const r = await generateStoryAction(d.productName, d.topic, draftSettings(d)); setBusy("");
+      if (r.ok) set("story", r.story ?? "");
+    }
+    setStep((s) => Math.min(6, s + 1));
+  };
+
+  if (mode === "review") return <ReviewStep d={d} reviewForm={reviewForm} busy={busy} onBack={() => setMode("wizard")} onPublish={publish} />;
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <div className="mb-4 flex items-center gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={back}><ArrowLeft className="size-4" /> Yazılara Dön</Button>
+        <span className="text-lg font-semibold">Yeni İçerik Oluştur</span>
+        <div className="ml-auto flex gap-2">
+          {step > 1 && <Button type="button" variant="outline" size="sm" onClick={() => setStep((s) => s - 1)}>Geri</Button>}
+          {step < 6 ? <Button type="button" size="sm" onClick={next} disabled={!!busy}>{busy === "story" ? <Loader2 className="size-4 animate-spin" /> : null} Devam Et <ArrowRight className="size-4" /></Button>
+            : <Button type="button" size="sm" onClick={generate} disabled={busy === "generate"}>{busy === "generate" ? <><Loader2 className="size-4 animate-spin" /> Üretiliyor…</> : <><Wand2 className="size-4" /> İçeriği Oluştur</>}</Button>}
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-[190px_1fr]">
+        {/* Stepper */}
+        <ol className="space-y-1">
+          {STEPS.map((st) => {
+            const active = st.n === step, done = st.n < step;
+            return (
+              <li key={st.n}>
+                <button type="button" onClick={() => st.n < step && setStep(st.n)} disabled={st.n > step}
+                  className={cn("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left", active && "bg-muted", st.n > step && "opacity-50")}>
+                  <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold", done ? "bg-emerald-500 text-white" : active ? "bg-primary text-primary-foreground" : "border")}>{done ? <Check className="size-4" /> : st.n}</span>
+                  <span><span className={cn("block text-sm font-medium", active && "text-primary")}>{st.title}</span>{st.sub && <span className="block text-xs text-muted-foreground">{st.sub}</span>}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+
+        {/* Adım içeriği */}
+        <div className="rounded-xl border p-5">
+          {step === 1 && <Step1 d={d} set={set} products={products} />}
+          {step === 2 && <Step2 d={d} set={set} />}
+          {step === 3 && <Step3 d={d} set={set} busy={busy} genTitles={genTitles} genOutline={genOutline} />}
+          {step === 4 && <Step4 d={d} set={set} busy={busy} genSeo={genSeo} />}
+          {step === 5 && <Step5 d={d} set={set} openPicker={setPicker} />}
+          {step === 6 && <Step6 d={d} set={set} cats={cats} tags={tags} products={products} seoPlugin={seoPlugin} indexKey={indexKey} onSaveKey={async () => { const r = await saveIndexNowKey(channelId); if (r.ok) { setIndexKey(r.key ?? null); toast.success("IndexNow anahtarı üretildi"); } }} />}
+        </div>
+      </div>
+
+      <ImagePicker open={picker !== null} onClose={() => setPicker(null)} onUploaded={onUploaded} channelId={channelId} defaultQuery={d.topic || d.title} />
+    </div>
+  );
+}
+
+// ————————————————————————————————————— Adımlar —————————————————————————————————————
+type SetFn = <K extends keyof WizardDraft>(k: K, v: WizardDraft[K]) => void;
+
+function Step1({ d, set, products }: { d: WizardDraft; set: SetFn; products: { id: string; name: string; url: string }[] }) {
+  const pick = (id: string) => { const p = products.find((x) => x.id === id); set("productId", id); if (p) { set("productName", p.name); set("productUrl", p.url); } };
+  return (
+    <div className="space-y-5">
+      <SectionTitle icon={<FileText className="size-4 text-primary" />}>İçerik Türü</SectionTitle>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Card active={d.contentType === "blog"} onClick={() => set("contentType", "blog")} icon={<FileText className="size-5" />} title="Blog Yazısı" desc="Standart, bilgilendirici blog yazısı." />
+        <Card active={d.contentType === "product"} onClick={() => set("contentType", "product")} icon={<Package className="size-5" />} title="Ürün Tanıtım Yazısı" desc="Seçilen ürüne dair bir hikâye kurulur, o hikâyeyle ürün tanıtılır." />
+      </div>
+      {d.contentType === "product" && (
+        <div className="space-y-1.5">
+          <Label>Tanıtılacak Ürün</Label>
+          <SearchSelect value={d.productId} onChange={pick} options={products.map((p) => ({ value: p.id, label: p.name }))} placeholder="Ürün seç…" allLabel="— Ürün yok —" />
+        </div>
+      )}
+      <div className="space-y-1.5"><Label>Konu</Label><textarea className={inp + " min-h-16 py-2"} value={d.topic} onChange={(e) => set("topic", e.target.value)} placeholder="Örn: Kışın pencere/kapı yalıtımı, ısı kaçağını önleme" /></div>
+    </div>
+  );
+}
+
+function Step2({ d, set }: { d: WizardDraft; set: SetFn }) {
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div className="space-y-1.5">
+        <SectionTitle icon={<Globe className="size-4 text-blue-500" />}>İçerik Dili</SectionTitle>
+        <select className={inp} value={d.language} onChange={(e) => set("language", e.target.value)}>{LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}</select>
+        <SectionTitle icon={<Sparkles className="size-4 text-purple-500" />}>Yazım Tonu</SectionTitle>
+        <div className="grid grid-cols-2 gap-2">
+          {TONES.map((t) => <button key={t.key} type="button" onClick={() => set("tone", t.key)} className={cn("rounded-lg border px-3 py-2 text-sm", d.tone === t.key ? "border-primary bg-primary/10 text-primary font-medium" : "hover:bg-muted")}>{t.label}</button>)}
+        </div>
+        <SectionTitle icon={<Sparkles className="size-4 text-emerald-500" />}>Anlatım Dili</SectionTitle>
+        <div className="space-y-2">
+          {PERSONS.map((p) => <button key={p.key} type="button" onClick={() => set("person", p.key)} className={cn("flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm", d.person === p.key ? "border-emerald-500 bg-emerald-500/10" : "hover:bg-muted")}><span className={cn(d.person === p.key && "font-medium text-emerald-700")}>{p.label}</span><span className="text-xs text-muted-foreground">{p.desc}</span></button>)}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <SectionTitle icon={<FileText className="size-4 text-orange-500" />}>İçerik Uzunluğu</SectionTitle>
+        <div className="space-y-2">
+          {LENGTHS.map((l) => <button key={l.key} type="button" onClick={() => set("lengthKey", l.key)} className={cn("flex w-full items-center justify-between rounded-lg border px-3 py-2.5", d.lengthKey === l.key ? "border-orange-400 bg-orange-400/10" : "hover:bg-muted")}><span className="text-left"><span className={cn("block text-sm font-medium", d.lengthKey === l.key && "text-orange-600")}>{l.label}</span><span className="block text-xs text-muted-foreground">{l.words}</span></span><span className="rounded border px-2 py-0.5 text-xs">{l.h2}</span></button>)}
+        </div>
+        <label className="mt-2 flex items-center justify-between rounded-lg border p-3">
+          <span><span className="block text-sm font-medium">H3 Başlıkları Kullan</span><span className="block text-xs text-muted-foreground">Daha detaylı hiyerarşi için H3 eklenir.</span></span>
+          <Switch checked={d.useH3} onCheckedChange={(v) => set("useH3", v)} />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function Step3({ d, set, busy, genTitles, genOutline }: { d: WizardDraft; set: SetFn; busy: string; genTitles: () => void; genOutline: () => void }) {
+  const upd = (i: number, patch: Partial<OutlineItem>) => set("outline", d.outline.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const move = (i: number, dir: -1 | 1) => { const n = [...d.outline]; const j = i + dir; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; set("outline", n); };
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg bg-muted/40 p-3">
+        <div className="mb-1 flex items-center justify-between"><Label>Başlık</Label><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={genTitles}>{busy === "titles" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Başlık Öner</Button></div>
+        <Input value={d.title} onChange={(e) => set("title", e.target.value)} placeholder="Yazı başlığı" />
+        {d.titles.length > 0 && <div className="mt-2 space-y-1">{d.titles.map((t, i) => <button key={i} type="button" onClick={() => { set("title", t); set("titles", []); }} className="block w-full rounded border bg-background px-2 py-1.5 text-left text-sm hover:border-primary/50">{t}</button>)}</div>}
+      </div>
+      <div className="flex items-center justify-between">
+        <SectionTitle icon={<FileText className="size-4 text-primary" />}>İçerik Taslağı (Outline)</SectionTitle>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => set("outline", [...d.outline, { level: "h2", heading: "Yeni Bölüm" }])}><Plus className="size-4" /> Bölüm Ekle</Button>
+          <Button type="button" size="sm" disabled={!!busy} onClick={genOutline}>{busy === "outline" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Yeniden Oluştur</Button>
+        </div>
+      </div>
+      {d.outline.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">Outline yok. &quot;Yeniden Oluştur&quot; veya &quot;Bölüm Ekle&quot;.</p>
+        : <div className="space-y-1.5">{d.outline.map((o, i) => (
+          <div key={i} className="flex items-center gap-2 rounded-lg border p-2">
+            <select className={inp} style={{ maxWidth: 72 }} value={o.level} onChange={(e) => upd(i, { level: e.target.value as OutlineItem["level"] })}>{HEADING_LEVELS.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}</select>
+            <Input value={o.heading} onChange={(e) => upd(i, { heading: e.target.value })} placeholder="Başlık" />
+            <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => move(i, -1)}><ChevronUp className="size-4" /></button>
+            <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => move(i, 1)}><ChevronDown className="size-4" /></button>
+            <button type="button" className="text-destructive" onClick={() => set("outline", d.outline.filter((_, j) => j !== i))}><Trash2 className="size-4" /></button>
+          </div>))}</div>}
+    </div>
+  );
+}
+
+function Step4({ d, set, busy, genSeo }: { d: WizardDraft; set: SetFn; busy: string; genSeo: () => void }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between"><SectionTitle icon={<Sparkles className="size-4 text-primary" />}>Meta & SEO</SectionTitle><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={genSeo}>{busy === "seo" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur</Button></div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-3">
+          <div className="space-y-1.5"><Label>Meta Başlık</Label><textarea className={inp + " min-h-16 py-2"} value={d.seoTitle} onChange={(e) => set("seoTitle", e.target.value)} maxLength={70} /><p className="text-xs text-muted-foreground">{d.seoTitle.length}/60 karakter</p></div>
+          <div className="space-y-1.5"><Label>Meta Açıklaması</Label><textarea className={inp + " min-h-24 py-2"} value={d.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} maxLength={170} placeholder="Arama sonuçlarında gösterilecek açıklama (maks. 160)" /><p className="text-xs text-muted-foreground">{d.seoDescription.length}/160 karakter</p></div>
+        </div>
+        <div className="space-y-3">
+          <div className="space-y-1.5"><Label>Ana Anahtar Kelime</Label>
+            <select className={inp} value={d.focusKeyword} onChange={(e) => set("focusKeyword", e.target.value)}>
+              <option value="">Bir anahtar kelime seçin…</option>
+              {[d.focusKeyword, ...d.keywords].filter((v, i, a) => v && a.indexOf(v) === i).map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
+            {!d.focusKeyword && <p className="text-xs text-destructive">Lütfen bir ana anahtar kelime seçin.</p>}
+          </div>
+          <div className="space-y-1.5"><Label>Permalink (slug)</Label>
+            <div className="flex items-center gap-1 text-sm"><span className="text-muted-foreground">…/</span><Input value={d.slug} onChange={(e) => set("slug", slugify(e.target.value))} placeholder={slugify(d.title) || "url-slug"} /></div>
+            <div className="rounded-lg border bg-muted/30 p-2 text-sm"><p className="truncate text-emerald-700">{"…/" + (d.slug || slugify(d.title) || "url")}</p><p className="font-medium text-blue-700">{d.seoTitle || d.title || "Başlık"}</p><p className="text-xs text-muted-foreground">{d.seoDescription || "Meta açıklaması burada görünecek."}</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Step5({ d, set, openPicker }: { d: WizardDraft; set: SetFn; openPicker: (m: "featured" | "content") => void }) {
+  const setImgHeading = (i: number, h: string) => set("contentImages", d.contentImages.map((c, j) => (j === i ? { ...c, heading: h || null } : c)));
+  const removeImg = (i: number) => set("contentImages", d.contentImages.filter((_, j) => j !== i));
+  const headings = d.outline.map((o) => o.heading);
+  const en = <K extends keyof WizardDraft["enrich"]>(k: K, v: boolean) => set("enrich", { ...d.enrich, [k]: v });
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div className="space-y-4">
+        <SectionTitle icon={<ImageIcon className="size-4 text-pink-500" />}>Görsel Medya</SectionTitle>
+        <div className="space-y-2 rounded-lg border p-3">
+          <Label>Öne Çıkan Görsel</Label>
+          {d.featuredUrl ? <div className="flex items-center gap-3">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={d.featuredUrl} alt="" className="h-16 w-24 rounded border object-cover" /><Button type="button" variant="outline" size="sm" onClick={() => openPicker("featured")}>Değiştir</Button><button type="button" className="text-destructive" onClick={() => { set("featuredMediaId", 0); set("featuredUrl", null); }}><Trash2 className="size-4" /></button></div>
+            : <Button type="button" variant="outline" size="sm" onClick={() => openPicker("featured")}><Plus className="size-4" /> Görsel Seç (AI/Stok/Yükle)</Button>}
+        </div>
+        <div className="space-y-2 rounded-lg border p-3">
+          <div className="flex items-center justify-between"><Label>İçerik Görselleri</Label><Button type="button" variant="outline" size="sm" onClick={() => openPicker("content")}><Plus className="size-4" /> Görsel Ekle</Button></div>
+          {d.contentImages.length === 0 ? <p className="text-xs text-muted-foreground">Görselleri ekleyip hangi başlık altında görüneceğini seçebilirsiniz.</p>
+            : d.contentImages.map((c, i) => (
+              <div key={i} className="flex items-center gap-2 rounded border p-1.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}<img src={c.url} alt={c.alt} className="size-10 rounded object-cover" />
+                <select className={inp} value={c.heading ?? ""} onChange={(e) => setImgHeading(i, e.target.value)}><option value="">Sona ekle</option>{headings.map((h, j) => <option key={j} value={h}>{h}</option>)}</select>
+                <button type="button" className="text-destructive" onClick={() => removeImg(i)}><Trash2 className="size-4" /></button>
+              </div>
+            ))}
+        </div>
+      </div>
+      <div className="space-y-3">
+        <SectionTitle icon={<FileText className="size-4 text-blue-500" />}>İçerik Zenginleştirme</SectionTitle>
+        <Toggle label="Sıkça Sorulan Sorular (FAQ)" desc="Makale sonuna SSS bölümü ekler." checked={d.enrich.faq} onChange={(v) => en("faq", v)} />
+        <Toggle label="Önemli Yerleri Kalınlaştır" desc="Anahtar kelimeleri vurgular." checked={d.enrich.boldKeywords} onChange={(v) => en("boldKeywords", v)} />
+        <Toggle label="Sonuç Bölümü" desc="Özetleyici bir sonuç paragrafı ekler." checked={d.enrich.conclusion} onChange={(v) => en("conclusion", v)} />
+        <Toggle label="YouTube Videosu Ekle" desc="Konuyla ilgili bir video araması bağlantısı eklenir." checked={d.enrich.youtube} onChange={(v) => en("youtube", v)} />
+      </div>
+    </div>
+  );
+}
+
+function Step6({ d, set, cats, tags, products, seoPlugin, indexKey, onSaveKey }: {
+  d: WizardDraft; set: SetFn; cats: WpTerm[]; tags: WpTerm[]; products: { id: string; name: string; url: string }[];
+  seoPlugin: "rankmath" | "seopress" | null; indexKey: string | null; onSaveKey: () => void;
+}) {
+  const pickInternal = (id: string) => { const p = products.find((x) => x.id === id); set("internalProductId", id); if (p) { set("internalName", p.name); set("internalUrl", p.url); } };
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <div className="space-y-4">
+        <SectionTitle icon={<Rocket className="size-4 text-emerald-500" />}>Yayın Ayarları</SectionTitle>
+        <div className="space-y-1.5"><Label>Kategoriler</Label><MultiSelect name="wizCats" options={cats.map((c) => ({ key: String(c.id), label: c.name }))} defaultValue={d.categoryIds.map(String)} placeholder="Kategori seç…" onChange={(vals) => set("categoryIds", vals.map(Number))} /></div>
+        <div className="space-y-2 rounded-lg border p-3">
+          <label className="flex items-center justify-between"><span className="text-sm font-medium">Site İçi Linkleme (backlink)</span><Switch checked={d.internalLinkEnabled} onCheckedChange={(v) => set("internalLinkEnabled", v)} /></label>
+          {d.internalLinkEnabled && <div className="space-y-1.5"><p className="text-xs text-muted-foreground">İçerikte tanıtılacak yayınlanmış ürünü seçin.</p><SearchSelect value={d.internalProductId} onChange={pickInternal} options={products.map((p) => ({ value: p.id, label: p.name }))} placeholder="Ürün seç…" allLabel="— Yok —" /></div>}
+        </div>
+        <div className="space-y-1.5">
+          <Label>Yayın Durumu</Label>
+          <div className="grid grid-cols-3 gap-2">
+            {([["draft", "Taslak"], ["publish", "Hemen Yayınla"], ["schedule", "Planla"]] as const).map(([k, l]) => <button key={k} type="button" onClick={() => set("publishMode", k)} className={cn("rounded-lg border px-3 py-2 text-sm", d.publishMode === k ? "border-emerald-500 bg-emerald-500/10 font-medium text-emerald-700" : "hover:bg-muted")}>{l}</button>)}
+          </div>
+          {d.publishMode === "schedule" && <Input type="datetime-local" className="mt-2" value={d.scheduleAt} onChange={(e) => set("scheduleAt", e.target.value)} />}
+        </div>
+        <div className="space-y-2 rounded-lg border p-3">
+          <label className="flex items-center justify-between"><span className="text-sm font-medium">Hızlı İndeksleme (IndexNow)</span><Switch checked={d.indexNow} onCheckedChange={(v) => set("indexNow", v)} /></label>
+          {d.indexNow && (indexKey ? <p className="text-xs text-emerald-600">Anahtar hazır. Not: <code>{"<site>/" + indexKey + ".txt"}</code> dosyası sitede yayında olmalı.</p>
+            : <div className="text-xs text-muted-foreground">Anahtar yok. <button type="button" className="text-primary underline" onClick={onSaveKey}>Anahtar üret</button></div>)}
+        </div>
+      </div>
+      <div className="space-y-2 rounded-lg border bg-muted/20 p-4">
+        <SectionTitle icon={<Check className="size-4 text-primary" />}>Özet ve Onay</SectionTitle>
+        <Row k="İçerik Türü" v={d.contentType === "product" ? "Ürün Tanıtım Yazısı" : "Blog Yazısı"} />
+        <Row k="Dil / Ton" v={`${d.language} · ${TONES.find((t) => t.key === d.tone)?.label}`} />
+        <Row k="Uzunluk" v={LENGTHS.find((l) => l.key === d.lengthKey)?.label ?? ""} />
+        <Row k="Başlık" v={d.title || "—"} strong />
+        <Row k="Outline" v={`${d.outline.length} bölüm`} />
+        <Row k="Anahtar Kelime" v={d.focusKeyword || "—"} />
+        <Row k="Görseller" v={`${d.featuredUrl ? "1 öne çıkan" : "öne çıkan yok"} · ${d.contentImages.length} içerik`} />
+        <Row k="SEO Eklentisi" v={seoPlugin ? (seoPlugin === "rankmath" ? "Rank Math" : "SEOPress") : "Yok"} />
+        <p className="mt-2 rounded-md bg-blue-500/10 p-2 text-xs text-blue-700">&quot;İçeriği Oluştur&quot; ile AI özgün içeriği üretecek; önizleyip düzenleyebilir, sonra yayınlarsınız.</p>
+      </div>
+    </div>
+  );
+}
+
+function ReviewStep({ d, reviewForm, busy, onBack, onPublish }: { d: WizardDraft; reviewForm: React.RefObject<HTMLFormElement | null>; busy: string; onBack: () => void; onPublish: () => void }) {
+  return (
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-4 flex items-center gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="size-4" /> Ayarlara Dön</Button>
+        <span className="text-lg font-semibold">Önizle & Düzenle</span>
+        <Button type="button" size="sm" className="ml-auto" onClick={onPublish} disabled={busy === "publish"}>{busy === "publish" ? <><Loader2 className="size-4 animate-spin" /> Yayınlanıyor…</> : <><Rocket className="size-4" /> {d.publishMode === "publish" ? "Yayınla" : d.publishMode === "schedule" ? "Planla" : "Taslak Kaydet"}</>}</Button>
+      </div>
+      <form ref={reviewForm}>
+        <div className="mb-2 text-sm text-muted-foreground">Başlık: <span className="font-medium text-foreground">{d.title}</span></div>
+        <RichEditor name="content" defaultValue={d.content} />
+      </form>
+      <p className="mt-2 text-xs text-muted-foreground">Tam HTML kontrolü için editördeki <strong>kod (&lt;/&gt;)</strong> düğmesini kullanın.</p>
+    </div>
+  );
+}
+
+// ————————————————————————————————————— Yardımcılar —————————————————————————————————————
+function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) { return <div className="flex items-center gap-2 text-sm font-semibold">{icon} {children}</div>; }
+function Card({ active, onClick, icon, title, desc }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; desc: string }) {
+  return <button type="button" onClick={onClick} className={cn("flex flex-col items-start gap-2 rounded-xl border p-4 text-left", active ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted")}><span className={cn("rounded-lg p-2", active ? "bg-primary/10 text-primary" : "bg-muted")}>{icon}</span><span className="font-medium">{title}</span><span className="text-xs text-muted-foreground">{desc}</span></button>;
+}
+function Toggle({ label, desc, checked, onChange }: { label: string; desc: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return <label className="flex items-center justify-between rounded-lg border p-3"><span><span className="block text-sm font-medium">{label}</span><span className="block text-xs text-muted-foreground">{desc}</span></span><Switch checked={checked} onCheckedChange={onChange} /></label>;
+}
+function Row({ k, v, strong }: { k: string; v: string; strong?: boolean }) { return <div className="flex items-start justify-between gap-3 border-b py-1.5 text-sm last:border-0"><span className="text-muted-foreground">{k}</span><span className={cn("text-right", strong && "font-semibold")}>{v}</span></div>; }

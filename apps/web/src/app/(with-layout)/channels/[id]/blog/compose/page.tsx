@@ -1,4 +1,4 @@
-import { ComposeEditor } from "../ComposeEditor";
+import { ContentWizard } from "../wizard/ContentWizard";
 
 export default async function BlogComposePage({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -7,5 +7,5 @@ export default async function BlogComposePage({ params, searchParams }: {
   const { id } = await params;
   const { post } = await searchParams;
   const postId = post ? Number(post) : undefined;
-  return <ComposeEditor channelId={id} postId={Number.isFinite(postId) ? postId : undefined} />;
+  return <ContentWizard channelId={id} postId={Number.isFinite(postId) ? postId : undefined} />;
 }

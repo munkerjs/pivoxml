@@ -13,6 +13,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@
 import { confirmDialog } from "@/lib/confirm";
 import { listWpCategories, listWpTags, type WpTerm } from "../blogActions";
 import { listBlogPlansAction, saveBlogPlanAction, deleteBlogPlanAction, runBlogPlanNowAction, listChannelProductLinks, type BlogPlanRow } from "../blogPlanActions";
+import { LANGUAGES, TONES, LENGTHS } from "./wizard/types";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
@@ -30,8 +31,10 @@ function cronLabel(cron: string): string {
   return p ? p.label : (cron === "manual" || !cron ? "Elle" : cron);
 }
 
-type Form = { id?: string; name: string; topic: string; presetKey: string; cronCustom: string; scheduleActive: boolean; targetStatus: string; productId: string; productName: string; productUrl: string; categoryIds: number[]; tagIds: number[] };
-const EMPTY: Form = { name: "", topic: "", presetKey: "daily9", cronCustom: "", scheduleActive: true, targetStatus: "draft", productId: "", productName: "", productUrl: "", categoryIds: [], tagIds: [] };
+type Form = { id?: string; name: string; topic: string; presetKey: string; cronCustom: string; scheduleActive: boolean; targetStatus: string; productId: string; productName: string; productUrl: string; categoryIds: number[]; tagIds: number[];
+  contentType: "blog" | "product"; language: string; tone: string; lengthKey: string; useH3: boolean; faq: boolean; bold: boolean; conclusion: boolean };
+const EMPTY: Form = { name: "", topic: "", presetKey: "daily9", cronCustom: "", scheduleActive: true, targetStatus: "draft", productId: "", productName: "", productUrl: "", categoryIds: [], tagIds: [],
+  contentType: "blog", language: "Türkçe", tone: "profesyonel", lengthKey: "normal", useH3: true, faq: false, bold: true, conclusion: false };
 
 export function PlanningPanel({ channelId }: { channelId: string }) {
   const [plans, setPlans] = React.useState<BlogPlanRow[] | null>(null);
@@ -57,10 +60,14 @@ export function PlanningPanel({ channelId }: { channelId: string }) {
   const openNew = () => setForm({ ...EMPTY });
   const openEdit = (p: BlogPlanRow) => {
     const preset = CRON_PRESETS.find((x) => x.cron === p.cron && x.key !== "custom");
+    const st = (p.settings ?? {}) as Record<string, unknown>;
+    const en = (st.enrich ?? {}) as Record<string, unknown>;
     setForm({
       id: p.id, name: p.name, topic: p.topic, presetKey: preset ? preset.key : "custom", cronCustom: preset ? "" : (p.cron === "manual" ? "" : p.cron),
       scheduleActive: p.scheduleActive, targetStatus: p.targetStatus, productId: "", productName: p.productName ?? "", productUrl: p.productUrl ?? "",
       categoryIds: (p.categoryIds as number[]) ?? [], tagIds: (p.tagIds as number[]) ?? [],
+      contentType: st.contentType === "product" ? "product" : "blog", language: String(st.language ?? "Türkçe"), tone: String(st.tone ?? "profesyonel"),
+      lengthKey: String(st.lengthKey ?? "normal"), useH3: st.useH3 !== false, faq: en.faq === true, bold: en.boldKeywords !== false, conclusion: en.conclusion === true,
     });
   };
 
@@ -75,7 +82,8 @@ export function PlanningPanel({ channelId }: { channelId: string }) {
     const categoryIds = fd ? fd.getAll("planCategoryIds").map(Number) : form.categoryIds;
     const tagIds = fd ? fd.getAll("planTagIds").map(Number) : form.tagIds;
     setSaving(true);
-    const r = await saveBlogPlanAction(channelId, { id: form.id, name: form.name, topic: form.topic, cron, scheduleActive: form.scheduleActive, targetStatus: form.targetStatus, productName: form.productName, productUrl: form.productUrl, categoryIds, tagIds });
+    const settings = { contentType: form.contentType, language: form.language, tone: form.tone, person: "third", lengthKey: form.lengthKey, useH3: form.useH3, enrich: { faq: form.faq, boldKeywords: form.bold, conclusion: form.conclusion, youtube: false } };
+    const r = await saveBlogPlanAction(channelId, { id: form.id, name: form.name, topic: form.topic, cron, scheduleActive: form.scheduleActive, targetStatus: form.targetStatus, productName: form.productName, productUrl: form.productUrl, categoryIds, tagIds, settings });
     setSaving(false);
     if (r.ok) { toast.success(form.id ? "Plan güncellendi" : "Plan oluşturuldu"); setForm(null); load(); } else toast.error(r.error ?? "Kaydedilemedi");
   };
@@ -143,6 +151,22 @@ export function PlanningPanel({ channelId }: { channelId: string }) {
               <F label="Hedef Durum"><select className={sel} value={form.targetStatus} onChange={(e) => setForm({ ...form, targetStatus: e.target.value })}><option value="draft">Taslak (incele)</option><option value="publish">Doğrudan Yayında</option></select></F>
             </div>
             <label className="flex items-center gap-2 text-sm"><Switch checked={form.scheduleActive} onCheckedChange={(v) => setForm({ ...form, scheduleActive: v })} /> Zamanlayıcı aktif</label>
+
+            <div className="rounded-lg border p-3 space-y-3">
+              <p className="text-xs font-medium text-muted-foreground">Üretim Ayarları (her çalıştırmada kullanılır)</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <F label="İçerik Türü"><select className={sel} value={form.contentType} onChange={(e) => setForm({ ...form, contentType: e.target.value as "blog" | "product" })}><option value="blog">Blog Yazısı</option><option value="product">Ürün Tanıtım Yazısı</option></select></F>
+                <F label="Dil"><select className={sel} value={form.language} onChange={(e) => setForm({ ...form, language: e.target.value })}>{LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}</select></F>
+                <F label="Ton"><select className={sel} value={form.tone} onChange={(e) => setForm({ ...form, tone: e.target.value })}>{TONES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></F>
+                <F label="Uzunluk"><select className={sel} value={form.lengthKey} onChange={(e) => setForm({ ...form, lengthKey: e.target.value })}>{LENGTHS.map((l) => <option key={l.key} value={l.key}>{l.label} ({l.words})</option>)}</select></F>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                <label className="flex items-center gap-2"><Switch checked={form.useH3} onCheckedChange={(v) => setForm({ ...form, useH3: v })} /> H3</label>
+                <label className="flex items-center gap-2"><Switch checked={form.bold} onCheckedChange={(v) => setForm({ ...form, bold: v })} /> Kalın kelimeler</label>
+                <label className="flex items-center gap-2"><Switch checked={form.faq} onCheckedChange={(v) => setForm({ ...form, faq: v })} /> SSS</label>
+                <label className="flex items-center gap-2"><Switch checked={form.conclusion} onCheckedChange={(v) => setForm({ ...form, conclusion: v })} /> Sonuç</label>
+              </div>
+            </div>
             <F label="Ürün (katalogdan, opsiyonel)"><SearchSelect value={form.productId} onChange={pickProduct} options={products.map((p) => ({ value: p.id, label: p.name }))} placeholder="Ürün seç…" allLabel="— Ürün yok —" /></F>
             <div className="grid gap-3 sm:grid-cols-2">
               <F label="Ürün Adı (elle)"><Input value={form.productName} onChange={(e) => setForm({ ...form, productName: e.target.value, productId: "" })} placeholder="Sista Silikon" /></F>
