@@ -1,10 +1,15 @@
 "use server";
-import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, listGeneratedTitles, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wpV2Request } from "@/lib/woo/client";
-import { generateText, extractJson } from "@/lib/ai/generate";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta, seoMetaKeys, type SeoPlugin } from "@/lib/msc/seoMeta";
+import {
+  generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateOnePost,
+  type OutlineItem, type BlogSeoFields, type GeneratedPost,
+} from "@/lib/blog/generate";
+
+export type { OutlineItem, BlogSeoFields, GeneratedPost } from "@/lib/blog/generate";
 
 // ————————————————————————————————————————————————————————————————
 // WordPress Yazılar (Blog) + AI içerik üretimi — canlı WP REST (/wp/v2).
@@ -277,8 +282,6 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
 }
 
 // ————————————————————————————————— AI içerik üretimi —————————————————————————————————
-export interface OutlineItem { level: "h2" | "h3" | "h4"; heading: string }
-
 async function aiCfg() {
   const tid = await currentTenantId();
   if (!tid) return { err: "Oturum yok." as const };
@@ -286,16 +289,22 @@ async function aiCfg() {
   if (!cfg) return { err: "AI yapılandırması yok. Araçlar → Yapay Zeka'dan API anahtarı + model seçin." as const };
   return { cfg };
 }
-const prodCtx = (name?: string) => (name && name.trim() ? ` Bu içerik "${name.trim()}" ürününü doğal biçimde öne çıkarmalı (aşırıya kaçmadan, kullanım senaryolarıyla).` : "");
 
-export async function generateBlogTitles(topic: string, productName?: string): Promise<{ ok: boolean; titles?: string[]; error?: string }> {
+/** Dedup için "tekrarlanmayacak" başlıklar: sitedeki mevcut WP yazı başlıkları + üretim logu. */
+async function gatherAvoidTitles(channelId: string, tid: string): Promise<string[]> {
+  const set = new Set<string>();
+  try { const r = await listWpPosts(channelId); if (r.ok) r.items?.forEach((p) => { if (p.title) set.add(p.title); }); } catch { /* WP okunamadı */ }
+  try { (await listGeneratedTitles(tid, channelId)).forEach((g) => { if (g.title) set.add(g.title); }); } catch { /* log okunamadı */ }
+  return [...set];
+}
+
+export async function generateBlogTitles(channelId: string, topic: string, productName?: string): Promise<{ ok: boolean; titles?: string[]; error?: string }> {
   if (!topic.trim()) return { ok: false, error: "Önce konu girin." };
+  const tid = await currentTenantId(); if (!tid) return { ok: false, error: "Oturum yok." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
-  const system = "Sen bir SEO içerik stratejistisin. Türkçe, tıklanabilir ama spam olmayan blog başlıkları üretirsin. YALNIZ şu biçimde JSON döndür: {\"basliklar\":[\"...\",\"...\"]}. Başka metin yok.";
-  const user = `Konu: "${topic}".${prodCtx(productName)} Bu konuda arama motoru (SERP) ve yapay zeka aramalarında (GEO) öne çıkacak 5 blog başlığı öner.`;
   try {
-    const obj = extractJson<{ basliklar?: string[] }>(await generateText(a.cfg, system, user, 400));
-    const titles = (obj?.basliklar ?? []).map(String).filter(Boolean).slice(0, 8);
+    const avoid = await gatherAvoidTitles(channelId, tid);
+    const titles = await generateTitlesCore(a.cfg, topic, productName, avoid);
     if (!titles.length) return { ok: false, error: "Başlık üretilemedi." };
     return { ok: true, titles };
   } catch (e) { return { ok: false, error: "Başlıklar üretilemedi: " + (e as Error).message }; }
@@ -304,11 +313,8 @@ export async function generateBlogTitles(topic: string, productName?: string): P
 export async function generateBlogOutline(topic: string, title: string, productName?: string): Promise<{ ok: boolean; outline?: OutlineItem[]; error?: string }> {
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
-  const system = "Sen bir SEO içerik editörüsün. Türkçe blog için hiyerarşik outline üretirsin. YALNIZ şu biçimde JSON döndür: {\"outline\":[{\"level\":\"h2\",\"heading\":\"...\"}]}. level yalnız h2/h3/h4. Başka metin yok.";
-  const user = `Konu: "${topic}". Başlık: "${title}".${prodCtx(productName)} Problemi tanıtan, çözüm sunan, kullanım senaryolarıyla ilerleyen ve SERP+GEO için uygun 5-9 maddelik bir outline üret.`;
   try {
-    const obj = extractJson<{ outline?: any[] }>(await generateText(a.cfg, system, user, 800));
-    const outline: OutlineItem[] = (obj?.outline ?? []).map((x: any) => ({ level: (["h2", "h3", "h4"].includes(x?.level) ? x.level : "h2") as OutlineItem["level"], heading: String(x?.heading ?? x?.title ?? "").trim() })).filter((x: OutlineItem) => x.heading);
+    const outline = await generateOutlineCore(a.cfg, topic, title, productName);
     if (!outline.length) return { ok: false, error: "Outline boş döndü." };
     return { ok: true, outline };
   } catch (e) { return { ok: false, error: "Outline üretilemedi: " + (e as Error).message }; }
@@ -317,33 +323,35 @@ export async function generateBlogOutline(topic: string, title: string, productN
 export async function generateBlogContent(topic: string, title: string, outline: OutlineItem[], productName?: string, productUrl?: string): Promise<{ ok: boolean; html?: string; error?: string }> {
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
-  const outlineText = outline.map((o) => `${o.level.toUpperCase()}: ${o.heading}`).join("\n");
-  const cta = productUrl && productUrl.trim() ? `<a href="${productUrl.trim()}">Ürünü İncele →</a>` : "bir 'Ürünü İncele →' bağlantısı (yer tutucu #)";
-  const productLine = productName && productName.trim()
-    ? `\nİçeriğin SONUNDA, "${productName.trim()}" ürününü öne çıkaran bir ürün kartı ekle. Kartı MUTLAKA <blockquote> ile sar (div KULLANMA): <blockquote><p><strong>${productName.trim()}</strong> — kısa bir öneri cümlesi.</p><p>${cta}</p></blockquote>`
-    : "";
-  const system = "Sen deneyimli bir SEO+GEO içerik yazarısın. Türkçe, akıcı, özgün, arama motoru ve yapay zeka aramaları için optimize blog yazıları yazarsın. Çıktı YALNIZ şu HTML gövde etiketleri: h2/h3/h4/p/ul/ol/li/strong/em/a/blockquote. <div>, <span>, inline style, <html>/<head>/<body>, markdown veya kod bloğu KULLANMA.";
-  const user = `Konu: "${topic}". Başlık: "${title}". Aşağıdaki outline'ı AYNI sırada ve verilen başlık seviyeleriyle (h2/h3/h4) kullan; her başlık altında bilgilendirici, doğal paragraflar yaz.${prodCtx(productName)} Metin problem→çözüm akışında, kullanım senaryolı ve güven verici olsun.${productLine}\n\nOutline:\n${outlineText}`;
   try {
-    const html = await generateText(a.cfg, system, user, 3500);
-    return { ok: true, html: html.trim() };
+    const html = await generateContentCore(a.cfg, topic, title, outline, productName, productUrl);
+    return { ok: true, html };
   } catch (e) { return { ok: false, error: "İçerik üretilemedi: " + (e as Error).message }; }
 }
 
-export interface BlogSeo { seoTitle: string; seoDescription: string; focusKeyword: string }
+export type BlogSeo = BlogSeoFields;
 /** Sitedeki SEO eklentisi (Rank Math/SEOPress) için SEO başlığı/açıklaması/odak kelime üretir. */
 export async function generateBlogSeo(channelId: string, title: string, topic?: string, content?: string): Promise<{ ok: boolean; seo?: BlogSeo; error?: string }> {
   if (!title.trim()) return { ok: false, error: "Önce başlık girin/seçin." };
   const plugin = await siteSeoPlugin(channelId);
   if (!plugin) return { ok: false, error: "Sitede SEO eklentisi seçili değil (İzinler → SEO)." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
-  const plain = (content ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
-  const system = "Sen bir SEO uzmanısın. Türkçe. YALNIZ şu biçimde JSON döndür: {\"seoTitle\":\"...\",\"seoDescription\":\"...\",\"focusKeyword\":\"...\"}. seoTitle ≤60 karakter, seoDescription ≤155 karakter, focusKeyword tek bir kısa öbek. Başka metin yok.";
-  const user = `Başlık: "${title}".${topic ? ` Konu: "${topic}".` : ""}${plain ? `\nİçerik özeti: ${plain}` : ""}\nSERP ve GEO için optimize, tıklanabilir bir SEO başlığı, meta açıklaması ve odak anahtar kelime üret.`;
   try {
-    const obj = extractJson<Partial<BlogSeo>>(await generateText(a.cfg, system, user, 400));
-    const seo: BlogSeo = { seoTitle: String(obj?.seoTitle ?? "").trim(), seoDescription: String(obj?.seoDescription ?? "").trim(), focusKeyword: String(obj?.focusKeyword ?? "").trim() };
+    const seo = await generateSeoCore(a.cfg, title, topic, content);
     if (!seo.seoTitle && !seo.seoDescription) return { ok: false, error: "SEO üretilemedi." };
     return { ok: true, seo };
   } catch (e) { return { ok: false, error: "SEO üretilemedi: " + (e as Error).message }; }
+}
+
+/** Tam otomatik: konu(+ürün)dan başlık→outline→içerik→SEO zinciri; site+log başlıklarını tekrarlamaz. */
+export async function generateFullPost(channelId: string, topic: string, opts?: { title?: string; productName?: string; productUrl?: string }): Promise<{ ok: boolean; post?: GeneratedPost; error?: string }> {
+  if (!topic.trim()) return { ok: false, error: "Önce konu girin." };
+  const tid = await currentTenantId(); if (!tid) return { ok: false, error: "Oturum yok." };
+  const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };
+  try {
+    const avoid = await gatherAvoidTitles(channelId, tid);
+    const withSeo = !!(await siteSeoPlugin(channelId));
+    const post = await generateOnePost(a.cfg, { topic, title: opts?.title, productName: opts?.productName, productUrl: opts?.productUrl, avoidTitles: avoid, withSeo });
+    return { ok: true, post };
+  } catch (e) { return { ok: false, error: "İçerik üretilemedi: " + (e as Error).message }; }
 }

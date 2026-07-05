@@ -1,11 +1,13 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans } from "@velocity/db";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
 import { runScrapeTarget } from "../src/lib/scraper/engine";
+import { BLOG_QUEUE, enqueueBlogGenerate, type BlogJob } from "../src/lib/blog/queue";
+import { runBlogPlan } from "../src/lib/blog/runPlan";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
@@ -63,6 +65,15 @@ const scrapeWorker = new Worker<ScrapeJob>(SCRAPE_QUEUE, async (job) => {
 }, { connection, concurrency: 2 });
 scrapeWorker.on("error", (e) => console.error("[scrape-worker] error", e.message));
 
+const blogWorker = new Worker<BlogJob>(BLOG_QUEUE, async (job) => {
+  const { tenantId, planId, trigger } = job.data;
+  const r = await runBlogPlan(tenantId, planId, trigger);
+  if (r.skipped) console.log(`[blog] plan ${planId} atlandı (tekrar): ${r.title}`);
+  else if (r.ok) console.log(`[blog] plan ${planId} → yazı ${r.wpPostId} (${r.title})`);
+  else console.error(`[blog] plan ${planId} hata: ${r.error}`);
+}, { connection, concurrency: 2 });
+blogWorker.on("error", (e) => console.error("[blog-worker] error", e.message));
+
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 
 // Canlılık sinyali: admin Cron paneli worker'ın ayakta olup olmadığını buradan anlar.
@@ -100,6 +111,15 @@ setInterval(async () => {
       const next = nextAfter(t.cron, from);
       if (next && next.getTime() <= now.getTime()) {
         await enqueueScrape({ tenantId: t.tenantId, targetId: t.id, trigger: "scheduled" });
+      }
+    }
+
+    for (const b of await listScheduledBlogPlans()) {
+      if (!b.cron || b.cron === "manual") continue;
+      const from = b.lastRunAt ?? new Date(now.getTime() - 86400000);
+      const next = nextAfter(b.cron, from);
+      if (next && next.getTime() <= now.getTime()) {
+        await enqueueBlogGenerate({ tenantId: b.tenantId, planId: b.id, trigger: "scheduled" });
       }
     }
   } catch (e) { console.error("[feed-scheduler]", (e as Error).message); }
