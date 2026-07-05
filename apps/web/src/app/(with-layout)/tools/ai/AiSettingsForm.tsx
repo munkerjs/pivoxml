@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Sparkles, KeyRound, PlugZap, CheckCircle2 } from "lucide-react";
+import { Loader2, Sparkles, KeyRound, PlugZap, CheckCircle2, Image as ImageIcon } from "lucide-react";
 import type { TenantAiSettingsView } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,12 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
   const [testMsg, setTestMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
   // Bu oturumda kaydedilen anahtarların sağlayıcıları (keySet göstergesini anında güncellemek için).
   const [savedProviders, setSavedProviders] = React.useState<Set<string>>(new Set());
+  // Blog görsel kaynakları (Pexels/Unsplash) — modelden bağımsız.
+  const [pexelsKey, setPexelsKey] = React.useState("");
+  const [unsplashKey, setUnsplashKey] = React.useState("");
+  const [savingImg, setSavingImg] = React.useState(false);
+  const [pexelsSet, setPexelsSet] = React.useState(!!settings?.pexelsKeySet);
+  const [unsplashSet, setUnsplashSet] = React.useState(!!settings?.unsplashKeySet);
 
   const selected = models.find((m) => m.id === modelId);
   const provider = selected?.provider;
@@ -60,8 +66,25 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
     setTestMsg({ ok: r.ok, text: r.message });
   };
 
+  const saveImageKeys = async () => {
+    if (!pexelsKey.trim() && !unsplashKey.trim()) { toast.error("Kaydedilecek bir anahtar girin."); return; }
+    setSavingImg(true);
+    const patch: Parameters<typeof saveAiSettings>[0] = {};
+    if (pexelsKey.trim()) patch.pexelsApiKey = pexelsKey.trim();
+    if (unsplashKey.trim()) patch.unsplashApiKey = unsplashKey.trim();
+    const r = await saveAiSettings(patch);
+    setSavingImg(false);
+    if (r.ok) {
+      toast.success("Görsel anahtarları kaydedildi");
+      if (pexelsKey.trim()) setPexelsSet(true);
+      if (unsplashKey.trim()) setUnsplashSet(true);
+      setPexelsKey(""); setUnsplashKey("");
+    } else toast.error(r.error ?? "Kaydedilemedi");
+  };
+
   return (
-    <div className="max-w-2xl space-y-5 rounded-xl border p-5">
+    <div className="max-w-2xl space-y-5">
+    <div className="space-y-5 rounded-xl border p-5">
       <div className="flex items-center gap-2 text-sm font-medium"><Sparkles className="size-4 text-primary" /> Model Seçimi</div>
 
       <div className="space-y-1.5">
@@ -97,6 +120,32 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
         <Button variant="outline" onClick={test} disabled={testing || !keySet}>{testing ? <><Loader2 className="size-4 animate-spin" /> Test ediliyor…</> : <><PlugZap className="size-4" /> Bağlantıyı Test Et</>}</Button>
       </div>
       <p className="text-xs text-muted-foreground">Test, <strong>kayıtlı</strong> ayarları kullanır — önce anahtarı kaydedin, sonra test edin.</p>
+    </div>
+
+    <div className="space-y-5 rounded-xl border p-5">
+      <div className="flex items-center gap-2 text-sm font-medium"><ImageIcon className="size-4 text-primary" /> Blog Görsel Kaynakları</div>
+      <p className="text-xs text-muted-foreground">Blog içeriği için görsel arayabileceğiniz sağlayıcıların API anahtarları. Şifreli saklanır ve hiçbir zaman geri gösterilmez.</p>
+
+      <div className="space-y-1.5">
+        <Label className="flex items-center gap-1.5"><KeyRound className="size-3.5" /> Pexels API Anahtarı</Label>
+        <Input type="password" value={pexelsKey} onChange={(e) => setPexelsKey(e.target.value)} placeholder={pexelsSet ? "•••••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "API anahtarınızı yapıştırın"} autoComplete="off" />
+        <p className="text-xs text-muted-foreground">
+          {pexelsSet ? <span className="text-emerald-600">✓ Kayıtlı.</span> : "Anahtar henüz kaydedilmedi."} {" "}Anahtar alın: pexels.com/api
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="flex items-center gap-1.5"><KeyRound className="size-3.5" /> Unsplash Access Key</Label>
+        <Input type="password" value={unsplashKey} onChange={(e) => setUnsplashKey(e.target.value)} placeholder={unsplashSet ? "•••••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "Access Key'inizi yapıştırın"} autoComplete="off" />
+        <p className="text-xs text-muted-foreground">
+          {unsplashSet ? <span className="text-emerald-600">✓ Kayıtlı.</span> : "Anahtar henüz kaydedilmedi."} {" "}Anahtar alın: unsplash.com/developers
+        </p>
+      </div>
+
+      <div className="border-t pt-4">
+        <Button onClick={saveImageKeys} disabled={savingImg}>{savingImg ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "Görsel Anahtarlarını Kaydet"}</Button>
+      </div>
+    </div>
     </div>
   );
 }

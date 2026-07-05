@@ -70,8 +70,8 @@ export {
   logAiUsage, getAiTotalCostUsd, listAiUsageRecent, costByModel,
 } from "./ai";
 export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiCostByModel } from "./ai";
-export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant } from "./tenant-ai";
-export type { TenantAiSettingsView, TenantAiSettingsPatch } from "./tenant-ai";
+export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant } from "./tenant-ai";
+export type { TenantAiSettingsView, TenantAiSettingsPatch, TenantImageProviderKeys } from "./tenant-ai";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";

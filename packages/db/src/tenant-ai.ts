@@ -10,6 +10,8 @@ export interface TenantAiSettingsView {
   anthropicKeySet: boolean;
   openaiKeySet: boolean;
   geminiKeySet: boolean;
+  pexelsKeySet: boolean;
+  unsplashKeySet: boolean;
 }
 
 export interface TenantAiSettingsPatch {
@@ -17,6 +19,8 @@ export interface TenantAiSettingsPatch {
   anthropicApiKey?: string; // boş/undefined → mevcut korunur
   openaiApiKey?: string;
   geminiApiKey?: string;
+  pexelsApiKey?: string;
+  unsplashApiKey?: string;
 }
 
 async function ensureRow(tenantId: string) {
@@ -36,6 +40,8 @@ export async function getTenantAiSettings(tenantId: string): Promise<TenantAiSet
     anthropicKeySet: !!r.anthropicKeyEnc,
     openaiKeySet: !!r.openaiKeyEnc,
     geminiKeySet: !!r.geminiKeyEnc,
+    pexelsKeySet: !!r.pexelsKeyEnc,
+    unsplashKeySet: !!r.unsplashKeyEnc,
   };
 }
 
@@ -46,7 +52,21 @@ export async function updateTenantAiSettings(tenantId: string, patch: TenantAiSe
   if (patch.anthropicApiKey) set.anthropicKeyEnc = encryptSecret(patch.anthropicApiKey);
   if (patch.openaiApiKey) set.openaiKeyEnc = encryptSecret(patch.openaiApiKey);
   if (patch.geminiApiKey) set.geminiKeyEnc = encryptSecret(patch.geminiApiKey);
+  if (patch.pexelsApiKey) set.pexelsKeyEnc = encryptSecret(patch.pexelsApiKey);
+  if (patch.unsplashApiKey) set.unsplashKeyEnc = encryptSecret(patch.unsplashApiKey);
   await withTenant(tenantId, (tx) => tx.update(schema.tenantAiSettings).set(set).where(eq(schema.tenantAiSettings.tenantId, tenantId)));
+}
+
+/** Blog görsel kaynakları için çözülmüş anahtarlar (yalnız sunucu tarafı — istemciye asla dönmez). */
+export interface TenantImageProviderKeys { pexels: string | null; unsplash: string | null }
+export async function getImageProviderKeysForTenant(tenantId: string): Promise<TenantImageProviderKeys> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
+    return {
+      pexels: r?.pexelsKeyEnc ? decryptSecret(r.pexelsKeyEnc) : null,
+      unsplash: r?.unsplashKeyEnc ? decryptSecret(r.unsplashKeyEnc) : null,
+    };
+  });
 }
 
 /** Tenant'ın seçtiği model (global katalog) + kendi çözülmüş API anahtarı. Eksikse null. */

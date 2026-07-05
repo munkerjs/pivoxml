@@ -67,6 +67,9 @@ export const tenantAiSettings = pgTable("tenant_ai_settings", {
   anthropicKeyEnc: text("anthropic_key_enc"),
   openaiKeyEnc: text("openai_key_enc"),
   geminiKeyEnc: text("gemini_key_enc"),
+  // Blog görsel kaynakları (Faz C2) için API anahtarları — şifreli saklanır, istemciye dönmez.
+  pexelsKeyEnc: text("pexels_key_enc"),
+  unsplashKeyEnc: text("unsplash_key_enc"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
