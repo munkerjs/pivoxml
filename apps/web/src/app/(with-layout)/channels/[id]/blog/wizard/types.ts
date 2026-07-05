@@ -1,4 +1,4 @@
-import type { ContentType, Tone, Person, LengthKey, Enrich, OutlineItem } from "../../blogActions";
+import type { ContentType, Tone, Person, LengthKey, Enrich, OutlineItem, TitleSuggestion } from "../../blogActions";
 
 export interface ContentImage { mediaId: number; url: string; alt: string; heading: string | null }
 
@@ -10,7 +10,7 @@ export interface WizardDraft {
   // 2 · Ayarlar
   language: string; tone: Tone; person: Person; lengthKey: LengthKey; useH3: boolean;
   // 3 · Yapı
-  title: string; outline: OutlineItem[]; titles: string[];
+  title: string; outline: OutlineItem[]; titles: TitleSuggestion[];
   // 4 · Meta & SEO
   seoTitle: string; seoDescription: string; focusKeyword: string; keywords: string[]; slug: string;
   // 5 · Görsel & Zenginleştirme

@@ -290,7 +290,12 @@ function Step3({ d, set, busy, genTitles, genOutline }: { d: WizardDraft; set: S
       <div className="rounded-lg bg-muted/40 p-3">
         <div className="mb-1 flex items-center justify-between"><Label>Başlık</Label><Button type="button" variant="outline" size="sm" disabled={!!busy} onClick={genTitles}>{busy === "titles" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Başlık Öner</Button></div>
         <Input value={d.title} onChange={(e) => set("title", e.target.value)} placeholder="Yazı başlığı" />
-        {d.titles.length > 0 && <div className="mt-2 space-y-1">{d.titles.map((t, i) => <button key={i} type="button" onClick={() => { set("title", t); set("titles", []); }} className="block w-full rounded border bg-background px-2 py-1.5 text-left text-sm hover:border-primary/50">{t}</button>)}</div>}
+        {d.titles.length > 0 && <div className="mt-2 space-y-1">{[...d.titles].sort((a, b) => b.score - a.score).map((t, i) => (
+          <button key={i} type="button" onClick={() => { set("title", t.title); set("titles", []); }} className="flex w-full items-center gap-2 rounded border bg-background px-2 py-1.5 text-left text-sm hover:border-primary/50">
+            <span className={cn("flex h-6 w-9 shrink-0 items-center justify-center rounded text-xs font-semibold", t.score >= 80 ? "bg-emerald-500/15 text-emerald-600" : t.score >= 60 ? "bg-amber-500/15 text-amber-600" : "bg-muted text-muted-foreground")} title="SEO + tıklanabilirlik puanı">{t.score}</span>
+            <span className="flex-1">{t.title}</span>
+          </button>
+        ))}</div>}
       </div>
       <div className="flex items-center justify-between">
         <SectionTitle icon={<FileText className="size-4 text-primary" />}>İçerik Taslağı (Outline)</SectionTitle>

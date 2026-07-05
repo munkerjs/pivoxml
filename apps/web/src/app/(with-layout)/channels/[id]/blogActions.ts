@@ -7,10 +7,10 @@ import { wooSeoMeta, seoMetaKeys, type SeoPlugin } from "@/lib/msc/seoMeta";
 import {
   generateTitlesCore, generateOutlineCore, generateContentCore, generateSeoCore, generateProductStory, generateTopicSuggestion, generateOnePost,
   DEFAULT_SETTINGS,
-  type OutlineItem, type BlogSeoFields, type GeneratedPost, type ContentSettings, type SeoResult, type ContentType,
+  type OutlineItem, type BlogSeoFields, type GeneratedPost, type ContentSettings, type SeoResult, type ContentType, type TitleSuggestion,
 } from "@/lib/blog/generate";
 
-export type { OutlineItem, BlogSeoFields, GeneratedPost, ContentSettings, SeoResult, ContentType, Tone, Person, LengthKey, HeadingLevel, Enrich, ImagePlacement } from "@/lib/blog/generate";
+export type { OutlineItem, BlogSeoFields, GeneratedPost, ContentSettings, SeoResult, ContentType, Tone, Person, LengthKey, HeadingLevel, Enrich, ImagePlacement, TitleSuggestion } from "@/lib/blog/generate";
 
 // ————————————————————————————————————————————————————————————————
 // WordPress Yazılar (Blog) + AI içerik üretimi — canlı WP REST (/wp/v2).
@@ -365,7 +365,7 @@ export async function generateStoryAction(productName: string, topic: string, se
   catch (e) { return { ok: false, error: "Hikâye üretilemedi: " + (e as Error).message }; }
 }
 
-export async function generateBlogTitles(channelId: string, topic: string, settings?: ContentSettings, productName?: string, story?: string): Promise<{ ok: boolean; titles?: string[]; error?: string }> {
+export async function generateBlogTitles(channelId: string, topic: string, settings?: ContentSettings, productName?: string, story?: string): Promise<{ ok: boolean; titles?: TitleSuggestion[]; error?: string }> {
   if (!topic.trim()) return { ok: false, error: "Önce konu girin." };
   const tid = await currentTenantId(); if (!tid) return { ok: false, error: "Oturum yok." };
   const a = await aiCfg(); if (a.err) return { ok: false, error: a.err };

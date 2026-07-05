@@ -3,7 +3,7 @@ import { normalizeBlogTitle } from "@velocity/db";
 import { generateText, extractJson } from "../ai/generate";
 import {
   DEFAULT_SETTINGS, LENGTH_MAP, styleDirectives, excerptFromHtml,
-  type ContentType, type ContentSettings, type OutlineItem, type SeoResult, type GeneratedPost, type GenerateOptions,
+  type ContentType, type ContentSettings, type OutlineItem, type SeoResult, type GeneratedPost, type GenerateOptions, type TitleSuggestion,
 } from "./pure";
 
 // Blog AI üretim çekirdeği — SERVER/worker tarafı (generateText + @velocity/db kullanır).
@@ -46,13 +46,15 @@ const NO_QUOTES = 'ÖNEMLİ: Metin/başlık değerlerinde çift tırnak (") KULL
 const productFocus = (s: ContentSettings, name?: string) =>
   s.contentType === "product" && name?.trim() ? ` Bu bir ÜRÜN TANITIM içeriği: başlıklar/bölümler "${name.trim()}" ürününü merkeze almalı; onun faydası, kullanımı ve çözdüğü problem üzerinden ilerlemeli.` : prodCtx(name);
 
-/** Başlık önerileri. avoid verilirse "bunları tekrarlama" denir. Ürün tanıtımda ürün-odaklı. */
-export async function generateTitlesCore(cfg: ActiveAiConfig, topic: string, s: ContentSettings, productName?: string, avoid?: string[], story?: string): Promise<string[]> {
+/** Başlık önerileri + puan (0-100). avoid verilirse "bunları tekrarlama" denir. Ürün tanıtımda ürün-odaklı. */
+export async function generateTitlesCore(cfg: ActiveAiConfig, topic: string, s: ContentSettings, productName?: string, avoid?: string[], story?: string): Promise<TitleSuggestion[]> {
   const avoidLine = avoid && avoid.length ? `\nŞu başlıkları VE bunlara çok benzeyenleri KULLANMA: ${avoid.slice(0, 40).map((t) => `'${t}'`).join(", ")}.` : "";
-  const system = `Sen bir SEO içerik stratejistisin. ${s.language} dilinde, tıklanabilir ama spam olmayan blog başlıkları üretirsin. YALNIZ JSON: {"basliklar":["...","..."]}. ${NO_QUOTES} Başka metin yok.`;
-  const user = `Konu: "${topic}".${productFocus(s, productName)}${story ? ` Açı: ${story}` : ""} SERP ve GEO için öne çıkacak 6 blog başlığı öner.${avoidLine}`;
-  const obj = extractJson<{ basliklar?: string[] }>(await generateText(cfg, system, user, 400));
-  return (obj?.basliklar ?? []).map(String).map((x) => x.trim()).filter(Boolean).slice(0, 8);
+  const system = `Sen bir SEO içerik stratejistisin. ${s.language} dilinde, tıklanabilir ama spam olmayan blog başlıkları üretirsin. Her başlığa 0-100 arası bir PUAN ver (SEO uyumu + tıklanabilirlik). YALNIZ JSON: {"basliklar":[{"baslik":"...","puan":85}]}. ${NO_QUOTES} Başka metin yok.`;
+  const user = `Konu: "${topic}".${productFocus(s, productName)}${story ? ` Açı: ${story}` : ""} SERP ve GEO için öne çıkacak 6 blog başlığı öner ve puanla.${avoidLine}`;
+  const obj = extractJson<{ basliklar?: Array<{ baslik?: string; title?: string; puan?: number | string; score?: number | string }> }>(await generateText(cfg, system, user, 500));
+  return (obj?.basliklar ?? [])
+    .map((x) => ({ title: String(x?.baslik ?? x?.title ?? "").trim(), score: Math.max(0, Math.min(100, Math.round(Number(x?.puan ?? x?.score ?? 0)) || 0)) }))
+    .filter((x) => x.title).slice(0, 8);
 }
 
 /** Bozuk JSON'da outline'ı gevşek regex ile kurtar (kaçırılmamış tırnak/kesik JSON). */
@@ -113,7 +115,7 @@ export async function generateOnePost(cfg: ActiveAiConfig, opts: GenerateOptions
   const story = s.contentType === "product" && opts.productName ? await generateProductStory(cfg, opts.productName, opts.topic, s) : undefined;
   let title = opts.title?.trim() || "";
   if (!title) {
-    const titles = await generateTitlesCore(cfg, opts.topic, s, opts.productName, avoid, story);
+    const titles = (await generateTitlesCore(cfg, opts.topic, s, opts.productName, avoid, story)).map((t) => t.title);
     title = titles.find((t) => !avoidNorm.has(normalizeBlogTitle(t))) || titles[0] || opts.topic;
   }
   const duplicate = avoidNorm.has(normalizeBlogTitle(title));

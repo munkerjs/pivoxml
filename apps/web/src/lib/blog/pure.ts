@@ -10,6 +10,7 @@ export interface OutlineItem { level: HeadingLevel; heading: string }
 export interface Enrich { faq: boolean; boldKeywords: boolean; conclusion: boolean; youtube: boolean }
 export interface BlogSeoFields { seoTitle: string; seoDescription: string; focusKeyword: string }
 export interface SeoResult extends BlogSeoFields { keywords: string[] }
+export interface TitleSuggestion { title: string; score: number } // score: 0-100 (SEO + tıklanabilirlik)
 
 export interface ContentSettings {
   contentType: ContentType;
