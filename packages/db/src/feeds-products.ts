@@ -16,7 +16,7 @@ export interface FeedProductInput {
   en?: string | null; boy?: string | null; yukseklik?: string | null; genislik?: string | null;
   weight?: string | null; extraShipping?: string | null;
   discount1?: string | null; discount2?: string | null; discount3?: string | null; discount4?: string | null; discount5?: string | null;
-  images?: string[]; status?: boolean; dataHash?: string | null;
+  images?: string[]; status?: boolean; dataHash?: string | null; customValues?: Record<string, string>;
 }
 
 export interface FeedProductRow extends Required<Omit<FeedProductInput, "images" | "status">> {
@@ -149,7 +149,7 @@ export async function bulkUpsertFeedProducts(
       en: r.en ?? null, boy: r.boy ?? null, yukseklik: r.yukseklik ?? null, genislik: r.genislik ?? null,
       weight: r.weight ?? null, extraShipping: r.extraShipping ?? null,
       discount1: r.discount1 ?? null, discount2: r.discount2 ?? null, discount3: r.discount3 ?? null, discount4: r.discount4 ?? null, discount5: r.discount5 ?? null,
-      images: r.images ?? [], status: r.status ?? true, dataHash: r.dataHash ?? null,
+      images: r.images ?? [], status: r.status ?? true, dataHash: r.dataHash ?? null, customValues: r.customValues ?? {},
     }));
 
     const ret = await tx.insert(schema.feedProducts).values(values)
@@ -167,6 +167,7 @@ export async function bulkUpsertFeedProducts(
           weight: sql`excluded.weight`, extraShipping: sql`excluded.extra_shipping`,
           discount1: sql`excluded.discount1`, discount2: sql`excluded.discount2`, discount3: sql`excluded.discount3`, discount4: sql`excluded.discount4`, discount5: sql`excluded.discount5`,
           images: sql`excluded.images`,
+          customValues: sql`excluded.custom_values`,
           status: sql`excluded.status`, dataHash: sql`excluded.data_hash`, updatedAt: sql`now()`,
         },
         setWhere: sql`${schema.feedProducts.dataHash} IS DISTINCT FROM excluded.data_hash`,
