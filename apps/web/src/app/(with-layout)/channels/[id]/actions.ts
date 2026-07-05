@@ -181,6 +181,44 @@ export async function fetchSiteOrders(channelId: string, page = 1): Promise<{ ok
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+export interface SiteOrderFilters { status?: string; search?: string; from?: string; to?: string }
+/** DataGrid için sayfalı + filtreli sipariş listesi (WooCommerce). SmartStore salt-okunur döner. */
+export async function fetchSiteOrdersPage(channelId: string, q: { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }, filters: SiteOrderFilters): Promise<{ ok: boolean; rows?: WooOrder[]; total?: number; readOnly?: boolean; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.type === "smartstore") { const r = await fetchSmartOrders(c); return { ok: r.ok, rows: r.orders, total: r.orders?.length ?? 0, readOnly: true, error: r.error }; }
+  try {
+    const params = new URLSearchParams({ per_page: String(q.pageSize), page: String(q.pageIndex + 1) });
+    if (filters.status) params.set("status", filters.status);
+    const search = q.search || filters.search;
+    if (search) params.set("search", search);
+    if (filters.from) params.set("after", new Date(filters.from).toISOString());
+    if (filters.to) params.set("before", new Date(filters.to + "T23:59:59").toISOString());
+    if (q.sort) { params.set("orderby", q.sort.id === "total" ? "total" : q.sort.id === "number" ? "id" : "date"); params.set("order", q.sort.desc ? "desc" : "asc"); }
+    const res = await wooRequest(c, `/orders?${params.toString()}`);
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    const total = Number(res.headers.get("x-wp-total") ?? 0);
+    const arr = (await res.json()) as Record<string, unknown>[];
+    const rows = arr.map((o) => {
+      const b = o.billing as { first_name?: string; last_name?: string; email?: string } | undefined;
+      return { id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""), total: String(o.total ?? ""), currency: String(o.currency ?? ""), customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—", email: String(b?.email ?? ""), origin: orderOrigin(o), date: String(o.date_created ?? "") };
+    });
+    return { ok: true, rows, total: Number.isFinite(total) && total > 0 ? total : rows.length };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+/** Toplu sipariş durumu değiştirme (Woo /orders/batch). Sayfa başına ≤100 sipariş. */
+export async function bulkSetOrderStatus(channelId: string, ids: number[], status: string): Promise<{ ok: boolean; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.type === "smartstore") return { ok: false, error: "SmartStore siparişleri düzenlenemez." };
+  if (!ids.length) return { ok: false, error: "Sipariş seçilmedi." };
+  try {
+    const res = await wooRequest(c, "/orders/batch", { method: "POST", body: JSON.stringify({ update: ids.slice(0, 100).map((id) => ({ id, status })) }) });
+    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 // ————————————————————————————————————————————————————————————————
 // Sipariş yönetimi (tam kapsamlı)
 // ————————————————————————————————————————————————————————————————
