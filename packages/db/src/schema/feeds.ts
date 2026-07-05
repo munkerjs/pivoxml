@@ -143,6 +143,7 @@ export const feedProducts = pgTable("feed_products", {
   dataHash: text("data_hash"),
   lastSeenRunId: uuid("last_seen_run_id"),
   removedAt: timestamp("removed_at", { withTimezone: true }),
+  customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

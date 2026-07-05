@@ -8,6 +8,7 @@ export const customFields = pgTable("custom_fields", {
   label: text("label").notNull(),
   acfKey: text("acf_key").notNull(),
   fieldKey: text("field_key"),
+  template: text("template"),
   channelIds: jsonb("channel_ids").$type<string[]>().notNull().default([]),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

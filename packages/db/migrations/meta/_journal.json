@@ -428,6 +428,13 @@
       "when": 1783199571644,
       "tag": "0060_tiresome_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1783229474798,
+      "tag": "0061_common_rumiko_fujikawa",
+      "breakpoints": true
     }
   ]
 }
