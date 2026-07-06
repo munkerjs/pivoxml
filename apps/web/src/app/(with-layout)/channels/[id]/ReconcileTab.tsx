@@ -3,11 +3,11 @@ import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ReconcileSummary, ReconcileItemRow } from "@velocity/db";
-import { FlaskConical, Play, Radar } from "lucide-react";
+import { FlaskConical, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
-import { startReconcileScan, getReconcileStatus, fetchReconcileGrid } from "./reconcileActions";
+import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid } from "./reconcileActions";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
@@ -19,21 +19,31 @@ function Stat({ label, value, tone }: { label: string; value: React.ReactNode; t
 
 export function ReconcileTab({ channelId }: { channelId: string }) {
   const [sum, setSum] = React.useState<ReconcileSummary | null>(null);
+  const [scanning, setScanning] = React.useState(false);
+  const [fetched, setFetched] = React.useState(0);
   const [filt, setFilt] = React.useState<Filt>("all");
   const [reloadKey, setReloadKey] = React.useState(0);
+  const cancelRef = React.useRef(false);
 
-  const refresh = React.useCallback(async () => { setSum(await getReconcileStatus(channelId)); }, [channelId]);
-  React.useEffect(() => { refresh(); }, [refresh]);
-  React.useEffect(() => {
-    if (sum?.status !== "running") return;
-    const t = setInterval(async () => { const s = await getReconcileStatus(channelId); setSum(s); if (s?.status !== "running") { setReloadKey((k) => k + 1); } }, 5000);
-    return () => clearInterval(t);
-  }, [sum?.status, channelId]);
+  React.useEffect(() => { getReconcileStatus(channelId).then((s) => { setSum(s); setFetched(s?.fetched ?? 0); }); }, [channelId]);
 
-  const start = async () => {
-    const r = await startReconcileScan(channelId);
-    if (r.ok) { toast.success("Tam tarama başladı (arka planda). Worker açık olmalı."); refresh(); }
-    else toast.error(r.error ?? "Başlatılamadı");
+  const run = async () => {
+    cancelRef.current = false;
+    setScanning(true); setFetched(0); setSum(null);
+    const b = await beginReconcileScan(channelId);
+    if (!b.ok) { toast.error(b.error ?? "Başlatılamadı"); setScanning(false); return; }
+    let page = 1;
+    try {
+      for (;;) {
+        if (cancelRef.current) { await failReconcileScan(channelId, "Kullanıcı durdurdu"); toast.info("Tarama durduruldu"); break; }
+        const r = await scanReconcileBatch(channelId, page);
+        if (!r.ok) { await failReconcileScan(channelId, r.error ?? "hata"); toast.error(r.error ?? "Tarama hatası"); break; }
+        setFetched(r.fetched);
+        if (r.nextPage == null) { const s = await finalizeReconcileScan(channelId); setSum(s); setReloadKey((k) => k + 1); toast.success(`Tarama bitti — ${r.fetched.toLocaleString("tr-TR")} ürün`); break; }
+        page = r.nextPage;
+      }
+    } catch (e) { await failReconcileScan(channelId, (e as Error).message); toast.error("Hata: " + (e as Error).message); }
+    setScanning(false);
   };
 
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
@@ -51,6 +61,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   ], []);
 
   const filters = (["all", "matched", "siteonly", "loss"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", loss: "Zararına" }[k] }));
+  const showGrid = (sum?.status === "done" || (fetched > 0)) && !scanning || (scanning && fetched > 300);
 
   return (
     <div className="space-y-4">
@@ -59,16 +70,26 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
           <FlaskConical className="mt-0.5 size-5 shrink-0 text-amber-600" />
           <div>
             <div className="font-semibold text-amber-700 dark:text-amber-400">TEST MODU — Kuru Çalışma</div>
-            <p className="text-sm text-muted-foreground">Woo&apos;dan <strong>yalnız okunur</strong>, havuzla SKU&apos;dan eşleştirilir, <strong>hiçbir veri değişmez</strong>. Tam tarama arka planda tüm ürünleri işler (worker açık olmalı).</p>
+            <p className="text-sm text-muted-foreground">Woo&apos;dan <strong>yalnız okunur</strong>, havuzla SKU&apos;dan eşleştirilir, <strong>hiçbir veri değişmez</strong>. Tarayıcıda parça parça çalışır (worker gerekmez); sonuçlar geldikçe aşağıda birikir.</p>
           </div>
         </div>
-        <Button onClick={start} disabled={sum?.status === "running"}><Play className="size-4" /> {sum?.status === "running" ? "Taranıyor…" : "Tam Tarama Başlat"}</Button>
+        {scanning
+          ? <Button variant="outline" onClick={() => { cancelRef.current = true; }}><Square className="size-4" /> Durdur</Button>
+          : <Button onClick={run}><Play className="size-4" /> Taramayı Başlat</Button>}
       </div>
 
-      {sum?.status === "running" && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Radar className="size-4 animate-pulse" /> Tarama sürüyor — Woo&apos;dan tüm ürünler okunuyor. Bitince sonuçlar aşağıda görünecek (5 sn&apos;de bir güncellenir).</p>}
-      {sum?.status === "error" && <p className="text-sm text-destructive">Tarama hatası: {sum.error}</p>}
+      {scanning && (
+        <div className="rounded-lg border bg-muted/30 p-3">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-medium">Taranıyor… <span className="tabular-nums text-primary">{fetched.toLocaleString("tr-TR")}</span> ürün okundu + eşleştirildi</span>
+            <span className="text-xs text-muted-foreground">Sekmeyi açık tutun</span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className="h-full w-1/3 animate-pulse rounded-full bg-primary" /></div>
+        </div>
+      )}
+      {sum?.status === "error" && !scanning && <p className="text-sm text-destructive">Son tarama hatası: {sum.error}</p>}
 
-      {sum?.status === "done" && (
+      {sum?.status === "done" && !scanning && (
         <>
           <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Stat label="Toplam Woo Ürünü" value={(sum.total ?? 0).toLocaleString("tr-TR")} />
@@ -79,7 +100,11 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
             <Stat label="Medyan Marj" value={pct(sum.medianMarginPct ?? null)} tone={(sum.medianMarginPct ?? 0) < 0 ? "text-destructive" : (sum.medianMarginPct ?? 0) < 10 ? "text-amber-600" : "text-emerald-600"} />
           </div>
           <p className="text-xs text-muted-foreground">Net maliyet = havuz liste × tedarikçi iskontoları (iskonto yoksa = liste = XML fiyatı). Ortalama %{sum.avgMarginPct?.toFixed(1) ?? "—"} (aşırı-kârlılardan şişebilir; medyan daha temsili). Son tarama: {sum.finishedAt ? new Date(sum.finishedAt).toLocaleString("tr-TR") : "—"}.</p>
+        </>
+      )}
 
+      {showGrid && (
+        <>
           <div className="flex flex-wrap gap-1.5">
             {filters.map((f) => <Button key={f.k} size="sm" variant={filt === f.k ? "secondary" : "ghost"} onClick={() => { setFilt(f.k); setReloadKey((k) => k + 1); }}>{f.label}</Button>)}
           </div>
@@ -87,7 +112,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
         </>
       )}
 
-      {!sum || sum.status === "idle" ? <p className="text-sm text-muted-foreground">Henüz tarama yapılmadı. &quot;Tam Tarama Başlat&quot; ile sitedeki tüm ürünleri havuzla eşleştirip kârlılık tablosunu çıkarın.</p> : null}
+      {!scanning && (!sum || sum.status === "idle") && <p className="text-sm text-muted-foreground">Henüz tarama yapılmadı. &quot;Taramayı Başlat&quot; ile sitedeki tüm ürünleri havuzla eşleştirip kârlılık tablosunu çıkarın.</p>}
     </div>
   );
 }

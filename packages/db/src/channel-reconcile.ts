@@ -20,6 +20,32 @@ export async function clearReconcileItems(tenantId: string, channelId: string): 
   await withTenant(tenantId, (tx) => tx.delete(schema.channelReconcileItems).where(eq(schema.channelReconcileItems.channelId, channelId)));
 }
 
+export interface ReconcileAgg { total: number; matched: number; siteOnly: number; profitable: number; loss: number; avgMarginPct: number | null; medianMarginPct: number | null }
+/** Saklanmış tarama satırlarından özet (medyan dahil) — tarama bitince finalize için. */
+export async function getReconcileAgg(tenantId: string, channelId: string): Promise<ReconcileAgg> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select
+        count(*)::int as total,
+        count(*) filter (where matched)::int as matched,
+        count(*) filter (where not matched)::int as site_only,
+        count(*) filter (where margin_pct > 0)::int as profitable,
+        count(*) filter (where margin_pct <= 0)::int as loss,
+        avg(margin_pct) filter (where margin_pct is not null) as avg_margin,
+        percentile_cont(0.5) within group (order by margin_pct) filter (where margin_pct is not null) as median_margin
+      from channel_reconcile_items where channel_id = ${channelId}
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown[]);
+    const r = (list as Record<string, unknown>[])[0] ?? {};
+    return {
+      total: Number(r.total ?? 0), matched: Number(r.matched ?? 0), siteOnly: Number(r.site_only ?? 0),
+      profitable: Number(r.profitable ?? 0), loss: Number(r.loss ?? 0),
+      avgMarginPct: r.avg_margin != null ? Number(r.avg_margin) : null,
+      medianMarginPct: r.median_margin != null ? Number(r.median_margin) : null,
+    };
+  });
+}
+
 /** Tarama satırlarını topluca ekle (worker parça parça çağırır). */
 export async function insertReconcileItems(tenantId: string, channelId: string, rows: ReconcileItemInput[]): Promise<void> {
   if (rows.length === 0) return;

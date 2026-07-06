@@ -1,25 +1,97 @@
 "use server";
-// MAĞAZA DEVRALMA — KURU ÇALIŞMA (DRY-RUN). Hiçbir yazma yapmaz: yalnız Woo'dan GET okur + havuzla eşleştirir.
-import { getChannelCredentials, getChannel, setChannelSettings, reconcileFeedMatch, listReconcileItemsPage, type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow } from "@velocity/db";
+// MAĞAZA DEVRALMA — TARAYICI-TABANLI KADEMELİ TARAMA. Woo'dan yalnız GET okur + havuzla eşleştirir + satırları saklar.
+// Kaynak/site DEĞİŞMEZ. UI parça parça çağırır → canlı ilerleme, worker gerekmez.
+import {
+  getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
+  clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
+  type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
+} from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
-import { enqueueReconcile } from "@/lib/reconcile/queue";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
-/** Tam taramayı arka plana atar (worker Woo'nun TÜM ürünlerini okur + saklar). Yine salt-okunur. */
-export async function startReconcileScan(channelId: string): Promise<{ ok: boolean; error?: string }> {
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+const BATCH_PAGES = 3; // her çağrıda 3 Woo sayfası (300 ürün) → ~2-3 sn, canlı ilerleme.
+
+/** Taramayı başlat: eski satırları temizle + durumu 'running' yap. */
+export async function beginReconcileScan(channelId: string): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
   if (!ch || ch.type !== "woocommerce") return { ok: false, error: "Yalnız WooCommerce." };
   try {
-    await setChannelSettings(tid, channelId, { reconcile: { status: "running", startedAt: new Date().toISOString() } });
-    await enqueueReconcile({ tenantId: tid, channelId });
+    await clearReconcileItems(tid, channelId);
+    await setChannelSettings(tid, channelId, { reconcile: { status: "running", startedAt: new Date().toISOString(), fetched: 0 } });
     return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Tam tarama durumu/özeti (kanal ayarından). */
+/** Bir parça (BATCH_PAGES sayfa) tara: oku → eşleştir → sakla → ilerlemeyi güncelle. */
+export async function scanReconcileBatch(channelId: string, page: number): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, nextPage: null, fetched: 0, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c) return { ok: false, nextPage: null, fetched: 0, error: "Kimlik yok." };
+
+  const products: { id: number; name: string; sku: string; price: number | null; stock: number | null }[] = [];
+  let more = true;
+  try {
+    for (let p = page; p < page + BATCH_PAGES; p++) {
+      const res = await wooRequest(c, `/products?per_page=100&page=${p}`);
+      if (!res.ok) return { ok: false, nextPage: null, fetched: 0, error: `Woo ${res.status}: ${(await res.text().catch(() => "")).slice(0, 150)}` };
+      const arr = (await res.json()) as any[];
+      if (!Array.isArray(arr) || arr.length === 0) { more = false; break; }
+      for (const x of arr) products.push({
+        id: Number(x.id), name: String(x.name ?? ""), sku: String(x.sku ?? "").trim(),
+        price: x.price !== "" && x.price != null ? Number(x.price) : null,
+        stock: x.stock_quantity != null ? Number(x.stock_quantity) : null,
+      });
+      if (arr.length < 100) { more = false; break; }
+    }
+  } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Woo'ya bağlanılamadı: " + (e as Error).message }; }
+
+  // Eşleştir + sakla.
+  const skus = [...new Set(products.map((p) => p.sku).filter(Boolean))];
+  let map: Record<string, FeedMatchRow> = {};
+  try { if (skus.length) map = await reconcileFeedMatch(tid, skus); } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Eşleştirme hatası: " + (e as Error).message }; }
+  const rows: ReconcileItemInput[] = products.map((p) => {
+    const m = p.sku ? map[p.sku] : undefined;
+    let marginPct: number | null = null;
+    if (m && m.costTry != null && m.costTry > 0 && p.price != null) marginPct = ((p.price - m.costTry) / m.costTry) * 100;
+    return { wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock, matched: !!m, feedName: m?.feedName ?? null, feedSku: m?.feedSku ?? null, costTry: m?.costTry ?? null, listTry: m?.listTry ?? null, marginPct, supplierCount: m?.supplierCount ?? 0 };
+  });
+  await insertReconcileItems(tid, channelId, rows);
+
+  // İlerleme.
+  const prev = (await getChannel(tid, channelId))?.settings?.reconcile;
+  const fetched = (prev?.fetched ?? 0) + products.length;
+  await setChannelSettings(tid, channelId, { reconcile: { status: "running", fetched } });
+  return { ok: true, nextPage: more ? page + BATCH_PAGES : null, fetched };
+}
+
+/** Tarama bittiğinde özet hesapla (medyan dahil) + durumu 'done' yap. */
+export async function finalizeReconcileScan(channelId: string): Promise<ReconcileSummary | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  const agg = await getReconcileAgg(tid, channelId);
+  const summary: ReconcileSummary = {
+    status: "done", finishedAt: new Date().toISOString(),
+    total: agg.total, matched: agg.matched, siteOnly: agg.siteOnly, profitable: agg.profitable, loss: agg.loss,
+    avgMarginPct: agg.avgMarginPct, medianMarginPct: agg.medianMarginPct,
+  };
+  await setChannelSettings(tid, channelId, { reconcile: summary });
+  return summary;
+}
+
+/** Hata/iptal durumunda durumu işaretle. */
+export async function failReconcileScan(channelId: string, error: string): Promise<void> {
+  const tid = await currentTenantId();
+  if (!tid) return;
+  await setChannelSettings(tid, channelId, { reconcile: { status: "error", finishedAt: new Date().toISOString(), error } });
+}
+
+/** Kaydedilmiş tarama durumu/özeti. */
 export async function getReconcileStatus(channelId: string): Promise<ReconcileSummary | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
@@ -32,100 +104,4 @@ export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, fi
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);
-}
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-export interface ReconcileMatch {
-  wooId: number; wooName: string; sku: string; wooPrice: number | null; wooStock: number | null;
-  feedName: string | null; feedSku: string | null; costTry: number | null; listTry: number | null; currency: string | null; supplierCount: number;
-  realizedMarginPct: number | null; // (wooPrice - net maliyet)/net maliyet ; TL bazında
-}
-export interface ReconcileReport {
-  ok: boolean; error?: string;
-  totalWoo: number; capped: boolean;
-  withSku: number; noSku: number;
-  matchedCount: number; siteOnlyCount: number;
-  profitable: number; loss: number; avgMarginPct: number | null; medianMarginPct: number | null;
-  matched: ReconcileMatch[]; // en fazla 200 örnek, marj artan (önce zarar)
-}
-
-const MAX_PAGES = 40; // güvenlik tavanı: 40 × 100 = 4000 ürün
-
-/** Woo'daki mevcut ürünleri çekip havuzla eşleştirir; kârlılık raporu üretir. HİÇBİR VERİ DEĞİŞTİRMEZ. */
-export async function dryRunReconcile(channelId: string): Promise<ReconcileReport> {
-  const empty: ReconcileReport = { ok: false, totalWoo: 0, capped: false, withSku: 0, noSku: 0, matchedCount: 0, siteOnlyCount: 0, profitable: 0, loss: 0, avgMarginPct: null, medianMarginPct: null, matched: [] };
-  const tid = await currentTenantId();
-  if (!tid) return { ...empty, error: "Oturum yok." };
-  const ch = await getChannel(tid, channelId);
-  if (!ch) return { ...empty, error: "Site bulunamadı." };
-  if (ch.type !== "woocommerce") return { ...empty, error: "Devralma yalnızca WooCommerce siteleri için." };
-  const c = await getChannelCredentials(tid, channelId);
-  if (!c) return { ...empty, error: "Site kimlik bilgileri yok." };
-
-  // 1) Woo ürünlerini oku (salt-okunur, sayfalı).
-  const products: { id: number; name: string; sku: string; price: number | null; stock: number | null }[] = [];
-  let capped = false;
-  try {
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const res = await wooRequest(c, `/products?per_page=100&page=${page}&status=publish`);
-      if (!res.ok) return { ...empty, error: `Woo ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}` };
-      const arr = (await res.json()) as any[];
-      if (!Array.isArray(arr) || arr.length === 0) break;
-      for (const p of arr) products.push({
-        id: Number(p.id), name: String(p.name ?? ""), sku: String(p.sku ?? "").trim(),
-        price: p.price !== "" && p.price != null ? Number(p.price) : null,
-        stock: p.stock_quantity != null ? Number(p.stock_quantity) : null,
-      });
-      if (arr.length < 100) break;
-      if (page === MAX_PAGES) capped = true;
-    }
-  } catch (e) { return { ...empty, error: "Woo'ya bağlanılamadı: " + (e as Error).message }; }
-
-  const withSkuList = products.filter((p) => p.sku);
-  const keys = withSkuList.map((p) => p.sku);
-
-  // 2) Havuzla eşleştir (salt-okunur).
-  let matchMap: Record<string, FeedMatchRow> = {};
-  try { matchMap = await reconcileFeedMatch(tid, keys); } catch (e) { return { ...empty, error: "Eşleştirme hatası: " + (e as Error).message }; }
-
-  // 3) Rapor.
-  const matched: ReconcileMatch[] = [];
-  let profitable = 0, loss = 0, marginSum = 0;
-  const margins: number[] = [];
-  for (const p of withSkuList) {
-    const m = matchMap[p.sku];
-    if (!m) continue;
-    let realizedMarginPct: number | null = null;
-    if (m.costTry != null && m.costTry > 0 && p.price != null) {
-      realizedMarginPct = ((p.price - m.costTry) / m.costTry) * 100;
-      marginSum += realizedMarginPct; margins.push(realizedMarginPct);
-      if (realizedMarginPct > 0) profitable++; else loss++;
-    }
-    matched.push({
-      wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock,
-      feedName: m.feedName, feedSku: m.feedSku, costTry: m.costTry, listTry: m.listTry, currency: m.currency, supplierCount: m.supplierCount,
-      realizedMarginPct,
-    });
-  }
-  matched.sort((a, b) => (a.realizedMarginPct ?? 1e9) - (b.realizedMarginPct ?? 1e9)); // önce zarar edenler
-
-  // Medyan (ortalama, birkaç aşırı-kârlı üründen şişebildiği için yanıltıcı olabilir).
-  let medianMarginPct: number | null = null;
-  if (margins.length) {
-    const sorted = [...margins].sort((a, b) => a - b);
-    const mid = Math.floor(sorted.length / 2);
-    medianMarginPct = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  }
-
-  return {
-    ok: true,
-    totalWoo: products.length, capped,
-    withSku: withSkuList.length, noSku: products.length - withSkuList.length,
-    matchedCount: matched.length, siteOnlyCount: products.length - matched.length,
-    profitable, loss,
-    avgMarginPct: margins.length ? marginSum / margins.length : null,
-    medianMarginPct,
-    matched: matched.slice(0, 200),
-  };
 }
