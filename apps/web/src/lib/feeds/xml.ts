@@ -1,5 +1,26 @@
 import { XMLParser } from "fast-xml-parser";
 
+/**
+ * Bayt dizisinin XML kodlamasını sezer (etiket adı olarak TextDecoder label'ı döner).
+ * Bazı feed'ler (ör. Aksel) dosyayı UTF-16 kaydedip başlıkta encoding="utf-8" yazar; baytlar
+ * varsayılan UTF-8 ile çözülünce yapı bozulup ayrıştırıcı çöker ("Maximum call stack size exceeded").
+ * BOM'a, yoksa baştaki null bayt desenine bakarız (ASCII XML '<' = 0x3C, UTF-16'da yanında 0x00 olur).
+ */
+export function sniffXmlCharset(bytes: Uint8Array): string {
+  const b0 = bytes[0], b1 = bytes[1], b2 = bytes[2];
+  if (b0 === 0xff && b1 === 0xfe) return "utf-16le"; // BOM
+  if (b0 === 0xfe && b1 === 0xff) return "utf-16be"; // BOM
+  if (b0 === 0xef && b1 === 0xbb && b2 === 0xbf) return "utf-8"; // UTF-8 BOM
+  if (b0 !== 0x00 && b0 !== undefined && b1 === 0x00) return "utf-16le"; // BOM'suz UTF-16 sezgisi
+  if (b0 === 0x00 && b1 !== 0x00 && b1 !== undefined) return "utf-16be";
+  return "utf-8";
+}
+
+/** Baytları sezilen kodlamayla stringe çevirir (BOM otomatik ayıklanır — TextDecoder ignoreBOM=false). */
+export function decodeXml(bytes: Uint8Array): string {
+  return new TextDecoder(sniffXmlCharset(bytes)).decode(bytes);
+}
+
 export interface ParsedField { path: string; value: string }
 export interface ParsedProduct { fields: ParsedField[] }
 

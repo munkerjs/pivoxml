@@ -1,4 +1,5 @@
 import { SaxesParser } from "saxes";
+import { sniffXmlCharset } from "./xml";
 
 type Frame = { obj: Record<string, unknown>; text: string; rich: boolean };
 
@@ -68,13 +69,16 @@ export async function streamProducts(
   });
 
   const reader = body.getReader();
-  const decoder = new TextDecoder();
+  // Kodlamayı ilk chunk'tan sez (UTF-16 feed'ler encoding="utf-8" yazıp UTF-16 kaydedebiliyor).
+  // Decoder stateful; ilk chunk'tan sonra aynısını kullanırız (BOM ignoreBOM=false ile ayıklanır).
+  let decoder: TextDecoder | null = null;
   let stopped = false;
   for (;;) {
     if (shouldStop?.()) { stopped = true; await reader.cancel().catch(() => {}); break; }
     const { done, value } = await reader.read();
     if (done) break;
     onBytes?.(value.byteLength);
+    if (!decoder) decoder = new TextDecoder(sniffXmlCharset(value));
     parser.write(decoder.decode(value, { stream: true }));
     if (parseErr) throw parseErr;
     for (const p of pending) await onProduct(p);

@@ -1,7 +1,7 @@
 "use server";
 import { getFeed, getFeedAuthPassword, getFeedSampleCache, setFeedSampleCache } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { parseProducts, type ParsedProduct } from "@/lib/feeds/xml";
+import { parseProducts, decodeXml, type ParsedProduct } from "@/lib/feeds/xml";
 
 export interface FetchSampleInput {
   xmlUrl: string;
@@ -20,7 +20,8 @@ export async function fetchFeedSample(input: FetchSampleInput): Promise<{ ok: bo
     if (input.username) headers["Authorization"] = "Basic " + Buffer.from(`${input.username}:${input.password ?? ""}`).toString("base64");
     const res = await fetch(input.xmlUrl, { headers });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-    const xml = await res.text();
+    // res.text() charset yoksa UTF-8 varsayar; UTF-16 feed'lerde bozulur → baytları sezerek çöz.
+    const xml = decodeXml(new Uint8Array(await res.arrayBuffer()));
     const { products, detectedPath } = parseProducts(xml, input.productNodePath || undefined, 20);
     if (products.length === 0) return { ok: false, error: "Ürün bloğu bulunamadı (Ürün Bloğu yolunu girin)." };
     return { ok: true, products, detectedPath };
