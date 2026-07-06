@@ -484,6 +484,13 @@
       "when": 1783282606464,
       "tag": "0068_far_expediter",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1783312612374,
+      "tag": "0069_big_living_mummy",
+      "breakpoints": true
     }
   ]
 }

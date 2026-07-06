@@ -7,10 +7,17 @@ export type ChannelType = "woocommerce" | "smartstore";
 export type ChannelAuthMethod = "rest_api" | "app_password";
 export type SmartMatchField = "sku" | "mpn";
 
+export interface ReconcileSummary {
+  status: "idle" | "running" | "done" | "error";
+  startedAt?: string; finishedAt?: string;
+  total?: number; matched?: number; siteOnly?: number; profitable?: number; loss?: number;
+  avgMarginPct?: number | null; medianMarginPct?: number | null; error?: string;
+}
 export interface ChannelSettings {
   orders?: { enabled?: boolean };
   seo?: { plugin?: "rankmath" | "seopress" | "none" };
   indexnow?: { key?: string };
+  reconcile?: ReconcileSummary;
 }
 
 export interface ChannelRow {
@@ -130,6 +137,7 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     if (patch.orders) merged.orders = { ...cur.orders, ...patch.orders };
     if (patch.seo) merged.seo = { ...cur.seo, ...patch.seo };
     if (patch.indexnow) merged.indexnow = { ...cur.indexnow, ...patch.indexnow };
+    if (patch.reconcile) merged.reconcile = { ...cur.reconcile, ...patch.reconcile };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
 }

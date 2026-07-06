@@ -1,0 +1,27 @@
+import { pgTable, uuid, text, integer, numeric, boolean, timestamp, index } from "drizzle-orm/pg-core";
+import { tenants } from "./foundation";
+import { channels } from "./channels";
+
+/** Mağaza devralma taraması — her Woo ürünü için 1 satır (son tarama). Salt-analiz; kaynak değiştirmez. */
+export const channelReconcileItems = pgTable("channel_reconcile_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  wooId: integer("woo_id").notNull(),
+  wooName: text("woo_name").notNull().default(""),
+  sku: text("sku").notNull().default(""),
+  wooPrice: numeric("woo_price", { precision: 14, scale: 4 }),
+  wooStock: integer("woo_stock"),
+  matched: boolean("matched").notNull().default(false),
+  feedName: text("feed_name"),
+  feedSku: text("feed_sku"),
+  costTry: numeric("cost_try", { precision: 14, scale: 4 }),
+  listTry: numeric("list_try", { precision: 14, scale: 4 }),
+  marginPct: numeric("margin_pct", { precision: 10, scale: 2 }),
+  supplierCount: integer("supplier_count").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  chanIdx: index("reconcile_channel_idx").on(t.channelId),
+  matchIdx: index("reconcile_channel_matched_idx").on(t.channelId, t.matched),
+  tenantIdx: index("reconcile_tenant_idx").on(t.tenantId),
+}));

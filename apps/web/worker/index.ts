@@ -10,6 +10,8 @@ import { BLOG_QUEUE, enqueueBlogGenerate, type BlogJob } from "../src/lib/blog/q
 import { runBlogPlan } from "../src/lib/blog/runPlan";
 import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/lib/aiVisibility/queue";
 import { runVisibilityTarget } from "../src/lib/aiVisibility/runEngine";
+import { RECONCILE_QUEUE, type ReconcileJob } from "../src/lib/reconcile/queue";
+import { runReconcileScan } from "../src/lib/reconcile/scanEngine";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
@@ -82,6 +84,13 @@ const visibilityWorker = new Worker<VisibilityJob>(VISIBILITY_QUEUE, async (job)
   catch (e) { console.error(`[ai-visibility] ${targetId} hata`, (e as Error).message); }
 }, { connection, concurrency: 1 });
 visibilityWorker.on("error", (e) => console.error("[ai-visibility-worker] error", e.message));
+
+const reconcileWorker = new Worker<ReconcileJob>(RECONCILE_QUEUE, async (job) => {
+  const { tenantId, channelId } = job.data;
+  try { const r = await runReconcileScan(tenantId, channelId); console.log(`[reconcile] ${channelId}`, r); }
+  catch (e) { console.error(`[reconcile] ${channelId} hata`, (e as Error).message); }
+}, { connection, concurrency: 1 });
+reconcileWorker.on("error", (e) => console.error("[reconcile-worker] error", e.message));
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 

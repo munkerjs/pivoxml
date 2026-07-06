@@ -1,8 +1,38 @@
 "use server";
 // MAĞAZA DEVRALMA — KURU ÇALIŞMA (DRY-RUN). Hiçbir yazma yapmaz: yalnız Woo'dan GET okur + havuzla eşleştirir.
-import { getChannelCredentials, getChannel, reconcileFeedMatch, type FeedMatchRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, setChannelSettings, reconcileFeedMatch, listReconcileItemsPage, type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
+import { enqueueReconcile } from "@/lib/reconcile/queue";
+import type { DataGridQuery } from "@/components/common/DataGrid";
+
+/** Tam taramayı arka plana atar (worker Woo'nun TÜM ürünlerini okur + saklar). Yine salt-okunur. */
+export async function startReconcileScan(channelId: string): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch || ch.type !== "woocommerce") return { ok: false, error: "Yalnız WooCommerce." };
+  try {
+    await setChannelSettings(tid, channelId, { reconcile: { status: "running", startedAt: new Date().toISOString() } });
+    await enqueueReconcile({ tenantId: tid, channelId });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Tam tarama durumu/özeti (kanal ayarından). */
+export async function getReconcileStatus(channelId: string): Promise<ReconcileSummary | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  const ch = await getChannel(tid, channelId);
+  return ch?.settings?.reconcile ?? null;
+}
+
+/** Kaydedilmiş tarama satırları (DataGrid fetcher). */
+export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  return listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 

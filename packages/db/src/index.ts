@@ -45,7 +45,7 @@ export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { createMasterStockCard, updateMasterStockCard, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku, listPublishedProductLinks, listPublishedProductLinksForChannel, listMscMarginsForChannel, listChannelWooToMsc, listRemovedPublications, mscFinanceSummary, mscCountBySupplier } from "./msc";
 export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, BrandCategoryFacets, MscSkuHit, RemovedPublicationRow, MscFinanceSummary } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected, setChannelSettings } from "./channels";
-export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, SmartMatchField, ChannelSettings, ChannelCredentials, ChannelsPageQuery } from "./channels";
+export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, SmartMatchField, ChannelSettings, ReconcileSummary, ChannelCredentials, ChannelsPageQuery } from "./channels";
 export { upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listChannelPublishedProductIds, setPublicationResult, deletePublication } from "./msc-publications";
 export type { PublicationRow, PublicationInput, PublicationStatus } from "./msc-publications";
 export {
@@ -99,3 +99,5 @@ export { listCustomFields, createCustomField, updateCustomField, deleteCustomFie
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
 export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
+export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant } from "./channel-reconcile";
+export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter } from "./channel-reconcile";
