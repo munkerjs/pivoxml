@@ -519,6 +519,13 @@
       "when": 1783405200000,
       "tag": "0073_product_catalog_hierarchy",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1783406000000,
+      "tag": "0074_marketplace_trendyol",
+      "breakpoints": true
     }
   ]
 }

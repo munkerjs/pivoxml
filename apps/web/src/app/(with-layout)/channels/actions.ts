@@ -12,7 +12,7 @@ import type { DataGridQuery } from "@/components/common/DataGrid";
 export async function fetchChannelsPage(q: DataGridQuery): Promise<{ rows: ChannelRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listChannelsPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined });
+  return listChannelsPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, kind: "site" });
 }
 
 export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id?: string; error?: string }> {

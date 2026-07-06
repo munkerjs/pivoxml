@@ -30,7 +30,9 @@ import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
-const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore" };
+const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol" };
+// Pazaryeri kanallarında ürün kimliği wooProductId değil barkod (externalSku); detay sayfası da /marketplaces altında.
+const MP_TYPES = ["trendyol"];
 
 export function MscEditForm({ msc, channels, customFields = [], discountsEnabled = true, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; customFields?: { id: string; label: string }[]; discountsEnabled?: boolean; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
@@ -398,14 +400,17 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                 <div className="divide-y rounded-lg border">
                   {channels.map((c) => {
                     const pub = pubOf(c.id);
+                    const isMp = MP_TYPES.includes(c.type);
                     const removed = pub?.status === "removed";
-                    const published = pub?.status === "published" && !!pub.wooProductId;
+                    const published = pub?.status === "published" && (isMp ? !!pub.externalSku : !!pub.wooProductId);
                     return (
                       <div key={c.id} className="flex items-center justify-between gap-3 p-3">
-                        <div><Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><Badge variant="outline" className="ml-2">{PLATFORM_LABEL[c.type] ?? c.type}</Badge><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
+                        <div><Link href={isMp ? `/marketplaces/${c.id}` : `/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><Badge variant="outline" className="ml-2">{PLATFORM_LABEL[c.type] ?? c.type}</Badge><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
                         <div className="flex items-center gap-2">
                           {removed ? <Badge variant="destructive" title="Ürün tedarikçi XML'inden kaldırıldı; sitede silinmedi, stok sıfırlandı.">Yayından Kaldırıldı</Badge> : published ? (
-                            c.type === "smartstore"
+                            isMp
+                              ? <Badge variant="success" title="Pazaryerinde yayında (barkod ile)">Yayında ({pub!.externalSku})</Badge>
+                              : c.type === "smartstore"
                               // SmartStore public ürün URL'i (SeName) API'den gelmiyor → /?p= çalışmaz; yanlış link yerine düz rozet.
                               ? <Badge variant="success" title="SmartStore ürün linki otomatik oluşturulamıyor">Yayında (#{pub!.wooProductId})</Badge>
                               : <a href={`${(c.storeUrl || "").replace(/\/$/, "")}/?p=${pub!.wooProductId}`} target="_blank" rel="noopener noreferrer" title="Ürünü sitede aç (yeni sekme)">

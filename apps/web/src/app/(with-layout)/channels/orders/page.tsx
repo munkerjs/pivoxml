@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function AllOrdersPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100 });
+  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site" });
   const channels = rows.filter((c) => c.status && channelOrdersEnabled(c)).map((c) => ({ id: c.id, name: c.name }));
 
   return (

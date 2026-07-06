@@ -44,8 +44,8 @@ export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { createMasterStockCard, updateMasterStockCard, deleteMasterStockCards, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, getMscFacets, getBrandCategoryFacets, searchMscBySku, listPublishedProductLinks, listPublishedProductLinksForChannel, listMscMarginsForChannel, listChannelWooToMsc, listRemovedPublications, mscFinanceSummary, mscCountBySupplier } from "./msc";
 export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, BrandCategoryFacets, MscSkuHit, RemovedPublicationRow, MscFinanceSummary } from "./msc";
-export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected, setChannelSettings } from "./channels";
-export type { ChannelRow, ChannelInput, ChannelType, ChannelAuthMethod, SmartMatchField, ChannelSettings, ReconcileSummary, ChannelCredentials, ChannelsPageQuery } from "./channels";
+export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected, setChannelSettings, MARKETPLACE_TYPES, isMarketplaceType } from "./channels";
+export type { ChannelRow, ChannelInput, ChannelType, ChannelKind, ChannelAuthMethod, SmartMatchField, ChannelSettings, ReconcileSummary, ChannelCredentials, ChannelsPageQuery } from "./channels";
 export { upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listChannelPublishedProductIds, setPublicationResult, deletePublication } from "./msc-publications";
 export type { PublicationRow, PublicationInput, PublicationStatus } from "./msc-publications";
 export {

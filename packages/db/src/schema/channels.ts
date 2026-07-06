@@ -2,7 +2,9 @@ import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, jsonb, timestam
 import { tenants } from "./foundation";
 import { masterStockCards } from "./feeds";
 
-export const channelType = pgEnum("channel_type", ["woocommerce", "smartstore"]);
+// Pazaryerleri de kanal'dır (trendyol; ileride hepsiburada/amazon/n11 buraya eklenir —
+// adaptörü apps/web/src/lib/marketplace/registry.ts'e kaydetmek yeter).
+export const channelType = pgEnum("channel_type", ["woocommerce", "smartstore", "trendyol"]);
 export const channelAuthMethod = pgEnum("channel_auth_method", ["rest_api", "app_password"]);
 // SmartStore'da ürünü hangi alanla eşleştirelim: SKU ya da ManufacturerPartNumber (Web Servis Numarası).
 export const smartMatchField = pgEnum("smart_match_field", ["sku", "mpn"]);
@@ -21,6 +23,9 @@ export const channels = pgTable("channels", {
   // Application Password yöntemi
   username: text("username"),
   appPasswordEnc: text("app_password_enc"),
+  // Pazaryeri (Trendyol vb.): satıcı/cari ID + stage (test) ortamı anahtarı.
+  sellerId: text("seller_id"),
+  testMode: boolean("test_mode").notNull().default(false),
   // SmartStore: mağaza fiyatları KDV dahil mi yayınlanıyor?
   pricesTaxInclusive: boolean("prices_tax_inclusive").notNull().default(false),
   // SmartStore ürün eşleştirme alanı: "sku" (varsayılan) veya "mpn" (ManufacturerPartNumber / Web Servis No).
@@ -61,6 +66,10 @@ export const mscPublications = pgTable("msc_publications", {
   salePercent: numeric("sale_percent", { precision: 6, scale: 2 }),
   saleFrom: timestamp("sale_from", { withTimezone: true }),
   saleTo: timestamp("sale_to", { withTimezone: true }),
+  // Pazaryeri yayını: kategori nitelikleri (Trendyol attributes payload'ı), son batch id, kargo firması.
+  mpAttributes: jsonb("mp_attributes").$type<{ attributeId: number; attributeValueId?: number; customAttributeValue?: string }[]>(),
+  mpBatchId: text("mp_batch_id"),
+  cargoCompanyId: integer("cargo_company_id"),
   status: publicationStatus("status").notNull().default("draft"),
   mediaIds: jsonb("media_ids").$type<number[]>().notNull().default([]),
   lastPublishedAt: timestamp("last_published_at", { withTimezone: true }),

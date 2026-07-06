@@ -1,9 +1,13 @@
-import { and, asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 
-export type ChannelType = "woocommerce" | "smartstore";
+export type ChannelType = "woocommerce" | "smartstore" | "trendyol";
+/** Pazaryeri kanal tipleri — yeni pazaryeri eklerken buraya + enum'a + adaptör registry'sine ekle. */
+export const MARKETPLACE_TYPES: readonly ChannelType[] = ["trendyol"] as const;
+export const isMarketplaceType = (t: string): boolean => (MARKETPLACE_TYPES as readonly string[]).includes(t);
+export type ChannelKind = "site" | "marketplace" | "all";
 export type ChannelAuthMethod = "rest_api" | "app_password";
 export type SmartMatchField = "sku" | "mpn";
 
@@ -24,6 +28,7 @@ export interface ChannelRow {
   id: string; tenantId: string; name: string; type: ChannelType; storeUrl: string;
   authMethod: ChannelAuthMethod; consumerKey: string | null; username: string | null;
   hasConsumerSecret: boolean; hasAppPassword: boolean; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField; settings: ChannelSettings; status: boolean;
+  sellerId: string | null; testMode: boolean;
   lastConnectedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 
@@ -31,14 +36,16 @@ export interface ChannelInput {
   name: string; type?: ChannelType; storeUrl?: string; authMethod?: ChannelAuthMethod;
   consumerKey?: string | null; consumerSecret?: string; username?: string | null; appPassword?: string;
   pricesTaxInclusive?: boolean; smartMatchField?: SmartMatchField; status?: boolean;
+  sellerId?: string | null; testMode?: boolean;
 }
 
 export interface ChannelCredentials {
   type: ChannelType; authMethod: ChannelAuthMethod; storeUrl: string; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField;
   consumerKey: string | null; consumerSecret: string | null; username: string | null; appPassword: string | null;
+  sellerId: string | null; testMode: boolean;
 }
 
-const ASSIGNABLE = ["name", "type", "storeUrl", "authMethod", "consumerKey", "username", "pricesTaxInclusive", "smartMatchField", "status"] as const;
+const ASSIGNABLE = ["name", "type", "storeUrl", "authMethod", "consumerKey", "username", "pricesTaxInclusive", "smartMatchField", "status", "sellerId", "testMode"] as const;
 
 function applyInput(set: Record<string, unknown>, input: Partial<ChannelInput>) {
   for (const k of ASSIGNABLE) if (input[k] !== undefined) set[k] = input[k];
@@ -51,6 +58,7 @@ const ROW_COLS = {
   storeUrl: schema.channels.storeUrl, authMethod: schema.channels.authMethod, consumerKey: schema.channels.consumerKey,
   username: schema.channels.username, pricesTaxInclusive: schema.channels.pricesTaxInclusive,
   smartMatchField: schema.channels.smartMatchField,
+  sellerId: schema.channels.sellerId, testMode: schema.channels.testMode,
   settings: schema.channels.settings,
   status: schema.channels.status, lastConnectedAt: schema.channels.lastConnectedAt,
   createdAt: schema.channels.createdAt, updatedAt: schema.channels.updatedAt,
@@ -86,11 +94,16 @@ export async function getChannel(tenantId: string, id: string): Promise<ChannelR
   });
 }
 
-export interface ChannelsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string }
+export interface ChannelsPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; kind?: ChannelKind }
 export async function listChannelsPage(tenantId: string, q: ChannelsPageQuery): Promise<{ rows: ChannelRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.channels;
-    const where: SQL | undefined = q.search ? ilike(c.name, `%${q.search}%`) : undefined;
+    const conds: SQL[] = [];
+    if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
+    // kind: site = pazaryeri OLMAYANLAR (Siteler sayfası), marketplace = yalnız pazaryerleri.
+    if (q.kind === "site") conds.push(sql`${c.type} not in ('trendyol')`);
+    if (q.kind === "marketplace") conds.push(inArray(c.type, MARKETPLACE_TYPES as ChannelType[]));
+    const where: SQL | undefined = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const col = q.sort?.id === "name" ? c.name : c.createdAt;
     const order = q.sort?.desc ?? (q.sort?.id !== "name") ? desc(col) : asc(col);
@@ -116,6 +129,7 @@ export async function getChannelCredentials(tenantId: string, id: string): Promi
       pricesTaxInclusive: row.pricesTaxInclusive, smartMatchField: row.smartMatchField as SmartMatchField,
       consumerKey: row.consumerKey, consumerSecret: row.consumerSecretEnc ? decryptSecret(row.consumerSecretEnc) : null,
       username: row.username, appPassword: row.appPasswordEnc ? decryptSecret(row.appPasswordEnc) : null,
+      sellerId: row.sellerId, testMode: row.testMode,
     };
   });
 }

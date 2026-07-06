@@ -14,6 +14,8 @@ import {
   smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, channelStock, fieldGate,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
+import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
+import type { MpBatchResult } from "@/lib/marketplace/types";
 
 /** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
 async function smartFinalPrice(tid: string, c: ChannelCredentials, msc: MscRow, channelId: string): Promise<number> {
@@ -489,6 +491,14 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
   const c = await getChannelCredentials(tid, channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   const pub = await getPublication(tid, mscId, channelId);
+  // Pazaryeri: üründeki kaydı Trendyol'dan SİLMEYİZ (stok 0 + yerel taslak) — mağaza güvenliği.
+  if (pub && isMarketplace(c.type)) {
+    try {
+      if (pub.externalSku) await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+      await setPublicationResult(tid, pub.id, { status: "draft", lastPublishedAt: null });
+      return { ok: true };
+    } catch (e) { return { ok: false, error: (e as Error).message }; }
+  }
   if (!pub || !pub.wooProductId) return { ok: false, error: "Yayın kaydı yok." };
   // SmartStore: ürün müşteriye ait olabilir → silme, yalnız yayından kaldır (Published=false).
   if (c.type === "smartstore") {
@@ -506,5 +516,122 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
     }
     await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
     return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+// ————————————————————————————————— Pazaryeri (Trendyol vb.) Yayını —————————————————————————————————
+
+export interface MpPublishPreview {
+  barcode: string; title: string; stockCode: string; salePrice: number; vatRate: number;
+  stock: number; desi: number; imageCount: number; hasDescription: boolean;
+}
+
+/** Pazaryeri yayın formu için MSC'den türetilen varsayılanlar + motor fiyatı (KDV dahil). */
+export async function getMpPublishPreview(mscId: string, channelId: string): Promise<{ ok: boolean; preview?: MpPublishPreview; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  const rules = toPrRules(await listActivePricingRules(tid));
+  const exVat = channelExVatPrice(msc, rules, channelId);
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  return {
+    ok: true,
+    preview: {
+      barcode: (msc.barcode ?? msc.sku ?? "").trim(),
+      title: msc.name,
+      stockCode: (msc.sku ?? msc.barcode ?? "").trim(),
+      salePrice: Number((exVat * (1 + vat / 100)).toFixed(2)),
+      vatRate: vat,
+      stock: msc.stock ?? 0,
+      desi: Math.max(1, Math.round(parseFloat(msc.weight ?? "") || 1)),
+      imageCount: (msc.images ?? []).length,
+      hasDescription: !!(msc.longDescription || msc.shortDescription),
+    },
+  };
+}
+
+export interface MpPublishSettings {
+  barcode: string;
+  categoryId: number; categoryName: string;
+  brandId: number; brandName: string;
+  cargoCompanyId: number;
+  attributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[];
+  manualStock: number;
+  updateFields?: string[] | null;
+}
+
+/** MSC'yi pazaryerine açar: ayarları kaydeder + ürünü gönderir → batch id döner (onay asenkron). */
+export async function publishToMarketplace(mscId: string, channelId: string, s: MpPublishSettings): Promise<{ ok: boolean; batchId?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c || !isMarketplace(c.type)) return { ok: false, error: "Pazaryeri bulunamadı." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  const barcode = s.barcode.trim();
+  if (!barcode) return { ok: false, error: "Barkod zorunlu (pazaryerinde ürün kimliğidir)." };
+  if (!s.categoryId) return { ok: false, error: "Kategori seçin." };
+  if (!s.brandId) return { ok: false, error: "Marka seçin." };
+  if (!s.cargoCompanyId) return { ok: false, error: "Kargo firması seçin." };
+  const images = (msc.images ?? []).filter(Boolean).slice(0, 8);
+  if (images.length === 0) return { ok: false, error: "Pazaryeri için en az 1 ürün görseli gerekli (MSC formundan ekleyin)." };
+
+  // Ayarları kaydet (barkod = externalSku; pazaryeri kimliği).
+  await upsertPublication(tid, {
+    mscId, channelId,
+    externalSku: barcode,
+    categoryId: s.categoryId, categoryName: s.categoryName,
+    brandId: s.brandId, brandName: s.brandName,
+    cargoCompanyId: s.cargoCompanyId,
+    mpAttributes: s.attributes,
+    manualStock: s.manualStock,
+    updateFields: s.updateFields ?? null,
+  });
+  const pub = await getPublication(tid, mscId, channelId);
+
+  const rules = toPrRules(await listActivePricingRules(tid));
+  const exVat = channelExVatPrice(msc, rules, channelId);
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  const sale = Number((exVat * (1 + vat / 100)).toFixed(2)); // pazaryeri fiyatları KDV dahil
+  if (!(sale > 0)) return { ok: false, error: "Satış fiyatı hesaplanamadı — MSC maliyet/marj alanlarını kontrol edin." };
+
+  const adapter = getMarketplaceAdapter(c.type);
+  const r = await adapter.publishProduct(c, {
+    barcode,
+    title: msc.name.slice(0, 100),
+    productMainId: (msc.modelNo ?? msc.sku ?? barcode).slice(0, 40),
+    brandId: s.brandId,
+    categoryId: s.categoryId,
+    quantity: channelStock(msc, s.manualStock),
+    stockCode: (msc.sku ?? barcode).slice(0, 100),
+    dimensionalWeight: Math.max(1, Math.round(parseFloat(msc.weight ?? "") || 1)),
+    description: (msc.longDescription || msc.shortDescription || msc.name).slice(0, 30000),
+    listPrice: sale,
+    salePrice: sale,
+    vatRate: Math.round(vat),
+    cargoCompanyId: s.cargoCompanyId,
+    images,
+    attributes: s.attributes,
+  });
+  if (!r.ok) return { ok: false, error: r.error };
+  if (pub && r.batchId) await upsertPublication(tid, { mscId, channelId, mpBatchId: r.batchId });
+  return { ok: true, batchId: r.batchId };
+}
+
+/** Son gönderimin batch durumunu sorgular; başarılıysa yayını "published" yapar. */
+export async function checkMpBatchStatus(mscId: string, channelId: string): Promise<{ ok: boolean; result?: MpBatchResult; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c || !isMarketplace(c.type)) return { ok: false, error: "Pazaryeri bulunamadı." };
+  const pub = await getPublication(tid, mscId, channelId);
+  if (!pub?.mpBatchId) return { ok: false, error: "Sorgulanacak gönderim yok — önce ürünü gönderin." };
+  try {
+    const result = await getMarketplaceAdapter(c.type).getBatchStatus(c, pub.mpBatchId);
+    if (result.status === "done" && result.failed === 0) {
+      await setPublicationResult(tid, pub.id, { status: "published", lastPublishedAt: new Date() });
+    }
+    return { ok: true, result };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

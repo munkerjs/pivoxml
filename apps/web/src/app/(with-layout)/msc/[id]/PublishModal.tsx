@@ -13,6 +13,7 @@ import {
   fetchWooTaxonomy, createWooBrand, createWooCategory, publishToChannel, fetchSmartTaxonomy, checkSmartSku,
   type WooTerm, type WooCategory, type WooTaxClass, type SmartTerm, type PublishSettings,
 } from "./publishActions";
+import { TrendyolPublish } from "./TrendyolPublish";
 
 /** Kategorileri hiyerarşik sıralayıp girinti ile etiketler. */
 function catOptions(cats: WooCategory[]): { value: string; label: string }[] {
@@ -103,6 +104,7 @@ function UpdateFieldsSection({ fields, value, onChange }: { fields: string[]; va
 }
 
 export function PublishModal(props: CommonProps) {
+  if (props.channelType === "trendyol") return <TrendyolPublish mscId={props.mscId} channelId={props.channelId} existing={props.existing} onDone={props.onDone} />;
   return props.channelType === "smartstore" ? <SmartPublish {...props} /> : <WooPublish {...props} />;
 }
 

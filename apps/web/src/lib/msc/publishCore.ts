@@ -8,6 +8,8 @@ import {
 // NOT: worker (tsx) `@/` alias'ını çözmüyor → bu zincirde relative import kullan.
 import { wooRequest } from "../woo/client";
 import { smartRequest } from "../smartstore/client";
+// DİKKAT: worker tsx "@/" alias'ını çözmez → relative import.
+import { isMarketplace, getMarketplaceAdapter } from "../marketplace/registry";
 import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
 
@@ -83,7 +85,8 @@ export interface SyncResult { ok: boolean; updated: number; failed: number; chec
 export async function syncPublishedPricesFor(tid: string, mscId: string): Promise<SyncResult> {
   const msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, updated: 0, failed: 0, checked: 0, error: "Ürün yok." };
-  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId);
+  // Pazaryeri yayınlarında kimlik barkod (externalSku); site yayınlarında wooProductId.
+  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId || p.externalSku);
   if (pubs.length === 0) return { ok: true, updated: 0, failed: 0, checked: 0 };
   const rules = toPrRules(await listActivePricingRules(tid));
   let updated = 0, failed = 0;
@@ -96,6 +99,22 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
     const wantPrice = !Array.isArray(uf) || uf.includes("price");
     const wantStock = !Array.isArray(uf) || uf.includes("stock");
     if (!wantPrice && !wantStock) continue;
+    if (isMarketplace(c.type)) {
+      // Pazaryeri: fiyatlar KDV DAHİL; batch onayı beklenmeden fiyat basılmaz (yalnız published).
+      if (pub.status !== "published" || !pub.externalSku) continue;
+      const exVat = channelExVatPrice(msc, rules, pub.channelId);
+      const vat = parseFloat(msc.vatRate ?? "") || 0;
+      const sale = Number((exVat * (1 + vat / 100)).toFixed(2));
+      const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
+      if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
+      if (wantStock) item.quantity = channelStock(msc, pub.manualStock);
+      try {
+        const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
+        if (r.ok) updated++; else failed++;
+      } catch { failed++; }
+      continue;
+    }
+    if (!pub.wooProductId && c.type !== "smartstore") { continue; } // site yayını ama ürün bağlı değil
     if (c.type === "smartstore") {
       // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; ek kargo fiyata dahil; hep pub'daki ürün/SKU güncellenir.
       const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
@@ -136,12 +155,20 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
 /** Ürün XML'den kaldırıldı: sitelerde SİLMEDEN stoğu 0'a çeker ve yayını "removed" işaretler.
  *  Ürün sitede yoksa (404) yayından düşürür. Etkilenen site sayısını döndürür. */
 export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ count: number }> {
-  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId && p.status !== "removed");
+  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => (p.wooProductId || p.externalSku) && p.status !== "removed");
   let count = 0;
   for (const pub of pubs) {
     const c = await getChannelCredentials(tid, pub.channelId);
     if (!c) continue;
     try {
+      if (isMarketplace(c.type)) {
+        // Pazaryeri: stoğu 0'a çek (ürünü silme), yayını removed işaretle.
+        if (pub.externalSku) await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+        await setPublicationResult(tid, pub.id, { status: "removed" });
+        count++;
+        continue;
+      }
+      if (!pub.wooProductId) continue;
       if (c.type === "smartstore") {
         const id = pub.wooProductId!;
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify({ StockQuantity: 0, Published: true }) });
