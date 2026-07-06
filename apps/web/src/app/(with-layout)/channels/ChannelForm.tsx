@@ -12,11 +12,11 @@ import { saveChannel, testConnection } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 
-export function ChannelForm({ channel, onDone }: { channel?: ChannelRow; onDone?: () => void }) {
+export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: ChannelRow; onDone?: () => void; lockWoo?: boolean; hint?: React.ReactNode }) {
   const editing = !!channel;
   const [f, setF] = useState({
     name: channel?.name ?? "",
-    type: (channel?.type ?? "woocommerce") as ChannelType,
+    type: (lockWoo ? "woocommerce" : (channel?.type ?? "woocommerce")) as ChannelType,
     storeUrl: channel?.storeUrl ?? "",
     authMethod: (channel?.authMethod ?? "app_password") as ChannelAuthMethod,
     consumerKey: channel?.consumerKey ?? "",
@@ -51,12 +51,13 @@ export function ChannelForm({ channel, onDone }: { channel?: ChannelRow; onDone?
     <form action={async (fd) => { setSaving(true); const res = await saveChannel(fd); setSaving(false); if (res.ok) { toast.success(editing ? "Site güncellendi" : "Site eklendi"); onDone?.(); } else toast.error(res.error ?? "Kaydedilemedi"); }} className="space-y-4">
       {editing && <input type="hidden" name="id" value={channel.id} />}
       <input type="hidden" name="type" value={f.type} />
+      {hint}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label>Site Adı</Label><Input name="name" value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="ör. Ana Mağaza" /></div>
         <div className="space-y-1.5">
           <Label className="flex items-center">Platform<InfoTip text="WooCommerce (WordPress REST) veya SmartStore (OData Web API)." /></Label>
-          <select value={f.type} onChange={(e) => set("type", e.target.value as ChannelType)} className={sel} disabled={editing}>
+          <select value={f.type} onChange={(e) => set("type", e.target.value as ChannelType)} className={sel} disabled={editing || lockWoo}>
             <option value="woocommerce">WooCommerce</option>
             <option value="smartstore">SmartStore</option>
           </select>

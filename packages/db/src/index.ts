@@ -30,8 +30,8 @@ export {
   listConditions, createCondition, deleteConditions, getRulesWithConditions,
 } from "./feeds-rules";
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
-export { upsertFeedProduct, bulkUpsertFeedProducts, markRemovedProducts, getFeedProductTabCounts, listFeedProductsPage, countFeedProducts, getFeedProductFacets, getFeedProduct, getProductHistory, listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts, productRegistrationDailyForTenant } from "./feeds-products";
-export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult, BulkUpsertResult, FeedProductChange, FieldDiff, FeedProductFilters, FeedProductFacets, ProductHistoryRow, ProductView, FeedProductTabCounts, PoolProductRow, PoolProductFilters, PoolProductsPageQuery, PoolFacets, ProductRegPoint } from "./feeds-products";
+export { upsertFeedProduct, bulkUpsertFeedProducts, markRemovedProducts, getFeedProductTabCounts, listFeedProductsPage, countFeedProducts, getFeedProductFacets, getFeedProduct, getProductHistory, listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts, productRegistrationDailyForTenant, reconcileFeedMatch } from "./feeds-products";
+export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult, BulkUpsertResult, FeedProductChange, FieldDiff, FeedProductFilters, FeedProductFacets, ProductHistoryRow, ProductView, FeedProductTabCounts, PoolProductRow, PoolProductFilters, PoolProductsPageQuery, PoolFacets, ProductRegPoint, FeedMatchRow } from "./feeds-products";
 export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct, diagnoseProduct } from "./feeds-pipeline";
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot, DiagnoseResult, DiagnoseOutcome, MapFieldTrace, RuleTraceEntry } from "./feeds-pipeline";
 export {

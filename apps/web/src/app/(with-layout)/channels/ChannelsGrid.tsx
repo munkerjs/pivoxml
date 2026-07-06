@@ -3,7 +3,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Plus, Store, PackageSearch, ArrowLeft } from "lucide-react";
 import type { ChannelRow } from "@velocity/db";
 import { DataGrid, type RowAction } from "@/components/common/DataGrid";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,7 @@ const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleString("tr
 export function ChannelsGrid() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<ChannelRow | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [createMode, setCreateMode] = useState<null | "choose" | "new" | "existing">(null);
   const reload = () => setReloadKey((k) => k + 1);
 
   const columns = useMemo<ColumnDef<ChannelRow, unknown>[]>(() => [
@@ -50,11 +50,34 @@ export function ChannelsGrid() {
         rowActions={rowActions}
         reloadKey={reloadKey}
         searchPlaceholder="Site ara…"
-        toolbarLeft={<Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" /> Yeni Site</Button>}
+        toolbarLeft={<Button size="sm" onClick={() => setCreateMode("choose")}><Plus className="size-4" /> Yeni Site</Button>}
         bulkActions={[{ label: "Seçilenleri sil", run: deleteChannels, confirm: "Seçili siteler silinsin mi?" }]}
       />
-      <Modal open={creating} onClose={() => setCreating(false)} title="Yeni Site" className="max-w-2xl">
-        <ChannelForm onDone={() => { setCreating(false); reload(); }} />
+      <Modal open={!!createMode} onClose={() => setCreateMode(null)} title={createMode === "existing" ? "Mevcut Mağaza Bağla (WooCommerce)" : createMode === "new" ? "Yeni Mağaza" : "Site Ekle"} className="max-w-2xl">
+        {createMode === "choose" && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button onClick={() => setCreateMode("existing")} className="flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent/40">
+              <Store className="size-6 text-primary" />
+              <div className="font-semibold">Mevcut Mağaza</div>
+              <p className="text-sm text-muted-foreground">Hâlihazırda satışta olan bir WooCommerce sitesini bağlayın. Ürünleri XML havuzuyla eşleştirip <strong>sadece kârlılığı/veriyi</strong> yönetiriz — mükerrer açmadan.</p>
+            </button>
+            <button onClick={() => setCreateMode("new")} className="flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-colors hover:border-primary/50 hover:bg-accent/40">
+              <PackageSearch className="size-6 text-primary" />
+              <div className="font-semibold">Yeni Mağaza</div>
+              <p className="text-sm text-muted-foreground">Sıfır ürünle başlayan bir mağaza (WooCommerce veya SmartStore). Ürünleri havuzdan biz yayınlarız.</p>
+            </button>
+          </div>
+        )}
+        {createMode === "new" && <ChannelForm onDone={() => { setCreateMode(null); reload(); }} />}
+        {createMode === "existing" && (
+          <ChannelForm lockWoo onDone={() => { setCreateMode(null); reload(); toast.info("Site eklendi. Sitedeki 'Devralma' sekmesinden test (kuru çalışma) çalıştırın."); }}
+            hint={
+              <>
+                <button type="button" onClick={() => setCreateMode("choose")} className="mb-1 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3" /> geri</button>
+                <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-muted-foreground">Mevcut mağaza modu. Bağladıktan sonra <strong>Devralma</strong> sekmesinde önce <strong>test (kuru çalışma)</strong> yapılır; hiçbir veri değişmez.</div>
+              </>
+            } />
+        )}
       </Modal>
       <Modal open={!!editing} onClose={() => setEditing(null)} title="Siteyi Düzenle" className="max-w-2xl">
         {editing && <ChannelForm channel={editing} onDone={() => { setEditing(null); reload(); }} />}

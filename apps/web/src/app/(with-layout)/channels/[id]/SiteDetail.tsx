@@ -20,6 +20,7 @@ import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
+import { ReconcileTab } from "./ReconcileTab";
 import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, type WooProduct, type WooOrder } from "./actions";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
@@ -59,6 +60,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <TabsTrigger value="brands">Markalar</TabsTrigger>
             <TabsTrigger value="attributes">Nitelikler</TabsTrigger>
             <TabsTrigger value="blog">Yazılar</TabsTrigger>
+            <TabsTrigger value="reconcile">Devralma</TabsTrigger>
           </>}
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
@@ -70,6 +72,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsContent value="brands" className="pt-4"><BrandManager channelId={channel.id} /></TabsContent>
           <TabsContent value="attributes" className="pt-4"><AttributeManager channelId={channel.id} /></TabsContent>
           <TabsContent value="blog" className="pt-4"><BlogManager channelId={channel.id} /></TabsContent>
+          <TabsContent value="reconcile" className="pt-4"><ReconcileTab channelId={channel.id} /></TabsContent>
         </>}
         <TabsContent value="settings" className="pt-4"><SettingsTab channel={channel} /></TabsContent>
         <TabsContent value="permissions" className="pt-4"><PermissionsTab channel={channel} /></TabsContent>

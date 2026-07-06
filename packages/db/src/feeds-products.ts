@@ -2,6 +2,28 @@ import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, lte, s
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
+export interface FeedMatchRow { feedName: string | null; feedSku: string | null; costTry: number | null; currency: string | null; supplierCount: number }
+/** Verilen anahtarları (Woo SKU'ları) havuz ürünleriyle eşleştirir — mağaza devralma kuru-çalışması. Salt-okunur. */
+export async function reconcileFeedMatch(tenantId: string, keys: string[]): Promise<Record<string, FeedMatchRow>> {
+  const clean = [...new Set(keys.map((k) => k.trim()).filter(Boolean))];
+  if (clean.length === 0) return {};
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({
+      key: schema.feedProducts.matchValue,
+      costTry: sql<string>`min(${schema.feedProducts.priceConverted})`,
+      supplierCount: sql<number>`count(distinct ${schema.feedProducts.supplierId})::int`,
+      feedName: sql<string>`(array_agg(${schema.feedProducts.name} order by ${schema.feedProducts.priceConverted} nulls last))[1]`,
+      feedSku: sql<string>`(array_agg(${schema.feedProducts.sku} order by ${schema.feedProducts.priceConverted} nulls last))[1]`,
+      currency: sql<string>`(array_agg(${schema.feedProducts.currency} order by ${schema.feedProducts.priceConverted} nulls last))[1]`,
+    }).from(schema.feedProducts)
+      .where(and(eq(schema.feedProducts.status, true), inArray(schema.feedProducts.matchValue, clean)))
+      .groupBy(schema.feedProducts.matchValue);
+    const out: Record<string, FeedMatchRow> = {};
+    for (const r of rows) out[r.key] = { feedName: r.feedName ?? null, feedSku: r.feedSku ?? null, costTry: r.costTry != null ? Number(r.costTry) : null, currency: r.currency ?? null, supplierCount: Number(r.supplierCount) };
+    return out;
+  });
+}
+
 export interface ProductRegPoint { day: string; created: number; updated: number }
 
 /** Tenant'ın son N günlük kayıtlı (havuz) ürün logları: güne göre yeni kayıt + güncellenen. */
