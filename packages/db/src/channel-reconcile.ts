@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, gte, ilike, lt, lte, or, sql, count } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, ilike, isNotNull, lt, lte, or, sql, count } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -15,10 +15,11 @@ export interface ReconcileItemRow {
   id: string; channelId: string; channelName?: string; wooId: number; wooName: string; sku: string;
   wooPrice: string | null; wooStock: number | null; matched: boolean; feedName: string | null;
   costTry: string | null; listTry: string | null; marginPct: string | null;
-  feedMarginPct: string | null; proposedPrice: string | null; supplierCount: number;
+  feedMarginPct: string | null; proposedPrice: string | null;
+  adoptedMscId: string | null; supplierCount: number;
 }
 export interface ReconcileQuery { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }
-export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean }
+export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean }
 
 /** Bir kanalın eski tarama satırlarını sil (yeni taramadan önce). */
 export async function clearReconcileItems(tenantId: string, channelId: string): Promise<void> {
@@ -149,6 +150,7 @@ function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: Reco
   if (filter?.onlyLoss) conds.push(lt(c.marginPct, "0"));
   if (filter?.onlyLowMargin) conds.push(and(eq(c.matched, true), gte(c.marginPct, "0"), lt(c.marginPct, String(RECONCILE_LOW_MARGIN)))!);
   if (filter?.onlySuspicious) conds.push(and(eq(c.matched, true), or(gt(c.marginPct, String(RECONCILE_SUSPICIOUS_MARGIN)), lte(c.costTry, "0.01")))!);
+  if (filter?.onlyAdopted) conds.push(isNotNull(c.adoptedMscId));
   return conds.length ? and(...conds) : undefined;
 }
 
@@ -166,6 +168,7 @@ export async function listReconcileItemsPage(tenantId: string, channelId: string
       feedName: schema.channelReconcileItems.feedName, costTry: schema.channelReconcileItems.costTry, listTry: schema.channelReconcileItems.listTry,
       marginPct: schema.channelReconcileItems.marginPct,
       feedMarginPct: schema.channelReconcileItems.feedMarginPct, proposedPrice: schema.channelReconcileItems.proposedPrice,
+      adoptedMscId: schema.channelReconcileItems.adoptedMscId,
       supplierCount: schema.channelReconcileItems.supplierCount,
     }).from(schema.channelReconcileItems).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as ReconcileItemRow[], total: Number(total) };
@@ -186,6 +189,7 @@ export async function listReconcileItemsForTenant(tenantId: string, q: Reconcile
       feedName: schema.channelReconcileItems.feedName, costTry: schema.channelReconcileItems.costTry, listTry: schema.channelReconcileItems.listTry,
       marginPct: schema.channelReconcileItems.marginPct,
       feedMarginPct: schema.channelReconcileItems.feedMarginPct, proposedPrice: schema.channelReconcileItems.proposedPrice,
+      adoptedMscId: schema.channelReconcileItems.adoptedMscId,
       supplierCount: schema.channelReconcileItems.supplierCount,
     }).from(schema.channelReconcileItems)
       .leftJoin(schema.channels, eq(schema.channels.id, schema.channelReconcileItems.channelId))

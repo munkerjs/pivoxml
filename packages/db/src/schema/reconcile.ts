@@ -1,6 +1,7 @@
 import { pgTable, uuid, text, integer, numeric, boolean, timestamp, index } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
+import { masterStockCards } from "./feeds";
 
 /** Mağaza devralma taraması — her Woo ürünü için 1 satır (son tarama). Salt-analiz; kaynak değiştirmez. */
 export const channelReconcileItems = pgTable("channel_reconcile_items", {
@@ -21,6 +22,9 @@ export const channelReconcileItems = pgTable("channel_reconcile_items", {
   // Devralınca uygulanacak "bizim marj"ımız (feed default kâr marjı, yoksa tedarikçininki) + bu marjla önerilen satış fiyatı.
   feedMarginPct: numeric("feed_margin_pct", { precision: 6, scale: 2 }),
   proposedPrice: numeric("proposed_price", { precision: 14, scale: 4 }),
+  // Faz 2 devralma: bağlanan MSC (+ MSC bu devralmada mı oluşturuldu — geri almada yalnız bunlar silinir).
+  adoptedMscId: uuid("adopted_msc_id").references(() => masterStockCards.id, { onDelete: "set null" }),
+  adoptedCreated: boolean("adopted_created").notNull().default(false),
   supplierCount: integer("supplier_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

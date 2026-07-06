@@ -498,6 +498,13 @@
       "when": 1783382400000,
       "tag": "0070_reconcile_proposed_price",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1783404000000,
+      "tag": "0071_reconcile_adoption",
+      "breakpoints": true
     }
   ]
 }

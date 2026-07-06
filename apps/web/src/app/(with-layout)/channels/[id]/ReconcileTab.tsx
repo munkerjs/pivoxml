@@ -2,16 +2,18 @@
 import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { ReconcileSummary, ReconcileItemRow } from "@velocity/db";
-import { FlaskConical, Play, Square, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import type { ReconcileSummary, ReconcileItemRow, AdoptStats } from "@velocity/db";
+import { FlaskConical, Play, Square, RefreshCw, Link2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/Modal";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
-import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool } from "./reconcileActions";
+import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool, adoptBatch, getAdoptInfo, undoAdopt } from "./reconcileActions";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
-type Filt = "all" | "matched" | "siteonly" | "lowmargin" | "loss" | "suspicious";
+type Filt = "all" | "matched" | "siteonly" | "lowmargin" | "loss" | "suspicious" | "adopted";
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return <div className="rounded-lg border bg-card px-4 py-3"><div className="text-xs text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${tone ?? ""}`}>{value}</div></div>;
@@ -26,8 +28,45 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const [filt, setFilt] = React.useState<Filt>("all");
   const [reloadKey, setReloadKey] = React.useState(0);
   const cancelRef = React.useRef(false);
+  // Devralma (Faz 2)
+  const [adopt, setAdopt] = React.useState<AdoptStats | null>(null);
+  const [adopting, setAdopting] = React.useState(false);
+  const [adoptDone, setAdoptDone] = React.useState(0);
+  const [selIds, setSelIds] = React.useState<string[]>([]);
+  const [confirm, setConfirm] = React.useState<null | "all" | "selected" | "undo">(null);
+  const adoptCancelRef = React.useRef(false);
 
-  React.useEffect(() => { getReconcileStatus(channelId).then((s) => { setSum(s); setFetched(s?.fetched ?? 0); }); }, [channelId]);
+  const loadAdopt = React.useCallback(() => { getAdoptInfo(channelId).then(setAdopt); }, [channelId]);
+  React.useEffect(() => { getReconcileStatus(channelId).then((s) => { setSum(s); setFetched(s?.fetched ?? 0); }); loadAdopt(); }, [channelId, loadAdopt]);
+
+  // Devralma partileri: siteye İSTEK ATMAZ (yalnız bizim DB). ids verilirse yalnız seçilenler.
+  const runAdopt = async (ids?: string[]) => {
+    setConfirm(null); adoptCancelRef.current = false;
+    setAdopting(true); setAdoptDone(0);
+    let total = 0;
+    try {
+      for (;;) {
+        if (adoptCancelRef.current) { toast.info("Devralma durduruldu — yapılanlar geçerli, kalanlar bekliyor"); break; }
+        const r = await adoptBatch(channelId, ids);
+        if (!r.ok || !r.result) { toast.error(r.error ?? "Devralma hatası"); break; }
+        total += r.result.processed;
+        setAdoptDone(total);
+        if (r.result.remaining <= 0 || r.result.processed === 0) {
+          toast.success(`Devralma tamam — ${total.toLocaleString("tr-TR")} ürün bağlandı (siteye istek atılmadı)`);
+          break;
+        }
+      }
+    } catch (e) { toast.error("Hata: " + (e as Error).message); }
+    setAdopting(false); setSelIds([]); setReloadKey((k) => k + 1); loadAdopt();
+  };
+
+  const runUndo = async () => {
+    setConfirm(null); setAdopting(true);
+    const r = await undoAdopt(channelId);
+    if (r.ok) toast.success(`Geri alındı — ${r.removedPublications} yayın bağı, ${r.removedMscs} MSC kaldırıldı`);
+    else toast.error(r.error ?? "Geri alınamadı");
+    setAdopting(false); setReloadKey((k) => k + 1); loadAdopt();
+  };
 
   const run = async () => {
     cancelRef.current = false;
@@ -59,7 +98,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
     onlyMatched: filt === "matched", onlySiteOnly: filt === "siteonly", onlyLoss: filt === "loss",
-    onlyLowMargin: filt === "lowmargin", onlySuspicious: filt === "suspicious",
+    onlyLowMargin: filt === "lowmargin", onlySuspicious: filt === "suspicious", onlyAdopted: filt === "adopted",
   }), [channelId, filt]);
 
   const columns = React.useMemo<ColumnDef<ReconcileItemRow, unknown>[]>(() => [
@@ -89,9 +128,12 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
       );
     } },
     { accessorKey: "wooStock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{row.original.wooStock ?? "—"}</span> },
+    { id: "adopted", header: "Devralma", enableSorting: false, cell: ({ row }) => row.original.adoptedMscId
+      ? <Link href={`/msc/${row.original.adoptedMscId}`} className="inline-flex"><Badge variant="success" className="gap-1"><Link2 className="size-3" /> Devralındı</Badge></Link>
+      : <span className="text-xs text-muted-foreground">—</span> },
   ], []);
 
-  const filters = (["all", "matched", "siteonly", "lowmargin", "loss", "suspicious"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", lowmargin: "Kârsız / Düşük", loss: "Zararına", suspicious: "⚠ Şüpheli" }[k] }));
+  const filters = (["all", "matched", "siteonly", "lowmargin", "loss", "suspicious", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", lowmargin: "Kârsız / Düşük", loss: "Zararına", suspicious: "⚠ Şüpheli", adopted: "Devralınan" }[k] }));
   const showGrid = (sum?.status === "done" || (fetched > 0)) && !scanning || (scanning && fetched > 300);
 
   return (
@@ -153,14 +195,85 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
         </>
       )}
 
+      {sum?.status === "done" && !scanning && (
+        <div className="rounded-xl border bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 font-semibold"><Link2 className="size-4 text-primary" /> Devralma <Badge variant="outline">Faz 2 — siteye yazmaz</Badge></div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Eşleşen ürünleri mevcut Woo ürünüyle MSC&apos;ye bağlar (yeni ürün açmaz, kopya oluşturmaz). Fiyatlar <strong>mevcut haliyle korunur</strong>; hiçbir alan senkron edilmez.
+              </p>
+              {adopt && (
+                <div className="mt-2 flex flex-wrap gap-4 text-sm tabular-nums">
+                  <span>Devralındı: <strong className="text-emerald-600">{adopt.adopted.toLocaleString("tr-TR")}</strong></span>
+                  <span>Aday: <strong>{adopt.candidates.toLocaleString("tr-TR")}</strong></span>
+                  <span title="Şüpheli eşleşmeler otomatik devralınmaz; grid'den elle seçilirse devralınabilir">⚠ Hariç (şüpheli): <strong className="text-amber-600">{adopt.suspiciousExcluded.toLocaleString("tr-TR")}</strong></span>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {adopting ? (
+                <Button variant="outline" onClick={() => { adoptCancelRef.current = true; }}><Square className="size-4" /> Durdur</Button>
+              ) : (
+                <>
+                  {selIds.length > 0 && <Button variant="outline" onClick={() => setConfirm("selected")}><Link2 className="size-4" /> Seçilenleri Devral ({selIds.length})</Button>}
+                  <Button onClick={() => setConfirm("all")} disabled={!adopt || adopt.candidates === 0}><Link2 className="size-4" /> Tümünü Devral</Button>
+                  {(adopt?.adopted ?? 0) > 0 && <Button variant="ghost" className="text-destructive" onClick={() => setConfirm("undo")}><Undo2 className="size-4" /> Geri Al</Button>}
+                </>
+              )}
+            </div>
+          </div>
+          {adopting && (
+            <div className="mt-3 rounded-lg border bg-muted/30 p-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium">Devralınıyor… <span className="tabular-nums text-primary">{adoptDone.toLocaleString("tr-TR")}</span> ürün bağlandı</span>
+                <span className="text-xs text-muted-foreground">Siteye istek atılmıyor</span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className="h-full w-1/3 animate-pulse rounded-full bg-primary" /></div>
+            </div>
+          )}
+        </div>
+      )}
+
       {showGrid && (
         <>
           <div className="flex flex-wrap gap-1.5">
             {filters.map((f) => <Button key={f.k} size="sm" variant={filt === f.k ? "secondary" : "ghost"} onClick={() => { setFilt(f.k); setReloadKey((k) => k + 1); }}>{f.label}</Button>)}
           </div>
-          <DataGrid<ReconcileItemRow> columns={columns} fetcher={fetcher} getRowId={(r) => r.id} reloadKey={reloadKey} searchPlaceholder="Ürün adı / SKU ara…" />
+          <DataGrid<ReconcileItemRow> columns={columns} fetcher={fetcher} getRowId={(r) => r.id} reloadKey={reloadKey} searchPlaceholder="Ürün adı / SKU ara…"
+            enableSelection onSelectionChange={setSelIds} />
         </>
       )}
+
+      <Modal open={confirm === "all" || confirm === "selected"} onClose={() => setConfirm(null)} title="Devralmayı Onayla">
+        <div className="space-y-3">
+          <p className="text-sm">
+            {confirm === "selected"
+              ? <><strong>{selIds.length.toLocaleString("tr-TR")}</strong> seçili ürün devralınacak.</>
+              : <><strong>{(adopt?.candidates ?? 0).toLocaleString("tr-TR")}</strong> eşleşen ürün devralınacak (⚠ şüpheliler hariç).</>}
+          </p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>Siteye <strong>hiçbir veri yazılmaz</strong> — yalnız Velocity&apos;de ürün kartı + bağ kurulur.</li>
+            <li>Fiyatlar <strong>mevcut haliyle korunur</strong> (marj, mevcut fiyatı verecek şekilde hesaplanır).</li>
+            <li>Ürünler &quot;Yayınlanan Ürünler&quot;e düşer; senkron alanları <strong>kapalı</strong> başlar.</li>
+            <li>İstediğin an <strong>Geri Al</strong> ile tamamen geri sarılır.</li>
+          </ul>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setConfirm(null)}>Vazgeç</Button>
+            <Button onClick={() => runAdopt(confirm === "selected" ? selIds : undefined)}><Link2 className="size-4" /> Devral</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={confirm === "undo"} onClose={() => setConfirm(null)} title="Devralmayı Geri Al">
+        <div className="space-y-3">
+          <p className="text-sm">Bu kanaldaki <strong>{(adopt?.adopted ?? 0).toLocaleString("tr-TR")}</strong> devralma bağı silinecek; devralmada oluşturulan (başka yayını olmayan) ürün kartları kaldırılacak. Siteye dokunulmaz.</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setConfirm(null)}>Vazgeç</Button>
+            <Button variant="destructive" onClick={runUndo}><Undo2 className="size-4" /> Geri Al</Button>
+          </div>
+        </div>
+      </Modal>
 
       {!scanning && (!sum || sum.status === "idle") && <p className="text-sm text-muted-foreground">Henüz tarama yapılmadı. &quot;Taramayı Başlat&quot; ile sitedeki tüm ürünleri havuzla eşleştirip kârlılık tablosunu çıkarın.</p>}
     </div>

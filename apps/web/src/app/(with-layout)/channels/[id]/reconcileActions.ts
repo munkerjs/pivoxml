@@ -4,8 +4,9 @@
 import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
-  recomputeReconcileFromPool,
+  recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
+  type AdoptBatchResult, type AdoptStats,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
@@ -125,8 +126,37 @@ export async function getReconcileStatus(channelId: string): Promise<ReconcileSu
   return ch?.settings?.reconcile ?? null;
 }
 
+/* ============ FAZ 2 — DEVRALMA (siteye SIFIR yazım; yalnız bizim DB) ============ */
+
+/** Bir parti devral (istemci döngüsü çağırır). ids verilirse yalnız o satırlar (şüpheli filtresi uygulanmaz). */
+export async function adoptBatch(channelId: string, ids?: string[]): Promise<{ ok: boolean; result?: AdoptBatchResult; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    const result = await adoptReconcileBatch(tid, channelId, { ids, limit: 200 });
+    return { ok: true, result };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Devralma durum sayıları (kartlar). */
+export async function getAdoptInfo(channelId: string): Promise<AdoptStats | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  try { return await getAdoptStats(tid, channelId); } catch { return null; }
+}
+
+/** Devralmayı geri al (siteye dokunmadan; bu kanalın devralma bağları + devralmada oluşan MSC'ler). */
+export async function undoAdopt(channelId: string): Promise<{ ok: boolean; removedPublications?: number; removedMscs?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    const r = await undoAdoption(tid, channelId);
+    return { ok: true, removedPublications: r.removedPublications, removedMscs: r.removedMscs };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 /** Kaydedilmiş tarama satırları (DataGrid fetcher). */
-export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
+export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);

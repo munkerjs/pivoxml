@@ -101,3 +101,5 @@ export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, upd
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
 export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileAgg, recomputeReconcileFromPool } from "./channel-reconcile";
 export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg } from "./channel-reconcile";
+export { adoptReconcileBatch, getAdoptStats, undoAdoption } from "./channel-adopt";
+export type { AdoptBatchResult, AdoptStats } from "./channel-adopt";

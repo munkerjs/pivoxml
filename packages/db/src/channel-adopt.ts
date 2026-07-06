@@ -1,0 +1,245 @@
+import { sql } from "drizzle-orm";
+import { withTenant } from "./client";
+import { bulkCreateMscFromProducts } from "./msc";
+import { RECONCILE_SUSPICIOUS_MARGIN } from "./channel-reconcile";
+
+/**
+ * MAĞAZA DEVRALMA — FAZ 2 (BAĞLAMA). Siteye SIFIR yazım: yalnız bizim DB'de MSC + yayın bağı kurar.
+ * Spec: docs/superpowers/specs/2026-07-06-store-adoption-live-design.md
+ * - Mevcut site fiyatı KORUNUR: yeni MSC'ye supplier_margin=0 + margin_type='fixed' +
+ *   margin_value=(hedefNet − netMaliyetTRY)/fx geri-hesabı (motor: (cost_foreign×(1+sup/100)+mv)×fx).
+ * - Yayın updateFields=[] → hiçbir alan senkron edilmez (null "hepsi" demek olduğundan boş dizi ZORUNLU).
+ * - Bu modülde HTTP/Woo çağrısı YOKTUR (sıfır-yazım garantisi statik olarak da doğrulanabilir).
+ */
+
+export interface AdoptBatchResult {
+  processed: number;       // bu partide işaretlenen satır
+  createdMsc: number;      // yeni oluşturulan MSC
+  linkedExisting: number;  // zaten var olan MSC'ye bağlanan
+  skipped: number;         // atlanan (feed ürünü yok / MSC başka ürüne bağlı)
+  remaining: number;       // devralınmayı bekleyen aday sayısı (parti sonrası)
+}
+export interface AdoptStats { adopted: number; candidates: number; suspiciousExcluded: number }
+
+type Row = { id: string; sku: string; wooId: number; wooPrice: string | null };
+
+const rowsOf = (r: unknown): Record<string, unknown>[] =>
+  ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Record<string, unknown>[];
+
+const SUSP = sql`(margin_pct > ${RECONCILE_SUSPICIOUS_MARGIN} or coalesce(cost_try, 0) <= 0.01)`;
+
+// Drizzle sql şablonu JS dizisini tuple'a açar → any(array[...]) kurmak gerekir.
+const uuidArr = (v: string[]) => sql`array[${sql.join(v.map((x) => sql`${x}::uuid`), sql`, `)}]`;
+const txtArr = (v: string[]) => sql`array[${sql.join(v.map((x) => sql`${x}`), sql`, `)}]::text[]`;
+
+/** Bir parti devral: aday satırları MSC'ye (yoksa oluşturarak) bağlar + yayın kaydı açar + işaretler. */
+export async function adoptReconcileBatch(
+  tenantId: string,
+  channelId: string,
+  opts: { ids?: string[]; limit?: number } = {},
+): Promise<AdoptBatchResult> {
+  const limit = opts.limit ?? 200;
+  const res: AdoptBatchResult = { processed: 0, createdMsc: 0, linkedExisting: 0, skipped: 0, remaining: 0 };
+
+  // 1) Adaylar + kanal KDV ayarı. ids verilirse (elle seçim) şüpheli filtresi UYGULANMAZ (bilinçli seçim).
+  const { rows, taxInc } = await withTenant(tenantId, async (tx) => {
+    const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId}`))[0];
+    if (!ch) throw new Error("Kanal bulunamadı.");
+    const base = sql`channel_id = ${channelId} and matched and adopted_msc_id is null and sku <> ''`;
+    const where = opts.ids?.length
+      ? sql`${base} and id = any(${uuidArr(opts.ids)})`
+      : sql`${base} and not ${SUSP}`;
+    const list = rowsOf(await tx.execute(sql`
+      select id, sku, woo_id, woo_price from channel_reconcile_items where ${where} order by id limit ${limit}
+    `));
+    return {
+      taxInc: !!ch.prices_tax_inclusive,
+      rows: list.map((r): Row => ({ id: String(r.id), sku: String(r.sku), wooId: Number(r.woo_id), wooPrice: r.woo_price != null ? String(r.woo_price) : null })),
+    };
+  });
+  if (rows.length === 0) return res;
+
+  // 2) SKU → en ucuz aktif feed ürünü (taramayla aynı kural: min net maliyet).
+  const skus = [...new Set(rows.map((r) => r.sku))];
+  const fpBySku = await withTenant(tenantId, async (tx) => {
+    const list = rowsOf(await tx.execute(sql`
+      select distinct on (p.match_value) p.match_value as key, p.id
+      from feed_products p
+      where p.status = true and p.match_value = any(${txtArr(skus)})
+      order by p.match_value, (p.price_converted
+        * (1 - coalesce(p.discount1,0)/100) * (1 - coalesce(p.discount2,0)/100)
+        * (1 - coalesce(p.discount3,0)/100) * (1 - coalesce(p.discount4,0)/100)
+        * (1 - coalesce(p.discount5,0)/100)) asc nulls last
+    `));
+    return new Map(list.map((r) => [String(r.key), String(r.id)]));
+  });
+
+  // 3) Var olan MSC'ler (sourceFeedProductId ile) — yenilerle ayrım için ÖNCE oku.
+  const fpIds = [...new Set([...fpBySku.values()])];
+  const readMscByFp = async (): Promise<Map<string, string>> =>
+    withTenant(tenantId, async (tx) => {
+      const list = rowsOf(await tx.execute(sql`
+        select id, source_feed_product_id as fp from master_stock_cards where source_feed_product_id = any(${uuidArr(fpIds)})
+      `));
+      return new Map(list.map((r) => [String(r.fp), String(r.id)]));
+    });
+  const beforeMap = await readMscByFp();
+
+  // 4) Eksik MSC'leri oluştur (mükerrer koruması bulkCreate içinde de var).
+  const toCreate = fpIds.filter((id) => !beforeMap.has(id));
+  if (toCreate.length) await bulkCreateMscFromProducts(tenantId, toCreate);
+  const afterMap = await readMscByFp();
+  const newMscIds = new Set([...afterMap.entries()].filter(([fp]) => !beforeMap.has(fp)).map(([, msc]) => msc));
+
+  // Satır → MSC eşlemesi (feed ürünü bulunamayanlar atlanır; havuz değişmiş olabilir).
+  type Linked = Row & { mscId: string; isNew: boolean };
+  const linked: Linked[] = [];
+  for (const r of rows) {
+    const fp = fpBySku.get(r.sku);
+    const msc = fp ? afterMap.get(fp) : undefined;
+    if (!msc) { res.skipped++; continue; }
+    linked.push({ ...r, mscId: msc, isNew: newMscIds.has(msc) });
+  }
+  if (linked.length === 0) { res.remaining = await countCandidates(tenantId, channelId, opts.ids); return res; }
+
+  // 5) YENİ MSC'lere fiyat geri-hesabı (mevcut site fiyatı korunur) + published=true.
+  //    Mevcut MSC'lerin marjına DOKUNULMAZ (başka kanalları etkiler) — yalnız published=true yapılır.
+  //    Aynı MSC'ye birden çok satır düşerse ilk satırın fiyatı esas alınır (distinct on).
+  const newWithPrice = [...new Map(linked.filter((l) => l.isNew).map((l) => [l.mscId, l])).values()];
+  await withTenant(tenantId, async (tx) => {
+    if (newWithPrice.length) {
+      const values = sql.join(newWithPrice.map((l) => sql`(${l.mscId}::uuid, ${l.wooPrice}::numeric)`), sql`, `);
+      await tx.execute(sql`
+        update master_stock_cards m set
+          supplier_margin = case when v.woo_price is not null then 0 else m.supplier_margin end,
+          margin_type = case when v.woo_price is not null then 'fixed'::msc_margin_type else m.margin_type end,
+          margin_value = case when v.woo_price is not null and coalesce(m.fx_rate, 1) > 0 then
+            round((
+              (v.woo_price / (case when ${taxInc} then (1 + coalesce(m.vat_rate, 0) / 100) else 1 end))
+              - (coalesce(m.list_price, 0)
+                 * (1 - coalesce(m.discount1,0)/100) * (1 - coalesce(m.discount2,0)/100)
+                 * (1 - coalesce(m.discount3,0)/100) * (1 - coalesce(m.discount4,0)/100)
+                 * (1 - coalesce(m.discount5,0)/100)
+                 * coalesce(m.fx_rate, 1))
+            ) / coalesce(nullif(m.fx_rate, 0), 1), 4)
+            else m.margin_value end,
+          published = true,
+          updated_at = now()
+        from (values ${values}) as v(id, woo_price)
+        where m.id = v.id::uuid
+      `);
+    }
+    const existingIds = [...new Set(linked.filter((l) => !l.isNew).map((l) => l.mscId))];
+    if (existingIds.length) {
+      await tx.execute(sql`update master_stock_cards set published = true, updated_at = now() where id = any(${uuidArr(existingIds)}) and published = false`);
+    }
+  });
+
+  // 6) Yayın bağları: (mscId, channelId) upsert + wooProductId/status. Tek MSC bu kanalda tek ürüne bağlanır;
+  //    çakışan (aynı SKU'lu ikinci Woo ürünü) atlanır.
+  const marks: { rowId: string; mscId: string; created: boolean }[] = [];
+  await withTenant(tenantId, async (tx) => {
+    const mscIds = [...new Set(linked.map((l) => l.mscId))];
+    const pubs = rowsOf(await tx.execute(sql`
+      select id, msc_id, woo_product_id from msc_publications where channel_id = ${channelId} and msc_id = any(${uuidArr(mscIds)})
+    `));
+    const pubByMsc = new Map(pubs.map((p) => [String(p.msc_id), { id: String(p.id), wooId: p.woo_product_id != null ? Number(p.woo_product_id) : null }]));
+    const claimed = new Set<string>(); // aynı partide aynı MSC'yi iki satır almasın
+
+    for (const l of linked) {
+      const pub = pubByMsc.get(l.mscId);
+      if (claimed.has(l.mscId) || (pub && pub.wooId != null && pub.wooId !== l.wooId)) { res.skipped++; continue; }
+      claimed.add(l.mscId);
+      if (pub) {
+        await tx.execute(sql`
+          update msc_publications set woo_product_id = ${l.wooId}, status = 'published',
+            update_fields = coalesce(update_fields, '[]'::jsonb), updated_at = now()
+          where id = ${pub.id}::uuid
+        `);
+      } else {
+        await tx.execute(sql`
+          insert into msc_publications (tenant_id, msc_id, channel_id, woo_product_id, status, update_fields, manual_stock)
+          values (${tenantId}::uuid, ${l.mscId}::uuid, ${channelId}::uuid, ${l.wooId}, 'published', '[]'::jsonb, 0)
+          on conflict (msc_id, channel_id) do update set woo_product_id = excluded.woo_product_id, status = 'published', updated_at = now()
+        `);
+      }
+      marks.push({ rowId: l.id, mscId: l.mscId, created: l.isNew });
+      if (l.isNew) res.createdMsc++; else res.linkedExisting++;
+    }
+
+    // 7) Tarama satırlarını işaretle.
+    if (marks.length) {
+      const mv = sql.join(marks.map((m) => sql`(${m.rowId}::uuid, ${m.mscId}::uuid, ${m.created})`), sql`, `);
+      await tx.execute(sql`
+        update channel_reconcile_items c set adopted_msc_id = v.msc_id, adopted_created = v.created
+        from (values ${mv}) as v(id, msc_id, created)
+        where c.id = v.id
+      `);
+    }
+  });
+
+  res.processed = marks.length;
+  res.remaining = await countCandidates(tenantId, channelId, opts.ids);
+  return res;
+}
+
+/** Devralınmayı bekleyen aday sayısı (ids verilirse o kümede kalanlar). */
+async function countCandidates(tenantId: string, channelId: string, ids?: string[]): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const base = sql`channel_id = ${channelId} and matched and adopted_msc_id is null and sku <> ''`;
+    const where = ids?.length ? sql`${base} and id = any(${uuidArr(ids)})` : sql`${base} and not ${SUSP}`;
+    const r = rowsOf(await tx.execute(sql`select count(*)::int as c from channel_reconcile_items where ${where}`))[0];
+    return Number(r?.c ?? 0);
+  });
+}
+
+/** Devralma durum sayıları (UI kartları). */
+export async function getAdoptStats(tenantId: string, channelId: string): Promise<AdoptStats> {
+  return withTenant(tenantId, async (tx) => {
+    const r = rowsOf(await tx.execute(sql`
+      select
+        count(*) filter (where adopted_msc_id is not null)::int as adopted,
+        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and not ${SUSP})::int as candidates,
+        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and ${SUSP})::int as suspicious
+      from channel_reconcile_items where channel_id = ${channelId}
+    `))[0];
+    return { adopted: Number(r?.adopted ?? 0), candidates: Number(r?.candidates ?? 0), suspiciousExcluded: Number(r?.suspicious ?? 0) };
+  });
+}
+
+/**
+ * Devralmayı geri al (kanal bazında, siteye dokunmadan):
+ * bu kanaldaki devralma yayın bağları silinir; devralmada OLUŞTURULAN ve başka yayını kalmayan
+ * MSC'ler silinir (öncesinde var olanlara dokunulmaz); tarama işaretleri temizlenir.
+ */
+export async function undoAdoption(tenantId: string, channelId: string): Promise<{ removedPublications: number; removedMscs: number; cleared: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = rowsOf(await tx.execute(sql`
+      select distinct adopted_msc_id as msc, bool_or(adopted_created) as created
+      from channel_reconcile_items where channel_id = ${channelId} and adopted_msc_id is not null
+      group by adopted_msc_id
+    `));
+    if (rows.length === 0) return { removedPublications: 0, removedMscs: 0, cleared: 0 };
+    const allIds = rows.map((r) => String(r.msc));
+    const createdIds = rows.filter((r) => !!r.created).map((r) => String(r.msc));
+
+    // Önce işaretleri temizle: MSC silinince FK (set null) adopted_msc_id'yi kendisi sıfırlar ama
+    // adopted_created bayrağı kalırdı — sıralama bu yüzden önemli.
+    const cleared = rowsOf(await tx.execute(sql`
+      update channel_reconcile_items set adopted_msc_id = null, adopted_created = false
+      where channel_id = ${channelId} and (adopted_msc_id is not null or adopted_created) returning id
+    `)).length;
+    const delPubs = rowsOf(await tx.execute(sql`
+      delete from msc_publications where channel_id = ${channelId} and msc_id = any(${uuidArr(allIds)}) returning id
+    `)).length;
+    let delMscs = 0;
+    if (createdIds.length) {
+      delMscs = rowsOf(await tx.execute(sql`
+        delete from master_stock_cards m where m.id = any(${uuidArr(createdIds)})
+          and not exists (select 1 from msc_publications p where p.msc_id = m.id)
+        returning m.id
+      `)).length;
+    }
+    return { removedPublications: delPubs, removedMscs: delMscs, cleared };
+  });
+}
