@@ -21,7 +21,7 @@ import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
 import { ReconcileTab } from "./ReconcileTab";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, type WooProduct, type WooOrder } from "./actions";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
@@ -95,6 +95,8 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
   const [margins, setMargins] = React.useState<Record<number, { marginType: string; marginValue: string | null }>>({});
   const [mscMap, setMscMap] = React.useState<Record<number, string>>({});
   const [cats, setCats] = React.useState<WooCat[]>([]);
+  // Havuz maliyeti (SKU→net maliyet): görünen sayfanın SKU'ları havuzla eşleştirilir → Maliyet/Kâr/Marj kolonları.
+  const [pool, setPool] = React.useState<Record<string, { costTry: number | null; feedName: string | null }>>({});
   React.useEffect(() => {
     getStoreCurrency(channelId).then(setCur); getProductMargins(channelId).then(setMargins);
     getProductMscMap(channelId).then(setMscMap); listWooCategories(channelId).then((r) => { if (r.ok) setCats(r.items ?? []); });
@@ -107,7 +109,11 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
     const r = await fetchSiteProductsPage(channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filters);
     if (!r.ok) { toast.error(r.error ?? "Yüklenemedi"); return { rows: [], total: 0 }; }
-    return { rows: r.rows ?? [], total: r.total ?? 0 };
+    const rows = r.rows ?? [];
+    // Sayfadaki SKU'ları havuzla eşleştir (yerel DB — siteye ekstra istek yok).
+    const skus = [...new Set(rows.map((p) => p.sku).filter(Boolean))];
+    if (skus.length) fetchPoolCosts(skus).then((m) => setPool((prev) => ({ ...prev, ...m }))).catch(() => {});
+    return { rows, total: r.total ?? 0 };
   }, [channelId, filters]);
 
   const columns = React.useMemo<ColumnDef<WooProduct, unknown>[]>(() => [
@@ -115,11 +121,30 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
     { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => openProduct(row.original)} title={mscMap[row.original.id] ? "Bizden yayınlandı — MSC detayı" : "WooCommerce'de düzenle"}>{row.original.name || "—"}</button> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums whitespace-nowrap">{priceFmt(row.original.regularPrice || row.original.price)}</span> },
+    { id: "cost", header: "Maliyet", enableSorting: false, cell: ({ row }) => {
+      const m = row.original.sku ? pool[row.original.sku] : undefined;
+      if (!m || m.costTry == null) return <span className="text-muted-foreground text-xs">havuzda yok</span>;
+      return <span className="tabular-nums whitespace-nowrap" title={m.feedName ?? undefined}>₺{m.costTry.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}</span>;
+    } },
+    { id: "profit", header: "Kâr", enableSorting: false, cell: ({ row }) => {
+      const m = row.original.sku ? pool[row.original.sku] : undefined;
+      const price = Number(row.original.regularPrice || row.original.price);
+      if (!m || m.costTry == null || !isFinite(price) || price <= 0) return <span className="text-muted-foreground">—</span>;
+      const k = price - m.costTry;
+      return <span className={`tabular-nums font-semibold whitespace-nowrap ${k < 0 ? "text-destructive" : Math.abs(k) < 0.01 ? "text-amber-600" : "text-emerald-600"}`}>{k > 0 ? "+" : ""}₺{k.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}</span>;
+    } },
+    { id: "curMargin", header: "Marj", enableSorting: false, cell: ({ row }) => {
+      const m = row.original.sku ? pool[row.original.sku] : undefined;
+      const price = Number(row.original.regularPrice || row.original.price);
+      if (!m || m.costTry == null || m.costTry <= 0 || !isFinite(price) || price <= 0) return <span className="text-muted-foreground">—</span>;
+      const pctv = ((price - m.costTry) / m.costTry) * 100;
+      return <span className={`tabular-nums font-semibold ${pctv < 0 ? "text-destructive" : pctv < 10 ? "text-amber-600" : "text-emerald-600"}`}>%{pctv.toFixed(1)}</span>;
+    } },
     { id: "margin", header: "Hedef Marj", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-emerald-600">{marginFmt(margins[row.original.id])}</span> },
     { id: "sales", header: "Satış", cell: ({ row }) => <span className="tabular-nums" title="Bugüne kadar satış adedi">{row.original.totalSales || 0}</span> },
     { id: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.stock ?? <span className="text-muted-foreground">{row.original.stockStatus === "instock" ? "Var" : "Yok"}</span>}</span> },
     { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{row.original.status}</Badge> },
-  ], [adminBase, margins, cur, mscMap]);
+  ], [adminBase, margins, cur, mscMap, pool]);
 
   const rowActions = (p: WooProduct): RowAction[] => [
     { label: mscMap[p.id] ? "Ürün Detayı (bizde)" : "Düzenle", onClick: () => openProduct(p) },

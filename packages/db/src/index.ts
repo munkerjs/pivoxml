@@ -99,5 +99,5 @@ export { listCustomFields, createCustomField, updateCustomField, deleteCustomFie
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
 export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
-export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileAgg } from "./channel-reconcile";
+export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileAgg, recomputeReconcileFromPool } from "./channel-reconcile";
 export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg } from "./channel-reconcile";

@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, reconcileFeedMatch, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
@@ -81,6 +81,18 @@ function decodeHtmlEntities(s: string): string {
     .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ");
+}
+
+/** Görünen sayfadaki SKU'ları havuzla eşleştir → net maliyet (Ürünler sekmesinde Maliyet/Kâr/Marj için). Salt-okunur. */
+export async function fetchPoolCosts(skus: string[]): Promise<Record<string, { costTry: number | null; feedName: string | null }>> {
+  const tid = await currentTenantId();
+  if (!tid || skus.length === 0) return {};
+  try {
+    const m = await reconcileFeedMatch(tid, skus);
+    const out: Record<string, { costTry: number | null; feedName: string | null }> = {};
+    for (const [k, v] of Object.entries(m)) out[k] = { costTry: v.costTry, feedName: v.feedName };
+    return out;
+  } catch { return {}; }
 }
 
 /** Mağaza para birimi (kod + sembol) — Woo /data/currencies/current. */

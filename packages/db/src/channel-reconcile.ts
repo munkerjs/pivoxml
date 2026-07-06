@@ -57,6 +57,63 @@ export async function getReconcileAgg(tenantId: string, channelId: string): Prom
   });
 }
 
+/**
+ * Son taramayı SİTEYE DOKUNMADAN havuzdan yeniden hesaplar: saklanan Woo satırlarının (sku, woo_price)
+ * üzerine feed_products'tan güncel net maliyet / marj / önerilen fiyatı yazar. Woo isteği YOK —
+ * geliştirme/iyileştirmeler son tarama üzerinden yapılabilir, site yorulmaz.
+ * targetMargin: feed/tedarikçide varsayılan kâr marjı yoksa önerilen fiyat için yedek marj (%).
+ */
+export async function recomputeReconcileFromPool(tenantId: string, channelId: string, targetMargin?: number | null): Promise<void> {
+  const tm = targetMargin != null && Number.isFinite(targetMargin) ? targetMargin : null;
+  await withTenant(tenantId, async (tx) => {
+    // 1) Havuzda eşleşenler: en ucuz kaynağın net maliyeti + feed/tedarikçi marjı (bulkCreateMscFromProducts önceliği).
+    await tx.execute(sql`
+      with fm as (
+        select p.match_value as key,
+               min(nc.net_cost) as cost,
+               min(p.price_converted) as list,
+               count(distinct p.supplier_id)::int as sup_count,
+               (array_agg(p.name order by nc.net_cost nulls last))[1] as feed_name,
+               (array_agg(p.sku order by nc.net_cost nulls last))[1] as feed_sku,
+               (array_agg(coalesce(sf.default_profit_margin, sup.default_profit_margin) order by nc.net_cost nulls last))[1] as fmargin
+        from feed_products p
+        left join supplier_feeds sf on sf.id = p.feed_id
+        left join suppliers sup on sup.id = p.supplier_id
+        cross join lateral (select p.price_converted
+          * (1 - coalesce(p.discount1,0)/100) * (1 - coalesce(p.discount2,0)/100)
+          * (1 - coalesce(p.discount3,0)/100) * (1 - coalesce(p.discount4,0)/100)
+          * (1 - coalesce(p.discount5,0)/100) as net_cost) nc
+        where p.status = true
+          and p.match_value in (select distinct sku from channel_reconcile_items where channel_id = ${channelId} and sku <> '')
+        group by p.match_value
+      )
+      update channel_reconcile_items c set
+        matched = true,
+        feed_name = fm.feed_name,
+        feed_sku = fm.feed_sku,
+        cost_try = fm.cost,
+        list_try = fm.list,
+        supplier_count = fm.sup_count,
+        margin_pct = case when fm.cost > 0 and c.woo_price is not null then round(((c.woo_price - fm.cost) / fm.cost) * 100, 2) end,
+        feed_margin_pct = coalesce(fm.fmargin, ${tm}::numeric),
+        proposed_price = case when fm.cost is not null and coalesce(fm.fmargin, ${tm}::numeric) is not null
+                              then fm.cost * (1 + coalesce(fm.fmargin, ${tm}::numeric) / 100) end
+      from fm
+      where c.channel_id = ${channelId} and c.sku = fm.key
+    `);
+    // 2) Havuzda (artık) olmayanlar: eşleşme alanlarını temizle.
+    await tx.execute(sql`
+      update channel_reconcile_items c set
+        matched = false, feed_name = null, feed_sku = null, cost_try = null, list_try = null,
+        margin_pct = null, feed_margin_pct = null, proposed_price = null, supplier_count = 0
+      where c.channel_id = ${channelId}
+        and (c.sku = '' or not exists (
+          select 1 from feed_products p where p.status = true and p.match_value = c.sku
+        ))
+    `);
+  });
+}
+
 /** Tarama satırlarını topluca ekle (worker parça parça çağırır). */
 export async function insertReconcileItems(tenantId: string, channelId: string, rows: ReconcileItemInput[]): Promise<void> {
   if (rows.length === 0) return;
@@ -79,6 +136,7 @@ const SORT_COL: Record<string, any> = {
   costTry: schema.channelReconcileItems.costTry,
   proposedPrice: schema.channelReconcileItems.proposedPrice,
   wooName: schema.channelReconcileItems.wooName,
+  profit: sql`(${schema.channelReconcileItems.wooPrice} - ${schema.channelReconcileItems.costTry})`,
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 

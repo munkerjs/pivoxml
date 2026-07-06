@@ -4,6 +4,7 @@
 import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
+  recomputeReconcileFromPool,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -95,6 +96,25 @@ export async function failReconcileScan(channelId: string, error: string): Promi
   const tid = await currentTenantId();
   if (!tid) return;
   await setChannelSettings(tid, channelId, { reconcile: { status: "error", finishedAt: new Date().toISOString(), error } });
+}
+
+/** Son taramayı SİTEYE DOKUNMADAN havuzdan yeniden hesapla (Woo isteği yok) + özeti tazele. */
+export async function refreshReconcileFromPool(channelId: string, targetMargin?: number): Promise<{ ok: boolean; summary?: ReconcileSummary; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    await recomputeReconcileFromPool(tid, channelId, targetMargin ?? null);
+    const agg = await getReconcileAgg(tid, channelId);
+    if (agg.total === 0) return { ok: false, error: "Kayıtlı tarama yok — önce siteyi bir kez tarayın." };
+    const summary: ReconcileSummary = {
+      status: "done", finishedAt: new Date().toISOString(),
+      total: agg.total, matched: agg.matched, siteOnly: agg.siteOnly, profitable: agg.profitable,
+      breakeven: agg.breakeven, loss: agg.loss, suspicious: agg.suspicious,
+      avgMarginPct: agg.avgMarginPct, medianMarginPct: agg.medianMarginPct,
+    };
+    await setChannelSettings(tid, channelId, { reconcile: summary });
+    return { ok: true, summary };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Kaydedilmiş tarama durumu/özeti. */
