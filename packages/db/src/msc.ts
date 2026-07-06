@@ -269,6 +269,18 @@ export async function createMasterStockCard(tenantId: string, input: MscInput): 
   });
 }
 
+/** MSC'leri siler — yayını (msc_publications) olanlar korunur (önce yayından kaldırılmalı). */
+export async function deleteMasterStockCards(tenantId: string, ids: string[]): Promise<{ deleted: number; blocked: number }> {
+  if (ids.length === 0) return { deleted: 0, blocked: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const msc = schema.masterStockCards;
+    const del = await tx.delete(msc)
+      .where(and(inArray(msc.id, ids), sql`not exists (select 1 from msc_publications p where p.msc_id = ${msc.id})`))
+      .returning({ id: msc.id });
+    return { deleted: del.length, blocked: ids.length - del.length };
+  });
+}
+
 export async function updateMasterStockCard(tenantId: string, id: string, patch: Partial<MscInput>): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     const set: Record<string, unknown> = { updatedAt: new Date() };

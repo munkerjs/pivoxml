@@ -3,7 +3,10 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { toast } from "sonner";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +14,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { fetchMscPage } from "./actions";
+import { fetchMscPage, deleteMscs } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -49,6 +52,17 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
+  const [del, setDel] = useState<MscRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const removeMsc = async () => {
+    if (!del) return;
+    setDeleting(true);
+    const r = await deleteMscs([del.id]);
+    setDeleting(false); setDel(null);
+    if (!r.ok) { toast.error(r.error ?? "Silinemedi"); return; }
+    if ((r.blocked ?? 0) > 0) toast.error("Silinemedi: ürün bir sitede yayında — önce yayından kaldırın.");
+    else { toast.success("Ürün kartı silindi"); setReloadKey((k) => k + 1); }
+  };
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
   const eff = { ...filters, ...baseFilter }; // baseFilter her zaman geçerli (ör. Satıştaki Ürünler → sold:"yes")
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -148,6 +162,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   );
 
   return (
+    <>
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff)}
@@ -160,7 +175,18 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
       initialData={reloadKey === 0 ? initialData : undefined}
+      rowActions={(r): RowAction[] => [{ label: "Sil", danger: true, onClick: () => setDel(r) }]}
     />
+    <Modal open={!!del} onClose={() => !deleting && setDel(null)} title="Ürün Kartını Sil">
+      <div className="space-y-3">
+        <p className="text-sm"><strong>{del?.name || "—"}</strong> kartı silinecek. Sitede yayında olan kartlar silinemez (önce yayından kaldırılmalı). Bu işlem geri alınamaz.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setDel(null)} disabled={deleting}>Vazgeç</Button>
+          <Button variant="destructive" onClick={removeMsc} disabled={deleting}>Sil</Button>
+        </div>
+      </div>
+    </Modal>
+    </>
   );
 }
 

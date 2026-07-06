@@ -1,5 +1,5 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
@@ -7,18 +7,40 @@ import { resyncPublishedFull } from "./[id]/publishActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
-/** Manuel (feed'siz) ürün kartı oluşturur — XML'den gelmeyen ürünleri tek merkezden yönetip kanallara dağıtmak için.
+export interface ManualMscInput {
+  name: string; sku?: string; barcode?: string; brand?: string; category?: string;
+  listPrice?: string; marginValue?: string; vatRate?: string; stock?: number;
+}
+
+/** Manuel (feed'siz) ürün kartı oluşturur — form doldurulup KAYDEDİLİNCE çağrılır (boş kart yaratılmaz).
+ * published=false → kart İşlem Bekleyenler'e düşer; görsel/açıklama gibi detaylar oradaki formdan tamamlanır.
  * Feed senkronları bu kartlara DOKUNMAZ (kaynağı yok); fiyat motoru + yayınlama aynen çalışır. */
-export async function createManualMsc(): Promise<{ ok: boolean; id?: string; error?: string }> {
+export async function createManualMsc(input: ManualMscInput): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const name = (input.name ?? "").trim();
+  if (!name) return { ok: false, error: "Ürün adı zorunlu." };
+  const num = (v?: string) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) && n >= 0 ? String(n) : null; };
+  try {
+    const { id } = await createMasterStockCard(tid, {
+      name, sku: input.sku?.trim() || null, barcode: input.barcode?.trim() || null,
+      brand: input.brand?.trim() || null, category: input.category?.trim() || null,
+      listPrice: num(input.listPrice), marginValue: num(input.marginValue), vatRate: num(input.vatRate),
+      costCurrency: "TRY", saleCurrency: "TRY", fxRate: "1",
+      marginType: "percent", published: false,
+      stock: Number.isFinite(input.stock) && (input.stock as number) >= 0 ? Math.floor(input.stock as number) : 0,
+    });
+    return { ok: true, id };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** MSC sil — yayında olanlar silinmez (önce siteden yayından kaldırılmalı). */
+export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?: number; blocked?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
-    const { id } = await createMasterStockCard(tid, {
-      name: "Yeni Manuel Ürün",
-      costCurrency: "TRY", saleCurrency: "TRY", fxRate: "1",
-      marginType: "percent", published: false, stock: 0,
-    });
-    return { ok: true, id };
+    const r = await deleteMasterStockCards(tid, ids);
+    return { ok: true, deleted: r.deleted, blocked: r.blocked };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
