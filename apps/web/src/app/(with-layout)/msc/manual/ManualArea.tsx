@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { MscGrid } from "../MscGrid";
 import { NewManualButton } from "./NewManualButton";
 import { CatalogManager } from "./CatalogManager";
+import { CategoryTree } from "./CategoryTree";
 
 /** Manuel ürünler alanı: Ürünler sekmesi (grid + oluşturma) + katalog sekmeleri (marka/kategori/birim/KDV). */
 export function ManualArea({ facets, catalog }: { facets: MscFacets; catalog: CatalogSets }) {
@@ -31,7 +32,7 @@ export function ManualArea({ facets, catalog }: { facets: MscFacets; catalog: Ca
         <CatalogManager kind="brand" title="Markalar" placeholder="Ör. EPSON" initial={catalog.brands} />
       </TabsContent>
       <TabsContent value="category" className="pt-4">
-        <CatalogManager kind="category" title="Kategoriler" placeholder="Ör. Kırtasiye" initial={catalog.categories} />
+        <CategoryTree initial={catalog.categories} />
       </TabsContent>
       <TabsContent value="unit" className="pt-4">
         <CatalogManager kind="unit" title="Stok Birimi" placeholder="Ör. Adet, Kutu, Paket" initial={catalog.units} />

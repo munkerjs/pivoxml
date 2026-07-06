@@ -9,19 +9,25 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
 import { createManualMsc } from "../actions";
+import { fetchAllCatalog } from "./catalogActions";
 
 const EMPTY = { name: "", sku: "", barcode: "", brand: "", category: "", unit: "", listPrice: "", marginValue: "", vatRate: "", stock: "0" };
 
-/** Form-önce akış: modal doldurulup KAYDEDİLİNCE kart oluşur. Marka/Kategori/Birim/KDV katalog sekmelerinden beslenir. */
-export function NewManualButton({ catalog, onCreated }: { catalog: CatalogSets; onCreated?: () => void }) {
+/** Form-önce akış: modal doldurulup KAYDEDİLİNCE kart oluşur. Marka/Kategori/Birim/KDV katalog sekmelerinden beslenir.
+ *  Açılışta katalog TAZE çekilir (sekmede eklenenler anında görünsün — eski server anlık görüntüsü bug'ı). */
+export function NewManualButton({ catalog: initialCatalog, onCreated }: { catalog: CatalogSets; onCreated?: () => void }) {
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const [catalog, setCatalog] = React.useState<CatalogSets>(initialCatalog);
   const [f, setF] = React.useState(EMPTY);
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
   const setV = (k: keyof typeof EMPTY) => (v: string) => setF((s) => ({ ...s, [k]: v }));
 
+  const openModal = () => { setOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
+
   const opts = (arr: { value: string }[]): SelectOption[] => arr.map((i) => ({ value: i.value, label: i.value }));
   const vatOpts: SelectOption[] = catalog.vats.map((i) => ({ value: i.value, label: `%${i.value}` }));
+  const categoryOpts: SelectOption[] = catalog.categoryOptions.map((o) => ({ value: o.value, label: o.label }));
 
   const save = async () => {
     if (!f.name.trim()) { toast.error("Ürün adı zorunlu."); return; }
@@ -41,7 +47,7 @@ export function NewManualButton({ catalog, onCreated }: { catalog: CatalogSets; 
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}><Plus className="size-4" /> Yeni Manuel Ürün</Button>
+      <Button onClick={openModal}><Plus className="size-4" /> Yeni Manuel Ürün</Button>
       <Modal open={open} onClose={() => !busy && setOpen(false)} title="Yeni Manuel Ürün" className="max-w-lg">
         <div className="space-y-3">
           <Field label="Ürün Adı *"><Input value={f.name} onChange={set("name")} placeholder="Ör. Ahşap Kalemlik" autoFocus /></Field>
@@ -51,7 +57,7 @@ export function NewManualButton({ catalog, onCreated }: { catalog: CatalogSets; 
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Marka"><SearchSelect value={f.brand} onChange={setV("brand")} options={opts(catalog.brands)} allLabel="— Seçiniz —" placeholder="Markalar sekmesinden ekleyin" /></Field>
-            <Field label="Kategori"><SearchSelect value={f.category} onChange={setV("category")} options={opts(catalog.categories)} allLabel="— Seçiniz —" placeholder="Kategoriler sekmesinden ekleyin" /></Field>
+            <Field label="Kategori"><SearchSelect value={f.category} onChange={setV("category")} options={categoryOpts} allLabel="— Seçiniz —" placeholder="Kategoriler sekmesinden ekleyin" /></Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Maliyet (₺, KDV hariç)"><Input type="number" min="0" step="0.01" value={f.listPrice} onChange={set("listPrice")} placeholder="0.00" /></Field>
