@@ -3,7 +3,8 @@
   "version": "4.4.3",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack -p 3100",
+    "dev": "concurrently -n web,worker -c cyan,magenta \"pnpm run dev:web\" \"pnpm run worker:watch\"",
+    "dev:web": "next dev --webpack -p 3100",
     "build": "next build --webpack",
     "start": "next start -p 3100",
     "lint": "next lint",
@@ -63,6 +64,7 @@
     "@types/react-dom": "19.1.5",
     "@typescript-eslint/eslint-plugin": "^8.36.0",
     "@typescript-eslint/parser": "^8.36.0",
+    "concurrently": "^10.0.3",
     "eslint": "^9.27.0",
     "eslint-config-next": "16.1.6",
     "eslint-config-prettier": "^9.1.0",
