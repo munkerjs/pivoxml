@@ -301,9 +301,16 @@ export function DataGrid<T>({
               </TableRow>
             ))}
           </TableHeader>
-          <TableBody>
-            {loading ? (
-              <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Yükleniyor…</TableCell></TableRow>
+          <TableBody className={loading && rows.length > 0 ? "opacity-50 transition-opacity" : undefined}>
+            {loading && rows.length === 0 ? (
+              // İlk yükleme: iskelet satırları (kademeli his, blank yerine).
+              Array.from({ length: Math.min(pagination.pageSize, 8) }).map((_, i) => (
+                <TableRow key={`sk_${i}`}>
+                  {Array.from({ length: colCount }).map((__, j) => (
+                    <TableCell key={j}><div className="h-4 w-full animate-pulse rounded bg-muted" /></TableCell>
+                  ))}
+                </TableRow>
+              ))
             ) : total === 0 ? (
               <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Kayıt yok</TableCell></TableRow>
             ) : table.getRowModel().rows.map((row) => (
