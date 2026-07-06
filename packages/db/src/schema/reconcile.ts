@@ -18,6 +18,9 @@ export const channelReconcileItems = pgTable("channel_reconcile_items", {
   costTry: numeric("cost_try", { precision: 14, scale: 4 }),
   listTry: numeric("list_try", { precision: 14, scale: 4 }),
   marginPct: numeric("margin_pct", { precision: 10, scale: 2 }),
+  // Devralınca uygulanacak "bizim marj"ımız (feed default kâr marjı, yoksa tedarikçininki) + bu marjla önerilen satış fiyatı.
+  feedMarginPct: numeric("feed_margin_pct", { precision: 6, scale: 2 }),
+  proposedPrice: numeric("proposed_price", { precision: 14, scale: 4 }),
   supplierCount: integer("supplier_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

@@ -11,7 +11,7 @@ import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReco
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
-type Filt = "all" | "matched" | "siteonly" | "loss";
+type Filt = "all" | "matched" | "siteonly" | "lowmargin" | "loss" | "suspicious";
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return <div className="rounded-lg border bg-card px-4 py-3"><div className="text-xs text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${tone ?? ""}`}>{value}</div></div>;
@@ -21,6 +21,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const [sum, setSum] = React.useState<ReconcileSummary | null>(null);
   const [scanning, setScanning] = React.useState(false);
   const [fetched, setFetched] = React.useState(0);
+  const [targetMargin, setTargetMargin] = React.useState(30);
   const [filt, setFilt] = React.useState<Filt>("all");
   const [reloadKey, setReloadKey] = React.useState(0);
   const cancelRef = React.useRef(false);
@@ -36,7 +37,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     try {
       for (;;) {
         if (cancelRef.current) { await failReconcileScan(channelId, "Kullanıcı durdurdu"); toast.info("Tarama durduruldu"); break; }
-        const r = await scanReconcileBatch(channelId, page);
+        const r = await scanReconcileBatch(channelId, page, targetMargin);
         if (!r.ok) { await failReconcileScan(channelId, r.error ?? "hata"); toast.error(r.error ?? "Tarama hatası"); break; }
         setFetched(r.fetched);
         if (r.nextPage == null) { const s = await finalizeReconcileScan(channelId); setSum(s); setReloadKey((k) => k + 1); toast.success(`Tarama bitti — ${r.fetched.toLocaleString("tr-TR")} ürün`); break; }
@@ -48,6 +49,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
     onlyMatched: filt === "matched", onlySiteOnly: filt === "siteonly", onlyLoss: filt === "loss",
+    onlyLowMargin: filt === "lowmargin", onlySuspicious: filt === "suspicious",
   }), [channelId, filt]);
 
   const columns = React.useMemo<ColumnDef<ReconcileItemRow, unknown>[]>(() => [
@@ -57,10 +59,23 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     { accessorKey: "wooPrice", header: "Site Fiyatı", cell: ({ row }) => <span className="tabular-nums">{tl(row.original.wooPrice)}</span> },
     { accessorKey: "costTry", header: "Net Maliyet", cell: ({ row }) => <span className="tabular-nums" title={row.original.listTry ? `Liste: ${tl(row.original.listTry)}` : undefined}>{tl(row.original.costTry)}</span> },
     { accessorKey: "marginPct", header: "Mevcut Marj", cell: ({ row }) => { const m = row.original.marginPct == null ? null : Number(row.original.marginPct); return <span className={`tabular-nums font-semibold ${m == null ? "text-muted-foreground" : m < 0 ? "text-destructive" : m < 10 ? "text-amber-600" : "text-emerald-600"}`}>{pct(row.original.marginPct)}</span>; } },
+    { accessorKey: "proposedPrice", header: "Önerilen Fiyat", cell: ({ row }) => {
+      const pp = row.original.proposedPrice; if (pp == null) return <span className="text-muted-foreground">—</span>;
+      const site = row.original.wooPrice == null ? null : Number(row.original.wooPrice);
+      const diff = site == null ? null : Number(pp) - site;
+      return (
+        <span className="tabular-nums" title={row.original.feedMarginPct != null ? `Bizim marj %${row.original.feedMarginPct} ile` : undefined}>
+          <span className="font-medium">{tl(pp)}</span>
+          {diff != null && Math.abs(diff) >= 0.01 && (
+            <span className={`ml-1 text-xs ${diff > 0 ? "text-emerald-600" : "text-muted-foreground"}`}>{diff > 0 ? "+" : ""}{tl(diff)}</span>
+          )}
+        </span>
+      );
+    } },
     { accessorKey: "wooStock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{row.original.wooStock ?? "—"}</span> },
   ], []);
 
-  const filters = (["all", "matched", "siteonly", "loss"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", loss: "Zararına" }[k] }));
+  const filters = (["all", "matched", "siteonly", "lowmargin", "loss", "suspicious"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", lowmargin: "Kârsız / Düşük", loss: "Zararına", suspicious: "⚠ Şüpheli" }[k] }));
   const showGrid = (sum?.status === "done" || (fetched > 0)) && !scanning || (scanning && fetched > 300);
 
   return (
@@ -75,7 +90,18 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
         </div>
         {scanning
           ? <Button variant="outline" onClick={() => { cancelRef.current = true; }}><Square className="size-4" /> Durdur</Button>
-          : <Button onClick={run}><Play className="size-4" /> Taramayı Başlat</Button>}
+          : (
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Feed/tedarikçide varsayılan kâr marjı yoksa önerilen fiyat için kullanılır">
+                Hedef marj
+                <input type="number" min={0} max={999} value={targetMargin}
+                  onChange={(e) => setTargetMargin(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-16 rounded-md border border-input bg-transparent px-2 py-1 text-right text-sm tabular-nums shadow-xs outline-none focus:ring-1 focus:ring-ring" />
+                %
+              </label>
+              <Button onClick={run}><Play className="size-4" /> Taramayı Başlat</Button>
+            </div>
+          )}
       </div>
 
       {scanning && (
@@ -91,15 +117,17 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
       {sum?.status === "done" && !scanning && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
             <Stat label="Toplam Woo Ürünü" value={(sum.total ?? 0).toLocaleString("tr-TR")} />
             <Stat label="Havuzda Eşleşen" value={(sum.matched ?? 0).toLocaleString("tr-TR")} tone="text-emerald-600" />
             <Stat label="Havuzda Yok" value={(sum.siteOnly ?? 0).toLocaleString("tr-TR")} tone="text-muted-foreground" />
-            <Stat label="Kârlı" value={(sum.profitable ?? 0).toLocaleString("tr-TR")} tone="text-emerald-600" />
-            <Stat label="Zarar / Düşük" value={(sum.loss ?? 0).toLocaleString("tr-TR")} tone={(sum.loss ?? 0) > 0 ? "text-destructive" : ""} />
+            <Stat label="Kârlı (≥%5)" value={(sum.profitable ?? 0).toLocaleString("tr-TR")} tone="text-emerald-600" />
+            <Stat label="Kârsız / Düşük (<%5)" value={(sum.breakeven ?? 0).toLocaleString("tr-TR")} tone={(sum.breakeven ?? 0) > 0 ? "text-amber-600" : ""} />
+            <Stat label="Zararına (<0)" value={(sum.loss ?? 0).toLocaleString("tr-TR")} tone={(sum.loss ?? 0) > 0 ? "text-destructive" : ""} />
+            <Stat label="⚠ Şüpheli Eşleşme" value={(sum.suspicious ?? 0).toLocaleString("tr-TR")} tone={(sum.suspicious ?? 0) > 0 ? "text-amber-600" : ""} />
             <Stat label="Medyan Marj" value={pct(sum.medianMarginPct ?? null)} tone={(sum.medianMarginPct ?? 0) < 0 ? "text-destructive" : (sum.medianMarginPct ?? 0) < 10 ? "text-amber-600" : "text-emerald-600"} />
           </div>
-          <p className="text-xs text-muted-foreground">Net maliyet = havuz liste × tedarikçi iskontoları (iskonto yoksa = liste = XML fiyatı). Ortalama %{sum.avgMarginPct?.toFixed(1) ?? "—"} (aşırı-kârlılardan şişebilir; medyan daha temsili). Son tarama: {sum.finishedAt ? new Date(sum.finishedAt).toLocaleString("tr-TR") : "—"}.</p>
+          <p className="text-xs text-muted-foreground">Net maliyet = havuz liste × tedarikçi iskontoları (iskonto yoksa = liste = XML fiyatı). Önerilen fiyat = net maliyet × (1 + bizim marj%) — devralınca uygulanacak satış (KDV hariç). Ortalama %{sum.avgMarginPct?.toFixed(1) ?? "—"} (şüpheli aşırı-değerler hariç; medyan daha temsili). <strong>Şüpheli</strong> = marj &gt;%{500} veya net maliyet ≈ ₺0 (muhtemelen hatalı SKU eşleşmesi). Son tarama: {sum.finishedAt ? new Date(sum.finishedAt).toLocaleString("tr-TR") : "—"}.</p>
         </>
       )}
 

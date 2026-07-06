@@ -27,8 +27,9 @@ export async function beginReconcileScan(channelId: string): Promise<{ ok: boole
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Bir parça (BATCH_PAGES sayfa) tara: oku → eşleştir → sakla → ilerlemeyi güncelle. */
-export async function scanReconcileBatch(channelId: string, page: number): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
+/** Bir parça (BATCH_PAGES sayfa) tara: oku → eşleştir → sakla → ilerlemeyi güncelle.
+ * targetMargin = feed/tedarikçide varsayılan kâr marjı YOKSA önerilen fiyat için kullanılacak yedek marj (%). */
+export async function scanReconcileBatch(channelId: string, page: number, targetMargin?: number): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, nextPage: null, fetched: 0, error: "Oturum yok." };
   const c = await getChannelCredentials(tid, channelId);
@@ -59,7 +60,11 @@ export async function scanReconcileBatch(channelId: string, page: number): Promi
     const m = p.sku ? map[p.sku] : undefined;
     let marginPct: number | null = null;
     if (m && m.costTry != null && m.costTry > 0 && p.price != null) marginPct = ((p.price - m.costTry) / m.costTry) * 100;
-    return { wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock, matched: !!m, feedName: m?.feedName ?? null, feedSku: m?.feedSku ?? null, costTry: m?.costTry ?? null, listTry: m?.listTry ?? null, marginPct, supplierCount: m?.supplierCount ?? 0 };
+    // Önerilen satış = net maliyet × (1 + bizim marj%). Marj = feed/tedarikçi varsayılanı, yoksa kullanıcı hedef marjı.
+    // Devralınca uygulanacak fiyat (KDV hariç, kuru-çalışma önizlemesi).
+    const feedMarginPct = m?.marginPct ?? (targetMargin != null && Number.isFinite(targetMargin) ? targetMargin : null);
+    const proposedPrice = m && m.costTry != null && feedMarginPct != null ? m.costTry * (1 + feedMarginPct / 100) : null;
+    return { wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock, matched: !!m, feedName: m?.feedName ?? null, feedSku: m?.feedSku ?? null, costTry: m?.costTry ?? null, listTry: m?.listTry ?? null, marginPct, feedMarginPct, proposedPrice, supplierCount: m?.supplierCount ?? 0 };
   });
   await insertReconcileItems(tid, channelId, rows);
 
@@ -77,7 +82,8 @@ export async function finalizeReconcileScan(channelId: string): Promise<Reconcil
   const agg = await getReconcileAgg(tid, channelId);
   const summary: ReconcileSummary = {
     status: "done", finishedAt: new Date().toISOString(),
-    total: agg.total, matched: agg.matched, siteOnly: agg.siteOnly, profitable: agg.profitable, loss: agg.loss,
+    total: agg.total, matched: agg.matched, siteOnly: agg.siteOnly, profitable: agg.profitable,
+    breakeven: agg.breakeven, loss: agg.loss, suspicious: agg.suspicious,
     avgMarginPct: agg.avgMarginPct, medianMarginPct: agg.medianMarginPct,
   };
   await setChannelSettings(tid, channelId, { reconcile: summary });
@@ -100,7 +106,7 @@ export async function getReconcileStatus(channelId: string): Promise<ReconcileSu
 }
 
 /** Kaydedilmiş tarama satırları (DataGrid fetcher). */
-export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
+export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);

@@ -10,7 +10,7 @@ export type SmartMatchField = "sku" | "mpn";
 export interface ReconcileSummary {
   status: "idle" | "running" | "done" | "error";
   startedAt?: string; finishedAt?: string; fetched?: number;
-  total?: number; matched?: number; siteOnly?: number; profitable?: number; loss?: number;
+  total?: number; matched?: number; siteOnly?: number; profitable?: number; breakeven?: number; loss?: number; suspicious?: number;
   avgMarginPct?: number | null; medianMarginPct?: number | null; error?: string;
 }
 export interface ChannelSettings {
