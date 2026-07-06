@@ -505,6 +505,13 @@
       "when": 1783404000000,
       "tag": "0071_reconcile_adoption",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1783404600000,
+      "tag": "0072_product_catalog",
+      "breakpoints": true
     }
   ]
 }

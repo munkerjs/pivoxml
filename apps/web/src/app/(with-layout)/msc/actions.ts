@@ -8,7 +8,7 @@ import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
 export interface ManualMscInput {
-  name: string; sku?: string; barcode?: string; brand?: string; category?: string;
+  name: string; sku?: string; barcode?: string; brand?: string; category?: string; unit?: string;
   listPrice?: string; marginValue?: string; vatRate?: string; stock?: number;
 }
 
@@ -24,7 +24,7 @@ export async function createManualMsc(input: ManualMscInput): Promise<{ ok: bool
   try {
     const { id } = await createMasterStockCard(tid, {
       name, sku: input.sku?.trim() || null, barcode: input.barcode?.trim() || null,
-      brand: input.brand?.trim() || null, category: input.category?.trim() || null,
+      brand: input.brand?.trim() || null, category: input.category?.trim() || null, unit: input.unit?.trim() || null,
       listPrice: num(input.listPrice), marginValue: num(input.marginValue), vatRate: num(input.vatRate),
       costCurrency: "TRY", saleCurrency: "TRY", fxRate: "1",
       marginType: "percent", published: false,

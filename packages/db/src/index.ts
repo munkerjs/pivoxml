@@ -103,3 +103,5 @@ export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, list
 export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg } from "./channel-reconcile";
 export { adoptReconcileBatch, getAdoptStats, undoAdoption } from "./channel-adopt";
 export type { AdoptBatchResult, AdoptStats } from "./channel-adopt";
+export { listCatalog, listAllCatalog, addCatalogItem, deleteCatalogItem } from "./product-catalog";
+export type { ProductCatalogKind, CatalogItem, CatalogSets } from "./product-catalog";
