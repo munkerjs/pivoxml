@@ -13,8 +13,13 @@ export function MultiSelect({ name, options, defaultValue = [], placeholder, onC
   const [selected, setSelected] = useState<string[]>(defaultValue);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
-  const labelOf = (k: string) => options.find((o) => o.key === k)?.label ?? k;
-  const available = options.filter((o) => !selected.includes(o.key) && o.label.toLowerCase().includes(q.toLowerCase()));
+  // Kaynak veride (ör. Woo kategorileri) mükerrer anahtar olabilir → React key çakışmasını önlemek için tekilleştir.
+  const uniqueOptions = React.useMemo(() => {
+    const seen = new Set<string>();
+    return options.filter((o) => (seen.has(o.key) ? false : (seen.add(o.key), true)));
+  }, [options]);
+  const labelOf = (k: string) => uniqueOptions.find((o) => o.key === k)?.label ?? k;
+  const available = uniqueOptions.filter((o) => !selected.includes(o.key) && o.label.toLowerCase().includes(q.toLowerCase()));
   // Not: onChange'i setState güncelleyicisi İÇİNDE çağırmak "render sırasında başka bileşeni güncelleme"
   // hatası verir. Bu yüzden yeni diziyi güncelleyicinin dışında hesaplayıp ayrıca bildiriyoruz.
   const add = (k: string) => { const n = [...selected, k]; setSelected(n); setQ(""); onChange?.(n); };
