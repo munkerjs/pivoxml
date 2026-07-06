@@ -1,5 +1,5 @@
 import { SaxesParser } from "saxes";
-import { sniffXmlCharset } from "./xml";
+import { sniffXmlCharset, sanitizeXmlText } from "./xml";
 
 type Frame = { obj: Record<string, unknown>; text: string; rich: boolean };
 
@@ -79,7 +79,8 @@ export async function streamProducts(
     if (done) break;
     onBytes?.(value.byteLength);
     if (!decoder) decoder = new TextDecoder(sniffXmlCharset(value));
-    parser.write(decoder.decode(value, { stream: true }));
+    // XML'de yasak kontrol karakterlerini at (bazı feed'ler açıklamaya ham 0x00-0x1F gömer → "disallowed character").
+    parser.write(sanitizeXmlText(decoder.decode(value, { stream: true })));
     if (parseErr) throw parseErr;
     for (const p of pending) await onProduct(p);
     pending.length = 0;

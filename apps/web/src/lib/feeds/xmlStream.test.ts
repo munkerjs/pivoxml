@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { streamProducts } from "./xmlStream";
-import { flatten, parseProducts, decodeXml, sniffXmlCharset } from "./xml";
+import { flatten, parseProducts, decodeXml, sniffXmlCharset, sanitizeXmlText } from "./xml";
 
 function bytesToWebStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
   let i = 0;
@@ -81,4 +81,19 @@ test("prolog'daki bildirilen TR kodlaması (ISO-8859-9) onurlandırılır", () =
 test("uydurma/desteklenmeyen kodlama etiketi güvenle UTF-8'e düşer", () => {
   const bytes = new TextEncoder().encode(`<?xml version="1.0" encoding="uydurma-kodlama"?><r/>`);
   expect(sniffXmlCharset(bytes)).toBe("utf-8");
+});
+
+test("sanitizeXmlText yasak kontrol karakterlerini atar, tab/newline'ı korur", () => {
+  // \x00 ve \x0B yasak → atılır; \x09(tab) ve \n izinli → korunur.
+  expect(sanitizeXmlText("a\x00b\tc\x0Bd\ne")).toBe("ab\tcd\ne");
+});
+
+test("ham kontrol karakteri içeren feed temizlenip ayrıştırılır (disallowed character çökmesi yok)", async () => {
+  // \x0B ve \x1A XML 1.0'da yasak; sanitize olmadan saxes 'disallowed character' fırlatır.
+  const xml = `<r><p><sku>A\x0B1</sku><name>Ka\x1Ape</name></p></r>`;
+  const got: Record<string, unknown>[] = [];
+  await streamProducts(toWebStream(xml), "p", (o) => { got.push(o); });
+  expect(got.length).toBe(1);
+  expect(got[0].sku).toBe("A1");
+  expect(got[0].name).toBe("Kape");
 });

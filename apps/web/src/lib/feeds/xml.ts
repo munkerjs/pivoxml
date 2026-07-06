@@ -34,9 +34,20 @@ export function sniffXmlCharset(bytes: Uint8Array): string {
   return readPrologEncoding(bytes) ?? "utf-8"; // bildirilen tek-baytlı kodlama, yoksa UTF-8
 }
 
-/** Baytları sezilen kodlamayla stringe çevirir (BOM otomatik ayıklanır — TextDecoder ignoreBOM=false). */
+// XML 1.0'da izinli karakterler: #x9(tab) #xA(LF) #xD(CR) ve #x20+. Bazı feed'ler ürün
+// açıklamasına ham kontrol karakteri (0x00-0x1F arası, vertical/form-feed dahil) gömer;
+// saxes/fast-xml-parser bunu "disallowed character" ile reddeder. Güvenle temizleriz.
+// Kontrol karakterleri + U+FFFE/U+FFFF (XML'de yasak nonkarakterler). Literal yazmamak için üretilir.
+const XML_INVALID_CHARS = new RegExp("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F" + String.fromCharCode(0xfffe, 0xffff) + "]", "g");
+
+/** XML 1.0'da yasak kontrol karakterlerini atar (yapıyı bozmaz; toleranslı ayrıştırma için). */
+export function sanitizeXmlText(s: string): string {
+  return s.replace(XML_INVALID_CHARS, "");
+}
+
+/** Baytları sezilen kodlamayla stringe çevirir (BOM ayıklanır) + yasak karakterleri temizler. */
 export function decodeXml(bytes: Uint8Array): string {
-  return new TextDecoder(sniffXmlCharset(bytes)).decode(bytes);
+  return sanitizeXmlText(new TextDecoder(sniffXmlCharset(bytes)).decode(bytes));
 }
 
 export interface ParsedField { path: string; value: string }
