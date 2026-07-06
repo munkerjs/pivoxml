@@ -75,6 +75,14 @@ export async function getProductMargins(channelId: string): Promise<Record<numbe
   } catch { return {}; }
 }
 
+/** Woo sembolü HTML-entity döner (ör. "&#8378;" = ₺). Gerçek karaktere çevir. */
+function decodeHtmlEntities(s: string): string {
+  return s
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ");
+}
+
 /** Mağaza para birimi (kod + sembol) — Woo /data/currencies/current. */
 export async function getStoreCurrency(channelId: string): Promise<{ code: string; symbol: string }> {
   const c = await cred(channelId);
@@ -83,7 +91,7 @@ export async function getStoreCurrency(channelId: string): Promise<{ code: strin
     const res = await wooRequest(c, "/data/currencies/current");
     if (!res.ok) return { code: "", symbol: "" };
     const j = (await res.json()) as { code?: string; symbol?: string };
-    return { code: String(j.code ?? ""), symbol: String(j.symbol ?? "") };
+    return { code: String(j.code ?? ""), symbol: decodeHtmlEntities(String(j.symbol ?? "")) };
   } catch { return { code: "", symbol: "" }; }
 }
 async function errMsg(res: Response): Promise<string> {
