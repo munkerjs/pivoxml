@@ -8,15 +8,15 @@ import { wooRequest } from "@/lib/woo/client";
 
 export interface ReconcileMatch {
   wooId: number; wooName: string; sku: string; wooPrice: number | null; wooStock: number | null;
-  feedName: string | null; feedSku: string | null; costTry: number | null; currency: string | null; supplierCount: number;
-  realizedMarginPct: number | null; // (wooPrice - costTry)/costTry ; TL bazında (feed priceConverted)
+  feedName: string | null; feedSku: string | null; costTry: number | null; listTry: number | null; currency: string | null; supplierCount: number;
+  realizedMarginPct: number | null; // (wooPrice - net maliyet)/net maliyet ; TL bazında
 }
 export interface ReconcileReport {
   ok: boolean; error?: string;
   totalWoo: number; capped: boolean;
   withSku: number; noSku: number;
   matchedCount: number; siteOnlyCount: number;
-  profitable: number; loss: number; avgMarginPct: number | null;
+  profitable: number; loss: number; avgMarginPct: number | null; medianMarginPct: number | null;
   matched: ReconcileMatch[]; // en fazla 200 örnek, marj artan (önce zarar)
 }
 
@@ -24,7 +24,7 @@ const MAX_PAGES = 40; // güvenlik tavanı: 40 × 100 = 4000 ürün
 
 /** Woo'daki mevcut ürünleri çekip havuzla eşleştirir; kârlılık raporu üretir. HİÇBİR VERİ DEĞİŞTİRMEZ. */
 export async function dryRunReconcile(channelId: string): Promise<ReconcileReport> {
-  const empty: ReconcileReport = { ok: false, totalWoo: 0, capped: false, withSku: 0, noSku: 0, matchedCount: 0, siteOnlyCount: 0, profitable: 0, loss: 0, avgMarginPct: null, matched: [] };
+  const empty: ReconcileReport = { ok: false, totalWoo: 0, capped: false, withSku: 0, noSku: 0, matchedCount: 0, siteOnlyCount: 0, profitable: 0, loss: 0, avgMarginPct: null, medianMarginPct: null, matched: [] };
   const tid = await currentTenantId();
   if (!tid) return { ...empty, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
@@ -61,30 +61,41 @@ export async function dryRunReconcile(channelId: string): Promise<ReconcileRepor
 
   // 3) Rapor.
   const matched: ReconcileMatch[] = [];
-  let profitable = 0, loss = 0, marginSum = 0, marginN = 0;
+  let profitable = 0, loss = 0, marginSum = 0;
+  const margins: number[] = [];
   for (const p of withSkuList) {
     const m = matchMap[p.sku];
     if (!m) continue;
     let realizedMarginPct: number | null = null;
     if (m.costTry != null && m.costTry > 0 && p.price != null) {
       realizedMarginPct = ((p.price - m.costTry) / m.costTry) * 100;
-      marginSum += realizedMarginPct; marginN++;
+      marginSum += realizedMarginPct; margins.push(realizedMarginPct);
       if (realizedMarginPct > 0) profitable++; else loss++;
     }
     matched.push({
       wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock,
-      feedName: m.feedName, feedSku: m.feedSku, costTry: m.costTry, currency: m.currency, supplierCount: m.supplierCount,
+      feedName: m.feedName, feedSku: m.feedSku, costTry: m.costTry, listTry: m.listTry, currency: m.currency, supplierCount: m.supplierCount,
       realizedMarginPct,
     });
   }
   matched.sort((a, b) => (a.realizedMarginPct ?? 1e9) - (b.realizedMarginPct ?? 1e9)); // önce zarar edenler
+
+  // Medyan (ortalama, birkaç aşırı-kârlı üründen şişebildiği için yanıltıcı olabilir).
+  let medianMarginPct: number | null = null;
+  if (margins.length) {
+    const sorted = [...margins].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    medianMarginPct = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
 
   return {
     ok: true,
     totalWoo: products.length, capped,
     withSku: withSkuList.length, noSku: products.length - withSkuList.length,
     matchedCount: matched.length, siteOnlyCount: products.length - matched.length,
-    profitable, loss, avgMarginPct: marginN ? marginSum / marginN : null,
+    profitable, loss,
+    avgMarginPct: margins.length ? marginSum / margins.length : null,
+    medianMarginPct,
     matched: matched.slice(0, 200),
   };
 }

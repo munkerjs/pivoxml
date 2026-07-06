@@ -2,24 +2,28 @@ import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, lte, s
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
-export interface FeedMatchRow { feedName: string | null; feedSku: string | null; costTry: number | null; currency: string | null; supplierCount: number }
-/** Verilen anahtarları (Woo SKU'ları) havuz ürünleriyle eşleştirir — mağaza devralma kuru-çalışması. Salt-okunur. */
+export interface FeedMatchRow { feedName: string | null; feedSku: string | null; costTry: number | null; listTry: number | null; currency: string | null; supplierCount: number }
+/** Verilen anahtarları (Woo SKU'ları) havuz ürünleriyle eşleştirir — mağaza devralma kuru-çalışması. Salt-okunur.
+ * costTry = tedarikçi iskontoları UYGULANMIŞ net maliyet (MSC motoruyla aynı: liste × Π(1−iskontoN/100)). listTry = ham liste. */
 export async function reconcileFeedMatch(tenantId: string, keys: string[]): Promise<Record<string, FeedMatchRow>> {
   const clean = [...new Set(keys.map((k) => k.trim()).filter(Boolean))];
   if (clean.length === 0) return {};
   return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts;
+    const netCost = sql`${p.priceConverted} * (1 - coalesce(${p.discount1},0)/100) * (1 - coalesce(${p.discount2},0)/100) * (1 - coalesce(${p.discount3},0)/100) * (1 - coalesce(${p.discount4},0)/100) * (1 - coalesce(${p.discount5},0)/100)`;
     const rows = await tx.select({
-      key: schema.feedProducts.matchValue,
-      costTry: sql<string>`min(${schema.feedProducts.priceConverted})`,
-      supplierCount: sql<number>`count(distinct ${schema.feedProducts.supplierId})::int`,
-      feedName: sql<string>`(array_agg(${schema.feedProducts.name} order by ${schema.feedProducts.priceConverted} nulls last))[1]`,
-      feedSku: sql<string>`(array_agg(${schema.feedProducts.sku} order by ${schema.feedProducts.priceConverted} nulls last))[1]`,
-      currency: sql<string>`(array_agg(${schema.feedProducts.currency} order by ${schema.feedProducts.priceConverted} nulls last))[1]`,
-    }).from(schema.feedProducts)
-      .where(and(eq(schema.feedProducts.status, true), inArray(schema.feedProducts.matchValue, clean)))
-      .groupBy(schema.feedProducts.matchValue);
+      key: p.matchValue,
+      costTry: sql<string>`min(${netCost})`,
+      listTry: sql<string>`min(${p.priceConverted})`,
+      supplierCount: sql<number>`count(distinct ${p.supplierId})::int`,
+      feedName: sql<string>`(array_agg(${p.name} order by ${netCost} nulls last))[1]`,
+      feedSku: sql<string>`(array_agg(${p.sku} order by ${netCost} nulls last))[1]`,
+      currency: sql<string>`(array_agg(${p.currency} order by ${netCost} nulls last))[1]`,
+    }).from(p)
+      .where(and(eq(p.status, true), inArray(p.matchValue, clean)))
+      .groupBy(p.matchValue);
     const out: Record<string, FeedMatchRow> = {};
-    for (const r of rows) out[r.key] = { feedName: r.feedName ?? null, feedSku: r.feedSku ?? null, costTry: r.costTry != null ? Number(r.costTry) : null, currency: r.currency ?? null, supplierCount: Number(r.supplierCount) };
+    for (const r of rows) out[r.key] = { feedName: r.feedName ?? null, feedSku: r.feedSku ?? null, costTry: r.costTry != null ? Number(r.costTry) : null, listTry: r.listTry != null ? Number(r.listTry) : null, currency: r.currency ?? null, supplierCount: Number(r.supplierCount) };
     return out;
   });
 }

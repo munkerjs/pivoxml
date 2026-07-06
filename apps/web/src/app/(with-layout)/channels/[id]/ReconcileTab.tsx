@@ -51,9 +51,10 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
             <Stat label="Sitede Var / Havuzda Yok" value={rep.siteOnlyCount.toLocaleString("tr-TR")} tone="text-muted-foreground" />
             <Stat label="Kârlı" value={rep.profitable.toLocaleString("tr-TR")} tone="text-emerald-600" />
             <Stat label="Zarar / Düşük" value={rep.loss.toLocaleString("tr-TR")} tone={rep.loss > 0 ? "text-destructive" : ""} />
-            <Stat label="Ort. Mevcut Marj" value={pct(rep.avgMarginPct)} tone={(rep.avgMarginPct ?? 0) < 0 ? "text-destructive" : "text-emerald-600"} />
+            <Stat label="Medyan Marj" value={pct(rep.medianMarginPct)} tone={(rep.medianMarginPct ?? 0) < 0 ? "text-destructive" : (rep.medianMarginPct ?? 0) < 10 ? "text-amber-600" : "text-emerald-600"} />
           </div>
 
+          <p className="text-xs text-muted-foreground">Net maliyet = havuz liste fiyatı <strong>× tedarikçi iskontoları</strong> (MSC motoruyla aynı). Marj = (site fiyatı − net maliyet) / net maliyet. Ortalama %{rep.avgMarginPct?.toFixed(1) ?? "—"} birkaç aşırı-kârlı üründen şişebildiği için <strong>medyan</strong> daha temsili.</p>
           {rep.capped && <p className="text-xs text-amber-600">Not: Güvenlik tavanı (4000 ürün) aşıldı — rapor ilk 4000 üründen. Canlı devralmada tümü işlenir.</p>}
           {rep.noSku > 0 && <p className="text-xs text-muted-foreground">{rep.noSku} üründe SKU yok → eşleştirilemez (canlı devralmada barkod/isim ile ikincil eşleştirme eklenebilir).</p>}
 
@@ -63,14 +64,15 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
               {rep.matched.length === 0 ? <p className="px-6 py-8 text-center text-sm text-muted-foreground">Havuzda eşleşen ürün bulunamadı. (SKU&apos;lar XML match değeriyle uyuşmuyor olabilir.)</p> : (
                 <div className="overflow-x-auto">
                   <Table>
-                    <TableHeader><TableRow><TableHead>Woo Ürünü</TableHead><TableHead>SKU</TableHead><TableHead className="text-right">Site Fiyatı</TableHead><TableHead className="text-right">Havuz Maliyeti</TableHead><TableHead className="text-center">Tedarikçi</TableHead><TableHead className="text-right">Mevcut Marj</TableHead><TableHead className="text-right">Stok</TableHead></TableRow></TableHeader>
+                    <TableHeader><TableRow><TableHead>Woo Ürünü</TableHead><TableHead>Havuz Ürünü (eşleşen)</TableHead><TableHead>SKU</TableHead><TableHead className="text-right">Site Fiyatı</TableHead><TableHead className="text-right">Net Maliyet</TableHead><TableHead className="text-center">Ted.</TableHead><TableHead className="text-right">Mevcut Marj</TableHead><TableHead className="text-right">Stok</TableHead></TableRow></TableHeader>
                     <TableBody>
                       {rep.matched.map((m) => (
                         <TableRow key={m.wooId}>
-                          <TableCell className="max-w-[240px] truncate">{m.wooName}</TableCell>
+                          <TableCell className="max-w-[220px] truncate">{m.wooName}</TableCell>
+                          <TableCell className="max-w-[220px] truncate text-muted-foreground">{m.feedName ?? "—"}</TableCell>
                           <TableCell className="font-mono text-xs">{m.sku}</TableCell>
                           <TableCell className="text-right tabular-nums">{tl(m.wooPrice)}</TableCell>
-                          <TableCell className="text-right tabular-nums">{tl(m.costTry)}</TableCell>
+                          <TableCell className="text-right tabular-nums" title={m.listTry != null ? `Liste: ${tl(m.listTry)}` : undefined}>{tl(m.costTry)}</TableCell>
                           <TableCell className="text-center">{m.supplierCount > 1 ? <Badge variant="secondary">{m.supplierCount}</Badge> : m.supplierCount}</TableCell>
                           <TableCell className={`text-right tabular-nums font-semibold ${m.realizedMarginPct == null ? "text-muted-foreground" : m.realizedMarginPct < 0 ? "text-destructive" : m.realizedMarginPct < 10 ? "text-amber-600" : "text-emerald-600"}`}>{pct(m.realizedMarginPct)}</TableCell>
                           <TableCell className="text-right tabular-nums text-muted-foreground">{m.wooStock ?? "—"}</TableCell>
