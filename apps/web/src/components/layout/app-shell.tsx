@@ -113,7 +113,10 @@ function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride, navCou
   );
 }
 
-export function AppShell({ children, navCounts }: { children: React.ReactNode; navCounts?: Record<string, number> }) {
+export interface AppBrand { name: string; logoUrl: string | null }
+
+export function AppShell({ children, navCounts, brand }: { children: React.ReactNode; navCounts?: Record<string, number>; brand?: AppBrand }) {
+  const brandName = brand?.name || "Velocity";
   const pathname = usePathname() ?? "";
   const { data } = useSession();
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -134,7 +137,12 @@ export function AppShell({ children, navCounts }: { children: React.ReactNode; n
   const activeOverride = mscDetail && searchParams?.get("from") === "sold" ? "/msc/sold" : undefined;
   const activeHref = activeOverride ?? bestMatchHref(pathname, flattenNav(groups).map((i) => i.href));
   const activeItem = flattenNav(groups).find((i) => i.href === activeHref);
-  const title = activeItem?.label ?? (inAdmin ? "Yönetim" : "Velocity");
+  const title = activeItem?.label ?? (inAdmin ? "Yönetim" : brandName);
+
+  // Sekme başlığı: hangi sayfadaysak o görünsün — "Sayfa | SiteAdı".
+  React.useEffect(() => {
+    document.title = title === brandName ? brandName : `${title} | ${brandName}`;
+  }, [title, brandName]);
   const email = user?.email ?? "";
   const role = user?.memberships?.[0]?.role ?? "";
   const initials = (email[0] ?? "V").toUpperCase();
@@ -142,9 +150,16 @@ export function AppShell({ children, navCounts }: { children: React.ReactNode; n
   const SidebarBody = (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center gap-2 border-b border-sidebar-border px-5">
-        <Link href={inAdmin ? "/admin" : "/dashboard"} className="flex items-center gap-2 font-bold text-lg text-sidebar-foreground">
-          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground text-sm">V</span>
-          Velocity
+        <Link href={inAdmin ? "/admin" : "/dashboard"} className="flex min-w-0 items-center gap-2 font-bold text-lg text-sidebar-foreground">
+          {brand?.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- ayarlardan gelen harici URL; next/image domain kısıtına takılmasın
+            <img src={brand.logoUrl} alt={brandName} className="h-8 max-w-full object-contain" />
+          ) : (
+            <>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground text-sm">{brandName[0]?.toUpperCase() ?? "V"}</span>
+              <span className="truncate">{brandName}</span>
+            </>
+          )}
         </Link>
         <Button variant="ghost" size="icon" className="ml-auto md:hidden" onClick={() => setMobileOpen(false)}>
           <X className="size-5" />
