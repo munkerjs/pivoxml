@@ -339,6 +339,8 @@ export interface MscFilters {
   currency?: string; unit?: string; vat?: string; supplierId?: string;
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
   published?: "yes" | "no"; sold?: "yes" | "no";
+  /** manual = feed'siz (elle açılmış) kartlar; feed = XML kaynaklı kartlar. */
+  source?: "manual" | "feed";
 }
 export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[] }
 
@@ -389,6 +391,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.published === "no") conds.push(eq(c.published, false));
     if (f.sold === "yes") conds.push(soldExists);
     if (f.sold === "no") conds.push(sql`not ${soldExists}`);
+    if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
+    if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
     const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const SORT = { name: c.name, sku: c.sku, brand: c.brand, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt } as const;

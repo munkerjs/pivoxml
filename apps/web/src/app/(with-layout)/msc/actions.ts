@@ -1,11 +1,26 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
 import { resyncPublishedFull } from "./[id]/publishActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
+
+/** Manuel (feed'siz) ürün kartı oluşturur — XML'den gelmeyen ürünleri tek merkezden yönetip kanallara dağıtmak için.
+ * Feed senkronları bu kartlara DOKUNMAZ (kaynağı yok); fiyat motoru + yayınlama aynen çalışır. */
+export async function createManualMsc(): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    const { id } = await createMasterStockCard(tid, {
+      name: "Yeni Manuel Ürün",
+      costCurrency: "TRY", saleCurrency: "TRY", fxRate: "1",
+      marginType: "percent", published: false, stock: 0,
+    });
+    return { ok: true, id };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
 
 /** Bir feed'in "İskonto Kullan" ayarını hızlıca açar + iskontoları kaynaktan MSC'lere geri getirir. */
 export async function enableFeedDiscounts(feedId: string): Promise<{ ok: boolean; error?: string }> {
