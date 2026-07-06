@@ -65,3 +65,20 @@ test("streamProducts UTF-16 (encoding='utf-8' bildiren) feed'i çözer, çökmez
   expect(got[0].STOK_KODU).toBe("11001");
   expect(got[1].BAKIYE).toBe("5");
 });
+
+test("prolog'daki bildirilen TR kodlaması (ISO-8859-9) onurlandırılır", () => {
+  // ISO-8859-9 tek-baytları: Ş=0xDE, ş=0xFE. Prolog ASCII olduğundan char kodları aynen.
+  const prolog = `<?xml version="1.0" encoding="ISO-8859-9"?><r><n>`, suffix = `</n></r>`;
+  const bytes = new Uint8Array([
+    ...[...prolog].map((c) => c.charCodeAt(0)),
+    0xde, 0x69, 0xfe, 0x65, // Ş i ş e
+    ...[...suffix].map((c) => c.charCodeAt(0)),
+  ]);
+  expect(sniffXmlCharset(bytes)).toBe("iso-8859-9");
+  expect(decodeXml(bytes)).toContain("Şişe"); // UTF-8 çözülseydi bozuk çıkardı
+});
+
+test("uydurma/desteklenmeyen kodlama etiketi güvenle UTF-8'e düşer", () => {
+  const bytes = new TextEncoder().encode(`<?xml version="1.0" encoding="uydurma-kodlama"?><r/>`);
+  expect(sniffXmlCharset(bytes)).toBe("utf-8");
+});

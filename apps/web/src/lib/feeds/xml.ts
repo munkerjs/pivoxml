@@ -1,19 +1,37 @@
 import { XMLParser } from "fast-xml-parser";
 
+/** TextDecoder etiketi cihazda destekleniyor mu (ICU'ya göre değişir). */
+function decoderSupports(label: string): boolean {
+  try { new TextDecoder(label); return true; } catch { return false; }
+}
+
+/** İlk baytlardan XML prolog'undaki `encoding="..."` bildirimini okur (ör. ISO-8859-9, windows-1254). */
+function readPrologEncoding(bytes: Uint8Array): string | null {
+  // Prolog daima ASCII'dir; ilk ~256 baytı Latin1 (tek-baytlı, kayıpsız) olarak oku.
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 256));
+  const m = head.match(/<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i);
+  if (!m) return null;
+  const label = m[1].trim().toLowerCase();
+  if (label === "utf-8" || label === "utf8" || label === "") return null; // zaten varsayılan
+  return decoderSupports(label) ? label : null; // desteklenmeyen/uydurma etiket → varsayılana düş
+}
+
 /**
- * Bayt dizisinin XML kodlamasını sezer (etiket adı olarak TextDecoder label'ı döner).
- * Bazı feed'ler (ör. Aksel) dosyayı UTF-16 kaydedip başlıkta encoding="utf-8" yazar; baytlar
- * varsayılan UTF-8 ile çözülünce yapı bozulup ayrıştırıcı çöker ("Maximum call stack size exceeded").
- * BOM'a, yoksa baştaki null bayt desenine bakarız (ASCII XML '<' = 0x3C, UTF-16'da yanında 0x00 olur).
+ * Bayt dizisinin XML kodlamasını sezer (TextDecoder label'ı döner). SaaS'ta müşteri feed'inin
+ * kodlamasını bilemeyiz; her ihtimale karşı katmanlı sezeriz:
+ *   1) BOM (kesin bilgi — bildirilen encoding yanlış olabilir; ör. Aksel UTF-16'yı utf-8 diye bildirir),
+ *   2) BOM'suz UTF-16 (null-bayt deseni: ASCII '<'=0x3C, UTF-16'da yanında 0x00),
+ *   3) XML prolog'daki bildirilen kodlama (TR tek-baytlı: ISO-8859-9/windows-1254 vb.),
+ *   4) varsayılan UTF-8.
  */
 export function sniffXmlCharset(bytes: Uint8Array): string {
   const b0 = bytes[0], b1 = bytes[1], b2 = bytes[2];
   if (b0 === 0xff && b1 === 0xfe) return "utf-16le"; // BOM
   if (b0 === 0xfe && b1 === 0xff) return "utf-16be"; // BOM
   if (b0 === 0xef && b1 === 0xbb && b2 === 0xbf) return "utf-8"; // UTF-8 BOM
-  if (b0 !== 0x00 && b0 !== undefined && b1 === 0x00) return "utf-16le"; // BOM'suz UTF-16 sezgisi
+  if (b0 !== 0x00 && b0 !== undefined && b1 === 0x00) return "utf-16le"; // BOM'suz UTF-16
   if (b0 === 0x00 && b1 !== 0x00 && b1 !== undefined) return "utf-16be";
-  return "utf-8";
+  return readPrologEncoding(bytes) ?? "utf-8"; // bildirilen tek-baytlı kodlama, yoksa UTF-8
 }
 
 /** Baytları sezilen kodlamayla stringe çevirir (BOM otomatik ayıklanır — TextDecoder ignoreBOM=false). */
