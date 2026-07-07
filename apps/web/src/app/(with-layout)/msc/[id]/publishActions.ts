@@ -398,9 +398,13 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
   const metaData: { key: string; value: string }[] = [];
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
-  if (seoPlugin) {
+  // SEO meta yalnız kanalda eklenti seçiliyse + ilgili alan "Güncellenecek Alanlar"da işaretliyse gider
+  // (oluşturmada want hepsini kapsar). Odak kelime meta başlık/açıklamadan biri seçiliyse eklenir.
+  if (seoPlugin && (want("metaTitle") || want("metaDescription"))) {
     metaData.push(...wooSeoMeta(seoPlugin, {
-      title: msc.metaTitle, description: msc.metaDescription, focusKeyword: msc.metaKeywords?.[0] ?? null,
+      title: want("metaTitle") ? msc.metaTitle : null,
+      description: want("metaDescription") ? msc.metaDescription : null,
+      focusKeyword: msc.metaKeywords?.[0] ?? null,
     }));
   }
   const acfDefs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
