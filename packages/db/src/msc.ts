@@ -341,6 +341,21 @@ export async function findMscBySkuOrBarcode(tenantId: string, sku?: string | nul
   });
 }
 
+/** Verilen MSC id'leri VEYA SKU'lara sahip kartlar — sipariş kâr hesabında maliyet tabanı için. */
+export async function listMscsByIdsOrSkus(tenantId: string, ids: string[], skus: string[]): Promise<MscRow[]> {
+  const idList = [...new Set(ids.filter(Boolean))];
+  const skuList = [...new Set(skus.filter(Boolean))];
+  if (idList.length === 0 && skuList.length === 0) return [];
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const conds: SQL[] = [];
+    if (idList.length) conds.push(inArray(c.id, idList));
+    if (skuList.length) conds.push(inArray(c.sku, skuList));
+    const rows = await tx.select().from(c).where(conds.length === 1 ? conds[0] : sql`(${sql.join(conds, sql` or `)})`);
+    return rows as MscRow[];
+  });
+}
+
 export interface BrandCategoryFacets { brands: string[]; categories: string[] }
 /** Tüm ürünlerin markaları + kategorileri (kural tanımlamak için — yayınlamadan önce de). Kategoriler ayraçlardan bölünür, tekilleştirilir. */
 export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCategoryFacets> {

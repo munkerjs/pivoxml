@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -34,7 +34,8 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const [ship, setShip] = React.useState(false);
   const [carrier, setCarrier] = React.useState("");
   const [tracking, setTracking] = React.useState("");
-  const [costs, setCosts] = React.useState<Record<string, { costTry: number | null }>>({});
+  const [costs, setCosts] = React.useState<Record<string, { costTry: number | null }>>({}); // havuz yedeği
+  const [mscCost, setMscCost] = React.useState<{ byWoo: Record<number, number>; bySku: Record<string, number> }>({ byWoo: {}, bySku: {} });
 
   const load = React.useCallback(async (initial = false) => {
     if (initial) setLoading(true);
@@ -46,11 +47,14 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   }, [channelId, orderId]);
   React.useEffect(() => { load(true); }, [load]);
 
-  // Kâr için: sipariş kalemlerinin SKU'larını havuzla eşleştirip net maliyet çek (XML tabanlı eşleşenler).
+  // Kâr için maliyet — ÖNCELİK: ürün kartının (MSC) net maliyeti (Woo id → sonra SKU); yoksa havuz eşleşmesi (yedek).
   React.useEffect(() => {
-    const skus = [...new Set((order?.lineItems ?? []).map((li) => li.sku).filter(Boolean))];
-    if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {});
-  }, [order]);
+    const items = order?.lineItems ?? [];
+    const skus = [...new Set(items.map((li) => li.sku).filter(Boolean))];
+    const pids = [...new Set(items.map((li) => li.productId).filter(Boolean))];
+    if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {}); // yedek
+    if (pids.length || skus.length) fetchMscCostBasis(channelId, pids, skus).then(setMscCost).catch(() => {});
+  }, [order, channelId]);
 
   const refreshNotes = React.useCallback(async () => {
     const n = await getOrderNotes(channelId, orderId);
@@ -82,7 +86,8 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const isTRY = !o.currency || o.currency === "TRY";
   const lineProfit = (li: (typeof o.lineItems)[number]): { cost: number; profit: number } | null => {
     if (!isTRY) return null;
-    const c = li.sku ? costs[li.sku]?.costTry : null;
+    // Öncelik: MSC (Woo id → SKU); yoksa havuz yedeği.
+    const c = mscCost.byWoo[li.productId] ?? (li.sku ? mscCost.bySku[li.sku] : undefined) ?? (li.sku ? costs[li.sku]?.costTry ?? undefined : undefined);
     if (c == null) return null;
     return { cost: c * li.quantity, profit: (parseFloat(li.total) || 0) - c * li.quantity };
   };
@@ -133,7 +138,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
                     <QtyInput value={li.quantity} disabled={busy} onCommit={(q) => act(() => setOrderLineQty(channelId, orderId, li.id, q), "Adet güncellendi")} />
                   </td>
                   <td className="px-3 py-2 tabular-nums">{money(li.total, o.currency)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground" title={p ? "Havuz net maliyeti × adet" : "Havuzda eşleşmedi"}>{p ? tl(p.cost) : "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground" title={p ? "Net maliyet × adet" : "Maliyet bulunamadı"}>{p ? tl(p.cost) : "—"}</td>
                   <td className={`px-3 py-2 text-right tabular-nums font-medium ${p ? (p.profit < 0 ? "text-destructive" : "text-emerald-600") : ""}`}>{p ? `${p.profit > 0 ? "+" : ""}${tl(p.profit)}` : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => act(() => setOrderLineQty(channelId, orderId, li.id, 0), "Ürün çıkarıldı")}><Trash2 className="size-4 text-destructive" /></Button></td>
                 </tr>
@@ -182,7 +187,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
             <RowKV k="Vergi" v={money(o.totalTax, o.currency)} />
             <div className="my-1 border-t" />
             <div className="flex justify-between font-bold"><span>Genel Toplam</span><span className="tabular-nums">{money(o.total, o.currency)}</span></div>
-            {anyProfit && <div className="flex justify-between font-medium"><span>Tahmini Kâr <span className="text-xs font-normal text-muted-foreground">(havuz maliyeti)</span></span><span className={`tabular-nums ${totalProfit < 0 ? "text-destructive" : "text-emerald-600"}`}>{totalProfit > 0 ? "+" : ""}{tl(totalProfit)}</span></div>}
+            {anyProfit && <div className="flex justify-between font-medium"><span>Tahmini Kâr <span className="text-xs font-normal text-muted-foreground">(kart maliyeti)</span></span><span className={`tabular-nums ${totalProfit < 0 ? "text-destructive" : "text-emerald-600"}`}>{totalProfit > 0 ? "+" : ""}{tl(totalProfit)}</span></div>}
             <RowKV k="Ödeme" v={o.paymentMethodTitle || "—"} />
           </CardContent>
         </Card>

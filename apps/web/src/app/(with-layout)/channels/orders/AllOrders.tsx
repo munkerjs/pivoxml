@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Offcanvas } from "@/components/ui/Offcanvas";
-import { fetchSiteOrders, fetchPoolCosts, type WooOrder } from "../[id]/actions";
+import { fetchSiteOrders, fetchPoolCosts, fetchMscCostBasis, type WooOrder } from "../[id]/actions";
 import { fetchMpOrders } from "../../marketplaces/actions";
 
 interface Channel { id: string; name: string }
@@ -61,7 +61,8 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
-  const [costs, setCosts] = useState<Record<string, { costTry: number | null }>>({});
+  const [costs, setCosts] = useState<Record<string, { costTry: number | null }>>({}); // havuz yedeği (SKU→net maliyet)
+  const [mscCosts, setMscCosts] = useState<Record<string, { byWoo: Record<number, number>; bySku: Record<string, number> }>>({}); // kanal→MSC maliyeti
   const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("30") })); // varsayılan: son 30 gün
   const [rangePreset, setRangePreset] = useState<RangePreset>("30");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -102,9 +103,18 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
     }
     merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     setRows(merged); setErrors(errs); setLoading(false);
-    // Kâr hesabı: site siparişlerinin SKU'larını havuzla eşleştirip net maliyet çek (XML tabanlı eşleşenler).
-    const skus = [...new Set(merged.filter((r) => r.kind === "site").flatMap((r) => (r.items ?? []).map((it) => it.sku)).filter(Boolean))];
-    if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {});
+    // Kâr hesabı — maliyet ÖNCELİĞİ: ürün kartının (MSC) net maliyeti; yoksa havuz eşleşmesi (yedek).
+    const siteRows = merged.filter((r) => r.kind === "site");
+    const skus = [...new Set(siteRows.flatMap((r) => (r.items ?? []).map((it) => it.sku)).filter(Boolean))];
+    if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {}); // yedek
+    // Kanal bazında MSC maliyeti (Woo ürün-id → MSC; SKU yedek). Manuel ürünleri de kapsar.
+    const byChannel = new Map<string, Row[]>();
+    for (const r of siteRows) { const a = byChannel.get(r.channelId) ?? []; a.push(r); byChannel.set(r.channelId, a); }
+    for (const [cid, rows2] of byChannel) {
+      const pids = [...new Set(rows2.flatMap((r) => (r.items ?? []).map((it) => it.productId)).filter(Boolean))];
+      const csk = [...new Set(rows2.flatMap((r) => (r.items ?? []).map((it) => it.sku)).filter(Boolean))];
+      fetchMscCostBasis(cid, pids, csk).then((res) => setMscCosts((prev) => ({ ...prev, [cid]: res }))).catch(() => {});
+    }
   };
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
@@ -138,16 +148,18 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   // Kâr = Σ (satır satış KDV hariç − net maliyet × adet), yalnız havuzda eşleşen kalemler. Site + TRY + gerçekleşen.
   const orderProfit = (o: Row): { value: number; partial: boolean } | null => {
     if (o.kind !== "site" || !isRevenue(o) || (o.currency && o.currency !== "TRY") || !o.items?.length) return null;
+    const mc = mscCosts[o.channelId];
     let revenue = 0, cost = 0, matched = 0;
     for (const it of o.items) {
-      const c = it.sku ? costs[it.sku]?.costTry : null;
+      // Öncelik: MSC (Woo id → sonra SKU); yoksa havuz yedeği.
+      const c = mc?.byWoo[it.productId] ?? (it.sku ? mc?.bySku[it.sku] : undefined) ?? (it.sku ? costs[it.sku]?.costTry ?? undefined : undefined);
       if (c != null) { revenue += it.total; cost += c * it.qty; matched++; }
     }
     if (matched === 0) return null;
     return { value: revenue - cost, partial: matched < o.items.length };
   };
-  const totalProfit = useMemo(() => shown.reduce((s, o) => s + (orderProfit(o)?.value ?? 0), 0), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hasProfit = useMemo(() => shown.some((o) => orderProfit(o) != null), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totalProfit = useMemo(() => shown.reduce((s, o) => s + (orderProfit(o)?.value ?? 0), 0), [shown, costs, mscCosts]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasProfit = useMemo(() => shown.some((o) => orderProfit(o) != null), [shown, costs, mscCosts]); // eslint-disable-line react-hooks/exhaustive-deps
   const totalRevenue = useMemo(() => shown.reduce((s, o) => s + (isRevenue(o) ? (parseFloat(o.total || "0") || 0) : 0), 0), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Günlük ciro (gerçekleşen siparişler): tarih aralığındaki her gün için topla — boş günler 0.

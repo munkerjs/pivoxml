@@ -1,6 +1,7 @@
 "use server";
-import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, reconcileFeedMatch, type ChannelCredentials } from "@velocity/db";
+import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
 
@@ -35,13 +36,13 @@ export interface WooProduct {
   id: number; name: string; sku: string; price: string; regularPrice: string; salePrice: string;
   stock: number | null; stockStatus: string; status: string; image: string | null; permalink: string; totalSales: number; categoryIds: number[];
 }
-export interface WooOrderItem { sku: string; qty: number; total: number }
+export interface WooOrderItem { productId: number; sku: string; qty: number; total: number }
 export interface WooOrder { id: number; number: string; status: string; total: string; currency: string; customer: string; email: string; origin: string; date: string; items?: WooOrderItem[] }
 
-/** Woo sipariş line_items → kâr hesabı için {sku, qty, total(KDV hariç satır tutarı)}. */
+/** Woo sipariş line_items → kâr hesabı için {productId, sku, qty, total(KDV hariç satır tutarı)}. */
 function orderItems(o: Record<string, unknown>): WooOrderItem[] {
   const li = Array.isArray(o.line_items) ? (o.line_items as Record<string, unknown>[]) : [];
-  return li.map((l) => ({ sku: String(l.sku ?? "").trim(), qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0 }));
+  return li.map((l) => ({ productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(), qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0 }));
 }
 
 /** Woo sipariş meta'sından menşe (attribution) kaynağını çıkarır. */
@@ -100,6 +101,32 @@ export async function fetchPoolCosts(skus: string[]): Promise<Record<string, { c
     for (const [k, v] of Object.entries(m)) out[k] = { costTry: v.costTry, feedName: v.feedName };
     return out;
   } catch { return {}; }
+}
+
+/** MSC-tabanlı maliyet: sipariş satırlarının BİRİM net maliyetini kartın kendi verisinden verir
+ *  (Woo ürün-id → MSC üzerinden; SKU yedek). Havuz aramasından daha doğru + manuel ürünleri de kapsar. */
+export async function fetchMscCostBasis(channelId: string, productIds: number[], skus: string[]): Promise<{ byWoo: Record<number, number>; bySku: Record<string, number> }> {
+  const tid = await currentTenantId();
+  if (!tid) return { byWoo: {}, bySku: {} };
+  const n = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
+  const unitCost = (m: MscRow) => computeMscPricing({
+    listPrice: n(m.listPrice), fxRate: n(m.fxRate) || 1,
+    discounts: [m.discount1, m.discount2, m.discount3, m.discount4, m.discount5].map(n),
+    supplierMargin: n(m.supplierMargin), marginValue: n(m.marginValue),
+    marginType: m.marginType as MarginType, vatRate: n(m.vatRate), extraShipping: n(m.extraShipping),
+  }).netCostTRY;
+  try {
+    const wooToMsc = await listChannelWooToMsc(tid, channelId); // [{wooId, mscId}]
+    const wanted = new Set(productIds.filter(Boolean));
+    const rel = wooToMsc.filter((m) => wanted.has(m.wooId));
+    const mscs = await listMscsByIdsOrSkus(tid, rel.map((m) => m.mscId), skus);
+    const costById = new Map(mscs.map((m) => [m.id, unitCost(m)]));
+    const byWoo: Record<number, number> = {};
+    for (const m of rel) { const c = costById.get(m.mscId); if (c != null) byWoo[m.wooId] = c; }
+    const bySku: Record<string, number> = {};
+    for (const m of mscs) { if (m.sku) bySku[m.sku] = unitCost(m); }
+    return { byWoo, bySku };
+  } catch { return { byWoo: {}, bySku: {} }; }
 }
 
 /** Mağaza para birimi (kod + sembol) — Woo /data/currencies/current. */
@@ -276,7 +303,7 @@ export async function bulkSetOrderStatus(channelId: string, ids: number[], statu
 // Sipariş yönetimi (tam kapsamlı)
 // ————————————————————————————————————————————————————————————————
 
-export interface WooLineItem { id: number; name: string; sku: string; quantity: number; total: string; image: string | null }
+export interface WooLineItem { id: number; productId: number; name: string; sku: string; quantity: number; total: string; image: string | null }
 export interface WooFeeLine { id: number; name: string; total: string }
 export interface WooAddress { name: string; company: string; address: string; city: string; state: string; postcode: string; country: string; phone: string; email: string }
 export interface WooOrderNote { id: number; note: string; customerNote: boolean; date: string; author: string }
@@ -311,7 +338,7 @@ function mapOrderDetail(o: Record<string, any>): WooOrderDetail {
     shippingTotal: String(o.shipping_total ?? ""), discountTotal: String(o.discount_total ?? ""), totalTax: String(o.total_tax ?? ""),
     paymentMethodTitle: String(o.payment_method_title ?? ""), customerNote: String(o.customer_note ?? ""), date: String(o.date_created ?? ""),
     billing: addr(o.billing), shipping: addr(o.shipping),
-    lineItems: ((o.line_items ?? []) as any[]).map((li) => ({ id: Number(li.id), name: String(li.name ?? ""), sku: String(li.sku ?? ""), quantity: Number(li.quantity ?? 0), total: String(li.total ?? ""), image: li.image?.src ?? null })),
+    lineItems: ((o.line_items ?? []) as any[]).map((li) => ({ id: Number(li.id), productId: Number(li.product_id ?? 0) || 0, name: String(li.name ?? ""), sku: String(li.sku ?? ""), quantity: Number(li.quantity ?? 0), total: String(li.total ?? ""), image: li.image?.src ?? null })),
     feeLines: ((o.fee_lines ?? []) as any[]).map((fl) => ({ id: Number(fl.id), name: String(fl.name ?? ""), total: String(fl.total ?? "") })),
     origin: {
       source: metaVal(meta, "wc_order_attribution_utm_source") || metaVal(meta, "wc_order_attribution_source_type"),
