@@ -59,7 +59,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeStyle />
         <ClientProviders>{children}</ClientProviders>
         <WhatsAppBubble />
-        <Toaster richColors position="top-right" />
+        <Toaster richColors position="bottom-right" />
       </body>
     </html>
   );
