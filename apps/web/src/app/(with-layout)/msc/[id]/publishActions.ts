@@ -12,7 +12,7 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
-  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, channelStock, fieldGate,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, channelStock, fieldGate,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -467,7 +467,6 @@ export async function resyncPublishedFull(mscId: string): Promise<{ ok: boolean;
   let updated = 0, failed = 0;
   // Pazaryeri fiyat/stok hesabı için (yalnız pazaryeri yayını varsa yüklenir).
   let mpMsc: Awaited<ReturnType<typeof getMasterStockCard>> = null;
-  let mpRules: ReturnType<typeof toPrRules> | null = null;
   for (const pub of pubs) {
     const c = await getChannelCredentials(tid, pub.channelId);
     // PAZARYERİ (Trendyol vb.): tam re-publish değil (kategori/nitelik ayrı akıştan) — fiyat/stoğu adapter ile
@@ -475,12 +474,11 @@ export async function resyncPublishedFull(mscId: string): Promise<{ ok: boolean;
     if (c && isMarketplace(c.type)) {
       if (pub.status !== "published" || !pub.externalSku) continue;
       if (!mpMsc) mpMsc = await getMasterStockCard(tid, mscId);
-      if (!mpRules) mpRules = toPrRules(await listActivePricingRules(tid));
       if (!mpMsc) { failed++; continue; }
       const uf = pub.updateFields;
       const wantPrice = !Array.isArray(uf) || uf.includes("price");
       const wantStock = !Array.isArray(uf) || uf.includes("stock");
-      const exVat = channelExVatPrice(mpMsc, mpRules, pub.channelId);
+      const exVat = marketplaceExVatPrice(mpMsc); // pazaryeri: ham kart fiyatı (kural/repricing yok)
       const vat = parseFloat(mpMsc.vatRate ?? "") || 0;
       const sale = Number((exVat * (1 + vat / 100)).toFixed(2)); // pazaryeri fiyatı KDV DAHİL
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
@@ -583,8 +581,7 @@ export async function getMpPublishPreview(mscId: string, channelId: string): Pro
   if (!tid) return { ok: false, error: "Oturum yok." };
   const msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
-  const rules = toPrRules(await listActivePricingRules(tid));
-  const exVat = channelExVatPrice(msc, rules, channelId);
+  const exVat = marketplaceExVatPrice(msc); // pazaryeri: ham kart fiyatı (fiyat kuralları/repricing hariç)
   const vat = parseFloat(msc.vatRate ?? "") || 0;
   return {
     ok: true,
@@ -641,8 +638,7 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
   });
   const pub = await getPublication(tid, mscId, channelId);
 
-  const rules = toPrRules(await listActivePricingRules(tid));
-  const exVat = channelExVatPrice(msc, rules, channelId);
+  const exVat = marketplaceExVatPrice(msc); // pazaryeri: ham kart fiyatı (fiyat kuralları/repricing hariç)
   const vat = parseFloat(msc.vatRate ?? "") || 0;
   const sale = Number((exVat * (1 + vat / 100)).toFixed(2)); // pazaryeri fiyatları KDV dahil
   if (!(sale > 0)) return { ok: false, error: "Satış fiyatı hesaplanamadı — MSC maliyet/marj alanlarını kontrol edin." };

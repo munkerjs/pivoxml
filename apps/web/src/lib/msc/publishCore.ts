@@ -68,6 +68,12 @@ export function smartExVatPrice(msc: MscRow, rules: PrRule[], channelId: string)
   return channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
 }
 
+/** PAZARYERİ KDV-hariç fiyatı: karttaki HAM satış fiyatı — fiyat kuralları ve repricing UYGULANMAZ.
+ *  Pazaryerinde kâr yönetimi tamamen farklı (ayrı ele alınacak); şimdilik yalnız kart fiyatı gider. */
+export function marketplaceExVatPrice(msc: MscRow): number {
+  return mscPricingOf(msc).saleExVatTRY;
+}
+
 /** Siteye giden toplam stok = MSC/XML stoğu + yayına özel manuel stok. */
 export const channelStock = (msc: MscRow, manualStock: number | null | undefined) => (msc.stock ?? 0) + (manualStock || 0);
 
@@ -101,9 +107,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
     const wantStock = !Array.isArray(uf) || uf.includes("stock");
     if (!wantPrice && !wantStock) continue;
     if (isMarketplace(c.type)) {
-      // Pazaryeri: fiyatlar KDV DAHİL; batch onayı beklenmeden fiyat basılmaz (yalnız published).
+      // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) continue;
-      const exVat = channelExVatPrice(msc, rules, pub.channelId);
+      const exVat = marketplaceExVatPrice(msc);
       const vat = parseFloat(msc.vatRate ?? "") || 0;
       const sale = Number((exVat * (1 + vat / 100)).toFixed(2));
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
