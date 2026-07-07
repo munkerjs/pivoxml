@@ -457,3 +457,12 @@ export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "
   await setChannelSettings(tid, channelId, { seo: { plugin } });
   return { ok: true };
 }
+
+/** Site detayı: ücretsiz kargo eşiği (₺, KDV dahil). 0/negatif → kapalı. */
+export async function setSiteFreeShipping(channelId: string, threshold: number): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const t = Number.isFinite(threshold) && threshold > 0 ? Math.round(threshold * 100) / 100 : 0;
+  await setChannelSettings(tid, channelId, { freeShipping: { threshold: t } });
+  return { ok: true };
+}

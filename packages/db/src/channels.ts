@@ -22,6 +22,8 @@ export interface ChannelSettings {
   orders?: { enabled?: boolean };
   seo?: { plugin?: "rankmath" | "seopress" | "none" };
   indexnow?: { key?: string };
+  // Ücretsiz kargo eşiği: sipariş/ürün tutarı bu değerin üstündeyse ücretsiz kargo (₺, KDV dahil). 0/boş = kapalı.
+  freeShipping?: { threshold?: number };
   reconcile?: ReconcileSummary;
 }
 
@@ -152,6 +154,7 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     if (patch.orders) merged.orders = { ...cur.orders, ...patch.orders };
     if (patch.seo) merged.seo = { ...cur.seo, ...patch.seo };
     if (patch.indexnow) merged.indexnow = { ...cur.indexnow, ...patch.indexnow };
+    if (patch.freeShipping) merged.freeShipping = { ...cur.freeShipping, ...patch.freeShipping };
     if (patch.reconcile) merged.reconcile = { ...cur.reconcile, ...patch.reconcile };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });

@@ -21,7 +21,7 @@ import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
 import { ReconcileTab } from "./ReconcileTab";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, setSiteFreeShipping, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, type WooProduct, type WooOrder } from "./actions";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
@@ -65,7 +65,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
         </TabsList>
-        <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} storeUrl={channel.storeUrl} /></TabsContent>
+        <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} storeUrl={channel.storeUrl} freeShipThreshold={channel.settings?.freeShipping?.threshold ?? 0} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} isWoo={channel.type === "woocommerce"} /></TabsContent>
         {channel.type === "woocommerce" && <>
           <TabsContent value="categories" className="pt-4"><CategoryManager channelId={channel.id} /></TabsContent>
@@ -85,7 +85,7 @@ const money = (v: string) => { const n = parseFloat(v); return isNaN(n) ? "—" 
 type PFilters = { sku: string; status: string; stockStatus: string; minPrice: string; maxPrice: string };
 const P_NF: PFilters = { sku: "", status: "", stockStatus: "", minPrice: "", maxPrice: "" };
 
-function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: string }) {
+function ProductsTab({ channelId, storeUrl, freeShipThreshold }: { channelId: string; storeUrl: string; freeShipThreshold: number }) {
   const [edit, setEdit] = React.useState<WooProduct | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
   const [filters, setFilters] = React.useState<PFilters>(P_NF);
@@ -120,7 +120,16 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => { const img = row.original.image; /* eslint-disable-next-line @next/next/no-img-element */ return img ? <img src={img} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />; } },
     { accessorKey: "name", header: "Ürün", cell: ({ row }) => <button type="button" className="block max-w-[240px] truncate text-left font-medium text-primary hover:underline" onClick={() => openProduct(row.original)} title={mscMap[row.original.id] ? "Bizden yayınlandı — MSC detayı" : "WooCommerce'de düzenle"}>{row.original.name || "—"}</button> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
-    { accessorKey: "price", header: "Fiyat", cell: ({ row }) => <span className="tabular-nums whitespace-nowrap">{priceFmt(row.original.regularPrice || row.original.price)}</span> },
+    { accessorKey: "price", header: "Fiyat", cell: ({ row }) => {
+      const price = Number(row.original.regularPrice || row.original.price);
+      const free = freeShipThreshold > 0 && isFinite(price) && price >= freeShipThreshold;
+      return (
+        <div className="flex flex-col gap-0.5">
+          <span className="tabular-nums whitespace-nowrap">{priceFmt(row.original.regularPrice || row.original.price)}</span>
+          {free && <Badge variant="success" className="w-fit gap-1 px-1.5 py-0 text-[10px]" title={`≥ ${freeShipThreshold.toLocaleString("tr-TR")} ₺ → ücretsiz kargo`}>Ücretsiz Kargo</Badge>}
+        </div>
+      );
+    } },
     { id: "cost", header: "Maliyet", enableSorting: false, cell: ({ row }) => {
       const m = row.original.sku ? pool[row.original.sku] : undefined;
       if (!m || m.costTry == null) return <span className="text-muted-foreground text-xs">havuzda yok</span>;
@@ -144,7 +153,7 @@ function ProductsTab({ channelId, storeUrl }: { channelId: string; storeUrl: str
     { id: "sales", header: "Satış", cell: ({ row }) => <span className="tabular-nums" title="Bugüne kadar satış adedi">{row.original.totalSales || 0}</span> },
     { id: "stock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.stock ?? <span className="text-muted-foreground">{row.original.stockStatus === "instock" ? "Var" : "Yok"}</span>}</span> },
     { id: "status", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.status === "publish" ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">{row.original.status}</Badge> },
-  ], [adminBase, margins, cur, mscMap, pool]);
+  ], [adminBase, margins, cur, mscMap, pool, freeShipThreshold]);
 
   const rowActions = (p: WooProduct): RowAction[] => [
     { label: mscMap[p.id] ? "Ürün Detayı (bizde)" : "Düzenle", onClick: () => openProduct(p) },
@@ -318,8 +327,18 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
   const [ixKey, setIxKey] = React.useState(channel.settings?.indexnow?.key ?? "");
   const [ixHost, setIxHost] = React.useState("");
   const [ixSaving, setIxSaving] = React.useState(false);
+  const [freeShip, setFreeShip] = React.useState(channel.settings?.freeShipping?.threshold ? String(channel.settings.freeShipping.threshold) : "");
+  const [fsSaving, setFsSaving] = React.useState(false);
 
   React.useEffect(() => { getIndexNowInfo(channel.id).then((r) => { setIxKey(r.key ?? ""); setIxHost(r.host); }); }, [channel.id]);
+
+  const saveFreeShip = async () => {
+    setFsSaving(true);
+    const r = await setSiteFreeShipping(channel.id, parseFloat(freeShip) || 0);
+    setFsSaving(false);
+    if (r.ok) { toast.success((parseFloat(freeShip) || 0) > 0 ? "Ücretsiz kargo limiti kaydedildi" : "Ücretsiz kargo limiti kaldırıldı"); router.refresh(); }
+    else toast.error(r.error ?? "Kaydedilemedi");
+  };
 
   const saveIx = async () => {
     setIxSaving(true);
@@ -384,6 +403,14 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
               <code className="rounded bg-muted px-1">{`https://${ixHost}/${ixKey.trim()}.txt`}</code>
             </p>
           )}
+        </div>
+        <div className="py-4">
+          <p className="text-sm font-medium">Ücretsiz Kargo Limiti (₺)</p>
+          <p className="text-xs text-muted-foreground">Ürün/sepet tutarı bu değerin üstündeyse ücretsiz kargo uygulanır (KDV dahil). Ürünler listesinde eşiği geçen ürünlere &quot;Ücretsiz Kargo&quot; rozeti gösterilir. Boş/0 = kapalı.</p>
+          <div className="mt-2 flex gap-2">
+            <Input type="number" step="0.01" min="0" value={freeShip} onChange={(e) => setFreeShip(e.target.value)} placeholder="ör. 500" className="max-w-[160px] tabular-nums" />
+            <Button type="button" onClick={saveFreeShip} disabled={fsSaving}>{fsSaving ? "Kaydediliyor…" : "Kaydet"}</Button>
+          </div>
         </div>
       </CardContent>
     </Card>
