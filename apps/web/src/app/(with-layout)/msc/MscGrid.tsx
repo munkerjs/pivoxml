@@ -70,18 +70,20 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
   const sold = baseFilter?.sold === "yes";
+  // Detay linkine hangi listeden gelindiği (?from) → menü aktifliği + "Geri" hedefi buna göre.
+  const detailSuffix = sold ? "?from=sold" : baseFilter?.source === "manual" ? "?from=manual" : "";
 
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
       const img = row.original.images?.[0];
       return (
-        <Link href={`/msc/${row.original.id}${sold ? "?from=sold" : ""}`} title="Ürün detayı">
+        <Link href={`/msc/${row.original.id}${detailSuffix}`} title="Ürün detayı">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {img ? <img src={img} alt="" className="size-10 rounded object-cover transition hover:opacity-80" /> : <div className="size-10 rounded bg-muted" />}
         </Link>
       );
     } },
-    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}${baseFilter?.sold === "yes" ? "?from=sold" : ""}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
+    { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}${detailSuffix}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
     { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => { const v = (getValue() as string) || "—"; return <span title={v} className="block max-w-[200px] truncate">{v}</span>; } },

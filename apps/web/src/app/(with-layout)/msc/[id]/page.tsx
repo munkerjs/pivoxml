@@ -13,7 +13,7 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
   if (!msc) notFound();
   const { rows: channels } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100 });
   const customFields = await listCustomFields(tid);
-  const sold = (await searchParams)?.from === "sold";
+  const from = (await searchParams)?.from;
   // Feed'de "İskonto Kullan" kapalıysa kademeli iskonto tabı bilgilendirme kartıyla pasifleşir.
   const feed = msc.feedId ? await getFeed(tid, msc.feedId) : undefined;
   const discountsEnabled = feed?.discountsEnabled ?? true;
@@ -24,8 +24,8 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
       channels={channels.map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl, status: c.status, type: c.type }))}
       customFields={customFields.map((d) => ({ id: d.id, label: d.label }))}
       discountsEnabled={discountsEnabled}
-      backHref={sold ? "/msc/sold" : "/msc"}
-      backLabel={sold ? "Yayınlanan Ürünler" : "İşlem Bekleyenler"}
+      backHref={from === "sold" ? "/msc/sold" : from === "manual" ? "/msc/manual" : "/msc"}
+      backLabel={from === "sold" ? "Yayınlanan Ürünler" : from === "manual" ? "Manuel Ürünler" : "İşlem Bekleyenler"}
     />
   );
 }

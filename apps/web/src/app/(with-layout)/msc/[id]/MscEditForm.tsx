@@ -252,6 +252,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {!msc.feedId && !msc.sourceFeedProductId && <Badge title="Feed'siz ürün (manuel eklenen veya siteden devralınan) — fiyat/stok sizden yönetilir">Manuel</Badge>}
           {f.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge>}
           <span className="text-sm text-muted-foreground">Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span></span>
         </div>

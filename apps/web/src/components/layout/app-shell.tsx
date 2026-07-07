@@ -136,7 +136,9 @@ export function AppShell({ children, navCounts, brand }: { children: React.React
   const mscDetail = /^\/msc\/[^/]+$/.test(pathname) && pathname !== "/msc/sold";
   // Sipariş detayı bir siteye bağlıdır (/channels/[id]/orders/[orderId]) ama menüde "Siparişler" aktif kalsın.
   const orderDetail = /^\/channels\/[^/]+\/orders\//.test(pathname);
-  const activeOverride = mscDetail && searchParams?.get("from") === "sold" ? "/msc/sold"
+  const mscFrom = mscDetail ? searchParams?.get("from") : null;
+  const activeOverride = mscFrom === "sold" ? "/msc/sold"
+    : mscFrom === "manual" ? "/msc/manual"
     : orderDetail ? "/channels/orders"
     : undefined;
   const activeHref = activeOverride ?? bestMatchHref(pathname, flattenNav(groups).map((i) => i.href));
