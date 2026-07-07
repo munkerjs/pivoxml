@@ -263,6 +263,57 @@ export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSite
   });
 }
 
+export interface SiteOnlyManualOpts { ids: string[]; brand?: string | null; category?: string | null; unit?: string | null; vat?: string | null }
+
+/** Havuzda EŞLEŞMEYEN (site-only) reconcile satırlarını MANUEL (feed'siz) MSC'ye çevirir + mevcut Woo ürününe bağlar.
+ *  Böylece sahipsiz kalmaz, bizim sistemden yönetilir. Fiyat mevcut haliyle KORUNUR (kanal KDV ayarına göre
+ *  geri-hesap: margin_type=fixed, margin_value=0 → satış = list_price). Marka/Kategori/Birim/KDV kullanıcıdan gelir.
+ *  Dönüş: oluşturulan MSC sayısı + içerik çekimi için (wooId, mscId) çiftleri (site içeriği ayrıca çekilir). */
+export async function adoptSiteOnlyAsManual(
+  tenantId: string, channelId: string, opts: SiteOnlyManualOpts,
+): Promise<{ created: number; adopted: { wooId: number; mscId: string; isNew: boolean }[] }> {
+  const ids = opts.ids ?? [];
+  if (ids.length === 0) return { created: 0, adopted: [] };
+  const adopted: { wooId: number; mscId: string; isNew: boolean }[] = [];
+  await withTenant(tenantId, async (tx) => {
+    const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId}`))[0];
+    if (!ch) throw new Error("Kanal bulunamadı.");
+    const taxInc = !!ch.prices_tax_inclusive;
+    const vatNum = opts.vat != null && opts.vat !== "" ? (Number(opts.vat) || 0) : 0;
+    const vatVal = opts.vat != null && opts.vat !== "" ? vatNum : null;
+    const rows = rowsOf(await tx.execute(sql`
+      select id, woo_id, woo_name, woo_price, woo_stock from channel_reconcile_items
+      where channel_id = ${channelId} and not matched and adopted_msc_id is null and id = any(${uuidArr(ids)})
+    `));
+    for (const r of rows) {
+      const wooId = Number(r.woo_id);
+      const wooName = (r.woo_name != null ? String(r.woo_name) : "").trim() || "Ürün";
+      const wooPrice = r.woo_price != null ? Number(r.woo_price) : null;
+      const wooStock = r.woo_stock != null ? Number(r.woo_stock) : 0;
+      // list_price = mevcut satışı verecek şekilde (KDV dahilse KDV'yi ayır). margin_type=fixed, margin_value=0.
+      const listPrice = wooPrice == null ? null : (taxInc ? wooPrice / (1 + vatNum / 100) : wooPrice);
+      const ins = rowsOf(await tx.execute(sql`
+        insert into master_stock_cards
+          (tenant_id, name, brand, category, unit, vat_rate, list_price, cost_currency, sale_currency, fx_rate,
+           margin_type, margin_value, supplier_margin, stock, published)
+        values (${tenantId}::uuid, ${wooName}, ${opts.brand ?? null}, ${opts.category ?? null}, ${opts.unit ?? null},
+           ${vatVal}, ${listPrice == null ? null : listPrice.toFixed(4)}, 'TRY', 'TRY', 1,
+           'fixed'::msc_margin_type, 0, 0, ${wooStock}, true)
+        returning id
+      `))[0];
+      const mscId = String(ins.id);
+      await tx.execute(sql`
+        insert into msc_publications (tenant_id, msc_id, channel_id, woo_product_id, status, update_fields, manual_stock)
+        values (${tenantId}::uuid, ${mscId}::uuid, ${channelId}::uuid, ${wooId}, 'published', null, ${wooStock})
+        on conflict (msc_id, channel_id) do update set woo_product_id = excluded.woo_product_id, status = 'published', update_fields = null, updated_at = now()
+      `);
+      await tx.execute(sql`update channel_reconcile_items set adopted_msc_id = ${mscId}::uuid, adopted_created = true where id = ${r.id}`);
+      adopted.push({ wooId, mscId, isNew: true });
+    }
+  });
+  return { created: adopted.length, adopted };
+}
+
 /** Devralınmayı bekleyen aday sayısı (ids verilirse o kümede kalanlar). */
 async function countCandidates(tenantId: string, channelId: string, ids?: string[]): Promise<number> {
   return withTenant(tenantId, async (tx) => {

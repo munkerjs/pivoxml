@@ -101,8 +101,8 @@ export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, upd
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
 export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileAgg, recomputeReconcileFromPool, applyNameSimilarity, listMatchCandidates, resolveReconcileMatch, RECONCILE_NAME_SIM_MIN } from "./channel-reconcile";
 export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg, MatchCandidate, MatchResolveView, MatchResolveAction } from "./channel-reconcile";
-export { adoptReconcileBatch, getAdoptStats, undoAdoption, listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, setAdoptedSiteContent } from "./channel-adopt";
-export type { AdoptBatchResult, AdoptStats, AdoptedSyncRow, AdoptedGateStats, AdoptedSiteContent } from "./channel-adopt";
+export { adoptReconcileBatch, getAdoptStats, undoAdoption, listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, setAdoptedSiteContent, adoptSiteOnlyAsManual } from "./channel-adopt";
+export type { AdoptBatchResult, AdoptStats, AdoptedSyncRow, AdoptedGateStats, AdoptedSiteContent, SiteOnlyManualOpts } from "./channel-adopt";
 export { listCatalog, listCategoryTree, listAllCatalog, addCatalogItem, saveCategoryOrder, deleteCatalogItem, deleteCategorySubtree } from "./product-catalog";
 export type { ProductCatalogKind, CatalogItem, CatalogNode, CatalogOption, CatalogSets } from "./product-catalog";
 export { insertSyncLogs, listSyncLogsPage } from "./sync-logs";

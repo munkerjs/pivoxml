@@ -4,7 +4,7 @@
 import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
-  recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption, setAdoptedSiteContent,
+  recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption, setAdoptedSiteContent, adoptSiteOnlyAsManual,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
   applyNameSimilarity, listMatchCandidates, resolveReconcileMatch,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
@@ -169,15 +169,32 @@ export async function adoptBatch(channelId: string, ids?: string[]): Promise<{ o
     const result = await adoptReconcileBatch(tid, channelId, { ids, limit: 200 });
     // Devralınan YENİ MSC'lere sitedeki gerçek içeriği (açıklama/kısa açıklama/SEO/görsel/kategori) çek.
     // Best-effort: içerik çekimi başarısız olsa da devralma (fiyat/stok bağı) geçerli kalır.
-    try { await pullAdoptedSiteContent(tid, channelId, result); } catch { /* içerik çekimi opsiyonel */ }
+    try { await pullAdoptedSiteContent(tid, channelId, result.adopted); } catch { /* içerik çekimi opsiyonel */ }
     return { ok: true, result };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Havuzda EŞLEŞMEYEN (site-only) seçili ürünleri MANUEL MSC'ye çevirip mevcut Woo ürününe bağlar +
+ *  site içeriğini çeker. Marka/Kategori/Birim/KDV kullanıcıdan gelir (site metni taksonomimize uymaz). */
+export async function adoptSiteOnly(
+  channelId: string, ids: string[], taxonomy: { brand?: string; category?: string; unit?: string; vat?: string },
+): Promise<{ ok: boolean; created?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!ids?.length) return { ok: false, error: "Ürün seçilmedi." };
+  try {
+    const r = await adoptSiteOnlyAsManual(tid, channelId, {
+      ids, brand: taxonomy.brand || null, category: taxonomy.category || null, unit: taxonomy.unit || null, vat: taxonomy.vat || null,
+    });
+    try { await pullAdoptedSiteContent(tid, channelId, r.adopted); } catch { /* içerik çekimi opsiyonel */ }
+    return { ok: true, created: r.created };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Devralınan yeni MSC'lere WooCommerce ürününün içerik/SEO/görsel verisini yazar (sitedeki veri esas).
  *  Yalnız WooCommerce; barkodla eşlenen mevcut MSC'lere DOKUNMAZ (başka kaynağın içeriğini bozmamak için). */
-async function pullAdoptedSiteContent(tid: string, channelId: string, result: AdoptBatchResult): Promise<void> {
-  const newOnes = result.adopted.filter((a) => a.isNew && a.wooId > 0);
+async function pullAdoptedSiteContent(tid: string, channelId: string, adoptedList: { wooId: number; mscId: string; isNew: boolean }[]): Promise<void> {
+  const newOnes = adoptedList.filter((a) => a.isNew && a.wooId > 0);
   if (newOnes.length === 0) return;
   const c = await getChannelCredentials(tid, channelId);
   const ch = await getChannel(tid, channelId);

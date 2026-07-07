@@ -3,13 +3,16 @@ import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import type { ReconcileSummary, ReconcileItemRow, AdoptStats } from "@velocity/db";
-import { Play, Square, RefreshCw, Link2, Undo2 } from "lucide-react";
+import type { ReconcileSummary, ReconcileItemRow, AdoptStats, CatalogSets } from "@velocity/db";
+import { Play, Square, RefreshCw, Link2, Undo2, PackagePlus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
+import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
-import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool, adoptBatch, getAdoptInfo, undoAdopt } from "./reconcileActions";
+import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool, adoptBatch, getAdoptInfo, undoAdopt, adoptSiteOnly } from "./reconcileActions";
+import { fetchAllCatalog } from "../../msc/manual/catalogActions";
 import { MatchResolveModal } from "./MatchResolveModal";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
@@ -36,6 +39,11 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const [confirm, setConfirm] = React.useState<null | "all" | "selected" | "undo">(null);
   const adoptCancelRef = React.useRef(false);
   const [resolveId, setResolveId] = React.useState<string | null>(null);
+  // Havuzda olmayanları manuel alana taşıma (taksonomi seçimi ile)
+  const [manualOpen, setManualOpen] = React.useState(false);
+  const [manualBusy, setManualBusy] = React.useState(false);
+  const [catalog, setCatalog] = React.useState<CatalogSets | null>(null);
+  const [tax, setTax] = React.useState({ brand: "", category: "", unit: "", vat: "" });
 
   const loadAdopt = React.useCallback(() => { getAdoptInfo(channelId).then(setAdopt); }, [channelId]);
   React.useEffect(() => { getReconcileStatus(channelId).then((s) => { setSum(s); setFetched(s?.fetched ?? 0); }); loadAdopt(); }, [channelId, loadAdopt]);
@@ -94,6 +102,18 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     setRefreshing(false);
   };
 
+  // Havuzda olmayan seçili ürünleri manuel MSC'ye taşı (taksonomi seçimi ile). Fiyat/stok siteden korunur.
+  const openManual = () => { setManualOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
+  const runManual = async () => {
+    setManualBusy(true);
+    const r = await adoptSiteOnly(channelId, selIds, tax);
+    setManualBusy(false);
+    if (r.ok) {
+      toast.success(`${(r.created ?? 0).toLocaleString("tr-TR")} ürün manuel alana taşındı`);
+      setManualOpen(false); setSelIds([]); setReloadKey((k) => k + 1); loadAdopt(); getReconcileStatus(channelId).then(setSum);
+    } else toast.error(r.error ?? "Taşınamadı");
+  };
+
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
     onlyMatched: filt === "matched", onlySiteOnly: filt === "siteonly", onlyAdopted: filt === "adopted",
   }), [channelId, filt]);
@@ -123,6 +143,10 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   ], []);
 
   const filters = (["all", "matched", "siteonly", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", adopted: "Devralınan" }[k] }));
+  const brandOpts: SelectOption[] = (catalog?.brands ?? []).map((i) => ({ value: i.value, label: i.value }));
+  const unitOpts: SelectOption[] = (catalog?.units ?? []).map((i) => ({ value: i.value, label: i.value }));
+  const vatOpts: SelectOption[] = (catalog?.vats ?? []).map((i) => ({ value: i.value, label: `%${i.value}` }));
+  const categoryOpts: SelectOption[] = (catalog?.categoryOptions ?? []).map((o) => ({ value: o.value, label: o.label }));
   const showGrid = (sum?.status === "done" || (fetched > 0)) && !scanning || (scanning && fetched > 300);
 
   return (
@@ -217,13 +241,18 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
           <div className="flex flex-wrap items-center gap-1.5">
             {filters.map((f) => <Button key={f.k} size="sm" variant={filt === f.k ? "secondary" : "ghost"} onClick={() => { setFilt(f.k); setReloadKey((k) => k + 1); }}>{f.label}</Button>)}
           </div>
+          {filt === "siteonly" && selIds.length === 0 && (
+            <p className="text-xs text-muted-foreground">Havuzda karşılığı olmayan ürünler. Satırları seçip <strong>Manuel&apos;e Al</strong> ile feed&apos;siz ürün kartına çevirip kendi sisteminizden yönetebilirsiniz (fiyat/stok siteden korunur).</p>
+          )}
           {/* Seçim yapınca eylem çubuğu grid'in hemen üstünde belirir. */}
           {sum?.status === "done" && selIds.length > 0 && !adopting && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
               <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
               <div className="flex gap-2">
                 <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
-                <Button size="sm" onClick={() => setConfirm("selected")}><Link2 className="size-4" /> Seçilenleri Devral ({selIds.length})</Button>
+                {filt === "siteonly"
+                  ? <Button size="sm" onClick={openManual}><PackagePlus className="size-4" /> Manuel&apos;e Al ({selIds.length})</Button>
+                  : <Button size="sm" onClick={() => setConfirm("selected")}><Link2 className="size-4" /> Seçilenleri Devral ({selIds.length})</Button>}
               </div>
             </div>
           )}
@@ -263,7 +292,30 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
       {!scanning && (!sum || sum.status === "idle") && <p className="text-sm text-muted-foreground">Henüz tarama yapılmadı. &quot;Siteyi Tara&quot; ile sitedeki ürünleri havuzla eşleştirin.</p>}
 
+      <Modal open={manualOpen} onClose={() => !manualBusy && setManualOpen(false)} title={`Manuel'e Al (${selIds.length} ürün)`} className="max-w-lg">
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Seçili <strong>{selIds.length.toLocaleString("tr-TR")}</strong> ürün manuel (feed&apos;siz) ürün kartına çevrilip mevcut site ürününe bağlanır. <strong>Fiyat ve stok siteden korunur</strong>; açıklama/görsel/SEO siteden çekilir. Marka/Kategori/Birim/KDV bizim kataloğumuzdan seçilir (boş bırakılabilir).</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Marka"><SearchSelect value={tax.brand} onChange={(v) => setTax((s) => ({ ...s, brand: v }))} options={brandOpts} allLabel="— Seçiniz —" placeholder="Marka" /></Field>
+            <Field label="Kategori"><SearchSelect value={tax.category} onChange={(v) => setTax((s) => ({ ...s, category: v }))} options={categoryOpts} allLabel="— Seçiniz —" placeholder="Kategori" /></Field>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Birim"><SearchSelect value={tax.unit} onChange={(v) => setTax((s) => ({ ...s, unit: v }))} options={unitOpts} allLabel="—" placeholder="Birim" /></Field>
+            <Field label="KDV"><SearchSelect value={tax.vat} onChange={(v) => setTax((s) => ({ ...s, vat: v }))} options={vatOpts} allLabel="—" placeholder="KDV" /></Field>
+          </div>
+          <p className="text-xs text-muted-foreground">Listeler <Link href="/msc/manual" className="text-primary hover:underline">Manuel Ürünler</Link> sayfasındaki katalog sekmelerinden yönetilir.</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setManualOpen(false)} disabled={manualBusy}>Vazgeç</Button>
+            <Button onClick={runManual} disabled={manualBusy}>{manualBusy ? <Loader2 className="size-4 animate-spin" /> : <PackagePlus className="size-4" />} Manuel&apos;e Al</Button>
+          </div>
+        </div>
+      </Modal>
+
       <MatchResolveModal itemId={resolveId} onClose={() => setResolveId(null)} onResolved={() => { setReloadKey((k) => k + 1); loadAdopt(); getReconcileStatus(channelId).then(setSum); }} />
     </div>
   );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
 }
