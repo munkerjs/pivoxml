@@ -29,7 +29,6 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const [scanning, setScanning] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
   const [fetched, setFetched] = React.useState(0);
-  const [targetMargin, setTargetMargin] = React.useState(30);
   const [filt, setFilt] = React.useState<Filt>("all");
   const [reloadKey, setReloadKey] = React.useState(0);
   const cancelRef = React.useRef(false);
@@ -86,7 +85,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     try {
       for (;;) {
         if (cancelRef.current) { await failReconcileScan(channelId, "Kullanıcı durdurdu"); toast.info("Tarama durduruldu"); break; }
-        const r = await scanReconcileBatch(channelId, page, targetMargin);
+        const r = await scanReconcileBatch(channelId, page);
         if (!r.ok) { await failReconcileScan(channelId, r.error ?? "hata"); toast.error(r.error ?? "Tarama hatası"); break; }
         setFetched(r.fetched);
         if (r.nextPage == null) { const s = await finalizeReconcileScan(channelId); setSum(s); setReloadKey((k) => k + 1); toast.success(`Tarama bitti — ${r.fetched.toLocaleString("tr-TR")} ürün`); break; }
@@ -99,7 +98,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   // Son taramayı SİTEYE DOKUNMADAN havuzdan yeniden hesapla (Woo isteği yok — site yorulmaz).
   const refresh = async () => {
     setRefreshing(true);
-    const r = await refreshReconcileFromPool(channelId, targetMargin);
+    const r = await refreshReconcileFromPool(channelId);
     if (r.ok && r.summary) { setSum(r.summary); setReloadKey((k) => k + 1); toast.success("Havuzdan güncellendi"); }
     else toast.error(r.error ?? "Güncellenemedi");
     setRefreshing(false);
@@ -181,13 +180,6 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
           ? <Button variant="outline" onClick={() => { cancelRef.current = true; }}><Square className="size-4" /> Durdur</Button>
           : (
             <div className="flex items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Feed/tedarikçide varsayılan kâr marjı yoksa önerilen fiyat için kullanılır">
-                Hedef marj
-                <input type="number" min={0} max={999} value={targetMargin}
-                  onChange={(e) => setTargetMargin(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-16 rounded-md border border-input bg-transparent px-2 py-1 text-right text-sm tabular-nums shadow-xs outline-none focus:ring-1 focus:ring-ring" />
-                %
-              </label>
               {sum?.status === "done" && (
                 <Button variant="outline" onClick={refresh} disabled={refreshing} title="Satırları havuzdaki güncel maliyet/marjlarla yeniden hesaplar — siteye istek atmaz">
                   <RefreshCw className={`size-4 ${refreshing ? "animate-spin" : ""}`} /> Havuzdan Güncelle
