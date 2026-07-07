@@ -2,7 +2,8 @@
 // Pazaryeri server action'ları — kimlikler şifreli saklanır, client'a asla dönmez.
 import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
-  type ChannelRow, type ChannelCredentials, type ChannelType,
+  listSyncLogsPage,
+  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { getMarketplaceAdapter, isMarketplace } from "@/lib/marketplace/registry";
@@ -139,4 +140,12 @@ export async function getMarketplace(channelId: string): Promise<ChannelRow | nu
   if (!tid) return null;
   const ch = await getChannel(tid, channelId);
   return ch && isMarketplace(ch.type) ? ch : null;
+}
+
+/** Kanal senkron geçmişi (fiyat/stok/yayın kayıtları). */
+export async function fetchSyncLogs(channelId: string, pageIndex: number): Promise<{ ok: boolean; rows?: SyncLogRow[]; total?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { const r = await listSyncLogsPage(tid, channelId, pageIndex, 50); return { ok: true, ...r }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
 }

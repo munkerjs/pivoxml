@@ -14,7 +14,9 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/Modal";
 import type { MpProduct, MpOrder } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders } from "../actions";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs } from "../actions";
+import type { SyncLogRow } from "@velocity/db";
+import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
 
@@ -48,10 +50,14 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
         <TabsList>
           <TabsTrigger value="products">Ürünler</TabsTrigger>
           <TabsTrigger value="orders">Siparişler</TabsTrigger>
+          <TabsTrigger value="reconcile">Devralma</TabsTrigger>
+          <TabsTrigger value="history">Geçmiş</TabsTrigger>
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
         </TabsList>
         <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} /></TabsContent>
+        <TabsContent value="reconcile" className="pt-4"><ReconcileTab channelId={channel.id} /></TabsContent>
+        <TabsContent value="history" className="pt-4"><HistoryTab channelId={channel.id} /></TabsContent>
         <TabsContent value="settings" className="pt-4"><SettingsTab channel={channel} /></TabsContent>
       </Tabs>
     </div>
@@ -178,6 +184,64 @@ function OrdersTab({ channelId }: { channelId: string }) {
         <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => { const p = page - 1; setPage(p); load(p, days, status); }}><ChevronLeft className="size-4" /> Önceki</Button>
         <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
         <Button variant="outline" size="sm" disabled={(page + 1) * 50 >= total || loading} onClick={() => { const p = page + 1; setPage(p); load(p, days, status); }}>Sonraki <ChevronRight className="size-4" /></Button>
+      </div>
+    </div>
+  );
+}
+
+// ————————————————————————— Geçmiş (senkron kayıtları) —————————————————————————
+const ACTION_LABEL: Record<string, string> = {
+  "price-stock": "Fiyat/Stok", publish: "Yayınlama", "stock-zero": "Stok Sıfırlama", unpublish: "Yayından Kaldırma", link: "Ürüne Bağlama",
+};
+const SOURCE_LABEL: Record<string, string> = { "feed-sync": "XML Senkronu", manual: "Manuel", publish: "Yayınlama", adopt: "Devralma" };
+
+function HistoryTab({ channelId }: { channelId: string }) {
+  const [rows, setRows] = React.useState<SyncLogRow[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [page, setPage] = React.useState(0);
+  const [loading, setLoading] = React.useState(false);
+
+  const load = React.useCallback(async (p: number) => {
+    setLoading(true);
+    const r = await fetchSyncLogs(channelId, p);
+    setLoading(false);
+    if (!r.ok) { toast.error(r.error ?? "Geçmiş alınamadı"); return; }
+    setRows(r.rows ?? []); setTotal(r.total ?? 0);
+  }, [channelId]);
+  React.useEffect(() => { load(0); }, [load]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => load(page)} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
+        <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} kayıt</span>
+      </div>
+      <Card><CardContent className="p-0">
+        <table className="w-full text-sm">
+          <thead><tr className="border-b text-left text-xs text-muted-foreground">
+            <th className="p-3">Tarih</th><th className="p-3">İşlem</th><th className="p-3">Barkod</th>
+            <th className="p-3 text-right">Fiyat</th><th className="p-3 text-right">Stok</th><th className="p-3">Kaynak</th><th className="p-3">Not / Batch</th>
+          </tr></thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{loading ? "Yükleniyor…" : "Henüz kayıt yok — ilk fiyat/stok senkronunda dolar."}</td></tr>}
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b last:border-0">
+                <td className="whitespace-nowrap p-3">{new Date(r.createdAt).toLocaleString("tr-TR")}</td>
+                <td className="p-3"><Badge variant={r.action === "stock-zero" || r.action === "unpublish" ? "destructive" : r.action === "publish" || r.action === "link" ? "success" : "secondary"}>{ACTION_LABEL[r.action] ?? r.action}</Badge></td>
+                <td className="p-3 font-mono text-xs">{r.sku}</td>
+                <td className="p-3 text-right tabular-nums">{r.salePrice != null ? money(Number(r.salePrice)) : "—"}</td>
+                <td className="p-3 text-right tabular-nums">{r.quantity ?? "—"}</td>
+                <td className="p-3 text-xs">{SOURCE_LABEL[r.source] ?? r.source}</td>
+                <td className="max-w-[220px] truncate p-3 text-xs text-muted-foreground" title={r.note ?? r.batchId ?? undefined}>{r.note ?? (r.batchId ? `batch: ${r.batchId.slice(0, 12)}…` : "—")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CardContent></Card>
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => { const p = page - 1; setPage(p); load(p); }}><ChevronLeft className="size-4" /> Önceki</Button>
+        <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
+        <Button variant="outline" size="sm" disabled={(page + 1) * 50 >= total || loading} onClick={() => { const p = page + 1; setPage(p); load(p); }}>Sonraki <ChevronRight className="size-4" /></Button>
       </div>
     </div>
   );

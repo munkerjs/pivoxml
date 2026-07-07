@@ -42,8 +42,8 @@ export async function adoptReconcileBatch(
   const res: AdoptBatchResult = { processed: 0, createdMsc: 0, linkedExisting: 0, skipped: 0, remaining: 0 };
 
   // 1) Adaylar + kanal KDV ayarı. ids verilirse (elle seçim) şüpheli filtresi UYGULANMAZ (bilinçli seçim).
-  const { rows, taxInc } = await withTenant(tenantId, async (tx) => {
-    const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId}`))[0];
+  const { rows, taxInc, isMp } = await withTenant(tenantId, async (tx) => {
+    const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive, type from channels where id = ${channelId}`))[0];
     if (!ch) throw new Error("Kanal bulunamadı.");
     const base = sql`channel_id = ${channelId} and matched and adopted_msc_id is null and sku <> ''`;
     const where = opts.ids?.length
@@ -52,8 +52,11 @@ export async function adoptReconcileBatch(
     const list = rowsOf(await tx.execute(sql`
       select id, sku, woo_id, woo_price from channel_reconcile_items where ${where} order by id limit ${limit}
     `));
+    // Pazaryeri taraması fiyatı zaten KDV-HARİÇ net saklar → geri-hesapta KDV bir daha ÇIKARILMAZ.
+    const isMp = String(ch.type) === "trendyol";
     return {
-      taxInc: !!ch.prices_tax_inclusive,
+      taxInc: !!ch.prices_tax_inclusive && !isMp,
+      isMp,
       rows: list.map((r): Row => ({ id: String(r.id), sku: String(r.sku), wooId: Number(r.woo_id), wooPrice: r.woo_price != null ? String(r.woo_price) : null })),
     };
   });
@@ -151,13 +154,24 @@ export async function adoptReconcileBatch(
       if (claimed.has(l.mscId) || (pub && pub.wooId != null && pub.wooId !== l.wooId)) { res.skipped++; continue; }
       claimed.add(l.mscId);
       if (pub) {
-        await tx.execute(sql`
+        // Pazaryeri: kimlik barkod (external_sku); site: wooProductId.
+        if (isMp) await tx.execute(sql`
+          update msc_publications set external_sku = ${l.sku}, status = 'published',
+            update_fields = coalesce(update_fields, '[]'::jsonb), updated_at = now()
+          where id = ${pub.id}::uuid
+        `);
+        else await tx.execute(sql`
           update msc_publications set woo_product_id = ${l.wooId}, status = 'published',
             update_fields = coalesce(update_fields, '[]'::jsonb), updated_at = now()
           where id = ${pub.id}::uuid
         `);
       } else {
-        await tx.execute(sql`
+        if (isMp) await tx.execute(sql`
+          insert into msc_publications (tenant_id, msc_id, channel_id, external_sku, status, update_fields, manual_stock)
+          values (${tenantId}::uuid, ${l.mscId}::uuid, ${channelId}::uuid, ${l.sku}, 'published', '[]'::jsonb, 0)
+          on conflict (msc_id, channel_id) do update set external_sku = excluded.external_sku, status = 'published', updated_at = now()
+        `);
+        else await tx.execute(sql`
           insert into msc_publications (tenant_id, msc_id, channel_id, woo_product_id, status, update_fields, manual_stock)
           values (${tenantId}::uuid, ${l.mscId}::uuid, ${channelId}::uuid, ${l.wooId}, 'published', '[]'::jsonb, 0)
           on conflict (msc_id, channel_id) do update set woo_product_id = excluded.woo_product_id, status = 'published', updated_at = now()

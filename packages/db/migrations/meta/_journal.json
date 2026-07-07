@@ -526,6 +526,13 @@
       "when": 1783406000000,
       "tag": "0074_marketplace_trendyol",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1783412000000,
+      "tag": "0075_channel_sync_logs",
+      "breakpoints": true
     }
   ]
 }

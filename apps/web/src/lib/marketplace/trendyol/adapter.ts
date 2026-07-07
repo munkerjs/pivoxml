@@ -122,12 +122,14 @@ export const trendyolAdapter: MarketplaceAdapter = {
     if (!res.ok) throw new Error(await tyError(res));
     const j = (await res.json()) as { content?: any[]; totalElements?: number };
     const items: MpProduct[] = (j.content ?? []).map((p: any) => ({
+      id: Number(p.id ?? p.productContentId ?? 0) || 0,
       barcode: String(p.barcode ?? ""),
       title: String(p.title ?? ""),
       stockCode: p.stockCode != null ? String(p.stockCode) : null,
       quantity: Number(p.quantity ?? 0),
       salePrice: p.salePrice != null ? Number(p.salePrice) : null,
       listPrice: p.listPrice != null ? Number(p.listPrice) : null,
+      vatRate: p.vatRate != null ? Number(p.vatRate) : null,
       approved: !!p.approved,
       onSale: p.onSale != null ? !!p.onSale : !!p.approved,
       imageUrl: Array.isArray(p.images) && p.images[0]?.url ? String(p.images[0].url) : null,

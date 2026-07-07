@@ -105,3 +105,5 @@ export { adoptReconcileBatch, getAdoptStats, undoAdoption } from "./channel-adop
 export type { AdoptBatchResult, AdoptStats } from "./channel-adopt";
 export { listCatalog, listCategoryTree, listAllCatalog, addCatalogItem, saveCategoryOrder, deleteCatalogItem, deleteCategorySubtree } from "./product-catalog";
 export type { ProductCatalogKind, CatalogItem, CatalogNode, CatalogOption, CatalogSets } from "./product-catalog";
+export { insertSyncLogs, listSyncLogsPage } from "./sync-logs";
+export type { SyncLogInput, SyncLogRow, SyncLogAction } from "./sync-logs";

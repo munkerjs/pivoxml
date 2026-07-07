@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import type { MpCategory, MpAttribute, MpBrand, MpBatchResult } from "@/lib/marketplace/types";
 import { searchMpCategories, fetchMpCategoryAttributes, searchMpBrands } from "../../marketplaces/actions";
-import { getMpPublishPreview, publishToMarketplace, checkMpBatchStatus, type MpPublishPreview } from "./publishActions";
+import { getMpPublishPreview, publishToMarketplace, checkMpBatchStatus, linkMarketplaceProduct, type MpPublishPreview } from "./publishActions";
 
 // Trendyol kargo firmaları (adapter.cargoCompanies ile aynı liste — client'a statik).
 const CARGO = [
@@ -45,7 +45,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
   const [attrsLoading, setAttrsLoading] = React.useState(false);
 
   const [cargo, setCargo] = React.useState(existing?.cargoCompanyId ? String(existing.cargoCompanyId) : "17");
-  const [busy, setBusy] = React.useState<"send" | "check" | null>(null);
+  const [busy, setBusy] = React.useState<"send" | "check" | "link" | null>(null);
   const [batch, setBatch] = React.useState<MpBatchResult | null>(null);
 
   React.useEffect(() => {
@@ -125,6 +125,16 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
     if (r.result?.status === "done" && r.result.failed === 0) { toast.success("Ürün Trendyol'da yayında 🎉"); onDone(); }
   };
 
+  // Katalog eşleme: barkod mağazada zaten varsa API'ye göndermeden bağla.
+  const link = async () => {
+    if (!barcode.trim()) { toast.error("Barkod girin."); return; }
+    setBusy("link");
+    const r = await linkMarketplaceProduct(mscId, channelId, barcode);
+    setBusy(null);
+    if (r.ok) { toast.success(`Mevcut ürüne bağlandı: ${r.title ?? barcode} — fiyat/stok artık otomatik senkronlanır.`); onDone(); }
+    else toast.error(r.error ?? "Bağlanamadı");
+  };
+
   if (!preview) return <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yükleniyor…</div>;
 
   return (
@@ -138,7 +148,15 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Barkod * (Trendyol ürün kimliği)"><Input value={barcode} onChange={(e) => setBarcode(e.target.value)} className="font-mono" /></Field>
+        <Field label="Barkod * (Trendyol ürün kimliği)">
+          <div className="flex gap-2">
+            <Input value={barcode} onChange={(e) => setBarcode(e.target.value)} className="font-mono" />
+            <Button type="button" variant="outline" onClick={link} disabled={busy !== null} title="Bu barkod mağazanızda zaten satıştaysa ürünü GÖNDERMEDEN mevcut ürüne bağlar">
+              {busy === "link" ? <Loader2 className="size-4 animate-spin" /> : "Mevcut Ürüne Bağla"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Barkod Trendyol kataloğunda başka satıcıda varsa, gönderim otomatik o içeriğe bağlanır; kendi mağazanızda varsa &quot;Mevcut Ürüne Bağla&quot; yeterli (gönderim gerekmez).</p>
+        </Field>
         <Field label="Ek Stok (+MSC stoğu)"><Input type="number" min="0" value={manualStock} onChange={(e) => setManualStock(e.target.value)} /></Field>
       </div>
 

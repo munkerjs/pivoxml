@@ -2,6 +2,7 @@
 import {
   getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields,
   upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
+  insertSyncLogs,
   type PublicationRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -494,7 +495,10 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
   // Pazaryeri: üründeki kaydı Trendyol'dan SİLMEYİZ (stok 0 + yerel taslak) — mağaza güvenliği.
   if (pub && isMarketplace(c.type)) {
     try {
-      if (pub.externalSku) await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+      if (pub.externalSku) {
+        await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+        await insertSyncLogs(tid, [{ channelId, mscId, sku: pub.externalSku, action: "unpublish", quantity: 0, source: "manual", note: "Yayından kaldırıldı (stok 0)" }]).catch(() => {});
+      }
       await setPublicationResult(tid, pub.id, { status: "draft", lastPublishedAt: null });
       return { ok: true };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
@@ -616,6 +620,7 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
   });
   if (!r.ok) return { ok: false, error: r.error };
   if (pub && r.batchId) await upsertPublication(tid, { mscId, channelId, mpBatchId: r.batchId });
+  await insertSyncLogs(tid, [{ channelId, mscId, sku: barcode, action: "publish", salePrice: sale, quantity: channelStock(msc, s.manualStock), batchId: r.batchId ?? null, source: "publish" }]).catch(() => {});
   return { ok: true, batchId: r.batchId };
 }
 
@@ -634,4 +639,24 @@ export async function checkMpBatchStatus(mscId: string, channelId: string): Prom
     }
     return { ok: true, result };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** MSC'yi pazaryerindeki MEVCUT ürüne barkodla bağlar — API'ye ürün GÖNDERMEZ (katalog eşleme).
+ *  Ürün zaten mağazada satıştaysa kullanılır; sonraki fiyat/stok senkronları bu barkodla akar. */
+export async function linkMarketplaceProduct(mscId: string, channelId: string, barcode: string): Promise<{ ok: boolean; error?: string; title?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c || !isMarketplace(c.type)) return { ok: false, error: "Pazaryeri bulunamadı." };
+  const b = barcode.trim();
+  if (!b) return { ok: false, error: "Barkod girin." };
+  // Barkod gerçekten mağazada var mı? (yanlış bağlamayı önle)
+  const found = await getMarketplaceAdapter(c.type).fetchProducts(c, 0, 1, b);
+  const hit = found.items.find((x) => x.barcode === b);
+  if (!hit) return { ok: false, error: "Bu barkod mağazanızda bulunamadı — önce 'Trendyol'a Gönder' ile ürünü açın." };
+  await upsertPublication(tid, { mscId, channelId, externalSku: b, updateFields: null });
+  const pub = await getPublication(tid, mscId, channelId);
+  if (pub) await setPublicationResult(tid, pub.id, { status: "published", lastPublishedAt: new Date() });
+  await insertSyncLogs(tid, [{ channelId, mscId, sku: b, action: "link", source: "manual", note: `Mevcut ürüne bağlandı: ${hit.title.slice(0, 80)}` }]).catch(() => {});
+  return { ok: true, title: hit.title };
 }

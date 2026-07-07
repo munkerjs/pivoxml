@@ -10,6 +10,7 @@ import { wooRequest } from "../woo/client";
 import { smartRequest } from "../smartstore/client";
 // DİKKAT: worker tsx "@/" alias'ını çözmez → relative import.
 import { isMarketplace, getMarketplaceAdapter } from "../marketplace/registry";
+import { insertSyncLogs } from "@velocity/db";
 import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
 
@@ -110,7 +111,11 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
       if (wantStock) item.quantity = channelStock(msc, pub.manualStock);
       try {
         const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
-        if (r.ok) updated++; else failed++;
+        if (r.ok) {
+          updated++;
+          // "En ufak değişiklikte kayıt": pazaryerine giden her fiyat/stok pushu loglanır (best-effort).
+          await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {});
+        } else failed++;
       } catch { failed++; }
       continue;
     }
@@ -163,7 +168,10 @@ export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ 
     try {
       if (isMarketplace(c.type)) {
         // Pazaryeri: stoğu 0'a çek (ürünü silme), yayını removed işaretle.
-        if (pub.externalSku) await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+        if (pub.externalSku) {
+          await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+          await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "stock-zero", quantity: 0, source: "feed-sync", note: "Ürün XML'den kaldırıldı" }]).catch(() => {});
+        }
         await setPublicationResult(tid, pub.id, { status: "removed" });
         count++;
         continue;

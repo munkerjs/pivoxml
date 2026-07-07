@@ -12,8 +12,10 @@ export interface MpAttribute {
 export interface MpBrand { id: number; name: string }
 
 export interface MpProduct {
+  id: number;                       // sağlayıcı içerik id'si (yoksa 0)
   barcode: string; title: string; stockCode: string | null;
   quantity: number; salePrice: number | null; listPrice: number | null;
+  vatRate: number | null;           // KDV-hariç net fiyat hesabı için (Trendyol fiyatları KDV dahil)
   approved: boolean; onSale: boolean; imageUrl: string | null; productUrl: string | null;
 }
 

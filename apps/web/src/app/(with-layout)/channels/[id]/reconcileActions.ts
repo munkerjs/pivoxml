@@ -10,6 +10,7 @@ import {
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
+import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -21,7 +22,7 @@ export async function beginReconcileScan(channelId: string): Promise<{ ok: boole
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
-  if (!ch || ch.type !== "woocommerce") return { ok: false, error: "Yalnız WooCommerce." };
+  if (!ch || (ch.type !== "woocommerce" && !isMarketplace(ch.type))) return { ok: false, error: "Bu kanal tipinde devralma desteklenmiyor." };
   try {
     await clearReconcileItems(tid, channelId);
     await setChannelSettings(tid, channelId, { reconcile: { status: "running", startedAt: new Date().toISOString(), fetched: 0 } });
@@ -39,6 +40,23 @@ export async function scanReconcileBatch(channelId: string, page: number, target
 
   const products: { id: number; name: string; sku: string; price: number | null; stock: number | null }[] = [];
   let more = true;
+  // PAZARYERİ (Trendyol vb.): adapter ile oku; eşleşme anahtarı BARKOD; fiyat KDV-HARİÇ nete çevrilir
+  // (havuz maliyeti KDV hariç — marj ancak böyle doğru; adopt geri-hesabı da bu net fiyatı kullanır).
+  if (isMarketplace(c.type)) {
+    try {
+      const adapter = getMarketplaceAdapter(c.type);
+      for (let p = page; p < page + BATCH_PAGES; p++) {
+        const r = await adapter.fetchProducts(c, p - 1, 100); // adapter sayfaları 0-tabanlı
+        for (const x of r.items) {
+          const vat = x.vatRate ?? 20;
+          const net = x.salePrice != null ? x.salePrice / (1 + vat / 100) : null;
+          products.push({ id: x.id, name: x.title, sku: (x.barcode || x.stockCode || "").trim(), price: net, stock: x.quantity });
+        }
+        if (r.items.length < 100 || p * 100 >= r.total) { more = false; break; }
+      }
+    } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Pazaryerinden okunamadı: " + (e as Error).message }; }
+    return finishScanBatch(tid, channelId, page, products, more, targetMargin);
+  }
   try {
     for (let p = page; p < page + BATCH_PAGES; p++) {
       const res = await wooRequest(c, `/products?per_page=100&page=${p}`);
@@ -54,7 +72,15 @@ export async function scanReconcileBatch(channelId: string, page: number, target
     }
   } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Woo'ya bağlanılamadı: " + (e as Error).message }; }
 
-  // Eşleştir + sakla.
+  return finishScanBatch(tid, channelId, page, products, more, targetMargin);
+}
+
+/** Ortak kuyruk: okunanları havuzla eşleştir + sakla + ilerlemeyi güncelle (Woo + pazaryeri). */
+async function finishScanBatch(
+  tid: string, channelId: string, page: number,
+  products: { id: number; name: string; sku: string; price: number | null; stock: number | null }[],
+  more: boolean, targetMargin?: number,
+): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
   const skus = [...new Set(products.map((p) => p.sku).filter(Boolean))];
   let map: Record<string, FeedMatchRow> = {};
   try { if (skus.length) map = await reconcileFeedMatch(tid, skus); } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Eşleştirme hatası: " + (e as Error).message }; }
@@ -70,7 +96,6 @@ export async function scanReconcileBatch(channelId: string, page: number, target
   });
   await insertReconcileItems(tid, channelId, rows);
 
-  // İlerleme.
   const prev = (await getChannel(tid, channelId))?.settings?.reconcile;
   const fetched = (prev?.fetched ?? 0) + products.length;
   await setChannelSettings(tid, channelId, { reconcile: { status: "running", fetched } });

@@ -9,9 +9,13 @@ import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { fetchSiteOrders, type WooOrder } from "../[id]/actions";
+import { fetchMpOrders } from "../../marketplaces/actions";
 
 interface Channel { id: string; name: string }
-interface Row extends WooOrder { channelId: string; channelName: string }
+interface Marketplace { id: string; name: string; type: string }
+interface Row extends WooOrder { channelId: string; channelName: string; kind: "site" | "marketplace"; mpLabel?: string }
+
+const MP_LABEL: Record<string, string> = { trendyol: "Trendyol" };
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
   completed: { label: "Tamamlandı", variant: "success" },
@@ -21,17 +25,28 @@ const STATUS: Record<string, { label: string; variant: "success" | "secondary" |
   cancelled: { label: "İptal", variant: "destructive" },
   refunded: { label: "İade", variant: "destructive" },
   failed: { label: "Başarısız", variant: "destructive" },
+  // Pazaryeri (Trendyol) durumları
+  Created: { label: "Yeni", variant: "outline" },
+  Picking: { label: "Hazırlanıyor", variant: "outline" },
+  Invoiced: { label: "Faturalandı", variant: "secondary" },
+  Shipped: { label: "Kargoda", variant: "secondary" },
+  AtCollectionPoint: { label: "Teslim Noktasında", variant: "secondary" },
+  Delivered: { label: "Teslim Edildi", variant: "success" },
+  Cancelled: { label: "İptal", variant: "destructive" },
+  UnDelivered: { label: "Teslim Edilemedi", variant: "destructive" },
+  Returned: { label: "İade", variant: "destructive" },
+  UnSupplied: { label: "Tedarik Edilemedi", variant: "destructive" },
 };
 const fmtDate = (d: string) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const fmtMoney = (v: string, cur: string) => `${cur === "TRY" ? "₺" : cur + " "}${parseFloat(v || "0").toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 interface Filters {
   status: string; site: string; origin: string; customer: string; email: string; number: string;
-  min: string; max: string; from: string; to: string;
+  min: string; max: string; from: string; to: string; kind: string;
 }
-const EMPTY: Filters = { status: "", site: "", origin: "", customer: "", email: "", number: "", min: "", max: "", from: "", to: "" };
+const EMPTY: Filters = { status: "", site: "", origin: "", customer: "", email: "", number: "", min: "", max: "", from: "", to: "", kind: "" };
 
-export function AllOrders({ channels }: { channels: Channel[] }) {
+export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]; marketplaces?: Marketplace[] }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
@@ -41,15 +56,31 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
 
   const load = async () => {
     setLoading(true); setErrors([]);
-    const results = await Promise.all(channels.map(async (c) => {
-      const r = await fetchSiteOrders(c.id, 1);
-      return { channel: c, orders: r.ok ? (r.orders ?? []) : [], error: r.ok ? undefined : r.error };
-    }));
+    const [results, mpResults] = await Promise.all([
+      Promise.all(channels.map(async (c) => {
+        const r = await fetchSiteOrders(c.id, 1);
+        return { channel: c, orders: r.ok ? (r.orders ?? []) : [], error: r.ok ? undefined : r.error };
+      })),
+      Promise.all(marketplaces.map(async (m) => {
+        const r = await fetchMpOrders(m.id, { days: 30 });
+        return { mp: m, orders: r.ok ? (r.items ?? []) : [], error: r.ok ? undefined : r.error };
+      })),
+    ]);
     const merged: Row[] = [];
     const errs: string[] = [];
     for (const res of results) {
       if (res.error) errs.push(`${res.channel.name}: ${res.error}`);
-      for (const o of res.orders) merged.push({ ...o, channelId: res.channel.id, channelName: res.channel.name });
+      for (const o of res.orders) merged.push({ ...o, channelId: res.channel.id, channelName: res.channel.name, kind: "site" });
+    }
+    for (const res of mpResults) {
+      if (res.error) errs.push(`${res.mp.name}: ${res.error}`);
+      for (const o of res.orders) merged.push({
+        id: 0, number: o.orderNumber, status: o.status,
+        total: String(o.totalPrice), currency: o.currency,
+        customer: o.customer, email: "", origin: MP_LABEL[res.mp.type] ?? res.mp.type,
+        date: o.orderDate ? new Date(o.orderDate).toISOString() : "",
+        channelId: res.mp.id, channelName: res.mp.name, kind: "marketplace", mpLabel: MP_LABEL[res.mp.type] ?? res.mp.type,
+      });
     }
     merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     setRows(merged); setErrors(errs); setLoading(false);
@@ -60,6 +91,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
   const statusesInData = useMemo(() => [...new Set(rows.map((r) => r.status).filter(Boolean))], [rows]);
 
   const shown = useMemo(() => rows.filter((r) => {
+    if (f.kind && r.kind !== f.kind) return false;
     if (f.status && r.status !== f.status) return false;
     if (f.site && r.channelId !== f.site) return false;
     if (f.origin && r.origin !== f.origin) return false;
@@ -108,8 +140,9 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
         }
       >
         <div className="grid grid-cols-1 gap-3">
+          <Field label="Kanal Türü"><SearchSelect value={f.kind} onChange={(v) => set("kind", v)} options={[{ value: "site", label: "Site" }, { value: "marketplace", label: "Pazaryeri" }]} /></Field>
           <Field label="Sipariş Durumu"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={statusesInData.map((s) => ({ value: s, label: STATUS[s]?.label ?? s }))} /></Field>
-          <Field label="Site"><SearchSelect value={f.site} onChange={(v) => set("site", v)} options={channels.map((c) => ({ value: c.id, label: c.name }))} /></Field>
+          <Field label="Site / Pazaryeri"><SearchSelect value={f.site} onChange={(v) => set("site", v)} options={[...channels.map((c) => ({ value: c.id, label: c.name })), ...marketplaces.map((m) => ({ value: m.id, label: `${m.name} (Pazaryeri)` }))]} /></Field>
           <Field label="Menşe Kaynağı"><SearchSelect value={f.origin} onChange={(v) => set("origin", v)} options={origins.map((o) => ({ value: o, label: o }))} /></Field>
           <Field label="Sipariş No"><Input value={f.number} onChange={(e) => set("number", e.target.value)} /></Field>
           <Field label="Müşteri Adı"><Input value={f.customer} onChange={(e) => set("customer", e.target.value)} /></Field>
@@ -155,10 +188,17 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
             {!loading && shown.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
             {paged.map((o) => {
               const st = STATUS[o.status] ?? { label: o.status, variant: "secondary" as const };
-              const readOnly = o.origin === "SmartStore"; // SmartStore siparişleri salt-okunur (düzenleme yok)
+              const readOnly = o.origin === "SmartStore" || o.kind === "marketplace"; // SmartStore + pazaryeri salt-okunur
               return (
-                <tr key={`${o.channelId}-${o.id}`} className="border-t">
-                  <td className="px-3 py-2">{o.channelName}</td>
+                <tr key={`${o.channelId}-${o.kind}-${o.number}`} className="border-t">
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-1.5">
+                      {o.kind === "marketplace"
+                        ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{o.channelName}</Link>
+                        : o.channelName}
+                      {o.kind === "marketplace" && <><Badge variant="secondary">Pazaryeri</Badge><Badge variant="outline">{o.mpLabel}</Badge></>}
+                    </div>
+                  </td>
                   <td className="px-3 py-2">
                     {readOnly
                       ? <span className="font-medium">#{o.number}</span>
