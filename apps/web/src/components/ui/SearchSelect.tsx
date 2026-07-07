@@ -41,14 +41,19 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
       const t = e.target as Node;
       if (!btnRef.current?.contains(t) && !popRef.current?.contains(t)) { setOpen(false); setQ(""); }
     };
-    const onScrollResize = () => { setOpen(false); setQ(""); };
+    // Liste kendi içinde kaydırılınca (popRef) KAPATMA — yalnız dış/sayfa kaydırmasında kapat.
+    const onScroll = (e: Event) => {
+      if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
+      setOpen(false); setQ("");
+    };
+    const onResize = () => { setOpen(false); setQ(""); };
     document.addEventListener("mousedown", onDown);
-    window.addEventListener("scroll", onScrollResize, true);
-    window.addEventListener("resize", onScrollResize);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("scroll", onScrollResize, true);
-      window.removeEventListener("resize", onScrollResize);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
     };
   }, [open]);
 
