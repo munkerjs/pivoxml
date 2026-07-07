@@ -86,6 +86,8 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
     if (c == null) return null;
     return { cost: c * li.quantity, profit: (parseFloat(li.total) || 0) - c * li.quantity };
   };
+  const totalSale = o.lineItems.reduce((s, li) => s + (parseFloat(li.total) || 0), 0);
+  const totalCost = o.lineItems.reduce((s, li) => s + (lineProfit(li)?.cost ?? 0), 0);
   const totalProfit = o.lineItems.reduce((s, li) => s + (lineProfit(li)?.profit ?? 0), 0);
   const anyProfit = o.lineItems.some((li) => lineProfit(li) != null);
   const tl = (n: number) => `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -138,6 +140,17 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
                 );
               })}
             </tbody>
+            {o.lineItems.length > 0 && (
+              <tfoot className="border-t bg-muted/30 font-medium">
+                <tr>
+                  <td className="px-3 py-2" colSpan={3}>Toplam</td>
+                  <td className="px-3 py-2 tabular-nums">{money(totalSale.toFixed(2), o.currency)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{anyProfit ? tl(totalCost) : "—"}</td>
+                  <td className={`px-3 py-2 text-right tabular-nums ${anyProfit ? (totalProfit < 0 ? "text-destructive" : "text-emerald-600") : ""}`}>{anyProfit ? `${totalProfit > 0 ? "+" : ""}${tl(totalProfit)}` : "—"}</td>
+                  <td className="px-3 py-2" />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </CardContent>
       </Card>
