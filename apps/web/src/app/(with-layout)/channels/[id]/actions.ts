@@ -35,7 +35,14 @@ export interface WooProduct {
   id: number; name: string; sku: string; price: string; regularPrice: string; salePrice: string;
   stock: number | null; stockStatus: string; status: string; image: string | null; permalink: string; totalSales: number; categoryIds: number[];
 }
-export interface WooOrder { id: number; number: string; status: string; total: string; currency: string; customer: string; email: string; origin: string; date: string }
+export interface WooOrderItem { sku: string; qty: number; total: number }
+export interface WooOrder { id: number; number: string; status: string; total: string; currency: string; customer: string; email: string; origin: string; date: string; items?: WooOrderItem[] }
+
+/** Woo sipariş line_items → kâr hesabı için {sku, qty, total(KDV hariç satır tutarı)}. */
+function orderItems(o: Record<string, unknown>): WooOrderItem[] {
+  const li = Array.isArray(o.line_items) ? (o.line_items as Record<string, unknown>[]) : [];
+  return li.map((l) => ({ sku: String(l.sku ?? "").trim(), qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0 }));
+}
 
 /** Woo sipariş meta'sından menşe (attribution) kaynağını çıkarır. */
 function orderOrigin(o: Record<string, unknown>): string {
@@ -220,7 +227,7 @@ export async function fetchSiteOrders(channelId: string, page = 1): Promise<{ ok
         return {
           id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""), total: String(o.total ?? ""),
           currency: String(o.currency ?? ""), customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
-          email: String(b?.email ?? ""), origin: orderOrigin(o), date: String(o.date_created ?? ""),
+          email: String(b?.email ?? ""), origin: orderOrigin(o), date: String(o.date_created ?? ""), items: orderItems(o),
         };
       }),
     };

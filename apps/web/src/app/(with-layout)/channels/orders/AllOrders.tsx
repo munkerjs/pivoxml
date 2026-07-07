@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Offcanvas } from "@/components/ui/Offcanvas";
-import { fetchSiteOrders, type WooOrder } from "../[id]/actions";
+import { fetchSiteOrders, fetchPoolCosts, type WooOrder } from "../[id]/actions";
 import { fetchMpOrders } from "../../marketplaces/actions";
 
 interface Channel { id: string; name: string }
@@ -50,6 +50,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
+  const [costs, setCosts] = useState<Record<string, { costTry: number | null }>>({});
   const [f, setF] = useState<Filters>(EMPTY);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
@@ -84,6 +85,9 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
     }
     merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     setRows(merged); setErrors(errs); setLoading(false);
+    // Kâr hesabı: site siparişlerinin SKU'larını havuzla eşleştirip net maliyet çek (XML tabanlı eşleşenler).
+    const skus = [...new Set(merged.filter((r) => r.kind === "site").flatMap((r) => (r.items ?? []).map((it) => it.sku)).filter(Boolean))];
+    if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {});
   };
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
@@ -110,6 +114,20 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
 
   const activeCount = Object.values(f).filter((v) => v !== "").length;
 
+  // Kâr = Σ (satır satış KDV hariç − net maliyet × adet), yalnız havuzda eşleşen kalemler. Site + TRY siparişleri.
+  const orderProfit = (o: Row): { value: number; partial: boolean } | null => {
+    if (o.kind !== "site" || (o.currency && o.currency !== "TRY") || !o.items?.length) return null;
+    let revenue = 0, cost = 0, matched = 0;
+    for (const it of o.items) {
+      const c = it.sku ? costs[it.sku]?.costTry : null;
+      if (c != null) { revenue += it.total; cost += c * it.qty; matched++; }
+    }
+    if (matched === 0) return null;
+    return { value: revenue - cost, partial: matched < o.items.length };
+  };
+  const totalProfit = useMemo(() => shown.reduce((s, o) => s + (orderProfit(o)?.value ?? 0), 0), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasProfit = useMemo(() => shown.some((o) => orderProfit(o) != null), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Sayfalama (istemci tarafı).
   const PAGE_SIZE = 25;
   const [page, setPage] = useState(0);
@@ -125,7 +143,10 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
         </Button>
         {activeCount > 0 && <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)}><X className="size-4" /> Temizle</Button>}
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
-        <span className="ml-auto text-sm text-muted-foreground">{shown.length} / {rows.length} sipariş</span>
+        <span className="ml-auto text-sm text-muted-foreground">
+          {shown.length} / {rows.length} sipariş
+          {hasProfit && <> · Kâr: <strong className={totalProfit < 0 ? "text-destructive" : "text-emerald-600"}>{totalProfit > 0 ? "+" : ""}{fmtMoney(String(totalProfit), "TRY")}</strong></>}
+        </span>
       </div>
 
       <Offcanvas
@@ -180,12 +201,13 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
               <th className="px-3 py-2 font-medium">Menşe</th>
               <th className="px-3 py-2 font-medium">Durum</th>
               <th className="px-3 py-2 text-right font-medium">Tutar</th>
+              <th className="px-3 py-2 text-right font-medium">Kâr</th>
               <th className="px-3 py-2 font-medium">Tarih</th>
             </tr>
           </thead>
           <tbody>
-            {loading && rows.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
-            {!loading && shown.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
+            {loading && rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
+            {!loading && shown.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
             {paged.map((o) => {
               const st = STATUS[o.status] ?? { label: o.status, variant: "secondary" as const };
               const readOnly = o.origin === "SmartStore" || o.kind === "marketplace"; // SmartStore + pazaryeri salt-okunur
@@ -211,6 +233,13 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
                   <td className="px-3 py-2 text-muted-foreground">{o.origin}</td>
                   <td className="px-3 py-2"><Badge variant={st.variant}>{st.label}</Badge></td>
                   <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(o.total, o.currency)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {(() => {
+                      const p = orderProfit(o);
+                      if (!p) return <span className="text-muted-foreground">—</span>;
+                      return <span className={`font-medium ${p.value < 0 ? "text-destructive" : "text-emerald-600"}`} title={p.partial ? "Bazı kalemler havuzda eşleşmedi — maliyet hariç, kâr eksik hesaplandı" : "Satış (KDV hariç) − net maliyet (havuz)"}>{p.value > 0 ? "+" : ""}{fmtMoney(String(p.value), "TRY")}{p.partial ? " *" : ""}</span>;
+                    })()}
+                  </td>
                   <td className="px-3 py-2 text-muted-foreground">{fmtDate(o.date)}</td>
                 </tr>
               );
