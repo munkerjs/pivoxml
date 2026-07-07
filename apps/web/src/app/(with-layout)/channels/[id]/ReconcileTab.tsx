@@ -265,9 +265,19 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
       {showGrid && (
         <>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {filters.map((f) => <Button key={f.k} size="sm" variant={filt === f.k ? "secondary" : "ghost"} onClick={() => { setFilt(f.k); setReloadKey((k) => k + 1); }}>{f.label}</Button>)}
           </div>
+          {/* Seçim yapınca eylem çubuğu grid'in hemen üstünde belirir (yukarıdaki Devralma kartını aramaya gerek yok). */}
+          {sum?.status === "done" && selIds.length > 0 && !adopting && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
+              <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+                <Button size="sm" onClick={() => setConfirm("selected")}><Link2 className="size-4" /> Seçilenleri Devral ({selIds.length})</Button>
+              </div>
+            </div>
+          )}
           <DataGrid<ReconcileItemRow> columns={columns} fetcher={fetcher} getRowId={(r) => r.id} reloadKey={reloadKey} searchPlaceholder="Ürün adı / SKU ara…"
             enableSelection onSelectionChange={setSelIds} />
         </>
