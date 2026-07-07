@@ -24,8 +24,10 @@ export function ManualArea({ facets, catalog, manualSync, cronPresets }: { facet
 
       <TabsContent value="products" className="pt-4">
         <div className="space-y-4">
-          <ManualSyncSettings initial={manualSync} cronPresets={cronPresets} />
-          <div className="flex justify-end"><NewManualButton catalog={catalog} onCreated={() => setN((k) => k + 1)} /></div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <ManualSyncSettings initial={manualSync} cronPresets={cronPresets} />
+            <NewManualButton catalog={catalog} onCreated={() => setN((k) => k + 1)} />
+          </div>
           <Card><CardContent><MscGrid key={n} baseFilter={{ source: "manual" }} facets={facets} /></CardContent></Card>
         </div>
       </TabsContent>
