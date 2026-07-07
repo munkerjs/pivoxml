@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -34,6 +34,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const [ship, setShip] = React.useState(false);
   const [carrier, setCarrier] = React.useState("");
   const [tracking, setTracking] = React.useState("");
+  const [costs, setCosts] = React.useState<Record<string, { costTry: number | null }>>({});
 
   const load = React.useCallback(async (initial = false) => {
     if (initial) setLoading(true);
@@ -44,6 +45,12 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
     if (initial) setLoading(false);
   }, [channelId, orderId]);
   React.useEffect(() => { load(true); }, [load]);
+
+  // Kâr için: sipariş kalemlerinin SKU'larını havuzla eşleştirip net maliyet çek (XML tabanlı eşleşenler).
+  React.useEffect(() => {
+    const skus = [...new Set((order?.lineItems ?? []).map((li) => li.sku).filter(Boolean))];
+    if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {});
+  }, [order]);
 
   const refreshNotes = React.useCallback(async () => {
     const n = await getOrderNotes(channelId, orderId);
@@ -71,6 +78,17 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   );
 
   const o = order;
+  // Ürün-bazlı kâr: satır satış (KDV hariç) − net maliyet × adet. Yalnız havuzda eşleşen + TRY siparişler.
+  const isTRY = !o.currency || o.currency === "TRY";
+  const lineProfit = (li: (typeof o.lineItems)[number]): { cost: number; profit: number } | null => {
+    if (!isTRY) return null;
+    const c = li.sku ? costs[li.sku]?.costTry : null;
+    if (c == null) return null;
+    return { cost: c * li.quantity, profit: (parseFloat(li.total) || 0) - c * li.quantity };
+  };
+  const totalProfit = o.lineItems.reduce((s, li) => s + (lineProfit(li)?.profit ?? 0), 0);
+  const anyProfit = o.lineItems.some((li) => lineProfit(li) != null);
+  const tl = (n: number) => `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
     <div className="mx-auto max-w-5xl space-y-4">
       <div className="flex items-center justify-between gap-3">
@@ -100,10 +118,12 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
         </CardHeader>
         <CardContent className="p-0">
           <table className="w-full text-sm">
-            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2">Tutar</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
+            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2">Tutar</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
             <tbody className="divide-y">
-              {o.lineItems.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
-              {o.lineItems.map((li) => (
+              {o.lineItems.length === 0 && <tr><td colSpan={7} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
+              {o.lineItems.map((li) => {
+                const p = lineProfit(li);
+                return (
                 <tr key={li.id}>
                   <td className="max-w-[260px] truncate px-3 py-2 font-medium">{li.name}</td>
                   <td className="px-3 py-2 font-mono text-xs">{li.sku || "—"}</td>
@@ -111,9 +131,12 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
                     <QtyInput value={li.quantity} disabled={busy} onCommit={(q) => act(() => setOrderLineQty(channelId, orderId, li.id, q), "Adet güncellendi")} />
                   </td>
                   <td className="px-3 py-2 tabular-nums">{money(li.total, o.currency)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground" title={p ? "Havuz net maliyeti × adet" : "Havuzda eşleşmedi"}>{p ? tl(p.cost) : "—"}</td>
+                  <td className={`px-3 py-2 text-right tabular-nums font-medium ${p ? (p.profit < 0 ? "text-destructive" : "text-emerald-600") : ""}`}>{p ? `${p.profit > 0 ? "+" : ""}${tl(p.profit)}` : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => act(() => setOrderLineQty(channelId, orderId, li.id, 0), "Ürün çıkarıldı")}><Trash2 className="size-4 text-destructive" /></Button></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </CardContent>
@@ -146,6 +169,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
             <RowKV k="Vergi" v={money(o.totalTax, o.currency)} />
             <div className="my-1 border-t" />
             <div className="flex justify-between font-bold"><span>Genel Toplam</span><span className="tabular-nums">{money(o.total, o.currency)}</span></div>
+            {anyProfit && <div className="flex justify-between font-medium"><span>Tahmini Kâr <span className="text-xs font-normal text-muted-foreground">(havuz maliyeti)</span></span><span className={`tabular-nums ${totalProfit < 0 ? "text-destructive" : "text-emerald-600"}`}>{totalProfit > 0 ? "+" : ""}{tl(totalProfit)}</span></div>}
             <RowKV k="Ödeme" v={o.paymentMethodTitle || "—"} />
           </CardContent>
         </Card>
