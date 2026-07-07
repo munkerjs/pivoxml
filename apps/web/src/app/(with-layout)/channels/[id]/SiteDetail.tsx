@@ -309,10 +309,31 @@ function OrdersTab({ channelId, isWoo }: { channelId: string; isWoo: boolean }) 
 
 function SettingsTab({ channel }: { channel: ChannelRow }) {
   const router = useRouter();
+  const [freeShip, setFreeShip] = React.useState(channel.settings?.freeShipping?.threshold ? String(channel.settings.freeShipping.threshold) : "");
+  const [fsSaving, setFsSaving] = React.useState(false);
+
+  const saveFreeShip = async () => {
+    setFsSaving(true);
+    const r = await setSiteFreeShipping(channel.id, parseFloat(freeShip) || 0);
+    setFsSaving(false);
+    if (r.ok) { toast.success((parseFloat(freeShip) || 0) > 0 ? "Ücretsiz kargo limiti kaydedildi" : "Ücretsiz kargo limiti kaldırıldı"); router.refresh(); }
+    else toast.error(r.error ?? "Kaydedilemedi");
+  };
+
   return (
     <Card>
-      <CardContent className="max-w-2xl pt-6">
-        <ChannelForm channel={channel} onDone={() => router.refresh()} />
+      <CardContent className="max-w-2xl divide-y pt-6">
+        <div className="pb-6">
+          <ChannelForm channel={channel} onDone={() => router.refresh()} />
+        </div>
+        <div className="pt-4">
+          <p className="text-sm font-medium">Ücretsiz Kargo Limiti (₺)</p>
+          <p className="text-xs text-muted-foreground">Ürün/sepet tutarı bu değerin üstündeyse ücretsiz kargo uygulanır (KDV dahil). Ürünler listesinde eşiği geçen ürünlere &quot;Ücretsiz Kargo&quot; rozeti gösterilir. Boş/0 = kapalı.</p>
+          <div className="mt-2 flex gap-2">
+            <Input type="number" step="0.01" min="0" value={freeShip} onChange={(e) => setFreeShip(e.target.value)} placeholder="ör. 500" className="max-w-[160px] tabular-nums" />
+            <Button type="button" onClick={saveFreeShip} disabled={fsSaving}>{fsSaving ? "Kaydediliyor…" : "Kaydet"}</Button>
+          </div>
+        </div>
       </CardContent>
     </Card>
   );
@@ -327,18 +348,8 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
   const [ixKey, setIxKey] = React.useState(channel.settings?.indexnow?.key ?? "");
   const [ixHost, setIxHost] = React.useState("");
   const [ixSaving, setIxSaving] = React.useState(false);
-  const [freeShip, setFreeShip] = React.useState(channel.settings?.freeShipping?.threshold ? String(channel.settings.freeShipping.threshold) : "");
-  const [fsSaving, setFsSaving] = React.useState(false);
 
   React.useEffect(() => { getIndexNowInfo(channel.id).then((r) => { setIxKey(r.key ?? ""); setIxHost(r.host); }); }, [channel.id]);
-
-  const saveFreeShip = async () => {
-    setFsSaving(true);
-    const r = await setSiteFreeShipping(channel.id, parseFloat(freeShip) || 0);
-    setFsSaving(false);
-    if (r.ok) { toast.success((parseFloat(freeShip) || 0) > 0 ? "Ücretsiz kargo limiti kaydedildi" : "Ücretsiz kargo limiti kaldırıldı"); router.refresh(); }
-    else toast.error(r.error ?? "Kaydedilemedi");
-  };
 
   const saveIx = async () => {
     setIxSaving(true);
@@ -403,14 +414,6 @@ function PermissionsTab({ channel }: { channel: ChannelRow }) {
               <code className="rounded bg-muted px-1">{`https://${ixHost}/${ixKey.trim()}.txt`}</code>
             </p>
           )}
-        </div>
-        <div className="py-4">
-          <p className="text-sm font-medium">Ücretsiz Kargo Limiti (₺)</p>
-          <p className="text-xs text-muted-foreground">Ürün/sepet tutarı bu değerin üstündeyse ücretsiz kargo uygulanır (KDV dahil). Ürünler listesinde eşiği geçen ürünlere &quot;Ücretsiz Kargo&quot; rozeti gösterilir. Boş/0 = kapalı.</p>
-          <div className="mt-2 flex gap-2">
-            <Input type="number" step="0.01" min="0" value={freeShip} onChange={(e) => setFreeShip(e.target.value)} placeholder="ör. 500" className="max-w-[160px] tabular-nums" />
-            <Button type="button" onClick={saveFreeShip} disabled={fsSaving}>{fsSaving ? "Kaydediliyor…" : "Kaydet"}</Button>
-          </div>
         </div>
       </CardContent>
     </Card>
