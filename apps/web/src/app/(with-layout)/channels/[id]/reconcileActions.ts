@@ -5,7 +5,7 @@ import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
   recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption, setAdoptedSiteContent, adoptSiteOnlyAsManual,
-  getMasterStockCard, listPublicationsForMsc,
+  getMasterStockCard, updateMasterStockCard, listPublicationsForMsc,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
   applyNameSimilarity, listMatchCandidates, resolveReconcileMatch,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
@@ -195,7 +195,7 @@ export async function adoptSiteOnly(
 }
 
 // Woo ürününden içerik/SEO/kimlik çıkarımı — hem devralma hem "Siteden Güncelle" kullanır.
-const SITE_CONTENT_FIELDS = "id,name,description,short_description,slug,images,categories,brands,meta_data,global_unique_id";
+const SITE_CONTENT_FIELDS = "id,name,sku,description,short_description,slug,images,categories,brands,meta_data,global_unique_id,stock_quantity";
 // GTIN/barkod ve MPN farklı Woo sürüm/eklentilerinde farklı yerlerde durur → olası anahtarları tara.
 const GTIN_KEYS = ["_wc_gtin", "_global_unique_id", "hwp_var_gtin", "gtin", "barcode", "_barcode", "_gtin"];
 const MPN_KEYS = ["_mpn", "mpn", "_wpm_mpn", "_wc_mpn"];
@@ -207,6 +207,7 @@ function wooProductToContent(mscId: string, p: any, seoK: ReturnType<typeof seoM
   return {
     mscId,
     name: typeof p.name === "string" ? p.name : null,
+    sku: typeof p.sku === "string" && p.sku ? p.sku : null,
     longDescription: typeof p.description === "string" ? p.description : null,
     shortDescription: typeof p.short_description === "string" ? p.short_description : null,
     images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
@@ -269,6 +270,11 @@ export async function updateMscFromSite(mscId: string): Promise<{ ok: boolean; e
       const ch = await getChannel(tid, pub.channelId);
       const plugin = ch ? channelSeoPlugin({ settings: ch.settings }) : null;
       await setAdoptedSiteContent(tid, [wooProductToContent(mscId, p, plugin ? seoMetaKeys(plugin) : null)]);
+      // Min/Max stok MSC'de boşsa makul varsayılanı doldur (min=1, max=site stoğu) — site min/max sunmaz.
+      const patch: { minStock?: number; maxStock?: number } = {};
+      if (msc.minStock == null) patch.minStock = 1;
+      if (msc.maxStock == null) { const st = p.stock_quantity != null ? Number(p.stock_quantity) : null; patch.maxStock = st != null && st > 0 ? st : 1; }
+      if (Object.keys(patch).length) await updateMasterStockCard(tid, mscId, patch);
       return { ok: true };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   }

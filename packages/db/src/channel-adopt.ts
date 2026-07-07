@@ -226,7 +226,8 @@ export interface AdoptedSiteContent {
   metaDescription?: string | null;
   metaKeywords?: string[] | null;
   sefUrl?: string | null;
-  // Kimlik alanları: yalnız MSC'de BOŞSA yazılır (feed-eşleşen kartın barkod/MPN'ini ezmemek için).
+  // Kimlik alanları: yalnız MSC'de BOŞSA yazılır (feed-eşleşen kartın SKU/barkod/MPN'ini ezmemek için).
+  sku?: string | null;
   barcode?: string | null;
   modelNo?: string | null;
 }
@@ -240,7 +241,7 @@ export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSite
   return withTenant(tenantId, async (tx) => {
     let updated = 0;
     for (const it of clean) {
-      const cur = rowsOf(await tx.execute(sql`select locked_fields, barcode, model_no from master_stock_cards where id = ${it.mscId}::uuid`))[0];
+      const cur = rowsOf(await tx.execute(sql`select locked_fields, sku, barcode, model_no from master_stock_cards where id = ${it.mscId}::uuid`))[0];
       if (!cur) continue;
       const locked = new Set<string>(Array.isArray(cur.locked_fields) ? (cur.locked_fields as string[]) : []);
       const sets: SQL[] = [];
@@ -254,6 +255,7 @@ export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSite
         if (current != null && String(current).trim() !== "") return;
         sets.push(sql`${sql.raw(col)} = ${v}`);
       };
+      putIfEmpty("sku", "sku", cur.sku, it.sku);
       putIfEmpty("barcode", "barcode", cur.barcode, it.barcode);
       putIfEmpty("modelNo", "model_no", cur.model_no, it.modelNo);
       put("name", "name", it.name);
