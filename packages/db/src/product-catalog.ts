@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -60,22 +60,23 @@ export async function listAllCatalog(tenantId: string): Promise<CatalogSets> {
 }
 
 /** Değer ekler (tekilleştirir; varsa mevcut id). Kategoriler için parentId ile alt kategori. */
-export async function addCatalogItem(tenantId: string, kind: ProductCatalogKind, value: string, parentId?: string | null): Promise<{ id: string }> {
+export async function addCatalogItem(tenantId: string, kind: ProductCatalogKind, value: string, parentId?: string | null): Promise<{ id: string; value: string }> {
   const v = value.trim();
   if (!v) throw new Error("Değer boş olamaz.");
   const pid = kind === "category" ? (parentId ?? null) : null;
   return withTenant(tenantId, async (tx) => {
     const c = schema.productCatalog;
-    // Aynı ebeveyn (veya kök) altında aynı değer var mı? → varsa mevcut id.
-    const [dup] = await tx.select({ id: c.id }).from(c)
-      .where(and(eq(c.kind, kind), eq(c.value, v), pid ? eq(c.parentId, pid) : isNull(c.parentId))).limit(1);
-    if (dup) return { id: dup.id };
+    // Aynı ebeveyn (veya kök) altında aynı değer var mı? BÜYÜK/küçük harf DUYARSIZ → çöplüğe dönmesin.
+    // Varsa mevcut (kanonik) kaydı döndür.
+    const [dup] = await tx.select({ id: c.id, value: c.value }).from(c)
+      .where(and(eq(c.kind, kind), sql`lower(${c.value}) = ${v.toLowerCase()}`, pid ? eq(c.parentId, pid) : isNull(c.parentId))).limit(1);
+    if (dup) return { id: dup.id, value: dup.value };
     // Aynı ebeveyn içindeki en yüksek sıradan sonraya ekle.
     const sibs = await tx.select({ so: c.sortOrder }).from(c)
       .where(and(eq(c.kind, kind), pid ? eq(c.parentId, pid) : isNull(c.parentId)));
     const nextOrder = sibs.length ? Math.max(...sibs.map((s) => s.so)) + 1 : 0;
     const [row] = await tx.insert(c).values({ tenantId, kind, value: v, parentId: pid, sortOrder: nextOrder }).returning({ id: c.id });
-    return { id: row.id };
+    return { id: row.id, value: v };
   });
 }
 

@@ -3,21 +3,22 @@ import React from "react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
-import type { ReconcileSummary, ReconcileItemRow, AdoptStats, CatalogSets } from "@velocity/db";
-import { Play, Square, RefreshCw, Link2, Undo2, PackagePlus, Loader2 } from "lucide-react";
+import type { ReconcileSummary, ReconcileItemRow, AdoptStats, CatalogSets, CatalogNode, ProductCatalogKind } from "@velocity/db";
+import { Play, Square, RefreshCw, Link2, Undo2, PackagePlus, Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool, adoptBatch, getAdoptInfo, undoAdopt, adoptSiteOnly } from "./reconcileActions";
-import { fetchAllCatalog } from "../../msc/manual/catalogActions";
+import { fetchAllCatalog, addCatalog } from "../../msc/manual/catalogActions";
 import { MatchResolveModal } from "./MatchResolveModal";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
-type Filt = "all" | "matched" | "siteonly" | "adopted";
+type Filt = "all" | "matched" | "siteonly" | "lowmargin" | "loss" | "adopted";
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return <div className="rounded-lg border bg-card px-4 py-3"><div className="text-xs text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${tone ?? ""}`}>{value}</div></div>;
@@ -116,6 +117,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
     onlyMatched: filt === "matched", onlySiteOnly: filt === "siteonly", onlyAdopted: filt === "adopted",
+    onlyLowMargin: filt === "lowmargin", onlyLoss: filt === "loss",
   }), [channelId, filt]);
 
   const columns = React.useMemo<ColumnDef<ReconcileItemRow, unknown>[]>(() => [
@@ -124,6 +126,12 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "wooPrice", header: "Site Fiyatı", cell: ({ row }) => <span className="tabular-nums">{tl(row.original.wooPrice)}</span> },
     { accessorKey: "costTry", header: "Net Maliyet", cell: ({ row }) => <span className="tabular-nums" title={row.original.listTry ? `Liste: ${tl(row.original.listTry)}` : undefined}>{tl(row.original.costTry)}</span> },
+    { id: "profit", accessorFn: (r) => (r.wooPrice != null && r.costTry != null ? Number(r.wooPrice) - Number(r.costTry) : null), header: "Elde Edilen Kâr", cell: ({ row }) => {
+      const p = row.original.wooPrice, c = row.original.costTry;
+      if (p == null || c == null) return <span className="text-muted-foreground">—</span>;
+      const k = Number(p) - Number(c);
+      return <span className={`tabular-nums font-semibold ${k < 0 ? "text-destructive" : k === 0 ? "text-amber-600" : "text-emerald-600"}`}>{k > 0 ? "+" : ""}{tl(k)}</span>;
+    } },
     { accessorKey: "marginPct", header: "Marj", cell: ({ row }) => { const m = row.original.marginPct == null ? null : Number(row.original.marginPct); return <span className={`tabular-nums font-semibold ${m == null ? "text-muted-foreground" : m < 0 ? "text-destructive" : m < 10 ? "text-amber-600" : "text-emerald-600"}`}>{pct(row.original.marginPct)}</span>; } },
     { accessorKey: "wooStock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{row.original.wooStock ?? "—"}</span> },
     { id: "resolve", header: "Eşleşme", enableSorting: false, cell: ({ row }) => {
@@ -142,7 +150,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
       : <span className="text-xs text-muted-foreground">—</span> },
   ], []);
 
-  const filters = (["all", "matched", "siteonly", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", adopted: "Devralınan" }[k] }));
+  const filters = (["all", "matched", "siteonly", "lowmargin", "loss", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", lowmargin: "Kârsız / Düşük", loss: "Zararına", adopted: "Devralınan" }[k] }));
   const brandOpts: SelectOption[] = (catalog?.brands ?? []).map((i) => ({ value: i.value, label: i.value }));
   const unitOpts: SelectOption[] = (catalog?.units ?? []).map((i) => ({ value: i.value, label: i.value }));
   const vatOpts: SelectOption[] = (catalog?.vats ?? []).map((i) => ({ value: i.value, label: `%${i.value}` }));
@@ -296,12 +304,12 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Seçili <strong>{selIds.length.toLocaleString("tr-TR")}</strong> ürün manuel (feed&apos;siz) ürün kartına çevrilip mevcut site ürününe bağlanır. <strong>Fiyat ve stok siteden korunur</strong>; açıklama/görsel/SEO siteden çekilir. Marka/Kategori/Birim/KDV bizim kataloğumuzdan seçilir (boş bırakılabilir).</p>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Marka"><SearchSelect value={tax.brand} onChange={(v) => setTax((s) => ({ ...s, brand: v }))} options={brandOpts} allLabel="— Seçiniz —" placeholder="Marka" /></Field>
-            <Field label="Kategori"><SearchSelect value={tax.category} onChange={(v) => setTax((s) => ({ ...s, category: v }))} options={categoryOpts} allLabel="— Seçiniz —" placeholder="Kategori" /></Field>
+            <CatalogField label="Marka" kind="brand" value={tax.brand} onChange={(v) => setTax((s) => ({ ...s, brand: v }))} options={brandOpts} onCatalogRefreshed={setCatalog} />
+            <CatalogField label="Kategori" kind="category" value={tax.category} onChange={(v) => setTax((s) => ({ ...s, category: v }))} options={categoryOpts} categoryNodes={catalog?.categories ?? []} onCatalogRefreshed={setCatalog} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Birim"><SearchSelect value={tax.unit} onChange={(v) => setTax((s) => ({ ...s, unit: v }))} options={unitOpts} allLabel="—" placeholder="Birim" /></Field>
-            <Field label="KDV"><SearchSelect value={tax.vat} onChange={(v) => setTax((s) => ({ ...s, vat: v }))} options={vatOpts} allLabel="—" placeholder="KDV" /></Field>
+            <CatalogField label="Birim" kind="unit" value={tax.unit} onChange={(v) => setTax((s) => ({ ...s, unit: v }))} options={unitOpts} onCatalogRefreshed={setCatalog} />
+            <CatalogField label="KDV" kind="vat" value={tax.vat} onChange={(v) => setTax((s) => ({ ...s, vat: v }))} options={vatOpts} onCatalogRefreshed={setCatalog} />
           </div>
           <p className="text-xs text-muted-foreground">Listeler <Link href="/msc/manual" className="text-primary hover:underline">Manuel Ürünler</Link> sayfasındaki katalog sekmelerinden yönetilir.</p>
           <div className="flex justify-end gap-2">
@@ -316,6 +324,57 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+/** Kategori düğümlerini "Ana > Alt" yolu + id değeriyle SearchSelect seçeneğine çevirir (ebeveyn seçimi için). */
+function categoryPathOptions(nodes: CatalogNode[]): SelectOption[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const path = (n: CatalogNode): string => {
+    const parts: string[] = [n.value];
+    let p = n.parentId ? byId.get(n.parentId) : undefined;
+    let guard = 0;
+    while (p && guard++ < 20) { parts.unshift(p.value); p = p.parentId ? byId.get(p.parentId) : undefined; }
+    return parts.join(" > ");
+  };
+  return nodes.map((n) => ({ value: n.id, label: path(n) })).sort((a, b) => a.label.localeCompare(b.label, "tr"));
+}
+
+/** Katalog alanı: mevcuttan seç VEYA "+ Yeni" ile hızlıca ekle (dedup arka planda; kategoride ebeveyn seçilir). */
+function CatalogField({ label, kind, value, onChange, options, categoryNodes, onCatalogRefreshed }: {
+  label: string; kind: ProductCatalogKind; value: string; onChange: (v: string) => void;
+  options: SelectOption[]; categoryNodes?: CatalogNode[]; onCatalogRefreshed: (c: CatalogSets) => void;
+}) {
+  const [adding, setAdding] = React.useState(false);
+  const [text, setText] = React.useState("");
+  const [parent, setParent] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const isCat = kind === "category";
+  const parentOpts = isCat ? categoryPathOptions(categoryNodes ?? []) : [];
+  const submit = async () => {
+    const v = text.trim(); if (!v || busy) return;
+    setBusy(true);
+    const r = await addCatalog(kind, v, isCat ? (parent || null) : null);
+    setBusy(false);
+    if (!r.ok || !r.item) { toast.error(r.error ?? "Eklenemedi"); return; }
+    try { onCatalogRefreshed(await fetchAllCatalog()); } catch { /* liste yenilenemese de değer seçilir */ }
+    onChange(r.item.value);
+    toast.success(`Eklendi: ${r.item.value}`);
+    setText(""); setAdding(false);
+  };
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label>{label}</Label>
+        <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => setAdding((a) => !a)}>{adding ? "Kapat" : "+ Yeni"}</button>
+      </div>
+      <SearchSelect value={value} onChange={onChange} options={options} allLabel="— Seçiniz —" placeholder={label} />
+      {adding && (
+        <div className="space-y-1.5 rounded-md border bg-muted/40 p-2">
+          {isCat && <SearchSelect value={parent} onChange={setParent} options={parentOpts} allLabel="Kök (üst kategori yok)" placeholder="Hangi kategorinin altına?" />}
+          <div className="flex gap-1.5">
+            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === "vat" ? "Örn. 20" : `Yeni ${label.toLowerCase()}`} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} autoFocus />
+            <Button type="button" size="sm" onClick={submit} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Ekle</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

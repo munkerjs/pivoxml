@@ -32,8 +32,8 @@ export async function addCatalog(kind: ProductCatalogKind, value: string, parent
   let stored = v;
   if (kind === "vat") { const n = parseFloat(v.replace(",", ".")); if (!isFinite(n) || n < 0) return { ok: false, error: "Geçerli bir KDV oranı girin." }; stored = String(n); }
   try {
-    const { id } = await addCatalogItem(tid, kind, stored, parentId ?? null);
-    return { ok: true, item: { id, value: stored } };
+    const { id, value: canonical } = await addCatalogItem(tid, kind, stored, parentId ?? null);
+    return { ok: true, item: { id, value: canonical } };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
