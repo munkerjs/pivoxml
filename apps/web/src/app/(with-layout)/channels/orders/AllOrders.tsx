@@ -37,6 +37,8 @@ const STATUS: Record<string, { label: string; variant: "success" | "secondary" |
   Returned: { label: "İade", variant: "destructive" },
   UnSupplied: { label: "Tedarik Edilemedi", variant: "destructive" },
 };
+// Gerçekleşmemiş gelir: ciro + kâr toplamlarına GİRMEZ (Woo + pazaryeri iptal/iade/başarısız durumları).
+const DEAD_STATUS = new Set(["cancelled", "refunded", "failed", "trash", "Cancelled", "Returned", "UnDelivered", "UnSupplied"]);
 const fmtDate = (d: string) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const fmtMoney = (v: string, cur: string) => `${cur === "TRY" ? "₺" : cur + " "}${parseFloat(v || "0").toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -114,9 +116,12 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
 
   const activeCount = Object.values(f).filter((v) => v !== "").length;
 
-  // Kâr = Σ (satır satış KDV hariç − net maliyet × adet), yalnız havuzda eşleşen kalemler. Site + TRY siparişleri.
+  // İptal/iade/başarısız siparişler ciroya + kâra GİRMEZ (gerçekleşmemiş gelir). Woo + pazaryeri durumları.
+  const isRevenue = (o: Row) => !DEAD_STATUS.has(o.status);
+
+  // Kâr = Σ (satır satış KDV hariç − net maliyet × adet), yalnız havuzda eşleşen kalemler. Site + TRY + gerçekleşen.
   const orderProfit = (o: Row): { value: number; partial: boolean } | null => {
-    if (o.kind !== "site" || (o.currency && o.currency !== "TRY") || !o.items?.length) return null;
+    if (o.kind !== "site" || !isRevenue(o) || (o.currency && o.currency !== "TRY") || !o.items?.length) return null;
     let revenue = 0, cost = 0, matched = 0;
     for (const it of o.items) {
       const c = it.sku ? costs[it.sku]?.costTry : null;
@@ -127,7 +132,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   };
   const totalProfit = useMemo(() => shown.reduce((s, o) => s + (orderProfit(o)?.value ?? 0), 0), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasProfit = useMemo(() => shown.some((o) => orderProfit(o) != null), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const totalRevenue = useMemo(() => shown.reduce((s, o) => s + (parseFloat(o.total || "0") || 0), 0), [shown]);
+  const totalRevenue = useMemo(() => shown.reduce((s, o) => s + (isRevenue(o) ? (parseFloat(o.total || "0") || 0) : 0), 0), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sayfalama (istemci tarafı).
   const PAGE_SIZE = 25;
