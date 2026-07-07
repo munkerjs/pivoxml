@@ -101,8 +101,8 @@ export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, upd
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
 export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileAgg, recomputeReconcileFromPool } from "./channel-reconcile";
 export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg } from "./channel-reconcile";
-export { adoptReconcileBatch, getAdoptStats, undoAdoption } from "./channel-adopt";
-export type { AdoptBatchResult, AdoptStats } from "./channel-adopt";
+export { adoptReconcileBatch, getAdoptStats, undoAdoption, listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates } from "./channel-adopt";
+export type { AdoptBatchResult, AdoptStats, AdoptedSyncRow, AdoptedGateStats } from "./channel-adopt";
 export { listCatalog, listCategoryTree, listAllCatalog, addCatalogItem, saveCategoryOrder, deleteCatalogItem, deleteCategorySubtree } from "./product-catalog";
 export type { ProductCatalogKind, CatalogItem, CatalogNode, CatalogOption, CatalogSets } from "./product-catalog";
 export { insertSyncLogs, listSyncLogsPage } from "./sync-logs";

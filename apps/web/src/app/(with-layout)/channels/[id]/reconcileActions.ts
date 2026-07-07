@@ -5,12 +5,14 @@ import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
   recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption,
+  listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
-  type AdoptBatchResult, type AdoptStats,
+  type AdoptBatchResult, type AdoptStats, type AdoptedGateStats, type MscRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
+import { toPrRules, channelExVatPrice, channelStock } from "@/lib/msc/publishCore";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -185,4 +187,92 @@ export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, fi
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);
+}
+
+// ————————————————————————— FAZ 3: Kontrollü Fiyat/Stok Senkronu —————————————————————————
+// İlk gerçek site YAZIMI bu fazdadır: önizle → (test partisi) → onayla → uygula. Kapılar feed senkronunu yönetir.
+
+const SYNC_PAGE = 500;
+
+export async function getSyncGateInfo(channelId: string): Promise<AdoptedGateStats | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  return getAdoptedGateStats(tid, channelId);
+}
+
+/** Devralınan tüm yayınların kapılarını ayarla: feed senkronunda fiyat/stok otomatik aksın mı. */
+export async function setSyncGates(channelId: string, price: boolean, stock: boolean): Promise<{ ok: boolean; updated?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const fields = [...(price ? ["price"] : []), ...(stock ? ["stock"] : [])];
+  try { const updated = await setAdoptedGates(tid, channelId, fields); return { ok: true, updated }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export interface SyncPreviewRow { pubId: string; name: string; sku: string; sitePrice: number | null; enginePrice: number; priceDiff: number; siteStock: number | null; ourStock: number }
+export interface SyncPreview { total: number; priceChanges: number; stockChanges: number; avgAbsDiff: number; rows: SyncPreviewRow[] }
+
+/** Önizleme: senkron açılırsa/uygulanırsa sitede ne değişir (motor fiyatı vs mevcut; stok dahil). SIFIR yazım. */
+export async function previewAdoptedSync(channelId: string): Promise<{ ok: boolean; preview?: SyncPreview; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Kanal yok." };
+  const rules = toPrRules(await listActivePricingRules(tid));
+  const changed: SyncPreviewRow[] = [];
+  let total = 0, priceChanges = 0, stockChanges = 0, sumAbs = 0;
+  for (let off = 0; ; off += SYNC_PAGE) {
+    const rows = await listAdoptedForSyncPage(tid, channelId, SYNC_PAGE, off);
+    if (rows.length === 0) break;
+    for (const r of rows) {
+      total++;
+      const exVat = channelExVatPrice(r.msc as MscRow, rules, channelId);
+      const vat = parseFloat((r.msc as MscRow).vatRate ?? "") || 0;
+      const engine = Number((ch.pricesTaxInclusive ? exVat * (1 + vat / 100) : exVat).toFixed(2));
+      const site = r.wooPrice != null ? Number(r.wooPrice) : null;
+      const diff = site != null ? engine - site : 0;
+      const ourStock = channelStock(r.msc as MscRow, r.manualStock);
+      const stockDiff = r.wooStock != null && ourStock !== r.wooStock;
+      if (site != null && Math.abs(diff) >= 0.01) { priceChanges++; sumAbs += Math.abs(diff); }
+      if (stockDiff) stockChanges++;
+      if ((site != null && Math.abs(diff) >= 0.01) || stockDiff) {
+        changed.push({ pubId: r.pubId, name: r.wooName, sku: r.sku, sitePrice: site, enginePrice: engine, priceDiff: diff, siteStock: r.wooStock, ourStock });
+      }
+    }
+  }
+  changed.sort((a, b) => Math.abs(b.priceDiff) - Math.abs(a.priceDiff));
+  return { ok: true, preview: { total, priceChanges, stockChanges, avgAbsDiff: priceChanges ? sumAbs / priceChanges : 0, rows: changed.slice(0, 100) } };
+}
+
+/** Bir parti fiyat/stok'u SİTEYE YAZAR (bilinçli kullanıcı aksiyonu; updateFields kapısından bağımsız).
+ *  İstemci döngüsü çağırır: offset ilerledikçe tüm devralınanlar işlenir. Her push channel_sync_logs'a yazılır. */
+export async function pushAdoptedBatch(channelId: string, offset: number, size: number, fields: { price: boolean; stock: boolean }): Promise<{ ok: boolean; pushed?: number; failed?: number; next?: number | null; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  const ch = await getChannel(tid, channelId);
+  if (!c || !ch) return { ok: false, error: "Kanal yok." };
+  if (c.type !== "woocommerce") return { ok: false, error: "Faz 3 push şimdilik WooCommerce siteleri için." };
+  if (!fields.price && !fields.stock) return { ok: false, error: "Fiyat ya da stok seçin." };
+  const rules = toPrRules(await listActivePricingRules(tid));
+  const rows = await listAdoptedForSyncPage(tid, channelId, Math.min(size, 50), offset);
+  if (rows.length === 0) return { ok: true, pushed: 0, failed: 0, next: null };
+  let pushed = 0, failed = 0;
+  for (const r of rows) {
+    const exVat = channelExVatPrice(r.msc as MscRow, rules, channelId);
+    const body: Record<string, unknown> = {};
+    if (fields.price) body.regular_price = exVat.toFixed(2);
+    if (fields.stock) { body.manage_stock = true; body.stock_quantity = channelStock(r.msc as MscRow, r.manualStock); }
+    try {
+      const res = await wooRequest(c, `/products/${r.wooId}`, { method: "PUT", body: JSON.stringify(body) });
+      if (res.ok) {
+        pushed++;
+        await insertSyncLogs(tid, [{ channelId, mscId: r.mscId, sku: r.sku || String(r.wooId), action: "price-stock", salePrice: fields.price ? Number(exVat.toFixed(2)) : null, quantity: fields.stock ? channelStock(r.msc as MscRow, r.manualStock) : null, source: "manual", note: "Devralma Faz 3 push" }]).catch(() => {});
+      } else if (res.status === 404) {
+        await setPublicationResult(tid, r.pubId, { wooProductId: null, status: "draft", lastPublishedAt: null });
+        failed++;
+      } else failed++;
+    } catch { failed++; }
+  }
+  return { ok: true, pushed, failed, next: rows.length < Math.min(size, 50) ? null : offset + rows.length };
 }

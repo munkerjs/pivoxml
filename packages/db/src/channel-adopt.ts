@@ -1,6 +1,8 @@
-import { sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { withTenant } from "./client";
+import * as schema from "./schema";
 import { bulkCreateMscFromProducts } from "./msc";
+import type { MscRow } from "./msc";
 import { RECONCILE_SUSPICIOUS_MARGIN } from "./channel-reconcile";
 
 /**
@@ -255,5 +257,68 @@ export async function undoAdoption(tenantId: string, channelId: string): Promise
       `)).length;
     }
     return { removedPublications: delPubs, removedMscs: delMscs, cleared };
+  });
+}
+
+// ————————————————————————— FAZ 3: Kontrollü Fiyat/Stok Senkronu —————————————————————————
+
+export interface AdoptedSyncRow {
+  pubId: string; mscId: string; wooId: number; wooName: string; sku: string;
+  wooPrice: string | null; wooStock: number | null;
+  updateFields: string[] | null; manualStock: number;
+  msc: MscRow; // motor fiyatı web'de hesaplanır (fiyat kuralları TS'te)
+}
+
+/** Devralınan yayınları MSC satırlarıyla sayfalı döndürür (önizleme + push için; sabit sıra). */
+export async function listAdoptedForSyncPage(tenantId: string, channelId: string, limit: number, offset: number): Promise<AdoptedSyncRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const cri = schema.channelReconcileItems, mp = schema.mscPublications, m = schema.masterStockCards;
+    const rows = await tx.select({
+      pubId: mp.id, mscId: m.id, wooId: cri.wooId, wooName: cri.wooName, sku: cri.sku,
+      wooPrice: cri.wooPrice, wooStock: cri.wooStock, updateFields: mp.updateFields, manualStock: mp.manualStock,
+      msc: m,
+    }).from(cri)
+      .innerJoin(mp, and(eq(mp.channelId, cri.channelId), eq(mp.mscId, cri.adoptedMscId)))
+      .innerJoin(m, eq(m.id, cri.adoptedMscId))
+      .where(and(eq(cri.channelId, channelId), isNotNull(cri.adoptedMscId)))
+      .orderBy(asc(mp.id)).limit(limit).offset(offset);
+    return rows as unknown as AdoptedSyncRow[];
+  });
+}
+
+export interface AdoptedGateStats { total: number; closed: number; priceOnly: number; stockOnly: number; both: number; openAll: number }
+
+/** Devralınan yayınların senkron kapısı dağılımı ([]=kapalı, null=hepsi açık). */
+export async function getAdoptedGateStats(tenantId: string, channelId: string): Promise<AdoptedGateStats> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = rowsOf(await tx.execute(sql`
+      select count(*)::int total,
+        count(*) filter (where update_fields = '[]'::jsonb)::int closed,
+        count(*) filter (where update_fields @> '["price"]'::jsonb and update_fields @> '["stock"]'::jsonb)::int both,
+        count(*) filter (where update_fields @> '["price"]'::jsonb and not update_fields @> '["stock"]'::jsonb)::int price_only,
+        count(*) filter (where update_fields @> '["stock"]'::jsonb and not update_fields @> '["price"]'::jsonb)::int stock_only,
+        count(*) filter (where update_fields is null)::int open_all
+      from msc_publications
+      where channel_id = ${channelId}
+        and msc_id in (select adopted_msc_id from channel_reconcile_items where channel_id = ${channelId} and adopted_msc_id is not null)
+    `));
+    const r = rows[0] ?? {};
+    return {
+      total: Number(r.total ?? 0), closed: Number(r.closed ?? 0), both: Number(r.both ?? 0),
+      priceOnly: Number(r.price_only ?? 0), stockOnly: Number(r.stock_only ?? 0), openAll: Number(r.open_all ?? 0),
+    };
+  });
+}
+
+/** Devralınan TÜM yayınların senkron kapılarını ayarlar (feed senkronunda hangi alanlar otomatik aksın). */
+export async function setAdoptedGates(tenantId: string, channelId: string, fields: string[]): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const r = rowsOf(await tx.execute(sql`
+      update msc_publications set update_fields = ${JSON.stringify(fields)}::jsonb, updated_at = now()
+      where channel_id = ${channelId}
+        and msc_id in (select adopted_msc_id from channel_reconcile_items where channel_id = ${channelId} and adopted_msc_id is not null)
+      returning id
+    `));
+    return r.length;
   });
 }

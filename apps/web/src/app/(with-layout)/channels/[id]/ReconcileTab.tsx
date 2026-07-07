@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool, adoptBatch, getAdoptInfo, undoAdopt } from "./reconcileActions";
+import { SyncPhase3 } from "./SyncPhase3";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
@@ -233,6 +234,10 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
             </div>
           )}
         </div>
+      )}
+
+      {sum?.status === "done" && !scanning && (adopt?.adopted ?? 0) > 0 && (
+        <SyncPhase3 channelId={channelId} onChanged={loadAdopt} />
       )}
 
       {showGrid && (
