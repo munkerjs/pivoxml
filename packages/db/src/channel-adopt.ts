@@ -263,17 +263,19 @@ export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSite
   });
 }
 
-export interface SiteOnlyManualOpts { ids: string[]; brand?: string | null; category?: string | null; unit?: string | null; vat?: string | null }
+export interface SiteOnlyManualOpts { ids?: string[]; all?: boolean; limit?: number; brand?: string | null; category?: string | null; unit?: string | null; vat?: string | null }
 
 /** Havuzda EŞLEŞMEYEN (site-only) reconcile satırlarını MANUEL (feed'siz) MSC'ye çevirir + mevcut Woo ürününe bağlar.
  *  Böylece sahipsiz kalmaz, bizim sistemden yönetilir. Fiyat mevcut haliyle KORUNUR (kanal KDV ayarına göre
  *  geri-hesap: margin_type=fixed, margin_value=0 → satış = list_price). Marka/Kategori/Birim/KDV kullanıcıdan gelir.
- *  Dönüş: oluşturulan MSC sayısı + içerik çekimi için (wooId, mscId) çiftleri (site içeriği ayrıca çekilir). */
+ *  all=true → seçili ids yerine TÜM site-only satırları (parti parti; limit kadar) işler.
+ *  Dönüş: oluşturulan MSC sayısı + içerik çekimi için (wooId, mscId) çiftleri + kalan site-only sayısı (partili döngü için). */
 export async function adoptSiteOnlyAsManual(
   tenantId: string, channelId: string, opts: SiteOnlyManualOpts,
-): Promise<{ created: number; adopted: { wooId: number; mscId: string; isNew: boolean }[] }> {
+): Promise<{ created: number; adopted: { wooId: number; mscId: string; isNew: boolean }[]; remaining: number }> {
   const ids = opts.ids ?? [];
-  if (ids.length === 0) return { created: 0, adopted: [] };
+  if (!opts.all && ids.length === 0) return { created: 0, adopted: [], remaining: 0 };
+  const limit = opts.limit ?? 200;
   const adopted: { wooId: number; mscId: string; isNew: boolean }[] = [];
   await withTenant(tenantId, async (tx) => {
     const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId}`))[0];
@@ -281,9 +283,11 @@ export async function adoptSiteOnlyAsManual(
     const taxInc = !!ch.prices_tax_inclusive;
     const vatNum = opts.vat != null && opts.vat !== "" ? (Number(opts.vat) || 0) : 0;
     const vatVal = opts.vat != null && opts.vat !== "" ? vatNum : null;
+    const base = sql`channel_id = ${channelId} and not matched and adopted_msc_id is null`;
+    const where = opts.all ? base : sql`${base} and id = any(${uuidArr(ids)})`;
     const rows = rowsOf(await tx.execute(sql`
       select id, woo_id, woo_name, woo_price, woo_stock from channel_reconcile_items
-      where channel_id = ${channelId} and not matched and adopted_msc_id is null and id = any(${uuidArr(ids)})
+      where ${where} order by id limit ${limit}
     `));
     for (const r of rows) {
       const wooId = Number(r.woo_id);
@@ -311,7 +315,12 @@ export async function adoptSiteOnlyAsManual(
       adopted.push({ wooId, mscId, isNew: true });
     }
   });
-  return { created: adopted.length, adopted };
+  // Kalan site-only sayısı (partili döngü all modunda buna göre durur).
+  const remaining = await withTenant(tenantId, async (tx) => {
+    const r = rowsOf(await tx.execute(sql`select count(*)::int as c from channel_reconcile_items where channel_id = ${channelId} and not matched and adopted_msc_id is null`))[0];
+    return Number(r?.c ?? 0);
+  });
+  return { created: adopted.length, adopted, remaining };
 }
 
 /** Devralınmayı bekleyen aday sayısı (ids verilirse o kümede kalanlar). */

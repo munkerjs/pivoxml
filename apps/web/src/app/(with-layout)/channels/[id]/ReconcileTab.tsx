@@ -43,6 +43,8 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   // Havuzda olmayanları manuel alana taşıma (taksonomi seçimi ile)
   const [manualOpen, setManualOpen] = React.useState(false);
   const [manualBusy, setManualBusy] = React.useState(false);
+  const [manualScope, setManualScope] = React.useState<"selected" | "all">("selected");
+  const [manualDone, setManualDone] = React.useState(0);
   const [catalog, setCatalog] = React.useState<CatalogSets | null>(null);
   const [tax, setTax] = React.useState({ brand: "", category: "", unit: "", vat: "" });
 
@@ -103,16 +105,27 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     setRefreshing(false);
   };
 
-  // Havuzda olmayan seçili ürünleri manuel MSC'ye taşı (taksonomi seçimi ile). Fiyat/stok siteden korunur.
-  const openManual = () => { setManualOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
+  // Havuzda olmayanları manuel MSC'ye taşı (taksonomi seçimi ile). Fiyat/stok siteden korunur.
+  // scope="selected" → seçili satırlar; "all" → TÜM site-only (parti parti, tab bazında hepsi).
+  const openManual = (scope: "selected" | "all") => { setManualScope(scope); setManualDone(0); setManualOpen(true); fetchAllCatalog().then(setCatalog).catch(() => {}); };
   const runManual = async () => {
-    setManualBusy(true);
-    const r = await adoptSiteOnly(channelId, selIds, tax);
-    setManualBusy(false);
-    if (r.ok) {
-      toast.success(`${(r.created ?? 0).toLocaleString("tr-TR")} ürün manuel alana taşındı`);
-      setManualOpen(false); setSelIds([]); setReloadKey((k) => k + 1); loadAdopt(); getReconcileStatus(channelId).then(setSum);
-    } else toast.error(r.error ?? "Taşınamadı");
+    setManualBusy(true); setManualDone(0);
+    try {
+      if (manualScope === "all") {
+        let total = 0;
+        for (;;) {
+          const r = await adoptSiteOnly(channelId, { all: true }, tax);
+          if (!r.ok) { toast.error(r.error ?? "Taşınamadı"); break; }
+          total += r.created ?? 0; setManualDone(total);
+          if ((r.created ?? 0) === 0 || (r.remaining ?? 0) <= 0) { toast.success(`${total.toLocaleString("tr-TR")} ürün manuel alana taşındı`); break; }
+        }
+      } else {
+        const r = await adoptSiteOnly(channelId, { ids: selIds }, tax);
+        if (r.ok) toast.success(`${(r.created ?? 0).toLocaleString("tr-TR")} ürün manuel alana taşındı`);
+        else { toast.error(r.error ?? "Taşınamadı"); setManualBusy(false); return; }
+      }
+    } catch (e) { toast.error("Hata: " + (e as Error).message); }
+    setManualBusy(false); setManualOpen(false); setSelIds([]); setReloadKey((k) => k + 1); loadAdopt(); getReconcileStatus(channelId).then(setSum);
   };
 
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
@@ -249,8 +262,11 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
           <div className="flex flex-wrap items-center gap-1.5">
             {filters.map((f) => <Button key={f.k} size="sm" variant={filt === f.k ? "secondary" : "ghost"} onClick={() => { setFilt(f.k); setReloadKey((k) => k + 1); }}>{f.label}</Button>)}
           </div>
-          {filt === "siteonly" && selIds.length === 0 && (
-            <p className="text-xs text-muted-foreground">Havuzda karşılığı olmayan ürünler. Satırları seçip <strong>Manuel&apos;e Al</strong> ile feed&apos;siz ürün kartına çevirip kendi sisteminizden yönetebilirsiniz (fiyat/stok siteden korunur).</p>
+          {filt === "siteonly" && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+              <p className="text-xs text-muted-foreground">Havuzda karşılığı olmayan <strong>{(sum?.siteOnly ?? 0).toLocaleString("tr-TR")}</strong> ürün. Satır seçip <strong>Manuel&apos;e Al</strong> ya da hepsini birden taşıyın — feed&apos;siz ürün kartına çevrilir, fiyat/stok siteden korunur.</p>
+              {(sum?.siteOnly ?? 0) > 0 && <Button size="sm" variant="outline" onClick={() => openManual("all")}><PackagePlus className="size-4" /> Tümünü Manuel&apos;e Al ({(sum?.siteOnly ?? 0).toLocaleString("tr-TR")})</Button>}
+            </div>
           )}
           {/* Seçim yapınca eylem çubuğu grid'in hemen üstünde belirir. */}
           {sum?.status === "done" && selIds.length > 0 && !adopting && (
@@ -259,7 +275,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
               <div className="flex gap-2">
                 <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
                 {filt === "siteonly"
-                  ? <Button size="sm" onClick={openManual}><PackagePlus className="size-4" /> Manuel&apos;e Al ({selIds.length})</Button>
+                  ? <Button size="sm" onClick={() => openManual("selected")}><PackagePlus className="size-4" /> Manuel&apos;e Al ({selIds.length})</Button>
                   : <Button size="sm" onClick={() => setConfirm("selected")}><Link2 className="size-4" /> Seçilenleri Devral ({selIds.length})</Button>}
               </div>
             </div>
@@ -300,9 +316,15 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
       {!scanning && (!sum || sum.status === "idle") && <p className="text-sm text-muted-foreground">Henüz tarama yapılmadı. &quot;Siteyi Tara&quot; ile sitedeki ürünleri havuzla eşleştirin.</p>}
 
-      <Modal open={manualOpen} onClose={() => !manualBusy && setManualOpen(false)} title={`Manuel'e Al (${selIds.length} ürün)`} className="max-w-lg">
+      <Modal open={manualOpen} onClose={() => !manualBusy && setManualOpen(false)} title={`Manuel'e Al (${(manualScope === "all" ? (sum?.siteOnly ?? 0) : selIds.length).toLocaleString("tr-TR")} ürün)`} className="max-w-lg">
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Seçili <strong>{selIds.length.toLocaleString("tr-TR")}</strong> ürün manuel (feed&apos;siz) ürün kartına çevrilip mevcut site ürününe bağlanır. <strong>Fiyat ve stok siteden korunur</strong>; açıklama/görsel/SEO siteden çekilir. Marka/Kategori/Birim/KDV bizim kataloğumuzdan seçilir (boş bırakılabilir).</p>
+          <p className="text-sm text-muted-foreground">{manualScope === "all" ? <>Havuzda olmayan <strong>tüm {(sum?.siteOnly ?? 0).toLocaleString("tr-TR")}</strong></> : <>Seçili <strong>{selIds.length.toLocaleString("tr-TR")}</strong></>} ürün manuel (feed&apos;siz) ürün kartına çevrilip mevcut site ürününe bağlanır. <strong>Fiyat ve stok siteden korunur</strong>; açıklama/görsel/SEO siteden çekilir. Marka/Kategori/Birim/KDV bizim kataloğumuzdan seçilir (boş bırakılabilir; hepsine uygulanır).</p>
+          {manualBusy && manualScope === "all" && (
+            <div className="rounded-lg border bg-muted/30 p-3">
+              <div className="flex items-center justify-between text-sm"><span className="font-medium">Taşınıyor… <span className="tabular-nums text-primary">{manualDone.toLocaleString("tr-TR")}</span> ürün</span></div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted"><div className="h-full w-1/3 animate-pulse rounded-full bg-primary" /></div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <CatalogField label="Marka" kind="brand" value={tax.brand} onChange={(v) => setTax((s) => ({ ...s, brand: v }))} options={brandOpts} onCatalogRefreshed={setCatalog} />
             <CatalogField label="Kategori" kind="category" value={tax.category} onChange={(v) => setTax((s) => ({ ...s, category: v }))} options={categoryOpts} categoryNodes={catalog?.categories ?? []} onCatalogRefreshed={setCatalog} />

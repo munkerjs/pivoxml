@@ -174,20 +174,22 @@ export async function adoptBatch(channelId: string, ids?: string[]): Promise<{ o
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Havuzda EŞLEŞMEYEN (site-only) seçili ürünleri MANUEL MSC'ye çevirip mevcut Woo ürününe bağlar +
- *  site içeriğini çeker. Marka/Kategori/Birim/KDV kullanıcıdan gelir (site metni taksonomimize uymaz). */
+/** Havuzda EŞLEŞMEYEN (site-only) ürünleri MANUEL MSC'ye çevirip mevcut Woo ürününe bağlar + site içeriğini çeker.
+ *  scope.all=true → TÜM site-only satırlar (bir parti; istemci remaining>0 iken tekrar çağırır).
+ *  scope.ids → yalnız seçilenler. Marka/Kategori/Birim/KDV kullanıcıdan gelir (site metni taksonomimize uymaz). */
 export async function adoptSiteOnly(
-  channelId: string, ids: string[], taxonomy: { brand?: string; category?: string; unit?: string; vat?: string },
-): Promise<{ ok: boolean; created?: number; error?: string }> {
+  channelId: string, scope: { ids?: string[]; all?: boolean }, taxonomy: { brand?: string; category?: string; unit?: string; vat?: string },
+): Promise<{ ok: boolean; created?: number; remaining?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  if (!ids?.length) return { ok: false, error: "Ürün seçilmedi." };
+  if (!scope.all && !scope.ids?.length) return { ok: false, error: "Ürün seçilmedi." };
   try {
     const r = await adoptSiteOnlyAsManual(tid, channelId, {
-      ids, brand: taxonomy.brand || null, category: taxonomy.category || null, unit: taxonomy.unit || null, vat: taxonomy.vat || null,
+      ids: scope.ids, all: scope.all, limit: 200,
+      brand: taxonomy.brand || null, category: taxonomy.category || null, unit: taxonomy.unit || null, vat: taxonomy.vat || null,
     });
     try { await pullAdoptedSiteContent(tid, channelId, r.adopted); } catch { /* içerik çekimi opsiyonel */ }
-    return { ok: true, created: r.created };
+    return { ok: true, created: r.created, remaining: r.remaining };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
