@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getMscFacets, listAllCatalog } from "@velocity/db";
+import { getMscFacets, listAllCatalog, getManualSyncSettings, CRON_PRESETS } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { ManualArea } from "./ManualArea";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function ManualProductsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const [facets, catalog] = await Promise.all([getMscFacets(tid), listAllCatalog(tid)]);
+  const [facets, catalog, manualSync] = await Promise.all([getMscFacets(tid), listAllCatalog(tid), getManualSyncSettings(tid)]);
 
   return (
     <div>
@@ -19,7 +19,7 @@ export default async function ManualProductsPage() {
         buradaki sekmelerden yönetir; yeni ürün formunda bu listelerden seçersiniz. Feed senkronları bu kartlara
         <strong> dokunmaz</strong> — fiyatı ve stoğu siz yönetirsiniz.
       </p>
-      <ManualArea facets={facets} catalog={catalog} />
+      <ManualArea facets={facets} catalog={catalog} manualSync={manualSync} cronPresets={CRON_PRESETS} />
     </div>
   );
 }

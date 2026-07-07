@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun } from "@velocity/db";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
@@ -10,6 +10,8 @@ import { BLOG_QUEUE, enqueueBlogGenerate, type BlogJob } from "../src/lib/blog/q
 import { runBlogPlan } from "../src/lib/blog/runPlan";
 import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/lib/aiVisibility/queue";
 import { runVisibilityTarget } from "../src/lib/aiVisibility/runEngine";
+import { MANUAL_SYNC_QUEUE, enqueueManualSync, type ManualSyncJob } from "../src/lib/manualSync/queue";
+import { runManualSync } from "../src/lib/manualSync/run";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
@@ -83,6 +85,13 @@ const visibilityWorker = new Worker<VisibilityJob>(VISIBILITY_QUEUE, async (job)
 }, { connection, concurrency: 1 });
 visibilityWorker.on("error", (e) => console.error("[ai-visibility-worker] error", e.message));
 
+const manualSyncWorker = new Worker<ManualSyncJob>(MANUAL_SYNC_QUEUE, async (job) => {
+  const { tenantId } = job.data;
+  try { const r = await runManualSync(tenantId); console.log(`[manual-sync] ${tenantId}`, r); }
+  catch (e) { console.error(`[manual-sync] ${tenantId} hata`, (e as Error).message); }
+}, { connection, concurrency: 1 });
+manualSyncWorker.on("error", (e) => console.error("[manual-sync-worker] error", e.message));
+
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 
 // Canlılık sinyali: admin Cron paneli worker'ın ayakta olup olmadığını buradan anlar.
@@ -138,6 +147,16 @@ setInterval(async () => {
       if (now.getTime() - from.getTime() >= 7 * 86400000) {
         await enqueueVisibility({ tenantId: t.tenantId, targetId: t.id, trigger: "scheduled" });
         await setVisibilityLastRun(t.tenantId, t.id, now);
+      }
+    }
+
+    // Manuel senkron: feed'siz (manuel + devralınan) ürünleri cron'a göre sitelere + pazaryerlerine push.
+    for (const t of await listTenantsWithManualSync()) {
+      const from = t.lastRunAt ?? new Date(now.getTime() - 86400000);
+      const next = nextAfter(t.cron, from);
+      if (next && next.getTime() <= now.getTime()) {
+        await enqueueManualSync({ tenantId: t.tenantId, trigger: "scheduled" });
+        await setManualSyncLastRun(t.tenantId, now);
       }
     }
   } catch (e) { console.error("[feed-scheduler]", (e as Error).message); }

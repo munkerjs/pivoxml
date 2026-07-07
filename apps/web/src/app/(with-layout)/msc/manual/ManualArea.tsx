@@ -1,15 +1,16 @@
 "use client";
 import React from "react";
-import type { MscFacets, CatalogSets } from "@velocity/db";
+import type { MscFacets, CatalogSets, ManualSyncSettings as MsSettings } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { MscGrid } from "../MscGrid";
 import { NewManualButton } from "./NewManualButton";
 import { CatalogManager } from "./CatalogManager";
 import { CategoryTree } from "./CategoryTree";
+import { ManualSyncSettings } from "./ManualSyncSettings";
 
-/** Manuel ürünler alanı: Ürünler sekmesi (grid + oluşturma) + katalog sekmeleri (marka/kategori/birim/KDV). */
-export function ManualArea({ facets, catalog }: { facets: MscFacets; catalog: CatalogSets }) {
+/** Manuel ürünler alanı: Ürünler sekmesi (grid + oluşturma + otomatik senkron) + katalog sekmeleri. */
+export function ManualArea({ facets, catalog, manualSync, cronPresets }: { facets: MscFacets; catalog: CatalogSets; manualSync: MsSettings; cronPresets: readonly { key: string; label: string }[] }) {
   const [n, setN] = React.useState(0);
   return (
     <Tabs defaultValue="products">
@@ -23,6 +24,7 @@ export function ManualArea({ facets, catalog }: { facets: MscFacets; catalog: Ca
 
       <TabsContent value="products" className="pt-4">
         <div className="space-y-4">
+          <ManualSyncSettings initial={manualSync} cronPresets={cronPresets} />
           <div className="flex justify-end"><NewManualButton catalog={catalog} onCreated={() => setN((k) => k + 1)} /></div>
           <Card><CardContent><MscGrid key={n} baseFilter={{ source: "manual" }} facets={facets} /></CardContent></Card>
         </div>

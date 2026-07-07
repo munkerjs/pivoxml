@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, ne } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -10,6 +10,23 @@ export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
     const rows = await tx.selectDistinct({ mscId: schema.mscPublications.mscId })
       .from(schema.mscPublications)
       .where(isNotNull(schema.mscPublications.wooProductId));
+    return rows.map((r) => r.mscId);
+  });
+}
+
+/** FEED'SİZ (manuel + site-only devralınan) yayınlı MSC id'leri: kaynağı olmayan kartlar (feed_id ve
+ *  source_feed_product_id NULL) + en az bir kanalda yayında (site woo_product_id VEYA pazaryeri external_sku).
+ *  Feed senkronu bu kartlara dokunmadığından, periyodik push bunları hedefler. */
+export async function listFeedlessPublishedMscIds(tenantId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, m = schema.masterStockCards;
+    const rows = await tx.selectDistinct({ mscId: p.mscId })
+      .from(p).innerJoin(m, eq(m.id, p.mscId))
+      .where(and(
+        isNull(m.feedId), isNull(m.sourceFeedProductId),
+        eq(p.status, "published"),
+        or(isNotNull(p.wooProductId), isNotNull(p.externalSku)),
+      ));
     return rows.map((r) => r.mscId);
   });
 }

@@ -46,7 +46,8 @@ export { createMasterStockCard, updateMasterStockCard, deleteMasterStockCards, g
 export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, BrandCategoryFacets, MscSkuHit, RemovedPublicationRow, MscFinanceSummary } from "./msc";
 export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected, setChannelSettings, MARKETPLACE_TYPES, isMarketplaceType } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelKind, ChannelAuthMethod, SmartMatchField, ChannelSettings, ReconcileSummary, ChannelCredentials, ChannelsPageQuery } from "./channels";
-export { upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listChannelPublishedProductIds, setPublicationResult, deletePublication } from "./msc-publications";
+export { upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, listFeedlessPublishedMscIds, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listChannelPublishedProductIds, setPublicationResult, deletePublication } from "./msc-publications";
+export { getManualSyncSettings, setManualSyncSettings, listTenantsWithManualSync, setManualSyncLastRun, type ManualSyncSettings } from "./manual-sync";
 export type { PublicationRow, PublicationInput, PublicationStatus } from "./msc-publications";
 export {
   createNotification, createNotificationsForTenants, listMyNotifications, listMyNotificationsPage,

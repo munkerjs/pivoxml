@@ -1,6 +1,7 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { enqueueManualSync } from "@/lib/manualSync/queue";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
 import { resyncPublishedFull } from "./[id]/publishActions";
@@ -207,4 +208,31 @@ export async function updateMsc(id: string, patch: Partial<MscInput>): Promise<{
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   await updateMasterStockCard(tid, id, patch);
   return { ok: true };
+}
+
+// ————————————— Feed'siz (manuel + devralınan) ürünler için otomatik senkron ayarı —————————————
+// Kaynak biziz: fiyat/stok bizde; cron ile sitelere + pazaryerlerine push edilir (worker: manual-sync).
+
+export async function getManualSync(): Promise<ManualSyncSettings> {
+  const tid = await currentTenantId();
+  if (!tid) return { cron: null, enabled: false, lastRunAt: null };
+  return getManualSyncSettings(tid);
+}
+
+export async function saveManualSync(cron: string, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = (cron || "").trim();
+  await setManualSyncSettings(tid, { cron: c || null, enabled: enabled && !!c && c !== "manual" });
+  return { ok: true };
+}
+
+/** "Şimdi Senkronla": feed'siz yayınlı ürünleri hemen kuyruğa atar (worker işler). */
+export async function runManualSyncNow(): Promise<{ ok: boolean; queued?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ids = await listFeedlessPublishedMscIds(tid);
+  if (ids.length === 0) return { ok: true, queued: 0 };
+  await enqueueManualSync({ tenantId: tid, trigger: "manual" });
+  return { ok: true, queued: ids.length };
 }
