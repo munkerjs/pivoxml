@@ -117,13 +117,19 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
   const cfg = await getActiveAiConfigForTenant(tid);
   if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Entegrasyonlar." };
 
+  // HTML'i temizle + fazla boşlukları sadeleştir + kırp (uzun açıklamada teknik detay çok olabilir).
+  const strip = (s: string, n: number) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
   const ctx = [
     `Ürün adı: ${msc.name}`,
     msc.brand ? `Marka: ${msc.brand}` : "",
     msc.category ? `Kategori: ${msc.category}` : "",
     msc.sku ? `Stok kodu: ${msc.sku}` : "",
     msc.barcode ? `Barkod: ${msc.barcode}` : "",
-    msc.shortDescription ? `Mevcut kısa açıklama (referans): ${msc.shortDescription.replace(/<[^>]+>/g, " ").slice(0, 500)}` : "",
+    msc.modelNo ? `Model/MPN: ${msc.modelNo}` : "",
+    msc.shortDescription ? `Mevcut kısa açıklama (referans): ${strip(msc.shortDescription, 600)}` : "",
+    // Uzun açıklama = tedarikçinin girdiği metin; genelde teknik özellikler/ölçüler burada olur. AI gerçek
+    // özellikleri BURADAN alsın (birebir kopyalamadan yeniden yazsın); uydurma engeli sistem prompt'unda.
+    msc.longDescription ? `Tedarikçi açıklaması / mevcut uzun açıklama (TEKNİK DETAYLAR burada olabilir — ürünün gerçek özelliklerini buradan çıkar, birebir kopyalama, kendi cümlelerinle yeniden yaz): ${strip(msc.longDescription, 3000)}` : "",
   ].filter(Boolean).join("\n");
 
   // İstenirse: ürün analizini strateji olarak ekle (yoksa üret + kaydet → sonraki üretimlerde ortak kullanılır).
