@@ -1,0 +1,68 @@
+# Velocity — ÜRETİM (VPS). Postgres + Redis + migrate (tek seferlik) + web + worker.
+# Görüntü: GitHub Actions build edip GHCR'a push eder; ${IMAGE} deploy anında set edilir.
+# Postgres/Redis DIŞARIYA PORT AÇMAZ (yalnız iç ağ). web yalnız 127.0.0.1:3100 → nginx proxy.
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-velocity}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+      POSTGRES_DB: ${POSTGRES_DB:-velocity}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-velocity}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Migration'ları uygular, sonra çıkar (web/worker bunu bekler).
+  migrate:
+    image: ${IMAGE:?IMAGE gerekli (GitHub Actions veya elle set edin)}
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: [.env]
+    command: ["pnpm", "db:migrate"]
+    restart: "no"
+
+  web:
+    image: ${IMAGE:?IMAGE gerekli}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    env_file: [.env]
+    ports:
+      - "127.0.0.1:3100:3100"   # yalnız localhost — nginx ters proxy önünde
+    volumes:
+      - uploads:/app/apps/web/public/uploads   # yüklenen görseller redeploy'da kaybolmasın
+    command: ["pnpm", "--filter", "@velocity/web", "start"]
+
+  worker:
+    image: ${IMAGE:?IMAGE gerekli}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    env_file: [.env]
+    command: ["pnpm", "--filter", "@velocity/web", "worker"]
+
+volumes:
+  pgdata:
+  redisdata:
+  uploads:

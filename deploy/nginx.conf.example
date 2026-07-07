@@ -1,0 +1,27 @@
+# Velocity — nginx ters proxy (host'ta çalışır; AI search ile yan yana durabilir).
+# /etc/nginx/sites-available/velocity → sites-enabled'a symlink → certbot ile TLS.
+#
+#   sudo ln -s /etc/nginx/sites-available/velocity /etc/nginx/sites-enabled/
+#   sudo certbot --nginx -d alanadi.com -d www.alanadi.com
+#   sudo nginx -t && sudo systemctl reload nginx
+
+server {
+    listen 80;
+    server_name alanadi.com www.alanadi.com;   # ← kendi alan adın
+
+    # Yüklenen/feed görselleri büyük olabilir.
+    client_max_body_size 25m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3100;      # docker web servisi (yalnız localhost yayınlı)
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+        proxy_read_timeout 300s;               # AI üretimi/feed uzun sürebilir
+    }
+}
+# certbot çalıştıktan sonra 443 server bloğunu + http→https yönlendirmesini otomatik ekler.

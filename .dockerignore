@@ -11,3 +11,7 @@ coverage
 **/coverage
 *.log
 .DS_Store
+.env
+**/.env
+.env.*
+.github
