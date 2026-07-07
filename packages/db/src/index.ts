@@ -95,7 +95,7 @@ export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";
 export { logScrapeEvent, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents } from "./scrape-events";
 export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";
 export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estimateShipping } from "./shipping";
-export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingEstimate } from "./shipping";
+export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingExtraKind, ShippingEstimate } from "./shipping";
 export { listCustomFields, createCustomField, updateCustomField, deleteCustomField } from "./custom-fields";
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
 export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";

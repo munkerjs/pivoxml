@@ -2,11 +2,13 @@ import { and, asc, eq } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
+export type ShippingExtraKind = "fixed" | "percent";
 export interface ShippingTierInput { minDesi: number; maxDesi: number; price: number }
-export interface ShippingExtraInput { label: string; amount: number }
+export interface ShippingExtraInput { label: string; amount: number; kind: ShippingExtraKind }
 export interface ShippingCarrierInput {
   name: string;
   active: boolean;
+  vatRate: number; // Tarife/ekstra KDV HARİÇ; bu oran (%) hesapta eklenir.
   tiers: ShippingTierInput[];
   extras: ShippingExtraInput[];
 }
@@ -20,9 +22,9 @@ export async function listShippingCarriers(tenantId: string): Promise<ShippingCa
     const tiers = await tx.select().from(schema.shippingTiers).where(eq(schema.shippingTiers.tenantId, tenantId)).orderBy(asc(schema.shippingTiers.minDesi));
     const extras = await tx.select().from(schema.shippingExtras).where(eq(schema.shippingExtras.tenantId, tenantId));
     return carriers.map((c) => ({
-      id: c.id, name: c.name, active: c.active,
+      id: c.id, name: c.name, active: c.active, vatRate: num(c.vatRate),
       tiers: tiers.filter((t) => t.carrierId === c.id).map((t) => ({ minDesi: num(t.minDesi), maxDesi: num(t.maxDesi), price: num(t.price) })),
-      extras: extras.filter((e) => e.carrierId === c.id).map((e) => ({ label: e.label, amount: num(e.amount) })),
+      extras: extras.filter((e) => e.carrierId === c.id).map((e) => ({ label: e.label, amount: num(e.amount), kind: (e.kind === "percent" ? "percent" : "fixed") as ShippingExtraKind })),
     }));
   });
 }
@@ -32,11 +34,11 @@ export async function saveShippingCarrier(tenantId: string, id: string | null, i
   return withTenant(tenantId, async (tx) => {
     let carrierId = id;
     if (carrierId) {
-      await tx.update(schema.shippingCarriers).set({ name: input.name, active: input.active, updatedAt: new Date() }).where(and(eq(schema.shippingCarriers.id, carrierId), eq(schema.shippingCarriers.tenantId, tenantId)));
+      await tx.update(schema.shippingCarriers).set({ name: input.name, active: input.active, vatRate: String(input.vatRate), updatedAt: new Date() }).where(and(eq(schema.shippingCarriers.id, carrierId), eq(schema.shippingCarriers.tenantId, tenantId)));
       await tx.delete(schema.shippingTiers).where(and(eq(schema.shippingTiers.carrierId, carrierId), eq(schema.shippingTiers.tenantId, tenantId)));
       await tx.delete(schema.shippingExtras).where(and(eq(schema.shippingExtras.carrierId, carrierId), eq(schema.shippingExtras.tenantId, tenantId)));
     } else {
-      const [c] = await tx.insert(schema.shippingCarriers).values({ tenantId, name: input.name, active: input.active }).returning({ id: schema.shippingCarriers.id });
+      const [c] = await tx.insert(schema.shippingCarriers).values({ tenantId, name: input.name, active: input.active, vatRate: String(input.vatRate) }).returning({ id: schema.shippingCarriers.id });
       carrierId = c.id;
     }
     for (const t of input.tiers) {
@@ -44,7 +46,7 @@ export async function saveShippingCarrier(tenantId: string, id: string | null, i
     }
     for (const e of input.extras) {
       if (!e.label.trim()) continue;
-      await tx.insert(schema.shippingExtras).values({ tenantId, carrierId, label: e.label, amount: String(e.amount) });
+      await tx.insert(schema.shippingExtras).values({ tenantId, carrierId, label: e.label, amount: String(e.amount), kind: e.kind === "percent" ? "percent" : "fixed" });
     }
     return { id: carrierId };
   });
@@ -54,8 +56,10 @@ export async function deleteShippingCarrier(tenantId: string, id: string): Promi
   await withTenant(tenantId, (tx) => tx.delete(schema.shippingCarriers).where(and(eq(schema.shippingCarriers.id, id), eq(schema.shippingCarriers.tenantId, tenantId))));
 }
 
-export interface ShippingEstimate { carrierId: string; name: string; base: number; extras: number; total: number }
-/** Verilen desiye göre her aktif firmanın tahmini ücretini döner (uygun tier + ekstralar). En ucuzdan pahalıya. */
+export interface ShippingEstimate { carrierId: string; name: string; base: number; extras: number; vat: number; total: number }
+/** Verilen desiye göre her aktif firmanın tahmini ücretini döner. Tutarlar KDV HARİÇ tanımlıdır:
+ *  base = uygun tier fiyatı; extras = sabit ₺ + (yüzde ekstra → base'in %'si); KDV = (base+extras)×vatRate;
+ *  total = KDV DAHİL nihai kargo bedeli. En ucuzdan pahalıya sıralı. */
 export async function estimateShipping(tenantId: string, desi: number): Promise<ShippingEstimate[]> {
   const carriers = await listShippingCarriers(tenantId);
   const out: ShippingEstimate[] = [];
@@ -63,8 +67,10 @@ export async function estimateShipping(tenantId: string, desi: number): Promise<
     if (!c.active) continue;
     const tier = c.tiers.find((t) => desi >= t.minDesi && desi <= t.maxDesi) ?? c.tiers.filter((t) => desi >= t.minDesi).sort((a, b) => b.maxDesi - a.maxDesi)[0];
     if (!tier) continue;
-    const extras = c.extras.reduce((s, e) => s + e.amount, 0);
-    out.push({ carrierId: c.id, name: c.name, base: tier.price, extras, total: tier.price + extras });
+    const base = tier.price;
+    const extras = c.extras.reduce((s, e) => s + (e.kind === "percent" ? base * (e.amount / 100) : e.amount), 0);
+    const vat = (base + extras) * (c.vatRate / 100);
+    out.push({ carrierId: c.id, name: c.name, base, extras, vat, total: base + extras + vat });
   }
   return out.sort((a, b) => a.total - b.total);
 }

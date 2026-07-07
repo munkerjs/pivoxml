@@ -507,7 +507,7 @@ function DesiCard({ en, boy, yukseklik, weight, extraShipping, onAddExtra }: { e
   const fmt = (x: number) => x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const hasDims = n(en) > 0 && n(boy) > 0 && n(yukseklik) > 0;
   const extra = n(extraShipping);
-  const [est, setEst] = React.useState<{ carrierId: string; name: string; total: number; base: number; extras: number }[] | null>(null);
+  const [est, setEst] = React.useState<{ carrierId: string; name: string; total: number; base: number; extras: number; vat: number }[] | null>(null);
   const [estBusy, setEstBusy] = React.useState(false);
   const calcEst = async () => { setEstBusy(true); try { setEst(await estimateForDesi(chargeable)); } finally { setEstBusy(false); } };
   return (
@@ -544,7 +544,7 @@ function DesiCard({ en, boy, yukseklik, weight, extraShipping, onAddExtra }: { e
             <div className="space-y-1.5">
               {est.map((e) => (
                 <div key={e.carrierId} className="flex items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-1.5 text-sm">
-                  <span><strong>{e.name}</strong> · {fmt(e.total)} ₺{e.extras > 0 && <span className="text-xs text-muted-foreground"> ({fmt(e.base)} + {fmt(e.extras)} ekstra)</span>}</span>
+                  <span><strong>{e.name}</strong> · {fmt(e.total)} ₺ <span className="text-xs text-muted-foreground">KDV dahil ({fmt(e.base)}{e.extras > 0 ? ` + ${fmt(e.extras)} ekstra` : ""}{e.vat > 0 ? ` + ${fmt(e.vat)} KDV` : ""})</span></span>
                   <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => onAddExtra(e.total)}>Ek kargoya ekle</Button>
                 </div>
               ))}

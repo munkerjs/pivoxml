@@ -7,6 +7,8 @@ export const shippingCarriers = pgTable("shipping_carriers", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   active: boolean("active").notNull().default(true),
+  // Tarife/ekstra tutarları KDV HARİÇ girilir; bu oran hesapta üzerine eklenir.
+  vatRate: numeric("vat_rate", { precision: 5, scale: 2 }).notNull().default("0"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("shipping_carriers_tenant_idx").on(t.tenantId) }));
@@ -27,5 +29,7 @@ export const shippingExtras = pgTable("shipping_extras", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   carrierId: uuid("carrier_id").notNull().references(() => shippingCarriers.id, { onDelete: "cascade" }),
   label: text("label").notNull(),
+  // kind='fixed' → amount ₺ sabit; kind='percent' → amount, seçilen desi tutarının yüzdesi.
+  kind: text("kind").notNull().default("fixed"),
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull().default("0"),
 }, (t) => ({ carrierIdx: index("shipping_extras_carrier_idx").on(t.carrierId) }));

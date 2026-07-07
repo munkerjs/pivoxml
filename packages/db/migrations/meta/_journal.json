@@ -540,6 +540,13 @@
       "when": 1783420000000,
       "tag": "0076_reconcile_match_quality",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1783420001000,
+      "tag": "0077_shipping_vat_extra_kind",
+      "breakpoints": true
     }
   ]
 }

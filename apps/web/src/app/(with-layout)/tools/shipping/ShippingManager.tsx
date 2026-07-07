@@ -2,7 +2,7 @@
 import React from "react";
 import { toast } from "sonner";
 import { Plus, Trash2, Loader2, Truck, Calculator, Pencil } from "lucide-react";
-import type { ShippingCarrierRow, ShippingEstimate } from "@velocity/db";
+import type { ShippingCarrierRow, ShippingEstimate, ShippingExtraKind } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,15 +12,15 @@ import { Modal } from "@/components/ui/Modal";
 import { getCarriers, saveCarrier, removeCarrier, estimateForDesi } from "./actions";
 
 type Tier = { minDesi: string; maxDesi: string; price: string };
-type Extra = { label: string; amount: string };
-type Draft = { id: string | null; name: string; active: boolean; tiers: Tier[]; extras: Extra[] };
+type Extra = { label: string; amount: string; kind: ShippingExtraKind };
+type Draft = { id: string | null; name: string; active: boolean; vat: string; tiers: Tier[]; extras: Extra[] };
 
 const toDraft = (c: ShippingCarrierRow): Draft => ({
-  id: c.id, name: c.name, active: c.active,
+  id: c.id, name: c.name, active: c.active, vat: String(c.vatRate ?? 0),
   tiers: c.tiers.length ? c.tiers.map((t) => ({ minDesi: String(t.minDesi), maxDesi: String(t.maxDesi), price: String(t.price) })) : [{ minDesi: "0", maxDesi: "", price: "" }],
-  extras: c.extras.map((e) => ({ label: e.label, amount: String(e.amount) })),
+  extras: c.extras.map((e) => ({ label: e.label, amount: String(e.amount), kind: e.kind })),
 });
-const blank = (): Draft => ({ id: null, name: "", active: true, tiers: [{ minDesi: "0", maxDesi: "", price: "" }], extras: [] });
+const blank = (): Draft => ({ id: null, name: "", active: true, vat: "20", tiers: [{ minDesi: "0", maxDesi: "", price: "" }], extras: [] });
 const n = (v: string) => parseFloat(v) || 0;
 const fmt = (x: number) => x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -44,7 +44,7 @@ export function ShippingManager({ initial }: { initial: ShippingCarrierRow[] }) 
           <div className="flex flex-wrap gap-2">
             {estimates.length === 0 ? <span className="self-center text-sm text-muted-foreground">Uygun tarife yok.</span>
               : estimates.map((e) => (
-                <span key={e.carrierId} className="rounded-lg border bg-background px-2.5 py-1 text-sm"><strong>{e.name}</strong>: {fmt(e.total)} ₺{e.extras > 0 && <span className="text-xs text-muted-foreground"> ({fmt(e.base)} + {fmt(e.extras)} ekstra)</span>}</span>
+                <span key={e.carrierId} className="rounded-lg border bg-background px-2.5 py-1 text-sm"><strong>{e.name}</strong>: {fmt(e.total)} ₺ <span className="text-xs text-muted-foreground">KDV dahil ({fmt(e.base)}{e.extras > 0 ? ` + ${fmt(e.extras)} ekstra` : ""}{e.vat > 0 ? ` + ${fmt(e.vat)} KDV` : ""})</span></span>
               ))}
           </div>
         )}
@@ -95,9 +95,9 @@ function CarrierForm({ draft, onDone, onCancel }: { draft: Draft; onDone: () => 
     if (!d.name.trim()) { toast.error("Firma adı gerekli."); return; }
     setSaving(true);
     const r = await saveCarrier(d.id, {
-      name: d.name.trim(), active: d.active,
+      name: d.name.trim(), active: d.active, vatRate: n(d.vat),
       tiers: d.tiers.filter((t) => t.maxDesi !== "" || t.price !== "").map((t) => ({ minDesi: n(t.minDesi), maxDesi: n(t.maxDesi), price: n(t.price) })),
-      extras: d.extras.filter((e) => e.label.trim()).map((e) => ({ label: e.label.trim(), amount: n(e.amount) })),
+      extras: d.extras.filter((e) => e.label.trim()).map((e) => ({ label: e.label.trim(), amount: n(e.amount), kind: e.kind })),
     });
     setSaving(false);
     if (r.ok) { toast.success("Kaydedildi"); onDone(); } else toast.error(r.error ?? "Kaydedilemedi");
@@ -110,10 +110,14 @@ function CarrierForm({ draft, onDone, onCancel }: { draft: Draft; onDone: () => 
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Input value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="Kargo firması adı" className="max-w-xs" autoFocus />
-        <label className="flex items-center gap-2 text-sm"><Switch checked={d.active} onCheckedChange={(v) => upd({ active: v })} /> Aktif</label>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1"><Label className="text-xs text-muted-foreground">Firma Adı</Label>
+          <Input value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="Kargo firması adı" className="max-w-xs" autoFocus /></div>
+        <div className="space-y-1"><Label className="text-xs text-muted-foreground">KDV Oranı (%)</Label>
+          <Input type="number" step="0.01" value={d.vat} onChange={(e) => upd({ vat: e.target.value })} placeholder="ör. 20" className="w-28" /></div>
+        <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={d.active} onCheckedChange={(v) => upd({ active: v })} /> Aktif</label>
       </div>
+      <p className="-mt-1 text-xs text-muted-foreground">Tarife ve ekstra tutarları <strong>KDV hariç</strong> girilir; KDV oranı hesapta üzerine eklenir.</p>
 
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">Desi Aralıkları (min ≤ desi ≤ max → tutar)</p>
@@ -138,12 +142,18 @@ function CarrierForm({ draft, onDone, onCancel }: { draft: Draft; onDone: () => 
           {d.extras.map((e, ei) => (
             <div key={ei} className="flex items-center gap-2">
               <Input value={e.label} onChange={(ev) => upd({ extras: d.extras.map((x, j) => (j === ei ? { ...x, label: ev.target.value } : x)) })} placeholder="ör. Yakıt bedeli" className="h-8 max-w-xs" />
-              <Input type="number" step="0.01" value={e.amount} onChange={(ev) => upd({ extras: d.extras.map((x, j) => (j === ei ? { ...x, amount: ev.target.value } : x)) })} placeholder="₺" className="h-8 w-28" />
+              <select value={e.kind} onChange={(ev) => upd({ extras: d.extras.map((x, j) => (j === ei ? { ...x, kind: ev.target.value as ShippingExtraKind } : x)) })}
+                className="h-8 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
+                <option value="fixed">Sabit ₺</option>
+                <option value="percent">Yüzde %</option>
+              </select>
+              <Input type="number" step="0.01" value={e.amount} onChange={(ev) => upd({ extras: d.extras.map((x, j) => (j === ei ? { ...x, amount: ev.target.value } : x)) })} placeholder={e.kind === "percent" ? "%" : "₺"} className="h-8 w-24" />
               <Button size="sm" variant="ghost" className="size-8 p-0" onClick={() => upd({ extras: d.extras.filter((_, j) => j !== ei) })}><Trash2 className="size-3.5" /></Button>
             </div>
           ))}
         </div>
-        <Button size="sm" variant="outline" className="mt-1.5" onClick={() => upd({ extras: [...d.extras, { label: "", amount: "" }] })}><Plus className="size-3.5" /> Ekstra Ekle</Button>
+        <p className="mt-1 text-xs text-muted-foreground">Yüzde ekstra, uygun desi tarifesinin (KDV hariç) üzerinden hesaplanır.</p>
+        <Button size="sm" variant="outline" className="mt-1.5" onClick={() => upd({ extras: [...d.extras, { label: "", amount: "", kind: "fixed" }] })}><Plus className="size-3.5" /> Ekstra Ekle</Button>
       </div>
 
       <div className="flex items-center justify-between border-t pt-3">
