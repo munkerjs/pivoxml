@@ -9,8 +9,8 @@ const creds = (over: Partial<ChannelCredentials> = {}): ChannelCredentials => ({
 });
 
 test("tyBase: stage/prod ayrımı", () => {
-  expect(tyBase(creds())).toBe("https://api.trendyol.com/sapigw");
-  expect(tyBase(creds({ testMode: true }))).toBe("https://stageapi.trendyol.com/stagesapigw");
+  expect(tyBase(creds())).toBe("https://apigw.trendyol.com/integration");
+  expect(tyBase(creds({ testMode: true }))).toBe("https://stageapigw.trendyol.com/integration");
 });
 
 test("tySellerId: boş satıcı ID hata verir", () => {

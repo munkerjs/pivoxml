@@ -1,9 +1,10 @@
-// Trendyol HTTP istemcisi — sapigw şeması (kullanıcının stage ortamıyla uyumlu).
-// Trendyol apigw'ye göç gerekirse SADECE bu dosya değişir (base URL + yol önekleri).
+// Trendyol HTTP istemcisi — YENİ apigw şeması (integration/*).
+// NOT (2026-07-06, canlı testle doğrulandı): eski sapigw/stagesapigw uçları Cloudflare 403
+// veriyor (Trendyol e-postalarındaki örnek URL'ler eski şema!); apigw stage gerçek anahtarla 200.
 import type { ChannelCredentials } from "@velocity/db";
 
-const PROD_BASE = "https://api.trendyol.com/sapigw";
-const STAGE_BASE = "https://stageapi.trendyol.com/stagesapigw";
+const PROD_BASE = "https://apigw.trendyol.com/integration";
+const STAGE_BASE = "https://stageapigw.trendyol.com/integration";
 
 export function tyBase(c: ChannelCredentials): string {
   return c.testMode ? STAGE_BASE : PROD_BASE;

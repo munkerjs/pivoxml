@@ -1,4 +1,4 @@
-// Trendyol pazaryeri adaptörü — MarketplaceAdapter uygulaması (sapigw).
+// Trendyol pazaryeri adaptörü — MarketplaceAdapter uygulaması (apigw integration/*).
 // Yol/şema notları: docs → https://developers.trendyol.com
 import type { ChannelCredentials } from "@velocity/db";
 import type {
@@ -26,7 +26,7 @@ async function allCategories(c: ChannelCredentials): Promise<MpCategory[]> {
   const key = tyBase(c);
   const hit = catCache.get(key);
   if (hit && Date.now() - hit.at < CAT_TTL_MS) return hit.flat;
-  const res = await tyRequest(c, "/product-categories");
+  const res = await tyRequest(c, "/product/product-categories");
   if (!res.ok) throw new Error(await tyError(res));
   const j = (await res.json()) as { categories?: any[] };
   const flat: MpCategory[] = [];
@@ -72,7 +72,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
 
   async testConnection(c) {
     try {
-      const res = await tyRequest(c, `/suppliers/${tySellerId(c)}/products?page=0&size=1`);
+      const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products?page=0&size=1`);
       if (!res.ok) return { ok: false, error: await tyError(res) };
       return { ok: true };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
@@ -88,7 +88,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
   },
 
   async fetchCategoryAttributes(c, categoryId) {
-    const res = await tyRequest(c, `/product-categories/${categoryId}/attributes`);
+    const res = await tyRequest(c, `/product/product-categories/${categoryId}/attributes`);
     if (!res.ok) throw new Error(await tyError(res));
     const j = (await res.json()) as { categoryAttributes?: any[] };
     const out: MpAttribute[] = (j.categoryAttributes ?? []).map((a: any) => ({
@@ -107,7 +107,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
   async searchBrands(c, q) {
     const name = q.trim();
     if (!name) return [];
-    const res = await tyRequest(c, `/brands/by-name?name=${encodeURIComponent(name)}`);
+    const res = await tyRequest(c, `/product/brands/by-name?name=${encodeURIComponent(name)}`);
     if (res.status === 404) return []; // bulunamadı
     if (!res.ok) throw new Error(await tyError(res));
     const j = (await res.json()) as any;
@@ -118,7 +118,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
   async fetchProducts(c, page, size, q) {
     const params = new URLSearchParams({ page: String(page), size: String(size) });
     if (q?.trim()) params.set("barcode", q.trim()); // sapigw arama: barkodla
-    const res = await tyRequest(c, `/suppliers/${tySellerId(c)}/products?${params}`);
+    const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products?${params}`);
     if (!res.ok) throw new Error(await tyError(res));
     const j = (await res.json()) as { content?: any[]; totalElements?: number };
     const items: MpProduct[] = (j.content ?? []).map((p: any) => ({
@@ -144,7 +144,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
     if (params.startDate) sp.set("startDate", String(params.startDate.getTime()));
     if (params.endDate) sp.set("endDate", String(params.endDate.getTime()));
     if (params.status) sp.set("status", params.status);
-    const res = await tyRequest(c, `/suppliers/${tySellerId(c)}/orders?${sp}`);
+    const res = await tyRequest(c, `/order/sellers/${tySellerId(c)}/orders?${sp}`);
     if (!res.ok) throw new Error(await tyError(res));
     const j = (await res.json()) as { content?: any[]; totalElements?: number };
     const items: MpOrder[] = (j.content ?? []).map((o: any) => ({
@@ -189,7 +189,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
           attributes: input.attributes,
         }],
       };
-      const res = await tyRequest(c, `/suppliers/${tySellerId(c)}/v2/products`, { method: "POST", body: JSON.stringify(body) });
+      const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products`, { method: "POST", body: JSON.stringify(body) });
       if (!res.ok) return { ok: false, error: await tyError(res) };
       const j = (await res.json()) as { batchRequestId?: string };
       return { ok: true, batchId: j.batchRequestId ? String(j.batchRequestId) : undefined };
@@ -198,7 +198,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
 
   async updatePriceStock(c, items) {
     try {
-      const res = await tyRequest(c, `/suppliers/${tySellerId(c)}/products/price-and-inventory`, {
+      const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products/price-and-inventory`, {
         method: "POST",
         body: JSON.stringify({ items }),
       });
@@ -209,7 +209,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
   },
 
   async getBatchStatus(c, batchId): Promise<MpBatchResult> {
-    const res = await tyRequest(c, `/suppliers/${tySellerId(c)}/products/batch-requests/${encodeURIComponent(batchId)}`);
+    const res = await tyRequest(c, `/product/sellers/${tySellerId(c)}/products/batch-requests/${encodeURIComponent(batchId)}`);
     if (!res.ok) throw new Error(await tyError(res));
     const j = (await res.json()) as { status?: string; items?: any[]; itemCount?: number };
     const items = j.items ?? [];
