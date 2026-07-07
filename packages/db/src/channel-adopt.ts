@@ -3,7 +3,7 @@ import { withTenant } from "./client";
 import * as schema from "./schema";
 import { bulkCreateMscFromProducts } from "./msc";
 import type { MscRow } from "./msc";
-import { RECONCILE_SUSPICIOUS_MARGIN } from "./channel-reconcile";
+import { RECONCILE_SUSPICIOUS_MARGIN, RECONCILE_NAME_SIM_MIN } from "./channel-reconcile";
 
 /**
  * MAĞAZA DEVRALMA — FAZ 2 (BAĞLAMA). Siteye SIFIR yazım: yalnız bizim DB'de MSC + yayın bağı kurar.
@@ -21,14 +21,18 @@ export interface AdoptBatchResult {
   skipped: number;         // atlanan (feed ürünü yok / MSC başka ürüne bağlı)
   remaining: number;       // devralınmayı bekleyen aday sayısı (parti sonrası)
 }
-export interface AdoptStats { adopted: number; candidates: number; suspiciousExcluded: number }
+export interface AdoptStats { adopted: number; candidates: number; suspiciousExcluded: number; needsReview: number; rejected: number }
 
-type Row = { id: string; sku: string; wooId: number; wooPrice: string | null };
+type Row = { id: string; sku: string; wooId: number; wooPrice: string | null; chosenFp: string | null };
 
 const rowsOf = (r: unknown): Record<string, unknown>[] =>
   ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Record<string, unknown>[];
 
 const SUSP = sql`(margin_pct > ${RECONCILE_SUSPICIOUS_MARGIN} or coalesce(cost_try, 0) <= 0.01)`;
+// İnceleme gerektiren (otomatik devralınmaz): düşük isim benzerliği VEYA çoklu-kaynak SKU (çözülmemiş).
+const NEEDS_REVIEW = sql`(coalesce(name_sim, 1) < ${RECONCILE_NAME_SIM_MIN} or supplier_count > 1)`;
+// Reddedilmemiş + (kullanıcı doğruladı VEYA temiz otomatik).
+const ADOPTABLE = sql`match_status <> 'rejected' and (match_status = 'confirmed' or (not ${SUSP} and not ${NEEDS_REVIEW}))`;
 
 // Drizzle sql şablonu JS dizisini tuple'a açar → any(array[...]) kurmak gerekir.
 const uuidArr = (v: string[]) => sql`array[${sql.join(v.map((x) => sql`${x}::uuid`), sql`, `)}]`;
@@ -49,17 +53,17 @@ export async function adoptReconcileBatch(
     if (!ch) throw new Error("Kanal bulunamadı.");
     const base = sql`channel_id = ${channelId} and matched and adopted_msc_id is null and sku <> ''`;
     const where = opts.ids?.length
-      ? sql`${base} and id = any(${uuidArr(opts.ids)})`
-      : sql`${base} and not ${SUSP}`;
+      ? sql`${base} and match_status <> 'rejected' and id = any(${uuidArr(opts.ids)})`
+      : sql`${base} and ${ADOPTABLE}`;
     const list = rowsOf(await tx.execute(sql`
-      select id, sku, woo_id, woo_price from channel_reconcile_items where ${where} order by id limit ${limit}
+      select id, sku, woo_id, woo_price, chosen_feed_product_id from channel_reconcile_items where ${where} order by id limit ${limit}
     `));
     // Pazaryeri taraması fiyatı zaten KDV-HARİÇ net saklar → geri-hesapta KDV bir daha ÇIKARILMAZ.
     const isMp = String(ch.type) === "trendyol";
     return {
       taxInc: !!ch.prices_tax_inclusive && !isMp,
       isMp,
-      rows: list.map((r): Row => ({ id: String(r.id), sku: String(r.sku), wooId: Number(r.woo_id), wooPrice: r.woo_price != null ? String(r.woo_price) : null })),
+      rows: list.map((r): Row => ({ id: String(r.id), sku: String(r.sku), wooId: Number(r.woo_id), wooPrice: r.woo_price != null ? String(r.woo_price) : null, chosenFp: r.chosen_feed_product_id != null ? String(r.chosen_feed_product_id) : null })),
     };
   });
   if (rows.length === 0) return res;
@@ -79,8 +83,11 @@ export async function adoptReconcileBatch(
     return new Map(list.map((r) => [String(r.key), String(r.id)]));
   });
 
+  // Her satırın kullanacağı feed ürünü: kullanıcı seçtiyse o, yoksa en ucuz.
+  const fpOfRow = (r: Row): string | undefined => r.chosenFp ?? fpBySku.get(r.sku);
+
   // 3) Var olan MSC'ler (sourceFeedProductId ile) — yenilerle ayrım için ÖNCE oku.
-  const fpIds = [...new Set([...fpBySku.values()])];
+  const fpIds = [...new Set(rows.map(fpOfRow).filter((x): x is string => !!x))];
   const readMscByFp = async (): Promise<Map<string, string>> =>
     withTenant(tenantId, async (tx) => {
       const list = rowsOf(await tx.execute(sql`
@@ -100,7 +107,7 @@ export async function adoptReconcileBatch(
   type Linked = Row & { mscId: string; isNew: boolean };
   const linked: Linked[] = [];
   for (const r of rows) {
-    const fp = fpBySku.get(r.sku);
+    const fp = fpOfRow(r);
     const msc = fp ? afterMap.get(fp) : undefined;
     if (!msc) { res.skipped++; continue; }
     linked.push({ ...r, mscId: msc, isNew: newMscIds.has(msc) });
@@ -203,7 +210,7 @@ export async function adoptReconcileBatch(
 async function countCandidates(tenantId: string, channelId: string, ids?: string[]): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const base = sql`channel_id = ${channelId} and matched and adopted_msc_id is null and sku <> ''`;
-    const where = ids?.length ? sql`${base} and id = any(${uuidArr(ids)})` : sql`${base} and not ${SUSP}`;
+    const where = ids?.length ? sql`${base} and match_status <> 'rejected' and id = any(${uuidArr(ids)})` : sql`${base} and ${ADOPTABLE}`;
     const r = rowsOf(await tx.execute(sql`select count(*)::int as c from channel_reconcile_items where ${where}`))[0];
     return Number(r?.c ?? 0);
   });
@@ -215,11 +222,13 @@ export async function getAdoptStats(tenantId: string, channelId: string): Promis
     const r = rowsOf(await tx.execute(sql`
       select
         count(*) filter (where adopted_msc_id is not null)::int as adopted,
-        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and not ${SUSP})::int as candidates,
-        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and ${SUSP})::int as suspicious
+        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and ${ADOPTABLE})::int as candidates,
+        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and match_status = 'auto' and ${SUSP})::int as suspicious,
+        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and match_status = 'auto' and not ${SUSP} and ${NEEDS_REVIEW})::int as needs_review,
+        count(*) filter (where match_status = 'rejected')::int as rejected
       from channel_reconcile_items where channel_id = ${channelId}
     `))[0];
-    return { adopted: Number(r?.adopted ?? 0), candidates: Number(r?.candidates ?? 0), suspiciousExcluded: Number(r?.suspicious ?? 0) };
+    return { adopted: Number(r?.adopted ?? 0), candidates: Number(r?.candidates ?? 0), suspiciousExcluded: Number(r?.suspicious ?? 0), needsReview: Number(r?.needs_review ?? 0), rejected: Number(r?.rejected ?? 0) };
   });
 }
 

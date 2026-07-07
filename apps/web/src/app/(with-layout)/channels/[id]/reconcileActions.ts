@@ -6,8 +6,9 @@ import {
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
   recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
+  applyNameSimilarity, listMatchCandidates, resolveReconcileMatch,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
-  type AdoptBatchResult, type AdoptStats, type AdoptedGateStats, type MscRow,
+  type AdoptBatchResult, type AdoptStats, type AdoptedGateStats, type MscRow, type MatchResolveView, type MatchResolveAction,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
@@ -108,11 +109,13 @@ async function finishScanBatch(
 export async function finalizeReconcileScan(channelId: string): Promise<ReconcileSummary | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
+  await applyNameSimilarity(tid, channelId); // isim benzerliği (yanlış eşleşme sezgisi) — agg'den ÖNCE
   const agg = await getReconcileAgg(tid, channelId);
   const summary: ReconcileSummary = {
     status: "done", finishedAt: new Date().toISOString(),
     total: agg.total, matched: agg.matched, siteOnly: agg.siteOnly, profitable: agg.profitable,
     breakeven: agg.breakeven, loss: agg.loss, suspicious: agg.suspicious,
+    nameMismatch: agg.nameMismatch, multiSource: agg.multiSource, rejected: agg.rejected,
     avgMarginPct: agg.avgMarginPct, medianMarginPct: agg.medianMarginPct,
   };
   await setChannelSettings(tid, channelId, { reconcile: summary });
@@ -138,6 +141,7 @@ export async function refreshReconcileFromPool(channelId: string, targetMargin?:
       status: "done", finishedAt: new Date().toISOString(),
       total: agg.total, matched: agg.matched, siteOnly: agg.siteOnly, profitable: agg.profitable,
       breakeven: agg.breakeven, loss: agg.loss, suspicious: agg.suspicious,
+      nameMismatch: agg.nameMismatch, multiSource: agg.multiSource, rejected: agg.rejected,
       avgMarginPct: agg.avgMarginPct, medianMarginPct: agg.medianMarginPct,
     };
     await setChannelSettings(tid, channelId, { reconcile: summary });
@@ -183,7 +187,7 @@ export async function undoAdopt(channelId: string): Promise<{ ok: boolean; remov
 }
 
 /** Kaydedilmiş tarama satırları (DataGrid fetcher). */
-export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
+export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyRejected?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);
@@ -275,4 +279,20 @@ export async function pushAdoptedBatch(channelId: string, offset: number, size: 
     } catch { failed++; }
   }
   return { ok: true, pushed, failed, next: rows.length < Math.min(size, 50) ? null : offset + rows.length };
+}
+
+/** Bir tarama satırının SKU adaylarını (site adına benzerlikleriyle) getir — çakışma/yanlış eşleşme incelemesi. */
+export async function fetchMatchCandidates(itemId: string): Promise<{ ok: boolean; view?: MatchResolveView; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { const view = await listMatchCandidates(tid, itemId); return view ? { ok: true, view } : { ok: false, error: "Satır bulunamadı." }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Eşleşmeyi çöz: onayla / reddet / sıfırla / belirli adayı seç. Devralma bu karara uyar. Siteye yazmaz. */
+export async function resolveMatch(itemId: string, action: MatchResolveAction): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { await resolveReconcileMatch(tid, itemId, action); return { ok: true }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
 }

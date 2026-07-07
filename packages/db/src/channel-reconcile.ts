@@ -5,6 +5,11 @@ import * as schema from "./schema";
 // Eşik değerleri: "düşük/kârsız" = marj [0,5) ; "şüpheli" = marj >%500 veya net maliyet ≈ 0 (bozuk eşleşme).
 export const RECONCILE_LOW_MARGIN = 5;
 export const RECONCILE_SUSPICIOUS_MARGIN = 500;
+// İsim benzerliği (site adı ↔ havuz adı) bu eşiğin altındaysa "muhtemel yanlış eşleşme" say.
+export const RECONCILE_NAME_SIM_MIN = 0.30;
+
+const rowsOf = (r: unknown): Record<string, unknown>[] =>
+  ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Record<string, unknown>[];
 
 export interface ReconcileItemInput {
   wooId: number; wooName: string; sku: string; wooPrice: number | null; wooStock: number | null;
@@ -17,16 +22,17 @@ export interface ReconcileItemRow {
   costTry: string | null; listTry: string | null; marginPct: string | null;
   feedMarginPct: string | null; proposedPrice: string | null;
   adoptedMscId: string | null; supplierCount: number;
+  nameSim: string | null; matchStatus: string; chosenFeedProductId: string | null;
 }
 export interface ReconcileQuery { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }
-export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean }
+export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyRejected?: boolean }
 
 /** Bir kanalın eski tarama satırlarını sil (yeni taramadan önce). */
 export async function clearReconcileItems(tenantId: string, channelId: string): Promise<void> {
   await withTenant(tenantId, (tx) => tx.delete(schema.channelReconcileItems).where(eq(schema.channelReconcileItems.channelId, channelId)));
 }
 
-export interface ReconcileAgg { total: number; matched: number; siteOnly: number; profitable: number; breakeven: number; loss: number; suspicious: number; avgMarginPct: number | null; medianMarginPct: number | null }
+export interface ReconcileAgg { total: number; matched: number; siteOnly: number; profitable: number; breakeven: number; loss: number; suspicious: number; nameMismatch: number; multiSource: number; rejected: number; avgMarginPct: number | null; medianMarginPct: number | null }
 /** Saklanmış tarama satırlarından özet (medyan dahil) — tarama bitince finalize için.
  * profitable = marj ≥%5 (sağlıklı) · breakeven = [0,5) kârsız/düşük · loss = marj <0 zararına · suspicious = >%500 veya maliyet≈0.
  * avg, şüpheli aşırı-değerler (>%500) hariç hesaplanır → temsili kalır (medyan zaten dayanıklı). */
@@ -42,6 +48,9 @@ export async function getReconcileAgg(tenantId: string, channelId: string): Prom
         count(*) filter (where matched and margin_pct >= 0 and margin_pct < ${LOW})::int as breakeven,
         count(*) filter (where margin_pct < 0)::int as loss,
         count(*) filter (where matched and (margin_pct > ${SUS} or coalesce(cost_try,0) <= 0.01))::int as suspicious,
+        count(*) filter (where matched and match_status <> 'rejected' and coalesce(name_sim, 1) < ${RECONCILE_NAME_SIM_MIN})::int as name_mismatch,
+        count(*) filter (where matched and supplier_count > 1 and match_status = 'auto')::int as multi_source,
+        count(*) filter (where match_status = 'rejected')::int as rejected,
         avg(margin_pct) filter (where margin_pct is not null and margin_pct <= ${SUS}) as avg_margin,
         percentile_cont(0.5) within group (order by margin_pct) filter (where margin_pct is not null) as median_margin
       from channel_reconcile_items where channel_id = ${channelId}
@@ -52,6 +61,7 @@ export async function getReconcileAgg(tenantId: string, channelId: string): Prom
       total: Number(r.total ?? 0), matched: Number(r.matched ?? 0), siteOnly: Number(r.site_only ?? 0),
       profitable: Number(r.profitable ?? 0), breakeven: Number(r.breakeven ?? 0), loss: Number(r.loss ?? 0),
       suspicious: Number(r.suspicious ?? 0),
+      nameMismatch: Number(r.name_mismatch ?? 0), multiSource: Number(r.multi_source ?? 0), rejected: Number(r.rejected ?? 0),
       avgMarginPct: r.avg_margin != null ? Number(r.avg_margin) : null,
       medianMarginPct: r.median_margin != null ? Number(r.median_margin) : null,
     };
@@ -98,21 +108,32 @@ export async function recomputeReconcileFromPool(tenantId: string, channelId: st
         margin_pct = case when fm.cost > 0 and c.woo_price is not null then round(((c.woo_price - fm.cost) / fm.cost) * 100, 2) end,
         feed_margin_pct = coalesce(fm.fmargin, ${tm}::numeric),
         proposed_price = case when fm.cost is not null and coalesce(fm.fmargin, ${tm}::numeric) is not null
-                              then fm.cost * (1 + coalesce(fm.fmargin, ${tm}::numeric) / 100) end
+                              then fm.cost * (1 + coalesce(fm.fmargin, ${tm}::numeric) / 100) end,
+        name_sim = round(similarity(c.woo_name, coalesce(fm.feed_name, ''))::numeric, 4)
       from fm
       where c.channel_id = ${channelId} and c.sku = fm.key
+        and c.match_status = 'auto' and c.chosen_feed_product_id is null
     `);
     // 2) Havuzda (artık) olmayanlar: eşleşme alanlarını temizle.
     await tx.execute(sql`
       update channel_reconcile_items c set
         matched = false, feed_name = null, feed_sku = null, cost_try = null, list_try = null,
-        margin_pct = null, feed_margin_pct = null, proposed_price = null, supplier_count = 0
-      where c.channel_id = ${channelId}
+        margin_pct = null, feed_margin_pct = null, proposed_price = null, supplier_count = 0, name_sim = null
+      where c.channel_id = ${channelId} and c.match_status = 'auto' and c.chosen_feed_product_id is null
         and (c.sku = '' or not exists (
           select 1 from feed_products p where p.status = true and p.match_value = c.sku
         ))
     `);
   });
+}
+
+/** Eşleşmiş satırlar için name_sim (site adı ↔ havuz adı trigram benzerliği) hesaplar — tarama sonunda çağrılır. */
+export async function applyNameSimilarity(tenantId: string, channelId: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.execute(sql`
+    update channel_reconcile_items
+    set name_sim = round(similarity(woo_name, coalesce(feed_name, ''))::numeric, 4)
+    where channel_id = ${channelId} and matched and match_status = 'auto'
+  `));
 }
 
 /** Tarama satırlarını topluca ekle (worker parça parça çağırır). */
@@ -151,6 +172,9 @@ function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: Reco
   if (filter?.onlyLowMargin) conds.push(and(eq(c.matched, true), gte(c.marginPct, "0"), lt(c.marginPct, String(RECONCILE_LOW_MARGIN)))!);
   if (filter?.onlySuspicious) conds.push(and(eq(c.matched, true), or(gt(c.marginPct, String(RECONCILE_SUSPICIOUS_MARGIN)), lte(c.costTry, "0.01")))!);
   if (filter?.onlyAdopted) conds.push(isNotNull(c.adoptedMscId));
+  if (filter?.onlyNameMismatch) conds.push(sql`${c.matched} = true and ${c.matchStatus} <> 'rejected' and coalesce(${c.nameSim}, 1) < ${RECONCILE_NAME_SIM_MIN}`);
+  if (filter?.onlyMultiSource) conds.push(sql`${c.matched} = true and ${c.supplierCount} > 1 and ${c.matchStatus} = 'auto'`);
+  if (filter?.onlyRejected) conds.push(eq(c.matchStatus, "rejected"));
   return conds.length ? and(...conds) : undefined;
 }
 
@@ -170,6 +194,7 @@ export async function listReconcileItemsPage(tenantId: string, channelId: string
       feedMarginPct: schema.channelReconcileItems.feedMarginPct, proposedPrice: schema.channelReconcileItems.proposedPrice,
       adoptedMscId: schema.channelReconcileItems.adoptedMscId,
       supplierCount: schema.channelReconcileItems.supplierCount,
+      nameSim: schema.channelReconcileItems.nameSim, matchStatus: schema.channelReconcileItems.matchStatus, chosenFeedProductId: schema.channelReconcileItems.chosenFeedProductId,
     }).from(schema.channelReconcileItems).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as ReconcileItemRow[], total: Number(total) };
   });
@@ -191,9 +216,131 @@ export async function listReconcileItemsForTenant(tenantId: string, q: Reconcile
       feedMarginPct: schema.channelReconcileItems.feedMarginPct, proposedPrice: schema.channelReconcileItems.proposedPrice,
       adoptedMscId: schema.channelReconcileItems.adoptedMscId,
       supplierCount: schema.channelReconcileItems.supplierCount,
+      nameSim: schema.channelReconcileItems.nameSim, matchStatus: schema.channelReconcileItems.matchStatus, chosenFeedProductId: schema.channelReconcileItems.chosenFeedProductId,
     }).from(schema.channelReconcileItems)
       .leftJoin(schema.channels, eq(schema.channels.id, schema.channelReconcileItems.channelId))
       .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as ReconcileItemRow[], total: Number(total) };
+  });
+}
+
+// ————————————————————————— Eşleşme Çözümü (SKU çakışması / yanlış eşleşme yönetimi) —————————————————————————
+
+export interface MatchCandidate {
+  feedProductId: string; name: string; sku: string | null; supplierName: string | null; feedName: string | null;
+  netCost: number | null; listPrice: number | null; marginPct: number | null; nameSim: number;
+  isChosen: boolean; isCheapest: boolean;
+}
+export interface MatchResolveView {
+  itemId: string; wooName: string; sku: string; wooPrice: string | null;
+  matchStatus: string; chosenFeedProductId: string | null; candidates: MatchCandidate[];
+}
+
+/** Bir tarama satırının SKU'suna ait TÜM havuz adaylarını, site adına benzerlikleriyle döndürür (çakışma/yanlış eşleşme incelemesi). */
+export async function listMatchCandidates(tenantId: string, itemId: string): Promise<MatchResolveView | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [item] = await tx.select({
+      id: schema.channelReconcileItems.id, wooName: schema.channelReconcileItems.wooName, sku: schema.channelReconcileItems.sku,
+      wooPrice: schema.channelReconcileItems.wooPrice, matchStatus: schema.channelReconcileItems.matchStatus,
+      chosenFeedProductId: schema.channelReconcileItems.chosenFeedProductId,
+    }).from(schema.channelReconcileItems).where(eq(schema.channelReconcileItems.id, itemId)).limit(1);
+    if (!item || !item.sku) return null;
+    const rows = rowsOf(await tx.execute(sql`
+      select p.id, p.name, p.sku, sup.name as supplier_name, sf.name as feed_name,
+        (p.price_converted
+          * (1-coalesce(p.discount1,0)/100)*(1-coalesce(p.discount2,0)/100)*(1-coalesce(p.discount3,0)/100)
+          * (1-coalesce(p.discount4,0)/100)*(1-coalesce(p.discount5,0)/100)) as net_cost,
+        p.price_converted as list_price,
+        coalesce(sf.default_profit_margin, sup.default_profit_margin) as fmargin,
+        round(similarity(${item.wooName}, coalesce(p.name,''))::numeric, 4) as name_sim
+      from feed_products p
+      left join supplier_feeds sf on sf.id = p.feed_id
+      left join suppliers sup on sup.id = p.supplier_id
+      where p.status = true and p.match_value = ${item.sku}
+      order by net_cost asc nulls last
+    `));
+    const cheapestId = rows.length ? String(rows[0].id) : null;
+    const wooPrice = item.wooPrice != null ? Number(item.wooPrice) : null;
+    const candidates: MatchCandidate[] = rows.map((r) => {
+      const netCost = r.net_cost != null ? Number(r.net_cost) : null;
+      const marginPct = netCost != null && netCost > 0 && wooPrice != null ? ((wooPrice - netCost) / netCost) * 100 : null;
+      return {
+        feedProductId: String(r.id), name: String(r.name ?? ""), sku: r.sku != null ? String(r.sku) : null,
+        supplierName: r.supplier_name != null ? String(r.supplier_name) : null, feedName: r.feed_name != null ? String(r.feed_name) : null,
+        netCost, listPrice: r.list_price != null ? Number(r.list_price) : null, marginPct,
+        nameSim: r.name_sim != null ? Number(r.name_sim) : 0,
+        isChosen: item.chosenFeedProductId != null ? String(r.id) === item.chosenFeedProductId : String(r.id) === cheapestId,
+        isCheapest: String(r.id) === cheapestId,
+      };
+    });
+    return { itemId: item.id, wooName: item.wooName, sku: item.sku, wooPrice: item.wooPrice, matchStatus: item.matchStatus, chosenFeedProductId: item.chosenFeedProductId, candidates };
+  });
+}
+
+export type MatchResolveAction = { kind: "confirm" } | { kind: "reject" } | { kind: "reset" } | { kind: "choose"; feedProductId: string };
+
+/** Bir tarama satırının eşleşme durumunu çözer: onayla / reddet / sıfırla(otomatik) / belirli adayı seç. */
+export async function resolveReconcileMatch(tenantId: string, itemId: string, action: MatchResolveAction): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const c = schema.channelReconcileItems;
+    if (action.kind === "confirm") {
+      await tx.update(c).set({ matchStatus: "confirmed" }).where(eq(c.id, itemId));
+      return;
+    }
+    if (action.kind === "reject") {
+      await tx.update(c).set({ matchStatus: "rejected" }).where(eq(c.id, itemId));
+      return;
+    }
+    if (action.kind === "choose") {
+      // Seçilen havuz ürününden maliyet/marj/isim benzerliğini yeniden yaz.
+      await tx.execute(sql`
+        update channel_reconcile_items c set
+          chosen_feed_product_id = ${action.feedProductId}::uuid,
+          match_status = 'confirmed',
+          matched = true,
+          feed_name = p.name, feed_sku = p.sku,
+          cost_try = nc.net_cost, list_try = p.price_converted,
+          supplier_count = (select count(distinct supplier_id) from feed_products where status = true and match_value = c.sku),
+          margin_pct = case when nc.net_cost > 0 and c.woo_price is not null then round(((c.woo_price - nc.net_cost)/nc.net_cost)*100, 2) end,
+          feed_margin_pct = coalesce(sf.default_profit_margin, sup.default_profit_margin, c.feed_margin_pct),
+          proposed_price = case when coalesce(sf.default_profit_margin, sup.default_profit_margin) is not null
+                                then nc.net_cost * (1 + coalesce(sf.default_profit_margin, sup.default_profit_margin)/100) end,
+          name_sim = round(similarity(c.woo_name, coalesce(p.name,''))::numeric, 4)
+        from feed_products p
+        left join supplier_feeds sf on sf.id = p.feed_id
+        left join suppliers sup on sup.id = p.supplier_id
+        cross join lateral (select p.price_converted
+          * (1-coalesce(p.discount1,0)/100)*(1-coalesce(p.discount2,0)/100)*(1-coalesce(p.discount3,0)/100)
+          * (1-coalesce(p.discount4,0)/100)*(1-coalesce(p.discount5,0)/100) as net_cost) nc
+        where c.id = ${itemId} and p.id = ${action.feedProductId}::uuid
+      `);
+      return;
+    }
+    // reset → otomatik (en ucuz) eşleşmeye dön.
+    await tx.execute(sql`
+      update channel_reconcile_items c set
+        chosen_feed_product_id = null, match_status = 'auto', matched = true,
+        feed_name = fm.feed_name, feed_sku = fm.feed_sku, cost_try = fm.cost, list_try = fm.list, supplier_count = fm.sup_count,
+        margin_pct = case when fm.cost > 0 and c.woo_price is not null then round(((c.woo_price - fm.cost)/fm.cost)*100, 2) end,
+        feed_margin_pct = fm.fmargin,
+        proposed_price = case when fm.cost is not null and fm.fmargin is not null then fm.cost*(1+fm.fmargin/100) end,
+        name_sim = round(similarity(c.woo_name, coalesce(fm.feed_name,''))::numeric, 4)
+      from (
+        select p.match_value as key, min(nc.net_cost) as cost, min(p.price_converted) as list,
+          count(distinct p.supplier_id)::int as sup_count,
+          (array_agg(p.name order by nc.net_cost nulls last))[1] as feed_name,
+          (array_agg(p.sku order by nc.net_cost nulls last))[1] as feed_sku,
+          (array_agg(coalesce(sf.default_profit_margin, sup.default_profit_margin) order by nc.net_cost nulls last))[1] as fmargin
+        from feed_products p
+        left join supplier_feeds sf on sf.id = p.feed_id
+        left join suppliers sup on sup.id = p.supplier_id
+        cross join lateral (select p.price_converted
+          * (1-coalesce(p.discount1,0)/100)*(1-coalesce(p.discount2,0)/100)*(1-coalesce(p.discount3,0)/100)
+          * (1-coalesce(p.discount4,0)/100)*(1-coalesce(p.discount5,0)/100) as net_cost) nc
+        where p.status = true and p.match_value = (select sku from channel_reconcile_items where id = ${itemId})
+        group by p.match_value
+      ) fm
+      where c.id = ${itemId}
+    `);
   });
 }

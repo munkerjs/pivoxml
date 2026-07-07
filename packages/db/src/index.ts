@@ -99,8 +99,8 @@ export { listCustomFields, createCustomField, updateCustomField, deleteCustomFie
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
 export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
-export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileAgg, recomputeReconcileFromPool } from "./channel-reconcile";
-export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg } from "./channel-reconcile";
+export { clearReconcileItems, insertReconcileItems, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileAgg, recomputeReconcileFromPool, applyNameSimilarity, listMatchCandidates, resolveReconcileMatch, RECONCILE_NAME_SIM_MIN } from "./channel-reconcile";
+export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg, MatchCandidate, MatchResolveView, MatchResolveAction } from "./channel-reconcile";
 export { adoptReconcileBatch, getAdoptStats, undoAdoption, listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates } from "./channel-adopt";
 export type { AdoptBatchResult, AdoptStats, AdoptedSyncRow, AdoptedGateStats } from "./channel-adopt";
 export { listCatalog, listCategoryTree, listAllCatalog, addCatalogItem, saveCategoryOrder, deleteCatalogItem, deleteCategorySubtree } from "./product-catalog";

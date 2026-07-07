@@ -1,7 +1,7 @@
 import { pgTable, uuid, text, integer, numeric, boolean, timestamp, index } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
-import { masterStockCards } from "./feeds";
+import { masterStockCards, feedProducts } from "./feeds";
 
 /** Mağaza devralma taraması — her Woo ürünü için 1 satır (son tarama). Salt-analiz; kaynak değiştirmez. */
 export const channelReconcileItems = pgTable("channel_reconcile_items", {
@@ -26,6 +26,12 @@ export const channelReconcileItems = pgTable("channel_reconcile_items", {
   adoptedMscId: uuid("adopted_msc_id").references(() => masterStockCards.id, { onDelete: "set null" }),
   adoptedCreated: boolean("adopted_created").notNull().default(false),
   supplierCount: integer("supplier_count").notNull().default(0),
+  // Eşleşme kalite/çözümü: name_sim = site adı ↔ havuz adı trigram benzerliği (0..1; düşük = muhtemel yanlış eşleşme).
+  // matchStatus: 'auto' (otomatik) | 'confirmed' (kullanıcı doğruladı/aday seçti) | 'rejected' (yanlış, devralmaya girmez).
+  // chosenFeedProductId: kullanıcının seçtiği havuz ürünü (en ucuz yerine); null = otomatik (en ucuz).
+  nameSim: numeric("name_sim", { precision: 5, scale: 4 }),
+  matchStatus: text("match_status").notNull().default("auto"),
+  chosenFeedProductId: uuid("chosen_feed_product_id").references(() => feedProducts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   chanIdx: index("reconcile_channel_idx").on(t.channelId),
