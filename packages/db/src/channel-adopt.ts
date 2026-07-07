@@ -10,8 +10,10 @@ import { RECONCILE_SUSPICIOUS_MARGIN, RECONCILE_NAME_SIM_MIN } from "./channel-r
  * Spec: docs/superpowers/specs/2026-07-06-store-adoption-live-design.md
  * - Mevcut site fiyatı KORUNUR: yeni MSC'ye supplier_margin=0 + margin_type='fixed' +
  *   margin_value=(hedefNet − netMaliyetTRY)/fx geri-hesabı (motor: (cost_foreign×(1+sup/100)+mv)×fx).
- * - Yayın updateFields=[] → hiçbir alan senkron edilmez (null "hepsi" demek olduğundan boş dizi ZORUNLU).
- * - Bu modülde HTTP/Woo çağrısı YOKTUR (sıfır-yazım garantisi statik olarak da doğrulanabilir).
+ * - Yayın updateFields=NULL → tüm "Güncellenecek Alanlar" AKTİF (null=hepsi). Fiyat back-calc ile
+ *   korunduğundan devralma sonrası ilk senkron fiyatı değiştirmez; stok/içerik ise artık bizden akar.
+ *   (Kullanıcı isteği 2026-07-07: devralınan ürün tam yönetilsin — hepsi aktif gelsin.)
+ * - Bu modülde HTTP/Woo çağrısı YOKTUR (devralma anında siteye yazım yoktur; senkron sonraki feed turunda).
  */
 
 export interface AdoptBatchResult {
@@ -167,26 +169,28 @@ export async function adoptReconcileBatch(
       claimed.add(l.mscId);
       if (pub) {
         // Pazaryeri: kimlik barkod (external_sku); site: wooProductId.
+        // update_fields = NULL → "Güncellenecek Alanlar"ın HEPSİ aktif (null=hepsi). Fiyat back-calc ile
+        // korunduğundan ilk senkron fiyatı DEĞİŞTİRMEZ; stok/içerik ise artık bizim tarafımızdan yönetilir.
         if (isMp) await tx.execute(sql`
           update msc_publications set external_sku = ${l.sku}, status = 'published',
-            update_fields = coalesce(update_fields, '[]'::jsonb), updated_at = now()
+            update_fields = null, updated_at = now()
           where id = ${pub.id}::uuid
         `);
         else await tx.execute(sql`
           update msc_publications set woo_product_id = ${l.wooId}, status = 'published',
-            update_fields = coalesce(update_fields, '[]'::jsonb), updated_at = now()
+            update_fields = null, updated_at = now()
           where id = ${pub.id}::uuid
         `);
       } else {
         if (isMp) await tx.execute(sql`
           insert into msc_publications (tenant_id, msc_id, channel_id, external_sku, status, update_fields, manual_stock)
-          values (${tenantId}::uuid, ${l.mscId}::uuid, ${channelId}::uuid, ${l.sku}, 'published', '[]'::jsonb, 0)
-          on conflict (msc_id, channel_id) do update set external_sku = excluded.external_sku, status = 'published', updated_at = now()
+          values (${tenantId}::uuid, ${l.mscId}::uuid, ${channelId}::uuid, ${l.sku}, 'published', null, 0)
+          on conflict (msc_id, channel_id) do update set external_sku = excluded.external_sku, status = 'published', update_fields = null, updated_at = now()
         `);
         else await tx.execute(sql`
           insert into msc_publications (tenant_id, msc_id, channel_id, woo_product_id, status, update_fields, manual_stock)
-          values (${tenantId}::uuid, ${l.mscId}::uuid, ${channelId}::uuid, ${l.wooId}, 'published', '[]'::jsonb, 0)
-          on conflict (msc_id, channel_id) do update set woo_product_id = excluded.woo_product_id, status = 'published', updated_at = now()
+          values (${tenantId}::uuid, ${l.mscId}::uuid, ${channelId}::uuid, ${l.wooId}, 'published', null, 0)
+          on conflict (msc_id, channel_id) do update set woo_product_id = excluded.woo_product_id, status = 'published', update_fields = null, updated_at = now()
         `);
       }
       marks.push({ rowId: l.id, mscId: l.mscId, created: l.isNew });
