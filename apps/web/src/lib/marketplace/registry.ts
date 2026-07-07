@@ -4,9 +4,13 @@
 // 3) aşağıdaki ADAPTERS map'ine ekle + PROVIDERS kartını available:true yap. Çekirdek değişmez.
 import type { MarketplaceAdapter } from "./types";
 import { trendyolAdapter } from "./trendyol/adapter";
+import { hepsiburadaAdapter } from "./hepsiburada/adapter";
+import { n11Adapter } from "./n11/adapter";
 
 export const MARKETPLACE_ADAPTERS: Record<string, MarketplaceAdapter> = {
   trendyol: trendyolAdapter,
+  hepsiburada: hepsiburadaAdapter,
+  n11: n11Adapter,
 };
 
 export function isMarketplace(type: string): boolean {
@@ -19,10 +23,47 @@ export function getMarketplaceAdapter(type: string): MarketplaceAdapter {
   return a;
 }
 
+/** Bağlama formu için sağlayıcıya özgü kimlik alanı etiketleri/yardımı. */
+export interface MpProviderMeta {
+  key: string; label: string; available: boolean; description: string;
+  /** Kimlik alan etiketleri (ChannelCredentials → sellerId/consumerKey/consumerSecret). */
+  sellerIdLabel: string; sellerIdRequired: boolean;
+  apiKeyLabel: string; apiSecretLabel: string;
+  testModeLabel: string; testModeHelp: string;
+  connectHint: string; // bağlama sayfası açıklaması
+}
+
 /** /marketplaces sayfasındaki sağlayıcı kartları (available=false → "Yakında"). */
-export const MARKETPLACE_PROVIDERS: { key: string; label: string; available: boolean; description: string }[] = [
-  { key: "trendyol", label: "Trendyol", available: true, description: "Türkiye'nin en büyük pazaryeri. Ürün açma, fiyat/stok senkronu ve sipariş takibi." },
-  { key: "hepsiburada", label: "Hepsiburada", available: false, description: "Yakında — adaptör altyapısı hazır." },
-  { key: "amazon", label: "Amazon", available: false, description: "Yakında — adaptör altyapısı hazır." },
-  { key: "n11", label: "N11", available: false, description: "Yakında — adaptör altyapısı hazır." },
+export const MARKETPLACE_PROVIDERS: MpProviderMeta[] = [
+  {
+    key: "trendyol", label: "Trendyol", available: true,
+    description: "Türkiye'nin en büyük pazaryeri. Ürün açma, fiyat/stok senkronu ve sipariş takibi.",
+    sellerIdLabel: "Satıcı ID (Cari ID)", sellerIdRequired: true,
+    apiKeyLabel: "API Key", apiSecretLabel: "API Secret",
+    testModeLabel: "Stage (Test) Ortamı", testModeHelp: "Açıkken stage API'sine bağlanır (stageapigw.trendyol.com). Gerçek mağaza için kapalı bırakın.",
+    connectHint: "API bilgilerinizi Trendyol Partner panelindeki Hesap Bilgilerim → Entegrasyon Bilgileri bölümünden alın.",
+  },
+  {
+    key: "hepsiburada", label: "Hepsiburada", available: true,
+    description: "Ürün açma, fiyat/stok senkronu ve sipariş takibi. (Adaptör altyapısı hazır — uçlar birlikte revize edilecek.)",
+    sellerIdLabel: "Merchant ID", sellerIdRequired: true,
+    apiKeyLabel: "API Kullanıcı Adı", apiSecretLabel: "API Parolası",
+    testModeLabel: "SIT (Test) Ortamı", testModeHelp: "Açıkken Hepsiburada SIT ortamına bağlanır (…-sit.hepsiburada.com). Gerçek mağaza için kapalı bırakın.",
+    connectHint: "Merchant ID ve API kullanıcı bilgilerinizi Hepsiburada satıcı panelindeki entegrasyon/erişim bilgilerinden alın.",
+  },
+  {
+    key: "n11", label: "N11", available: true,
+    description: "Ürün açma, fiyat/stok senkronu ve sipariş takibi. (Adaptör altyapısı hazır — uçlar birlikte revize edilecek.)",
+    sellerIdLabel: "Mağaza ID (opsiyonel)", sellerIdRequired: false,
+    apiKeyLabel: "App Key", apiSecretLabel: "App Secret",
+    testModeLabel: "Test Ortamı", testModeHelp: "n11 REST API tek ortam kullanır; test hesabı varsa açık bırakın (işlevsel fark yaratmaz).",
+    connectHint: "App Key / App Secret bilgilerinizi n11 satıcı panelindeki Mağaza → API Erişim/Entegrasyon bölümünden alın.",
+  },
+  { key: "amazon", label: "Amazon", available: false, description: "Yakında — adaptör altyapısı hazır.",
+    sellerIdLabel: "Satıcı ID", sellerIdRequired: true, apiKeyLabel: "API Key", apiSecretLabel: "API Secret",
+    testModeLabel: "Test Ortamı", testModeHelp: "", connectHint: "" },
 ];
+
+export function getProviderMeta(key: string): MpProviderMeta | undefined {
+  return MARKETPLACE_PROVIDERS.find((p) => p.key === key);
+}

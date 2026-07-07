@@ -15,7 +15,7 @@ interface Channel { id: string; name: string }
 interface Marketplace { id: string; name: string; type: string }
 interface Row extends WooOrder { channelId: string; channelName: string; kind: "site" | "marketplace"; mpLabel?: string }
 
-const MP_LABEL: Record<string, string> = { trendyol: "Trendyol" };
+const MP_LABEL: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
   completed: { label: "Tamamlandı", variant: "success" },

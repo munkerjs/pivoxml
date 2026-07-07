@@ -10,7 +10,7 @@ import { testMarketplace } from "./actions";
 
 export interface MpCardRow { id: string; name: string; type: string; testMode: boolean; status: boolean; sellerId: string | null; lastConnectedAt: string | null }
 
-const TYPE_LABEL: Record<string, string> = { trendyol: "Trendyol" };
+const TYPE_LABEL: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
 /** Bağlı pazaryeri kartları — test butonu + detaya git. */
 export function MarketplaceCards({ rows }: { rows: MpCardRow[] }) {

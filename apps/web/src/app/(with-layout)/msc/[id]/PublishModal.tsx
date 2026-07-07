@@ -109,8 +109,12 @@ function UpdateFieldsSection({ fields, value, onChange }: { fields: string[]; va
   );
 }
 
+// Pazaryeri yayın bileşeni jenerik MP action'larını (searchMpCategories/…/publishMscToMarketplace) kullanır → tüm
+// pazaryeri tipleri buraya yönlenir. NOT: kargo listesi/marka arama/etiketler henüz Trendyol'a göre; sağlayıcı-bazlı
+// ince ayar (Hepsiburada kargo kodları, n11 shipmentTemplate) birlikte revize edilecek.
+const MP_PUBLISH_TYPES = ["trendyol", "hepsiburada", "n11"];
 export function PublishModal(props: CommonProps) {
-  if (props.channelType === "trendyol") return <TrendyolPublish mscId={props.mscId} channelId={props.channelId} existing={props.existing} onDone={props.onDone} />;
+  if (MP_PUBLISH_TYPES.includes(props.channelType)) return <TrendyolPublish mscId={props.mscId} channelId={props.channelId} existing={props.existing} onDone={props.onDone} />;
   return props.channelType === "smartstore" ? <SmartPublish {...props} /> : <WooPublish {...props} />;
 }
 

@@ -3,9 +3,9 @@ import { withTenant } from "./client";
 import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 
-export type ChannelType = "woocommerce" | "smartstore" | "trendyol";
+export type ChannelType = "woocommerce" | "smartstore" | "trendyol" | "hepsiburada" | "n11";
 /** Pazaryeri kanal tipleri — yeni pazaryeri eklerken buraya + enum'a + adaptör registry'sine ekle. */
-export const MARKETPLACE_TYPES: readonly ChannelType[] = ["trendyol"] as const;
+export const MARKETPLACE_TYPES: readonly ChannelType[] = ["trendyol", "hepsiburada", "n11"] as const;
 export const isMarketplaceType = (t: string): boolean => (MARKETPLACE_TYPES as readonly string[]).includes(t);
 export type ChannelKind = "site" | "marketplace" | "all";
 export type ChannelAuthMethod = "rest_api" | "app_password";
@@ -104,7 +104,7 @@ export async function listChannelsPage(tenantId: string, q: ChannelsPageQuery): 
     const conds: SQL[] = [];
     if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
     // kind: site = pazaryeri OLMAYANLAR (Siteler sayfası), marketplace = yalnız pazaryerleri.
-    if (q.kind === "site") conds.push(sql`${c.type} not in ('trendyol')`);
+    if (q.kind === "site") conds.push(sql`${c.type} not in (${sql.join(MARKETPLACE_TYPES.map((t) => sql`${t}`), sql`, `)})`);
     if (q.kind === "marketplace") conds.push(inArray(c.type, MARKETPLACE_TYPES as ChannelType[]));
     const where: SQL | undefined = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);

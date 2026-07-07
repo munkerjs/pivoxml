@@ -4,7 +4,7 @@ import { masterStockCards } from "./feeds";
 
 // Pazaryerleri de kanal'dır (trendyol; ileride hepsiburada/amazon/n11 buraya eklenir —
 // adaptörü apps/web/src/lib/marketplace/registry.ts'e kaydetmek yeter).
-export const channelType = pgEnum("channel_type", ["woocommerce", "smartstore", "trendyol"]);
+export const channelType = pgEnum("channel_type", ["woocommerce", "smartstore", "trendyol", "hepsiburada", "n11"]);
 export const channelAuthMethod = pgEnum("channel_auth_method", ["rest_api", "app_password"]);
 // SmartStore'da ürünü hangi alanla eşleştirelim: SKU ya da ManufacturerPartNumber (Web Servis Numarası).
 export const smartMatchField = pgEnum("smart_match_field", ["sku", "mpn"]);

@@ -21,6 +21,7 @@ import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
 
 const money = (n: number, cur = "TRY") => n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + (cur === "TRY" ? " ₺" : ` ${cur}`);
+const MP_TYPE_LABEL: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
 const STATUS_OPTS = [
   { value: "Created", label: "Yeni" }, { value: "Picking", label: "Hazırlanıyor" }, { value: "Invoiced", label: "Faturalandı" },
@@ -39,8 +40,8 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
       <div className="mb-4">
         <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
-          <Badge variant="secondary">Trendyol</Badge>
-          {channel.testMode && <Badge variant="outline">Stage (Test)</Badge>}
+          <Badge variant="secondary">{MP_TYPE_LABEL[channel.type] ?? channel.type}</Badge>
+          {channel.testMode && <Badge variant="outline">Test</Badge>}
           {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
           <span className="font-mono text-xs text-muted-foreground">Satıcı ID: {channel.sellerId ?? "—"}</span>
         </div>
@@ -301,7 +302,7 @@ function SettingsTab({ channel }: { channel: MpChannelView }) {
       </div>
       <Modal open={delOpen} onClose={() => setDelOpen(false)} title="Pazaryeri Bağlantısını Sil">
         <div className="space-y-3">
-          <p className="text-sm">Bu pazaryeri bağlantısı ve buna bağlı yayın kayıtları silinir. <strong>Trendyol&apos;daki ürünlerinize dokunulmaz.</strong></p>
+          <p className="text-sm">Bu pazaryeri bağlantısı ve buna bağlı yayın kayıtları silinir. <strong>Pazaryerindeki ürünlerinize dokunulmaz.</strong></p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDelOpen(false)}>Vazgeç</Button>
             <Button variant="destructive" onClick={del} disabled={busy === "del"}>Sil</Button>

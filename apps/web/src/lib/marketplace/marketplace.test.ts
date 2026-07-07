@@ -18,12 +18,18 @@ test("tySellerId: boş satıcı ID hata verir", () => {
   expect(() => tySellerId(creds({ sellerId: "  " }))).toThrow();
 });
 
-test("registry: trendyol kayıtlı, bilinmeyen tip fırlatır", () => {
+test("registry: trendyol/hepsiburada/n11 kayıtlı, bilinmeyen tip fırlatır", () => {
   expect(isMarketplace("trendyol")).toBe(true);
+  expect(isMarketplace("hepsiburada")).toBe(true);
+  expect(isMarketplace("n11")).toBe(true);
   expect(isMarketplace("woocommerce")).toBe(false);
   expect(getMarketplaceAdapter("trendyol").label).toBe("Trendyol");
-  expect(() => getMarketplaceAdapter("hepsiburada")).toThrow();
+  expect(getMarketplaceAdapter("hepsiburada").label).toBe("Hepsiburada");
+  expect(getMarketplaceAdapter("n11").label).toBe("N11");
+  expect(() => getMarketplaceAdapter("gittigidiyor")).toThrow();
   expect(MARKETPLACE_PROVIDERS.find((p) => p.key === "trendyol")?.available).toBe(true);
+  expect(MARKETPLACE_PROVIDERS.find((p) => p.key === "hepsiburada")?.available).toBe(true);
+  expect(MARKETPLACE_PROVIDERS.find((p) => p.key === "n11")?.available).toBe(true);
 });
 
 test("adapter: sipariş durumu etiketleri", () => {

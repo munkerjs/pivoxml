@@ -31,9 +31,9 @@ import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
-const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol" };
+const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 // Pazaryeri kanallarında ürün kimliği wooProductId değil barkod (externalSku); detay sayfası da /marketplaces altında.
-const MP_TYPES = ["trendyol"];
+const MP_TYPES = ["trendyol", "hepsiburada", "n11"];
 
 export function MscEditForm({ msc, channels, customFields = [], discountsEnabled = true, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; customFields?: { id: string; label: string }[]; discountsEnabled?: boolean; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({

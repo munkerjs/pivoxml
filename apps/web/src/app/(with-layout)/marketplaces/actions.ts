@@ -6,7 +6,7 @@ import {
   type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { getMarketplaceAdapter, isMarketplace } from "@/lib/marketplace/registry";
+import { getMarketplaceAdapter, isMarketplace, getProviderMeta } from "@/lib/marketplace/registry";
 import type { MpCategory, MpAttribute, MpBrand, MpProduct, MpOrder } from "@/lib/marketplace/types";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
@@ -33,7 +33,8 @@ export async function createMarketplace(input: MarketplaceInput): Promise<{ ok: 
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!isMarketplace(input.type)) return { ok: false, error: "Geçersiz pazaryeri tipi." };
   if (!input.name.trim()) return { ok: false, error: "Ad zorunlu." };
-  if (!input.sellerId.trim()) return { ok: false, error: "Satıcı ID zorunlu." };
+  const meta = getProviderMeta(input.type);
+  if ((meta?.sellerIdRequired ?? true) && !input.sellerId.trim()) return { ok: false, error: `${meta?.sellerIdLabel ?? "Satıcı ID"} zorunlu.` };
   if (!input.apiKey || !input.apiSecret) return { ok: false, error: "API Key ve Secret zorunlu." };
   try {
     const { id } = await createChannel(tid, {

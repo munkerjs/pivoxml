@@ -547,6 +547,13 @@
       "when": 1783420001000,
       "tag": "0077_shipping_vat_extra_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1783420002000,
+      "tag": "0078_marketplace_hepsiburada_n11",
+      "breakpoints": true
     }
   ]
 }
