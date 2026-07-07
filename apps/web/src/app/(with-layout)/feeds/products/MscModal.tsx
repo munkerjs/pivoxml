@@ -50,8 +50,8 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     d1: product.discount1 ?? "", d2: product.discount2 ?? "", d3: product.discount3 ?? "", d4: product.discount4 ?? "", d5: product.discount5 ?? "",
     marginValue: "", marginType: "percent", vatRate: product.vat ?? "", saleCurrency: "TRY",
     stock: String(product.stock ?? 0),
-    minStock: "1", maxStock: "1",
-    orderIncrement: "1", unit: product.stockUnit ?? "",
+    minStock: "1", maxStock: String(product.stock ?? 1),
+    orderIncrement: String(product.minOrder ?? 1), unit: product.stockUnit ?? "",
     weight: product.weight ?? "", en: product.en ?? "", boy: product.boy ?? "", yukseklik: product.yukseklik ?? "", extraShipping: product.extraShipping ?? "",
     metaTitle: product.metaTitle ?? "", metaDescription: product.metaDescription ?? "", sefUrl: product.sefUrl ?? "",
   });
