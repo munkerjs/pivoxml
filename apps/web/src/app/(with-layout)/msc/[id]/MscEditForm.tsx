@@ -23,6 +23,7 @@ import {
 import { useRouter } from "next/navigation";
 import { updateMsc, mscAiFill, enableFeedDiscounts, type AiFillOptions } from "../actions";
 import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications } from "./publishActions";
+import { updateMscFromSite } from "../../channels/[id]/reconcileActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
 import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
@@ -155,6 +156,23 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     if (r.ok) { toast.success("Yayından kaldırıldı (görseller de silindi)"); loadPubs(); } else toast.error(r.error ?? "Kaldırılamadı");
   };
 
+  // Feed'siz (manuel/devralınan) ürün + bağlı WooCommerce yayını → sitedeki güncel bilgiyle güncellenebilir.
+  const isManual = !msc.feedId && !msc.sourceFeedProductId;
+  const [siteUpdating, setSiteUpdating] = React.useState(false);
+  const hasWooPub = pubs.some((p) => p.wooProductId);
+  const onUpdateFromSite = async () => {
+    if (!(await confirmDialog({
+      title: "Sitedeki bilgilerle güncellensin mi?",
+      text: "Ürünün adı, açıklamaları, görselleri, SEO ve barkod/MPN bilgileri sitedeki GÜNCEL haliyle değiştirilecek. Fiyat ve stok korunur; kilitlediğin alanlara dokunulmaz. Devam edilsin mi?",
+      confirmText: "Evet, güncelle",
+    }))) return;
+    setSiteUpdating(true);
+    const r = await updateMscFromSite(msc.id);
+    setSiteUpdating(false);
+    if (r.ok) { toast.success("Sitedeki bilgilerle güncellendi"); setTimeout(() => window.location.reload(), 700); }
+    else toast.error(r.error ?? "Güncellenemedi");
+  };
+
   // Aktif Siteler ve Pazaryeri sekmeleri aynı satır kartını kullanır (kanal tipine göre ayrılır).
   const siteChannels = channels.filter((c) => !MP_TYPES.includes(c.type));
   const mpChannels = channels.filter((c) => MP_TYPES.includes(c.type));
@@ -252,7 +270,12 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          {!msc.feedId && !msc.sourceFeedProductId && <Badge title="Feed'siz ürün (manuel eklenen veya siteden devralınan) — fiyat/stok sizden yönetilir">Manuel</Badge>}
+          {isManual && hasWooPub && (
+            <Button type="button" variant="outline" size="sm" disabled={siteUpdating} onClick={onUpdateFromSite} title="Ürünü sitedeki güncel bilgilerle (ad/açıklama/görsel/SEO) güncelle">
+              {siteUpdating ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle
+            </Button>
+          )}
+          {isManual && <Badge title="Feed'siz ürün (manuel eklenen veya siteden devralınan) — fiyat/stok sizden yönetilir">Manuel</Badge>}
           {f.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge>}
           <span className="text-sm text-muted-foreground">Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span></span>
         </div>

@@ -5,6 +5,7 @@ import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
   recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption, setAdoptedSiteContent, adoptSiteOnlyAsManual,
+  getMasterStockCard, listPublicationsForMsc,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
   applyNameSimilarity, listMatchCandidates, resolveReconcileMatch,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
@@ -193,6 +194,33 @@ export async function adoptSiteOnly(
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+// Woo ürününden içerik/SEO/kimlik çıkarımı — hem devralma hem "Siteden Güncelle" kullanır.
+const SITE_CONTENT_FIELDS = "id,name,description,short_description,slug,images,categories,brands,meta_data,global_unique_id";
+// GTIN/barkod ve MPN farklı Woo sürüm/eklentilerinde farklı yerlerde durur → olası anahtarları tara.
+const GTIN_KEYS = ["_wc_gtin", "_global_unique_id", "hwp_var_gtin", "gtin", "barcode", "_barcode", "_gtin"];
+const MPN_KEYS = ["_mpn", "mpn", "_wpm_mpn", "_wc_mpn"];
+function wooProductToContent(mscId: string, p: any, seoK: ReturnType<typeof seoMetaKeys> | null): AdoptedSiteContent {
+  const metaArr: { key: string; value: unknown }[] = Array.isArray(p.meta_data) ? p.meta_data : [];
+  const metaGet = (key: string): string | null => { const m = metaArr.find((x) => x.key === key); return m && m.value != null && m.value !== "" ? String(m.value) : null; };
+  const metaFirst = (keys: string[]): string | null => { for (const k of keys) { const v = metaGet(k); if (v) return v; } return null; };
+  const focus = seoK ? metaGet(seoK.focus) : null;
+  return {
+    mscId,
+    name: typeof p.name === "string" ? p.name : null,
+    longDescription: typeof p.description === "string" ? p.description : null,
+    shortDescription: typeof p.short_description === "string" ? p.short_description : null,
+    images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
+    category: Array.isArray(p.categories) && p.categories[0]?.name ? String(p.categories[0].name) : null,
+    brand: Array.isArray(p.brands) && p.brands[0]?.name ? String(p.brands[0].name) : null,
+    barcode: (typeof p.global_unique_id === "string" && p.global_unique_id) || metaFirst(GTIN_KEYS),
+    modelNo: metaFirst(MPN_KEYS),
+    sefUrl: typeof p.slug === "string" ? p.slug : null,
+    metaTitle: seoK ? metaGet(seoK.title) : null,
+    metaDescription: seoK ? metaGet(seoK.description) : null,
+    metaKeywords: focus ? focus.split(",").map((s) => s.trim()).filter(Boolean) : null,
+  };
+}
+
 /** Devralınan yeni MSC'lere WooCommerce ürününün içerik/SEO/görsel verisini yazar (sitedeki veri esas).
  *  Yalnız WooCommerce; barkodla eşlenen mevcut MSC'lere DOKUNMAZ (başka kaynağın içeriğini bozmamak için). */
 async function pullAdoptedSiteContent(tid: string, channelId: string, adoptedList: { wooId: number; mscId: string; isNew: boolean }[]): Promise<void> {
@@ -205,42 +233,46 @@ async function pullAdoptedSiteContent(tid: string, channelId: string, adoptedLis
   const seoK = plugin ? seoMetaKeys(plugin) : null;
   const byWoo = new Map(newOnes.map((a) => [a.wooId, a.mscId]));
   const ids = [...byWoo.keys()];
-  const fields = "id,name,description,short_description,slug,images,categories,brands,meta_data,global_unique_id";
-  // GTIN/barkod ve MPN farklı Woo sürüm/eklentilerinde farklı yerlerde durur → olası anahtarları tara.
-  const GTIN_KEYS = ["_wc_gtin", "_global_unique_id", "hwp_var_gtin", "gtin", "barcode", "_barcode", "_gtin"];
-  const MPN_KEYS = ["_mpn", "mpn", "_wpm_mpn", "_wc_mpn"];
   const items: AdoptedSiteContent[] = [];
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
-    const res = await wooRequest(c, `/products?include=${chunk.join(",")}&per_page=100&_fields=${fields}`);
+    const res = await wooRequest(c, `/products?include=${chunk.join(",")}&per_page=100&_fields=${SITE_CONTENT_FIELDS}`);
     if (!res.ok) continue;
     const arr = (await res.json()) as any[];
     if (!Array.isArray(arr)) continue;
     for (const p of arr) {
       const mscId = byWoo.get(Number(p.id));
-      if (!mscId) continue;
-      const metaArr: { key: string; value: unknown }[] = Array.isArray(p.meta_data) ? p.meta_data : [];
-      const metaGet = (key: string): string | null => { const m = metaArr.find((x) => x.key === key); return m && m.value != null && m.value !== "" ? String(m.value) : null; };
-      const metaFirst = (keys: string[]): string | null => { for (const k of keys) { const v = metaGet(k); if (v) return v; } return null; };
-      const focus = seoK ? metaGet(seoK.focus) : null;
-      items.push({
-        mscId,
-        name: typeof p.name === "string" ? p.name : null,
-        longDescription: typeof p.description === "string" ? p.description : null,
-        shortDescription: typeof p.short_description === "string" ? p.short_description : null,
-        images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
-        category: Array.isArray(p.categories) && p.categories[0]?.name ? String(p.categories[0].name) : null,
-        brand: Array.isArray(p.brands) && p.brands[0]?.name ? String(p.brands[0].name) : null,
-        barcode: (typeof p.global_unique_id === "string" && p.global_unique_id) || metaFirst(GTIN_KEYS),
-        modelNo: metaFirst(MPN_KEYS),
-        sefUrl: typeof p.slug === "string" ? p.slug : null,
-        metaTitle: seoK ? metaGet(seoK.title) : null,
-        metaDescription: seoK ? metaGet(seoK.description) : null,
-        metaKeywords: focus ? focus.split(",").map((s) => s.trim()).filter(Boolean) : null,
-      });
+      if (mscId) items.push(wooProductToContent(mscId, p, seoK));
     }
   }
   if (items.length) await setAdoptedSiteContent(tid, items);
+}
+
+/** MANUEL (feed'siz) ürünü sitedeki güncel içerik/görsel/SEO/kimlik bilgisiyle günceller.
+ *  Bağlı ilk WooCommerce yayınından okur. Fiyat/stok DEĞİŞMEZ (onlar bizden yönetilir);
+ *  kilitli alanlar korunur; barkod/MPN yalnız boşsa yazılır. */
+export async function updateMscFromSite(mscId: string): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  if (msc.feedId || msc.sourceFeedProductId) return { ok: false, error: "Bu ürün feed kaynaklı; siteden güncelleme yalnız manuel ürünler içindir." };
+  const pubs = await listPublicationsForMsc(tid, mscId);
+  for (const pub of pubs) {
+    if (!pub.wooProductId) continue;
+    const c = await getChannelCredentials(tid, pub.channelId);
+    if (!c || c.type !== "woocommerce") continue;
+    try {
+      const res = await wooRequest(c, `/products/${pub.wooProductId}?_fields=${SITE_CONTENT_FIELDS}`);
+      if (!res.ok) return { ok: false, error: `Site ${res.status}: ürün alınamadı.` };
+      const p = await res.json();
+      const ch = await getChannel(tid, pub.channelId);
+      const plugin = ch ? channelSeoPlugin({ settings: ch.settings }) : null;
+      await setAdoptedSiteContent(tid, [wooProductToContent(mscId, p, plugin ? seoMetaKeys(plugin) : null)]);
+      return { ok: true };
+    } catch (e) { return { ok: false, error: (e as Error).message }; }
+  }
+  return { ok: false, error: "Bu ürünün bağlı bir WooCommerce yayını yok." };
 }
 
 /** Devralma durum sayıları (kartlar). */
