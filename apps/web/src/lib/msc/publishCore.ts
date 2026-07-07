@@ -139,7 +139,10 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
       continue;
     }
     // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula.
-    const regular = channelExVatPrice(msc, rules, pub.channelId);
+    // Kanal "KDV dahil" ise gönderilen fiyata KDV eklenir (devralma geri-hesabıyla simetrik).
+    const wooExVat = channelExVatPrice(msc, rules, pub.channelId);
+    const wooVat = parseFloat(msc.vatRate ?? "") || 0;
+    const regular = c.pricesTaxInclusive ? wooExVat * (1 + wooVat / 100) : wooExVat;
     const body: Record<string, unknown> = {};
     if (wantPrice) {
       body.regular_price = regular.toFixed(2);

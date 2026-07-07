@@ -73,13 +73,6 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
             <div className="space-y-1.5"><Label>Secret Key</Label><Input name="consumerSecret" type="password" value={f.consumerSecret} onChange={(e) => set("consumerSecret", e.target.value)} placeholder={secretPh} autoComplete="new-password" /></div>
           </div>
           <div className="space-y-1.5">
-            <Label className="flex items-center">Fiyat yayınlama<InfoTip text="Mağazanızda ürün fiyatlarını KDV dahil mi hariç mi giriyorsunuz? Bu, ürünlere gönderilecek fiyatın KDV'li mi olacağını belirler." /></Label>
-            <select name="pricesTaxInclusive" value={f.pricesTaxInclusive ? "inc" : "exc"} onChange={(e) => set("pricesTaxInclusive", e.target.value === "inc")} className={sel}>
-              <option value="exc">Fiyatlar KDV hariç yayınlanıyor</option>
-              <option value="inc">Fiyatlar KDV dahil yayınlanıyor</option>
-            </select>
-          </div>
-          <div className="space-y-1.5">
             <Label className="flex items-center">Eşleştirme Alanı<InfoTip text="SmartStore'da ürünü hangi alanla bulup güncelleyelim? SKU veya Web Servis Numarası (ManufacturerPartNumber). Yayında girdiğiniz eşleştirme değeri bu alanla karşılaştırılır." /></Label>
             <select name="smartMatchField" value={f.smartMatchField} onChange={(e) => set("smartMatchField", e.target.value as "sku" | "mpn")} className={sel}>
               <option value="sku">SKU (stok kodu) ile eşleştir</option>
@@ -109,6 +102,14 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
           )}
         </>
       )}
+
+      <div className="space-y-1.5">
+        <Label className="flex items-center">Sitedeki fiyatlar KDV<InfoTip text="Sitenizdeki satış fiyatları KDV dahil mi hariç mi? Bu ayar hem mağazayı devralırken mevcut fiyatın doğru yorumlanmasını (KDV'yi bir daha eklememek) hem de ürünlere gidecek fiyatın KDV'li mi olacağını belirler." /></Label>
+        <select name="pricesTaxInclusive" value={f.pricesTaxInclusive ? "inc" : "exc"} onChange={(e) => set("pricesTaxInclusive", e.target.value === "inc")} className={sel}>
+          <option value="inc">KDV dahil (fiyatlar KDV'li)</option>
+          <option value="exc">KDV hariç (fiyatlara KDV eklenir)</option>
+        </select>
+      </div>
 
       <div className="flex items-center gap-2"><Switch name="status" checked={f.status} onCheckedChange={(v) => set("status", v)} /><Label>Aktif</Label></div>
 

@@ -346,9 +346,11 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   // SmartStore kanalı → ayrı yayın hattı.
   if (c.type === "smartstore") return publishSmart(tid, c, msc, pub, s, channelId);
 
-  // Fiyat (KDV hariç satış, siteye uygun kurallarla) + stok toplamı — ortak çekirdek.
+  // Fiyat (kanal "KDV dahil" ise KDV'li) + stok toplamı — ortak çekirdek.
   const rules = toPrRules(await listActivePricingRules(tid));
-  const regular = channelExVatPrice(msc, rules, channelId);
+  const regularExVat = channelExVatPrice(msc, rules, channelId);
+  const regularVat = parseFloat(msc.vatRate ?? "") || 0;
+  const regular = c.pricesTaxInclusive ? regularExVat * (1 + regularVat / 100) : regularExVat;
   const totalStock = channelStock(msc, s.manualStock);
 
   const existingId = pub?.wooProductId ?? null;
