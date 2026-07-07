@@ -138,9 +138,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
       } catch { failed++; }
       continue;
     }
-    // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula.
+    // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula. Ek Kargo Ücreti fiyata dahil.
     // Kanal "KDV dahil" ise gönderilen fiyata KDV eklenir (devralma geri-hesabıyla simetrik).
-    const wooExVat = channelExVatPrice(msc, rules, pub.channelId);
+    const wooExVat = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
     const wooVat = parseFloat(msc.vatRate ?? "") || 0;
     const regular = c.pricesTaxInclusive ? wooExVat * (1 + wooVat / 100) : wooExVat;
     const body: Record<string, unknown> = {};

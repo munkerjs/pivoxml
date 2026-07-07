@@ -347,8 +347,9 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   if (c.type === "smartstore") return publishSmart(tid, c, msc, pub, s, channelId);
 
   // Fiyat (kanal "KDV dahil" ise KDV'li) + stok toplamı — ortak çekirdek.
+  // Ek Kargo Ücreti fiyata DAHİL edilir (dropshipping kargo maliyeti satışa yansır; SmartStore ile simetrik).
   const rules = toPrRules(await listActivePricingRules(tid));
-  const regularExVat = channelExVatPrice(msc, rules, channelId);
+  const regularExVat = channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
   const regularVat = parseFloat(msc.vatRate ?? "") || 0;
   const regular = c.pricesTaxInclusive ? regularExVat * (1 + regularVat / 100) : regularExVat;
   const totalStock = channelStock(msc, s.manualStock);
@@ -373,6 +374,17 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   if (want("stock")) { body.manage_stock = true; body.stock_quantity = totalStock; }
   if (want("category") && s.categoryId) body.categories = [{ id: s.categoryId }];
   if (want("brand") && s.brandId) body.brands = [{ id: s.brandId }];
+  // Boyut: en=genişlik, boy=uzunluk, yükseklik=height. Değer yoksa boş → Woo o boyutu temizler.
+  if (want("dimensions")) {
+    const dstr = (v?: string | null) => { const n = parseFloat(v ?? "") || 0; return n > 0 ? String(n) : ""; };
+    body.dimensions = { length: dstr(msc.boy), width: dstr(msc.en), height: dstr(msc.yukseklik) };
+  }
+  // Ağırlık: VARSAYILAN PASİF — yalnız updateFields'te AÇIKÇA "weight" işaretliyse gider (null=hepsi durumunda GÖNDERİLMEZ).
+  // Sebep: kullanıcı Woo "Ağırlık" alanını özel kodla min. sepet miktarı olarak kullanıyor; ezmemek için opt-in.
+  if (Array.isArray(s.updateFields) && s.updateFields.includes("weight")) {
+    const w = parseFloat(msc.weight ?? "") || 0;
+    if (w > 0) body.weight = String(w);
+  }
   // Öne çıkan / vergi sınıfı / SKU / slug yalnız oluşturmada.
   if (!existingId) {
     body.featured = !!s.featured;

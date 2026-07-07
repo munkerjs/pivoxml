@@ -63,20 +63,25 @@ const FIELD_LABELS: Record<string, string> = {
   unit: "Miktar Birimi", tax: "Vergi Kategorisi",
   minOrder: "Min. Sipariş Adedi", maxOrder: "Maks. Sipariş Adedi",
   quantityStep: "Miktar Adımı", shipping: "Kargo Aktif",
-  metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "Ağırlık / Boyut",
+  metaTitle: "Meta Başlık", metaDescription: "Meta Açıklama", dimensions: "En / Boy / Yükseklik",
+  weight: "Ağırlık",
 };
 // SEO meta (Meta Başlık/Açıklama) kanalda SEO eklentisi (RankMath/SEOPress) seçiliyse gider; eklenti yoksa
 // bu alanlar işaretli olsa da bir etkisi olmaz. Gönderim publishActions'ta want("metaTitle"/"metaDescription") ile gate'lenir.
-const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand", "images", "metaTitle", "metaDescription"];
+const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand", "images", "metaTitle", "metaDescription", "dimensions", "weight"];
+// "Ağırlık" varsayılan PASİF: yeni seçimde işaretsiz gelir (kullanıcı bunu min. sepet miktarı için
+// özel kodla kullanıyor). WOO_DEFAULT_FIELDS = seçim yokken tikli gelenler (weight HARİÇ).
+const WOO_DEFAULT_FIELDS = WOO_FIELDS.filter((f) => f !== "weight");
 const SMART_FIELDS = [
   "name", "price", "stock", "shortDescription", "longDescription", "images",
   "barcode", "modelNo", "unit", "tax", "minOrder", "maxOrder", "quantityStep", "shipping",
   "metaTitle", "metaDescription", "dimensions",
 ];
 
-/** Var olan ayardan seçili alan kümesini kurar (null/eksik = hepsi işaretli). */
-function initFields(fields: string[], existing?: string[] | null): Set<string> {
-  if (!existing) return new Set(fields);
+/** Var olan ayardan seçili alan kümesini kurar. Seçim yoksa (null) `defaults` (verilmişse) işaretlenir —
+ *  ör. Woo'da "Ağırlık" varsayılan pasif kalsın diye WOO_DEFAULT_FIELDS geçilir. */
+function initFields(fields: string[], existing?: string[] | null, defaults?: string[]): Set<string> {
+  if (!existing) return new Set(defaults ?? fields);
   return new Set(fields.filter((f) => existing.includes(f)));
 }
 
@@ -238,7 +243,7 @@ function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: Co
   const [salePercent, setSalePercent] = React.useState(existing?.salePercent ?? "");
   const [saleFrom, setSaleFrom] = React.useState(asLocal(existing?.saleFrom));
   const [saleTo, setSaleTo] = React.useState(asLocal(existing?.saleTo));
-  const [updateFields, setUpdateFields] = React.useState(() => initFields(WOO_FIELDS, existing?.updateFields));
+  const [updateFields, setUpdateFields] = React.useState(() => initFields(WOO_FIELDS, existing?.updateFields, WOO_DEFAULT_FIELDS));
   const [publishing, setPublishing] = React.useState(false);
 
   React.useEffect(() => {
