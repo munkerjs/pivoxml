@@ -134,7 +134,11 @@ export function AppShell({ children, navCounts, brand }: { children: React.React
   const groups = inAdmin ? adminNav : appNav;
   // MSC detayı iki listeden de açılabilir; ?from=sold ise "Yayınlanan Ürünler" aktif sayılsın.
   const mscDetail = /^\/msc\/[^/]+$/.test(pathname) && pathname !== "/msc/sold";
-  const activeOverride = mscDetail && searchParams?.get("from") === "sold" ? "/msc/sold" : undefined;
+  // Sipariş detayı bir siteye bağlıdır (/channels/[id]/orders/[orderId]) ama menüde "Siparişler" aktif kalsın.
+  const orderDetail = /^\/channels\/[^/]+\/orders\//.test(pathname);
+  const activeOverride = mscDetail && searchParams?.get("from") === "sold" ? "/msc/sold"
+    : orderDetail ? "/channels/orders"
+    : undefined;
   const activeHref = activeOverride ?? bestMatchHref(pathname, flattenNav(groups).map((i) => i.href));
   const activeItem = flattenNav(groups).find((i) => i.href === activeHref);
   const title = activeItem?.label ?? (inAdmin ? "Yönetim" : brandName);

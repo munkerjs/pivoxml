@@ -246,7 +246,8 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
 }
 
 function Back({ channelId }: { channelId: string }) {
-  return <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link href={`/channels/${channelId}?tab=orders`}><ArrowLeft className="size-4" /> Siparişlere Dön</Link></Button>;
+  void channelId; // sipariş detayından birleşik Siparişler listesine dön (menüde "Siparişler" aktif).
+  return <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link href="/channels/orders"><ArrowLeft className="size-4" /> Siparişlere Dön</Link></Button>;
 }
 function RowKV({ k, v }: { k: string; v: string }) { return <div className="flex justify-between"><span className="text-muted-foreground">{k}</span><span className="text-right font-medium">{v}</span></div>; }
 function AddressCard({ title, a }: { title: string; a: WooAddress }) {

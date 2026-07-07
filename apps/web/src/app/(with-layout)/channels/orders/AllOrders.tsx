@@ -127,6 +127,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   };
   const totalProfit = useMemo(() => shown.reduce((s, o) => s + (orderProfit(o)?.value ?? 0), 0), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasProfit = useMemo(() => shown.some((o) => orderProfit(o) != null), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totalRevenue = useMemo(() => shown.reduce((s, o) => s + (parseFloat(o.total || "0") || 0), 0), [shown]);
 
   // Sayfalama (istemci tarafı).
   const PAGE_SIZE = 25;
@@ -137,16 +138,36 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
 
   return (
     <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-lg border bg-card px-4 py-3">
+          <div className="text-xs text-muted-foreground">Toplam Potansiyel Kâr</div>
+          <div className={`text-2xl font-bold tabular-nums ${!hasProfit ? "text-muted-foreground" : totalProfit < 0 ? "text-destructive" : "text-emerald-600"}`}>{hasProfit ? `${totalProfit > 0 ? "+" : ""}${fmtMoney(String(totalProfit), "TRY")}` : "—"}</div>
+        </div>
+        <div className="rounded-lg border bg-card px-4 py-3">
+          <div className="text-xs text-muted-foreground">Toplam Ciro</div>
+          <div className="text-2xl font-bold tabular-nums">{fmtMoney(String(totalRevenue), "TRY")}</div>
+        </div>
+        <div className="rounded-lg border bg-card px-4 py-3">
+          <div className="text-xs text-muted-foreground">Sipariş Sayısı</div>
+          <div className="text-2xl font-bold tabular-nums">{shown.length.toLocaleString("tr-TR")}</div>
+        </div>
+        <div className="rounded-lg border bg-card px-4 py-3">
+          <div className="text-xs text-muted-foreground">Tarih Aralığı</div>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <Input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} className="h-8 px-2 text-xs" />
+            <span className="text-muted-foreground">–</span>
+            <Input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} className="h-8 px-2 text-xs" />
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)}>
           <SlidersHorizontal className="size-4" /> Filtreler {activeCount > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeCount}</span>}
         </Button>
         {activeCount > 0 && <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)}><X className="size-4" /> Temizle</Button>}
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
-        <span className="ml-auto text-sm text-muted-foreground">
-          {shown.length} / {rows.length} sipariş
-          {hasProfit && <> · Kâr: <strong className={totalProfit < 0 ? "text-destructive" : "text-emerald-600"}>{totalProfit > 0 ? "+" : ""}{fmtMoney(String(totalProfit), "TRY")}</strong></>}
-        </span>
+        <span className="ml-auto text-sm text-muted-foreground">{shown.length} / {rows.length} sipariş</span>
       </div>
 
       <Offcanvas
@@ -175,13 +196,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
               <Input type="number" placeholder="max" value={f.max} onChange={(e) => set("max", e.target.value)} />
             </div>
           </Field>
-          <Field label="Sipariş Tarihi">
-            <div className="flex items-center gap-2">
-              <Input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} />
-              <span className="text-muted-foreground">–</span>
-              <Input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} />
-            </div>
-          </Field>
+          <p className="text-xs text-muted-foreground">Tarih aralığı üstteki kartta seçilir.</p>
         </div>
       </Offcanvas>
 
