@@ -137,14 +137,14 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     { accessorKey: "feedName", header: "Havuz Ürünü", enableSorting: false, cell: ({ row }) => row.original.matched ? <span className="block max-w-[220px] truncate text-muted-foreground">{row.original.feedName ?? "—"}</span> : <Badge variant="outline">havuzda yok</Badge> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "wooPrice", header: "Site Fiyatı", cell: ({ row }) => <span className="tabular-nums">{tl(row.original.wooPrice)}</span> },
-    { accessorKey: "costTry", header: "Net Maliyet", cell: ({ row }) => <span className="tabular-nums" title={row.original.listTry ? `Liste: ${tl(row.original.listTry)}` : undefined}>{tl(row.original.costTry)}</span> },
+    { accessorKey: "costTry", header: "Net Maliyet", cell: ({ row }) => <span className="tabular-nums" title={row.original.adoptedMscId ? "Ürün kartının kendi net maliyeti" : row.original.listTry ? `Liste: ${tl(row.original.listTry)}` : undefined}>{tl(row.original.costTry)}</span> },
     { id: "profit", accessorFn: (r) => (r.wooPrice != null && r.costTry != null ? Number(r.wooPrice) - Number(r.costTry) : null), header: "Elde Edilen Kâr", cell: ({ row }) => {
       const p = row.original.wooPrice, c = row.original.costTry;
       if (p == null || c == null) return <span className="text-muted-foreground">—</span>;
       const k = Number(p) - Number(c);
       return <span className={`tabular-nums font-semibold ${k < 0 ? "text-destructive" : k === 0 ? "text-amber-600" : "text-emerald-600"}`}>{k > 0 ? "+" : ""}{tl(k)}</span>;
     } },
-    { accessorKey: "marginPct", header: "Marj", cell: ({ row }) => { const m = row.original.marginPct == null ? null : Number(row.original.marginPct); return <span className={`tabular-nums font-semibold ${m == null ? "text-muted-foreground" : m < 0 ? "text-destructive" : m < 10 ? "text-amber-600" : "text-emerald-600"}`}>{pct(row.original.marginPct)}</span>; } },
+    { accessorKey: "marginPct", header: "Marj", cell: ({ row }) => { const m = row.original.marginPct == null ? null : Number(row.original.marginPct); return <span className={`tabular-nums font-semibold ${m == null ? "text-muted-foreground" : m < 0 ? "text-destructive" : m < 10 ? "text-amber-600" : "text-emerald-600"}`} title={row.original.adoptedMscId ? "Ürün kartının kendi maliyetine göre mevcut marj" : "Havuzdaki en ucuz tedarikçiye göre projeksiyon marjı"}>{pct(row.original.marginPct)}</span>; } },
     { accessorKey: "wooStock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums text-muted-foreground">{row.original.wooStock ?? "—"}</span> },
     { id: "resolve", header: "Eşleşme", enableSorting: false, cell: ({ row }) => {
       const r = row.original;

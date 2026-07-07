@@ -7,7 +7,7 @@ import {
   recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption, setAdoptedSiteContent, adoptSiteOnlyAsManual,
   getMasterStockCard, updateMasterStockCard, listPublicationsForMsc,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
-  applyNameSimilarity, listMatchCandidates, resolveReconcileMatch,
+  applyNameSimilarity, listMatchCandidates, resolveReconcileMatch, listMscsByIdsOrSkus,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
   type AdoptBatchResult, type AdoptStats, type AdoptedGateStats, type AdoptedSiteContent, type MscRow, type MatchResolveView, type MatchResolveAction,
 } from "@velocity/db";
@@ -16,7 +16,7 @@ import { wooRequest } from "@/lib/woo/client";
 import { seoMetaKeys } from "@/lib/msc/seoMeta";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
-import { toPrRules, channelExVatPrice, channelStock } from "@/lib/msc/publishCore";
+import { toPrRules, channelExVatPrice, channelStock, mscPricingOf } from "@/lib/msc/publishCore";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -302,7 +302,23 @@ export async function undoAdopt(channelId: string): Promise<{ ok: boolean; remov
 export async function fetchReconcileGrid(channelId: string, q: DataGridQuery, filter: { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyRejected?: boolean }): Promise<{ rows: ReconcileItemRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);
+  const page = await listReconcileItemsPage(tid, channelId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, filter);
+  // Devralınan satırlarda maliyet/marj/kâr ürün kartının (MSC) KENDİ net maliyetine göre gösterilir
+  // (havuzun en ucuz tedarikçisi değil) — siparişlerdeki kâr hesabıyla tutarlı. Devralınmamış satırlar
+  // havuz-tabanlı projeksiyon marjını korur.
+  const mscIds = [...new Set(page.rows.map((r) => r.adoptedMscId).filter((v): v is string => !!v))];
+  if (mscIds.length === 0) return page;
+  const mscs = await listMscsByIdsOrSkus(tid, mscIds, []);
+  const costById = new Map(mscs.map((m) => [m.id, mscPricingOf(m).netCostTRY]));
+  const rows = page.rows.map((r) => {
+    if (!r.adoptedMscId) return r;
+    const nc = costById.get(r.adoptedMscId);
+    if (nc == null) return r;
+    const woo = r.wooPrice == null ? null : Number(r.wooPrice);
+    const marginPct = nc > 0 && woo != null ? (((woo - nc) / nc) * 100).toFixed(2) : null;
+    return { ...r, costTry: nc.toFixed(4), marginPct };
+  });
+  return { rows, total: page.total };
 }
 
 // ————————————————————————— FAZ 3: Kontrollü Fiyat/Stok Senkronu —————————————————————————
