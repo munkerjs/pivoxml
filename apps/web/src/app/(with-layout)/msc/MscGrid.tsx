@@ -14,7 +14,9 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { fetchMscPage, deleteMscs } from "./actions";
+import { Loader2, Send, RefreshCw } from "lucide-react";
+import { confirmDialog } from "@/lib/confirm";
+import { fetchMscPage, deleteMscs, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -65,6 +67,31 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   };
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
   const eff = { ...filters, ...baseFilter }; // baseFilter her zaman geçerli (ör. Satıştaki Ürünler → sold:"yes")
+
+  // Toplu işlemler — yalnız Manuel Ürünler görünümünde (baseFilter.source === "manual").
+  const manual = baseFilter?.source === "manual";
+  const [selIds, setSelIds] = useState<string[]>([]);
+  const [pubOpen, setPubOpen] = useState(false);
+  const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
+  const [pubTarget, setPubTarget] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const openBulkPublish = () => { setPubOpen(true); listPublishTargets().then(setTargets).catch(() => {}); };
+  const runBulkPublish = async () => {
+    if (!pubTarget) { toast.error("Bir site seçin."); return; }
+    setBulkBusy(true);
+    const r = await bulkPublishManual(selIds, pubTarget);
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Yayınlanamadı");
+  };
+  const runBulkUpdateFromSite = async () => {
+    if (!(await confirmDialog({ title: "Sitedeki bilgilerle güncellensin mi?", text: `Seçili ${selIds.length} ürün, bağlı oldukları sitedeki güncel bilgiyle (ad/açıklama/görsel/SEO) güncellenecek. Fiyat/stok korunur. Devam edilsin mi?`, confirmText: "Evet, güncelle" }))) return;
+    setBulkBusy(true);
+    const r = await bulkUpdateFromSite(selIds);
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`${r.updated} ürün güncellendi${r.failed ? `, ${r.failed} atlandı (site bağı yok)` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Güncellenemedi");
+  };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
@@ -165,6 +192,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
 
   return (
     <>
+    {manual && selIds.length > 0 && (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
+        <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkUpdateFromSite}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle</Button>
+          <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Yayınla ({selIds.length})</Button>
+        </div>
+      </div>
+    )}
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff)}
@@ -177,8 +214,21 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
       initialData={reloadKey === 0 ? initialData : undefined}
+      enableSelection={manual}
+      onSelectionChange={manual ? setSelIds : undefined}
       rowActions={(r): RowAction[] => [{ label: "Sil", danger: true, onClick: () => setDel(r) }]}
     />
+
+    <Modal open={pubOpen} onClose={() => !bulkBusy && setPubOpen(false)} title={`Toplu Yayınla (${selIds.length} ürün)`}>
+      <div className="space-y-3">
+        <p className="text-sm text-muted-foreground">Seçili ürünler, aşağıda seçtiğiniz siteye varsayılan ayarlarla (ad/açıklama/fiyat/stok/görsel) yayınlanır. Pazaryeri için ürün detayındaki Pazaryeri sekmesini kullanın (kategori/nitelik gerekir).</p>
+        <Field label="Hedef Site"><SearchSelect value={pubTarget} onChange={setPubTarget} options={targets.map((t) => ({ value: t.id, label: `${t.name} (${t.type === "smartstore" ? "SmartStore" : "WooCommerce"})` }))} allLabel="— Site seçin —" placeholder="Site" /></Field>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => setPubOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
+          <Button onClick={runBulkPublish} disabled={bulkBusy || !pubTarget}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Yayınla</Button>
+        </div>
+      </div>
+    </Modal>
     <Modal open={!!del} onClose={() => !deleting && setDel(null)} title="Ürün Kartını Sil">
       <div className="space-y-3">
         <p className="text-sm"><strong>{del?.name || "—"}</strong> kartı silinecek. Sitede yayında olan kartlar silinemez (önce yayından kaldırılmalı). Bu işlem geri alınamaz.</p>

@@ -324,6 +324,23 @@ export async function searchMscBySku(tenantId: string, query: string, limit = 20
   });
 }
 
+export interface MscDupHit { id: string; name: string; sku: string | null; barcode: string | null }
+/** Aynı tenant'ta verilen SKU VEYA barkoda sahip İLK MSC (mükerrer kontrolü). Boş değerler yok sayılır. */
+export async function findMscBySkuOrBarcode(tenantId: string, sku?: string | null, barcode?: string | null): Promise<MscDupHit | null> {
+  const s = (sku ?? "").trim();
+  const b = (barcode ?? "").trim();
+  if (!s && !b) return null;
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const conds: SQL[] = [];
+    if (s) conds.push(sql`${c.sku} = ${s}`);
+    if (b) conds.push(sql`${c.barcode} = ${b}`);
+    const [row] = await tx.select({ id: c.id, name: c.name, sku: c.sku, barcode: c.barcode }).from(c)
+      .where(sql`(${sql.join(conds, sql` or `)})`).limit(1);
+    return row ? { id: row.id, name: row.name, sku: row.sku, barcode: row.barcode } : null;
+  });
+}
+
 export interface BrandCategoryFacets { brands: string[]; categories: string[] }
 /** Tüm ürünlerin markaları + kategorileri (kural tanımlamak için — yayınlamadan önce de). Kategoriler ayraçlardan bölünür, tekilleştirilir. */
 export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCategoryFacets> {

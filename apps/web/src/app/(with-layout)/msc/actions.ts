@@ -1,10 +1,11 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
-import { resyncPublishedFull } from "./[id]/publishActions";
+import { resyncPublishedFull, publishToChannel, type PublishSettings } from "./[id]/publishActions";
+import { updateMscFromSite } from "../channels/[id]/reconcileActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
@@ -21,10 +22,20 @@ export async function createManualMsc(input: ManualMscInput): Promise<{ ok: bool
   if (!tid) return { ok: false, error: "Oturum yok." };
   const name = (input.name ?? "").trim();
   if (!name) return { ok: false, error: "Ürün adı zorunlu." };
+  // Mükerrer kontrolü: aynı SKU veya barkod başka bir üründe varsa engelle (çöplük olmasın).
+  const sku = input.sku?.trim() || null;
+  const barcode = input.barcode?.trim() || null;
+  if (sku || barcode) {
+    const dup = await findMscBySkuOrBarcode(tid, sku, barcode);
+    if (dup) {
+      const which = sku && dup.sku === sku ? `Stok kodu "${sku}"` : `Barkod "${barcode}"`;
+      return { ok: false, error: `${which} zaten "${dup.name}" ürününde kayıtlı. Farklı bir değer girin.` };
+    }
+  }
   const num = (v?: string) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) && n >= 0 ? String(n) : null; };
   try {
     const { id } = await createMasterStockCard(tid, {
-      name, sku: input.sku?.trim() || null, barcode: input.barcode?.trim() || null,
+      name, sku, barcode,
       brand: input.brand?.trim() || null, category: input.category?.trim() || null, unit: input.unit?.trim() || null,
       listPrice: num(input.listPrice), marginValue: num(input.marginValue), vatRate: num(input.vatRate),
       costCurrency: "TRY", saleCurrency: "TRY", fxRate: "1",
@@ -241,4 +252,46 @@ export async function runManualSyncNow(): Promise<{ ok: boolean; queued?: number
   if (ids.length === 0) return { ok: true, queued: 0 };
   await enqueueManualSync({ tenantId: tid, trigger: "manual" });
   return { ok: true, queued: ids.length };
+}
+
+// ————————————— Toplu işlemler (Manuel Ürünler grid seçimi) —————————————
+
+/** Toplu yayın hedefleri: yalnız SİTE kanalları (WooCommerce/SmartStore). Pazaryeri per-ürün kurulum ister. */
+export async function listPublishTargets(): Promise<{ id: string; name: string; type: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site" });
+  return rows.filter((c) => c.status).map((c) => ({ id: c.id, name: c.name, type: c.type }));
+}
+
+const BULK_PUBLISH_DEFAULTS: PublishSettings = {
+  taxClass: "", brandId: null, brandName: null, categoryId: null, categoryName: null,
+  manualStock: 0, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
+  externalSku: null, quantityUnitId: null, taxCategoryId: null, updateFields: null,
+};
+
+/** Seçili ürünleri bir siteye toplu yayınlar (varsayılan ayarlarla; ad/açıklama/fiyat/stok/görsel = MSC). */
+export async function bulkPublishManual(mscIds: string[], channelId: string): Promise<{ ok: boolean; published: number; failed: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
+  if (!mscIds.length || !channelId) return { ok: false, published: 0, failed: 0, error: "Ürün/kanal seçilmedi." };
+  let published = 0, failed = 0;
+  for (const id of mscIds) {
+    try { const r = await publishToChannel(id, channelId, BULK_PUBLISH_DEFAULTS); if (r.ok) published++; else failed++; }
+    catch { failed++; }
+  }
+  return { ok: true, published, failed };
+}
+
+/** Seçili (feed'siz) ürünleri sitedeki güncel bilgiyle toplu günceller (bağlı Woo yayınından). */
+export async function bulkUpdateFromSite(mscIds: string[]): Promise<{ ok: boolean; updated: number; failed: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, updated: 0, failed: 0, error: "Oturum yok." };
+  if (!mscIds.length) return { ok: false, updated: 0, failed: 0, error: "Ürün seçilmedi." };
+  let updated = 0, failed = 0;
+  for (const id of mscIds) {
+    try { const r = await updateMscFromSite(id); if (r.ok) updated++; else failed++; }
+    catch { failed++; }
+  }
+  return { ok: true, updated, failed };
 }
