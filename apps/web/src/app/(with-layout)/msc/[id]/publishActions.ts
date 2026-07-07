@@ -462,9 +462,38 @@ export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products:
 export async function resyncPublishedFull(mscId: string): Promise<{ ok: boolean; updated: number; failed: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, updated: 0, failed: 0 };
-  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId && p.status !== "removed");
+  // Site yayınları wooProductId ile, pazaryeri yayınları externalSku (barkod) ile tutulur — ikisi de dahil.
+  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => (p.wooProductId || p.externalSku) && p.status !== "removed");
   let updated = 0, failed = 0;
+  // Pazaryeri fiyat/stok hesabı için (yalnız pazaryeri yayını varsa yüklenir).
+  let mpMsc: Awaited<ReturnType<typeof getMasterStockCard>> = null;
+  let mpRules: ReturnType<typeof toPrRules> | null = null;
   for (const pub of pubs) {
+    const c = await getChannelCredentials(tid, pub.channelId);
+    // PAZARYERİ (Trendyol vb.): tam re-publish değil (kategori/nitelik ayrı akıştan) — fiyat/stoğu adapter ile
+    // push eder. Registry deseni sayesinde YENİ pazaryeri eklendiğinde bu kod DEĞİŞMEDEN otomatik çalışır.
+    if (c && isMarketplace(c.type)) {
+      if (pub.status !== "published" || !pub.externalSku) continue;
+      if (!mpMsc) mpMsc = await getMasterStockCard(tid, mscId);
+      if (!mpRules) mpRules = toPrRules(await listActivePricingRules(tid));
+      if (!mpMsc) { failed++; continue; }
+      const uf = pub.updateFields;
+      const wantPrice = !Array.isArray(uf) || uf.includes("price");
+      const wantStock = !Array.isArray(uf) || uf.includes("stock");
+      const exVat = channelExVatPrice(mpMsc, mpRules, pub.channelId);
+      const vat = parseFloat(mpMsc.vatRate ?? "") || 0;
+      const sale = Number((exVat * (1 + vat / 100)).toFixed(2)); // pazaryeri fiyatı KDV DAHİL
+      const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
+      if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
+      if (wantStock) item.quantity = channelStock(mpMsc, pub.manualStock);
+      try {
+        const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
+        if (r.ok) { updated++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "manual" }]).catch(() => {}); }
+        else failed++;
+      } catch { failed++; }
+      continue;
+    }
+    // SİTE (Woo/SmartStore): kayıtlı ayarlarla tam içerik push (updateFields'e göre).
     const s: PublishSettings = {
       taxClass: pub.taxClass ?? "", brandId: pub.brandId, brandName: pub.brandName,
       categoryId: pub.categoryId, categoryName: pub.categoryName, manualStock: pub.manualStock, featured: pub.featured,
