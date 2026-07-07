@@ -155,6 +155,35 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     if (r.ok) { toast.success("Yayından kaldırıldı (görseller de silindi)"); loadPubs(); } else toast.error(r.error ?? "Kaldırılamadı");
   };
 
+  // Aktif Siteler ve Pazaryeri sekmeleri aynı satır kartını kullanır (kanal tipine göre ayrılır).
+  const siteChannels = channels.filter((c) => !MP_TYPES.includes(c.type));
+  const mpChannels = channels.filter((c) => MP_TYPES.includes(c.type));
+  const renderChannelRow = (c: Ch) => {
+    const pub = pubOf(c.id);
+    const isMp = MP_TYPES.includes(c.type);
+    const removed = pub?.status === "removed";
+    const published = pub?.status === "published" && (isMp ? !!pub.externalSku : !!pub.wooProductId);
+    return (
+      <div key={c.id} className="flex items-center justify-between gap-3 p-3">
+        <div><Link href={isMp ? `/marketplaces/${c.id}` : `/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><Badge variant="outline" className="ml-2">{PLATFORM_LABEL[c.type] ?? c.type}</Badge><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">{isMp ? "Pazaryeri pasif" : "Site pasif"}</Badge>}</div>
+        <div className="flex items-center gap-2">
+          {removed ? <Badge variant="destructive" title="Ürün tedarikçi XML'inden kaldırıldı; sitede silinmedi, stok sıfırlandı.">Yayından Kaldırıldı</Badge> : published ? (
+            isMp
+              ? <Badge variant="success" title="Pazaryerinde yayında (barkod ile)">Yayında ({pub!.externalSku})</Badge>
+              : c.type === "smartstore"
+              // SmartStore public ürün URL'i (SeName) API'den gelmiyor → /?p= çalışmaz; yanlış link yerine düz rozet.
+              ? <Badge variant="success" title="SmartStore ürün linki otomatik oluşturulamıyor">Yayında (#{pub!.wooProductId})</Badge>
+              : <a href={`${(c.storeUrl || "").replace(/\/$/, "")}/?p=${pub!.wooProductId}`} target="_blank" rel="noopener noreferrer" title="Ürünü sitede aç (yeni sekme)">
+                  <Badge variant="success" className="cursor-pointer hover:opacity-80">Yayında (#{pub!.wooProductId}) <ExternalLink className="ml-1 inline size-3" /></Badge>
+                </a>
+          ) : pub ? <Badge variant="secondary">Taslak</Badge> : <Badge variant="outline">Gönderilmedi</Badge>}
+          <Button type="button" size="sm" variant="outline" onClick={() => setPublishCh(c.id)}><Send className="size-4" /> {published || removed ? "Düzenle" : "Yayınla"}</Button>
+          {(published || removed) && <Button type="button" size="sm" variant="ghost" disabled={pubBusy} onClick={() => onUnpublish(c.id)}>Kaldır</Button>}
+        </div>
+      </div>
+    );
+  };
+
   const validate = (): { tab: string; msg: string } | null => {
     if (!f.name.trim()) return { tab: "temel", msg: "Ürün Adı zorunludur." };
     if (!f.listPrice.trim() || (parseFloat(f.listPrice) || 0) <= 0) return { tab: "fiyat", msg: "Ham (liste) fiyat zorunludur." };
@@ -244,6 +273,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
             <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
             <TabsTrigger className={vTab} value="sites">Aktif Siteler</TabsTrigger>
+            <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {mpChannels.length > 0 && <Badge variant="secondary" className="ml-1">{mpChannels.length}</Badge>}</TabsTrigger>
           </TabsList>
 
           <div className="min-w-0 flex-1">
@@ -392,44 +422,26 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           <TabsContent value="sites" className="space-y-3 pt-4">
             <div className="flex items-start justify-between gap-3">
               <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye yayınlayabilirsiniz. Yayınlamadan önce değişiklikleri kaydetmeniz önerilir.</p>
-              {channels.length > 0 && <Button type="button" variant="outline" size="sm" disabled={verifying} onClick={onVerify}>{verifying ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Durumu Yenile</Button>}
+              {siteChannels.length > 0 && <Button type="button" variant="outline" size="sm" disabled={verifying} onClick={onVerify}>{verifying ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Durumu Yenile</Button>}
             </div>
-            {channels.length === 0
+            {siteChannels.length === 0
               ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz tanımlı site yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link> sayfasından ekleyin.</p>
-              : (
-                <div className="divide-y rounded-lg border">
-                  {channels.map((c) => {
-                    const pub = pubOf(c.id);
-                    const isMp = MP_TYPES.includes(c.type);
-                    const removed = pub?.status === "removed";
-                    const published = pub?.status === "published" && (isMp ? !!pub.externalSku : !!pub.wooProductId);
-                    return (
-                      <div key={c.id} className="flex items-center justify-between gap-3 p-3">
-                        <div><Link href={isMp ? `/marketplaces/${c.id}` : `/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link><Badge variant="outline" className="ml-2">{PLATFORM_LABEL[c.type] ?? c.type}</Badge><span className="ml-2 font-mono text-xs text-muted-foreground">{c.storeUrl}</span>{!c.status && <Badge variant="secondary" className="ml-2">Site pasif</Badge>}</div>
-                        <div className="flex items-center gap-2">
-                          {removed ? <Badge variant="destructive" title="Ürün tedarikçi XML'inden kaldırıldı; sitede silinmedi, stok sıfırlandı.">Yayından Kaldırıldı</Badge> : published ? (
-                            isMp
-                              ? <Badge variant="success" title="Pazaryerinde yayında (barkod ile)">Yayında ({pub!.externalSku})</Badge>
-                              : c.type === "smartstore"
-                              // SmartStore public ürün URL'i (SeName) API'den gelmiyor → /?p= çalışmaz; yanlış link yerine düz rozet.
-                              ? <Badge variant="success" title="SmartStore ürün linki otomatik oluşturulamıyor">Yayında (#{pub!.wooProductId})</Badge>
-                              : <a href={`${(c.storeUrl || "").replace(/\/$/, "")}/?p=${pub!.wooProductId}`} target="_blank" rel="noopener noreferrer" title="Ürünü sitede aç (yeni sekme)">
-                                  <Badge variant="success" className="cursor-pointer hover:opacity-80">Yayında (#{pub!.wooProductId}) <ExternalLink className="ml-1 inline size-3" /></Badge>
-                                </a>
-                          ) : pub ? <Badge variant="secondary">Taslak</Badge> : <Badge variant="outline">Gönderilmedi</Badge>}
-                          <Button type="button" size="sm" variant="outline" onClick={() => setPublishCh(c.id)}><Send className="size-4" /> {published || removed ? "Düzenle" : "Yayınla"}</Button>
-                          {(published || removed) && <Button type="button" size="sm" variant="ghost" disabled={pubBusy} onClick={() => onUnpublish(c.id)}>Kaldır</Button>}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              : <div className="divide-y rounded-lg border">{siteChannels.map(renderChannelRow)}</div>}
+          </TabsContent>
+
+          <TabsContent value="pazaryeri" className="space-y-3 pt-4">
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sm text-muted-foreground">Bu ürünü pazaryerlerinde (Trendyol vb.) yayınlayın. Gönderimden önce değişiklikleri kaydetmeniz önerilir.</p>
+              {mpChannels.length > 0 && <Button type="button" variant="outline" size="sm" disabled={verifying} onClick={onVerify}>{verifying ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Durumu Yenile</Button>}
+            </div>
+            {mpChannels.length === 0
+              ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz bağlı pazaryeri yok. <Link href="/marketplaces" className="text-primary hover:underline">Pazaryeri</Link> sayfasından ekleyin.</p>
+              : <div className="divide-y rounded-lg border">{mpChannels.map(renderChannelRow)}</div>}
           </TabsContent>
           </div>
         </Tabs>
 
-        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && !(tab === "iskonto" && !discountsEnabled) && (
+        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && !(tab === "iskonto" && !discountsEnabled) && (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
             <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
           </div>
