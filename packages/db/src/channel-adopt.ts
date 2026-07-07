@@ -226,6 +226,9 @@ export interface AdoptedSiteContent {
   metaDescription?: string | null;
   metaKeywords?: string[] | null;
   sefUrl?: string | null;
+  // Kimlik alanları: yalnız MSC'de BOŞSA yazılır (feed-eşleşen kartın barkod/MPN'ini ezmemek için).
+  barcode?: string | null;
+  modelNo?: string | null;
 }
 
 /** Devralınan MSC'lere SİTEDEN çekilen içerik/SEO/görselleri yazar (feed verisinin üzerine yazar,
@@ -237,7 +240,7 @@ export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSite
   return withTenant(tenantId, async (tx) => {
     let updated = 0;
     for (const it of clean) {
-      const cur = rowsOf(await tx.execute(sql`select locked_fields from master_stock_cards where id = ${it.mscId}::uuid`))[0];
+      const cur = rowsOf(await tx.execute(sql`select locked_fields, barcode, model_no from master_stock_cards where id = ${it.mscId}::uuid`))[0];
       if (!cur) continue;
       const locked = new Set<string>(Array.isArray(cur.locked_fields) ? (cur.locked_fields as string[]) : []);
       const sets: SQL[] = [];
@@ -245,6 +248,14 @@ export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSite
         if (v == null || v === "" || locked.has(field)) return;
         sets.push(sql`${sql.raw(col)} = ${v}`);
       };
+      // Kimlik alanı: yalnız MSC'de BOŞSA yaz (mevcut feed barkodunu/MPN'ini ezme).
+      const putIfEmpty = (field: string, col: string, current: unknown, v: string | null | undefined) => {
+        if (v == null || v === "" || locked.has(field)) return;
+        if (current != null && String(current).trim() !== "") return;
+        sets.push(sql`${sql.raw(col)} = ${v}`);
+      };
+      putIfEmpty("barcode", "barcode", cur.barcode, it.barcode);
+      putIfEmpty("modelNo", "model_no", cur.model_no, it.modelNo);
       put("name", "name", it.name);
       put("brand", "brand", it.brand);
       put("category", "category", it.category);
@@ -286,21 +297,23 @@ export async function adoptSiteOnlyAsManual(
     const base = sql`channel_id = ${channelId} and not matched and adopted_msc_id is null`;
     const where = opts.all ? base : sql`${base} and id = any(${uuidArr(ids)})`;
     const rows = rowsOf(await tx.execute(sql`
-      select id, woo_id, woo_name, woo_price, woo_stock from channel_reconcile_items
+      select id, sku, woo_id, woo_name, woo_price, woo_stock from channel_reconcile_items
       where ${where} order by id limit ${limit}
     `));
     for (const r of rows) {
       const wooId = Number(r.woo_id);
       const wooName = (r.woo_name != null ? String(r.woo_name) : "").trim() || "Ürün";
+      const sku = r.sku != null && String(r.sku).trim() ? String(r.sku).trim() : null;
       const wooPrice = r.woo_price != null ? Number(r.woo_price) : null;
       const wooStock = r.woo_stock != null ? Number(r.woo_stock) : 0;
+      const maxStock = wooStock > 0 ? wooStock : 1; // min stok = 1, max stok = mevcut stok (feed eşleşme kuralıyla aynı)
       // list_price = mevcut satışı verecek şekilde (KDV dahilse KDV'yi ayır). margin_type=fixed, margin_value=0.
       const listPrice = wooPrice == null ? null : (taxInc ? wooPrice / (1 + vatNum / 100) : wooPrice);
       const ins = rowsOf(await tx.execute(sql`
         insert into master_stock_cards
-          (tenant_id, name, brand, category, unit, vat_rate, list_price, cost_currency, sale_currency, fx_rate,
+          (tenant_id, name, sku, min_stock, max_stock, brand, category, unit, vat_rate, list_price, cost_currency, sale_currency, fx_rate,
            margin_type, margin_value, supplier_margin, stock, published)
-        values (${tenantId}::uuid, ${wooName}, ${opts.brand ?? null}, ${opts.category ?? null}, ${opts.unit ?? null},
+        values (${tenantId}::uuid, ${wooName}, ${sku}, 1, ${maxStock}, ${opts.brand ?? null}, ${opts.category ?? null}, ${opts.unit ?? null},
            ${vatVal}, ${listPrice == null ? null : listPrice.toFixed(4)}, 'TRY', 'TRY', 1,
            'fixed'::msc_margin_type, 0, 0, ${wooStock}, true)
         returning id

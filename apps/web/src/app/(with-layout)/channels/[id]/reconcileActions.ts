@@ -205,7 +205,10 @@ async function pullAdoptedSiteContent(tid: string, channelId: string, adoptedLis
   const seoK = plugin ? seoMetaKeys(plugin) : null;
   const byWoo = new Map(newOnes.map((a) => [a.wooId, a.mscId]));
   const ids = [...byWoo.keys()];
-  const fields = "id,name,description,short_description,slug,images,categories,brands,meta_data";
+  const fields = "id,name,description,short_description,slug,images,categories,brands,meta_data,global_unique_id";
+  // GTIN/barkod ve MPN farklı Woo sürüm/eklentilerinde farklı yerlerde durur → olası anahtarları tara.
+  const GTIN_KEYS = ["_wc_gtin", "_global_unique_id", "hwp_var_gtin", "gtin", "barcode", "_barcode", "_gtin"];
+  const MPN_KEYS = ["_mpn", "mpn", "_wpm_mpn", "_wc_mpn"];
   const items: AdoptedSiteContent[] = [];
   for (let i = 0; i < ids.length; i += 100) {
     const chunk = ids.slice(i, i + 100);
@@ -218,6 +221,7 @@ async function pullAdoptedSiteContent(tid: string, channelId: string, adoptedLis
       if (!mscId) continue;
       const metaArr: { key: string; value: unknown }[] = Array.isArray(p.meta_data) ? p.meta_data : [];
       const metaGet = (key: string): string | null => { const m = metaArr.find((x) => x.key === key); return m && m.value != null && m.value !== "" ? String(m.value) : null; };
+      const metaFirst = (keys: string[]): string | null => { for (const k of keys) { const v = metaGet(k); if (v) return v; } return null; };
       const focus = seoK ? metaGet(seoK.focus) : null;
       items.push({
         mscId,
@@ -227,6 +231,8 @@ async function pullAdoptedSiteContent(tid: string, channelId: string, adoptedLis
         images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
         category: Array.isArray(p.categories) && p.categories[0]?.name ? String(p.categories[0].name) : null,
         brand: Array.isArray(p.brands) && p.brands[0]?.name ? String(p.brands[0].name) : null,
+        barcode: (typeof p.global_unique_id === "string" && p.global_unique_id) || metaFirst(GTIN_KEYS),
+        modelNo: metaFirst(MPN_KEYS),
         sefUrl: typeof p.slug === "string" ? p.slug : null,
         metaTitle: seoK ? metaGet(seoK.title) : null,
         metaDescription: seoK ? metaGet(seoK.description) : null,
