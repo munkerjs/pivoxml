@@ -1,7 +1,7 @@
 "use server";
 import {
   listChannelsPage, createChannel, updateChannel, deleteChannels as dbDeleteChannels,
-  getChannelCredentials, setChannelConnected,
+  getChannelCredentials, setChannelConnected, setChannelSettings,
   type ChannelRow, type ChannelInput, type ChannelAuthMethod, type ChannelType, type ChannelCredentials,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -33,6 +33,10 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
   };
   if (!input.name) return { ok: false, error: "Site adı zorunludur." };
   const cid = id ? (await updateChannel(tid, id, input), id) : (await createChannel(tid, input)).id;
+  // Ücretsiz kargo eşiği settings jsonb'de saklanır (₺, KDV dahil). Boş/negatif → 0 (kapalı).
+  const fsRaw = parseFloat(String(formData.get("freeShippingThreshold") ?? ""));
+  const threshold = Number.isFinite(fsRaw) && fsRaw > 0 ? Math.round(fsRaw * 100) / 100 : 0;
+  await setChannelSettings(tid, cid, { freeShipping: { threshold } });
   // Kaydettikten sonra bağlantıyı dene; başarılıysa "son bağlantı" tarihini işaretle (akışı bozmadan).
   try {
     const stored = await getChannelCredentials(tid, cid);

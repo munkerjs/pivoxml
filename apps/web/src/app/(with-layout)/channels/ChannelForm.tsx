@@ -25,6 +25,7 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
     appPassword: "",
     pricesTaxInclusive: channel?.pricesTaxInclusive ?? false,
     smartMatchField: channel?.smartMatchField ?? "sku",
+    freeShippingThreshold: channel?.settings?.freeShipping?.threshold ? String(channel.settings.freeShipping.threshold) : "",
     status: channel?.status ?? true,
   });
   const [saving, setSaving] = useState(false);
@@ -109,6 +110,11 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
           <option value="inc">KDV dahil (fiyatlar KDV'li)</option>
           <option value="exc">KDV hariç (fiyatlara KDV eklenir)</option>
         </select>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="flex items-center">Ücretsiz Kargo Limiti (₺)<InfoTip text="Ürün/sepet tutarı bu değerin üstündeyse ücretsiz kargo (KDV dahil). Ürünler listesinde eşiği geçen ürünlere rozet gösterilir. Boş/0 = kapalı." /></Label>
+        <Input name="freeShippingThreshold" type="number" step="0.01" min="0" value={f.freeShippingThreshold} onChange={(e) => set("freeShippingThreshold", e.target.value)} placeholder="ör. 500" className="tabular-nums" />
       </div>
 
       <div className="flex items-center gap-2"><Switch name="status" checked={f.status} onCheckedChange={(v) => set("status", v)} /><Label>Aktif</Label></div>
