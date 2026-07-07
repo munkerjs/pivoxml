@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 import { bulkCreateMscFromProducts } from "./msc";
@@ -20,6 +20,9 @@ export interface AdoptBatchResult {
   linkedExisting: number;  // zaten var olan MSC'ye bağlanan
   skipped: number;         // atlanan (feed ürünü yok / MSC başka ürüne bağlı)
   remaining: number;       // devralınmayı bekleyen aday sayısı (parti sonrası)
+  // Bu partide bağlanan (wooId→mscId) çiftleri: eylem katmanı site içeriğini (açıklama/SEO/görsel)
+  // çekip yeni MSC'lere yazmak için kullanır (isNew=true olanlar; sitedeki gerçek veri esas alınır).
+  adopted: { wooId: number; mscId: string; isNew: boolean }[];
 }
 export interface AdoptStats { adopted: number; candidates: number; suspiciousExcluded: number; needsReview: number; rejected: number }
 
@@ -45,7 +48,7 @@ export async function adoptReconcileBatch(
   opts: { ids?: string[]; limit?: number } = {},
 ): Promise<AdoptBatchResult> {
   const limit = opts.limit ?? 200;
-  const res: AdoptBatchResult = { processed: 0, createdMsc: 0, linkedExisting: 0, skipped: 0, remaining: 0 };
+  const res: AdoptBatchResult = { processed: 0, createdMsc: 0, linkedExisting: 0, skipped: 0, remaining: 0, adopted: [] };
 
   // 1) Adaylar + kanal KDV ayarı. ids verilirse (elle seçim) şüpheli filtresi UYGULANMAZ (bilinçli seçim).
   const { rows, taxInc, isMp } = await withTenant(tenantId, async (tx) => {
@@ -187,6 +190,7 @@ export async function adoptReconcileBatch(
         `);
       }
       marks.push({ rowId: l.id, mscId: l.mscId, created: l.isNew });
+      res.adopted.push({ wooId: l.wooId, mscId: l.mscId, isNew: l.isNew });
       if (l.isNew) res.createdMsc++; else res.linkedExisting++;
     }
 
@@ -204,6 +208,55 @@ export async function adoptReconcileBatch(
   res.processed = marks.length;
   res.remaining = await countCandidates(tenantId, channelId, opts.ids);
   return res;
+}
+
+export interface AdoptedSiteContent {
+  mscId: string;
+  name?: string | null;
+  brand?: string | null;
+  category?: string | null;
+  shortDescription?: string | null;
+  longDescription?: string | null;
+  images?: string[] | null;
+  metaTitle?: string | null;
+  metaDescription?: string | null;
+  metaKeywords?: string[] | null;
+  sefUrl?: string | null;
+}
+
+/** Devralınan MSC'lere SİTEDEN çekilen içerik/SEO/görselleri yazar (feed verisinin üzerine yazar,
+ *  böylece MSC sitedeki gerçek veriyle tutarlı olur). Kilitli alanlar (locked_fields) KORUNUR;
+ *  verilmeyen/boş alanlara dokunulmaz. Döndürülen: güncellenen MSC sayısı. */
+export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSiteContent[]): Promise<number> {
+  const clean = items.filter((i) => i.mscId);
+  if (clean.length === 0) return 0;
+  return withTenant(tenantId, async (tx) => {
+    let updated = 0;
+    for (const it of clean) {
+      const cur = rowsOf(await tx.execute(sql`select locked_fields from master_stock_cards where id = ${it.mscId}::uuid`))[0];
+      if (!cur) continue;
+      const locked = new Set<string>(Array.isArray(cur.locked_fields) ? (cur.locked_fields as string[]) : []);
+      const sets: SQL[] = [];
+      const put = (field: string, col: string, v: string | null | undefined) => {
+        if (v == null || v === "" || locked.has(field)) return;
+        sets.push(sql`${sql.raw(col)} = ${v}`);
+      };
+      put("name", "name", it.name);
+      put("brand", "brand", it.brand);
+      put("category", "category", it.category);
+      put("shortDescription", "short_description", it.shortDescription);
+      put("longDescription", "long_description", it.longDescription);
+      put("metaTitle", "meta_title", it.metaTitle);
+      put("metaDescription", "meta_description", it.metaDescription);
+      put("sefUrl", "sef_url", it.sefUrl);
+      if (it.images && it.images.length && !locked.has("images")) sets.push(sql`images = ${JSON.stringify(it.images)}::jsonb`);
+      if (it.metaKeywords && it.metaKeywords.length && !locked.has("metaKeywords")) sets.push(sql`meta_keywords = ${JSON.stringify(it.metaKeywords)}::jsonb`);
+      if (sets.length === 0) continue;
+      await tx.execute(sql`update master_stock_cards set ${sql.join(sets, sql`, `)}, updated_at = now() where id = ${it.mscId}::uuid`);
+      updated++;
+    }
+    return updated;
+  });
 }
 
 /** Devralınmayı bekleyen aday sayısı (ids verilirse o kümede kalanlar). */

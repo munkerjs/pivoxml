@@ -4,14 +4,16 @@
 import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
   clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
-  recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption,
+  recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption, setAdoptedSiteContent,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
   applyNameSimilarity, listMatchCandidates, resolveReconcileMatch,
   type FeedMatchRow, type ReconcileSummary, type ReconcileItemRow, type ReconcileItemInput,
-  type AdoptBatchResult, type AdoptStats, type AdoptedGateStats, type MscRow, type MatchResolveView, type MatchResolveAction,
+  type AdoptBatchResult, type AdoptStats, type AdoptedGateStats, type AdoptedSiteContent, type MscRow, type MatchResolveView, type MatchResolveAction,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
+import { seoMetaKeys } from "@/lib/msc/seoMeta";
+import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import { toPrRules, channelExVatPrice, channelStock } from "@/lib/msc/publishCore";
 import type { DataGridQuery } from "@/components/common/DataGrid";
@@ -165,8 +167,55 @@ export async function adoptBatch(channelId: string, ids?: string[]): Promise<{ o
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
     const result = await adoptReconcileBatch(tid, channelId, { ids, limit: 200 });
+    // Devralınan YENİ MSC'lere sitedeki gerçek içeriği (açıklama/kısa açıklama/SEO/görsel/kategori) çek.
+    // Best-effort: içerik çekimi başarısız olsa da devralma (fiyat/stok bağı) geçerli kalır.
+    try { await pullAdoptedSiteContent(tid, channelId, result); } catch { /* içerik çekimi opsiyonel */ }
     return { ok: true, result };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Devralınan yeni MSC'lere WooCommerce ürününün içerik/SEO/görsel verisini yazar (sitedeki veri esas).
+ *  Yalnız WooCommerce; barkodla eşlenen mevcut MSC'lere DOKUNMAZ (başka kaynağın içeriğini bozmamak için). */
+async function pullAdoptedSiteContent(tid: string, channelId: string, result: AdoptBatchResult): Promise<void> {
+  const newOnes = result.adopted.filter((a) => a.isNew && a.wooId > 0);
+  if (newOnes.length === 0) return;
+  const c = await getChannelCredentials(tid, channelId);
+  const ch = await getChannel(tid, channelId);
+  if (!c || !ch || c.type !== "woocommerce") return; // içerik çekimi şimdilik yalnız WooCommerce siteleri
+  const plugin = channelSeoPlugin({ settings: ch.settings });
+  const seoK = plugin ? seoMetaKeys(plugin) : null;
+  const byWoo = new Map(newOnes.map((a) => [a.wooId, a.mscId]));
+  const ids = [...byWoo.keys()];
+  const fields = "id,name,description,short_description,slug,images,categories,brands,meta_data";
+  const items: AdoptedSiteContent[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    const res = await wooRequest(c, `/products?include=${chunk.join(",")}&per_page=100&_fields=${fields}`);
+    if (!res.ok) continue;
+    const arr = (await res.json()) as any[];
+    if (!Array.isArray(arr)) continue;
+    for (const p of arr) {
+      const mscId = byWoo.get(Number(p.id));
+      if (!mscId) continue;
+      const metaArr: { key: string; value: unknown }[] = Array.isArray(p.meta_data) ? p.meta_data : [];
+      const metaGet = (key: string): string | null => { const m = metaArr.find((x) => x.key === key); return m && m.value != null && m.value !== "" ? String(m.value) : null; };
+      const focus = seoK ? metaGet(seoK.focus) : null;
+      items.push({
+        mscId,
+        name: typeof p.name === "string" ? p.name : null,
+        longDescription: typeof p.description === "string" ? p.description : null,
+        shortDescription: typeof p.short_description === "string" ? p.short_description : null,
+        images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
+        category: Array.isArray(p.categories) && p.categories[0]?.name ? String(p.categories[0].name) : null,
+        brand: Array.isArray(p.brands) && p.brands[0]?.name ? String(p.brands[0].name) : null,
+        sefUrl: typeof p.slug === "string" ? p.slug : null,
+        metaTitle: seoK ? metaGet(seoK.title) : null,
+        metaDescription: seoK ? metaGet(seoK.description) : null,
+        metaKeywords: focus ? focus.split(",").map((s) => s.trim()).filter(Boolean) : null,
+      });
+    }
+  }
+  if (items.length) await setAdoptedSiteContent(tid, items);
 }
 
 /** Devralma durum sayıları (kartlar). */
