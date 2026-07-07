@@ -176,6 +176,9 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
   // Aktif Siteler ve Pazaryeri sekmeleri aynı satır kartını kullanır (kanal tipine göre ayrılır).
   const siteChannels = channels.filter((c) => !MP_TYPES.includes(c.type));
   const mpChannels = channels.filter((c) => MP_TYPES.includes(c.type));
+  // Sekme rozetleri için "kaç yerde yayında" (tab'a girmeden görünür).
+  const publishedSiteCount = siteChannels.filter((c) => { const p = pubOf(c.id); return p?.status === "published" && !!p.wooProductId; }).length;
+  const publishedMpCount = mpChannels.filter((c) => { const p = pubOf(c.id); return p?.status === "published" && !!p.externalSku; }).length;
   const renderChannelRow = (c: Ch) => {
     const pub = pubOf(c.id);
     const isMp = MP_TYPES.includes(c.type);
@@ -296,8 +299,8 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="analiz">Ürün Analizi</TabsTrigger>
             <TabsTrigger className={vTab} value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
             <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
-            <TabsTrigger className={vTab} value="sites">Aktif Siteler</TabsTrigger>
-            <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {mpChannels.length > 0 && <Badge variant="secondary" className="ml-1">{mpChannels.length}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="sites">Aktif Siteler {publishedSiteCount > 0 && <Badge variant="success" className="ml-1">{publishedSiteCount}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {publishedMpCount > 0 && <Badge variant="success" className="ml-1">{publishedMpCount}</Badge>}</TabsTrigger>
           </TabsList>
 
           <div className="min-w-0 flex-1">
