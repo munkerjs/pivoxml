@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +41,15 @@ const STATUS: Record<string, { label: string; variant: "success" | "secondary" |
 const DEAD_STATUS = new Set(["cancelled", "refunded", "failed", "trash", "Cancelled", "Returned", "UnDelivered", "UnSupplied"]);
 const fmtDate = (d: string) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const fmtMoney = (v: string, cur: string) => `${cur === "TRY" ? "₺" : cur + " "}${parseFloat(v || "0").toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+type RangePreset = "30" | "month" | "custom";
+/** Preset → {from,to}. "30" = son 30 gün (bugün dahil), "month" = ayın 1'i → bugün. */
+function presetRange(p: "30" | "month"): { from: string; to: string } {
+  const today = new Date();
+  const from = new Date();
+  if (p === "30") from.setDate(from.getDate() - 29); else from.setDate(1);
+  return { from: isoDay(from), to: isoDay(today) };
+}
 
 interface Filters {
   status: string; site: string; origin: string; customer: string; email: string; number: string;
@@ -53,9 +62,15 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   const [loading, setLoading] = useState(true);
   const [errors, setErrors] = useState<string[]>([]);
   const [costs, setCosts] = useState<Record<string, { costTry: number | null }>>({});
-  const [f, setF] = useState<Filters>(EMPTY);
+  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("30") })); // varsayılan: son 30 gün
+  const [rangePreset, setRangePreset] = useState<RangePreset>("30");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [showChart, setShowChart] = useState(false);
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
+  const applyPreset = (p: "30" | "month") => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); };
+  const setDate = (k: "from" | "to", v: string) => { set(k, v); setRangePreset("custom"); };
+  // Filtreleri temizle ama tarih aralığını KORU (tarih artık ayrı bir kontrol, filtre chip'i değil).
+  const clearFilters = () => setF((p) => ({ ...EMPTY, from: p.from, to: p.to }));
 
   const load = async () => {
     setLoading(true); setErrors([]);
@@ -114,7 +129,8 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
     // Varsayılan sıralama: en yeni sipariş üstte.
   }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()), [rows, f]);
 
-  const activeCount = Object.values(f).filter((v) => v !== "").length;
+  // Tarih aralığı ayrı bir kontrol olduğundan filtre sayacına dahil edilmez.
+  const activeCount = (Object.keys(f) as (keyof Filters)[]).filter((k) => k !== "from" && k !== "to" && f[k] !== "").length;
 
   // İptal/iade/başarısız siparişler ciroya + kâra GİRMEZ (gerçekleşmemiş gelir). Woo + pazaryeri durumları.
   const isRevenue = (o: Row) => !DEAD_STATUS.has(o.status);
@@ -133,6 +149,27 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   const totalProfit = useMemo(() => shown.reduce((s, o) => s + (orderProfit(o)?.value ?? 0), 0), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasProfit = useMemo(() => shown.some((o) => orderProfit(o) != null), [shown, costs]); // eslint-disable-line react-hooks/exhaustive-deps
   const totalRevenue = useMemo(() => shown.reduce((s, o) => s + (isRevenue(o) ? (parseFloat(o.total || "0") || 0) : 0), 0), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Günlük ciro (gerçekleşen siparişler): tarih aralığındaki her gün için topla — boş günler 0.
+  const daily = useMemo(() => {
+    const map = new Map<string, { revenue: number; orders: number }>();
+    for (const o of shown) {
+      if (!isRevenue(o) || !o.date) continue;
+      const day = isoDay(new Date(o.date));
+      const cur = map.get(day) ?? { revenue: 0, orders: 0 };
+      cur.revenue += parseFloat(o.total || "0") || 0; cur.orders += 1; map.set(day, cur);
+    }
+    const times = shown.map((o) => new Date(o.date).getTime()).filter((t) => !isNaN(t));
+    const start = f.from ? new Date(f.from) : (times.length ? new Date(Math.min(...times)) : null);
+    const end = f.to ? new Date(f.to) : new Date();
+    const out: { date: string; revenue: number; orders: number }[] = [];
+    if (start) for (let d = new Date(start), i = 0; d <= end && i < 400; d.setDate(d.getDate() + 1), i++) {
+      const key = isoDay(d); const v = map.get(key) ?? { revenue: 0, orders: 0 };
+      out.push({ date: key, ...v });
+    }
+    return out;
+  }, [shown, f.from, f.to]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dayMax = Math.max(0, ...daily.map((d) => d.revenue));
 
   // Sayfalama (istemci tarafı).
   const PAGE_SIZE = 25;
@@ -157,11 +194,19 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
           <div className="text-2xl font-bold tabular-nums">{shown.length.toLocaleString("tr-TR")}</div>
         </div>
         <div className="rounded-lg border bg-card px-4 py-3">
-          <div className="text-xs text-muted-foreground">Tarih Aralığı</div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Tarih Aralığı</span>
+            <div className="flex gap-1">
+              {([["30", "30 Gün"], ["month", "Bu Ay"]] as const).map(([k, l]) => (
+                <button key={k} type="button" onClick={() => applyPreset(k)}
+                  className={`rounded px-1.5 py-0.5 text-xs ${rangePreset === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{l}</button>
+              ))}
+            </div>
+          </div>
           <div className="mt-1.5 flex items-center gap-1.5">
-            <Input type="date" value={f.from} onChange={(e) => set("from", e.target.value)} className="h-8 px-2 text-xs" />
+            <Input type="date" value={f.from} onChange={(e) => setDate("from", e.target.value)} className="h-8 px-2 text-xs" />
             <span className="text-muted-foreground">–</span>
-            <Input type="date" value={f.to} onChange={(e) => set("to", e.target.value)} className="h-8 px-2 text-xs" />
+            <Input type="date" value={f.to} onChange={(e) => setDate("to", e.target.value)} className="h-8 px-2 text-xs" />
           </div>
         </div>
       </div>
@@ -170,10 +215,35 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
         <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)}>
           <SlidersHorizontal className="size-4" /> Filtreler {activeCount > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeCount}</span>}
         </Button>
-        {activeCount > 0 && <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)}><X className="size-4" /> Temizle</Button>}
+        {activeCount > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}><X className="size-4" /> Temizle</Button>}
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
+        <Button variant={showChart ? "secondary" : "outline"} size="sm" onClick={() => setShowChart((s) => !s)}><BarChart3 className="size-4" /> Grafikte Gör</Button>
         <span className="ml-auto text-sm text-muted-foreground">{shown.length} / {rows.length} sipariş</span>
       </div>
+
+      {showChart && (
+        <div className="rounded-md border bg-card p-4">
+          <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4 text-primary" /> Günlük Ciro <span className="text-xs font-normal text-muted-foreground">(iptal/iade hariç)</span></h3>
+          {daily.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Seçili aralıkta veri yok.</p>
+          ) : (
+            <>
+              <div className="flex h-36 items-end gap-0.5">
+                {daily.map((d) => (
+                  <div key={d.date} className="group relative flex-1" title={`${new Date(d.date).toLocaleDateString("tr-TR")} · ${fmtMoney(String(d.revenue), "TRY")} · ${d.orders} sipariş`}>
+                    <div className="w-full rounded-t bg-primary/70 transition-colors group-hover:bg-primary" style={{ height: `${dayMax ? Math.max(2, (d.revenue / dayMax) * 100) : 0}%` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 flex justify-between text-xs text-muted-foreground">
+                <span>{new Date(daily[0].date).toLocaleDateString("tr-TR")}</span>
+                <span>Toplam: {fmtMoney(String(totalRevenue), "TRY")}</span>
+                <span>{new Date(daily[daily.length - 1].date).toLocaleDateString("tr-TR")}</span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       <Offcanvas
         open={filtersOpen}
@@ -181,7 +251,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
         title="Sipariş Filtreleri"
         footer={
           <div className="flex justify-between gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setF(EMPTY)} disabled={activeCount === 0}><X className="size-4" /> Temizle</Button>
+            <Button variant="ghost" size="sm" onClick={clearFilters} disabled={activeCount === 0}><X className="size-4" /> Temizle</Button>
             <Button size="sm" onClick={() => setFiltersOpen(false)}>Uygula ({shown.length})</Button>
           </div>
         }
