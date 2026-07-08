@@ -2,14 +2,17 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History } from "lucide-react";
-import type { PurchaseOrderDetail, PurchaseOrderStatus } from "@velocity/db";
+import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History, CreditCard } from "lucide-react";
+import type { PurchaseOrderDetail, PurchaseOrderStatus, PaymentStatus } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { PO_LABEL, PO_TONE } from "../../poStatus";
-import { sendPurchaseEmailAction, setPurchaseStatusAction, receivePurchaseAction, deletePurchaseAction, updateDraftPurchaseAction } from "../../actions";
+import { sendPurchaseEmailAction, setPurchaseStatusAction, receivePurchaseAction, deletePurchaseAction, updateDraftPurchaseAction, setPurchasePaymentAction } from "../../actions";
+
+const PAY_LABEL: Record<PaymentStatus, string> = { unpaid: "Ödenmedi", partial: "Kısmi Ödendi", paid: "Ödendi" };
+const PAY_TONE: Record<PaymentStatus, string> = { unpaid: "bg-destructive/10 text-destructive", partial: "bg-amber-500/10 text-amber-600", paid: "bg-emerald-500/10 text-emerald-600" };
 
 const money = (v: string | number, cur: string) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + cur;
 const dt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("tr-TR") : "—");
@@ -27,6 +30,10 @@ export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetai
   const [editing, setEditing] = React.useState(false);
   const [editItems, setEditItems] = React.useState<EditItem[]>([]);
   const [editNote, setEditNote] = React.useState(po.note ?? "");
+  const [paid, setPaid] = React.useState(String(Number(po.paidAmount) || 0));
+  const [due, setDue] = React.useState(po.dueDate ? new Date(po.dueDate).toISOString().slice(0, 10) : "");
+  const [payStatus, setPayStatus] = React.useState<PaymentStatus>(po.paymentStatus);
+  const remaining = (Number(po.total) || 0) - (Number(paid) || 0);
 
   const canReceive = ["sent", "confirmed", "partial"].includes(status);
   const canSend = ["draft", "confirmed"].includes(status) && !!po.supplierEmail;
@@ -54,6 +61,17 @@ export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetai
     setBusy(null);
     if (r.ok) { toast.success("Sipariş silindi."); router.push("/purchasing/orders"); }
     else toast.error(r.error ?? "Silinemedi.");
+  };
+
+  const savePayment = async () => {
+    setBusy("pay");
+    const r = await setPurchasePaymentAction(po.id, Number(paid) || 0, due || null);
+    setBusy(null);
+    if (r.ok) {
+      const p = Number(paid) || 0, tot = Number(po.total) || 0;
+      setPayStatus(p <= 0 ? "unpaid" : p + 0.001 >= tot ? "paid" : "partial");
+      toast.success("Ödeme bilgisi kaydedildi."); router.refresh();
+    } else toast.error(r.error ?? "Kaydedilemedi.");
   };
 
   const startEdit = () => {
@@ -194,6 +212,33 @@ export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetai
           </div>
         )}
       </CardContent></Card>
+      )}
+
+      {/* Ödeme / borç */}
+      {!editing && status !== "cancelled" && (
+        <Card><CardContent className="pt-6">
+          <div className="mb-3 flex items-center gap-2">
+            <CreditCard className="size-4 text-primary" />
+            <h3 className="text-sm font-semibold">Ödeme</h3>
+            <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${PAY_TONE[payStatus]}`}>{PAY_LABEL[payStatus]}</span>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="space-y-1.5">
+              <label className="text-xs text-muted-foreground">Ödenen ({po.currency})</label>
+              <Input type="number" min="0" step="0.01" value={paid} onChange={(e) => setPaid(e.target.value)} className="h-9 w-36 text-right" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs text-muted-foreground">Vade</label>
+              <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="h-9 w-40" />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs text-muted-foreground">Kalan</label>
+              <p className={`h-9 pt-1.5 text-right font-semibold tabular-nums ${remaining > 0.001 ? "text-destructive" : "text-emerald-600"}`}>{money(Math.max(0, remaining), po.currency)}</p>
+            </div>
+            <Button onClick={savePayment} disabled={!!busy}>{busy === "pay" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
+            <button onClick={() => { setPaid(String(Number(po.total) || 0)); }} className="h-9 self-end text-xs text-primary hover:underline">Tamamı ödendi</button>
+          </div>
+        </CardContent></Card>
       )}
 
       {/* Mal kabul geçmişi */}

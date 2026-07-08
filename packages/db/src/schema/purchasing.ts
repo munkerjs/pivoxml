@@ -30,6 +30,9 @@ export const purchaseOrders = pgTable("purchase_orders", {
   supplierEmail: text("supplier_email"),                         // gönderim anındaki e-posta (snapshot)
   itemCount: integer("item_count").notNull().default(0),
   total: numeric("total", { precision: 14, scale: 2 }).notNull().default("0"),
+  paymentStatus: text("payment_status").notNull().default("unpaid"), // unpaid|partial|paid
+  paidAmount: numeric("paid_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+  dueDate: timestamp("due_date", { withTimezone: true }),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   receivedAt: timestamp("received_at", { withTimezone: true }),

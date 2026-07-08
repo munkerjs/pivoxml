@@ -3,18 +3,20 @@ import * as React from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
-import type { PurchaseOrderRow, PurchaseOrderStatus, PoFilter } from "@velocity/db";
+import type { PurchaseOrderRow, PurchaseOrderStatus, PaymentStatus, PoFilter, SupplierBalance } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import { fetchPurchaseOrders } from "../actions";
 import { PO_LABEL, PO_TONE } from "../poStatus";
 
-const money = (v: string, cur: string) => Number(v).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " " + cur;
+const money = (v: string | number, cur: string) => Number(v).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " " + cur;
 const dt = (d: Date | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const STATUSES: PurchaseOrderStatus[] = ["draft", "sent", "confirmed", "partial", "received", "cancelled"];
+const PAY_LABEL: Record<PaymentStatus, string> = { unpaid: "Ödenmedi", partial: "Kısmi", paid: "Ödendi" };
+const PAY_TONE: Record<PaymentStatus, string> = { unpaid: "bg-destructive/10 text-destructive", partial: "bg-amber-500/10 text-amber-600", paid: "bg-emerald-500/10 text-emerald-600" };
 
-export default function OrdersClient({ stats }: { stats: { byStatus: Record<string, number>; openTotal: number; draft: number } }) {
+export default function OrdersClient({ stats, balances = [] }: { stats: { byStatus: Record<string, number>; openTotal: number; draft: number }; balances?: SupplierBalance[] }) {
   const [statusDraft, setStatusDraft] = React.useState("");
   const [statusSel, setStatusSel] = React.useState("");
 
@@ -26,6 +28,7 @@ export default function OrdersClient({ stats }: { stats: { byStatus: Record<stri
     { accessorKey: "status", header: "Durum", enableSorting: false, cell: ({ row }) => { const s = row.original.status; return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${PO_TONE[s]}`}>{PO_LABEL[s]}</span>; } },
     { accessorKey: "itemCount", header: "Kalem", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.itemCount}</span> },
     { accessorKey: "total", header: "Tutar", cell: ({ row }) => <span className="tabular-nums font-medium">{money(row.original.total, row.original.currency)}</span> },
+    { accessorKey: "paymentStatus", header: "Ödeme", enableSorting: false, cell: ({ row }) => { const p = row.original.paymentStatus; return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${PAY_TONE[p]}`}>{PAY_LABEL[p]}</span>; } },
     { accessorKey: "createdAt", header: "Oluşturma", cell: ({ row }) => <span className="text-muted-foreground">{dt(row.original.createdAt)}</span> },
   ], []);
 
@@ -55,6 +58,19 @@ export default function OrdersClient({ stats }: { stats: { byStatus: Record<stri
           </CardContent></Card>
         ))}
       </div>
+      {balances.length > 0 && (
+        <Card><CardContent className="pt-6">
+          <h3 className="mb-3 text-sm font-semibold">Tedarikçilere Açık Borçlar</h3>
+          <div className="space-y-1.5">
+            {balances.map((b) => (
+              <div key={b.supplierId ?? "none"} className="flex items-center justify-between gap-2 text-sm">
+                <span className="truncate">{b.supplierName} <span className="text-xs text-muted-foreground">· {b.poCount} sipariş</span></span>
+                <span className="shrink-0 font-semibold tabular-nums text-destructive">{money(b.openDebt, b.currency)}</span>
+              </div>
+            ))}
+          </div>
+        </CardContent></Card>
+      )}
       <div className="flex justify-end">
         <Button asChild><Link href="/purchasing/orders/new"><Plus className="size-4" /> Yeni Sipariş</Link></Button>
       </div>

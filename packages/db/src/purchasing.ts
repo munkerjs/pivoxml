@@ -67,10 +67,14 @@ export const PO_STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
 export interface PoItemInput { mscId?: string | null; name: string; sku?: string | null; supplierSku?: string | null; qty: number; unitCost: number }
 export interface PoInput { supplierId?: string | null; currency?: string; note?: string | null; items: PoItemInput[] }
 
+export type PaymentStatus = "unpaid" | "partial" | "paid";
+export const PAYMENT_LABEL: Record<PaymentStatus, string> = { unpaid: "Ödenmedi", partial: "Kısmi Ödendi", paid: "Ödendi" };
+
 export interface PurchaseOrderRow {
   id: string; code: string; status: PurchaseOrderStatus; currency: string; note: string | null;
   supplierId: string | null; supplierName: string | null; supplierEmail: string | null;
-  itemCount: number; total: string; sentAt: Date | null; confirmedAt: Date | null; receivedAt: Date | null; createdAt: Date;
+  itemCount: number; total: string; paymentStatus: PaymentStatus; paidAmount: string; dueDate: Date | null;
+  sentAt: Date | null; confirmedAt: Date | null; receivedAt: Date | null; createdAt: Date;
 }
 export interface PurchaseOrderItemRow {
   id: string; mscId: string | null; name: string; sku: string | null; supplierSku: string | null;
@@ -135,7 +139,8 @@ export async function listPurchaseOrdersPage(tenantId: string, q: PoQuery, filte
     const rows = await tx.select({
       id: po.id, code: po.code, status: po.status, currency: po.currency, note: po.note,
       supplierId: po.supplierId, supplierName: schema.suppliers.name, supplierEmail: po.supplierEmail,
-      itemCount: po.itemCount, total: po.total, sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
+      itemCount: po.itemCount, total: po.total, paymentStatus: po.paymentStatus, paidAmount: po.paidAmount, dueDate: po.dueDate,
+      sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
     }).from(po).leftJoin(schema.suppliers, eq(schema.suppliers.id, po.supplierId))
       .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as PurchaseOrderRow[], total: Number(total) };
@@ -148,7 +153,8 @@ export async function getPurchaseOrder(tenantId: string, id: string): Promise<Pu
     const [row] = await tx.select({
       id: po.id, code: po.code, status: po.status, currency: po.currency, note: po.note,
       supplierId: po.supplierId, supplierName: schema.suppliers.name, supplierEmail: po.supplierEmail,
-      itemCount: po.itemCount, total: po.total, sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
+      itemCount: po.itemCount, total: po.total, paymentStatus: po.paymentStatus, paidAmount: po.paidAmount, dueDate: po.dueDate,
+      sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
     }).from(po).leftJoin(schema.suppliers, eq(schema.suppliers.id, po.supplierId)).where(eq(po.id, id)).limit(1);
     if (!row) return null;
     const items = await tx.select({
@@ -243,6 +249,42 @@ export async function getGoodsReceipts(tenantId: string, poId: string): Promise<
 export async function deletePurchaseOrder(tenantId: string, id: string): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     await tx.delete(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, id));
+  });
+}
+
+/** Ödeme kaydı: ödenen tutar + vade. paidAmount'a göre paymentStatus otomatik belirlenir. */
+export async function setPurchasePayment(tenantId: string, id: string, paidAmount: number, dueDate: Date | null): Promise<{ ok: boolean; error?: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const [po] = await tx.select({ total: schema.purchaseOrders.total }).from(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, id)).limit(1);
+    if (!po) return { ok: false, error: "Sipariş bulunamadı." };
+    const paid = Math.max(0, paidAmount);
+    const total = Number(po.total) || 0;
+    const paymentStatus: PaymentStatus = paid <= 0 ? "unpaid" : paid + 0.001 >= total ? "paid" : "partial";
+    await tx.update(schema.purchaseOrders).set({ paidAmount: n2(paid), paymentStatus, dueDate, updatedAt: new Date() }).where(eq(schema.purchaseOrders.id, id));
+    return { ok: true };
+  });
+}
+
+export interface SupplierBalance { supplierId: string | null; supplierName: string; openDebt: number; poCount: number; currency: string }
+
+/** Tedarikçi bazında açık borç: iptal/taslak hariç siparişlerin (toplam − ödenen) toplamı. */
+export async function listSupplierBalances(tenantId: string): Promise<SupplierBalance[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select po.supplier_id, coalesce(s.name, 'Tedarikçisiz') as supplier_name,
+             max(po.currency) as currency, count(*)::int as po_count,
+             sum(po.total - po.paid_amount)::numeric as open_debt
+      from purchase_orders po
+      left join suppliers s on s.id = po.supplier_id
+      where po.status not in ('draft','cancelled') and (po.total - po.paid_amount) > 0.001
+      group by po.supplier_id, s.name
+      order by open_debt desc
+    `);
+    const list = ((rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown[])) as Record<string, unknown>[];
+    return list.map((r) => ({
+      supplierId: (r.supplier_id as string) ?? null, supplierName: r.supplier_name as string,
+      openDebt: Number(r.open_debt) || 0, poCount: Number(r.po_count) || 0, currency: (r.currency as string) || "TRY",
+    }));
   });
 }
 

@@ -3,7 +3,7 @@ import {
   createPurchaseOrder, listPurchaseOrdersPage, getPurchaseOrder, setPurchaseOrderStatus,
   receivePurchaseOrder, deletePurchaseOrder, purchasingStats, listReorderSuggestions, searchMscForPurchase,
   listSuppliersPage, getPurchaseOrder as getPO, getPurchasingSettings, savePurchasingSettings, getActiveAiConfigForTenant,
-  updateDraftPurchaseOrder, getGoodsReceipts,
+  updateDraftPurchaseOrder, getGoodsReceipts, setPurchasePayment, listSupplierBalances,
   type PoInput, type PoItemInput, type PoFilter, type PurchaseOrderStatus, type PurchaseOrderRow, type ReorderSuggestion,
   type PurchasingSettings, type PurchasingSettingsInput,
 } from "@velocity/db";
@@ -52,6 +52,16 @@ export async function updateDraftPurchaseAction(id: string, note: string | null,
 
 export async function getGoodsReceiptsAction(id: string) {
   return getGoodsReceipts(await tid(), id);
+}
+
+export async function setPurchasePaymentAction(id: string, paidAmount: number, dueDate: string | null): Promise<{ ok: boolean; error?: string }> {
+  // Öğlen UTC olarak sakla → saat dilimi kaymasıyla tarih bir gün geri gitmez.
+  const due = dueDate ? new Date(dueDate + "T12:00:00Z") : null;
+  return setPurchasePayment(await tid(), id, paidAmount, due && !isNaN(due.getTime()) ? due : null);
+}
+
+export async function getSupplierBalancesAction() {
+  return listSupplierBalances(await tid());
 }
 
 /** PO'yu tedarikçinin e-postasına gönderir (SMTP) ve durumu 'sent' yapar. useAi=true ise giriş metnini AI yazar. */

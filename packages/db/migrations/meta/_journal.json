@@ -596,6 +596,13 @@
       "when": 1783420008000,
       "tag": "0084_supplier_order_email_auto_cron",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1783420009000,
+      "tag": "0085_po_payment",
+      "breakpoints": true
     }
   ]
 }
