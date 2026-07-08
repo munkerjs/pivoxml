@@ -5,18 +5,22 @@ import { toast } from "sonner";
 import {
   BarChart3, TrendingUp, Trophy, PackageX, AlertTriangle, ArrowUpDown,
   ShoppingCart, Receipt, Wallet, Boxes, Loader2, RefreshCw, ExternalLink,
+  Store, Globe, PieChart, Coins,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { getSalesReport, type SalesReport, type SalesChannelOpt } from "./actions";
 
 const PERIODS = [
-  { days: 7, label: "Son 7 gün" },
-  { days: 30, label: "Son 30 gün" },
-  { days: 90, label: "Son 90 gün" },
+  { days: 7, label: "7 gün" },
+  { days: 30, label: "30 gün" },
+  { days: 90, label: "90 gün" },
+  { days: 180, label: "180 gün" },
+  { days: 365, label: "1 yıl" },
 ] as const;
 
 const money = (n: number, cur: string) =>
@@ -25,18 +29,28 @@ const nf = (n: number) => n.toLocaleString("tr-TR");
 
 export default function SalesReportClient({ channels }: { channels: SalesChannelOpt[] }) {
   const [selected, setSelected] = React.useState<string[]>(channels.map((c) => c.id));
+  const [mode, setMode] = React.useState<"preset" | "custom">("preset");
   const [days, setDays] = React.useState<number>(30);
+  const [from, setFrom] = React.useState("");
+  const [to, setTo] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [report, setReport] = React.useState<SalesReport | null>(null);
 
+  const sites = channels.filter((c) => c.kind === "site");
+  const markets = channels.filter((c) => c.kind === "marketplace");
+
   const toggle = (id: string) =>
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const setGroup = (ids: string[], on: boolean) =>
+    setSelected((s) => (on ? [...new Set([...s, ...ids])] : s.filter((x) => !ids.includes(x))));
 
   async function run() {
-    if (selected.length === 0) { toast.error("En az bir site seçin."); return; }
+    if (selected.length === 0) { toast.error("En az bir kanal seçin."); return; }
+    if (mode === "custom" && (!from || !to)) { toast.error("Başlangıç ve bitiş tarihi seçin."); return; }
+    if (mode === "custom" && from > to) { toast.error("Başlangıç tarihi bitişten büyük olamaz."); return; }
     setLoading(true);
     try {
-      const r = await getSalesReport({ channelIds: selected, days });
+      const r = await getSalesReport(mode === "custom" ? { channelIds: selected, from, to } : { channelIds: selected, days });
       setReport(r);
       if (r.channelErrors.length) r.channelErrors.forEach((e) => toast.warning(`${e.name}: ${e.error}`));
     } catch (e) {
@@ -49,41 +63,64 @@ export default function SalesReportClient({ channels }: { channels: SalesChannel
   if (channels.length === 0) {
     return (
       <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">
-        Aktif WooCommerce siteniz yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link>&apos;den ekleyip bağlantıyı aktif edin.
-        <p className="mt-2 text-xs">Not: SmartStore siparişlerinde ürün-bazlı satış verisi API&apos;den gelmediği için bu rapor şimdilik yalnız WooCommerce sitelerini kapsar.</p>
+        Aktif bağlı kanalınız yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link> veya <Link href="/marketplaces" className="text-primary hover:underline">Pazaryeri</Link>&apos;nden ekleyip bağlantıyı aktif edin.
+        <p className="mt-2 text-xs">Not: SmartStore siparişlerinde ürün-bazlı satış verisi API&apos;den gelmediği için o kanallar kapsam dışıdır.</p>
       </CardContent></Card>
     );
   }
+
+  const ChannelGroup = ({ title, Icon, list }: { title: string; Icon: typeof Store; list: SalesChannelOpt[] }) => {
+    if (list.length === 0) return null;
+    const ids = list.map((c) => c.id);
+    const allOn = ids.every((id) => selected.includes(id));
+    return (
+      <div>
+        <div className="mb-2 flex items-center gap-2">
+          <Icon className="size-4 text-muted-foreground" />
+          <p className="text-sm font-medium">{title}</p>
+          <button type="button" onClick={() => setGroup(ids, !allOn)} className="text-xs text-primary hover:underline">
+            {allOn ? "Hiçbiri" : "Tümü"}
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {list.map((c) => {
+            const on = selected.includes(c.id);
+            return (
+              <button key={c.id} type="button" onClick={() => toggle(c.id)}
+                className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:border-primary/40"}`}>
+                {c.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
       {/* Kontroller */}
       <Card>
         <CardContent className="space-y-4 pt-6">
-          <div>
-            <p className="mb-2 text-sm font-medium">Siteler</p>
-            <div className="flex flex-wrap gap-2">
-              {channels.map((c) => {
-                const on = selected.includes(c.id);
-                return (
-                  <button key={c.id} type="button" onClick={() => toggle(c.id)}
-                    className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:border-primary/40"}`}>
-                    {c.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="mb-2 text-sm font-medium">Dönem</p>
-              <div className="inline-flex rounded-lg border p-0.5">
-                {PERIODS.map((p) => (
-                  <button key={p.days} type="button" onClick={() => setDays(p.days)}
-                    className={`rounded-md px-3 py-1.5 text-sm transition-colors ${days === p.days ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                    {p.label}
-                  </button>
-                ))}
+          <ChannelGroup title="Siteler" Icon={Globe} list={sites} />
+          <ChannelGroup title="Pazaryerleri" Icon={Store} list={markets} />
+          <div className="flex flex-wrap items-end justify-between gap-3 border-t pt-4">
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Dönem</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border p-0.5">
+                  {PERIODS.map((p) => (
+                    <button key={p.days} type="button" onClick={() => { setMode("preset"); setDays(p.days); }}
+                      className={`rounded-md px-3 py-1.5 text-sm transition-colors ${mode === "preset" && days === p.days ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <div className={`inline-flex items-center gap-1.5 rounded-lg border p-1 ${mode === "custom" ? "border-primary bg-primary/5" : ""}`}>
+                  <Input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setMode("custom"); }} className="h-8 w-[9.5rem]" />
+                  <span className="text-xs text-muted-foreground">→</span>
+                  <Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setMode("custom"); }} className="h-8 w-[9.5rem]" />
+                </div>
               </div>
             </div>
             <Button onClick={run} disabled={loading}>
@@ -109,22 +146,30 @@ function Results({ report, loading }: { report: SalesReport; loading: boolean })
   const cur = report.currency;
   const kpis = [
     { label: "Ciro", value: money(report.kpis.revenue, cur), icon: Wallet, tint: "text-emerald-600" },
+    { label: "Tahmini Kâr", value: report.kpis.profit != null ? money(report.kpis.profit, cur) : "—", icon: Coins, tint: "text-teal-600" },
     { label: "Sipariş", value: nf(report.kpis.orders), icon: Receipt, tint: "text-sky-600" },
     { label: "Ortalama Sepet", value: money(report.kpis.aov, cur), icon: ShoppingCart, tint: "text-violet-600" },
     { label: "Satılan Adet", value: nf(report.kpis.units), icon: Boxes, tint: "text-amber-600" },
   ];
   const dayMax = Math.max(1, ...report.daily.map((d) => d.revenue));
+  const chMax = Math.max(1, ...report.byChannel.map((c) => c.revenue));
+  const srcTotal = Math.max(1, report.bySource.reduce((s, x) => s + x.revenue, 0));
+  const srcLabel = (s: string) => (s === "manual" ? "Manuel ürünler" : s === "feed" ? "Feed / havuz ürünleri" : "Eşleşmeyen");
+  const srcTint = (s: string) => (s === "manual" ? "bg-violet-500" : s === "feed" ? "bg-sky-500" : "bg-muted-foreground/40");
 
   return (
     <div className={`space-y-6 ${loading ? "pointer-events-none opacity-60" : ""}`}>
+      <p className="text-sm text-muted-foreground">
+        <span className="font-medium text-foreground">{report.meta.label}</span> · {report.meta.channels} kanal · {report.meta.from} → {report.meta.to}
+      </p>
       {report.meta.capped && (
         <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700">
-          Sipariş sayısı yüksek — her siteden en fazla 1000 sipariş okundu; toplamlar bu tavana göre olabilir.
+          Sipariş sayısı yüksek — her kanaldan en fazla 1000 sipariş okundu; toplamlar bu tavana göre olabilir.
         </p>
       )}
 
       {/* KPI kartları */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {kpis.map((k) => {
           const Icon = k.icon;
           return (
@@ -160,6 +205,61 @@ function Results({ report, loading }: { report: SalesReport; loading: boolean })
         </Card>
       )}
 
+      {/* Kanal + kaynak kırılımı */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {report.byChannel.length > 0 && (
+          <Card>
+            <CardContent className="pt-6">
+              <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4 text-primary" /> Kanal Kırılımı</h3>
+              <div className="space-y-3">
+                {report.byChannel.map((c) => (
+                  <div key={c.id}>
+                    <div className="mb-1 flex items-center justify-between gap-2 text-sm">
+                      <span className="flex items-center gap-1.5 truncate">
+                        {c.kind === "marketplace" ? <Store className="size-3.5 text-muted-foreground" /> : <Globe className="size-3.5 text-muted-foreground" />}
+                        <span className="truncate">{c.name}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums font-medium">{money(c.revenue, cur)}</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary" style={{ width: `${(c.revenue / chMax) * 100}%` }} />
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{nf(c.orders)} sipariş · {nf(c.units)} adet</p>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {report.bySource.length > 0 && (
+          <Card>
+            <CardContent className="pt-6">
+              <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><PieChart className="size-4 text-primary" /> Ürün Kaynağına Göre Ciro</h3>
+              <div className="mb-4 flex h-3 w-full overflow-hidden rounded-full">
+                {report.bySource.map((s) => (
+                  <div key={s.source} className={srcTint(s.source)} style={{ width: `${(s.revenue / srcTotal) * 100}%` }} title={`${srcLabel(s.source)}: ${money(s.revenue, cur)}`} />
+                ))}
+              </div>
+              <div className="space-y-2">
+                {report.bySource.map((s) => (
+                  <div key={s.source} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="flex items-center gap-2">
+                      <span className={`size-2.5 rounded-full ${srcTint(s.source)}`} />
+                      {srcLabel(s.source)}
+                    </span>
+                    <span className="tabular-nums text-muted-foreground">
+                      {money(s.revenue, cur)} · %{Math.round((s.revenue / srcTotal) * 100)}
+                      {s.profit != null && <span className="ml-2 text-emerald-600">kâr {money(s.profit, cur)}</span>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
       {/* Grid tabları */}
       <Tabs defaultValue="best">
         <TabsList className="flex-wrap">
@@ -177,6 +277,7 @@ function Results({ report, loading }: { report: SalesReport; loading: boolean })
             defaultSort="units"
             columns={[
               { key: "name", label: "Ürün", render: (r) => <ProductCell name={r.name} sku={r.sku} mscId={r.mscId} /> },
+              { key: "source", label: "Kaynak", render: (r) => <SourceBadge source={r.source} /> },
               { key: "units", label: "Satılan", align: "right", sortVal: (r) => r.units, render: (r) => nf(r.units) },
               { key: "revenue", label: "Ciro", align: "right", sortVal: (r) => r.revenue, render: (r) => money(r.revenue, cur) },
               { key: "profit", label: "Tahmini Kâr", align: "right", sortVal: (r) => r.profit ?? -Infinity, render: (r) => <ProfitCell v={r.profit} cur={cur} /> },
@@ -249,6 +350,12 @@ function ProductCell({ name, sku, mscId }: { name: string; sku: string; mscId: s
       )}
     </div>
   );
+}
+
+function SourceBadge({ source }: { source: "manual" | "feed" | null }) {
+  if (source === "manual") return <Badge variant="secondary" className="bg-violet-500/10 text-violet-600">Manuel</Badge>;
+  if (source === "feed") return <Badge variant="secondary" className="bg-sky-500/10 text-sky-600">Feed</Badge>;
+  return <span className="text-xs text-muted-foreground">eşleşme yok</span>;
 }
 
 function ProfitCell({ v, cur }: { v: number | null; cur: string }) {
