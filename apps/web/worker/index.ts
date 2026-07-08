@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash } from "@velocity/db";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
@@ -109,6 +109,7 @@ function nextAfter(expr: string, from: Date): Date | null {
   } catch { return null; }
 }
 
+let lastTrashPurge = 0; // çöp kutusu purge zaman damgası (günde bir)
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
 setInterval(async () => {
   try {
@@ -149,6 +150,13 @@ setInterval(async () => {
         await enqueueVisibility({ tenantId: t.tenantId, targetId: t.id, trigger: "scheduled" });
         await setVisibilityLastRun(t.tenantId, t.id, now);
       }
+    }
+
+    // Çöp kutusu: 30 günü geçen silinmiş ürünleri kalıcı sil (günde bir kez — tüm tenant'lar).
+    if (now.getTime() - lastTrashPurge >= 86_400_000) {
+      lastTrashPurge = now.getTime();
+      try { const n = await purgeExpiredMscTrash(30); if (n > 0) console.log(`[trash-purge] ${n} ürün kalıcı silindi`); }
+      catch (e) { console.error("[trash-purge]", (e as Error).message); }
     }
 
     // Manuel senkron: feed'siz (manuel + devralınan) ürünleri cron'a göre sitelere + pazaryerlerine push.

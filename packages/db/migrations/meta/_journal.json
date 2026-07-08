@@ -561,6 +561,13 @@
       "when": 1783420003000,
       "tag": "0079_smtp_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1783420004000,
+      "tag": "0080_msc_soft_delete",
+      "breakpoints": true
     }
   ]
 }

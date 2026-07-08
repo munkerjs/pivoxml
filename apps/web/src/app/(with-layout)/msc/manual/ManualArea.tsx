@@ -20,6 +20,7 @@ export function ManualArea({ facets, catalog, manualSync, cronPresets }: { facet
         <TabsTrigger value="category">Kategoriler</TabsTrigger>
         <TabsTrigger value="unit">Stok Birimi</TabsTrigger>
         <TabsTrigger value="vat">KDV Oranları</TabsTrigger>
+        <TabsTrigger value="trash">Çöp Kutusu</TabsTrigger>
       </TabsList>
 
       <TabsContent value="products" className="pt-4">
@@ -43,6 +44,10 @@ export function ManualArea({ facets, catalog, manualSync, cronPresets }: { facet
       </TabsContent>
       <TabsContent value="vat" className="pt-4">
         <CatalogManager kind="vat" title="KDV Oranları" placeholder="Ör. 20" numeric initial={catalog.vats} />
+      </TabsContent>
+      <TabsContent value="trash" className="pt-4">
+        <p className="mb-3 text-sm text-muted-foreground">Silinen ürünler burada 30 gün tutulur; süre dolunca otomatik kalıcı silinir. Geri alabilir veya hemen kalıcı silebilirsiniz.</p>
+        <Card><CardContent><MscGrid baseFilter={{ source: "manual", trashed: "yes" }} facets={facets} /></CardContent></Card>
       </TabsContent>
     </Tabs>
   );

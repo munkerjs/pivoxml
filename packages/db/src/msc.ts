@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, sql, type SQL } from "drizzle-orm";
-import { withTenant } from "./client";
+import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
 
 /**
@@ -281,6 +281,48 @@ export async function deleteMasterStockCards(tenantId: string, ids: string[]): P
   });
 }
 
+/** Çöp kutusuna taşı (soft delete). Yayını olsa bile taşınır; listelerden/senkrondan düşer, 30 gün sonra kalıcı silinir. */
+export async function softDeleteMscs(tenantId: string, ids: string[]): Promise<{ deleted: number }> {
+  if (ids.length === 0) return { deleted: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.update(schema.masterStockCards).set({ deletedAt: new Date(), updatedAt: new Date() })
+      .where(and(inArray(schema.masterStockCards.id, ids), sql`${schema.masterStockCards.deletedAt} is null`))
+      .returning({ id: schema.masterStockCards.id });
+    return { deleted: r.length };
+  });
+}
+
+/** Çöp kutusundan geri al. */
+export async function restoreMscs(tenantId: string, ids: string[]): Promise<{ restored: number }> {
+  if (ids.length === 0) return { restored: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.update(schema.masterStockCards).set({ deletedAt: null, updatedAt: new Date() })
+      .where(and(inArray(schema.masterStockCards.id, ids), sql`${schema.masterStockCards.deletedAt} is not null`))
+      .returning({ id: schema.masterStockCards.id });
+    return { restored: r.length };
+  });
+}
+
+/** Çöp kutusundaki ürünü KALICI sil (yayın kayıtları FK cascade ile gider). */
+export async function purgeMscs(tenantId: string, ids: string[]): Promise<{ purged: number }> {
+  if (ids.length === 0) return { purged: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.delete(schema.masterStockCards)
+      .where(and(inArray(schema.masterStockCards.id, ids), sql`${schema.masterStockCards.deletedAt} is not null`))
+      .returning({ id: schema.masterStockCards.id });
+    return { purged: r.length };
+  });
+}
+
+/** 30 günden eski çöp kayıtlarını TÜM tenant'larda kalıcı siler (worker günlük çağırır). */
+export async function purgeExpiredMscTrash(days = 30): Promise<number> {
+  const rows = await getDb().execute(sql`
+    delete from master_stock_cards where deleted_at is not null and deleted_at < now() - make_interval(days => ${days}) returning id
+  `);
+  const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+  return (list as unknown[]).length;
+}
+
 export async function updateMasterStockCard(tenantId: string, id: string, patch: Partial<MscInput>): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     const set: Record<string, unknown> = { updatedAt: new Date() };
@@ -385,6 +427,8 @@ export interface MscFilters {
   published?: "yes" | "no"; sold?: "yes" | "no";
   /** manual = feed'siz (elle açılmış) kartlar; feed = XML kaynaklı kartlar. */
   source?: "manual" | "feed";
+  /** "yes" → yalnız çöp kutusundakiler; verilmezse çöptekiler HARİÇ (varsayılan). */
+  trashed?: "yes";
 }
 export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[] }
 
@@ -437,6 +481,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.sold === "no") conds.push(sql`not ${soldExists}`);
     if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
     if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
+    // Çöp kutusu: varsayılan olarak silinmişler HARİÇ; trashed="yes" ise yalnız silinmişler.
+    conds.push(f.trashed === "yes" ? sql`${c.deletedAt} is not null` : sql`${c.deletedAt} is null`);
     const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const SORT = { name: c.name, sku: c.sku, brand: c.brand, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt } as const;

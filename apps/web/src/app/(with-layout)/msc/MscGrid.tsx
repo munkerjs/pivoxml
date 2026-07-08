@@ -16,7 +16,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -54,6 +54,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
+  const trash = baseFilter?.trashed === "yes"; // Çöp Kutusu görünümü
   const [del, setDel] = useState<MscRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const removeMsc = async () => {
@@ -62,14 +63,22 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     const r = await deleteMscs([del.id]);
     setDeleting(false); setDel(null);
     if (!r.ok) { toast.error(r.error ?? "Silinemedi"); return; }
-    if ((r.blocked ?? 0) > 0) toast.error("Silinemedi: ürün bir sitede yayında — önce yayından kaldırın.");
-    else { toast.success("Ürün kartı silindi"); setReloadKey((k) => k + 1); }
+    toast.success("Ürün çöp kutusuna taşındı (30 gün içinde geri alınabilir)"); setReloadKey((k) => k + 1);
+  };
+  const restoreMsc = async (r: MscRow) => {
+    const res = await restoreMscsAction([r.id]);
+    if (res.ok) { toast.success("Ürün geri alındı"); setReloadKey((k) => k + 1); } else toast.error(res.error ?? "Geri alınamadı");
+  };
+  const purgeMsc = async (r: MscRow) => {
+    if (!(await confirmDialog({ title: "Kalıcı Sil", text: `"${r.name}" kalıcı silinecek — geri alınamaz. Bağlı yayın kayıtları da silinir. Emin misiniz?`, confirmText: "Kalıcı Sil" }))) return;
+    const res = await purgeMscsAction([r.id]);
+    if (res.ok) { toast.success("Ürün kalıcı silindi"); setReloadKey((k) => k + 1); } else toast.error(res.error ?? "Silinemedi");
   };
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
   const eff = { ...filters, ...baseFilter }; // baseFilter her zaman geçerli (ör. Satıştaki Ürünler → sold:"yes")
 
-  // Toplu işlemler — yalnız Manuel Ürünler görünümünde (baseFilter.source === "manual").
-  const manual = baseFilter?.source === "manual";
+  // Toplu işlemler — yalnız Manuel Ürünler görünümünde (çöp kutusunda değil).
+  const manual = baseFilter?.source === "manual" && !trash;
   const [selIds, setSelIds] = useState<string[]>([]);
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
@@ -216,7 +225,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       initialData={reloadKey === 0 ? initialData : undefined}
       enableSelection={manual}
       onSelectionChange={manual ? setSelIds : undefined}
-      rowActions={(r): RowAction[] => [{ label: "Sil", danger: true, onClick: () => setDel(r) }]}
+      rowActions={(r): RowAction[] => trash
+        ? [{ label: "Geri Al", onClick: () => restoreMsc(r) }, { label: "Kalıcı Sil", danger: true, onClick: () => purgeMsc(r) }]
+        : [{ label: "Sil", danger: true, onClick: () => setDel(r) }]}
     />
 
     <Modal open={pubOpen} onClose={() => !bulkBusy && setPubOpen(false)} title={`Toplu Yayınla (${selIds.length} ürün)`}>
@@ -231,10 +242,10 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     </Modal>
     <Modal open={!!del} onClose={() => !deleting && setDel(null)} title="Ürün Kartını Sil">
       <div className="space-y-3">
-        <p className="text-sm"><strong>{del?.name || "—"}</strong> kartı silinecek. Sitede yayında olan kartlar silinemez (önce yayından kaldırılmalı). Bu işlem geri alınamaz.</p>
+        <p className="text-sm"><strong>{del?.name || "—"}</strong> kartı <strong>çöp kutusuna</strong> taşınacak. Yayında olsa bile taşınır; listelerden ve senkrondan düşer. <strong>30 gün içinde</strong> Çöp Kutusu&apos;ndan geri alabilirsiniz, sonra otomatik kalıcı silinir. (Sitedeki ürüne dokunulmaz.)</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setDel(null)} disabled={deleting}>Vazgeç</Button>
-          <Button variant="destructive" onClick={removeMsc} disabled={deleting}>Sil</Button>
+          <Button variant="destructive" onClick={removeMsc} disabled={deleting}>Çöp Kutusuna Taşı</Button>
         </div>
       </div>
     </Modal>

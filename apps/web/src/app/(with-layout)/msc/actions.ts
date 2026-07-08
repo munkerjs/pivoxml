@@ -1,5 +1,5 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -49,13 +49,28 @@ export async function createManualMsc(input: ManualMscInput): Promise<{ ok: bool
 }
 
 /** MSC sil — yayında olanlar silinmez (önce siteden yayından kaldırılmalı). */
-export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?: number; blocked?: number; error?: string }> {
+/** Çöp kutusuna taşı (soft delete) — yayında olsa bile. 30 gün içinde geri alınabilir, sonra kalıcı silinir. */
+export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  try {
-    const r = await deleteMasterStockCards(tid, ids);
-    return { ok: true, deleted: r.deleted, blocked: r.blocked };
-  } catch (e) { return { ok: false, error: (e as Error).message }; }
+  try { const r = await softDeleteMscs(tid, ids); return { ok: true, deleted: r.deleted }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Çöp kutusundan geri al. */
+export async function restoreMscsAction(ids: string[]): Promise<{ ok: boolean; restored?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { const r = await restoreMscs(tid, ids); return { ok: true, restored: r.restored }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Çöp kutusundan KALICI sil (geri alınamaz; yayın kayıtları da silinir). */
+export async function purgeMscsAction(ids: string[]): Promise<{ ok: boolean; purged?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { const r = await purgeMscs(tid, ids); return { ok: true, purged: r.purged }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Bir feed'in "İskonto Kullan" ayarını hızlıca açar + iskontoları kaynaktan MSC'lere geri getirir. */

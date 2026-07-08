@@ -267,6 +267,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   // Kilitli alanlar (senkron bunları güncellemez)
   lockedFields: jsonb("locked_fields").$type<string[]>().notNull().default([]),
   customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
+  // Çöp kutusu: doluysa ürün silinmiş sayılır (listelerden ve senkrondan hariç). 30 gün sonra worker kalıcı siler.
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

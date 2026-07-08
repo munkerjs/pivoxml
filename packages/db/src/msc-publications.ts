@@ -7,9 +7,10 @@ export type PublicationStatus = "draft" | "published" | "removed";
 /** En az bir kanalda yayında (woo_product_id dolu) olan benzersiz MSC id'leri. */
 export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
   return withTenant(tenantId, async (tx) => {
-    const rows = await tx.selectDistinct({ mscId: schema.mscPublications.mscId })
-      .from(schema.mscPublications)
-      .where(isNotNull(schema.mscPublications.wooProductId));
+    const p = schema.mscPublications, m = schema.masterStockCards;
+    const rows = await tx.selectDistinct({ mscId: p.mscId })
+      .from(p).innerJoin(m, eq(m.id, p.mscId))
+      .where(and(isNotNull(p.wooProductId), isNull(m.deletedAt)));
     return rows.map((r) => r.mscId);
   });
 }
@@ -23,7 +24,7 @@ export async function listFeedlessPublishedMscIds(tenantId: string): Promise<str
     const rows = await tx.selectDistinct({ mscId: p.mscId })
       .from(p).innerJoin(m, eq(m.id, p.mscId))
       .where(and(
-        isNull(m.feedId), isNull(m.sourceFeedProductId),
+        isNull(m.feedId), isNull(m.sourceFeedProductId), isNull(m.deletedAt),
         eq(p.status, "published"),
         or(isNotNull(p.wooProductId), isNotNull(p.externalSku)),
       ));
@@ -73,6 +74,7 @@ export async function listPublishedMscIdsByFeed(tenantId: string, feedId: string
         or(isNotNull(schema.mscPublications.wooProductId), ne(schema.mscPublications.externalSku, "")),
         eq(schema.masterStockCards.feedId, feedId),
         ne(schema.mscPublications.status, "removed"),
+        isNull(schema.masterStockCards.deletedAt),
       ));
     return rows.map((r) => r.mscId);
   });
