@@ -240,13 +240,26 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
             <p className="py-6 text-center text-sm text-muted-foreground">Seçili aralıkta veri yok.</p>
           ) : (
             <>
-              <div className="flex h-36 items-end gap-0.5">
-                {daily.map((d) => (
-                  <div key={d.date} className="group relative flex-1" title={`${new Date(d.date).toLocaleDateString("tr-TR")} · ${fmtMoney(String(d.revenue), "TRY")} · ${d.orders} sipariş`}>
-                    <div className="w-full rounded-t bg-primary/70 transition-colors group-hover:bg-primary" style={{ height: `${dayMax ? Math.max(2, (d.revenue / dayMax) * 100) : 0}%` }} />
+              {(() => {
+                const n = daily.length;
+                const x = (i: number) => (n > 1 ? (i / (n - 1)) * 100 : 50);
+                const y = (v: number) => 100 - (dayMax > 0 ? (v / dayMax) * 92 : 0) - 4; // 4-96 arası, üst/alt pay
+                const line = daily.map((d, i) => `${x(i).toFixed(2)},${y(d.revenue).toFixed(2)}`).join(" ");
+                const area = `0,100 ${line} 100,100`;
+                return (
+                  <div className="relative h-40 w-full">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+                      <polygon points={area} fill="var(--primary)" opacity="0.12" />
+                      <polyline points={line} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+                      {daily.map((d, i) => (
+                        <circle key={d.date} cx={x(i)} cy={y(d.revenue)} r="1.6" fill="var(--primary)" vectorEffect="non-scaling-stroke">
+                          <title>{`${new Date(d.date).toLocaleDateString("tr-TR")} · ${fmtMoney(String(d.revenue), "TRY")} · ${d.orders} sipariş`}</title>
+                        </circle>
+                      ))}
+                    </svg>
                   </div>
-                ))}
-              </div>
+                );
+              })()}
               <div className="mt-2 flex justify-between text-xs text-muted-foreground">
                 <span>{new Date(daily[0].date).toLocaleDateString("tr-TR")}</span>
                 <span>Toplam: {fmtMoney(String(totalRevenue), "TRY")}</span>

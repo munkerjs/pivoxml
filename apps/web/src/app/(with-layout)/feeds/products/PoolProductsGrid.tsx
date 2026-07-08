@@ -184,13 +184,13 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         hideSearch
         enableColumnToggle
         defaultColumnVisibility={hiddenDiscounts}
-        enableSelection
-        bulkActions={[{
+        enableSelection={activeView !== "removed"}
+        bulkActions={activeView === "removed" ? undefined : [{
           label: "Toplu İşleme Al",
           confirm: "Seçili ürünler işleme alınsın mı? (Zaten işlemde olanlar atlanır)",
           run: async (ids) => { const r = await bulkConvertToMsc(ids); toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); notifyPendingChanged(); },
         }]}
-        rowActions={rowActions}
+        rowActions={activeView === "removed" ? undefined : rowActions}
         filtersSlot={filtersSlot}
         onApplyFilters={apply}
         onClearFilters={clear}

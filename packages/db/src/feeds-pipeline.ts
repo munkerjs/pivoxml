@@ -87,7 +87,29 @@ export type EvalOutcome =
   | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot; missingField?: string };
 
 const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
-const iOrNull = (v?: string) => (v != null && v !== "" ? Math.trunc(parseFloat(v.replace(",", ".")) || 0) : null);
+/** Numeric kolonlara giden ham metni güvenli ondalık string'e çevirir (yoksa null → PG cast hatası olmaz).
+ *  "199,90 TL" → "199.9", "1.234,56" → "1234.56", "1,299.00" → "1299", "N/A" → null.
+ *  DB'de numeric ama XML'de çoğu zaman string/biçimli geldiğinden sisteme otomatik anlatır. */
+export function numStrOrNull(v?: string | null): string | null {
+  if (v == null) return null;
+  let s = String(v).trim();
+  if (s === "") return null;
+  s = s.replace(/[^0-9.,-]/g, ""); // para birimi/harf/boşluk temizle
+  if (!/[0-9]/.test(s)) return null;
+  const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
+  if (lastComma > -1 && lastDot > -1) {
+    // hem virgül hem nokta → sonuncusu ondalık ayırıcı, diğerleri binlik
+    if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
+    else s = s.replace(/,/g, "");
+  } else if (lastComma > -1) {
+    s = s.replace(",", "."); // yalnız virgül → TR ondalık
+  }
+  const parts = s.split(".");
+  if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1]; // fazladan nokta = binlik
+  const n = parseFloat(s);
+  return isFinite(n) ? String(n) : null;
+};
+const iOrNull = (v?: string) => { const s = numStrOrNull(v); return s == null ? null : Math.trunc(parseFloat(s)); };
 const snap = (p: Record<string, string>): ProductSnapshot => ({ name: sOrNull(p.name), sku: sOrNull(p.sku), price: sOrNull(p.price), stock: sOrNull(p.stock), currency: sOrNull(p.currency), stockUnit: sOrNull(p.stockUnit), vat: sOrNull(p.vat) });
 const EMPTY_SNAP: ProductSnapshot = { name: null, sku: null, price: null, stock: null, currency: null, stockUnit: null, vat: null };
 
@@ -125,11 +147,11 @@ export function evaluateProduct(
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     sefUrl: sOrNull(fin.sefUrl), metaTitle: sOrNull(fin.metaTitle), metaDescription: sOrNull(fin.metaDescription),
-    price: sOrNull(fin.price), priceConverted: sOrNull(fin.priceConverted), currency: sOrNull(fin.currency),
+    price: numStrOrNull(fin.price), priceConverted: numStrOrNull(fin.priceConverted), currency: sOrNull(fin.currency),
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
-    stockUnit: sOrNull(fin.stockUnit), en: sOrNull(fin.en), boy: sOrNull(fin.boy), yukseklik: sOrNull(fin.yukseklik),
-    genislik: sOrNull(fin.genislik), weight: sOrNull(fin.weight), extraShipping: sOrNull(fin.extraShipping),
-    discount1: sOrNull(fin.discount1), discount2: sOrNull(fin.discount2), discount3: sOrNull(fin.discount3), discount4: sOrNull(fin.discount4), discount5: sOrNull(fin.discount5),
+    stockUnit: sOrNull(fin.stockUnit), en: numStrOrNull(fin.en), boy: numStrOrNull(fin.boy), yukseklik: numStrOrNull(fin.yukseklik),
+    genislik: numStrOrNull(fin.genislik), weight: numStrOrNull(fin.weight), extraShipping: numStrOrNull(fin.extraShipping),
+    discount1: numStrOrNull(fin.discount1), discount2: numStrOrNull(fin.discount2), discount3: numStrOrNull(fin.discount3), discount4: numStrOrNull(fin.discount4), discount5: numStrOrNull(fin.discount5),
     images: mapped.images, status: true, customValues: Object.keys(customValues).length ? customValues : undefined, dataHash: dataHash(hashSrc, mapped.images),
   };
   return { kind: "ready", input };
