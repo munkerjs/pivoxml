@@ -5,6 +5,7 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedTabs } from "../../FeedTabs";
 import { MappingsTable } from "./MappingsTable";
+import { MappingHelp } from "./MappingHelp";
 
 export default async function FeedMappingsPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
@@ -21,6 +22,7 @@ export default async function FeedMappingsPage({ params }: { params: Promise<{ i
     <div>
       <PageHeader title={feed.name} parent="Tedarikçi Feedleri" parentHref="/feeds" />
       <FeedTabs feedId={id} />
+      <MappingHelp />
 
       <Card>
         <CardHeader><CardTitle>Alan Eşleştirmeleri</CardTitle></CardHeader>
