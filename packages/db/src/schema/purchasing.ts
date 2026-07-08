@@ -8,6 +8,7 @@ export const purchasingSettings = pgTable("purchasing_settings", {
   tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
   autoEnabled: boolean("auto_enabled").notNull().default(false),   // düşük stoktan otomatik draft PO üret
   autoSend: boolean("auto_send").notNull().default(false),         // otomatik oluşturulan PO'yu tedarikçiye e-postayla gönder
+  autoCron: text("auto_cron"),                                     // çalışma zamanlaması (cron); boşsa günde bir
   aiEmail: boolean("ai_email").notNull().default(false),           // e-posta metnini AI yazsın
   aiInstructions: text("ai_instructions"),                         // AI'ya ek ton/talimat
   requireSupplierStock: boolean("require_supplier_stock").notNull().default(true), // yalnız tedarikçide stoğu olanları sipariş et

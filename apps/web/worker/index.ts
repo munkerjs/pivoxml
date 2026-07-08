@@ -111,7 +111,6 @@ function nextAfter(expr: string, from: Date): Date | null {
 }
 
 let lastTrashPurge = 0; // çöp kutusu purge zaman damgası (günde bir)
-let lastAutoProcure = 0; // otomatik tedarik zaman damgası (günde bir)
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
 setInterval(async () => {
   try {
@@ -161,15 +160,18 @@ setInterval(async () => {
       catch (e) { console.error("[trash-purge]", (e as Error).message); }
     }
 
-    // Otomatik tedarik: ayarı açık tenant'lar için düşük stoktan draft PO üret (günde bir kez).
-    if (now.getTime() - lastAutoProcure >= 86_400_000) {
-      lastAutoProcure = now.getTime();
-      for (const tid of await listTenantsWithAutoProcurement()) {
-        try {
-          const r = await runAutoProcurement(tid);
-          if (r.created > 0 || r.errors.length) console.log(`[auto-procure] ${tid}: ${r.created} PO, ${r.sent} gönderildi, ${r.errors.length} hata`);
-        } catch (e) { console.error("[auto-procure]", tid, (e as Error).message); }
-      }
+    // Otomatik tedarik: ayarı açık tenant'lar için zamanlamaya (cron) göre düşük stoktan draft PO üret.
+    // cron boşsa günde bir; runAutoProcurement lastRunAt'ı kendi günceller → aynı slotta tekrar çalışmaz.
+    for (const t of await listTenantsWithAutoProcurement()) {
+      const from = t.lastRunAt ?? new Date(now.getTime() - 86_400_000);
+      const due = t.cron && t.cron !== "manual"
+        ? (() => { const n = nextAfter(t.cron, from); return !!n && n.getTime() <= now.getTime(); })()
+        : now.getTime() - from.getTime() >= 86_400_000;
+      if (!due) continue;
+      try {
+        const r = await runAutoProcurement(t.id);
+        if (r.created > 0 || r.errors.length) console.log(`[auto-procure] ${t.id}: ${r.created} PO, ${r.sent} gönderildi, ${r.errors.length} hata`);
+      } catch (e) { console.error("[auto-procure]", t.id, (e as Error).message); }
     }
 
     // Manuel senkron: feed'siz (manuel + devralınan) ürünleri cron'a göre sitelere + pazaryerlerine push.

@@ -104,7 +104,7 @@ export async function savePurchasingSettingsAction(input: PurchasingSettingsInpu
 
 export async function listPurchaseSuppliers(): Promise<{ id: string; name: string; email: string | null }[]> {
   const { rows } = await listSuppliersPage(await tid(), { pageIndex: 0, pageSize: 500 });
-  return rows.map((r) => ({ id: r.id, name: r.name, email: r.email || r.techContactEmail || null }));
+  return rows.map((r) => ({ id: r.id, name: r.name, email: r.orderEmail || r.email || r.techContactEmail || null }));
 }
 
 export async function searchPurchaseProducts(q: string, supplierId?: string | null) {

@@ -9,8 +9,19 @@ import { savePurchasingSettingsAction } from "../actions";
 
 interface Initial {
   autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions: string | null;
-  requireSupplierStock: boolean; lastRunAt: string | null;
+  requireSupplierStock: boolean; autoCron: string | null; lastRunAt: string | null;
 }
+
+const CRON_PRESETS: { v: string; label: string }[] = [
+  { v: "", label: "Günde bir kez (varsayılan)" },
+  { v: "0 9 * * *", label: "Her gün 09:00" },
+  { v: "0 12 * * *", label: "Her gün 12:00" },
+  { v: "0 16 * * *", label: "Her gün 16:00" },
+  { v: "0 18 * * *", label: "Her gün 18:00" },
+  { v: "0 */2 * * *", label: "2 saatte bir" },
+  { v: "0 */6 * * *", label: "6 saatte bir" },
+  { v: "0 * * * *", label: "Saatte bir" },
+];
 
 function Toggle({ checked, onChange, label, desc, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: React.ReactNode; desc: string; disabled?: boolean }) {
   return (
@@ -30,11 +41,12 @@ export default function SettingsForm({ initial }: { initial: Initial }) {
   const [aiEmail, setAiEmail] = React.useState(initial.aiEmail);
   const [aiInstructions, setAiInstructions] = React.useState(initial.aiInstructions ?? "");
   const [requireSupplierStock, setRequireSupplierStock] = React.useState(initial.requireSupplierStock);
+  const [autoCron, setAutoCron] = React.useState(initial.autoCron ?? "");
   const [saving, setSaving] = React.useState(false);
 
   const save = async () => {
     setSaving(true);
-    const r = await savePurchasingSettingsAction({ autoEnabled, autoSend, aiEmail, aiInstructions: aiInstructions || null, requireSupplierStock });
+    const r = await savePurchasingSettingsAction({ autoEnabled, autoSend, aiEmail, aiInstructions: aiInstructions || null, requireSupplierStock, autoCron: autoCron || null });
     setSaving(false);
     if (r.ok) toast.success("Tedarik ayarları kaydedildi."); else toast.error(r.error ?? "Kaydedilemedi.");
   };
@@ -53,6 +65,14 @@ export default function SettingsForm({ initial }: { initial: Initial }) {
           <Toggle checked={autoSend} onChange={setAutoSend} disabled={!autoEnabled}
             label="Oluşan siparişi tedarikçiye otomatik e-postayla gönder"
             desc="Kapalıysa siparişler Taslak kalır; siz gözden geçirip gönderirsiniz. Açıksa SMTP + tedarikçi e-postası gerekir." />
+          <div className={`space-y-1.5 rounded-lg border p-3 ${!autoEnabled ? "opacity-50" : ""}`}>
+            <label className="text-sm font-medium">Çalışma zamanlaması</label>
+            <select value={autoCron} disabled={!autoEnabled} onChange={(e) => setAutoCron(e.target.value)}
+              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+              {CRON_PRESETS.map((c) => <option key={c.v || "daily"} value={c.v}>{c.label}</option>)}
+            </select>
+            <p className="text-xs text-muted-foreground">Otomatik tedarik ne sıklıkta çalışsın? Örn. &ldquo;Her gün 16:00&rdquo; ya da &ldquo;2 saatte bir&rdquo;.</p>
+          </div>
         </CardContent></Card>
 
         <Card><CardContent className="space-y-3 pt-6">

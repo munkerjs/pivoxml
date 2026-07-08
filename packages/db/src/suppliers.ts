@@ -20,6 +20,7 @@ export interface SupplierRow {
   phone1: string | null;
   phone2: string | null;
   email: string | null;
+  orderEmail: string | null;
   techContactName: string | null;
   techContactEmail: string | null;
   techContactPhone: string | null;
@@ -47,6 +48,7 @@ export interface SupplierInput {
   phone1?: string | null;
   phone2?: string | null;
   email?: string | null;
+  orderEmail?: string | null;
   techContactName?: string | null;
   techContactEmail?: string | null;
   techContactPhone?: string | null;
@@ -104,6 +106,7 @@ export async function createSupplier(tenantId: string, input: SupplierInput): Pr
       phone1: input.phone1 ?? null,
       phone2: input.phone2 ?? null,
       email: input.email ?? null,
+      orderEmail: input.orderEmail ?? null,
       techContactName: input.techContactName ?? null,
       techContactEmail: input.techContactEmail ?? null,
       techContactPhone: input.techContactPhone ?? null,
@@ -123,7 +126,7 @@ export async function updateSupplier(tenantId: string, id: string, patch: Partia
     const set: Record<string, unknown> = { updatedAt: new Date() };
     const keys: (keyof SupplierInput)[] = [
       "name", "legalTitle", "ownerName", "taxOffice", "taxNumber", "companyType", "website",
-      "companyAddress", "returnWarehouseAddress", "about", "phone1", "phone2", "email",
+      "companyAddress", "returnWarehouseAddress", "about", "phone1", "phone2", "email", "orderEmail",
       "techContactName", "techContactEmail", "techContactPhone", "status", "xmlIntegrationActive",
       "priority", "defaultProfitMargin", "avgDeliveryDays", "employeeCount",
     ];

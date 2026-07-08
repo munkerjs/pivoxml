@@ -23,6 +23,7 @@ export async function saveSupplier(formData: FormData): Promise<void> {
     phone1: str("phone1"),
     phone2: str("phone2"),
     email: str("email"),
+    orderEmail: str("orderEmail"),
     techContactName: str("techContactName"),
     techContactEmail: str("techContactEmail"),
     techContactPhone: str("techContactPhone"),

@@ -57,6 +57,7 @@ export function SupplierForm({ supplier }: { supplier?: SupplierRow }) {
             <Field label="Telefon 1"><Input name="phone1" defaultValue={s?.phone1 ?? ""} /></Field>
             <Field label="Telefon 2"><Input name="phone2" defaultValue={s?.phone2 ?? ""} /></Field>
             <Field label="E-posta"><Input name="email" type="email" defaultValue={s?.email ?? ""} /></Field>
+            <Field label="Sipariş Maili"><Input name="orderEmail" type="email" placeholder="Boşsa genel e-posta kullanılır" defaultValue={s?.orderEmail ?? ""} /></Field>
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="about">Firma Hakkında</Label>
               <textarea id="about" name="about" rows={3} defaultValue={s?.about ?? ""} className="w-full rounded-md border border-input bg-transparent p-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" />

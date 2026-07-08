@@ -20,6 +20,7 @@ export const suppliers = pgTable("suppliers", {
   phone1: text("phone1"),
   phone2: text("phone2"),
   email: text("email"),
+  orderEmail: text("order_email"),          // satın alma siparişi maillerinin gideceği özel adres
   techContactName: text("tech_contact_name"),
   techContactEmail: text("tech_contact_email"),
   techContactPhone: text("tech_contact_phone"),

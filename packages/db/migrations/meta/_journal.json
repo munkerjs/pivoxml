@@ -589,6 +589,13 @@
       "when": 1783420007000,
       "tag": "0083_goods_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1783420008000,
+      "tag": "0084_supplier_order_email_auto_cron",
+      "breakpoints": true
     }
   ]
 }

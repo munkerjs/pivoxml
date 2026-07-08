@@ -5,10 +5,10 @@ import * as schema from "./schema";
 // ————————————————————————— Tedarik Ayarları (otomatik satın alma) —————————————————————————
 export interface PurchasingSettings {
   autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions: string | null;
-  requireSupplierStock: boolean; lastRunAt: Date | null;
+  requireSupplierStock: boolean; autoCron: string | null; lastRunAt: Date | null;
 }
 export interface PurchasingSettingsInput {
-  autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions?: string | null; requireSupplierStock: boolean;
+  autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions?: string | null; requireSupplierStock: boolean; autoCron?: string | null;
 }
 
 export async function getPurchasingSettings(tenantId: string): Promise<PurchasingSettings> {
@@ -16,20 +16,21 @@ export async function getPurchasingSettings(tenantId: string): Promise<Purchasin
     const [r] = await tx.select().from(schema.purchasingSettings).where(eq(schema.purchasingSettings.tenantId, tenantId)).limit(1);
     return {
       autoEnabled: r?.autoEnabled ?? false, autoSend: r?.autoSend ?? false, aiEmail: r?.aiEmail ?? false,
-      aiInstructions: r?.aiInstructions ?? null, requireSupplierStock: r?.requireSupplierStock ?? true, lastRunAt: r?.lastRunAt ?? null,
+      aiInstructions: r?.aiInstructions ?? null, requireSupplierStock: r?.requireSupplierStock ?? true,
+      autoCron: r?.autoCron ?? null, lastRunAt: r?.lastRunAt ?? null,
     };
   });
 }
 
 export async function savePurchasingSettings(tenantId: string, input: PurchasingSettingsInput): Promise<void> {
   await withTenant(tenantId, async (tx) => {
-    await tx.insert(schema.purchasingSettings).values({
-      tenantId, autoEnabled: input.autoEnabled, autoSend: input.autoSend, aiEmail: input.aiEmail,
-      aiInstructions: input.aiInstructions ?? null, requireSupplierStock: input.requireSupplierStock, updatedAt: new Date(),
-    }).onConflictDoUpdate({
-      target: schema.purchasingSettings.tenantId,
-      set: { autoEnabled: input.autoEnabled, autoSend: input.autoSend, aiEmail: input.aiEmail, aiInstructions: input.aiInstructions ?? null, requireSupplierStock: input.requireSupplierStock, updatedAt: new Date() },
-    });
+    const vals = {
+      autoEnabled: input.autoEnabled, autoSend: input.autoSend, aiEmail: input.aiEmail,
+      aiInstructions: input.aiInstructions ?? null, requireSupplierStock: input.requireSupplierStock,
+      autoCron: input.autoCron ?? null, updatedAt: new Date(),
+    };
+    await tx.insert(schema.purchasingSettings).values({ tenantId, ...vals })
+      .onConflictDoUpdate({ target: schema.purchasingSettings.tenantId, set: vals });
   });
 }
 
@@ -38,11 +39,12 @@ export async function setPurchasingAutoLastRun(tenantId: string, at: Date = new 
   await db.update(schema.purchasingSettings).set({ lastRunAt: at }).where(eq(schema.purchasingSettings.tenantId, tenantId));
 }
 
-/** Worker döngüsü için: otomatik tedarik açık tenant id'leri (global — RLS dışı). */
-export async function listTenantsWithAutoProcurement(): Promise<string[]> {
+/** Worker döngüsü için: otomatik tedarik açık tenant'lar + zamanlama (global — RLS dışı). */
+export async function listTenantsWithAutoProcurement(): Promise<{ id: string; cron: string | null; lastRunAt: Date | null }[]> {
   const db = getDb();
-  const rows = await db.select({ id: schema.purchasingSettings.tenantId }).from(schema.purchasingSettings).where(eq(schema.purchasingSettings.autoEnabled, true));
-  return rows.map((r) => r.id);
+  const rows = await db.select({ id: schema.purchasingSettings.tenantId, cron: schema.purchasingSettings.autoCron, lastRunAt: schema.purchasingSettings.lastRunAt })
+    .from(schema.purchasingSettings).where(eq(schema.purchasingSettings.autoEnabled, true));
+  return rows;
 }
 
 /** Zaten açık (draft/sent/confirmed/partial) bir PO'da bulunan MSC id'leri — tekrar sipariş önlenir. */
@@ -93,9 +95,9 @@ export async function createPurchaseOrder(tenantId: string, input: PoInput): Pro
     const code = `SA-${year}-${String(Number(yearCount) + 1).padStart(4, "0")}`;
     let supplierEmail: string | null = null;
     if (input.supplierId) {
-      const [sup] = await tx.select({ email: schema.suppliers.email, tech: schema.suppliers.techContactEmail })
+      const [sup] = await tx.select({ order: schema.suppliers.orderEmail, email: schema.suppliers.email, tech: schema.suppliers.techContactEmail })
         .from(schema.suppliers).where(eq(schema.suppliers.id, input.supplierId)).limit(1);
-      supplierEmail = sup?.email || sup?.tech || null;
+      supplierEmail = sup?.order || sup?.email || sup?.tech || null;
     }
     const [po] = await tx.insert(schema.purchaseOrders).values({
       tenantId, supplierId: input.supplierId ?? null, code, status: "draft",
