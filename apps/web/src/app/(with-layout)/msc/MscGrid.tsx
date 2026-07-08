@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { RangeSlider } from "@/components/ui/RangeSlider";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
@@ -103,6 +104,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
+  // Fiyat aralığı slider'ı (Ürün Havuzu ile aynı desen): sınırlar facet'ten, boş = sınır.
+  const pb = facets.priceBounds ?? { min: 0, max: 0 };
+  const pLo = draft.priceMin.trim() === "" ? pb.min : Number(draft.priceMin);
+  const pHi = draft.priceMax.trim() === "" ? pb.max : Number(draft.priceMax);
+  const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({ ...d, priceMin: lo <= pb.min ? "" : String(lo), priceMax: hi >= pb.max ? "" : String(hi) }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
   const sold = baseFilter?.sold === "yes";
@@ -174,10 +180,18 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       </div>
       <Field label="MPN / Model No"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
       <Field label="Fiyat Aralığı">
-        <div className="flex items-center gap-2">
-          <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
-          <span className="text-muted-foreground">–</span>
-          <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+        <div className="space-y-2">
+          {pb.max > pb.min && (
+            <>
+              <RangeSlider min={pb.min} max={pb.max} value={[Math.max(pb.min, Math.min(pLo, pb.max)), Math.max(pb.min, Math.min(pHi, pb.max))]} onChange={onPriceSlide} />
+              <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>₺{pLo.toLocaleString("tr-TR")}</span><span>₺{pHi.toLocaleString("tr-TR")}</span></div>
+            </>
+          )}
+          <div className="flex items-center gap-2">
+            <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
+            <span className="text-muted-foreground">–</span>
+            <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+          </div>
         </div>
       </Field>
       <div className="grid grid-cols-2 gap-3">

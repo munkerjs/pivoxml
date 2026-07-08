@@ -430,7 +430,7 @@ export interface MscFilters {
   /** "yes" → yalnız çöp kutusundakiler; verilmezse çöptekiler HARİÇ (varsayılan). */
   trashed?: "yes";
 }
-export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[] }
+export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; priceBounds: { min: number; max: number } }
 
 /** İşlem Bekleyenler / Yayınlanan liste filtreleri için seçenek listeleri (bu tenant'ın MSC'lerinden). */
 export async function getMscFacets(tenantId: string): Promise<MscFacets> {
@@ -442,11 +442,14 @@ export async function getMscFacets(tenantId: string): Promise<MscFacets> {
       const rows = await tx.selectDistinct({ v: col }).from(c).where(sql`${col} is not null`);
       return rows.map((r) => (r.v == null ? "" : String(r.v))).filter((v) => v !== "").sort((a, b) => a.localeCompare(b, "tr", { numeric: true }));
     };
-    const [brands, currencies, units, vats, suppliers] = await Promise.all([
+    const [brands, currencies, units, vats, suppliers, bounds] = await Promise.all([
       distinct(c.brand), distinct(c.costCurrency), distinct(c.unit), distinct(c.vatRate),
       tx.selectDistinct({ id: sup.id, name: sup.name }).from(c).innerJoin(sup, eq(sup.id, c.supplierId)).orderBy(asc(sup.name)),
+      tx.execute(sql`select coalesce(min(list_price),0) as lo, coalesce(max(list_price),0) as hi from master_stock_cards where deleted_at is null and list_price is not null`),
     ]);
-    return { brands, currencies, units, vats, suppliers };
+    const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
+    const b = (bRows as Record<string, unknown>[])[0] ?? {};
+    return { brands, currencies, units, vats, suppliers, priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
   });
 }
 export interface MscPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: MscFilters }
