@@ -88,14 +88,22 @@ function RuleForm({ row, onDone }: { row: RepricingRuleRow | null; onDone: () =>
     <div className="space-y-3">
       <div className="space-y-1.5"><Label>Ad *</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label>Kapsam</Label><select className={sel} value={f.scope} onChange={(e) => set("scope", e.target.value as "all")}><option value="all">Tüm ürünler</option><option value="brand">Marka</option><option value="category">Kategori</option></select></div>
-        {f.scope !== "all" && (
+        <div className="space-y-1.5"><Label>Kapsam</Label>
+          {f.scope === "product" ? (
+            // Ürün bazlı kural (Karşılaştırma'dan "Kural Oluştur" ile). scopeValue = ürün id'si — kullanıcıya UUID gösterme.
+            <select className={sel} value="product" disabled><option value="product">Ürün bazlı (tek ürün)</option></select>
+          ) : (
+            <select className={sel} value={f.scope} onChange={(e) => set("scope", e.target.value as "all")}><option value="all">Tüm ürünler</option><option value="brand">Marka</option><option value="category">Kategori</option></select>
+          )}
+        </div>
+        {(f.scope === "brand" || f.scope === "category") && (
           <div className="space-y-1.5">
             <Label>{f.scope === "brand" ? "Marka" : "Kategori"} (sistemden seç)</Label>
             <Input list="scope-values" value={f.scopeValue} onChange={(e) => set("scopeValue", e.target.value)} placeholder={f.scope === "brand" ? "ör. Faber-Castell" : "ör. Kalem"} />
             <datalist id="scope-values">{(f.scope === "brand" ? facets.brands : facets.categories).map((v) => <option key={v} value={v} />)}</datalist>
           </div>
         )}
+        {f.scope === "product" && <div className="flex items-end pb-2 text-xs text-muted-foreground">Bu kural tek bir ürüne bağlıdır (kuraldaki üründe uygulanır).</div>}
         <div className="space-y-1.5"><Label>Aksiyon</Label><select className={sel} value={f.effectType} onChange={(e) => set("effectType", e.target.value as "percent_below")}><option value="percent_below">Rakibin % altı</option><option value="fixed_below">Rakip − ₺</option></select></div>
         <div className="space-y-1.5"><Label>{f.effectType === "percent_below" ? "% değer" : "₺ değer"}</Label><Input type="number" step="0.01" value={f.effectValue} onChange={(e) => set("effectValue", e.target.value)} /></div>
         <div className="space-y-1.5"><Label>Min. Marj %</Label><Input type="number" step="0.01" value={f.minMarginPct} onChange={(e) => set("minMarginPct", e.target.value)} /></div>

@@ -11,6 +11,16 @@ import { Modal } from "@/components/ui/Modal";
 import { getTargets, saveTarget, removeTarget, runTargetNow, getTargetEvents } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
+// Cron çekim sıklığı ön ayarları (manuel en altta, yeni hedeflerde varsayılan).
+const CRON_PRESETS: { v: string; label: string }[] = [
+  { v: "0 * * * *", label: "Saatte bir" },
+  { v: "0 */2 * * *", label: "2 saatte bir" },
+  { v: "0 */6 * * *", label: "6 saatte bir" },
+  { v: "0 */12 * * *", label: "12 saatte bir" },
+  { v: "0 3 * * *", label: "Her gün (03:00)" },
+  { v: "0 3 * * 1", label: "Her hafta (Pzt 03:00)" },
+  { v: "manual", label: "Manuel (otomatik çekme yok)" },
+];
 const FIELDS: { key: string; label: string; vat?: boolean }[] = [
   { key: "name", label: "Ürün Adı" }, { key: "brand", label: "Marka" }, { key: "breadcrumb", label: "Kategori" },
   { key: "price", label: "Fiyat", vat: true }, { key: "salePrice", label: "İndirimli Fiyat", vat: true },
@@ -168,8 +178,14 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: () =
             <p className="text-xs text-muted-foreground">Googlebot çoğu sitede bloklanmayı azaltır (SEO için tam içerik sunulur).</p>
           </div>
           {f.uaPreset === "custom" && <div className="space-y-1.5"><Label>Özel UA</Label><Input value={f.uaCustom} onChange={(e) => set("uaCustom", e.target.value)} /></div>}
-          <div className="space-y-1.5"><Label>Cron Ayarı (manuel için &quot;manual&quot;)</Label><Input value={f.cron} onChange={(e) => set("cron", e.target.value)} placeholder="0 */6 * * *" /><p className="text-xs text-muted-foreground">Örn. &quot;0 */6 * * *&quot; = 6 saatte bir.</p></div>
-          <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!f.scheduleActive} onChange={(e) => set("scheduleActive", e.target.checked ? "1" : "")} className="size-4" /> Zamanlama aktif (cron ile otomatik çek)</label></div>
+          <div className="space-y-1.5"><Label>Çekim Sıklığı</Label>
+            {/* Cron preset seçimi — manuel-dışı seçilince zamanlama otomatik AKTİF olur. */}
+            <select className={sel} value={CRON_PRESETS.some((c) => c.v === f.cron) ? f.cron : "manual"}
+              onChange={(e) => { const v = e.target.value; setF((s) => ({ ...s, cron: v, scheduleActive: v === "manual" ? "" : "1" })); }}>
+              {CRON_PRESETS.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
+            </select>
+            <p className="text-xs text-muted-foreground">{f.cron === "manual" ? "Otomatik çekme yok — yalnız elle \"Çek\" ile çalışır." : "Bu sıklıkta otomatik çekilir (zamanlama aktif)."}</p>
+          </div>
         </div>
       )}
 

@@ -80,7 +80,7 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">Yayına giderken satış fiyatına (KDV hariç) uygulanan ekstra kâr kuralları. Eşleşen tüm aktif kurallar öncelik sırasıyla kümülatif uygulanır.</p>
+        <p className="max-w-3xl text-sm text-muted-foreground">Marka, kategori veya SKU'ya göre ürün gruplarına <strong>ekstra kâr</strong> ekleyen kurallar. Bir ürün kurala takıldığında, o ürünün <strong>satış fiyatı her güncellendiğinde</strong> (XML senkronu, fiyat kuralı değişikliği veya yeniden fiyatlandırma) kural otomatik uygulanır ve kanallara (site/pazaryeri) o fiyat gider — kural KDV hariç satış fiyatının üzerine işler, eşleşen tüm aktif kurallar öncelik sırasıyla kümülatif uygulanır.</p>
         <Button onClick={openNew}><Plus className="size-4" /> Yeni Kural</Button>
       </div>
 
