@@ -280,7 +280,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           )}
           {isManual && <Badge title="Feed'siz ürün (manuel eklenen veya siteden devralınan) — fiyat/stok sizden yönetilir">Manuel</Badge>}
           {f.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge>}
-          <span className="text-sm text-muted-foreground">Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span></span>
+          <span className="text-sm text-muted-foreground" title={`KDV hariç: ${fmtTRY(pricing.saleExVatTRY)} · KDV %${f.vatRate || 0}`}>Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span> <span className="text-xs font-normal">KDV dahil</span></span>
         </div>
       </div>
 

@@ -190,18 +190,22 @@ const FIELD_TO_SMART: Record<string, string[]> = {
   dimensions: ["Weight", "Length", "Width", "Height"],
 };
 
-/** Ürün görsellerini SmartStore'a yükler: POST /Products(id)/SaveFiles (multipart). Best-effort. */
-async function smartUploadImages(c: ChannelCredentials, productId: number, urls: string[]): Promise<void> {
+const smartImgName = (abs: string, n: number) => ((abs.split("/").pop() || `image-${n + 1}.jpg`).split("?")[0]) || `image-${n + 1}.jpg`;
+
+/** Ürün görsellerini SmartStore'a yükler: POST /Products(id)/SaveFiles (multipart). Best-effort.
+ *  skipNames verilirse (mevcut medya adları) o adlar ATLANIR → yıkıcı olmayan EKLEME (var olanları silmez, çoğaltmaz). */
+async function smartUploadImages(c: ChannelCredentials, productId: number, urls: string[], skipNames?: Set<string>): Promise<void> {
   const fd = new FormData();
   let n = 0;
   for (const u of urls.slice(0, 10)) {
     const abs = toAbsoluteImage(u);
     if (!abs) continue;
+    const name = smartImgName(abs, n);
+    if (skipNames?.has(name.toLowerCase())) continue; // zaten mağazada var → atla
     try {
       const res = await fetch(abs);
       if (!res.ok) continue;
       const buf = await res.arrayBuffer();
-      const name = ((abs.split("/").pop() || `image-${n + 1}.jpg`).split("?")[0]) || `image-${n + 1}.jpg`;
       fd.append("files", new Blob([buf], { type: res.headers.get("content-type") || "image/jpeg" }), name);
       n++;
     } catch { /* atla */ }
@@ -210,16 +214,14 @@ async function smartUploadImages(c: ChannelCredentials, productId: number, urls:
   await smartRequest(c, `/Products(${productId})/SaveFiles`, { method: "POST", body: fd });
 }
 
-/** Ürünün SmartStore'daki mevcut görsel ilişkilerini siler (güncellemede "değiştir" için — SaveFiles ekler, silmez). Best-effort. */
-async function smartClearImages(c: ChannelCredentials, productId: number): Promise<void> {
+/** Ürünün SmartStore'daki mevcut görsel dosya adları (yıkıcı olmayan ekleme için dedup). Best-effort. */
+async function smartExistingImageNames(c: ChannelCredentials, productId: number): Promise<Set<string>> {
   try {
-    const res = await smartRequest(c, `/ProductMediaFiles?$filter=ProductId eq ${productId}&$select=Id`);
-    if (!res.ok) return;
-    const j = (await res.json()) as { value?: { Id?: number }[] };
-    for (const m of j.value ?? []) {
-      if (m.Id) await smartRequest(c, `/ProductMediaFiles(${m.Id})`, { method: "DELETE" }).catch(() => {});
-    }
-  } catch { /* atla */ }
+    const res = await smartRequest(c, `/ProductMediaFiles?$filter=ProductId eq ${productId}&$expand=MediaFile($select=Name)&$select=Id`);
+    if (!res.ok) return new Set();
+    const j = (await res.json()) as { value?: { MediaFile?: { Name?: string } }[] };
+    return new Set((j.value ?? []).map((m) => (m.MediaFile?.Name ?? "").toLowerCase()).filter(Boolean));
+  } catch { return new Set(); }
 }
 
 /** Ürünün MSC görsellerini çözer: önce MSC.images, boşsa kaynak feed ürünü. */
@@ -269,15 +271,19 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     // NOT: SeName body'de yazılamaz → aşağıda UrlRecord ile ayarlanır.
 
     const linkedId = pub?.wooProductId ?? null;
+    // İLK bağlama: bu kanala henüz bağlanmamış (linkedId yok). Mağazada ürün bulunsa bile ilk seferde
+    // paneldeki TÜM alanları (fiyat dahil) yansıt — "Güncellenecek Alanlar" süzgeci yalnız SONRAKİ
+    // güncellemeleri korur, ilk devralma/eşlemeyi değil.
+    const isFirstPublish = !linkedId;
     const foundId = linkedId ?? await smartFindProduct(c, matchValue);
     let productId: number;
 
     // Görsel: JSON gövde alanı değil (SaveFiles multipart, ekleme mantığı) → FIELD_TO_SMART dışında ayrı ele alınır.
-    const wantImages = !Array.isArray(s.updateFields) || s.updateFields.includes("images");
+    const wantImages = isFirstPublish || !Array.isArray(s.updateFields) || s.updateFields.includes("images");
     if (foundId) {
-      // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi).
+      // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi). İlk bağlamada süzgeç uygulanmaz.
       let patchBody: Record<string, unknown>;
-      if (Array.isArray(s.updateFields)) {
+      if (Array.isArray(s.updateFields) && !isFirstPublish) {
         patchBody = { Published: true };
         for (const [key, props] of Object.entries(FIELD_TO_SMART)) {
           if (s.updateFields.includes(key)) for (const p of props) if (p in fullBody) patchBody[p] = fullBody[p];
@@ -286,10 +292,15 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
       const r = await smartRequest(c, `/Products(${foundId})`, { method: "PATCH", body: JSON.stringify(patchBody) });
       if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
       productId = foundId;
-      // Görsel seçiliyse: mevcut görselleri sil + yeniden yükle (SaveFiles eklediği için çoğalmayı önler).
+      // Görsel seçiliyse: YIKICI DEĞİL — mevcut mağaza görsellerini silmeden, panelde olup mağazada
+      // olmayan görselleri EKLE (dosya adına göre dedup). Böylece yeni görsel 2. resim olarak eklenir,
+      // devralınan üründeki orijinal görsel korunur.
       if (wantImages) {
         const imgs = await resolveMscImages(tid, msc);
-        if (imgs.length) { await smartClearImages(c, productId).catch(() => {}); await smartUploadImages(c, productId, imgs).catch(() => {}); }
+        if (imgs.length) {
+          const existing = await smartExistingImageNames(c, productId);
+          await smartUploadImages(c, productId, imgs, existing).catch(() => {});
+        }
       }
     } else {
       const r = await smartRequest(c, "/Products", { method: "POST", body: JSON.stringify(fullBody) });
