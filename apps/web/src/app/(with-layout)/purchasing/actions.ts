@@ -2,11 +2,13 @@
 import {
   createPurchaseOrder, listPurchaseOrdersPage, getPurchaseOrder, setPurchaseOrderStatus,
   receivePurchaseOrder, deletePurchaseOrder, purchasingStats, listReorderSuggestions, searchMscForPurchase,
-  listSuppliersPage, getPurchaseOrder as getPO,
+  listSuppliersPage, getPurchaseOrder as getPO, getPurchasingSettings, savePurchasingSettings, getActiveAiConfigForTenant,
   type PoInput, type PoFilter, type PurchaseOrderStatus, type PurchaseOrderRow, type ReorderSuggestion,
+  type PurchasingSettings, type PurchasingSettingsInput,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { sendTenantMail } from "@/lib/mailer";
+import { buildPoEmailHtml, aiPoIntro } from "@/lib/purchasing/email";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
 async function tid() { const t = await currentTenantId(); if (!t) throw new Error("Oturum yok."); return t; }
@@ -42,43 +44,23 @@ export async function deletePurchaseAction(id: string): Promise<{ ok: boolean; e
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** PO'yu tedarikçinin e-postasına gönderir (SMTP) ve durumu 'sent' yapar. */
-export async function sendPurchaseEmailAction(id: string): Promise<{ ok: boolean; error?: string }> {
+/** PO'yu tedarikçinin e-postasına gönderir (SMTP) ve durumu 'sent' yapar. useAi=true ise giriş metnini AI yazar. */
+export async function sendPurchaseEmailAction(id: string, useAi = false): Promise<{ ok: boolean; error?: string }> {
   const t = await tid();
   const po = await getPO(t, id);
   if (!po) return { ok: false, error: "Sipariş bulunamadı." };
   const to = po.supplierEmail?.trim();
   if (!to) return { ok: false, error: "Tedarikçinin e-posta adresi yok. Tedarikçi kartına e-posta ekleyin." };
-  const money = (v: string | number) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + po.currency;
-  const rows = po.items.map((it) => `<tr>
-    <td style="padding:6px 10px;border:1px solid #e2e8f0">${escapeHtml(it.name)}</td>
-    <td style="padding:6px 10px;border:1px solid #e2e8f0">${escapeHtml(it.supplierSku || it.sku || "")}</td>
-    <td style="padding:6px 10px;border:1px solid #e2e8f0;text-align:right">${it.qty}</td>
-    <td style="padding:6px 10px;border:1px solid #e2e8f0;text-align:right">${money(it.unitCost)}</td>
-    <td style="padding:6px 10px;border:1px solid #e2e8f0;text-align:right">${money(it.lineTotal)}</td>
-  </tr>`).join("");
-  const html = `
-    <div style="font-family:Arial,sans-serif;color:#0f172a">
-      <h2 style="margin:0 0 4px">Satın Alma Siparişi ${escapeHtml(po.code)}</h2>
-      <p style="margin:0 0 16px;color:#475569">Sayın ${escapeHtml(po.supplierName || "yetkili")}, aşağıdaki ürünler için siparişimizi iletiyoruz.</p>
-      <table style="border-collapse:collapse;width:100%;font-size:14px">
-        <thead><tr style="background:#f1f5f9">
-          <th style="padding:6px 10px;border:1px solid #e2e8f0;text-align:left">Ürün</th>
-          <th style="padding:6px 10px;border:1px solid #e2e8f0;text-align:left">Kod</th>
-          <th style="padding:6px 10px;border:1px solid #e2e8f0;text-align:right">Adet</th>
-          <th style="padding:6px 10px;border:1px solid #e2e8f0;text-align:right">Birim</th>
-          <th style="padding:6px 10px;border:1px solid #e2e8f0;text-align:right">Tutar</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-        <tfoot><tr>
-          <td colspan="4" style="padding:8px 10px;border:1px solid #e2e8f0;text-align:right;font-weight:bold">Genel Toplam</td>
-          <td style="padding:8px 10px;border:1px solid #e2e8f0;text-align:right;font-weight:bold">${money(po.total)}</td>
-        </tr></tfoot>
-      </table>
-      ${po.note ? `<p style="margin:16px 0 0;color:#475569"><strong>Not:</strong> ${escapeHtml(po.note)}</p>` : ""}
-    </div>`;
+  let intro: string | undefined;
+  if (useAi) {
+    const cfg = await getActiveAiConfigForTenant(t);
+    if (!cfg) return { ok: false, error: "AI yapılandırılmamış. Araçlar > Entegrasyonlar'dan model/anahtar girin." };
+    const s = await getPurchasingSettings(t);
+    try { intro = await aiPoIntro(cfg, po, s.aiInstructions); }
+    catch (e) { return { ok: false, error: "AI metni üretilemedi: " + (e as Error).message }; }
+  }
   try {
-    await sendTenantMail(t, { to, subject: `Satın Alma Siparişi ${po.code}`, html });
+    await sendTenantMail(t, { to, subject: `Satın Alma Siparişi ${po.code}`, html: buildPoEmailHtml(po, intro) });
     await setPurchaseOrderStatus(t, id, "sent");
     return { ok: true };
   } catch (e) {
@@ -87,6 +69,27 @@ export async function sendPurchaseEmailAction(id: string): Promise<{ ok: boolean
     if (msg === "SMTP_INACTIVE") return { ok: false, error: "SMTP pasif. Araçlar > SMTP Ayarları'ndan etkinleştirin." };
     return { ok: false, error: msg };
   }
+}
+
+/** AI ile e-posta giriş metni önizlemesi (göndermeden). */
+export async function previewPurchaseEmailAction(id: string): Promise<{ ok: boolean; intro?: string; error?: string }> {
+  const t = await tid();
+  const po = await getPO(t, id);
+  if (!po) return { ok: false, error: "Sipariş bulunamadı." };
+  const cfg = await getActiveAiConfigForTenant(t);
+  if (!cfg) return { ok: false, error: "AI yapılandırılmamış. Araçlar > Entegrasyonlar'dan model/anahtar girin." };
+  const s = await getPurchasingSettings(t);
+  try { return { ok: true, intro: await aiPoIntro(cfg, po, s.aiInstructions) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function getPurchasingSettingsAction(): Promise<PurchasingSettings> {
+  return getPurchasingSettings(await tid());
+}
+
+export async function savePurchasingSettingsAction(input: PurchasingSettingsInput): Promise<{ ok: boolean; error?: string }> {
+  try { await savePurchasingSettings(await tid(), input); return { ok: true }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 export async function listPurchaseSuppliers(): Promise<{ id: string; name: string; email: string | null }[]> {
@@ -104,8 +107,4 @@ export async function fetchReorderSuggestions(): Promise<ReorderSuggestion[]> {
 
 export async function getPurchasingStatsAction() {
   return purchasingStats(await tid());
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] || c));
 }

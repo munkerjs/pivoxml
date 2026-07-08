@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2 } from "lucide-react";
+import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot } from "lucide-react";
 import type { PurchaseOrderDetail, PurchaseOrderStatus } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,8 @@ export default function PODetail({ po }: { po: PurchaseOrderDetail }) {
     else toast.error(r.error ?? "İşlem başarısız.");
   };
 
-  const send = wrap("send", () => sendPurchaseEmailAction(po.id).then((r) => (r.ok ? { ...r, status: "sent" } : r)), "Sipariş tedarikçiye e-postayla gönderildi.");
+  const send = wrap("send", () => sendPurchaseEmailAction(po.id, false).then((r) => (r.ok ? { ...r, status: "sent" } : r)), "Sipariş tedarikçiye e-postayla gönderildi.");
+  const sendAi = wrap("sendAi", () => sendPurchaseEmailAction(po.id, true).then((r) => (r.ok ? { ...r, status: "sent" } : r)), "AI ile yazılıp tedarikçiye gönderildi.");
   const confirm = wrap("confirm", () => setPurchaseStatusAction(po.id, "confirmed").then((r) => ({ ...r, status: "confirmed" })), "Sipariş onaylandı olarak işaretlendi.");
   const cancel = wrap("cancel", () => setPurchaseStatusAction(po.id, "cancelled").then((r) => ({ ...r, status: "cancelled" })), "Sipariş iptal edildi.");
   const receive = wrap("receive", () => receivePurchaseAction(po.id, po.items.map((i) => ({ itemId: i.id, receivedQty: recv[i.id] ?? 0 })), bumpStock), "Mal kabul kaydedildi.");
@@ -79,6 +80,7 @@ export default function PODetail({ po }: { po: PurchaseOrderDetail }) {
       {/* İşlemler */}
       <div className="flex flex-wrap gap-2">
         {canSend && <Button onClick={send} disabled={!!busy}>{busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />} Tedarikçiye Gönder</Button>}
+        {canSend && <Button variant="outline" onClick={sendAi} disabled={!!busy} title="E-posta metnini AI yazsın ve gönder">{busy === "sendAi" ? <Loader2 className="size-4 animate-spin" /> : <Bot className="size-4" />} AI ile Yaz & Gönder</Button>}
         {canConfirm && <Button variant="outline" onClick={confirm} disabled={!!busy}>{busy === "confirm" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Onaylandı İşaretle</Button>}
         {canCancel && <Button variant="outline" onClick={cancel} disabled={!!busy}>{busy === "cancel" ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} İptal Et</Button>}
         {status === "draft" && <Button variant="outline" className="text-destructive" onClick={del} disabled={!!busy}>{busy === "del" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Sil</Button>}

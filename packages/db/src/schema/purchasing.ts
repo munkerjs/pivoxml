@@ -1,7 +1,20 @@
-import { pgTable, uuid, text, integer, numeric, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, integer, numeric, timestamp, index, boolean } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { suppliers } from "./app";
 import { masterStockCards } from "./feeds";
+
+/** Tenant başına tedarik/otomatik satın alma ayarları. Tek kayıt. */
+export const purchasingSettings = pgTable("purchasing_settings", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  autoEnabled: boolean("auto_enabled").notNull().default(false),   // düşük stoktan otomatik draft PO üret
+  autoSend: boolean("auto_send").notNull().default(false),         // otomatik oluşturulan PO'yu tedarikçiye e-postayla gönder
+  aiEmail: boolean("ai_email").notNull().default(false),           // e-posta metnini AI yazsın
+  aiInstructions: text("ai_instructions"),                         // AI'ya ek ton/talimat
+  requireSupplierStock: boolean("require_supplier_stock").notNull().default(true), // yalnız tedarikçide stoğu olanları sipariş et
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Satın Alma Siparişi (PO). Bir tedarikçiden alınacak ürünleri toplayan belge.
  *  Durum akışı: draft → sent → confirmed → partial → received (veya cancelled). */

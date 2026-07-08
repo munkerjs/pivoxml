@@ -63,6 +63,7 @@ export const appNav: NavGroup[] = [
     items: [
       { label: "Satın Alma Siparişleri", href: "/purchasing/orders", icon: ClipboardCheck },
       { label: "Tedarik Kuyruğu", href: "/purchasing/queue", icon: PackageOpen },
+      { label: "Tedarik Ayarları", href: "/purchasing/settings", icon: Settings },
     ],
   },
   {

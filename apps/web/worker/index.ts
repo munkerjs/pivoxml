@@ -1,7 +1,8 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement } from "@velocity/db";
+import { runAutoProcurement } from "../src/lib/purchasing/autoRun";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
 import { SCRAPE_QUEUE, enqueueScrape, type ScrapeJob } from "../src/lib/scraper/queue";
@@ -110,6 +111,7 @@ function nextAfter(expr: string, from: Date): Date | null {
 }
 
 let lastTrashPurge = 0; // çöp kutusu purge zaman damgası (günde bir)
+let lastAutoProcure = 0; // otomatik tedarik zaman damgası (günde bir)
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
 setInterval(async () => {
   try {
@@ -157,6 +159,17 @@ setInterval(async () => {
       lastTrashPurge = now.getTime();
       try { const n = await purgeExpiredMscTrash(30); if (n > 0) console.log(`[trash-purge] ${n} ürün kalıcı silindi`); }
       catch (e) { console.error("[trash-purge]", (e as Error).message); }
+    }
+
+    // Otomatik tedarik: ayarı açık tenant'lar için düşük stoktan draft PO üret (günde bir kez).
+    if (now.getTime() - lastAutoProcure >= 86_400_000) {
+      lastAutoProcure = now.getTime();
+      for (const tid of await listTenantsWithAutoProcurement()) {
+        try {
+          const r = await runAutoProcurement(tid);
+          if (r.created > 0 || r.errors.length) console.log(`[auto-procure] ${tid}: ${r.created} PO, ${r.sent} gönderildi, ${r.errors.length} hata`);
+        } catch (e) { console.error("[auto-procure]", tid, (e as Error).message); }
+      }
     }
 
     // Manuel senkron: feed'siz (manuel + devralınan) ürünleri cron'a göre sitelere + pazaryerlerine push.

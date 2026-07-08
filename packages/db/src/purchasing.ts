@@ -1,6 +1,60 @@
 import { and, asc, desc, eq, ilike, or, sql, count } from "drizzle-orm";
-import { withTenant } from "./client";
+import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
+
+// ————————————————————————— Tedarik Ayarları (otomatik satın alma) —————————————————————————
+export interface PurchasingSettings {
+  autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions: string | null;
+  requireSupplierStock: boolean; lastRunAt: Date | null;
+}
+export interface PurchasingSettingsInput {
+  autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions?: string | null; requireSupplierStock: boolean;
+}
+
+export async function getPurchasingSettings(tenantId: string): Promise<PurchasingSettings> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select().from(schema.purchasingSettings).where(eq(schema.purchasingSettings.tenantId, tenantId)).limit(1);
+    return {
+      autoEnabled: r?.autoEnabled ?? false, autoSend: r?.autoSend ?? false, aiEmail: r?.aiEmail ?? false,
+      aiInstructions: r?.aiInstructions ?? null, requireSupplierStock: r?.requireSupplierStock ?? true, lastRunAt: r?.lastRunAt ?? null,
+    };
+  });
+}
+
+export async function savePurchasingSettings(tenantId: string, input: PurchasingSettingsInput): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.insert(schema.purchasingSettings).values({
+      tenantId, autoEnabled: input.autoEnabled, autoSend: input.autoSend, aiEmail: input.aiEmail,
+      aiInstructions: input.aiInstructions ?? null, requireSupplierStock: input.requireSupplierStock, updatedAt: new Date(),
+    }).onConflictDoUpdate({
+      target: schema.purchasingSettings.tenantId,
+      set: { autoEnabled: input.autoEnabled, autoSend: input.autoSend, aiEmail: input.aiEmail, aiInstructions: input.aiInstructions ?? null, requireSupplierStock: input.requireSupplierStock, updatedAt: new Date() },
+    });
+  });
+}
+
+export async function setPurchasingAutoLastRun(tenantId: string, at: Date = new Date()): Promise<void> {
+  const db = getDb();
+  await db.update(schema.purchasingSettings).set({ lastRunAt: at }).where(eq(schema.purchasingSettings.tenantId, tenantId));
+}
+
+/** Worker döngüsü için: otomatik tedarik açık tenant id'leri (global — RLS dışı). */
+export async function listTenantsWithAutoProcurement(): Promise<string[]> {
+  const db = getDb();
+  const rows = await db.select({ id: schema.purchasingSettings.tenantId }).from(schema.purchasingSettings).where(eq(schema.purchasingSettings.autoEnabled, true));
+  return rows.map((r) => r.id);
+}
+
+/** Zaten açık (draft/sent/confirmed/partial) bir PO'da bulunan MSC id'leri — tekrar sipariş önlenir. */
+export async function mscIdsInOpenPOs(tenantId: string): Promise<Set<string>> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ mscId: schema.purchaseOrderItems.mscId })
+      .from(schema.purchaseOrderItems)
+      .innerJoin(schema.purchaseOrders, eq(schema.purchaseOrders.id, schema.purchaseOrderItems.poId))
+      .where(and(sql`${schema.purchaseOrderItems.mscId} is not null`, sql`${schema.purchaseOrders.status} in ('draft','sent','confirmed','partial')`));
+    return new Set(rows.map((r) => r.mscId).filter((x): x is string => !!x));
+  });
+}
 
 export type PurchaseOrderStatus = "draft" | "sent" | "confirmed" | "partial" | "received" | "cancelled";
 export const PO_STATUSES: PurchaseOrderStatus[] = ["draft", "sent", "confirmed", "partial", "received", "cancelled"];
