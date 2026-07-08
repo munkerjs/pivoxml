@@ -3,7 +3,8 @@ import {
   createPurchaseOrder, listPurchaseOrdersPage, getPurchaseOrder, setPurchaseOrderStatus,
   receivePurchaseOrder, deletePurchaseOrder, purchasingStats, listReorderSuggestions, searchMscForPurchase,
   listSuppliersPage, getPurchaseOrder as getPO, getPurchasingSettings, savePurchasingSettings, getActiveAiConfigForTenant,
-  type PoInput, type PoFilter, type PurchaseOrderStatus, type PurchaseOrderRow, type ReorderSuggestion,
+  updateDraftPurchaseOrder, getGoodsReceipts,
+  type PoInput, type PoItemInput, type PoFilter, type PurchaseOrderStatus, type PurchaseOrderRow, type ReorderSuggestion,
   type PurchasingSettings, type PurchasingSettingsInput,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -42,6 +43,15 @@ export async function receivePurchaseAction(id: string, receipts: { itemId: stri
 export async function deletePurchaseAction(id: string): Promise<{ ok: boolean; error?: string }> {
   try { await deletePurchaseOrder(await tid(), id); return { ok: true }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function updateDraftPurchaseAction(id: string, note: string | null, items: PoItemInput[]): Promise<{ ok: boolean; error?: string }> {
+  if (!items.some((i) => i.name.trim() && i.qty > 0)) return { ok: false, error: "En az bir geçerli kalem gerekli." };
+  return updateDraftPurchaseOrder(await tid(), id, { note, items });
+}
+
+export async function getGoodsReceiptsAction(id: string) {
+  return getGoodsReceipts(await tid(), id);
 }
 
 /** PO'yu tedarikçinin e-postasına gönderir (SMTP) ve durumu 'sent' yapar. useAi=true ise giriş metnini AI yazar. */

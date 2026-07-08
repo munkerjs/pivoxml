@@ -177,12 +177,14 @@ export async function receivePurchaseOrder(
   return withTenant(tenantId, async (tx) => {
     const items = await tx.select().from(schema.purchaseOrderItems).where(eq(schema.purchaseOrderItems.poId, id));
     const recMap = new Map(receipts.map((r) => [r.itemId, Math.max(0, Math.floor(r.receivedQty))]));
+    const receiptLines: { poItemId: string; name: string; qty: number }[] = [];
     let allFull = true, anyReceived = false;
     for (const it of items) {
       if (!recMap.has(it.id)) { if (it.receivedQty < it.qty) allFull = false; if (it.receivedQty > 0) anyReceived = true; continue; }
       const newQty = Math.min(recMap.get(it.id)!, it.qty);
       const delta = newQty - it.receivedQty;
       await tx.update(schema.purchaseOrderItems).set({ receivedQty: newQty }).where(eq(schema.purchaseOrderItems.id, it.id));
+      if (delta > 0) receiptLines.push({ poItemId: it.id, name: it.name, qty: delta }); // bu teslimatta gelen fark
       if (bumpStock && delta !== 0 && it.mscId) {
         await tx.update(schema.masterStockCards)
           .set({ stock: sql`coalesce(${schema.masterStockCards.stock}, 0) + ${delta}`, updatedAt: new Date() })
@@ -191,9 +193,48 @@ export async function receivePurchaseOrder(
       if (newQty < it.qty) allFull = false;
       if (newQty > 0) anyReceived = true;
     }
+    // Bu mal kabulde gelen kalemler varsa geçmiş kaydı oluştur.
+    if (receiptLines.length > 0) {
+      const [rc] = await tx.insert(schema.goodsReceipts).values({ tenantId, poId: id }).returning({ id: schema.goodsReceipts.id });
+      await tx.insert(schema.goodsReceiptLines).values(receiptLines.map((l) => ({ tenantId, receiptId: rc.id, poItemId: l.poItemId, name: l.name, qty: l.qty })));
+    }
     const status: PurchaseOrderStatus = allFull ? "received" : anyReceived ? "partial" : "confirmed";
     await tx.update(schema.purchaseOrders).set({ status, receivedAt: allFull ? new Date() : null, updatedAt: new Date() }).where(eq(schema.purchaseOrders.id, id));
     return { status };
+  });
+}
+
+/** Taslak PO'nun kalemlerini ve notunu değiştirir (yalnız status='draft'). Kalemleri tümden yeniler, toplamı hesaplar. */
+export async function updateDraftPurchaseOrder(tenantId: string, id: string, input: { note?: string | null; items: PoItemInput[] }): Promise<{ ok: boolean; error?: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const [po] = await tx.select({ status: schema.purchaseOrders.status }).from(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, id)).limit(1);
+    if (!po) return { ok: false, error: "Sipariş bulunamadı." };
+    if (po.status !== "draft") return { ok: false, error: "Yalnız taslak siparişler düzenlenebilir." };
+    const items = input.items.filter((i) => i.name.trim() && i.qty > 0);
+    const total = items.reduce((s, i) => s + i.qty * i.unitCost, 0);
+    await tx.delete(schema.purchaseOrderItems).where(eq(schema.purchaseOrderItems.poId, id));
+    if (items.length) {
+      await tx.insert(schema.purchaseOrderItems).values(items.map((i) => ({
+        tenantId, poId: id, mscId: i.mscId ?? null, name: i.name.trim(),
+        sku: i.sku ?? null, supplierSku: i.supplierSku ?? null,
+        qty: i.qty, unitCost: n2(i.unitCost), lineTotal: n2(i.qty * i.unitCost),
+      })));
+    }
+    await tx.update(schema.purchaseOrders).set({ note: input.note ?? null, itemCount: items.length, total: n2(total), updatedAt: new Date() }).where(eq(schema.purchaseOrders.id, id));
+    return { ok: true };
+  });
+}
+
+export interface GoodsReceiptRow { id: string; receivedAt: Date; note: string | null; lines: { name: string; qty: number }[] }
+
+/** Bir PO'nun mal kabul geçmişi (en yeni önce). */
+export async function getGoodsReceipts(tenantId: string, poId: string): Promise<GoodsReceiptRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const receipts = await tx.select().from(schema.goodsReceipts).where(eq(schema.goodsReceipts.poId, poId)).orderBy(desc(schema.goodsReceipts.receivedAt));
+    if (receipts.length === 0) return [];
+    const lines = await tx.select({ receiptId: schema.goodsReceiptLines.receiptId, name: schema.goodsReceiptLines.name, qty: schema.goodsReceiptLines.qty })
+      .from(schema.goodsReceiptLines).where(sql`${schema.goodsReceiptLines.receiptId} in (${sql.join(receipts.map((r) => sql`${r.id}::uuid`), sql`, `)})`);
+    return receipts.map((r) => ({ id: r.id, receivedAt: r.receivedAt, note: r.note, lines: lines.filter((l) => l.receiptId === r.id).map((l) => ({ name: l.name, qty: l.qty })) }));
   });
 }
 

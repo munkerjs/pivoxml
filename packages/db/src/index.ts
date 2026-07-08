@@ -114,10 +114,11 @@ export {
   createPurchaseOrder, listPurchaseOrdersPage, getPurchaseOrder, setPurchaseOrderStatus,
   receivePurchaseOrder, deletePurchaseOrder, purchasingStats, listReorderSuggestions, searchMscForPurchase,
   getPurchasingSettings, savePurchasingSettings, setPurchasingAutoLastRun, listTenantsWithAutoProcurement, mscIdsInOpenPOs,
+  updateDraftPurchaseOrder, getGoodsReceipts,
   PO_STATUSES, PO_STATUS_LABEL,
 } from "./purchasing";
 export type {
   PurchaseOrderStatus, PoItemInput, PoInput, PurchaseOrderRow, PurchaseOrderItemRow,
   PurchaseOrderDetail, PoQuery, PoFilter, ReorderSuggestion, PurchaseSearchRow,
-  PurchasingSettings, PurchasingSettingsInput,
+  PurchasingSettings, PurchasingSettingsInput, GoodsReceiptRow,
 } from "./purchasing";

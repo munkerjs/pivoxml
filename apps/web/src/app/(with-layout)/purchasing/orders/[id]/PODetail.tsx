@@ -2,24 +2,31 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot } from "lucide-react";
+import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History } from "lucide-react";
 import type { PurchaseOrderDetail, PurchaseOrderStatus } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { PO_LABEL, PO_TONE } from "../../poStatus";
-import { sendPurchaseEmailAction, setPurchaseStatusAction, receivePurchaseAction, deletePurchaseAction } from "../../actions";
+import { sendPurchaseEmailAction, setPurchaseStatusAction, receivePurchaseAction, deletePurchaseAction, updateDraftPurchaseAction } from "../../actions";
 
 const money = (v: string | number, cur: string) => Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + cur;
 const dt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("tr-TR") : "—");
 
-export default function PODetail({ po }: { po: PurchaseOrderDetail }) {
+interface ReceiptRow { id: string; receivedAt: string; note: string | null; lines: { name: string; qty: number }[] }
+interface EditItem { key: string; mscId: string | null; name: string; sku: string | null; supplierSku: string | null; qty: number; unitCost: number }
+let eseq = 0;
+
+export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetail; receipts?: ReceiptRow[] }) {
   const router = useRouter();
   const [status, setStatus] = React.useState<PurchaseOrderStatus>(po.status);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [recv, setRecv] = React.useState<Record<string, number>>(() => Object.fromEntries(po.items.map((i) => [i.id, i.receivedQty])));
   const [bumpStock, setBumpStock] = React.useState(true);
+  const [editing, setEditing] = React.useState(false);
+  const [editItems, setEditItems] = React.useState<EditItem[]>([]);
+  const [editNote, setEditNote] = React.useState(po.note ?? "");
 
   const canReceive = ["sent", "confirmed", "partial"].includes(status);
   const canSend = ["draft", "confirmed"].includes(status) && !!po.supplierEmail;
@@ -47,6 +54,25 @@ export default function PODetail({ po }: { po: PurchaseOrderDetail }) {
     setBusy(null);
     if (r.ok) { toast.success("Sipariş silindi."); router.push("/purchasing/orders"); }
     else toast.error(r.error ?? "Silinemedi.");
+  };
+
+  const startEdit = () => {
+    setEditItems(po.items.map((i) => ({ key: `e${++eseq}`, mscId: i.mscId, name: i.name, sku: i.sku, supplierSku: i.supplierSku, qty: i.qty, unitCost: Number(i.unitCost) })));
+    setEditNote(po.note ?? "");
+    setEditing(true);
+  };
+  const patchEdit = (key: string, p: Partial<EditItem>) => setEditItems((cur) => cur.map((i) => (i.key === key ? { ...i, ...p } : i)));
+  const removeEdit = (key: string) => setEditItems((cur) => cur.filter((i) => i.key !== key));
+  const addEdit = () => setEditItems((cur) => [...cur, { key: `e${++eseq}`, mscId: null, name: "", sku: null, supplierSku: null, qty: 1, unitCost: 0 }]);
+  const editTotal = editItems.reduce((s, i) => s + i.qty * i.unitCost, 0);
+  const saveEdit = async () => {
+    const valid = editItems.filter((i) => i.name.trim() && i.qty > 0);
+    if (valid.length === 0) { toast.error("En az bir geçerli kalem gerekli."); return; }
+    setBusy("edit");
+    const r = await updateDraftPurchaseAction(po.id, editNote || null, valid.map((i) => ({ mscId: i.mscId, name: i.name.trim(), sku: i.sku, supplierSku: i.supplierSku, qty: i.qty, unitCost: i.unitCost })));
+    setBusy(null);
+    if (r.ok) { toast.success("Taslak güncellendi."); setEditing(false); router.refresh(); }
+    else toast.error(r.error ?? "Güncellenemedi.");
   };
 
   return (
@@ -78,16 +104,58 @@ export default function PODetail({ po }: { po: PurchaseOrderDetail }) {
       </CardContent></Card>
 
       {/* İşlemler */}
-      <div className="flex flex-wrap gap-2">
-        {canSend && <Button onClick={send} disabled={!!busy}>{busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />} Tedarikçiye Gönder</Button>}
-        {canSend && <Button variant="outline" onClick={sendAi} disabled={!!busy} title="E-posta metnini AI yazsın ve gönder">{busy === "sendAi" ? <Loader2 className="size-4 animate-spin" /> : <Bot className="size-4" />} AI ile Yaz & Gönder</Button>}
-        {canConfirm && <Button variant="outline" onClick={confirm} disabled={!!busy}>{busy === "confirm" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Onaylandı İşaretle</Button>}
-        {canCancel && <Button variant="outline" onClick={cancel} disabled={!!busy}>{busy === "cancel" ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} İptal Et</Button>}
-        {status === "draft" && <Button variant="outline" className="text-destructive" onClick={del} disabled={!!busy}>{busy === "del" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Sil</Button>}
-        {status === "draft" && !po.supplierEmail && <span className="self-center text-xs text-amber-600">Göndermek için tedarikçiye e-posta ekleyin.</span>}
-      </div>
+      {!editing && (
+        <div className="flex flex-wrap gap-2">
+          {status === "draft" && <Button variant="outline" onClick={startEdit} disabled={!!busy}><Pencil className="size-4" /> Düzenle</Button>}
+          {canSend && <Button onClick={send} disabled={!!busy}>{busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />} Tedarikçiye Gönder</Button>}
+          {canSend && <Button variant="outline" onClick={sendAi} disabled={!!busy} title="E-posta metnini AI yazsın ve gönder">{busy === "sendAi" ? <Loader2 className="size-4 animate-spin" /> : <Bot className="size-4" />} AI ile Yaz & Gönder</Button>}
+          {canConfirm && <Button variant="outline" onClick={confirm} disabled={!!busy}>{busy === "confirm" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Onaylandı İşaretle</Button>}
+          {canCancel && <Button variant="outline" onClick={cancel} disabled={!!busy}>{busy === "cancel" ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} İptal Et</Button>}
+          {status === "draft" && <Button variant="outline" className="text-destructive" onClick={del} disabled={!!busy}>{busy === "del" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Sil</Button>}
+          {status === "draft" && !po.supplierEmail && <span className="self-center text-xs text-amber-600">Göndermek için tedarikçiye e-posta ekleyin.</span>}
+        </div>
+      )}
 
-      {/* Kalemler + mal kabul */}
+      {/* Taslak düzenleme modu */}
+      {editing ? (
+        <Card><CardContent className="space-y-3 pt-6">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Taslağı Düzenle</h3>
+            <Button size="sm" variant="outline" onClick={addEdit}><Plus className="size-4" /> Serbest Kalem</Button>
+          </div>
+          <div className="rounded-lg border">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Ürün</TableHead><TableHead className="w-20 text-right">Adet</TableHead>
+                <TableHead className="w-28 text-right">Birim</TableHead><TableHead className="w-28 text-right">Tutar</TableHead><TableHead className="w-10" />
+              </TableRow></TableHeader>
+              <TableBody>
+                {editItems.map((i) => (
+                  <TableRow key={i.key}>
+                    <TableCell><Input value={i.name} onChange={(e) => patchEdit(i.key, { name: e.target.value })} placeholder="Ürün adı" className="h-8" />{i.sku && <span className="text-xs text-muted-foreground">{i.sku}</span>}</TableCell>
+                    <TableCell className="text-right"><Input type="number" min="1" value={i.qty} onChange={(e) => patchEdit(i.key, { qty: Math.max(1, Number(e.target.value) || 1) })} className="h-8 text-right" /></TableCell>
+                    <TableCell className="text-right"><Input type="number" min="0" step="0.01" value={i.unitCost} onChange={(e) => patchEdit(i.key, { unitCost: Number(e.target.value) || 0 })} className="h-8 text-right" /></TableCell>
+                    <TableCell className="text-right tabular-nums">{(i.qty * i.unitCost).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}</TableCell>
+                    <TableCell><button onClick={() => removeEdit(i.key)} className="text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></button></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Not</label>
+            <Input value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Sipariş notu…" />
+          </div>
+          <div className="flex items-center justify-between border-t pt-3">
+            <span className="text-lg font-bold tabular-nums">{editTotal.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} {po.currency}</span>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setEditing(false)}><X className="size-4" /> Vazgeç</Button>
+              <Button onClick={saveEdit} disabled={!!busy}>{busy === "edit" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
+            </div>
+          </div>
+        </CardContent></Card>
+      ) : (
+      /* Kalemler + mal kabul */
       <Card><CardContent className="pt-6">
         <div className="rounded-lg border">
           <Table>
@@ -126,6 +194,24 @@ export default function PODetail({ po }: { po: PurchaseOrderDetail }) {
           </div>
         )}
       </CardContent></Card>
+      )}
+
+      {/* Mal kabul geçmişi */}
+      {receipts.length > 0 && (
+        <Card><CardContent className="pt-6">
+          <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><History className="size-4 text-primary" /> Mal Kabul Geçmişi</h3>
+          <ol className="space-y-3">
+            {receipts.map((r) => (
+              <li key={r.id} className="border-l-2 border-primary/30 pl-3">
+                <p className="text-xs text-muted-foreground">{new Date(r.receivedAt).toLocaleString("tr-TR")}</p>
+                <ul className="mt-0.5 text-sm">
+                  {r.lines.map((l, i) => <li key={i} className="flex justify-between gap-4"><span className="truncate">{l.name}</span><span className="shrink-0 tabular-nums text-emerald-600">+{l.qty}</span></li>)}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </CardContent></Card>
+      )}
     </div>
   );
 }

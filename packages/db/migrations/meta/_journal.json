@@ -582,6 +582,13 @@
       "when": 1783420006000,
       "tag": "0082_purchasing_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1783420007000,
+      "tag": "0083_goods_receipts",
+      "breakpoints": true
     }
   ]
 }

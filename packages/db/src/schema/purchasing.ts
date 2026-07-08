@@ -39,6 +39,31 @@ export const purchaseOrders = pgTable("purchase_orders", {
   supplierIdx: index("purchase_orders_supplier_idx").on(t.supplierId),
 }));
 
+/** Mal kabul olayı — her teslimat ayrı kayıt (kısmi teslim geçmişi). */
+export const goodsReceipts = pgTable("goods_receipts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  poId: uuid("po_id").notNull().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tenantIdx: index("goods_receipts_tenant_idx").on(t.tenantId),
+  poIdx: index("goods_receipts_po_idx").on(t.poId),
+}));
+
+/** Mal kabul olayının satırları — hangi kalemden ne kadar geldi. */
+export const goodsReceiptLines = pgTable("goods_receipt_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  receiptId: uuid("receipt_id").notNull().references(() => goodsReceipts.id, { onDelete: "cascade" }),
+  poItemId: uuid("po_item_id").references(() => purchaseOrderItems.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  qty: integer("qty").notNull().default(0),
+}, (t) => ({
+  receiptIdx: index("goods_receipt_lines_receipt_idx").on(t.receiptId),
+}));
+
 /** PO satır kalemi. Ürün (MSC) opsiyonel — serbest kalem de girilebilir. */
 export const purchaseOrderItems = pgTable("purchase_order_items", {
   id: uuid("id").primaryKey().defaultRandom(),
