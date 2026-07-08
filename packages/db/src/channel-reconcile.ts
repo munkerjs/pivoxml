@@ -25,7 +25,7 @@ export interface ReconcileItemRow {
   nameSim: string | null; matchStatus: string; chosenFeedProductId: string | null;
 }
 export interface ReconcileQuery { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }
-export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyRejected?: boolean }
+export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyRejected?: boolean; channelId?: string }
 
 /** Bir kanalın eski tarama satırlarını sil (yeni taramadan önce). */
 export async function clearReconcileItems(tenantId: string, channelId: string): Promise<void> {
@@ -166,6 +166,7 @@ function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: Reco
   const c = schema.channelReconcileItems;
   const conds = base ? [base] : [];
   if (search) conds.push(or(ilike(c.wooName, `%${search}%`), ilike(c.sku, `%${search}%`))!);
+  if (filter?.channelId) conds.push(eq(c.channelId, filter.channelId));
   if (filter?.onlyMatched) conds.push(eq(c.matched, true));
   if (filter?.onlySiteOnly) conds.push(eq(c.matched, false));
   if (filter?.onlyLoss) conds.push(lt(c.marginPct, "0"));
@@ -221,6 +222,19 @@ export async function listReconcileItemsForTenant(tenantId: string, q: Reconcile
       .leftJoin(schema.channels, eq(schema.channels.id, schema.channelReconcileItems.channelId))
       .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as ReconcileItemRow[], total: Number(total) };
+  });
+}
+
+/** Seçili tarama satırlarının kanal/devralınmış-MSC bilgisi (toplu rapor işlemleri için). */
+export async function getReconcileItemsMeta(tenantId: string, ids: string[]): Promise<{ id: string; channelId: string; adoptedMscId: string | null }[]> {
+  if (ids.length === 0) return [];
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({
+      id: schema.channelReconcileItems.id,
+      channelId: schema.channelReconcileItems.channelId,
+      adoptedMscId: schema.channelReconcileItems.adoptedMscId,
+    }).from(schema.channelReconcileItems).where(sql`${schema.channelReconcileItems.id} in (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`);
+    return rows as { id: string; channelId: string; adoptedMscId: string | null }[];
   });
 }
 

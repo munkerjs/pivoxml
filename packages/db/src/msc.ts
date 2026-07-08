@@ -314,6 +314,24 @@ export async function purgeMscs(tenantId: string, ids: string[]): Promise<{ purg
   });
 }
 
+/** Seçili MSC'lerin kâr marjını topluca YÜZDE-tipe çevirip mevcut yüzdeye addPct ekler (zararı toparlamak için).
+ *  Örn. marj %5 iken addPct=10 → %15. Uygulanan satış fiyatı bir sonraki senkronda kanallara gider. */
+export async function bulkBumpMscMargin(tenantId: string, ids: string[], addPct: number): Promise<{ updated: number }> {
+  if (ids.length === 0 || !isFinite(addPct)) return { updated: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute(sql`
+      update master_stock_cards
+      set margin_type = 'percent',
+          margin_value = round(coalesce(case when margin_type = 'percent' then margin_value else 0 end, 0) + ${addPct}, 2),
+          updated_at = now()
+      where id in (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)}) and deleted_at is null
+      returning id
+    `);
+    const list = (r as unknown as { rows?: unknown[] }).rows ?? (r as unknown as unknown[]);
+    return { updated: (list as unknown[]).length };
+  });
+}
+
 /** 30 günden eski çöp kayıtlarını TÜM tenant'larda kalıcı siler (worker günlük çağırır). */
 export async function purgeExpiredMscTrash(days = 30): Promise<number> {
   const rows = await getDb().execute(sql`

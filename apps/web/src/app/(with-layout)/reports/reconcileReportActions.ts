@@ -1,11 +1,59 @@
 "use server";
-import { listReconcileItemsForTenant, type ReconcileItemRow } from "@velocity/db";
+import { listReconcileItemsForTenant, listChannelsPage, bulkBumpMscMargin, getReconcileItemsMeta, type ReconcileItemRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { adoptSiteOnly } from "../channels/[id]/reconcileActions";
+import { syncManyPublished } from "@/lib/msc/publishCore";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
 /** Devralma taramasından türetilen raporlar: sitede-var-havuzda-yok / zararına-satılan (tüm siteler). */
-export async function fetchReconcileReport(q: DataGridQuery, kind: "siteonly" | "loss"): Promise<{ rows: ReconcileItemRow[]; total: number }> {
+export async function fetchReconcileReport(q: DataGridQuery, kind: "siteonly" | "loss", channelId?: string): Promise<{ rows: ReconcileItemRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listReconcileItemsForTenant(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] }, kind === "siteonly" ? { onlySiteOnly: true } : { onlyLoss: true });
+  return listReconcileItemsForTenant(tid,
+    { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined, sort: q.sorting[0] },
+    { ...(kind === "siteonly" ? { onlySiteOnly: true } : { onlyLoss: true }), channelId: channelId || undefined });
+}
+
+/** Rapor filtresindeki Site açılır listesi (yalnız site kanalları). */
+export async function listReportSiteChannels(): Promise<{ id: string; name: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 200, kind: "site" });
+  return rows.map((r) => ({ id: r.id, name: r.name }));
+}
+
+/** Madde 8: Havuzda olmayan seçili site ürünlerini (tarama satırı id'leri) manuel ürün kartına çevirir — kanala göre gruplu. */
+export async function bulkAdoptReportSiteOnly(itemIds: string[]): Promise<{ ok: boolean; created?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ids = [...new Set(itemIds.filter(Boolean))];
+  if (ids.length === 0) return { ok: true, created: 0 };
+  try {
+    const meta = await getReconcileItemsMeta(tid, ids);
+    const byChannel = new Map<string, string[]>();
+    for (const m of meta) { const a = byChannel.get(m.channelId) ?? []; a.push(m.id); byChannel.set(m.channelId, a); }
+    let created = 0;
+    for (const [channelId, chIds] of byChannel) {
+      const r = await adoptSiteOnly(channelId, { ids: chIds }, { brand: "", category: "", unit: "", vat: "" });
+      if (r.ok) created += r.created ?? 0;
+    }
+    return { ok: true, created };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Madde 9: Zararına satılan seçili ürünlerin (tarama satırı id'leri) — devralınmış olanların kâr marjını topluca artırır + resync. */
+export async function bulkIncreaseMargin(itemIds: string[], addPct: number): Promise<{ ok: boolean; updated?: number; skipped?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ids = [...new Set(itemIds.filter(Boolean))];
+  if (ids.length === 0) return { ok: false, error: "Ürün seçilmedi." };
+  if (!(addPct > 0)) return { ok: false, error: "Geçerli bir artış yüzdesi girin." };
+  try {
+    const meta = await getReconcileItemsMeta(tid, ids);
+    const mscIds = [...new Set(meta.map((m) => m.adoptedMscId).filter((x): x is string => !!x))];
+    if (mscIds.length === 0) return { ok: false, error: "Seçili satırların hiçbiri devralınmamış. Marj yalnız ürün kartına (MSC) çevrilmiş satırlar için ayarlanabilir — önce 'Manuel'e Al'." };
+    const r = await bulkBumpMscMargin(tid, mscIds, addPct);
+    await syncManyPublished(tid, mscIds, "manual").catch(() => {}); // yeni fiyatı kanallara gönder
+    return { ok: true, updated: r.updated, skipped: ids.length - mscIds.length };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
