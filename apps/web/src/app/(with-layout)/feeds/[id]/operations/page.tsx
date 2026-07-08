@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
-import { Lock } from "lucide-react";
+import Link from "next/link";
+import { Lock, PackageSearch, PackagePlus, ShoppingCart, PackageX, SlidersHorizontal, GitBranch, ScrollText } from "lucide-react";
 import { getFeed, tenantHasModule } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
@@ -7,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedTabs } from "../../FeedTabs";
 import { ManualTrigger } from "./ManualTrigger";
 import { ProductInspector } from "./ProductInspector";
+import { getFeedOpsSummary } from "./actions";
+import { FeedResyncButton } from "./FeedQuickOps";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +20,43 @@ export default async function FeedOperationsPage({ params }: { params: Promise<{
   const feed = await getFeed(tid, id);
   if (!feed) notFound();
   const canManual = await tenantHasModule(tid, "manual_trigger");
+  const summary = await getFeedOpsSummary(id);
+
+  const stat = (label: string, value: number | string, Icon: React.ElementType, tone?: string) => (
+    <div className="rounded-lg border bg-card px-3 py-2.5"><div className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icon className="size-3.5" /> {label}</div><div className={`mt-0.5 text-xl font-bold tabular-nums ${tone ?? ""}`}>{value}</div></div>
+  );
+  const shortcut = (href: string, label: string, Icon: React.ElementType) => (
+    <Link href={href} className="flex items-center gap-2 rounded-md border p-2.5 text-sm transition-colors hover:bg-accent/50"><Icon className="size-4 text-muted-foreground" /> {label}</Link>
+  );
 
   return (
     <div>
       <PageHeader title={feed.name} parent="Tedarikçi Feedleri" parentHref="/feeds" />
       <FeedTabs feedId={id} />
+
+      {summary && (
+        <Card className="mb-6">
+          <CardHeader className="pb-2"><CardTitle>Durum &amp; Hızlı İşlemler</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {stat("Havuzdaki Ürün", summary.pool.all.toLocaleString("tr-TR"), PackageSearch)}
+              {stat("Yeni Gelen", summary.pool.new.toLocaleString("tr-TR"), PackagePlus, "text-emerald-600")}
+              {stat("Kaldırılan", summary.pool.removed.toLocaleString("tr-TR"), PackageX, summary.pool.removed > 0 ? "text-amber-600" : undefined)}
+              {stat("Yayında", summary.published.toLocaleString("tr-TR"), ShoppingCart, "text-primary")}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Son çalışma: {summary.lastRun ? `${summary.lastRun.status}${summary.lastRun.finishedAt ? " · " + new Date(summary.lastRun.finishedAt).toLocaleString("tr-TR") : ""}` : "henüz yok"}</span>
+              <FeedResyncButton feedId={id} publishedCount={summary.published} />
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {shortcut(`/feeds/${id}/products`, "Ürün Havuzu (bu feed)", PackageSearch)}
+              {shortcut(`/feeds/${id}/mappings`, "Alan Eşleştirmeleri", GitBranch)}
+              {shortcut(`/feeds/${id}/rules`, "XML Kuralları", SlidersHorizontal)}
+              {shortcut(`/feeds/${id}/logs`, "Çalışma Kayıtları", ScrollText)}
+            </div>
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">{!canManual && <Lock className="size-4 text-muted-foreground" />}Manuel Tetikleme</CardTitle>

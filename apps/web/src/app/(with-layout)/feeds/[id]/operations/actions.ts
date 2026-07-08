@@ -3,7 +3,9 @@ import {
   tenantHasModule, getLatestFeedRun, requestCancelLatestRun, type FeedRunRow,
   getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTryRate, getSupplier,
   diagnoseProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
+  getFeedProductTabCounts, listPublishedMscIdsByFeed,
 } from "@velocity/db";
+import { syncManyPublished } from "@/lib/msc/publishCore";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueFeedRun, feedQueue } from "@/lib/feeds/queue";
 import { flatten, serializeNode } from "@/lib/feeds/xml";
@@ -151,4 +153,39 @@ export async function getRunStatus(feedId: string): Promise<RunStatus | null> {
     inserted: r.insertedCount, updated: r.updatedCount, skipped: r.skippedCount, errorMessage: r.errorMessage,
     startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
   };
+}
+
+export interface FeedOpsSummary {
+  pool: { all: number; new: number; removed: number };
+  published: number;                    // bu feed'in yayında olan (site+pazaryeri) ürün sayısı
+  lastRun: { status: string; finishedAt: string | null } | null;
+}
+/** İşlemler sekmesi durum kartı: havuz/yeni/kaldırılan + yayındaki ürün + son çalışma. */
+export async function getFeedOpsSummary(feedId: string): Promise<FeedOpsSummary | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  const feed = await getFeed(tid, feedId);
+  if (!feed) return null;
+  const [pool, pubIds, last] = await Promise.all([
+    getFeedProductTabCounts(tid, feedId, feed.newProductDays ?? 0),
+    listPublishedMscIdsByFeed(tid, feedId),
+    getLatestFeedRun(tid, feedId),
+  ]);
+  return {
+    pool,
+    published: pubIds.length,
+    lastRun: last ? { status: last.status, finishedAt: last.finishedAt ? new Date(last.finishedAt).toISOString() : null } : null,
+  };
+}
+
+/** Bu feed'in yayındaki tüm ürünlerinin fiyat/stoğunu kanallara yeniden gönderir (elle senkron). */
+export async function resyncFeedPublished(feedId: string): Promise<{ ok: boolean; products?: number; updated?: number; failed?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    const ids = await listPublishedMscIdsByFeed(tid, feedId);
+    if (ids.length === 0) return { ok: true, products: 0, updated: 0, failed: 0 };
+    const r = await syncManyPublished(tid, ids, "manual");
+    return { ok: true, ...r };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
