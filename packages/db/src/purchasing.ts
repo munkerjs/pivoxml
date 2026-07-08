@@ -1,0 +1,221 @@
+import { and, asc, desc, eq, ilike, or, sql, count } from "drizzle-orm";
+import { withTenant } from "./client";
+import * as schema from "./schema";
+
+export type PurchaseOrderStatus = "draft" | "sent" | "confirmed" | "partial" | "received" | "cancelled";
+export const PO_STATUSES: PurchaseOrderStatus[] = ["draft", "sent", "confirmed", "partial", "received", "cancelled"];
+export const PO_STATUS_LABEL: Record<PurchaseOrderStatus, string> = {
+  draft: "Taslak", sent: "Gönderildi", confirmed: "Onaylandı", partial: "Kısmi Teslim", received: "Teslim Alındı", cancelled: "İptal",
+};
+
+export interface PoItemInput { mscId?: string | null; name: string; sku?: string | null; supplierSku?: string | null; qty: number; unitCost: number }
+export interface PoInput { supplierId?: string | null; currency?: string; note?: string | null; items: PoItemInput[] }
+
+export interface PurchaseOrderRow {
+  id: string; code: string; status: PurchaseOrderStatus; currency: string; note: string | null;
+  supplierId: string | null; supplierName: string | null; supplierEmail: string | null;
+  itemCount: number; total: string; sentAt: Date | null; confirmedAt: Date | null; receivedAt: Date | null; createdAt: Date;
+}
+export interface PurchaseOrderItemRow {
+  id: string; mscId: string | null; name: string; sku: string | null; supplierSku: string | null;
+  qty: number; unitCost: string; lineTotal: string; receivedQty: number;
+}
+export interface PurchaseOrderDetail extends PurchaseOrderRow { items: PurchaseOrderItemRow[] }
+
+export interface PoQuery { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }
+export interface PoFilter { status?: PurchaseOrderStatus; supplierId?: string }
+
+const n2 = (v: number) => (isFinite(v) ? v : 0).toFixed(2);
+
+/** Yeni satın alma siparişi oluşturur (taslak). Toplamları kalemlerden hesaplar. */
+export async function createPurchaseOrder(tenantId: string, input: PoInput): Promise<{ id: string; code: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const items = input.items.filter((i) => i.name.trim() && i.qty > 0);
+    const total = items.reduce((s, i) => s + i.qty * i.unitCost, 0);
+    // Tenant + yıl bazlı ardışık PO kodu: SA-2026-0001
+    const year = new Date().getFullYear();
+    const [{ value: yearCount }] = await tx.select({ value: count() }).from(schema.purchaseOrders)
+      .where(sql`extract(year from ${schema.purchaseOrders.createdAt}) = ${year}`);
+    const code = `SA-${year}-${String(Number(yearCount) + 1).padStart(4, "0")}`;
+    let supplierEmail: string | null = null;
+    if (input.supplierId) {
+      const [sup] = await tx.select({ email: schema.suppliers.email, tech: schema.suppliers.techContactEmail })
+        .from(schema.suppliers).where(eq(schema.suppliers.id, input.supplierId)).limit(1);
+      supplierEmail = sup?.email || sup?.tech || null;
+    }
+    const [po] = await tx.insert(schema.purchaseOrders).values({
+      tenantId, supplierId: input.supplierId ?? null, code, status: "draft",
+      currency: input.currency || "TRY", note: input.note ?? null, supplierEmail,
+      itemCount: items.length, total: n2(total),
+    }).returning({ id: schema.purchaseOrders.id });
+    if (items.length) {
+      await tx.insert(schema.purchaseOrderItems).values(items.map((i) => ({
+        tenantId, poId: po.id, mscId: i.mscId ?? null, name: i.name.trim(),
+        sku: i.sku ?? null, supplierSku: i.supplierSku ?? null,
+        qty: i.qty, unitCost: n2(i.unitCost), lineTotal: n2(i.qty * i.unitCost),
+      })));
+    }
+    return { id: po.id, code };
+  });
+}
+
+const SORT_COL = {
+  createdAt: schema.purchaseOrders.createdAt,
+  total: schema.purchaseOrders.total,
+  code: schema.purchaseOrders.code,
+} as const;
+
+export async function listPurchaseOrdersPage(tenantId: string, q: PoQuery, filter?: PoFilter): Promise<{ rows: PurchaseOrderRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const po = schema.purchaseOrders;
+    const conds = [] as ReturnType<typeof eq>[];
+    if (q.search) conds.push(or(ilike(po.code, `%${q.search}%`), ilike(po.note, `%${q.search}%`))!);
+    if (filter?.status) conds.push(eq(po.status, filter.status));
+    if (filter?.supplierId) conds.push(eq(po.supplierId, filter.supplierId));
+    const where = conds.length ? and(...conds) : undefined;
+    const [{ value: total }] = await tx.select({ value: count() }).from(po).where(where);
+    const sortCol = q.sort ? SORT_COL[q.sort.id as keyof typeof SORT_COL] : undefined;
+    const order = sortCol ? (q.sort!.desc ? desc(sortCol) : asc(sortCol)) : desc(po.createdAt);
+    const rows = await tx.select({
+      id: po.id, code: po.code, status: po.status, currency: po.currency, note: po.note,
+      supplierId: po.supplierId, supplierName: schema.suppliers.name, supplierEmail: po.supplierEmail,
+      itemCount: po.itemCount, total: po.total, sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
+    }).from(po).leftJoin(schema.suppliers, eq(schema.suppliers.id, po.supplierId))
+      .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    return { rows: rows as PurchaseOrderRow[], total: Number(total) };
+  });
+}
+
+export async function getPurchaseOrder(tenantId: string, id: string): Promise<PurchaseOrderDetail | null> {
+  return withTenant(tenantId, async (tx) => {
+    const po = schema.purchaseOrders;
+    const [row] = await tx.select({
+      id: po.id, code: po.code, status: po.status, currency: po.currency, note: po.note,
+      supplierId: po.supplierId, supplierName: schema.suppliers.name, supplierEmail: po.supplierEmail,
+      itemCount: po.itemCount, total: po.total, sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
+    }).from(po).leftJoin(schema.suppliers, eq(schema.suppliers.id, po.supplierId)).where(eq(po.id, id)).limit(1);
+    if (!row) return null;
+    const items = await tx.select({
+      id: schema.purchaseOrderItems.id, mscId: schema.purchaseOrderItems.mscId, name: schema.purchaseOrderItems.name,
+      sku: schema.purchaseOrderItems.sku, supplierSku: schema.purchaseOrderItems.supplierSku, qty: schema.purchaseOrderItems.qty,
+      unitCost: schema.purchaseOrderItems.unitCost, lineTotal: schema.purchaseOrderItems.lineTotal, receivedQty: schema.purchaseOrderItems.receivedQty,
+    }).from(schema.purchaseOrderItems).where(eq(schema.purchaseOrderItems.poId, id)).orderBy(asc(schema.purchaseOrderItems.createdAt));
+    return { ...(row as PurchaseOrderRow), items: items as PurchaseOrderItemRow[] };
+  });
+}
+
+/** Durum güncelle. sent/confirmed/received için ilgili zaman damgasını da yazar. */
+export async function setPurchaseOrderStatus(tenantId: string, id: string, status: PurchaseOrderStatus): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const patch: Record<string, unknown> = { status, updatedAt: new Date() };
+    if (status === "sent") patch.sentAt = new Date();
+    if (status === "confirmed") patch.confirmedAt = new Date();
+    if (status === "received") patch.receivedAt = new Date();
+    await tx.update(schema.purchaseOrders).set(patch).where(eq(schema.purchaseOrders.id, id));
+  });
+}
+
+/** Mal kabul: kalem bazında teslim alınan adedi işler; tümü tamamsa 'received', kısmi ise 'partial'.
+ *  bumpStock=true ise farkı MSC stoğuna ekler. */
+export async function receivePurchaseOrder(
+  tenantId: string, id: string, receipts: { itemId: string; receivedQty: number }[], bumpStock: boolean,
+): Promise<{ status: PurchaseOrderStatus }> {
+  return withTenant(tenantId, async (tx) => {
+    const items = await tx.select().from(schema.purchaseOrderItems).where(eq(schema.purchaseOrderItems.poId, id));
+    const recMap = new Map(receipts.map((r) => [r.itemId, Math.max(0, Math.floor(r.receivedQty))]));
+    let allFull = true, anyReceived = false;
+    for (const it of items) {
+      if (!recMap.has(it.id)) { if (it.receivedQty < it.qty) allFull = false; if (it.receivedQty > 0) anyReceived = true; continue; }
+      const newQty = Math.min(recMap.get(it.id)!, it.qty);
+      const delta = newQty - it.receivedQty;
+      await tx.update(schema.purchaseOrderItems).set({ receivedQty: newQty }).where(eq(schema.purchaseOrderItems.id, it.id));
+      if (bumpStock && delta !== 0 && it.mscId) {
+        await tx.update(schema.masterStockCards)
+          .set({ stock: sql`coalesce(${schema.masterStockCards.stock}, 0) + ${delta}`, updatedAt: new Date() })
+          .where(eq(schema.masterStockCards.id, it.mscId));
+      }
+      if (newQty < it.qty) allFull = false;
+      if (newQty > 0) anyReceived = true;
+    }
+    const status: PurchaseOrderStatus = allFull ? "received" : anyReceived ? "partial" : "confirmed";
+    await tx.update(schema.purchaseOrders).set({ status, receivedAt: allFull ? new Date() : null, updatedAt: new Date() }).where(eq(schema.purchaseOrders.id, id));
+    return { status };
+  });
+}
+
+export async function deletePurchaseOrder(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.delete(schema.purchaseOrders).where(eq(schema.purchaseOrders.id, id));
+  });
+}
+
+export async function purchasingStats(tenantId: string): Promise<{ byStatus: Record<string, number>; openTotal: number; draft: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ status: schema.purchaseOrders.status, c: count(), sum: sql<string>`coalesce(sum(${schema.purchaseOrders.total}), 0)` })
+      .from(schema.purchaseOrders).groupBy(schema.purchaseOrders.status);
+    const byStatus: Record<string, number> = {};
+    let openTotal = 0, draft = 0;
+    for (const r of rows) {
+      byStatus[r.status] = Number(r.c);
+      if (r.status === "draft") draft = Number(r.c);
+      if (["sent", "confirmed", "partial"].includes(r.status)) openTotal += Number(r.sum);
+    }
+    return { byStatus, openTotal, draft };
+  });
+}
+
+export interface ReorderSuggestion {
+  supplierId: string | null; supplierName: string; currency: string;
+  items: { mscId: string; name: string; sku: string | null; stock: number; minStock: number; suggestQty: number; unitCost: number }[];
+}
+
+/** Tedarik kuyruğu: stoğu minimumun altına düşen yayınlı ürünleri tedarikçiye göre gruplar.
+ *  Önerilen adet = (minStok×2) − mevcut stok (en az 1). Birim maliyet = MSC net alış maliyeti. */
+export async function listReorderSuggestions(tenantId: string): Promise<ReorderSuggestion[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`
+      select m.id, m.name, m.sku, coalesce(m.stock,0)::int as stock, coalesce(m.min_stock,0)::int as min_stock,
+             m.supplier_id, s.name as supplier_name, coalesce(m.cost_currency, 'TRY') as currency,
+             coalesce(m.list_price, 0)::numeric as cost_price
+      from master_stock_cards m
+      left join suppliers s on s.id = m.supplier_id
+      where m.deleted_at is null
+        and coalesce(m.min_stock,0) > 0 and coalesce(m.stock,0) <= coalesce(m.min_stock,0)
+        and exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id
+                    where mp.msc_id = m.id and mp.woo_product_id is not null and ch.status = true)
+      order by s.name nulls last, m.name
+      limit 1000
+    `);
+    const list = ((rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown[])) as Record<string, unknown>[];
+    const groups = new Map<string, ReorderSuggestion>();
+    for (const r of list) {
+      const key = (r.supplier_id as string) ?? "__none__";
+      const g = groups.get(key) ?? {
+        supplierId: (r.supplier_id as string) ?? null,
+        supplierName: (r.supplier_name as string) ?? "Tedarikçisiz",
+        currency: (r.currency as string) || "TRY",
+        items: [],
+      };
+      const stock = Number(r.stock), minStock = Number(r.min_stock);
+      g.items.push({
+        mscId: r.id as string, name: r.name as string, sku: (r.sku as string) ?? null,
+        stock, minStock, suggestQty: Math.max(1, minStock * 2 - stock), unitCost: Number(r.cost_price) || 0,
+      });
+      groups.set(key, g);
+    }
+    return [...groups.values()];
+  });
+}
+
+/** MSC'leri PO kalemine dönüştürmek için ürün arama (ad/sku). */
+export async function searchMscForPurchase(tenantId: string, q: string, supplierId?: string | null): Promise<{ id: string; name: string; sku: string | null; unitCost: number; currency: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards;
+    const conds = [sql`${m.deletedAt} is null`];
+    if (q.trim()) conds.push(or(ilike(m.name, `%${q}%`), ilike(m.sku, `%${q}%`))!);
+    if (supplierId) conds.push(eq(m.supplierId, supplierId));
+    const rows = await tx.select({ id: m.id, name: m.name, sku: m.sku, cost: m.listPrice, cur: m.costCurrency })
+      .from(m).where(and(...conds)).orderBy(asc(m.name)).limit(20);
+    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? null, unitCost: Number(r.cost) || 0, currency: r.cur || "TRY" }));
+  });
+}
