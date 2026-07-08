@@ -159,7 +159,7 @@ export function DataGrid<T>({
           <Checkbox checked={table.getIsAllRowsSelected()} onChange={() => table.toggleAllRowsSelected()} />
         ),
         cell: ({ row }) => <Checkbox checked={row.getIsSelected()} onChange={() => row.toggleSelected()} />,
-        enableSorting: false, enableResizing: false,
+        enableSorting: false, enableResizing: false, size: 40,
       }]
     : [];
 
@@ -167,7 +167,7 @@ export function DataGrid<T>({
     ? [{
         id: "__actions",
         header: "",
-        enableSorting: false, enableResizing: false,
+        enableSorting: false, enableResizing: false, size: 48,
         cell: ({ row }) => {
           const actions = rowActions(row.original);
           if (actions.length === 0) return null;
@@ -254,6 +254,8 @@ export function DataGrid<T>({
   const from = total === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1;
   const to = Math.min(total, (pagination.pageIndex + 1) * pagination.pageSize);
   const colCount = table.getAllLeafColumns().length;
+  // En az bir sütun yeniden boyutlandırıldıysa tabloyu sabit düzene geçir (auto düzende width'ler yok sayılır).
+  const hasSizing = Object.keys(columnSizing).length > 0;
   const toggleableCols = table.getAllLeafColumns().filter((c) => c.getCanHide() && !c.id.startsWith("__"));
   const colLabel = (c: { id: string; columnDef: { header?: unknown } }) =>
     typeof c.columnDef.header === "string" ? c.columnDef.header : c.id;
@@ -299,17 +301,16 @@ export function DataGrid<T>({
       </div>
 
       <div className="overflow-x-auto rounded-md border">
-        <Table>
+        <Table className={cn(hasSizing && "table-fixed")} style={hasSizing ? { width: table.getTotalSize() } : undefined}>
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
                 {hg.headers.map((h) => {
                   const canSort = h.column.getCanSort();
                   const sorted = h.column.getIsSorted();
-                  const sized = columnSizing[h.column.id] != null;
                   const canResize = h.column.getCanResize();
                   return (
-                    <TableHead key={h.id} className={cn("relative", sized && "overflow-hidden")} style={sized ? { width: h.getSize() } : undefined}>
+                    <TableHead key={h.id} className={cn("relative", hasSizing && "overflow-hidden")} style={hasSizing ? { width: h.getSize() } : undefined}>
                       {canSort ? (
                         <button className="inline-flex max-w-full items-center gap-1 truncate hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
                           {flexRender(h.column.columnDef.header, h.getContext())}
@@ -352,14 +353,11 @@ export function DataGrid<T>({
               <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Kayıt yok</TableCell></TableRow>
             ) : table.getRowModel().rows.map((row) => (
               <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}>
-                {row.getVisibleCells().map((cell) => {
-                  const sized = columnSizing[cell.column.id] != null;
-                  return (
-                    <TableCell key={cell.id} className={sized ? "overflow-hidden" : undefined} style={sized ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  );
-                })}
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id} className={hasSizing ? "overflow-hidden" : undefined} style={hasSizing ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
               </TableRow>
             ))}
           </TableBody>
