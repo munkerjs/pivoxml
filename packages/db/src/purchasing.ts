@@ -166,7 +166,7 @@ export async function purchasingStats(tenantId: string): Promise<{ byStatus: Rec
 
 export interface ReorderSuggestion {
   supplierId: string | null; supplierName: string; currency: string;
-  items: { mscId: string; name: string; sku: string | null; stock: number; minStock: number; suggestQty: number; unitCost: number }[];
+  items: { mscId: string; name: string; sku: string | null; stock: number; minStock: number; suggestQty: number; unitCost: number; supplierStock: number | null }[];
 }
 
 /** Tedarik kuyruğu: stoğu minimumun altına düşen yayınlı ürünleri tedarikçiye göre gruplar.
@@ -176,9 +176,10 @@ export async function listReorderSuggestions(tenantId: string): Promise<ReorderS
     const rows = await tx.execute(sql`
       select m.id, m.name, m.sku, coalesce(m.stock,0)::int as stock, coalesce(m.min_stock,0)::int as min_stock,
              m.supplier_id, s.name as supplier_name, coalesce(m.cost_currency, 'TRY') as currency,
-             coalesce(m.list_price, 0)::numeric as cost_price
+             coalesce(m.list_price, 0)::numeric as cost_price, fp.stock as supplier_stock
       from master_stock_cards m
       left join suppliers s on s.id = m.supplier_id
+      left join feed_products fp on fp.id = m.source_feed_product_id
       where m.deleted_at is null
         and coalesce(m.min_stock,0) > 0 and coalesce(m.stock,0) <= coalesce(m.min_stock,0)
         and exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id
@@ -200,6 +201,7 @@ export async function listReorderSuggestions(tenantId: string): Promise<ReorderS
       g.items.push({
         mscId: r.id as string, name: r.name as string, sku: (r.sku as string) ?? null,
         stock, minStock, suggestQty: Math.max(1, minStock * 2 - stock), unitCost: Number(r.cost_price) || 0,
+        supplierStock: r.supplier_stock == null ? null : Number(r.supplier_stock),
       });
       groups.set(key, g);
     }
@@ -207,15 +209,18 @@ export async function listReorderSuggestions(tenantId: string): Promise<ReorderS
   });
 }
 
-/** MSC'leri PO kalemine dönüştürmek için ürün arama (ad/sku). */
-export async function searchMscForPurchase(tenantId: string, q: string, supplierId?: string | null): Promise<{ id: string; name: string; sku: string | null; unitCost: number; currency: string }[]> {
+export interface PurchaseSearchRow { id: string; name: string; sku: string | null; unitCost: number; currency: string; stock: number; supplierStock: number | null }
+
+/** MSC'leri PO kalemine dönüştürmek için ürün arama (ad/sku). Kendi stoğumuz + tedarikçi stoğu (feed) döner. */
+export async function searchMscForPurchase(tenantId: string, q: string, supplierId?: string | null): Promise<PurchaseSearchRow[]> {
   return withTenant(tenantId, async (tx) => {
     const m = schema.masterStockCards;
+    const fp = schema.feedProducts;
     const conds = [sql`${m.deletedAt} is null`];
     if (q.trim()) conds.push(or(ilike(m.name, `%${q}%`), ilike(m.sku, `%${q}%`))!);
     if (supplierId) conds.push(eq(m.supplierId, supplierId));
-    const rows = await tx.select({ id: m.id, name: m.name, sku: m.sku, cost: m.listPrice, cur: m.costCurrency })
-      .from(m).where(and(...conds)).orderBy(asc(m.name)).limit(20);
-    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? null, unitCost: Number(r.cost) || 0, currency: r.cur || "TRY" }));
+    const rows = await tx.select({ id: m.id, name: m.name, sku: m.sku, cost: m.listPrice, cur: m.costCurrency, stock: m.stock, supplierStock: fp.stock })
+      .from(m).leftJoin(fp, eq(fp.id, m.sourceFeedProductId)).where(and(...conds)).orderBy(asc(m.name)).limit(20);
+    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? null, unitCost: Number(r.cost) || 0, currency: r.cur || "TRY", stock: r.stock ?? 0, supplierStock: r.supplierStock == null ? null : Number(r.supplierStock) }));
   });
 }

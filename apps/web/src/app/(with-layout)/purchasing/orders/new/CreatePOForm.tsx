@@ -22,18 +22,27 @@ export default function CreatePOForm({ suppliers }: { suppliers: Supplier[] }) {
   const [note, setNote] = React.useState("");
   const [items, setItems] = React.useState<Item[]>([]);
   const [q, setQ] = React.useState("");
-  const [results, setResults] = React.useState<{ id: string; name: string; sku: string | null; unitCost: number; currency: string }[]>([]);
+  const [results, setResults] = React.useState<{ id: string; name: string; sku: string | null; unitCost: number; currency: string; stock: number; supplierStock: number | null }[]>([]);
   const [searching, setSearching] = React.useState(false);
+  const [searched, setSearched] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
   const total = items.reduce((s, i) => s + i.qty * i.unitCost, 0);
   const supplierEmail = suppliers.find((s) => s.id === supplierId)?.email ?? null;
 
-  const doSearch = async () => {
+  const doSearch = React.useCallback(async (term: string, sup: string) => {
     setSearching(true);
-    try { setResults(await searchPurchaseProducts(q, supplierId || null)); }
+    try { setResults(await searchPurchaseProducts(term, sup || null)); setSearched(true); }
+    catch { setResults([]); setSearched(true); }
     finally { setSearching(false); }
-  };
+  }, []);
+
+  // Yazdıkça canlı arama (debounce 300ms). Boşsa temizle.
+  React.useEffect(() => {
+    if (q.trim() === "") { setResults([]); setSearched(false); return; }
+    const h = setTimeout(() => { doSearch(q, supplierId); }, 300);
+    return () => clearTimeout(h);
+  }, [q, supplierId, doSearch]);
 
   const addFromResult = (r: { id: string; name: string; sku: string | null; unitCost: number }) => {
     setItems((cur) => cur.some((i) => i.mscId === r.id) ? cur : [...cur, { key: nk(), mscId: r.id, name: r.name, sku: r.sku, qty: 1, unitCost: r.unitCost }]);
@@ -127,18 +136,31 @@ export default function CreatePOForm({ suppliers }: { suppliers: Supplier[] }) {
       <div>
         <Card><CardContent className="space-y-3 pt-6">
           <h3 className="text-sm font-semibold">Ürün Ekle</h3>
-          <div className="flex gap-2">
-            <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSearch()} placeholder="Ad / SKU ara…" className="h-9" />
-            <Button size="sm" onClick={doSearch} disabled={searching}>{searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}</Button>
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ad / SKU yazın…" className="h-9 pl-8" />
+            {searching && <Loader2 className="absolute right-2.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
           </div>
+          <p className="text-xs text-muted-foreground">Ürün kartlarınızda (MSC) arar. <span className="text-emerald-600">Yeşil</span> = tedarikçideki stok.</p>
           <div className="max-h-[420px] space-y-1 overflow-auto">
-            {results.length === 0 ? <p className="py-4 text-center text-xs text-muted-foreground">Sonuç yok. Ürün kartlarınızdan (MSC) arar.</p>
-              : results.map((r) => (
-                <button key={r.id} onClick={() => addFromResult(r)} className="flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-sm hover:border-primary/40">
-                  <span className="min-w-0"><span className="block truncate">{r.name}</span>{r.sku && <span className="text-xs text-muted-foreground">{r.sku}</span>}</span>
-                  <span className="shrink-0 tabular-nums text-xs text-muted-foreground">{r.unitCost.toLocaleString("tr-TR")} {r.currency}</span>
-                </button>
-              ))}
+            {q.trim() === "" ? <p className="py-4 text-center text-xs text-muted-foreground">Aramak için yazmaya başlayın.</p>
+              : searched && results.length === 0 ? <p className="py-4 text-center text-xs text-muted-foreground">&ldquo;{q}&rdquo; için sonuç yok.</p>
+              : results.map((r) => {
+                const added = items.some((i) => i.mscId === r.id);
+                return (
+                  <button key={r.id} onClick={() => addFromResult(r)} disabled={added}
+                    className={`flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-sm ${added ? "opacity-50" : "hover:border-primary/40"}`}>
+                    <span className="min-w-0">
+                      <span className="block truncate">{r.name}</span>
+                      <span className="text-xs text-muted-foreground">{r.sku || "—"} · elde {r.stock}{r.supplierStock != null && <span className="text-emerald-600"> · ted. {r.supplierStock}</span>}</span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block tabular-nums text-xs text-muted-foreground">{r.unitCost.toLocaleString("tr-TR")} {r.currency}</span>
+                      {added ? <span className="text-[10px] text-primary">eklendi</span> : <Plus className="ml-auto size-4 text-primary" />}
+                    </span>
+                  </button>
+                );
+              })}
           </div>
         </CardContent></Card>
       </div>

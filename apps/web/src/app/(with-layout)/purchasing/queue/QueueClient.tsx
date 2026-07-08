@@ -63,7 +63,8 @@ function SupplierGroup({ group }: { group: ReorderSuggestion }) {
         <Table>
           <TableHeader><TableRow>
             <TableHead className="w-10" /><TableHead>Ürün</TableHead>
-            <TableHead className="text-right">Stok</TableHead><TableHead className="text-right">Min.</TableHead>
+            <TableHead className="text-right">Elde</TableHead><TableHead className="text-right">Min.</TableHead>
+            <TableHead className="text-right">Tedarikçi Stoğu</TableHead>
             <TableHead className="w-24 text-right">Sipariş Adedi</TableHead><TableHead className="text-right">Birim</TableHead>
           </TableRow></TableHeader>
           <TableBody>
@@ -73,6 +74,10 @@ function SupplierGroup({ group }: { group: ReorderSuggestion }) {
                 <TableCell className="max-w-[320px]"><span className="block truncate">{i.name}</span>{i.sku && <span className="text-xs text-muted-foreground">{i.sku}</span>}</TableCell>
                 <TableCell className="text-right tabular-nums text-destructive">{i.stock}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">{i.minStock}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {i.supplierStock == null ? <span className="text-xs text-muted-foreground">—</span>
+                    : <span className={i.supplierStock > 0 ? "font-medium text-emerald-600" : "text-destructive"}>{i.supplierStock}</span>}
+                </TableCell>
                 <TableCell className="text-right"><Input type="number" min="1" value={qty[i.mscId] ?? 0} onChange={(e) => setQty((q) => ({ ...q, [i.mscId]: Math.max(1, Number(e.target.value) || 1) }))} className="ml-auto h-8 w-20 text-right" /></TableCell>
                 <TableCell className="text-right tabular-nums">{i.unitCost.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}</TableCell>
               </TableRow>

@@ -117,5 +117,5 @@ export {
 } from "./purchasing";
 export type {
   PurchaseOrderStatus, PoItemInput, PoInput, PurchaseOrderRow, PurchaseOrderItemRow,
-  PurchaseOrderDetail, PoQuery, PoFilter, ReorderSuggestion,
+  PurchaseOrderDetail, PoQuery, PoFilter, ReorderSuggestion, PurchaseSearchRow,
 } from "./purchasing";
