@@ -554,6 +554,13 @@
       "when": 1783420002000,
       "tag": "0078_marketplace_hepsiburada_n11",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1783420003000,
+      "tag": "0079_smtp_settings",
+      "breakpoints": true
     }
   ]
 }

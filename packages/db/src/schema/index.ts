@@ -15,3 +15,4 @@ export * from "./ai-visibility";
 export * from "./reconcile";
 export * from "./product-catalog";
 export * from "./sync-logs";
+export * from "./smtp";

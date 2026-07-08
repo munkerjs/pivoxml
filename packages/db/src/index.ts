@@ -108,3 +108,5 @@ export { listCatalog, listCategoryTree, listAllCatalog, addCatalogItem, saveCate
 export type { ProductCatalogKind, CatalogItem, CatalogNode, CatalogOption, CatalogSets } from "./product-catalog";
 export { insertSyncLogs, listSyncLogsPage } from "./sync-logs";
 export type { SyncLogInput, SyncLogRow, SyncLogAction, SyncLogSource } from "./sync-logs";
+export { getSmtpSettings, getSmtpCredentials, saveSmtpSettings } from "./smtp-settings";
+export type { SmtpSettingsRow, SmtpSettingsInput, SmtpCredentials } from "./smtp-settings";
