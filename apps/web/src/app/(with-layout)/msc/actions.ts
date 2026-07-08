@@ -1,6 +1,8 @@
 "use server";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { toPrRules } from "@/lib/msc/publishCore";
+import type { PrRule } from "@/lib/msc/pricingRules";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
@@ -57,6 +59,13 @@ export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?
 }
 
 /** Bir feed'in "İskonto Kullan" ayarını hızlıca açar + iskontoları kaynaktan MSC'lere geri getirir. */
+/** Kart detayı "Fiyat Kuralı Etkisi" kartı için: aktif fiyat kuralları (client-safe PrRule[]). */
+export async function getActivePriceRules(): Promise<PrRule[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return toPrRules(await listActivePricingRules(tid));
+}
+
 export async function enableFeedDiscounts(feedId: string): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };

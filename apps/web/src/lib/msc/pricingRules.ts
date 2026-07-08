@@ -32,7 +32,7 @@ function opMatch(left: string, op: PrOperator, right: string): boolean {
   }
 }
 
-function ruleMatches(rule: PrRule, p: PrProduct): boolean {
+export function ruleMatches(rule: PrRule, p: PrProduct): boolean {
   if (rule.conditions.length === 0) return false; // koşulsuz kural tüm ürünlere uygulanmasın
   const results = rule.conditions.map((c) => opMatch(p[c.field] ?? "", c.operator, c.value));
   return rule.conditionLogic === "or" ? results.some(Boolean) : results.every(Boolean);

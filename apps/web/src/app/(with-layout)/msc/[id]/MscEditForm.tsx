@@ -21,7 +21,8 @@ import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { useRouter } from "next/navigation";
-import { updateMsc, mscAiFill, enableFeedDiscounts, type AiFillOptions } from "../actions";
+import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, type AiFillOptions } from "../actions";
+import { applyPricingRules, ruleMatches, type PrRule } from "@/lib/msc/pricingRules";
 import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications } from "./publishActions";
 import { updateMscFromSite } from "../../channels/[id]/reconcileActions";
 import { PublishModal } from "./PublishModal";
@@ -114,6 +115,11 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     marginType: f.marginType as MarginType, vatRate: parseFloat(f.vatRate) || 0, extraShipping: parseFloat(f.extraShipping) || 0,
   };
   const pricing = computeMscPricing(priceArgs);
+  // Bu ürünü kapsayan aktif fiyat kuralları (marka/kategori/sku/ad) → kâr-zarar analizine dahil.
+  const [priceRules, setPriceRules] = React.useState<PrRule[]>([]);
+  React.useEffect(() => { getActivePriceRules().then(setPriceRules).catch(() => {}); }, []);
+  const ruleCtx = { sku: msc.sku ?? "", category: msc.category ?? "", brand: msc.brand ?? "", name: msc.name ?? "" };
+  const matchedRules = priceRules.filter((r) => r.isActive && ruleMatches(r, ruleCtx));
   const rawPriceTRY = (parseFloat(f.listPrice) || 0) * (parseFloat(f.fxRate) || 1);
   const lossWarnings: string[] = [];
   if (pricing.netProfitTRY < 0) lossWarnings.push("Net kâr negatif — bu ürünü zararına satarsınız.");
@@ -324,7 +330,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </TabsContent>
 
           <TabsContent value="fiyat" className="space-y-4 pt-4">
-            <CostCard {...{ foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
+            <CostCard {...{ foreign: !!foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled /></Field>
               <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>
@@ -346,6 +352,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               </Field>
             </div>
             <PnlCard pricing={pricing} vatRate={f.vatRate} />
+            <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} extraShipping={pricing.extraShipping} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
           </TabsContent>
 
           <TabsContent value="iskonto" className="space-y-4 pt-4">
@@ -364,6 +371,12 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                     {lossWarnings.map((w, i) => <p key={i} className="pl-5">• {w}</p>)}
                   </div>
                 )}
+                {/* İskonto girildikçe canlı kâr/zarar analizi (kapsayan fiyat kuralı etkisi dahil). */}
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <CostCard {...{ foreign: !!foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
+                  <PnlCard pricing={pricing} vatRate={f.vatRate} />
+                </div>
+                <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} extraShipping={pricing.extraShipping} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
               </>
             )}
           </TabsContent>
@@ -496,6 +509,51 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           )}
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** Fiyat Kuralı Etkisi — bu ürünü kapsayan aktif fiyat kurallarını ve kural sonrası satış/kârı gösterir.
+ *  Kurallar KDV-hariç satış üzerine kümülatif uygulanır; "Tüm siteler" (global) kuralların net etkisi hesaplanır,
+ *  siteye özel kurallar ayrıca listelenir (ilgili sitede uygulanır). */
+function PriceRuleCard({ matched, ctx, base, netCost, extraShipping, vatRate, channels }: {
+  matched: PrRule[]; ctx: { sku: string; category: string; brand: string; name: string };
+  base: number; netCost: number; extraShipping: number; vatRate: number; channels: Ch[];
+}) {
+  const chName = (id: string | null) => id == null ? "Tüm siteler" : (channels.find((c) => c.id === id)?.name ?? "Bir site");
+  const effVal = (r: PrRule) => r.effectType === "percent" ? `+%${Number(r.effectValue)}` : `+${fmtTRY(Number(r.effectValue))}`;
+  if (matched.length === 0) {
+    return <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">Bu ürünü kapsayan aktif fiyat kuralı yok — satış kartın kendi marjıyla hesaplanır.</div>;
+  }
+  const g = applyPricingRules(base, ctx, matched); // yalnız global (channelId=null) kurallar
+  const gInc = g.finalExVat * (1 + vatRate / 100);
+  const gProfit = g.finalExVat - netCost - extraShipping;
+  const hasGlobal = g.applied.length > 0;
+  return (
+    <div className="rounded-lg border p-4 text-sm">
+      <p className="mb-2 font-medium">Fiyat Kuralı Etkisi <span className="text-xs font-normal text-muted-foreground">({matched.length} kural kapsıyor)</span></p>
+      <div className="space-y-1">
+        {matched.map((r) => (
+          <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
+            <span className="truncate"><span className="font-medium text-foreground">{r.name}</span> · <span className="text-muted-foreground">{chName(r.channelId)}</span></span>
+            <span className="shrink-0 tabular-nums text-primary">{effVal(r)}</span>
+          </div>
+        ))}
+      </div>
+      {hasGlobal ? (
+        <>
+          <div className="my-2 border-t" />
+          <div className="flex items-center justify-between"><span className="text-muted-foreground">Kural sonrası satış (KDV hariç)</span><span className="tabular-nums">{fmtTRY(g.finalExVat)}</span></div>
+          <div className="flex items-center justify-between"><span className="text-muted-foreground">Kural sonrası satış (KDV dahil)</span><span className="tabular-nums font-medium">{fmtTRY(gInc)}</span></div>
+          <div className={`mt-1 flex items-center justify-between font-medium ${gProfit >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+            <span>Kural sonrası net kâr</span>
+            <span className="tabular-nums">{fmtTRY(gProfit)}{netCost > 0 && <span className="text-xs font-normal"> (%{((gProfit / netCost) * 100).toFixed(1)})</span>}</span>
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">&quot;Tüm siteler&quot; kurallarının net etkisi. Siteye özel kurallar yalnız ilgili sitede uygulanır.</p>
+        </>
+      ) : (
+        <p className="mt-2 text-[11px] text-muted-foreground">Kapsayan kurallar siteye özel — etkileri ilgili sitede uygulanır (kartın baz fiyatı değişmez).</p>
+      )}
     </div>
   );
 }
