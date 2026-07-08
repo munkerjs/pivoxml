@@ -31,7 +31,19 @@ export const CONDITION_LOGICS = [
 ] as const;
 export type ConditionLogic = (typeof CONDITION_LOGICS)[number]["key"];
 
-const num = (v: string) => parseFloat((v ?? "").replace(",", ".")) || 0;
+/** Kural karşılaştırmaları için sağlam sayı ayrıştırma: TR/EN ondalık + binlik ayırıcı + para birimi/harf temizliği.
+ *  "1.234,56" → 1234.56, "199,90 TL" → 199.9, "1,299.00" → 1299, sayı yoksa 0. */
+const num = (v: string) => {
+  let s = (v ?? "").trim().replace(/[^0-9.,-]/g, "");
+  if (!/[0-9]/.test(s)) return 0;
+  const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
+  if (lc > -1 && ld > -1) s = lc > ld ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  else if (lc > -1) s = s.replace(",", ".");
+  const parts = s.split(".");
+  if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+};
 
 export function evaluateOperator(left: string, op: OperatorKey, right: string): boolean {
   const l = left ?? "";
