@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { notifyPendingChanged } from "@/lib/pendingBadge";
 import { toast } from "sonner";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchPoolProductsPage } from "./actions";
@@ -97,13 +99,24 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   ];
 
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
+  // Feed listesi seçili tedarikçiye göre süzülür (tedarikçi yoksa hepsi).
+  const feedOpts = facets.feeds.filter((f) => !draft.supplierId || f.supplierId === draft.supplierId).map((f) => ({ value: f.id, label: f.name }));
+  // Fiyat aralığı slider'ı için sınırlar + mevcut seçim (boş = sınır).
+  const pb = facets.priceBounds ?? { min: 0, max: 0 };
+  const pLo = draft.priceMin.trim() === "" ? pb.min : Number(draft.priceMin);
+  const pHi = draft.priceMax.trim() === "" ? pb.max : Number(draft.priceMax);
+  const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({
+    ...d,
+    priceMin: lo <= pb.min ? "" : String(lo),
+    priceMax: hi >= pb.max ? "" : String(hi),
+  }));
 
   const filtersSlot = (
     <div className="space-y-3">
       <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => set("supplierId", v)} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
-        <Field label="Feed"><SearchSelect value={draft.feedId} onChange={(v) => set("feedId", v)} options={facets.feeds.map((f) => ({ value: f.id, label: f.name }))} /></Field>
+        <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => setDraft((d) => ({ ...d, supplierId: v, feedId: "" }))} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
+        <Field label="Feed"><SearchSelect value={draft.feedId} onChange={(v) => set("feedId", v)} options={feedOpts} /></Field>
       </div>
       <Field label="Kaynak Tipi"><SearchSelect value={draft.sourceType} onChange={(v) => set("sourceType", v)} options={[{ value: "xml", label: "XML" }, { value: "scraper", label: "Scraper" }]} /></Field>
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
@@ -114,10 +127,18 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
       </div>
       <Field label="MPN"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
       <Field label="Fiyat Aralığı">
-        <div className="flex items-center gap-2">
-          <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
-          <span className="text-muted-foreground">–</span>
-          <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+        <div className="space-y-2">
+          {pb.max > pb.min && (
+            <>
+              <RangeSlider min={pb.min} max={pb.max} value={[Math.max(pb.min, Math.min(pLo, pb.max)), Math.max(pb.min, Math.min(pHi, pb.max))]} onChange={onPriceSlide} />
+              <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>₺{pLo.toLocaleString("tr-TR")}</span><span>₺{pHi.toLocaleString("tr-TR")}</span></div>
+            </>
+          )}
+          <div className="flex items-center gap-2">
+            <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
+            <span className="text-muted-foreground">–</span>
+            <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+          </div>
         </div>
       </Field>
       <div className="grid grid-cols-2 gap-3">
@@ -167,7 +188,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         bulkActions={[{
           label: "Toplu İşleme Al",
           confirm: "Seçili ürünler işleme alınsın mı? (Zaten işlemde olanlar atlanır)",
-          run: async (ids) => { const r = await bulkConvertToMsc(ids); toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); },
+          run: async (ids) => { const r = await bulkConvertToMsc(ids); toast.success(`${r.created} MSC oluşturuldu${r.skipped ? ` · ${r.skipped} atlandı` : ""}`); notifyPendingChanged(); },
         }]}
         rowActions={rowActions}
         filtersSlot={filtersSlot}
@@ -178,7 +199,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         initialData={reloadKey === 0 && !lockedView && view === "all" ? initialData : undefined}
       />
       <Modal open={!!mscRow} onClose={() => setMscRow(null)} title="Ürünü İşleme Al" className="max-w-6xl">
-        {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} onCreated={() => setReloadKey((k) => k + 1)} />}
+        {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} onCreated={() => { setReloadKey((k) => k + 1); notifyPendingChanged(); }} />}
       </Modal>
     </>
   );

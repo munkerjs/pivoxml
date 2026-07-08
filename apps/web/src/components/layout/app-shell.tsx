@@ -17,6 +17,7 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { appNav, adminNav, flattenNav, type NavGroup } from "@/components/layout/nav-data";
 import { getPendingMscCount } from "@/lib/nav-actions";
+import { PENDING_CHANGED_EVENT } from "@/lib/pendingBadge";
 
 /** href'in pathname ile eşleşme uzunluğu (yol sınırında); -1 = eşleşmiyor. Kök linkler yalnız tam eşleşir. */
 function matchLen(pathname: string, href: string): number {
@@ -124,9 +125,16 @@ export function AppShell({ children, navCounts, brand }: { children: React.React
   // İşlem Bekleyenler rozeti: ilk değer sunucudan; rota değiştikçe (ör. ürün işleyip
   // ayrıldıktan sonra) tazelenir ki takılı kalmasın.
   const [counts, setCounts] = React.useState<Record<string, number> | undefined>(navCounts);
-  React.useEffect(() => {
+  const refreshPending = React.useCallback(() => {
     getPendingMscCount().then((n) => setCounts((c) => ({ ...c, "/msc": n }))).catch(() => {});
-  }, [pathname]);
+  }, []);
+  // Rota değiştikçe tazele (ürün işleyip ayrılınca takılı kalmasın).
+  React.useEffect(() => { refreshPending(); }, [pathname, refreshPending]);
+  // Aynı sayfada (rota değişmeden) ürün işleme alınınca da tazele.
+  React.useEffect(() => {
+    window.addEventListener(PENDING_CHANGED_EVENT, refreshPending);
+    return () => window.removeEventListener(PENDING_CHANGED_EVENT, refreshPending);
+  }, [refreshPending]);
 
   const searchParams = useSearchParams();
   const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;

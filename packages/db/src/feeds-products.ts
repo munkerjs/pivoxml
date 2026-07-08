@@ -405,7 +405,8 @@ export interface PoolProductsPageQuery {
 }
 export interface PoolFacets extends FeedProductFacets {
   suppliers: { id: string; name: string }[];
-  feeds: { id: string; name: string }[];
+  feeds: { id: string; name: string; supplierId: string }[];
+  priceBounds: { min: number; max: number };
 }
 
 /** Global havuz filtre/görünüm koşulları (feed_products p + supplier_feeds sf join'li). */
@@ -473,11 +474,19 @@ export async function getAllFeedProductFacets(tenantId: string): Promise<PoolFac
     const stockUnits = await tx.selectDistinct({ v: p.stockUnit }).from(p).orderBy(asc(p.stockUnit));
     const suppliers = await tx.selectDistinct({ id: s.id, name: s.name }).from(s)
       .innerJoin(sf, eq(sf.supplierId, s.id)).orderBy(asc(s.name));
-    const feeds = await tx.select({ id: sf.id, name: sf.name }).from(sf).orderBy(asc(sf.name));
+    const feeds = await tx.select({ id: sf.id, name: sf.name, supplierId: sf.supplierId }).from(sf).orderBy(asc(sf.name));
+    // Fiyat filtresi slider'ı için havuzdaki ham fiyat sınırları (price zaten numeric).
+    const bounds = await tx.execute(sql`
+      select coalesce(min(price),0) as lo, coalesce(max(price),0) as hi
+      from feed_products where removed_at is null and price is not null
+    `);
+    const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
+    const b = (bRows as Record<string, unknown>[])[0] ?? {};
     const clean = <T,>(rows: { v: T | null }[]) => rows.map((r) => r.v).filter((v): v is T => v != null && v !== "");
     return {
       brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
-      suppliers: suppliers as { id: string; name: string }[], feeds: feeds as { id: string; name: string }[],
+      suppliers: suppliers as { id: string; name: string }[], feeds: feeds as { id: string; name: string; supplierId: string }[],
+      priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) },
     };
   });
 }
