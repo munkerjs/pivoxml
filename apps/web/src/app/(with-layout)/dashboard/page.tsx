@@ -4,8 +4,8 @@ import { currentTenantId, currentUserId } from "@/lib/tenant";
 import {
   listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
   listChannelsPage, listMyNotifications, aiUsageDailyForTenant, aiCostByModelForTenant,
-  mscFinanceSummary, mscCountBySupplier, productRegistrationDailyForTenant,
-  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary, type ProductRegPoint,
+  mscFinanceSummary, mscCountBySupplier, productRegistrationDailyForTenant, channelDashboardStats,
+  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary, type ProductRegPoint, type ChannelDashboardStats,
 } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { timeAgo } from "@/lib/feeds/format";
@@ -14,9 +14,11 @@ import {
   Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Radar,
   ArrowRight, Bell, ClipboardList, SlidersHorizontal, Bot, Activity,
   TrendingUp, Wallet, Percent, Boxes, AlertTriangle, Rocket,
+  ShoppingBag, PackagePlus, Link2, RefreshCw, Globe,
 } from "lucide-react";
 
 const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+const CHANNEL_TYPE_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 const fmtTRY = (n: number) => "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 0 });
 
 export const dynamic = "force-dynamic";
@@ -35,8 +37,9 @@ export default async function DashboardPage() {
   let fin: MscFinanceSummary = { publishedCount: 0, potentialProfitTRY: 0, stockCostTRY: 0, stockSaleValueTRY: 0, avgMarginPct: 0, totalStockUnits: 0, lowStockCount: 0 };
   let bySupplier: { name: string; count: number }[] = [];
   let prodLog: ProductRegPoint[] = [];
+  let ch: ChannelDashboardStats = { siteCount: 0, marketplaceCount: 0, byType: [], sitePublished: 0, marketplacePublished: 0, manualCount: 0, adoptedCount: 0, syncEvents7d: 0 };
   if (tid) {
-    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs, fa] = await Promise.all([
+    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs, fa, cds] = await Promise.all([
       listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
       listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
       getAllFeedProductTabCounts(tid),
@@ -49,9 +52,10 @@ export default async function DashboardPage() {
       mscFinanceSummary(tid),
       mscCountBySupplier(tid),
       productRegistrationDailyForTenant(tid, 30),
+      channelDashboardStats(tid),
     ]);
     nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; notifs = ns;
-    aiDaily = ad; aiByModel = am; fin = fs; bySupplier = bs; prodLog = fa;
+    aiDaily = ad; aiByModel = am; fin = fs; bySupplier = bs; prodLog = fa; ch = cds;
   }
   const aiCost30 = aiDaily.reduce((s, d) => s + d.costUsd, 0);
 
@@ -67,14 +71,26 @@ export default async function DashboardPage() {
   const stats = [
     { label: "Tedarikçiler", value: nSup, icon: Truck, href: "/suppliers" },
     { label: "Tedarikçi Feed'leri", value: nFeed, icon: CloudDownload, href: "/feeds" },
-    { label: "Bağlı Siteler", value: nChan, icon: Store, href: "/channels" },
+    { label: "Bağlı Siteler", value: ch.siteCount, icon: Store, href: "/channels" },
     { label: "AI Maliyeti (30g)", value: "$" + aiCost30.toFixed(2), icon: Bot, href: "/tools/ai" },
   ];
+  void nChan;
 
   const pipeline = [
     { label: "Bekleme Havuzu", value: nPool, icon: PackageSearch, href: "/feeds/products", desc: "Tedarikçiden gelen ham ürünler" },
     { label: "İşlem Bekleyenler", value: nPending, icon: PackageCheck, href: "/msc", desc: "Karta çevrildi, yayına hazırlanıyor" },
     { label: "Yayınlanan", value: nPublished, icon: ShoppingCart, href: "/msc/sold", desc: "Sitelerde satışta" },
+  ];
+
+  // Kanallar & yayın dağılımı (siteler + pazaryerleri + manuel/devralma)
+  const channelCards = [
+    { label: "Bağlı Siteler", value: ch.siteCount.toLocaleString("tr-TR"), icon: Store, hint: "WooCommerce / SmartStore", href: "/channels" },
+    { label: "Pazaryerleri", value: ch.marketplaceCount.toLocaleString("tr-TR"), icon: ShoppingBag, hint: "Trendyol / Hepsiburada / N11", href: "/marketplaces" },
+    { label: "Manuel Ürünler", value: ch.manualCount.toLocaleString("tr-TR"), icon: PackagePlus, hint: "Feed'siz yayınlı kartlar", href: "/msc/manual" },
+    { label: "Devralınan Ürünler", value: ch.adoptedCount.toLocaleString("tr-TR"), icon: Link2, hint: "Mağaza devralmayla bağlanan" },
+    { label: "Sitede Yayında", value: ch.sitePublished.toLocaleString("tr-TR"), icon: Globe, hint: "Site kanallarında yayında ürün", href: "/msc/sold" },
+    { label: "Pazaryerinde Yayında", value: ch.marketplacePublished.toLocaleString("tr-TR"), icon: ShoppingCart, hint: "Pazaryerlerinde yayında ürün", href: "/marketplaces" },
+    { label: "Senkron Olayı (7g)", value: ch.syncEvents7d.toLocaleString("tr-TR"), icon: RefreshCw, hint: "Fiyat/stok/yayın gönderimi" },
   ];
 
   const quick = [
@@ -155,6 +171,41 @@ export default async function DashboardPage() {
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Kanallar & Yayın Dağılımı */}
+      <div>
+        <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Kanallar &amp; Yayın Dağılımı</h3>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
+            {channelCards.map((c) => {
+              const Icon = c.icon;
+              const inner = (
+                <Card className={c.href ? "h-full transition-colors hover:border-primary/50" : "h-full"}>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1.5">
+                    <CardTitle className="text-xs font-medium text-muted-foreground">{c.label}</CardTitle>
+                    <Icon className="size-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-xl font-bold">{c.value}</div>
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">{c.hint}</div>
+                  </CardContent>
+                </Card>
+              );
+              return c.href ? <Link key={c.label} href={c.href}>{inner}</Link> : <div key={c.label}>{inner}</div>;
+            })}
+          </div>
+          <Card>
+            <CardHeader className="pb-2"><CardTitle className="text-base">Kanal Tipi Dağılımı</CardTitle></CardHeader>
+            <CardContent>
+              {ch.byType.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Henüz kanal bağlanmadı.</p>
+              ) : (
+                <PipelineDonut segments={ch.byType.map((t, i) => ({ label: CHANNEL_TYPE_LABEL[t.type] ?? t.type, value: t.count, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
+              )}
+            </CardContent>
+          </Card>
         </div>
       </div>
 

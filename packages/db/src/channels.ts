@@ -122,6 +122,55 @@ export async function deleteChannels(tenantId: string, ids: string[]): Promise<v
   });
 }
 
+export interface ChannelDashboardStats {
+  siteCount: number;            // pazaryeri olmayan kanallar
+  marketplaceCount: number;     // pazaryeri kanalları
+  byType: { type: ChannelType; count: number }[]; // kanal tipi başına adet
+  sitePublished: number;        // site kanallarında yayında (distinct MSC)
+  marketplacePublished: number; // pazaryeri kanallarında yayında (distinct MSC)
+  manualCount: number;          // feed'siz (manuel) yayınlı MSC
+  adoptedCount: number;         // devralınan (reconcile) MSC
+  syncEvents7d: number;         // son 7 gün pazaryeri/site senkron olayı
+}
+
+/** Kontrol paneli için kanal + yayın + manuel/devralma dağılımı (tek turda, yalnız DB — canlı API yok). */
+export async function channelDashboardStats(tenantId: string): Promise<ChannelDashboardStats> {
+  return withTenant(tenantId, async (tx) => {
+    const mp = sql.join(MARKETPLACE_TYPES.map((t) => sql`${t}`), sql`, `);
+    const agg = await tx.execute(sql`
+      select
+        (select count(*) from channels where type not in (${mp}))::int as site_count,
+        (select count(*) from channels where type in (${mp}))::int as marketplace_count,
+        (select count(distinct p.msc_id) from msc_publications p join channels c on c.id = p.channel_id
+           where p.status = 'published' and c.type not in (${mp}))::int as site_published,
+        (select count(distinct p.msc_id) from msc_publications p join channels c on c.id = p.channel_id
+           where p.status = 'published' and c.type in (${mp}))::int as marketplace_published,
+        (select count(distinct m.id) from master_stock_cards m join msc_publications p on p.msc_id = m.id
+           where m.feed_id is null and m.source_feed_product_id is null and p.status = 'published'
+             and (p.woo_product_id is not null or p.external_sku is not null))::int as manual_count,
+        (select count(distinct adopted_msc_id) from channel_reconcile_items where adopted_msc_id is not null)::int as adopted_count,
+        (select count(*) from channel_sync_logs where created_at > now() - interval '7 days')::int as sync_7d
+    `);
+    const aRows = (agg as unknown as { rows?: unknown[] }).rows ?? (agg as unknown as unknown[]);
+    const a = (aRows as Record<string, unknown>[])[0] ?? {};
+
+    const typeRows = await tx.execute(sql`select type::text as type, count(*)::int as count from channels group by type order by count desc`);
+    const tRows = (typeRows as unknown as { rows?: unknown[] }).rows ?? (typeRows as unknown as unknown[]);
+    const byType = (tRows as { type: string; count: number | string }[]).map((r) => ({ type: r.type as ChannelType, count: Number(r.count) }));
+
+    return {
+      siteCount: Number(a.site_count ?? 0),
+      marketplaceCount: Number(a.marketplace_count ?? 0),
+      byType,
+      sitePublished: Number(a.site_published ?? 0),
+      marketplacePublished: Number(a.marketplace_published ?? 0),
+      manualCount: Number(a.manual_count ?? 0),
+      adoptedCount: Number(a.adopted_count ?? 0),
+      syncEvents7d: Number(a.sync_7d ?? 0),
+    };
+  });
+}
+
 /** Sunucu tarafı WooCommerce çağrıları için çözülmüş kimlik bilgileri. */
 export async function getChannelCredentials(tenantId: string, id: string): Promise<ChannelCredentials | null> {
   return withTenant(tenantId, async (tx) => {
