@@ -6,6 +6,7 @@ import {
 } from "@velocity/db";
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
+import { buildFeedFetchHeaders } from "./auth";
 import { syncManyPublished, markRemovedOnSites } from "../msc/publishCore";
 
 export interface RunSummary { total: number; inserted: number; updated: number; skipped: number }
@@ -53,9 +54,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
   try {
     const password = (await getFeedAuthPassword(tid, feedId)) ?? undefined;
-    const headers: Record<string, string> = { ...(feed.authHeaders ?? {}) };
-    if (feed.userAgent) headers["User-Agent"] = feed.userAgent;
-    if (feed.authUsername) headers["Authorization"] = "Basic " + Buffer.from(`${feed.authUsername}:${password ?? ""}`).toString("base64");
+    const headers = buildFeedFetchHeaders(feed, password);
 
     let res: Response;
     try {
