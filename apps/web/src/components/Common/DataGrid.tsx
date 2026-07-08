@@ -3,7 +3,7 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import {
   type ColumnDef, flexRender, getCoreRowModel, useReactTable,
-  type SortingState, type PaginationState, type RowSelectionState, type VisibilityState,
+  type SortingState, type PaginationState, type RowSelectionState, type VisibilityState, type ColumnSizingState,
 } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, SlidersHorizontal, Check } from "lucide-react";
@@ -96,6 +96,7 @@ export function DataGrid<T>({
   const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>(defaultColumnVisibility ?? {});
+  const [columnSizing, setColumnSizing] = React.useState<ColumnSizingState>({});
   const [globalFilter, setGlobalFilter] = React.useState("");
 
   // Filtreler offcanvas'ı açıkken herhangi bir metin girişinde Enter → uygula. Belge düzeyinde
@@ -130,6 +131,16 @@ export function DataGrid<T>({
     if (visStorageKey) { try { localStorage.setItem(visStorageKey, JSON.stringify(next)); } catch { /* yoksay */ } }
   };
 
+  // Sütun genişlikleri — TÜM gridlerde (toggle'dan bağımsız) grid'e özgü anahtarla saklanır.
+  const sizeStorageKey = `velocity:grid:sizes:${pathname}::${colSig}`;
+  React.useEffect(() => {
+    try { const raw = localStorage.getItem(sizeStorageKey); if (raw) setColumnSizing(JSON.parse(raw)); else setColumnSizing({}); } catch { /* yoksay */ }
+  }, [sizeStorageKey]);
+  const persistSizing = (next: ColumnSizingState) => {
+    try { localStorage.setItem(sizeStorageKey, JSON.stringify(next)); } catch { /* yoksay */ }
+  };
+  const resetSizing = () => { setColumnSizing({}); try { localStorage.removeItem(sizeStorageKey); } catch { /* yoksay */ } };
+
   const fetcherRef = React.useRef(fetcher);
   fetcherRef.current = fetcher;
 
@@ -148,7 +159,7 @@ export function DataGrid<T>({
           <Checkbox checked={table.getIsAllRowsSelected()} onChange={() => table.toggleAllRowsSelected()} />
         ),
         cell: ({ row }) => <Checkbox checked={row.getIsSelected()} onChange={() => row.toggleSelected()} />,
-        enableSorting: false,
+        enableSorting: false, enableResizing: false,
       }]
     : [];
 
@@ -156,7 +167,7 @@ export function DataGrid<T>({
     ? [{
         id: "__actions",
         header: "",
-        enableSorting: false,
+        enableSorting: false, enableResizing: false,
         cell: ({ row }) => {
           const actions = rowActions(row.original);
           if (actions.length === 0) return null;
@@ -185,7 +196,14 @@ export function DataGrid<T>({
   const table = useReactTable({
     data: rows,
     columns: [...selectionColumn, ...columns, ...actionsColumn],
-    state: { sorting, pagination, rowSelection, globalFilter, columnVisibility },
+    state: { sorting, pagination, rowSelection, globalFilter, columnVisibility, columnSizing },
+    enableColumnResizing: true,
+    columnResizeMode: "onChange",
+    onColumnSizingChange: (updater) => setColumnSizing((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      persistSizing(next);
+      return next;
+    }),
     manualPagination: true,
     manualSorting: true,
     manualFiltering: true,
@@ -263,6 +281,9 @@ export function DataGrid<T>({
                     <Check className={cn("size-4", c.getIsVisible() ? "opacity-100" : "opacity-0")} /> {colLabel(c)}
                   </DropdownMenuItem>
                 ))}
+                {Object.keys(columnSizing).length > 0 && (
+                  <DropdownMenuItem onClick={resetSizing} className="mt-1 border-t text-muted-foreground">Sütun genişliklerini sıfırla</DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -285,15 +306,31 @@ export function DataGrid<T>({
                 {hg.headers.map((h) => {
                   const canSort = h.column.getCanSort();
                   const sorted = h.column.getIsSorted();
+                  const sized = columnSizing[h.column.id] != null;
+                  const canResize = h.column.getCanResize();
                   return (
-                    <TableHead key={h.id}>
+                    <TableHead key={h.id} className={cn("relative", sized && "overflow-hidden")} style={sized ? { width: h.getSize() } : undefined}>
                       {canSort ? (
-                        <button className="inline-flex items-center gap-1 hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
+                        <button className="inline-flex max-w-full items-center gap-1 truncate hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
                           {flexRender(h.column.columnDef.header, h.getContext())}
-                          {sorted === "asc" ? <ChevronUp className="size-3.5" /> : sorted === "desc" ? <ChevronDown className="size-3.5" /> : <ChevronsUpDown className="size-3.5 opacity-50" />}
+                          {sorted === "asc" ? <ChevronUp className="size-3.5 shrink-0" /> : sorted === "desc" ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />}
                         </button>
                       ) : (
                         flexRender(h.column.columnDef.header, h.getContext())
+                      )}
+                      {canResize && (
+                        // Sütun genişletme tutamağı — sürükleyerek genişlik ayarlanır (localStorage'a yazılır).
+                        <span
+                          onMouseDown={h.getResizeHandler()}
+                          onTouchStart={h.getResizeHandler()}
+                          onDoubleClick={() => h.column.resetSize()}
+                          onClick={(e) => e.stopPropagation()}
+                          title="Sürükle: genişlik ayarla · Çift tık: sıfırla"
+                          className={cn(
+                            "absolute top-0 right-0 h-full w-1.5 cursor-col-resize select-none touch-none opacity-0 transition-opacity hover:opacity-100",
+                            h.column.getIsResizing() ? "bg-primary opacity-100" : "bg-border",
+                          )}
+                        />
                       )}
                     </TableHead>
                   );
@@ -315,9 +352,14 @@ export function DataGrid<T>({
               <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Kayıt yok</TableCell></TableRow>
             ) : table.getRowModel().rows.map((row) => (
               <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
-                ))}
+                {row.getVisibleCells().map((cell) => {
+                  const sized = columnSizing[cell.column.id] != null;
+                  return (
+                    <TableCell key={cell.id} className={sized ? "overflow-hidden" : undefined} style={sized ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             ))}
           </TableBody>
