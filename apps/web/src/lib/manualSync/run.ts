@@ -6,5 +6,5 @@ import { syncManyPublished } from "../msc/publishCore";
 export async function runManualSync(tenantId: string): Promise<{ products: number; updated: number; failed: number }> {
   const ids = await listFeedlessPublishedMscIds(tenantId);
   if (ids.length === 0) return { products: 0, updated: 0, failed: 0 };
-  return syncManyPublished(tenantId, ids);
+  return syncManyPublished(tenantId, ids, "manual");
 }

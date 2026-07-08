@@ -10,7 +10,7 @@ import { wooRequest } from "../woo/client";
 import { smartRequest } from "../smartstore/client";
 // DİKKAT: worker tsx "@/" alias'ını çözmez → relative import.
 import { isMarketplace, getMarketplaceAdapter } from "../marketplace/registry";
-import { insertSyncLogs } from "@velocity/db";
+import { insertSyncLogs, type SyncLogSource } from "@velocity/db";
 import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
 
@@ -89,7 +89,7 @@ export interface SyncResult { ok: boolean; updated: number; failed: number; chec
  *  - Yalnız "fiyat"/"stok" seçili alanlar gönderilir (updateFields null = ikisi de).
  *  - Ürün sitede yoksa (404) yayından otomatik düşürülür (reconcile).
  *  İçerik (ad/açıklama/görsel) bu yolla GİTMEZ; onlar modaldan "Güncelle & Yayınla" ile gider. */
-export async function syncPublishedPricesFor(tid: string, mscId: string): Promise<SyncResult> {
+export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync"): Promise<SyncResult> {
   const msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, updated: 0, failed: 0, checked: 0, error: "Ürün yok." };
   // Pazaryeri yayınlarında kimlik barkod (externalSku); site yayınlarında wooProductId.
@@ -134,14 +134,18 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
       const id = pub.wooProductId ?? await smartFindProduct(c, smartMatchValue(c, msc, pub.externalSku));
       if (!id) { failed++; continue; }
       const body: Record<string, unknown> = { Published: true };
-      if (wantPrice) body.Price = Number(price.toFixed(2));
-      if (wantStock) body.StockQuantity = channelStock(msc, pub.manualStock);
+      const smartQty = channelStock(msc, pub.manualStock);
+      const smartPrice = Number(price.toFixed(2));
+      if (wantPrice) body.Price = smartPrice;
+      if (wantStock) body.StockQuantity = smartQty;
       try {
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
-        if (r.ok || r.status === 204) updated++;
-        else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
-        else failed++;
-      } catch { failed++; }
+        if (r.ok || r.status === 204) {
+          updated++;
+          await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {});
+        } else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+        else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
+      } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
       continue;
     }
     // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula. Ek Kargo Ücreti fiyata dahil.
@@ -155,13 +159,16 @@ export async function syncPublishedPricesFor(tid: string, mscId: string): Promis
       const pct = parseFloat(pub.salePercent ?? "") || 0;
       body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
     }
-    if (wantStock) { body.manage_stock = true; body.stock_quantity = channelStock(msc, pub.manualStock); }
+    const wooQty = channelStock(msc, pub.manualStock);
+    if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; }
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
-      if (r.ok) updated++;
-      else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
-      else failed++;
-    } catch { failed++; }
+      if (r.ok) {
+        updated++;
+        await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wantPrice ? Number(regular.toFixed(2)) : null, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+      } else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+      else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
+    } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
   }
   return { ok: true, updated, failed, checked: pubs.length };
 }
@@ -203,10 +210,10 @@ export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ 
 }
 
 /** Bir tenant'ın verilen MSC id'lerinin tümünü senkronlar (toplu). */
-export async function syncManyPublished(tid: string, mscIds: string[]): Promise<{ products: number; updated: number; failed: number }> {
+export async function syncManyPublished(tid: string, mscIds: string[], source: SyncLogSource = "feed-sync"): Promise<{ products: number; updated: number; failed: number }> {
   let updated = 0, failed = 0;
   for (const id of mscIds) {
-    const r = await syncPublishedPricesFor(tid, id);
+    const r = await syncPublishedPricesFor(tid, id, source);
     updated += r.updated; failed += r.failed;
   }
   return { products: mscIds.length, updated, failed };

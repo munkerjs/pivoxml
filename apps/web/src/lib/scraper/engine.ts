@@ -88,7 +88,7 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
         targetId, mscId, kind: "repriced", oldValue: pricing.saleExVatTRY, newValue: newPrice,
         message: `${msc.name ?? mscId} — kural: ${rule.name} (rakip ${compExVat.toFixed(2)} ₺ KDV hariç)`,
       });
-      await syncPublishedPricesFor(tenantId, mscId);
+      await syncPublishedPricesFor(tenantId, mscId, "reprice");
     }
   }
 

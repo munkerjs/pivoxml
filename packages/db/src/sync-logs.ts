@@ -2,11 +2,12 @@ import { count, desc, eq } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
-export type SyncLogAction = "price-stock" | "publish" | "stock-zero" | "unpublish" | "link";
+export type SyncLogAction = "price-stock" | "publish" | "stock-zero" | "unpublish" | "link" | "error";
+export type SyncLogSource = "feed-sync" | "manual" | "publish" | "adopt" | "reprice";
 export interface SyncLogInput {
   channelId: string; mscId?: string | null; sku: string; action: SyncLogAction;
   salePrice?: number | null; quantity?: number | null; batchId?: string | null;
-  source?: "feed-sync" | "manual" | "publish" | "adopt"; note?: string | null;
+  source?: SyncLogSource; note?: string | null;
 }
 export interface SyncLogRow {
   id: string; channelId: string; mscId: string | null; sku: string; action: string;

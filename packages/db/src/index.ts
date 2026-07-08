@@ -84,7 +84,7 @@ export { createOrder, updateOrderStatus, listOrdersPage } from "./orders";
 export type { OrderRow, CreateOrderInput, OrdersPageQuery } from "./orders";
 export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
-export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets } from "./scrape-targets";
+export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets, setScrapeTargetLastRun } from "./scrape-targets";
 export type { ScrapeTargetRow, ScrapeTargetInput } from "./scrape-targets";
 export { normalizeBlogTitle, listBlogPlans, getBlogPlan, createBlogPlan, updateBlogPlan, deleteBlogPlan, setBlogPlanRun, listScheduledBlogPlans, listBlogPlansAdmin, listGeneratedTitles, isGeneratedTitleUsed, logGeneratedPost } from "./blog-plans";
 export type { BlogPlanRow, BlogPlanInput, BlogPlanAdminRow } from "./blog-plans";
@@ -107,4 +107,4 @@ export type { AdoptBatchResult, AdoptStats, AdoptedSyncRow, AdoptedGateStats, Ad
 export { listCatalog, listCategoryTree, listAllCatalog, addCatalogItem, saveCategoryOrder, deleteCatalogItem, deleteCategorySubtree } from "./product-catalog";
 export type { ProductCatalogKind, CatalogItem, CatalogNode, CatalogOption, CatalogSets } from "./product-catalog";
 export { insertSyncLogs, listSyncLogsPage } from "./sync-logs";
-export type { SyncLogInput, SyncLogRow, SyncLogAction } from "./sync-logs";
+export type { SyncLogInput, SyncLogRow, SyncLogAction, SyncLogSource } from "./sync-logs";

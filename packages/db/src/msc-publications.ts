@@ -64,10 +64,16 @@ export async function listPublishedMscsRemovedFromFeed(tenantId: string, feedId:
 /** Belirli bir feed'e ait, en az bir kanalda yayında olan benzersiz MSC id'leri (feed sonrası canlı senkron için). */
 export async function listPublishedMscIdsByFeed(tenantId: string, feedId: string): Promise<string[]> {
   return withTenant(tenantId, async (tx) => {
+    // Woo yayınları wooProductId ile; SmartStore yayınları externalSku ile bağlıdır (wooProductId boş olabilir)
+    // → ikisini de dahil et, yoksa XML sonrası SmartStore ürünleri senkron dışı kalır.
     const rows = await tx.selectDistinct({ mscId: schema.mscPublications.mscId })
       .from(schema.mscPublications)
       .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.mscPublications.mscId))
-      .where(and(isNotNull(schema.mscPublications.wooProductId), eq(schema.masterStockCards.feedId, feedId)));
+      .where(and(
+        or(isNotNull(schema.mscPublications.wooProductId), ne(schema.mscPublications.externalSku, "")),
+        eq(schema.masterStockCards.feedId, feedId),
+        ne(schema.mscPublications.status, "removed"),
+      ));
     return rows.map((r) => r.mscId);
   });
 }
