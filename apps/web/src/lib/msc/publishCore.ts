@@ -10,7 +10,15 @@ import { wooRequest } from "../woo/client";
 import { smartRequest } from "../smartstore/client";
 // DİKKAT: worker tsx "@/" alias'ını çözmez → relative import.
 import { isMarketplace, getMarketplaceAdapter } from "../marketplace/registry";
-import { insertSyncLogs, type SyncLogSource } from "@velocity/db";
+import { insertSyncLogs, createNotification, type SyncLogSource } from "@velocity/db";
+
+/** Site push'u 404 döndü → ürün mağazadan silinmiş. Yayından düşür (draft) + geçmişe yaz + kullanıcıyı uyar.
+ *  404 Monitörü XML-kaldırılanları listeler; sitede-silinenler burada bildirim + kanal Geçmişi'nde görünür. */
+async function handleSiteNotFound(tid: string, pub: { id: string; channelId: string }, mscId: string, sku: string, productName: string, channelType: string): Promise<void> {
+  await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+  await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku, action: "unpublish", source: "feed-sync", note: "Ürün sitede bulunamadı (404) — yayından düşürüldü" }]).catch(() => {});
+  await createNotification(tid, { level: "warning", source: "system", title: `Ürün sitede bulunamadı: ${productName || sku}`, body: `${channelType} sitesinde ürün silinmiş görünüyor (404); yayından düşürüldü. Kanal > Geçmiş'ten görebilirsiniz.` }).catch(() => {});
+}
 import { computeMscPricing, type MarginType } from "./pricing";
 import { applyPricingRules, type PrRule } from "./pricingRules";
 
@@ -143,7 +151,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         if (r.ok || r.status === 204) {
           updated++;
           await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {});
-        } else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+        } else if (r.status === 404) await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore");
         else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
       } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
       continue;
@@ -166,7 +174,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       if (r.ok) {
         updated++;
         await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wantPrice ? Number(regular.toFixed(2)) : null, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
-      } else if (r.status === 404) await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+      } else if (r.status === 404) await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce");
       else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
     } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
   }
