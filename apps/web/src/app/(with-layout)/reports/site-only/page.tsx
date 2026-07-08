@@ -11,8 +11,8 @@ export default async function SiteOnlyReportPage() {
   if (!tid) redirect("/login");
   return (
     <div>
-      <PageHeader title="Sitede Olup Havuzda Olmayanlar" parent="Raporlar" parentHref="/reports" />
-      <p className="mb-4 text-sm text-muted-foreground">Mağazalarınızda satışta olup XML havuzunda karşılığı bulunmayan ürünler (son devralma taramasından). Kaynağı olmadığı için otomatik fiyat/stok yönetilemez.</p>
+      <PageHeader title="Havuzda Olmayanlar" parent="Raporlar" parentHref="/reports" />
+      <p className="mb-4 text-sm text-muted-foreground">Mağazalarınızda satışta olup XML havuzunda karşılığı bulunmayan ürünler (son devralma taramasından). Kaynağı olmadığı için otomatik fiyat/stok yönetilemez — bu ürünleri seçip <strong>manuel ürün</strong> olarak açabilir, böylece fiyat/stok/senkronu sizin sisteminizden yönetebilirsiniz.</p>
       <Card><CardContent className="pt-4"><ReconcileReportGrid kind="siteonly" /></CardContent></Card>
     </div>
   );

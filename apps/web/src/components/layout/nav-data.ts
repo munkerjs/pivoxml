@@ -66,7 +66,7 @@ export const appNav: NavGroup[] = [
       { label: "Yeni Ürünler", href: "/reports/new", icon: PackagePlus },
       { label: "Kaldırılan Ürünler", href: "/reports/removed", icon: PackageX },
       { label: "404 Monitörü", href: "/reports/404", icon: Unlink },
-      { label: "Sitede Olup Havuzda Yok", href: "/reports/site-only", icon: PackageX },
+      { label: "Havuzda Olmayanlar", href: "/reports/site-only", icon: PackageX },
       { label: "Zararına Satılanlar", href: "/reports/loss-making", icon: TrendingDown },
       { label: "AI Görünürlük", href: "/reports/ai-visibility", icon: Eye },
     ],
