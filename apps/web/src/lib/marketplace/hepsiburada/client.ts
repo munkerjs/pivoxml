@@ -25,50 +25,34 @@ export function hbMerchantId(c: ChannelCredentials): string {
   return id;
 }
 
-/** Kimlik-dışı ortak başlıklar. Hepsiburada kuralı: User-Agent = merchantId (zorunlu). */
-function hbBaseHeaders(c: ChannelCredentials): Record<string, string> {
+/** Developer Username (User-Agent başlığı; ör. "firma_dev") → consumerKey'de saklanır. Basic username DEĞİL! */
+function hbUserAgent(c: ChannelCredentials): string {
+  const ua = (c.consumerKey ?? "").trim();
+  if (!ua) throw new Error("Hepsiburada Kullanıcı Adı (User-Agent) tanımlı değil.");
+  return ua;
+}
+
+/** Secret Key (Basic parolası) → consumerSecret'te (şifreli) saklanır. */
+function hbSecretKey(c: ChannelCredentials): string {
+  const k = (c.consumerSecret ?? "").trim();
+  if (!k) throw new Error("Hepsiburada Secret Key tanımlı değil.");
+  return k;
+}
+
+/** Hepsiburada kimliği (Hepsiburada'nın ilettiği resmi model):
+ *  - Authorization: Basic base64(merchantId : secretKey)
+ *  - User-Agent: {developerUsername}  (merchantId DEĞİL — 401'in eski sebebi buydu) */
+function hbHeaders(c: ChannelCredentials): Record<string, string> {
   return {
-    "User-Agent": hbMerchantId(c),
+    Authorization: "Basic " + Buffer.from(`${hbMerchantId(c)}:${hbSecretKey(c)}`).toString("base64"),
+    "User-Agent": hbUserAgent(c),
     "Content-Type": "application/json",
     Accept: "application/json",
   };
 }
 
-/** Servis Anahtarı (tek gizli kimlik) → consumerSecret'te saklanır. */
-function hbServiceKey(c: ChannelCredentials): string {
-  const k = (c.consumerSecret ?? "").trim();
-  if (!k) throw new Error("Hepsiburada Servis Anahtarı tanımlı değil.");
-  return k;
-}
-
-// Hepsiburada'nın tek "Servis Anahtarı" kimliği iki şemadan biriyle sunulabiliyor:
-//  1) Basic base64(merchantId:serviceKey)   2) Bearer serviceKey
-// Portal WebFetch'e kapalı olduğundan hangisi olduğunu deneyerek buluyoruz: önce Basic,
-// 401 gelirse Bearer. Çalışan şema süreç boyunca önbelleğe alınır (gereksiz çift istek olmasın).
-type HbScheme = "basic" | "bearer";
-const schemeCache = new Map<string, HbScheme>();
-function schemeKey(c: ChannelCredentials): string { return `${c.testMode ? "sit" : "prod"}:${hbMerchantId(c)}`; }
-
-function hbAuth(c: ChannelCredentials, scheme: HbScheme): string {
-  const key = hbServiceKey(c);
-  return scheme === "basic"
-    ? "Basic " + Buffer.from(`${hbMerchantId(c)}:${key}`).toString("base64")
-    : "Bearer " + key;
-}
-
 export async function hbRequest(c: ChannelCredentials, svc: HbService, path: string, init?: RequestInit): Promise<Response> {
-  const url = hbBase(c, svc) + path;
-  const base = { ...hbBaseHeaders(c), ...(init?.headers as Record<string, string> | undefined) };
-  const cached = schemeCache.get(schemeKey(c));
-  const order: HbScheme[] = cached ? [cached] : ["basic", "bearer"];
-  let res: Response | null = null;
-  for (let i = 0; i < order.length; i++) {
-    res = await fetch(url, { ...init, headers: { ...base, Authorization: hbAuth(c, order[i]) } });
-    if (res.status !== 401) { schemeCache.set(schemeKey(c), order[i]); return res; }
-    // 401 + denenecek başka şema varsa gövdeyi tüket ve sıradakini dene.
-    if (i < order.length - 1) await res.text().catch(() => {});
-  }
-  return res!;
+  return fetch(hbBase(c, svc) + path, { ...init, headers: { ...hbHeaders(c), ...(init?.headers as Record<string, string> | undefined) } });
 }
 
 /** Hepsiburada hata gövdesini okunur mesaja çevirir. */
