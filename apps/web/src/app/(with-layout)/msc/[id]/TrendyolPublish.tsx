@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Send, RefreshCw, CheckCircle2, XCircle, Clock, Link2, Package, Tag, Boxes, Layers } from "lucide-react";
+import { Loader2, Send, RefreshCw, CheckCircle2, XCircle, Clock, Link2, Package, Tag, Boxes, Layers, ExternalLink, ChevronLeft, ChevronRight, ZoomIn, X } from "lucide-react";
 import type { PublicationRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +45,8 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
   const [cargo, setCargo] = React.useState(existing?.cargoCompanyId ? String(existing.cargoCompanyId) : "17");
   const [busy, setBusy] = React.useState<"send" | "check" | "link" | null>(null);
   const [batch, setBatch] = React.useState<MpBatchResult | null>(null);
+  const [gi, setGi] = React.useState(0);           // galeri aktif görsel
+  const [zoom, setZoom] = React.useState(false);   // lightbox açık mı
 
   React.useEffect(() => {
     getMpPublishPreview(mscId, channelId).then((r) => {
@@ -162,25 +164,68 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
 
   return (
     <div className="space-y-5">
-      {/* Ürün önizleme: karar için resim + ad + marka/kategori + maliyet + fiyat */}
-      <div className="flex gap-3 rounded-lg border bg-muted/30 p-3">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {preview.image ? <img src={preview.image} alt="" className="size-20 shrink-0 rounded-md border object-cover" /> : <div className="flex size-20 shrink-0 items-center justify-center rounded-md border bg-muted text-xs text-destructive">görsel yok</div>}
+      {/* Ürün önizleme: galeri + bilgi + Detaya Git */}
+      <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row">
+        {/* Galeri */}
+        <div className="w-full shrink-0 sm:w-40">
+          {preview.images.length > 0 ? (
+            <>
+              <div className="group relative aspect-square overflow-hidden rounded-md border bg-background">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={preview.images[gi]} alt="" className="size-full object-contain" />
+                <button type="button" onClick={() => setZoom(true)} className="absolute right-1 top-1 rounded bg-black/50 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100" title="Büyüt"><ZoomIn className="size-3.5" /></button>
+                {preview.images.length > 1 && (
+                  <>
+                    <button type="button" onClick={() => setGi((i) => (i - 1 + preview.images.length) % preview.images.length)} className="absolute left-1 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1 text-white"><ChevronLeft className="size-4" /></button>
+                    <button type="button" onClick={() => setGi((i) => (i + 1) % preview.images.length)} className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-1 text-white"><ChevronRight className="size-4" /></button>
+                    <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded bg-black/50 px-1.5 text-[10px] text-white">{gi + 1}/{preview.images.length}</span>
+                  </>
+                )}
+              </div>
+              {preview.images.length > 1 && (
+                <div className="mt-1 flex gap-1 overflow-x-auto">
+                  {preview.images.map((im, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={i} src={im} alt="" onClick={() => setGi(i)} className={`size-8 shrink-0 cursor-pointer rounded border object-cover ${i === gi ? "ring-2 ring-primary" : "opacity-70"}`} />
+                  ))}
+                </div>
+              )}
+            </>
+          ) : <div className="flex aspect-square items-center justify-center rounded-md border bg-muted text-xs text-destructive">görsel yok — zorunlu!</div>}
+        </div>
+
+        {/* Bilgi */}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{preview.title}</p>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-semibold">{preview.title}</p>
+            <Button type="button" variant="outline" size="sm" asChild className="shrink-0">
+              <a href={`/msc/${mscId}`} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" /> Detaya Git</a>
+            </Button>
+          </div>
           <div className="mt-1 flex flex-wrap gap-1.5">
             {preview.brand && <Badge variant="secondary" className="text-[10px]">{preview.brand}</Badge>}
             {preview.category && <Badge variant="outline" className="text-[10px]">{preview.category}</Badge>}
             {preview.supplierName && <Badge variant="outline" className="text-[10px]">Tedarikçi: {preview.supplierName}</Badge>}
           </div>
-          <div className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
             <div><span className="text-muted-foreground">Fiyat (KDV dahil): </span><strong className="tabular-nums">₺{preview.salePrice.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</strong></div>
             <div><span className="text-muted-foreground">Net maliyet: </span><span className="tabular-nums">₺{preview.netCost.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</span></div>
             <div><span className="text-muted-foreground">KDV: </span>%{preview.vatRate} · <span className="text-muted-foreground">Desi: </span>{preview.desi}</div>
-            <div><span className="text-muted-foreground">Görsel: </span>{preview.imageCount > 0 ? `${preview.imageCount} adet` : <span className="text-destructive">yok — zorunlu!</span>}</div>
+            <div><span className="text-muted-foreground">Görsel: </span>{preview.imageCount} adet</div>
           </div>
         </div>
       </div>
+
+      {/* Lightbox (görsel büyütme + kaydırma) */}
+      {zoom && preview.images.length > 0 && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-6" onClick={() => setZoom(false)}>
+          <button type="button" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white" onClick={() => setZoom(false)}><X className="size-5" /></button>
+          {preview.images.length > 1 && <button type="button" className="absolute left-4 rounded-full bg-white/10 p-2 text-white" onClick={(e) => { e.stopPropagation(); setGi((i) => (i - 1 + preview.images.length) % preview.images.length); }}><ChevronLeft className="size-6" /></button>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview.images[gi]} alt="" className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
+          {preview.images.length > 1 && <button type="button" className="absolute right-4 rounded-full bg-white/10 p-2 text-white" onClick={(e) => { e.stopPropagation(); setGi((i) => (i + 1) % preview.images.length); }}><ChevronRight className="size-6" /></button>}
+        </div>
+      )}
 
       {/* 1) Kimlik & Stok */}
       <Section icon={Package} title="Kimlik & Stok">
@@ -215,11 +260,12 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
         </div>
       </Section>
 
-      {/* 2) Kategori */}
-      <Section icon={Tag} title="Kategori & Marka">
-        <div className="grid gap-4 lg:grid-cols-2">
+      {/* 2) Kategori, Marka, Kargo — alt alta (sade) */}
+      <Section icon={Tag} title="Kategori, Marka, Kargo">
+        <div className="space-y-4">
+          {/* Kategori */}
           <div className="space-y-1.5">
-            <Label>Kategori * {cat && <Badge variant="secondary" className="ml-1">{cat.path}</Badge>}</Label>
+            <Label>1) Kategori * {cat && <Badge variant="secondary" className="ml-1">{cat.path}</Badge>}</Label>
             <div className="flex gap-2">
               <Input value={catQ} onChange={(e) => setCatQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchCats(); } }} placeholder="Kategori ara (ör. kalem, toner)…" />
               <Button type="button" variant="outline" onClick={searchCats} disabled={catLoading}>{catLoading ? <Loader2 className="size-4 animate-spin" /> : "Ara"}</Button>
@@ -233,26 +279,26 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
               </div>
             )}
           </div>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label>Marka * {brand && <Badge variant="secondary" className="ml-1">{brand.name}</Badge>}</Label>
-              <div className="flex gap-2">
-                <Input value={brandQ} onChange={(e) => setBrandQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchBrandsGo(); } }} placeholder="Trendyol'daki marka adı…" />
-                <Button type="button" variant="outline" onClick={searchBrandsGo} disabled={brandLoading}>{brandLoading ? <Loader2 className="size-4 animate-spin" /> : "Ara"}</Button>
+          {/* Marka */}
+          <div className="space-y-1.5">
+            <Label>2) Marka * {brand && <Badge variant="secondary" className="ml-1">{brand.name}</Badge>}</Label>
+            <div className="flex gap-2">
+              <Input value={brandQ} onChange={(e) => setBrandQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchBrandsGo(); } }} placeholder="Trendyol'daki marka adı…" />
+              <Button type="button" variant="outline" onClick={searchBrandsGo} disabled={brandLoading}>{brandLoading ? <Loader2 className="size-4 animate-spin" /> : "Ara"}</Button>
+            </div>
+            {brandHits.length > 0 && (
+              <div className="max-h-36 overflow-auto rounded-md border">
+                {brandHits.map((b) => (
+                  <button key={b.id} type="button" onClick={() => { setBrand(b); setBrandHits([]); setBrandQ(""); }}
+                    className="block w-full border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-accent">{b.name}</button>
+                ))}
               </div>
-              {brandHits.length > 0 && (
-                <div className="max-h-36 overflow-auto rounded-md border">
-                  {brandHits.map((b) => (
-                    <button key={b.id} type="button" onClick={() => { setBrand(b); setBrandHits([]); setBrandQ(""); }}
-                      className="block w-full border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-accent">{b.name}</button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Kargo Firması *</Label>
-              <SearchSelect value={cargo} onChange={(v) => setCargo(v || "17")} allLabel="— Seçiniz —" options={CARGO.map((c) => ({ value: String(c.id), label: c.name }))} />
-            </div>
+            )}
+          </div>
+          {/* Kargo */}
+          <div className="space-y-1.5 sm:max-w-xs">
+            <Label>3) Kargo Firması *</Label>
+            <SearchSelect value={cargo} onChange={(v) => setCargo(v || "17")} allLabel="— Seçiniz —" options={CARGO.map((c) => ({ value: String(c.id), label: c.name }))} />
           </div>
         </div>
       </Section>

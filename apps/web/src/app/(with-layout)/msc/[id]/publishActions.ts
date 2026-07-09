@@ -584,7 +584,7 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
 export interface MpPublishPreview {
   barcode: string; title: string; stockCode: string; salePrice: number; vatRate: number;
   stock: number; desi: number; imageCount: number; hasDescription: boolean;
-  brand: string | null; category: string | null; image: string | null; netCost: number; supplierName: string | null;
+  brand: string | null; category: string | null; image: string | null; images: string[]; netCost: number; supplierName: string | null;
 }
 
 /** Pazaryeri yayın formu için MSC'den türetilen varsayılanlar + motor fiyatı (KDV dahil) + karar için ürün bilgisi. */
@@ -610,7 +610,7 @@ export async function getMpPublishPreview(mscId: string, channelId: string): Pro
       imageCount: (msc.images ?? []).length,
       hasDescription: !!(msc.longDescription || msc.shortDescription),
       brand: msc.brand || null, category: msc.category || null,
-      image: (msc.images ?? [])[0] ?? null, netCost,
+      image: (msc.images ?? [])[0] ?? null, images: (msc.images ?? []).filter(Boolean), netCost,
       supplierName: supplier?.name ?? null,
     },
   };
