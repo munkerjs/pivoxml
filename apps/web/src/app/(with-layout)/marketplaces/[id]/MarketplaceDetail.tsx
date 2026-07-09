@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
+import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, ExternalLink, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/Modal";
 import type { MpProduct, MpOrder } from "@/lib/marketplace/types";
 import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs } from "../actions";
@@ -31,9 +30,26 @@ const statusTone = (s: string): "success" | "secondary" | "destructive" | "outli
   s === "Delivered" ? "success" : ["Cancelled", "UnDelivered", "Returned", "UnSupplied"].includes(s) ? "destructive" : ["Created", "Picking"].includes(s) ? "outline" : "secondary";
 const statusLabel = (s: string) => STATUS_OPTS.find((o) => o.value === s)?.label ?? s;
 
+type SectionId = "products" | "orders" | "reconcile" | "commission" | "history" | "settings";
+const NAV: { group: string; items: { id: SectionId; label: string; icon: typeof Boxes }[] }[] = [
+  { group: "Katalog", items: [
+    { id: "products", label: "Ürünler", icon: Boxes },
+    { id: "reconcile", label: "Devralma", icon: GitMerge },
+    { id: "commission", label: "Komisyon Hesabı", icon: Calculator },
+  ] },
+  { group: "Sipariş & Kayıt", items: [
+    { id: "orders", label: "Siparişler", icon: ClipboardList },
+    { id: "history", label: "Geçmiş", icon: HistoryIcon },
+  ] },
+  { group: "Yönetim", items: [
+    { id: "settings", label: "Ayarlar", icon: SettingsIcon },
+  ] },
+];
+
 export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
+  const [active, setActive] = React.useState<SectionId>("products");
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
         <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim&apos;e Dön</Link>
       </Button>
@@ -47,22 +63,101 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
         </div>
       </div>
 
-      <Tabs defaultValue="products">
-        <TabsList>
-          <TabsTrigger value="products">Ürünler</TabsTrigger>
-          <TabsTrigger value="orders">Siparişler</TabsTrigger>
-          <TabsTrigger value="reconcile">Devralma</TabsTrigger>
-          <TabsTrigger value="history">Geçmiş</TabsTrigger>
-          <TabsTrigger value="settings">Ayarlar</TabsTrigger>
-        </TabsList>
-        <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} /></TabsContent>
-        <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} /></TabsContent>
-        <TabsContent value="reconcile" className="pt-4"><ReconcileTab channelId={channel.id} /></TabsContent>
-        <TabsContent value="history" className="pt-4"><HistoryTab channelId={channel.id} /></TabsContent>
-        <TabsContent value="settings" className="pt-4"><SettingsTab channel={channel} /></TabsContent>
-      </Tabs>
+      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+        {/* Sol accordion menü */}
+        <nav className="space-y-2">
+          {NAV.map((g) => (
+            <details key={g.group} open className="rounded-lg border bg-card">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {g.group}<ChevronDown className="size-3.5" />
+              </summary>
+              <div className="space-y-0.5 px-1.5 pb-1.5">
+                {g.items.map((it) => {
+                  const Icon = it.icon;
+                  return (
+                    <button key={it.id} onClick={() => setActive(it.id)}
+                      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${active === it.id ? "bg-primary/10 font-medium text-primary" : "text-foreground hover:bg-accent"}`}>
+                      <Icon className="size-4" /> {it.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          ))}
+        </nav>
+
+        {/* Sağ içerik */}
+        <div className="min-w-0">
+          {active === "products" && <ProductsTab channelId={channel.id} />}
+          {active === "orders" && <OrdersTab channelId={channel.id} />}
+          {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
+          {active === "commission" && <CommissionTab />}
+          {active === "history" && <HistoryTab channelId={channel.id} />}
+          {active === "settings" && <SettingsTab channel={channel} />}
+        </div>
+      </div>
     </div>
   );
+}
+
+// ————————————————————————— Komisyon Hesabı —————————————————————————
+function CommissionTab() {
+  const [salePrice, setSalePrice] = React.useState("100");
+  const [commission, setCommission] = React.useState("15");
+  const [cargo, setCargo] = React.useState("0");
+  const [service, setService] = React.useState("0");
+  const [cost, setCost] = React.useState("0");
+
+  const n = (v: string) => parseFloat(v.replace(",", ".")) || 0;
+  const sale = n(salePrice), comPct = n(commission), cargoC = n(cargo), svc = n(service), c = n(cost);
+  const comAmt = sale * comPct / 100;
+  const deductions = comAmt + cargoC + svc;
+  const payout = sale - deductions;      // eline geçen (KDV/stopaj hariç kabaca)
+  const profit = payout - c;             // net kâr
+  const margin = sale > 0 ? (profit / sale) * 100 : 0;
+
+  const Row = ({ label, val, tone }: { label: string; val: number; tone?: "neg" | "pos" | "muted" }) => (
+    <div className="flex items-center justify-between border-b py-2 text-sm last:border-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className={`tabular-nums font-medium ${tone === "neg" ? "text-destructive" : tone === "pos" ? "text-emerald-600" : ""}`}>{money(val)}</span>
+    </div>
+  );
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card><CardContent className="space-y-3 pt-6">
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><Calculator className="size-4 text-primary" /> Komisyon & Net Kazanç Hesabı</h3>
+        <p className="text-xs text-muted-foreground">Trendyol kategori komisyon oranını satıcı panelinden girin (kategoriye göre değişir). Değerler KDV dahil satış fiyatı üzerinden hesaplanır.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Satış Fiyatı (KDV dahil ₺)"><Input type="number" min="0" step="0.01" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} /></Field>
+          <Field label="Komisyon Oranı (%)"><Input type="number" min="0" step="0.1" value={commission} onChange={(e) => setCommission(e.target.value)} /></Field>
+          <Field label="Kargo / Desi Bedeli (₺)"><Input type="number" min="0" step="0.01" value={cargo} onChange={(e) => setCargo(e.target.value)} /></Field>
+          <Field label="Hizmet / İşlem Bedeli (₺)"><Input type="number" min="0" step="0.01" value={service} onChange={(e) => setService(e.target.value)} /></Field>
+          <Field label="Ürün Maliyeti (₺, opsiyonel)"><Input type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>
+        </div>
+      </CardContent></Card>
+
+      <Card><CardContent className="pt-6">
+        <h3 className="mb-3 text-sm font-semibold">Sonuç</h3>
+        <Row label="Satış Fiyatı" val={sale} />
+        <Row label={`Komisyon (%${comPct})`} val={-comAmt} tone="neg" />
+        <Row label="Kargo / Desi" val={-cargoC} tone="neg" />
+        <Row label="Hizmet Bedeli" val={-svc} tone="neg" />
+        <div className="flex items-center justify-between border-y-2 py-2 text-sm font-semibold">
+          <span>Eline Geçen</span><span className="tabular-nums">{money(payout)}</span>
+        </div>
+        {c > 0 && <Row label="Ürün Maliyeti" val={-c} tone="neg" />}
+        <div className="mt-2 flex items-center justify-between rounded-lg bg-muted/50 px-3 py-3">
+          <span className="text-sm font-medium">Net Kâr</span>
+          <span className={`text-lg font-bold tabular-nums ${profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>{money(profit)} · %{margin.toFixed(1)}</span>
+        </div>
+      </CardContent></Card>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1.5"><Label className="text-xs">{label}</Label>{children}</div>;
 }
 
 // ————————————————————————— Ürünler —————————————————————————
