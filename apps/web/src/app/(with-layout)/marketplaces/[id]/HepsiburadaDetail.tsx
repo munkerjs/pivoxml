@@ -1,0 +1,241 @@
+"use client";
+import React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { ArrowLeft, Loader2, Save, Trash2, PlugZap, ExternalLink, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Modal } from "@/components/ui/Modal";
+import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import type { ColumnDef } from "@tanstack/react-table";
+import type { MpProduct } from "@/lib/marketplace/types";
+import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces } from "../actions";
+import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
+import type { MpChannelView } from "./MarketplaceDetail";
+
+const money = (n: number | string, currency = "TRY") =>
+  new Intl.NumberFormat("tr-TR", { style: "currency", currency }).format(typeof n === "string" ? parseFloat(n) || 0 : n);
+
+type SectionId = "catalog" | "listings" | "orders" | "campaigns" | "commission" | "settings";
+const NAV: { group: string; items: { id: SectionId; label: string; icon: typeof Boxes }[] }[] = [
+  { group: "Ürün", items: [
+    { id: "catalog", label: "Katalog / Ürünler", icon: Boxes },
+    { id: "listings", label: "Listeler (Fiyat/Stok)", icon: ListTree },
+  ] },
+  { group: "Satış", items: [
+    { id: "orders", label: "Siparişler", icon: ClipboardList },
+    { id: "campaigns", label: "Kampanyalar", icon: Megaphone },
+  ] },
+  { group: "Yönetim", items: [
+    { id: "commission", label: "Komisyon", icon: Calculator },
+    { id: "settings", label: "Ayarlar", icon: SettingsIcon },
+  ] },
+];
+
+export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
+  const [active, setActive] = React.useState<SectionId>("catalog");
+  return (
+    <div className="mx-auto max-w-7xl">
+      <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
+        <Link href="/marketplaces"><ArrowLeft className="size-4" /> Pazaryerlerim&apos;e Dön</Link>
+      </Button>
+      <div className="mb-4">
+        <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm">
+          <Badge variant="secondary">Hepsiburada</Badge>
+          {channel.testMode && <Badge variant="outline">SIT (Test)</Badge>}
+          {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
+          <span className="font-mono text-xs text-muted-foreground">Mağaza ID: {channel.sellerId ?? "—"}</span>
+        </div>
+      </div>
+
+      {/* Mobil: yatay sekme şeridi */}
+      <nav className="mb-4 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
+        {NAV.flatMap((g) => g.items).map((it) => {
+          const Icon = it.icon;
+          return (
+            <button key={it.id} onClick={() => setActive(it.id)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${active === it.id ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-accent"}`}>
+              <Icon className="size-4" /> {it.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
+        <nav className="hidden space-y-2 lg:block">
+          {NAV.map((g) => (
+            <details key={g.group} open className="rounded-lg border bg-card">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {g.group}<ChevronDown className="size-3.5" />
+              </summary>
+              <div className="space-y-0.5 px-1.5 pb-1.5">
+                {g.items.map((it) => {
+                  const Icon = it.icon;
+                  return (
+                    <button key={it.id} onClick={() => setActive(it.id)}
+                      className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${active === it.id ? "bg-primary/10 font-medium text-primary" : "text-foreground hover:bg-accent"}`}>
+                      <Icon className="size-4" /> {it.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          ))}
+        </nav>
+
+        <div className="min-w-0">
+          {active === "catalog" && <CatalogTab channelId={channel.id} />}
+          {active === "listings" && <Staged title="Listeler (Fiyat/Stok)" desc="Listing grid + fiyat/stok güncelleme + satışa aç/kapat + kilit kaldırma. Sıradaki adımda kuruluyor." />}
+          {active === "orders" && <Staged title="Siparişler" desc="Hepsiburada OMS sipariş yönetimi. Sipariş entegrasyonu dokümanı iletilince kurulacak." />}
+          {active === "campaigns" && <Staged title="Kampanyalar" desc="Sepete TL / Yüzde / X-Al-Y-Öde indirimleri. Sıradaki adımda kuruluyor." />}
+          {active === "commission" && <Staged title="Komisyon" desc="SKU bazlı komisyon sorgulama + kategori komisyon yönetimi. Sıradaki adımda kuruluyor." />}
+          {active === "settings" && <SettingsTab channel={channel} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ————————————————————————— Katalog / Ürünler —————————————————————————
+function CatalogTab({ channelId }: { channelId: string }) {
+  const [sendMsc, setSendMsc] = React.useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = React.useState(false);
+  const [reloadKey, setReloadKey] = React.useState(0);
+
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    const r = await fetchMpProducts(channelId, q.pageIndex, q.pageSize, q.globalFilter || undefined);
+    if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return { rows: [], total: 0 }; }
+    return { rows: r.items ?? [], total: r.total ?? 0 };
+  }, [channelId]);
+
+  const columns = React.useMemo<ColumnDef<MpProduct, unknown>[]>(() => [
+    { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => row.original.imageUrl
+      // eslint-disable-next-line @next/next/no-img-element
+      ? <img src={row.original.imageUrl} alt="" className="size-10 rounded border object-cover" /> : <div className="size-10 rounded border bg-muted" /> },
+    { accessorKey: "title", header: "Ürün", enableSorting: false, cell: ({ row }) => <span className="block max-w-[280px] truncate font-medium" title={row.original.title}>{row.original.title}</span> },
+    { accessorKey: "barcode", header: "Barkod", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.barcode || "—"}</span> },
+    { accessorKey: "stockCode", header: "merchantSku", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.stockCode ?? "—"}</span> },
+    { accessorKey: "salePrice", header: "Fiyat", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.salePrice != null ? money(row.original.salePrice) : "—"}</span> },
+    { accessorKey: "quantity", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity}</span> },
+    { accessorKey: "approved", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.approved ? <Badge variant="success">Satışta</Badge> : <Badge variant="outline">Beklemede</Badge> },
+  ], []);
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Hepsiburada kataloğuna gönderdiğiniz ürünler (MPOP). Yeni ürün açmak için &quot;Yeni Ürün Gönder&quot;; HB kataloğunda barkodu olan ürünler için forma girip &quot;Hızlı Listele&quot; kullanın.</p>
+
+      <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Hepsiburada'ya Gönderilecek Ürünü Seç" className="max-w-3xl">
+        <MscPicker onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
+      </Modal>
+      <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Hepsiburada'ya Yayınla" className="max-w-4xl">
+        {sendMsc && <HepsiburadaPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
+      </Modal>
+
+      <DataGrid<MpProduct>
+        columns={columns}
+        fetcher={fetcher}
+        getRowId={(p) => (p.stockCode ?? "") + (p.barcode ?? "")}
+        searchPlaceholder="merchantSku ile ara…"
+        reloadKey={reloadKey}
+        enableColumnToggle
+        toolbarLeft={<Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Gönder</Button>}
+      />
+    </div>
+  );
+}
+
+// Basit MSC seçici (Trendyol'un zengin picker'ı yerine sade — sadece arama).
+function MscPicker({ onPick }: { onPick: (mscId: string) => void }) {
+  const [q, setQ] = React.useState("");
+  const [items, setItems] = React.useState<{ id: string; name: string; sku: string; barcode: string; image: string | null }[]>([]);
+  const [loading, setLoading] = React.useState(false);
+
+  const search = React.useCallback(async (query: string) => {
+    setLoading(true);
+    const { searchMscForHb } = await import("../../msc/[id]/hepsiburadaPickerAction");
+    const r = await searchMscForHb(query);
+    setLoading(false);
+    setItems(r);
+  }, []);
+  React.useEffect(() => { const h = setTimeout(() => search(q), 300); return () => clearTimeout(h); }, [q, search]);
+
+  return (
+    <div className="space-y-3">
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı / SKU / barkod ara…" autoFocus />
+      <div className="max-h-96 space-y-1 overflow-auto">
+        {loading && <div className="py-4 text-center text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Aranıyor…</div>}
+        {!loading && items.length === 0 && <div className="py-4 text-center text-sm text-muted-foreground">Sonuç yok. Yazarak arayın.</div>}
+        {items.map((m) => (
+          <button key={m.id} type="button" onClick={() => onPick(m.id)} className="flex w-full items-center gap-3 rounded-md border p-2 text-left hover:bg-accent">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {m.image ? <img src={m.image} alt="" className="size-10 shrink-0 rounded border object-cover" /> : <div className="size-10 shrink-0 rounded border bg-muted" />}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{m.name}</div>
+              <div className="truncate font-mono text-xs text-muted-foreground">SKU: {m.sku || "—"} · Barkod: {m.barcode || "—"}</div>
+            </div>
+            <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Staged({ title, desc }: { title: string; desc: string }) {
+  return (
+    <Card><CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+      <Loader2 className="size-6 text-muted-foreground" />
+      <h3 className="text-base font-semibold">{title}</h3>
+      <p className="max-w-md text-sm text-muted-foreground">{desc}</p>
+    </CardContent></Card>
+  );
+}
+
+// ————————————————————————— Ayarlar —————————————————————————
+function SettingsTab({ channel }: { channel: MpChannelView }) {
+  const router = useRouter();
+  const [f, setF] = React.useState({ name: channel.name, sellerId: channel.sellerId ?? "", apiKey: "", apiSecret: "", testMode: channel.testMode, status: channel.status });
+  const [busy, setBusy] = React.useState<"save" | "test" | "del" | null>(null);
+  const [delOpen, setDelOpen] = React.useState(false);
+
+  const save = async () => {
+    setBusy("save");
+    const r = await updateMarketplace(channel.id, { name: f.name, sellerId: f.sellerId, testMode: f.testMode, status: f.status, ...(f.apiKey ? { apiKey: f.apiKey } : {}), ...(f.apiSecret ? { apiSecret: f.apiSecret } : {}) });
+    setBusy(null);
+    if (r.ok) { toast.success("Kaydedildi"); router.refresh(); } else toast.error(r.error ?? "Kaydedilemedi");
+  };
+  const test = async () => { setBusy("test"); const r = await testMarketplace(channel.id); setBusy(null); if (r.ok) toast.success("Bağlantı başarılı ✅"); else toast.error(r.error ?? "Bağlantı hatası"); };
+  const del = async () => { setBusy("del"); const r = await deleteMarketplaces([channel.id]); setBusy(null); if (r.ok) { toast.success("Bağlantı silindi"); router.push("/marketplaces"); } else toast.error(r.error ?? "Silinemedi"); };
+
+  return (
+    <Card><CardContent className="max-w-xl space-y-4 pt-6">
+      <div className="space-y-1.5"><Label>Hesap Adı</Label><Input value={f.name} onChange={(e) => setF((s) => ({ ...s, name: e.target.value }))} /></div>
+      <div className="space-y-1.5"><Label>Mağaza ID (Merchant ID)</Label><Input value={f.sellerId} onChange={(e) => setF((s) => ({ ...s, sellerId: e.target.value }))} className="font-mono" /></div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5"><Label>User-Agent (Geliştirici Kullanıcı Adı)</Label><Input value={f.apiKey} onChange={(e) => setF((s) => ({ ...s, apiKey: e.target.value }))} placeholder={channel.apiKey ? "•••• (değiştirmek için yazın)" : "ör. firma_dev"} className="font-mono" autoComplete="off" /></div>
+        <div className="space-y-1.5"><Label>Secret Key (Şifre)</Label><Input type="password" value={f.apiSecret} onChange={(e) => setF((s) => ({ ...s, apiSecret: e.target.value }))} placeholder={channel.hasSecret ? "•••• (değiştirmek için yazın)" : ""} className="font-mono" autoComplete="new-password" /></div>
+      </div>
+      <div className="flex items-center justify-between rounded-lg border p-3"><div className="text-sm font-medium">SIT (Test) Ortamı</div><Switch checked={f.testMode} onCheckedChange={(v) => setF((s) => ({ ...s, testMode: v }))} /></div>
+      <div className="flex items-center justify-between rounded-lg border p-3"><div className="text-sm font-medium">Aktif</div><Switch checked={f.status} onCheckedChange={(v) => setF((s) => ({ ...s, status: v }))} /></div>
+      <div className="flex justify-between gap-2 pt-2">
+        <Button variant="destructive" onClick={() => setDelOpen(true)} disabled={busy !== null}><Trash2 className="size-4" /> Bağlantıyı Sil</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={test} disabled={busy !== null}>{busy === "test" ? <Loader2 className="size-4 animate-spin" /> : <PlugZap className="size-4" />} Test Et</Button>
+          <Button onClick={save} disabled={busy !== null}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
+        </div>
+      </div>
+      <Modal open={delOpen} onClose={() => setDelOpen(false)} title="Hepsiburada Bağlantısını Sil">
+        <div className="space-y-3">
+          <p className="text-sm">Bu bağlantı ve yayın kayıtları silinir. <strong>Hepsiburada'daki ürünlerinize dokunulmaz.</strong></p>
+          <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setDelOpen(false)}>Vazgeç</Button><Button variant="destructive" onClick={del} disabled={busy === "del"}>Sil</Button></div>
+        </div>
+      </Modal>
+    </CardContent></Card>
+  );
+}
