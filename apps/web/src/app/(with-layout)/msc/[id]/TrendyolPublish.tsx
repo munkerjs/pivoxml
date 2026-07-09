@@ -45,6 +45,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
   const [cargo, setCargo] = React.useState(existing?.cargoCompanyId ? String(existing.cargoCompanyId) : "17");
   const [busy, setBusy] = React.useState<"send" | "check" | "link" | null>(null);
   const [batch, setBatch] = React.useState<MpBatchResult | null>(null);
+  const [sent, setSent] = React.useState(false); // bu oturumda gönderildi mi (Durumu Sorgula butonu için)
   const [gi, setGi] = React.useState(0);           // galeri aktif görsel
   const [zoom, setZoom] = React.useState(false);   // lightbox açık mı
   const [markup, setMarkup] = React.useState(existing?.mpMarkupPct != null ? String(existing.mpMarkupPct) : "0"); // pazaryeri kâr marjı %
@@ -135,7 +136,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
       markupPct: parseFloat(markup.replace(",", ".")) || 0,
     });
     setBusy(null);
-    if (r.ok) toast.success("Ürün Trendyol'a gönderildi — onay için 'Durumu Sorgula'ya basın.");
+    if (r.ok) { setSent(true); toast.success("Ürün Trendyol'a gönderildi — onay için 'Durumu Sorgula'ya basın."); }
     else toast.error(r.error ?? "Gönderilemedi");
   };
 
@@ -392,7 +393,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
         {onBack ? <Button variant="ghost" onClick={onBack} disabled={busy !== null}><ChevronLeft className="size-4" /> Geri Dön</Button> : <span />}
         <p className="hidden text-xs text-muted-foreground sm:block">Fiyat/stok her senkronda otomatik güncellenir.</p>
         <div className="flex gap-2">
-          {(existing?.mpBatchId || batch) && (
+          {(existing?.mpBatchId || batch || sent) && (
             <Button variant="outline" onClick={check} disabled={busy !== null}>
               {busy === "check" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Durumu Sorgula
             </Button>
