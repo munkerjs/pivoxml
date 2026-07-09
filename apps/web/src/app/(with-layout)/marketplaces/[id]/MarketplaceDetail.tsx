@@ -16,7 +16,8 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Plus, PackageSearch, SlidersHorizontal, Upload, FileText, Sparkles, Coins } from "lucide-react";
 import type { MpProduct, MpOrder, MpCategory } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, deleteCommissionsAction, setCommissionRateForIdsAction, bulkSaveCommissionsAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpProductProfit, updateMpProductMarkup, type MpProductProfit } from "../actions";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, deleteCommissionsAction, setCommissionRateForIdsAction, bulkSaveCommissionsAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpProductProfit, updateMpProductMarkup, bulkUnpublishMp, type MpProductProfit } from "../actions";
+import { BulkMargin } from "./BulkMargin";
 import type { SyncLogRow, SyncLogFilter, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow } from "@velocity/db";
 import { confirmDialog } from "@/lib/confirm";
 import type { ParsedCommission } from "@/lib/marketplace/commissionImport";
@@ -455,11 +456,22 @@ function ProductsTab({ channelId, mpType, mpLabel }: { channelId: string; mpType
   const [sendMsc, setSendMsc] = React.useState<string | null>(null);
   const [profitFor, setProfitFor] = React.useState<MpProduct | null>(null);
   const [reloadKey, setReloadKey] = React.useState(0);
+  const [rowsRef, setRowsRef] = React.useState<Record<string, MpProduct>>({});
+  const [selBarcodes, setSelBarcodes] = React.useState<string[]>([]);
+  const [marginOpen, setMarginOpen] = React.useState(false);
+
+  const bulkRemove = async () => {
+    if (!(await confirmDialog({ text: `${selBarcodes.length} ürün satıştan kaldırılsın mı (stok 0)?`, danger: true, confirmText: "Kaldır" }))) return;
+    const r = await bulkUnpublishMp(channelId, selBarcodes);
+    if (r.ok) { toast.success(`${r.removed} ürün satıştan kaldırıldı${r.failed ? `, ${r.failed} başarısız` : ""}.`); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Başarısız");
+  };
 
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
     const r = await fetchMpProducts(channelId, q.pageIndex, q.pageSize, q.globalFilter || undefined);
     if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return { rows: [], total: 0 }; }
-    return { rows: r.items ?? [], total: r.total ?? 0 };
+    const items = r.items ?? [];
+    setRowsRef(Object.fromEntries(items.map((p) => [p.barcode + (p.stockCode ?? ""), p])));
+    return { rows: items, total: r.total ?? 0 };
   }, [channelId]);
 
   const columns = React.useMemo<ColumnDef<MpProduct, unknown>[]>(() => [
@@ -489,6 +501,10 @@ function ProductsTab({ channelId, mpType, mpLabel }: { channelId: string; mpType
       <Modal open={!!profitFor} onClose={() => setProfitFor(null)} title={profitFor ? `Kâr Hesabı — ${profitFor.title}` : ""} className="max-w-lg">
         {profitFor && <ProfitCalc channelId={channelId} product={profitFor} onSaved={() => { setProfitFor(null); setReloadKey((k) => k + 1); }} />}
       </Modal>
+      {/* Toplu kâr marjı */}
+      <Modal open={marginOpen} onClose={() => setMarginOpen(false)} title="Toplu Kâr Marjı Ata" className="max-w-sm">
+        <BulkMargin channelId={channelId} skus={selBarcodes} onDone={() => { setMarginOpen(false); setReloadKey((k) => k + 1); }} />
+      </Modal>
 
       <DataGrid<MpProduct>
         columns={columns}
@@ -497,7 +513,17 @@ function ProductsTab({ channelId, mpType, mpLabel }: { channelId: string; mpType
         searchPlaceholder="Barkod ile ara…"
         reloadKey={reloadKey}
         enableColumnToggle
-        toolbarLeft={<Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Ekle</Button>}
+        enableSelection
+        onSelectionChange={(ids) => setSelBarcodes(ids.map((id) => rowsRef[id]?.barcode ?? "").filter(Boolean))}
+        toolbarLeft={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Ekle</Button>
+            {selBarcodes.length > 0 && <>
+              <Button size="sm" variant="outline" onClick={() => setMarginOpen(true)}><Coins className="size-4" /> Toplu Kâr Marjı ({selBarcodes.length})</Button>
+              <Button size="sm" variant="outline" className="text-destructive" onClick={bulkRemove}>Satıştan Kaldır</Button>
+            </>}
+          </div>
+        }
       />
     </div>
   );

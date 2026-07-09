@@ -362,3 +362,51 @@ export async function getMpCargoCompanies(channelId: string): Promise<{ id: numb
   try { return getMarketplaceAdapter(ch.type).cargoCompanies; }
   catch { return []; }
 }
+
+// ————————————————————————— Toplu işlemler (tüm pazaryerleri) —————————————————————————
+/** Seçili ürünlerin (externalSku=Trendyol barkod / HB merchantSku) kâr marjını topluca değiştirir → yeni fiyatı gönderir. */
+export async function bulkSetMpMarkup(channelId: string, externalSkus: string[], markupPct: number): Promise<{ ok: boolean; updated?: number; failed?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c || !isMarketplace(c.type)) return { ok: false, error: "Pazaryeri bulunamadı." };
+  const mk = Number.isFinite(markupPct) ? markupPct : 0;
+  const adapter = getMarketplaceAdapter(c.type);
+  let updated = 0, failed = 0;
+  for (const sku of externalSkus) {
+    const pub = await findPublicationByExternalSku(tid, channelId, sku);
+    if (!pub) { failed++; continue; }
+    const msc = await getMasterStockCard(tid, pub.mscId);
+    if (!msc) { failed++; continue; }
+    const sale = marketplaceSalePrice(msc, mk);
+    const qty = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);
+    try {
+      const r = await adapter.updatePriceStock(c, [{ barcode: sku, quantity: qty, salePrice: sale, listPrice: sale }]);
+      if (!r.ok) { failed++; continue; }
+      await upsertPublication(tid, { mscId: pub.mscId, channelId, mpMarkupPct: String(mk) });
+      await insertSyncLogs(tid, [{ channelId, mscId: pub.mscId, sku, action: "price-stock", salePrice: sale, quantity: qty, batchId: r.batchId ?? null, source: "manual", note: `Toplu kâr marjı %${mk}` }]).catch(() => {});
+      updated++;
+    } catch { failed++; }
+  }
+  return { ok: true, updated, failed };
+}
+
+/** Seçili ürünleri topluca satıştan kaldırır (stok 0 gönderilir). */
+export async function bulkUnpublishMp(channelId: string, externalSkus: string[]): Promise<{ ok: boolean; removed?: number; failed?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c || !isMarketplace(c.type)) return { ok: false, error: "Pazaryeri bulunamadı." };
+  const adapter = getMarketplaceAdapter(c.type);
+  let removed = 0, failed = 0;
+  for (const sku of externalSkus) {
+    try {
+      const r = await adapter.updatePriceStock(c, [{ barcode: sku, quantity: 0 }]);
+      if (!r.ok) { failed++; continue; }
+      const pub = await findPublicationByExternalSku(tid, channelId, sku);
+      await insertSyncLogs(tid, [{ channelId, mscId: pub?.mscId ?? null, sku, action: "unpublish", quantity: 0, batchId: r.batchId ?? null, source: "manual", note: "Toplu satıştan kaldırıldı (stok 0)" }]).catch(() => {});
+      removed++;
+    } catch { failed++; }
+  }
+  return { ok: true, removed, failed };
+}

@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Save, Trash2, PlugZap, ExternalLink, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown } from "lucide-react";
+import { ArrowLeft, Loader2, Save, Trash2, PlugZap, ExternalLink, Plus, Coins, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +15,7 @@ import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MpProduct } from "@/lib/marketplace/types";
 import type { PublicationRow } from "@velocity/db";
-import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction } from "../actions";
+import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, bulkSetMpMarkup, bulkUnpublishMp } from "../actions";
 import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
 import { getHbPublication } from "../../msc/[id]/hepsiburadaActions";
 import {
@@ -25,6 +25,7 @@ import { hbCampaignsAction, hbCreateCampaignAction, hbCancelCampaignAction } fro
 import type { HbCampaign, HbCampaignType } from "@/lib/marketplace/hepsiburada/campaigns";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { CommissionTab } from "./MarketplaceDetail";
+import { BulkMargin } from "./BulkMargin";
 import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
 import { confirmDialog } from "@/lib/confirm";
 import type { MpChannelView } from "./MarketplaceDetail";
@@ -119,6 +120,9 @@ function CatalogTab({ channelId }: { channelId: string }) {
   const [edit, setEdit] = React.useState<{ mscId: string; existing: PublicationRow } | null>(null);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
+  const [rowsRef, setRowsRef] = React.useState<Record<string, MpProduct>>({});
+  const [selSkus, setSelSkus] = React.useState<string[]>([]);
+  const [marginOpen, setMarginOpen] = React.useState(false);
 
   const openEdit = async (merchantSku: string | null) => {
     if (!merchantSku) { toast.error("Stok kodu yok."); return; }
@@ -127,10 +131,18 @@ function CatalogTab({ channelId }: { channelId: string }) {
     setEdit({ mscId: r.mscId, existing: r.existing });
   };
 
+  const bulkRemove = async () => {
+    if (!(await confirmDialog({ text: `${selSkus.length} ürün satıştan kaldırılsın mı (stok 0)?`, danger: true, confirmText: "Kaldır" }))) return;
+    const r = await bulkUnpublishMp(channelId, selSkus);
+    if (r.ok) { toast.success(`${r.removed} ürün satıştan kaldırıldı${r.failed ? `, ${r.failed} başarısız` : ""}.`); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Başarısız");
+  };
+
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
     const r = await fetchMpProducts(channelId, q.pageIndex, q.pageSize, q.globalFilter || undefined);
     if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return { rows: [], total: 0 }; }
-    return { rows: r.items ?? [], total: r.total ?? 0 };
+    const items = r.items ?? [];
+    setRowsRef(Object.fromEntries(items.map((p) => [(p.stockCode ?? "") + (p.barcode ?? ""), p])));
+    return { rows: items, total: r.total ?? 0 };
   }, [channelId]);
 
   const columns = React.useMemo<ColumnDef<MpProduct, unknown>[]>(() => [
@@ -160,6 +172,9 @@ function CatalogTab({ channelId }: { channelId: string }) {
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Hepsiburada Ürününü Güncelle" className="max-w-4xl">
         {edit && <HepsiburadaPublish mscId={edit.mscId} channelId={channelId} existing={edit.existing} onDone={() => { setEdit(null); setReloadKey((k) => k + 1); }} />}
       </Modal>
+      <Modal open={marginOpen} onClose={() => setMarginOpen(false)} title="Toplu Kâr Marjı Ata" className="max-w-sm">
+        <BulkMargin channelId={channelId} skus={selSkus} onDone={() => { setMarginOpen(false); setReloadKey((k) => k + 1); }} />
+      </Modal>
 
       <DataGrid<MpProduct>
         columns={columns}
@@ -168,7 +183,17 @@ function CatalogTab({ channelId }: { channelId: string }) {
         searchPlaceholder="merchantSku ile ara…"
         reloadKey={reloadKey}
         enableColumnToggle
-        toolbarLeft={<Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Gönder</Button>}
+        enableSelection
+        onSelectionChange={(ids) => setSelSkus(ids.map((id) => rowsRef[id]?.stockCode ?? "").filter(Boolean))}
+        toolbarLeft={
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Gönder</Button>
+            {selSkus.length > 0 && <>
+              <Button size="sm" variant="outline" onClick={() => setMarginOpen(true)}><Coins className="size-4" /> Toplu Kâr Marjı ({selSkus.length})</Button>
+              <Button size="sm" variant="outline" className="text-destructive" onClick={bulkRemove}>Satıştan Kaldır</Button>
+            </>}
+          </div>
+        }
       />
     </div>
   );
