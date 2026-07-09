@@ -2,14 +2,14 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History, CreditCard } from "lucide-react";
+import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History, CreditCard, ShieldCheck } from "lucide-react";
 import type { PurchaseOrderDetail, PurchaseOrderStatus, PaymentStatus } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { PO_LABEL, PO_TONE } from "../../poStatus";
-import { sendPurchaseEmailAction, setPurchaseStatusAction, receivePurchaseAction, deletePurchaseAction, updateDraftPurchaseAction, setPurchasePaymentAction } from "../../actions";
+import { sendPurchaseEmailAction, setPurchaseStatusAction, receivePurchaseAction, deletePurchaseAction, updateDraftPurchaseAction, setPurchasePaymentAction, approvePurchaseAction } from "../../actions";
 
 const PAY_LABEL: Record<PaymentStatus, string> = { unpaid: "Ödenmedi", partial: "Kısmi Ödendi", paid: "Ödendi" };
 const PAY_TONE: Record<PaymentStatus, string> = { unpaid: "bg-destructive/10 text-destructive", partial: "bg-amber-500/10 text-amber-600", paid: "bg-emerald-500/10 text-emerald-600" };
@@ -21,10 +21,12 @@ interface ReceiptRow { id: string; receivedAt: string; note: string | null; line
 interface EditItem { key: string; mscId: string | null; name: string; sku: string | null; supplierSku: string | null; qty: number; unitCost: number }
 let eseq = 0;
 
-export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetail; receipts?: ReceiptRow[] }) {
+export default function PODetail({ po, receipts = [], approvalThreshold = 0 }: { po: PurchaseOrderDetail; receipts?: ReceiptRow[]; approvalThreshold?: number }) {
   const router = useRouter();
   const [status, setStatus] = React.useState<PurchaseOrderStatus>(po.status);
+  const [approved, setApproved] = React.useState(!!po.approvedAt);
   const [busy, setBusy] = React.useState<string | null>(null);
+  const needsApproval = approvalThreshold > 0 && Number(po.total) >= approvalThreshold && !approved;
   const [recv, setRecv] = React.useState<Record<string, number>>(() => Object.fromEntries(po.items.map((i) => [i.id, i.receivedQty])));
   const [bumpStock, setBumpStock] = React.useState(true);
   const [editing, setEditing] = React.useState(false);
@@ -74,6 +76,14 @@ export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetai
     } else toast.error(r.error ?? "Kaydedilemedi.");
   };
 
+  const approve = async () => {
+    setBusy("approve");
+    const r = await approvePurchaseAction(po.id);
+    setBusy(null);
+    if (r.ok) { setApproved(true); toast.success("Sipariş onaylandı."); router.refresh(); }
+    else toast.error(r.error ?? "Onaylanamadı.");
+  };
+
   const startEdit = () => {
     setEditItems(po.items.map((i) => ({ key: `e${++eseq}`, mscId: i.mscId, name: i.name, sku: i.sku, supplierSku: i.supplierSku, qty: i.qty, unitCost: Number(i.unitCost) })));
     setEditNote(po.note ?? "");
@@ -102,6 +112,8 @@ export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetai
             <div className="flex items-center gap-3">
               <span className="font-mono text-xl font-bold">{po.code}</span>
               <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${PO_TONE[status]}`}>{PO_LABEL[status]}</span>
+              {needsApproval && <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-600"><ShieldCheck className="size-3" /> Onay Bekliyor</span>}
+              {approved && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600"><ShieldCheck className="size-3" /> Onaylı</span>}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               {po.supplierName ?? "Tedarikçisiz"}{po.supplierEmail ? ` · ${po.supplierEmail}` : " · e-posta yok"}
@@ -125,8 +137,9 @@ export default function PODetail({ po, receipts = [] }: { po: PurchaseOrderDetai
       {!editing && (
         <div className="flex flex-wrap gap-2">
           {status === "draft" && <Button variant="outline" onClick={startEdit} disabled={!!busy}><Pencil className="size-4" /> Düzenle</Button>}
-          {canSend && <Button onClick={send} disabled={!!busy}>{busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />} Tedarikçiye Gönder</Button>}
-          {canSend && <Button variant="outline" onClick={sendAi} disabled={!!busy} title="E-posta metnini AI yazsın ve gönder">{busy === "sendAi" ? <Loader2 className="size-4 animate-spin" /> : <Bot className="size-4" />} AI ile Yaz & Gönder</Button>}
+          {needsApproval && <Button onClick={approve} disabled={!!busy} className="bg-amber-600 hover:bg-amber-700">{busy === "approve" ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} Onayla</Button>}
+          {canSend && !needsApproval && <Button onClick={send} disabled={!!busy}>{busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4" />} Tedarikçiye Gönder</Button>}
+          {canSend && !needsApproval && <Button variant="outline" onClick={sendAi} disabled={!!busy} title="E-posta metnini AI yazsın ve gönder">{busy === "sendAi" ? <Loader2 className="size-4 animate-spin" /> : <Bot className="size-4" />} AI ile Yaz & Gönder</Button>}
           {canConfirm && <Button variant="outline" onClick={confirm} disabled={!!busy}>{busy === "confirm" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Onaylandı İşaretle</Button>}
           {canCancel && <Button variant="outline" onClick={cancel} disabled={!!busy}>{busy === "cancel" ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} İptal Et</Button>}
           {status === "draft" && <Button variant="outline" className="text-destructive" onClick={del} disabled={!!busy}>{busy === "del" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Sil</Button>}

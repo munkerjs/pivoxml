@@ -3,7 +3,7 @@ import {
   createPurchaseOrder, listPurchaseOrdersPage, getPurchaseOrder, setPurchaseOrderStatus,
   receivePurchaseOrder, deletePurchaseOrder, purchasingStats, listReorderSuggestions, searchMscForPurchase,
   listSuppliersPage, getPurchaseOrder as getPO, getPurchasingSettings, savePurchasingSettings, getActiveAiConfigForTenant,
-  updateDraftPurchaseOrder, getGoodsReceipts, setPurchasePayment, listSupplierBalances,
+  updateDraftPurchaseOrder, getGoodsReceipts, setPurchasePayment, listSupplierBalances, approvePurchaseOrder,
   type PoInput, type PoItemInput, type PoFilter, type PurchaseOrderStatus, type PurchaseOrderRow, type ReorderSuggestion,
   type PurchasingSettings, type PurchasingSettingsInput,
 } from "@velocity/db";
@@ -64,6 +64,11 @@ export async function getSupplierBalancesAction() {
   return listSupplierBalances(await tid());
 }
 
+export async function approvePurchaseAction(id: string): Promise<{ ok: boolean; error?: string }> {
+  try { await approvePurchaseOrder(await tid(), id); return { ok: true }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 /** PO'yu tedarikçinin e-postasına gönderir (SMTP) ve durumu 'sent' yapar. useAi=true ise giriş metnini AI yazar. */
 export async function sendPurchaseEmailAction(id: string, useAi = false): Promise<{ ok: boolean; error?: string }> {
   const t = await tid();
@@ -71,6 +76,10 @@ export async function sendPurchaseEmailAction(id: string, useAi = false): Promis
   if (!po) return { ok: false, error: "Sipariş bulunamadı." };
   const to = po.supplierEmail?.trim();
   if (!to) return { ok: false, error: "Tedarikçinin e-posta adresi yok. Tedarikçi kartına e-posta ekleyin." };
+  const s0 = await getPurchasingSettings(t);
+  if (s0.approvalThreshold > 0 && Number(po.total) >= s0.approvalThreshold && !po.approvedAt) {
+    return { ok: false, error: `Bu sipariş onay eşiğinin (${s0.approvalThreshold.toLocaleString("tr-TR")} ${po.currency}) üstünde. Göndermeden önce "Onayla" deyin.` };
+  }
   let intro: string | undefined;
   if (useAi) {
     const cfg = await getActiveAiConfigForTenant(t);

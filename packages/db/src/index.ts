@@ -114,7 +114,7 @@ export {
   createPurchaseOrder, listPurchaseOrdersPage, getPurchaseOrder, setPurchaseOrderStatus,
   receivePurchaseOrder, deletePurchaseOrder, purchasingStats, listReorderSuggestions, searchMscForPurchase,
   getPurchasingSettings, savePurchasingSettings, setPurchasingAutoLastRun, listTenantsWithAutoProcurement, mscIdsInOpenPOs,
-  updateDraftPurchaseOrder, getGoodsReceipts, setPurchasePayment, listSupplierBalances,
+  updateDraftPurchaseOrder, getGoodsReceipts, setPurchasePayment, listSupplierBalances, approvePurchaseOrder,
   PO_STATUSES, PO_STATUS_LABEL, PAYMENT_LABEL,
 } from "./purchasing";
 export type {

@@ -42,7 +42,10 @@ export async function runAutoProcurement(tenantId: string): Promise<AutoProcurem
 
       if (s.autoSend) {
         const po = await getPurchaseOrder(tenantId, id);
-        if (po?.supplierEmail) {
+        // Onay eşiği üstü siparişler otomatik gönderilmez; taslak kalıp onay bekler.
+        if (po && s.approvalThreshold > 0 && Number(po.total) >= s.approvalThreshold && !po.approvedAt) {
+          res.skipped++;
+        } else if (po?.supplierEmail) {
           try {
             let intro: string | undefined;
             if (cfg) { try { intro = await aiPoIntro(cfg, po, s.aiInstructions); } catch { /* AI başarısız → şablon */ } }

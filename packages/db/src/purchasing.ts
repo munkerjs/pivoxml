@@ -5,10 +5,10 @@ import * as schema from "./schema";
 // ————————————————————————— Tedarik Ayarları (otomatik satın alma) —————————————————————————
 export interface PurchasingSettings {
   autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions: string | null;
-  requireSupplierStock: boolean; autoCron: string | null; lastRunAt: Date | null;
+  requireSupplierStock: boolean; autoCron: string | null; approvalThreshold: number; lastRunAt: Date | null;
 }
 export interface PurchasingSettingsInput {
-  autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions?: string | null; requireSupplierStock: boolean; autoCron?: string | null;
+  autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions?: string | null; requireSupplierStock: boolean; autoCron?: string | null; approvalThreshold?: number;
 }
 
 export async function getPurchasingSettings(tenantId: string): Promise<PurchasingSettings> {
@@ -17,7 +17,7 @@ export async function getPurchasingSettings(tenantId: string): Promise<Purchasin
     return {
       autoEnabled: r?.autoEnabled ?? false, autoSend: r?.autoSend ?? false, aiEmail: r?.aiEmail ?? false,
       aiInstructions: r?.aiInstructions ?? null, requireSupplierStock: r?.requireSupplierStock ?? true,
-      autoCron: r?.autoCron ?? null, lastRunAt: r?.lastRunAt ?? null,
+      autoCron: r?.autoCron ?? null, approvalThreshold: Number(r?.approvalThreshold ?? 0) || 0, lastRunAt: r?.lastRunAt ?? null,
     };
   });
 }
@@ -27,10 +27,17 @@ export async function savePurchasingSettings(tenantId: string, input: Purchasing
     const vals = {
       autoEnabled: input.autoEnabled, autoSend: input.autoSend, aiEmail: input.aiEmail,
       aiInstructions: input.aiInstructions ?? null, requireSupplierStock: input.requireSupplierStock,
-      autoCron: input.autoCron ?? null, updatedAt: new Date(),
+      autoCron: input.autoCron ?? null, approvalThreshold: n2(Math.max(0, input.approvalThreshold ?? 0)), updatedAt: new Date(),
     };
     await tx.insert(schema.purchasingSettings).values({ tenantId, ...vals })
       .onConflictDoUpdate({ target: schema.purchasingSettings.tenantId, set: vals });
+  });
+}
+
+/** Eşik üstü PO'yu onaylar (gönderim kilidini kaldırır). */
+export async function approvePurchaseOrder(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.purchaseOrders).set({ approvedAt: new Date(), updatedAt: new Date() }).where(eq(schema.purchaseOrders.id, id));
   });
 }
 
@@ -74,7 +81,7 @@ export interface PurchaseOrderRow {
   id: string; code: string; status: PurchaseOrderStatus; currency: string; note: string | null;
   supplierId: string | null; supplierName: string | null; supplierEmail: string | null;
   itemCount: number; total: string; paymentStatus: PaymentStatus; paidAmount: string; dueDate: Date | null;
-  sentAt: Date | null; confirmedAt: Date | null; receivedAt: Date | null; createdAt: Date;
+  approvedAt: Date | null; sentAt: Date | null; confirmedAt: Date | null; receivedAt: Date | null; createdAt: Date;
 }
 export interface PurchaseOrderItemRow {
   id: string; mscId: string | null; name: string; sku: string | null; supplierSku: string | null;
@@ -140,7 +147,7 @@ export async function listPurchaseOrdersPage(tenantId: string, q: PoQuery, filte
       id: po.id, code: po.code, status: po.status, currency: po.currency, note: po.note,
       supplierId: po.supplierId, supplierName: schema.suppliers.name, supplierEmail: po.supplierEmail,
       itemCount: po.itemCount, total: po.total, paymentStatus: po.paymentStatus, paidAmount: po.paidAmount, dueDate: po.dueDate,
-      sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
+      approvedAt: po.approvedAt, sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
     }).from(po).leftJoin(schema.suppliers, eq(schema.suppliers.id, po.supplierId))
       .where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as PurchaseOrderRow[], total: Number(total) };
@@ -154,7 +161,7 @@ export async function getPurchaseOrder(tenantId: string, id: string): Promise<Pu
       id: po.id, code: po.code, status: po.status, currency: po.currency, note: po.note,
       supplierId: po.supplierId, supplierName: schema.suppliers.name, supplierEmail: po.supplierEmail,
       itemCount: po.itemCount, total: po.total, paymentStatus: po.paymentStatus, paidAmount: po.paidAmount, dueDate: po.dueDate,
-      sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
+      approvedAt: po.approvedAt, sentAt: po.sentAt, confirmedAt: po.confirmedAt, receivedAt: po.receivedAt, createdAt: po.createdAt,
     }).from(po).leftJoin(schema.suppliers, eq(schema.suppliers.id, po.supplierId)).where(eq(po.id, id)).limit(1);
     if (!row) return null;
     const items = await tx.select({

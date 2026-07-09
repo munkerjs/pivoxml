@@ -2,14 +2,15 @@
 import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Save, Bot, Zap } from "lucide-react";
+import { Loader2, Save, Bot, Zap, ShieldCheck } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { savePurchasingSettingsAction } from "../actions";
 
 interface Initial {
   autoEnabled: boolean; autoSend: boolean; aiEmail: boolean; aiInstructions: string | null;
-  requireSupplierStock: boolean; autoCron: string | null; lastRunAt: string | null;
+  requireSupplierStock: boolean; autoCron: string | null; approvalThreshold: number; lastRunAt: string | null;
 }
 
 const CRON_PRESETS: { v: string; label: string }[] = [
@@ -42,11 +43,12 @@ export default function SettingsForm({ initial }: { initial: Initial }) {
   const [aiInstructions, setAiInstructions] = React.useState(initial.aiInstructions ?? "");
   const [requireSupplierStock, setRequireSupplierStock] = React.useState(initial.requireSupplierStock);
   const [autoCron, setAutoCron] = React.useState(initial.autoCron ?? "");
+  const [approvalThreshold, setApprovalThreshold] = React.useState(String(initial.approvalThreshold || 0));
   const [saving, setSaving] = React.useState(false);
 
   const save = async () => {
     setSaving(true);
-    const r = await savePurchasingSettingsAction({ autoEnabled, autoSend, aiEmail, aiInstructions: aiInstructions || null, requireSupplierStock, autoCron: autoCron || null });
+    const r = await savePurchasingSettingsAction({ autoEnabled, autoSend, aiEmail, aiInstructions: aiInstructions || null, requireSupplierStock, autoCron: autoCron || null, approvalThreshold: Number(approvalThreshold) || 0 });
     setSaving(false);
     if (r.ok) toast.success("Tedarik ayarları kaydedildi."); else toast.error(r.error ?? "Kaydedilemedi.");
   };
@@ -85,6 +87,15 @@ export default function SettingsForm({ initial }: { initial: Initial }) {
             <textarea value={aiInstructions} onChange={(e) => setAiInstructions(e.target.value)} rows={3}
               placeholder="Ör. resmi bir dil kullan, teslim süresini 3 iş günü olarak belirt, ödeme vademizi hatırlat…"
               className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
+          </div>
+        </CardContent></Card>
+
+        <Card><CardContent className="space-y-3 pt-6">
+          <h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-primary" /> Onay Akışı</h3>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Onay eşiği (₺)</label>
+            <Input type="number" min="0" step="1" value={approvalThreshold} onChange={(e) => setApprovalThreshold(e.target.value)} className="w-40" />
+            <p className="text-xs text-muted-foreground">Tutarı bu eşiğin üstündeki siparişler gönderilmeden önce <strong>onay</strong> ister (otomatik gönderim de dahil). <strong>0</strong> = onay kapalı.</p>
           </div>
         </CardContent></Card>
 

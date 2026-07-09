@@ -12,6 +12,7 @@ export const purchasingSettings = pgTable("purchasing_settings", {
   aiEmail: boolean("ai_email").notNull().default(false),           // e-posta metnini AI yazsın
   aiInstructions: text("ai_instructions"),                         // AI'ya ek ton/talimat
   requireSupplierStock: boolean("require_supplier_stock").notNull().default(true), // yalnız tedarikçide stoğu olanları sipariş et
+  approvalThreshold: numeric("approval_threshold", { precision: 14, scale: 2 }).notNull().default("0"), // bu tutar üstü PO'lar onay ister (0=kapalı)
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -33,6 +34,7 @@ export const purchaseOrders = pgTable("purchase_orders", {
   paymentStatus: text("payment_status").notNull().default("unpaid"), // unpaid|partial|paid
   paidAmount: numeric("paid_amount", { precision: 14, scale: 2 }).notNull().default("0"),
   dueDate: timestamp("due_date", { withTimezone: true }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }), // eşik üstü PO'lar için onay zamanı
   sentAt: timestamp("sent_at", { withTimezone: true }),
   confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   receivedAt: timestamp("received_at", { withTimezone: true }),
