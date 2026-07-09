@@ -160,33 +160,34 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
   },
 
   async fetchOrders(c, params: MpOrdersQuery) {
+    // HB OMS temel listeleme: offset/limit (+opsiyonel status). Tarih filtresi (beginDate/endDate)
+    // SIT'te 400 "GetPackageLinesBadRequest" verdiğinden gönderilmiyor; doküman gelince eklenecek.
     const sp = new URLSearchParams({ offset: String((params.page ?? 0) * (params.size ?? 50)), limit: String(params.size ?? 50) });
-    // HB OMS tarihi milisaniye/Z kabul etmez → yyyy-MM-ddTHH:mm:ss (ör. 2026-06-25T21:51:00).
-    const hbDate = (d: Date) => d.toISOString().slice(0, 19);
-    if (params.startDate) sp.set("beginDate", hbDate(params.startDate));
-    if (params.endDate) sp.set("endDate", hbDate(params.endDate));
     if (params.status) sp.set("status", params.status);
     const res = await hbRequest(c, "oms", `/orders/merchantid/${encodeURIComponent(hbMerchantId(c))}?${sp}`);
     if (!res.ok) throw new Error(await hbError(res));
-    const j = (await res.json()) as { items?: any[]; totalCount?: number };
-    const items: MpOrder[] = (j.items ?? []).map((o: any) => ({
-      id: String(o.id ?? o.orderNumber ?? ""),
-      orderNumber: String(o.orderNumber ?? o.orderId ?? ""),
-      status: String(o.status ?? ""),
-      orderDate: o.orderDate ? new Date(o.orderDate) : null,
-      customer: [o.customer?.name, o.customer?.surname].filter(Boolean).join(" ") || String(o.customerName ?? "—"),
-      totalPrice: Number(o.totalPrice?.amount ?? o.totalPrice ?? 0),
-      currency: String(o.totalPrice?.currency ?? "TRY"),
-      cargoTrackingNumber: o.cargoTrackingNumber != null ? String(o.cargoTrackingNumber) : null,
-      cargoProvider: o.cargoCompany ? String(o.cargoCompany) : null,
-      lines: ((o.items ?? o.lines ?? []) as any[]).map((l) => ({
-        productName: String(l.productName ?? l.name ?? ""),
-        barcode: l.barcode ? String(l.barcode) : (l.merchantSku ? String(l.merchantSku) : null),
-        quantity: Number(l.quantity ?? 1),
-        price: Number(l.price?.amount ?? l.price ?? 0),
+    const j = (await res.json()) as any;
+    // HB paket-tabanlı yanıt: kök dizi ya da items/content/orders/data alanları olabilir.
+    const rows: any[] = Array.isArray(j) ? j : (j.items ?? j.content ?? j.orders ?? j.data ?? []);
+    const pick = (o: any, ...ks: string[]) => { for (const k of ks) if (o?.[k] != null) return o[k]; return undefined; };
+    const items: MpOrder[] = rows.map((o: any) => ({
+      id: String(pick(o, "id", "packageNumber", "orderNumber", "orderId") ?? ""),
+      orderNumber: String(pick(o, "orderNumber", "packageNumber", "orderId") ?? ""),
+      status: String(pick(o, "status", "packageStatus", "shipmentStatus") ?? ""),
+      orderDate: (() => { const d = pick(o, "orderDate", "createdDate", "orderCreatedDate"); return d ? new Date(d) : null; })(),
+      customer: [pick(o, "customerName"), pick(o?.customer, "name"), pick(o?.customer, "surname")].filter(Boolean).join(" ") || String(pick(o, "customerName") ?? "—"),
+      totalPrice: Number(pick(o?.totalPrice, "amount") ?? pick(o, "totalPrice", "totalAmount") ?? 0),
+      currency: String(pick(o?.totalPrice, "currency") ?? "TRY"),
+      cargoTrackingNumber: pick(o, "cargoTrackingNumber", "trackingNumber") != null ? String(pick(o, "cargoTrackingNumber", "trackingNumber")) : null,
+      cargoProvider: pick(o, "cargoCompany", "cargoCompanyName") ? String(pick(o, "cargoCompany", "cargoCompanyName")) : null,
+      lines: ((o.items ?? o.lines ?? o.details ?? []) as any[]).map((l) => ({
+        productName: String(pick(l, "productName", "name", "productBarcode") ?? ""),
+        barcode: pick(l, "barcode", "merchantSku", "sku") ? String(pick(l, "barcode", "merchantSku", "sku")) : null,
+        quantity: Number(pick(l, "quantity", "amount") ?? 1),
+        price: Number(pick(l?.price, "amount") ?? pick(l, "price", "unitPrice") ?? 0),
       })),
     }));
-    return { items, total: Number(j.totalCount ?? items.length) };
+    return { items, total: Number(pick(j, "totalCount", "totalElements", "total") ?? items.length) };
   },
 
   async publishProduct(c, input: MpPublishInput) {
