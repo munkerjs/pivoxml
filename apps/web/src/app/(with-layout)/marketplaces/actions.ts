@@ -4,8 +4,10 @@ import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
   listSyncLogsPage, deleteSyncLogs, clearSyncLogs, listMscPublishTargets, getPublishFilterFacets,
   listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, deleteCommissions, setCommissionRateForIds, findCommissionRate, getActiveAiConfigForTenant,
-  findPublicationByExternalSku, getMasterStockCard, upsertPublication, insertSyncLogs,
+  findPublicationByExternalSku, getPublication, getMasterStockCard, upsertPublication, insertSyncLogs,
+  listChannelPublications, getChannelPublicationFacets,
   type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type SyncLogFilter, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets, type CommissionRow,
+  type ChannelPublicationRow, type ChannelPubFilter, type ChannelPubFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { marketplaceExVatPrice, marketplaceSalePrice, marketplaceQuantity, mscPricingOf } from "@/lib/msc/publishCore";
@@ -361,6 +363,29 @@ export async function getMpCargoCompanies(channelId: string): Promise<{ id: numb
   if (!ch || !isMarketplace(ch.type)) return [];
   try { return getMarketplaceAdapter(ch.type).cargoCompanies; }
   catch { return []; }
+}
+
+// ————————————————————————— Yayınlanan ürünler grid (yerel, zengin filtre) —————————————————————————
+export async function listChannelPubGrid(channelId: string, q: DataGridQuery, filter: ChannelPubFilter): Promise<{ rows: ChannelPublicationRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  const sort = q.sorting[0]?.id; // lastPublished | name | price | stock
+  return listChannelPublications(tid, channelId, { ...filter, q: q.globalFilter || filter.q }, q.pageIndex, q.pageSize, sort);
+}
+
+export async function getChannelPubFacets(channelId: string): Promise<ChannelPubFacets> {
+  const tid = await currentTenantId();
+  if (!tid) return { brands: [], categories: [], priceBounds: { min: 0, max: 0 } };
+  return getChannelPublicationFacets(tid, channelId);
+}
+
+/** Düzenleme için yayın kaydını (mscId+channelId) döndürür — yayın formunu dolu açmak için. */
+export async function getMpPublicationForEdit(channelId: string, mscId: string): Promise<{ ok: boolean; existing?: import("@velocity/db").PublicationRow; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const pub = await getPublication(tid, mscId, channelId);
+  if (!pub) return { ok: false, error: "Yayın kaydı bulunamadı." };
+  return { ok: true, existing: pub };
 }
 
 // ————————————————————————— Toplu işlemler (tüm pazaryerleri) —————————————————————————

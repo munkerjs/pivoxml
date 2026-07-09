@@ -78,6 +78,91 @@ export async function getPublishFilterFacets(tenantId: string): Promise<PublishF
   });
 }
 
+// ————————————————————————— Kanalda YAYINLANAN ürünler (yerel veri, zengin filtre/sıralama) —————————————————————————
+export interface ChannelPublicationRow {
+  mscId: string; externalSku: string | null; name: string; sku: string | null; barcode: string | null;
+  image: string | null; brand: string | null; category: string | null;
+  stock: number; listPrice: number; vatRate: string | null; markupPct: number | null;
+  status: string; lastPublishedAt: Date | null;
+}
+export interface ChannelPubFilter {
+  q?: string; brand?: string; category?: string; status?: string;
+  minPrice?: number; maxPrice?: number; minStock?: number; maxStock?: number;
+}
+export interface ChannelPubFacets { brands: string[]; categories: string[]; priceBounds: { min: number; max: number } }
+
+const CHANNEL_PUB_SORT: Record<string, string> = {
+  lastPublished: "coalesce(p.last_published_at, p.created_at) desc",
+  name: "m.name asc",
+  price: "coalesce(m.list_price,0) desc",
+  stock: "coalesce(m.stock,0) desc",
+};
+
+function channelPubConds(channelId: string, filter: ChannelPubFilter) {
+  const conds = [sql`p.channel_id = ${channelId}::uuid`, sql`m.deleted_at is null`];
+  if (filter.q?.trim()) { const like = `%${filter.q.trim()}%`; conds.push(sql`(m.name ilike ${like} or m.sku ilike ${like} or m.barcode ilike ${like} or p.external_sku ilike ${like})`); }
+  if (filter.brand) conds.push(sql`m.brand = ${filter.brand}`);
+  if (filter.category) conds.push(sql`m.category = ${filter.category}`);
+  if (filter.status) conds.push(sql`p.status = ${filter.status}`);
+  if (filter.minPrice != null) conds.push(sql`coalesce(m.list_price,0) >= ${filter.minPrice}`);
+  if (filter.maxPrice != null) conds.push(sql`coalesce(m.list_price,0) <= ${filter.maxPrice}`);
+  if (filter.minStock != null) conds.push(sql`coalesce(m.stock,0) >= ${filter.minStock}`);
+  if (filter.maxStock != null) conds.push(sql`coalesce(m.stock,0) <= ${filter.maxStock}`);
+  return sql.join(conds, sql` and `);
+}
+
+/** Bir kanalda YAYINLANAN ürünler (yerel publications + MSC) — zengin filtre + sıralama + sayfalama. */
+export async function listChannelPublications(tenantId: string, channelId: string, filter: ChannelPubFilter, page: number, pageSize: number, sort?: string): Promise<{ rows: ChannelPublicationRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const where = channelPubConds(channelId, filter);
+    const orderBy = CHANNEL_PUB_SORT[sort ?? "lastPublished"] ?? CHANNEL_PUB_SORT.lastPublished;
+    const cRes = await tx.execute(sql`select count(*)::int as c from msc_publications p join master_stock_cards m on m.id = p.msc_id where ${where}`);
+    const cRows = ((cRes as unknown as { rows?: unknown[] }).rows ?? (cRes as unknown[])) as Record<string, unknown>[];
+    const total = Number(cRows[0]?.c ?? 0);
+    const res = await tx.execute(sql`
+      select m.id as msc_id, p.external_sku, coalesce(nullif(p.category_name,''), m.category) as category,
+        coalesce(nullif(p.brand_name,''), m.brand) as brand, m.name, m.sku, m.barcode, m.images->>0 as image,
+        coalesce(m.stock,0)::int as stock, coalesce(m.list_price,0) as list_price, m.vat_rate, p.mp_markup_pct, p.status, p.last_published_at
+      from msc_publications p join master_stock_cards m on m.id = p.msc_id
+      where ${where}
+      order by ${sql.raw(orderBy)}
+      limit ${pageSize} offset ${page * pageSize}
+    `);
+    const rows = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown[])) as Record<string, unknown>[];
+    return {
+      total,
+      rows: rows.map((r) => ({
+        mscId: r.msc_id as string, externalSku: (r.external_sku as string) ?? null,
+        name: r.name as string, sku: (r.sku as string) ?? null, barcode: (r.barcode as string) ?? null,
+        image: (r.image as string) ?? null, brand: (r.brand as string) ?? null, category: (r.category as string) ?? null,
+        stock: Number(r.stock) || 0, listPrice: Number(r.list_price) || 0, vatRate: (r.vat_rate as string) ?? null,
+        markupPct: r.mp_markup_pct != null ? Number(r.mp_markup_pct) : null,
+        status: (r.status as string) ?? "published", lastPublishedAt: r.last_published_at ? new Date(r.last_published_at as string) : null,
+      })),
+    };
+  });
+}
+
+/** Kanalda yayınlanan ürünler için filtre seçenekleri (marka/kategori/fiyat sınırı). */
+export async function getChannelPublicationFacets(tenantId: string, channelId: string): Promise<ChannelPubFacets> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute(sql`
+      select coalesce(array_agg(distinct m.brand) filter (where m.brand is not null and m.brand <> ''), '{}') as brands,
+        coalesce(array_agg(distinct m.category) filter (where m.category is not null and m.category <> ''), '{}') as categories,
+        coalesce(min(m.list_price),0) as lo, coalesce(max(m.list_price),0) as hi
+      from msc_publications p join master_stock_cards m on m.id = p.msc_id
+      where p.channel_id = ${channelId}::uuid and m.deleted_at is null
+    `);
+    const rows = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown[])) as Record<string, unknown>[];
+    const r = rows[0] ?? {};
+    return {
+      brands: ((r.brands as string[]) ?? []).sort((a, b) => a.localeCompare(b, "tr")),
+      categories: ((r.categories as string[]) ?? []).sort((a, b) => a.localeCompare(b, "tr")),
+      priceBounds: { min: Math.floor(Number(r.lo ?? 0)), max: Math.ceil(Number(r.hi ?? 0)) },
+    };
+  });
+}
+
 export type PublicationStatus = "draft" | "published" | "removed";
 
 /** En az bir kanalda yayında (woo_product_id dolu) olan benzersiz MSC id'leri. */

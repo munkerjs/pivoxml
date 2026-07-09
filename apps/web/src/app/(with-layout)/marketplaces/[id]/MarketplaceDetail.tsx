@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, ExternalLink, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, ChevronDown } from "lucide-react";
+import { ArrowLeft, Loader2, PlugZap, RefreshCw, Save, Trash2, ChevronLeft, ChevronRight, Boxes, GitMerge, Calculator, ClipboardList, History as HistoryIcon, Settings as SettingsIcon, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,10 +15,10 @@ import { Modal } from "@/components/ui/Modal";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Plus, PackageSearch, SlidersHorizontal, Upload, FileText, Sparkles, Coins } from "lucide-react";
-import type { MpProduct, MpOrder, MpCategory } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, deleteCommissionsAction, setCommissionRateForIdsAction, bulkSaveCommissionsAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpProductProfit, updateMpProductMarkup, bulkUnpublishMp, type MpProductProfit } from "../actions";
-import { BulkMargin } from "./BulkMargin";
-import type { SyncLogRow, SyncLogFilter, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow } from "@velocity/db";
+import type { MpOrder, MpCategory } from "@/lib/marketplace/types";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, deleteCommissionsAction, setCommissionRateForIdsAction, bulkSaveCommissionsAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpPublicationForEdit } from "../actions";
+import { PublishedProductsGrid } from "./PublishedProductsGrid";
+import type { SyncLogRow, SyncLogFilter, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow, PublicationRow, ChannelPublicationRow } from "@velocity/db";
 import { confirmDialog } from "@/lib/confirm";
 import type { ParsedCommission } from "@/lib/marketplace/commissionImport";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
@@ -450,157 +450,33 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <div className="space-y-1.5"><Label className="text-xs">{label}</Label>{children}</div>;
 }
 
-// ————————————————————————— Ürünler —————————————————————————
+// ————————————————————————— Ürünler (yerel yayın verisi: filtre + sıralama + toplu) —————————————————————————
 function ProductsTab({ channelId, mpType, mpLabel }: { channelId: string; mpType: string; mpLabel: string }) {
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [sendMsc, setSendMsc] = React.useState<string | null>(null);
-  const [profitFor, setProfitFor] = React.useState<MpProduct | null>(null);
-  const [reloadKey, setReloadKey] = React.useState(0);
-  const [rowsRef, setRowsRef] = React.useState<Record<string, MpProduct>>({});
-  const [selBarcodes, setSelBarcodes] = React.useState<string[]>([]);
-  const [marginOpen, setMarginOpen] = React.useState(false);
+  const [edit, setEdit] = React.useState<{ mscId: string; existing: PublicationRow } | null>(null);
+  const [reloadSignal, setReloadSignal] = React.useState(0);
 
-  const bulkRemove = async () => {
-    if (!(await confirmDialog({ text: `${selBarcodes.length} ürün satıştan kaldırılsın mı (stok 0)?`, danger: true, confirmText: "Kaldır" }))) return;
-    const r = await bulkUnpublishMp(channelId, selBarcodes);
-    if (r.ok) { toast.success(`${r.removed} ürün satıştan kaldırıldı${r.failed ? `, ${r.failed} başarısız` : ""}.`); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Başarısız");
+  const openEdit = async (row: ChannelPublicationRow) => {
+    const r = await getMpPublicationForEdit(channelId, row.mscId);
+    if (!r.ok || !r.existing) { toast.error(r.error ?? "Kayıt bulunamadı"); return; }
+    setEdit({ mscId: row.mscId, existing: r.existing });
   };
-
-  const fetcher = React.useCallback(async (q: DataGridQuery) => {
-    const r = await fetchMpProducts(channelId, q.pageIndex, q.pageSize, q.globalFilter || undefined);
-    if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return { rows: [], total: 0 }; }
-    const items = r.items ?? [];
-    setRowsRef(Object.fromEntries(items.map((p) => [p.barcode + (p.stockCode ?? ""), p])));
-    return { rows: items, total: r.total ?? 0 };
-  }, [channelId]);
-
-  const columns = React.useMemo<ColumnDef<MpProduct, unknown>[]>(() => [
-    { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => row.original.imageUrl
-      // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={row.original.imageUrl} alt="" className="size-10 rounded border object-cover" /> : <div className="size-10 rounded border bg-muted" /> },
-    { accessorKey: "title", header: "Ürün", enableSorting: false, cell: ({ row }) => { const p = row.original; return <span className="block max-w-[280px] truncate font-medium" title={p.title}>{p.productUrl ? <a href={p.productUrl} target="_blank" rel="noreferrer" className="hover:underline">{p.title} <ExternalLink className="inline size-3 text-muted-foreground" /></a> : p.title}</span>; } },
-    { accessorKey: "barcode", header: "Barkod", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.barcode}</span> },
-    { accessorKey: "stockCode", header: "Stok Kodu", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.stockCode ?? "—"}</span> },
-    { accessorKey: "salePrice", header: "Satış Fiyatı", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.salePrice != null ? money(row.original.salePrice) : "—"}</span> },
-    { accessorKey: "quantity", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity}</span> },
-    { accessorKey: "approved", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.approved ? <Badge variant="success">Onaylı</Badge> : <Badge variant="outline">Onay Bekliyor</Badge> },
-    { id: "profit", header: "Kâr", enableSorting: false, cell: ({ row }) => <Button size="sm" variant="outline" onClick={() => setProfitFor(row.original)}><Coins className="size-4" /> Kâr Hesapla</Button> },
-  ], []);
 
   return (
     <div className="space-y-3">
-      {/* Ürün seçici */}
       <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title={`Gönderilecek Ürünü Seç (${mpLabel})`} className="max-w-3xl">
         <ProductPicker channelId={channelId} onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
       </Modal>
-      {/* Yayın modalı */}
       <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title={`Pazaryerine Yayınla (${mpLabel})`} className="max-w-4xl">
-        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} mpType={mpType} providerLabel={mpLabel} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
+        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} mpType={mpType} providerLabel={mpLabel} onDone={() => { setSendMsc(null); setReloadSignal((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
       </Modal>
-      {/* Kâr hesabı modalı */}
-      <Modal open={!!profitFor} onClose={() => setProfitFor(null)} title={profitFor ? `Kâr Hesabı — ${profitFor.title}` : ""} className="max-w-lg">
-        {profitFor && <ProfitCalc channelId={channelId} product={profitFor} onSaved={() => { setProfitFor(null); setReloadKey((k) => k + 1); }} />}
-      </Modal>
-      {/* Toplu kâr marjı */}
-      <Modal open={marginOpen} onClose={() => setMarginOpen(false)} title="Toplu Kâr Marjı Ata" className="max-w-sm">
-        <BulkMargin channelId={channelId} skus={selBarcodes} onDone={() => { setMarginOpen(false); setReloadKey((k) => k + 1); }} />
+      <Modal open={!!edit} onClose={() => setEdit(null)} title={`Ürünü Güncelle (${mpLabel})`} className="max-w-4xl">
+        {edit && <TrendyolPublish mscId={edit.mscId} channelId={channelId} existing={edit.existing} mpType={mpType} providerLabel={mpLabel} onDone={() => { setEdit(null); setReloadSignal((k) => k + 1); }} />}
       </Modal>
 
-      <DataGrid<MpProduct>
-        columns={columns}
-        fetcher={fetcher}
-        getRowId={(p) => p.barcode + (p.stockCode ?? "")}
-        searchPlaceholder="Barkod ile ara…"
-        reloadKey={reloadKey}
-        enableColumnToggle
-        enableSelection
-        onSelectionChange={(ids) => setSelBarcodes(ids.map((id) => rowsRef[id]?.barcode ?? "").filter(Boolean))}
-        toolbarLeft={
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Ekle</Button>
-            {selBarcodes.length > 0 && <>
-              <Button size="sm" variant="outline" onClick={() => setMarginOpen(true)}><Coins className="size-4" /> Toplu Kâr Marjı ({selBarcodes.length})</Button>
-              <Button size="sm" variant="outline" className="text-destructive" onClick={bulkRemove}>Satıştan Kaldır</Button>
-            </>}
-          </div>
-        }
-      />
-    </div>
-  );
-}
-
-// ————————————————————————— Yayınlanan ürün kâr hesabı —————————————————————————
-function ProfitCalc({ channelId, product, onSaved }: { channelId: string; product: MpProduct; onSaved: () => void }) {
-  const [profit, setProfit] = React.useState<MpProductProfit | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [loading, setLoading] = React.useState(true);
-  const [markup, setMarkup] = React.useState("0");
-  const [saving, setSaving] = React.useState(false);
-
-  React.useEffect(() => {
-    let alive = true;
-    setLoading(true); setError(null);
-    getMpProductProfit(channelId, product.barcode).then((r) => {
-      if (!alive) return;
-      setLoading(false);
-      if (!r.ok || !r.profit) { setError(r.error ?? "Kâr hesabı alınamadı."); return; }
-      setProfit(r.profit); setMarkup(String(r.profit.markupPct));
-    });
-    return () => { alive = false; };
-  }, [channelId, product.barcode]);
-
-  const fmt = (n: number) => "₺" + n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  if (loading) return <div className="py-8 text-center text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Yükleniyor…</div>;
-  if (error || !profit) return <div className="py-6 text-center text-sm text-destructive">{error ?? "Kâr hesabı yapılamadı."}</div>;
-
-  const mk = parseFloat(markup.replace(",", ".")) || 0;
-  const listing = profit.cardPrice * (1 + mk / 100);
-  const rate = profit.commissionRate ?? 0;
-  const comAmt = listing * rate / 100;
-  const net = listing - comAmt - profit.netCost;
-  const margin = listing > 0 ? (net / listing) * 100 : 0;
-
-  const save = async () => {
-    setSaving(true);
-    const r = await updateMpProductMarkup(channelId, product.barcode, mk);
-    setSaving(false);
-    if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); return; }
-    toast.success(`Yeni fiyat ${fmt(r.salePrice ?? listing)} olarak pazaryerine gönderildi.`);
-    onSaved();
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 text-sm">
-        <div><div className="text-xs text-muted-foreground">Kategori</div><div>{profit.category ?? "—"}</div></div>
-        <div><div className="text-xs text-muted-foreground">Net Maliyet</div><div className="tabular-nums">{fmt(profit.netCost)}</div></div>
-        <div><div className="text-xs text-muted-foreground">Kart Fiyatı (KDV dahil, marj hariç)</div><div className="tabular-nums">{fmt(profit.cardPrice)}</div></div>
-        <div><div className="text-xs text-muted-foreground">Pazaryeri Güncel Fiyat</div><div className="tabular-nums">{product.salePrice != null ? fmt(product.salePrice) : "—"}</div></div>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label>Pazaryeri Kâr Marjı (%)</Label>
-        <Input type="number" step="0.5" value={markup} onChange={(e) => setMarkup(e.target.value)} />
-        <p className="text-[11px] text-muted-foreground">Kart fiyatı {fmt(profit.cardPrice)} → yeni liste <strong>{fmt(listing)}</strong></p>
-      </div>
-
-      <div className="space-y-1 rounded-md border p-3">
-        <div className="flex items-center justify-between border-b py-1 text-sm"><span className="text-muted-foreground">Liste Fiyatı (KDV dahil)</span><span className="font-medium tabular-nums">{fmt(listing)}</span></div>
-        <div className="flex items-center justify-between border-b py-1 text-sm">
-          <span className="text-muted-foreground">Komisyon {profit.commissionRate != null ? `(%${rate})` : ""}</span>
-          {profit.commissionRate != null ? <span className="tabular-nums text-destructive">-{fmt(comAmt)}</span> : <span className="text-[11px] text-amber-600">kategori komisyonu girilmedi</span>}
-        </div>
-        <div className="flex items-center justify-between border-b py-1 text-sm"><span className="text-muted-foreground">Net Maliyet</span><span className="tabular-nums text-destructive">-{fmt(profit.netCost)}</span></div>
-        <div className="flex items-center justify-between rounded-md bg-muted/50 px-2 py-1.5 text-sm">
-          <span className="font-medium">Tahmini Net Kâr</span>
-          <span className={`font-bold tabular-nums ${net >= 0 ? "text-emerald-600" : "text-destructive"}`}>{fmt(net)} · %{margin.toFixed(1)}</span>
-        </div>
-      </div>
-
-      <div className="flex justify-end gap-2">
-        <Button onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Marjı Uygula & Gönder</Button>
-      </div>
+      <PublishedProductsGrid channelId={channelId} mpLabel={mpLabel} skuOf={(r) => r.externalSku ?? r.barcode ?? ""}
+        onNew={() => setPickerOpen(true)} onEdit={openEdit} reloadSignal={reloadSignal} />
     </div>
   );
 }

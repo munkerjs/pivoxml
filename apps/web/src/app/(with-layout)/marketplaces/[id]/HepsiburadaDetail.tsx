@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Save, Trash2, PlugZap, ExternalLink, Plus, Coins, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown } from "lucide-react";
+import { ArrowLeft, Loader2, Save, Trash2, PlugZap, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,11 +13,9 @@ import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { MpProduct } from "@/lib/marketplace/types";
-import type { PublicationRow } from "@velocity/db";
-import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, bulkSetMpMarkup, bulkUnpublishMp } from "../actions";
+import type { PublicationRow, ChannelPublicationRow } from "@velocity/db";
+import { updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, getMpPublicationForEdit } from "../actions";
 import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
-import { getHbPublication } from "../../msc/[id]/hepsiburadaActions";
 import {
   hbListingsAction, hbUpdatePriceAction, hbUpdateStockAction, hbSetSalableAction, hbDeleteListingAction, hbBulkUnlockAction, hbCommissionsAction,
 } from "./hepsiburadaListingsActions";
@@ -25,7 +23,7 @@ import { hbCampaignsAction, hbCreateCampaignAction, hbCancelCampaignAction } fro
 import type { HbCampaign, HbCampaignType } from "@/lib/marketplace/hepsiburada/campaigns";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { CommissionTab, ProductPicker } from "./MarketplaceDetail";
-import { BulkMargin } from "./BulkMargin";
+import { PublishedProductsGrid } from "./PublishedProductsGrid";
 import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
 import { confirmDialog } from "@/lib/confirm";
 import type { MpChannelView } from "./MarketplaceDetail";
@@ -119,86 +117,30 @@ function CatalogTab({ channelId }: { channelId: string }) {
   const [sendMsc, setSendMsc] = React.useState<string | null>(null);
   const [edit, setEdit] = React.useState<{ mscId: string; existing: PublicationRow } | null>(null);
   const [pickerOpen, setPickerOpen] = React.useState(false);
-  const [reloadKey, setReloadKey] = React.useState(0);
-  const [rowsRef, setRowsRef] = React.useState<Record<string, MpProduct>>({});
-  const [selSkus, setSelSkus] = React.useState<string[]>([]);
-  const [marginOpen, setMarginOpen] = React.useState(false);
+  const [reloadSignal, setReloadSignal] = React.useState(0);
 
-  const openEdit = async (merchantSku: string | null) => {
-    if (!merchantSku) { toast.error("Stok kodu yok."); return; }
-    const r = await getHbPublication(channelId, merchantSku);
-    if (!r.ok || !r.mscId || !r.existing) { toast.error(r.error ?? "Kayıt bulunamadı"); return; }
-    setEdit({ mscId: r.mscId, existing: r.existing });
+  const openEdit = async (row: ChannelPublicationRow) => {
+    const r = await getMpPublicationForEdit(channelId, row.mscId);
+    if (!r.ok || !r.existing) { toast.error(r.error ?? "Kayıt bulunamadı"); return; }
+    setEdit({ mscId: row.mscId, existing: r.existing });
   };
-
-  const bulkRemove = async () => {
-    if (!(await confirmDialog({ text: `${selSkus.length} ürün satıştan kaldırılsın mı (stok 0)?`, danger: true, confirmText: "Kaldır" }))) return;
-    const r = await bulkUnpublishMp(channelId, selSkus);
-    if (r.ok) { toast.success(`${r.removed} ürün satıştan kaldırıldı${r.failed ? `, ${r.failed} başarısız` : ""}.`); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Başarısız");
-  };
-
-  const fetcher = React.useCallback(async (q: DataGridQuery) => {
-    const r = await fetchMpProducts(channelId, q.pageIndex, q.pageSize, q.globalFilter || undefined);
-    if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return { rows: [], total: 0 }; }
-    const items = r.items ?? [];
-    setRowsRef(Object.fromEntries(items.map((p) => [(p.stockCode ?? "") + (p.barcode ?? ""), p])));
-    return { rows: items, total: r.total ?? 0 };
-  }, [channelId]);
-
-  const columns = React.useMemo<ColumnDef<MpProduct, unknown>[]>(() => [
-    { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => row.original.imageUrl
-      // eslint-disable-next-line @next/next/no-img-element
-      ? <img src={row.original.imageUrl} alt="" className="size-10 rounded border object-cover" /> : <div className="size-10 rounded border bg-muted" /> },
-    { accessorKey: "title", header: "Ürün", enableSorting: false, cell: ({ row }) => <span className="block max-w-[280px] truncate font-medium" title={row.original.title}>{row.original.title}</span> },
-    { accessorKey: "barcode", header: "Barkod", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.barcode || "—"}</span> },
-    { accessorKey: "stockCode", header: "merchantSku", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.stockCode ?? "—"}</span> },
-    { accessorKey: "salePrice", header: "Fiyat", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.salePrice != null ? money(row.original.salePrice) : "—"}</span> },
-    { accessorKey: "quantity", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity}</span> },
-    { accessorKey: "approved", header: "Durum", enableSorting: false, cell: ({ row }) => {
-      const s = row.original.statusLabel;
-      if (!s) return row.original.approved ? <Badge variant="success">Satışa Hazır</Badge> : <Badge variant="outline">—</Badge>;
-      return <Badge variant={row.original.approved ? "success" : /reddedil/i.test(s) ? "destructive" : "secondary"}>{s}</Badge>;
-    } },
-    { id: "edit", header: "İşlem", enableSorting: false, cell: ({ row }) => <Button size="sm" variant="outline" onClick={() => openEdit(row.original.stockCode)}>Düzenle</Button> },
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], []);
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">Hepsiburada kataloğuna gönderdiğiniz ürünler (MPOP). Yeni ürün açmak için &quot;Yeni Ürün Gönder&quot;; HB kataloğunda barkodu olan ürünler için forma girip &quot;Hızlı Listele&quot; kullanın.</p>
+      <p className="text-sm text-muted-foreground">Hepsiburada&apos;ya gönderdiğiniz ürünler (en son yayınlanan üstte). Filtreleyin, toplu marj/kaldırma yapın; &quot;Düzenle&quot; ile güncelleyin.</p>
 
       <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Hepsiburada'ya Gönderilecek Ürünü Seç" className="max-w-3xl">
         <ProductPicker channelId={channelId} onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
       </Modal>
       <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Hepsiburada'ya Yayınla" className="max-w-4xl">
-        {sendMsc && <HepsiburadaPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
+        {sendMsc && <HepsiburadaPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); setReloadSignal((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
       </Modal>
       <Modal open={!!edit} onClose={() => setEdit(null)} title="Hepsiburada Ürününü Güncelle" className="max-w-4xl">
-        {edit && <HepsiburadaPublish mscId={edit.mscId} channelId={channelId} existing={edit.existing} onDone={() => { setEdit(null); setReloadKey((k) => k + 1); }} />}
-      </Modal>
-      <Modal open={marginOpen} onClose={() => setMarginOpen(false)} title="Toplu Kâr Marjı Ata" className="max-w-sm">
-        <BulkMargin channelId={channelId} skus={selSkus} onDone={() => { setMarginOpen(false); setReloadKey((k) => k + 1); }} />
+        {edit && <HepsiburadaPublish mscId={edit.mscId} channelId={channelId} existing={edit.existing} onDone={() => { setEdit(null); setReloadSignal((k) => k + 1); }} />}
       </Modal>
 
-      <DataGrid<MpProduct>
-        columns={columns}
-        fetcher={fetcher}
-        getRowId={(p) => (p.stockCode ?? "") + (p.barcode ?? "")}
-        searchPlaceholder="merchantSku ile ara…"
-        reloadKey={reloadKey}
-        enableColumnToggle
-        enableSelection
-        onSelectionChange={(ids) => setSelSkus(ids.map((id) => rowsRef[id]?.stockCode ?? "").filter(Boolean))}
-        toolbarLeft={
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Gönder</Button>
-            {selSkus.length > 0 && <>
-              <Button size="sm" variant="outline" onClick={() => setMarginOpen(true)}><Coins className="size-4" /> Toplu Kâr Marjı ({selSkus.length})</Button>
-              <Button size="sm" variant="outline" className="text-destructive" onClick={bulkRemove}>Satıştan Kaldır</Button>
-            </>}
-          </div>
-        }
-      />
+      <PublishedProductsGrid channelId={channelId} mpLabel="Hepsiburada" skuOf={(r) => r.externalSku ?? ""}
+        onNew={() => setPickerOpen(true)} onEdit={openEdit} reloadSignal={reloadSignal} />
     </div>
   );
 }
