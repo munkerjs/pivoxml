@@ -50,14 +50,19 @@ const ORDER_STATUS: Record<string, { label: string; tone: "default" | "success" 
 export const hepsiburadaAdapter: MarketplaceAdapter = {
   key: "hepsiburada",
   label: "Hepsiburada",
-  // DOĞRULA: Hepsiburada kargo firma kodları (cargoCompanyId) dokümandaki güncel liste ile.
+  // Hepsiburada Listing servisi kargo firmalarını İSİMLE alır (id yok). Listing dokümanındaki resmi liste.
+  // (HepsiJet/Horoz/Borusan tek başına gönderilemez; yanında standart kargo gerekir — MissingStandardCargoCompany.)
   cargoCompanies: [
-    { id: 1, name: "Aras Kargo" },
-    { id: 2, name: "Yurtiçi Kargo" },
-    { id: 3, name: "MNG Kargo" },
-    { id: 4, name: "PTT Kargo" },
+    { id: 1, name: "Yurtiçi Kargo" },
+    { id: 2, name: "Aras Kargo" },
+    { id: 3, name: "PTT Kargo" },
+    { id: 4, name: "MNG Kargo" },
     { id: 5, name: "Sürat Kargo" },
-    { id: 6, name: "HepsiJET" },
+    { id: 6, name: "Ceva Lojistik" },
+    { id: 7, name: "Horoz Lojistik" },
+    { id: 8, name: "Borusan Lojistik" },
+    { id: 9, name: "HepsiJET" },
+    { id: 10, name: "UPS" },
   ],
   orderStatusLabel(status: string) {
     return ORDER_STATUS[status] ?? { label: status || "—", tone: "default" };
@@ -193,21 +198,26 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
   },
 
   async updatePriceStock(c, items) {
+    // Listing anahtarı merchantSku'dur (bizde externalSku=merchantSku, `barcode` alanında taşınır).
+    // Fiyat/stok AYRI uçlardan (dedicated) — kargo zorunluluğu + kampanya kısıtı olmadan hızlı işlenir.
+    // Fiyat VİRGÜLLÜ string olmalı ("118,97"); nokta → InvalidPrice.
     try {
-      // Listing envanter yükleme → id döner (tracking).
-      const body = items.map((i) => ({
-        merchantSku: i.barcode, // NOT: Hepsiburada güncellemesi merchantSku ile yapılır; barcode alanını stok kodu olarak kullanıyoruz — DOĞRULA
-        ...(i.quantity !== undefined ? { availableStock: i.quantity } : {}),
-        ...(i.salePrice !== undefined ? { price: i.salePrice } : {}),
-        ...(i.listPrice !== undefined ? { listPrice: i.listPrice } : {}),
-      }));
-      const res = await hbRequest(c, "listing", `/listings/merchantid/${encodeURIComponent(hbMerchantId(c))}/inventory-uploads`, {
-        method: "POST", body: JSON.stringify(body),
-      });
-      if (!res.ok) return { ok: false, error: await hbError(res) };
-      const j = (await res.json()) as { id?: string; data?: { id?: string } };
-      const bid = j.id ?? j.data?.id;
-      return { ok: true, batchId: bid ? String(bid) : undefined };
+      const mid = encodeURIComponent(hbMerchantId(c));
+      const uploadId = async (path: string, body: unknown[]): Promise<string | undefined> => {
+        if (body.length === 0) return undefined;
+        const res = await hbRequest(c, "listing", `/listings/merchantid/${mid}/${path}`, { method: "POST", body: JSON.stringify(body) });
+        if (!res.ok) throw new Error(await hbError(res));
+        const j = (await res.json().catch(() => ({}))) as { id?: string; Id?: string; data?: { id?: string } };
+        const id = j.id ?? j.Id ?? j.data?.id;
+        return id ? String(id) : undefined;
+      };
+      const priceBody = items.filter((i) => i.salePrice !== undefined)
+        .map((i) => ({ merchantSku: i.barcode, price: Number(i.salePrice).toFixed(2).replace(".", ",") }));
+      const stockBody = items.filter((i) => i.quantity !== undefined)
+        .map((i) => ({ merchantSku: i.barcode, availableStock: Math.max(0, Math.round(Number(i.quantity))) }));
+      const priceId = await uploadId("price-uploads", priceBody);
+      const stockId = await uploadId("stock-uploads", stockBody);
+      return { ok: true, batchId: priceId ?? stockId };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   },
 
