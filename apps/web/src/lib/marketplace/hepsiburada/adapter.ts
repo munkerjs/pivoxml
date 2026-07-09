@@ -161,9 +161,10 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
 
   async fetchOrders(c, params: MpOrdersQuery) {
     const sp = new URLSearchParams({ offset: String((params.page ?? 0) * (params.size ?? 50)), limit: String(params.size ?? 50) });
-    // DOĞRULA: OMS tarih parametreleri (beginDate/endDate ISO) ve statü param adı.
-    if (params.startDate) sp.set("beginDate", params.startDate.toISOString());
-    if (params.endDate) sp.set("endDate", params.endDate.toISOString());
+    // HB OMS tarihi milisaniye/Z kabul etmez → yyyy-MM-ddTHH:mm:ss (ör. 2026-06-25T21:51:00).
+    const hbDate = (d: Date) => d.toISOString().slice(0, 19);
+    if (params.startDate) sp.set("beginDate", hbDate(params.startDate));
+    if (params.endDate) sp.set("endDate", hbDate(params.endDate));
     if (params.status) sp.set("status", params.status);
     const res = await hbRequest(c, "oms", `/orders/merchantid/${encodeURIComponent(hbMerchantId(c))}?${sp}`);
     if (!res.ok) throw new Error(await hbError(res));
