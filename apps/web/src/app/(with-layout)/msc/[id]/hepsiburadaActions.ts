@@ -3,6 +3,7 @@
 // Trendyol'dan ayrı: kategori attribute isim-anahtarlı, Marka string, merchantSku anahtar, import multipart .json.
 import {
   getChannelCredentials, getMasterStockCard, upsertPublication, getPublication, setPublicationResult, insertSyncLogs, findCommissionRate,
+  findPublicationByExternalSku, type PublicationRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -156,6 +157,16 @@ export async function linkHepsiburadaProduct(mscId: string, channelId: string, m
   await upsertPublication(m.tid, { mscId, channelId, externalSku: sku, mpBatchId: r.trackingId ?? null });
   await insertSyncLogs(m.tid, [{ channelId, mscId, sku, action: "link", salePrice: price, quantity: stock, batchId: r.trackingId ?? null, source: "publish", note: "Hızlı listeleme (fastlisting)" }]).catch(() => {});
   return { ok: true, trackingId: r.trackingId };
+}
+
+/** Bir HB ürününü (merchantSku) yerel yayın kaydına bağlar — "Düzenle"de formu dolu açmak için. */
+export async function getHbPublication(channelId: string, merchantSku: string): Promise<{ ok: boolean; mscId?: string; existing?: PublicationRow; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const sku = merchantSku.trim().toLocaleUpperCase("tr").replace(/\s+/g, "");
+  const pub = await findPublicationByExternalSku(tid, channelId, sku);
+  if (!pub) return { ok: false, error: "Bu ürün yerel bir karta bağlı değil — buradan düzenlenemiyor. (Velocity üzerinden gönderilmemiş.)" };
+  return { ok: true, mscId: pub.mscId, existing: pub };
 }
 
 /** Kategori için kayıtlı Hepsiburada komisyon oranı. */

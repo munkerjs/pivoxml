@@ -16,16 +16,34 @@ export interface HbAttribute {
 // Hepsiburada varyant nitelikleri id'si `_variant_property` ile biter (import örneği: renk_variant_property).
 const isVariantId = (id: string) => /_variant_property$/i.test(id);
 
-/** Kategori nitelikleri + enum niteliklerin değerleri (ayrı uçtan). */
+// Temel ürün alanları (MSC'den otomatik doldurulan sabit import alanları) — "Nitelikler"de GÖSTERİLMEZ,
+// çünkü ürün adı/barkod/görsel/fiyat/stok/KDV/açıklama/marka/garanti/desi vb. zaten formdan ve karttan gelir.
+const norm = (s: string) => s.toLocaleLowerCase("tr").replace(/[^a-z0-9]/g, "");
+const BASE_FIELDS = new Set([
+  "merchantsku", "varyantgroupid", "barcode", "barkod",
+  "urunadi", "productname", "urunismi", "isim",
+  "urunaciklamasi", "productdescription", "aciklama",
+  "marka", "brand", "garantisuresi", "warrantyperiod", "warranty", "garanti",
+  "kg", "desi", "agirlik", "taxvatrate", "kdv", "vat", "vergi",
+  "price", "fiyat", "stock", "stok", "video1", "video",
+  "paketgorseli", "packageimage", "kutugorseli",
+]);
+const isBaseField = (id: string, name: string) => {
+  const a = norm(id), b = norm(name);
+  if (BASE_FIELDS.has(a) || BASE_FIELDS.has(b)) return true;
+  // Görsel alanları: image1..10 / gorsel1..10 / resim1..10
+  return /^(image|gorsel|resim|img)\d+$/.test(a) || /^(image|gorsel|resim|img)\d+$/.test(b);
+};
+
+/** Kategori nitelikleri (SADECE kategoriye özel; temel ürün alanları hariç) + enum değerleri (ayrı uçtan). */
 export async function hbCategoryAttributes(c: ChannelCredentials, categoryId: number): Promise<HbAttribute[]> {
   const res = await hbRequest(c, "mpop", `/product/api/categories/${categoryId}/attributes?version=2`);
   if (!res.ok) throw new Error(await hbError(res));
   const j = (await res.json()) as { data?: any };
   const d = j.data;
-  const raw: any[] = Array.isArray(d)
-    ? d
-    : [...(d?.baseAttributes ?? []), ...(d?.attributes ?? []), ...(d?.categoryAttributes ?? [])];
-  const attrs: HbAttribute[] = raw.map((a) => {
+  // baseAttributes'ı HİÇ kullanma (temel alanlar); yalnız kategoriye özel attributes.
+  const rawCat: any[] = Array.isArray(d) ? d : [...(d?.attributes ?? []), ...(d?.categoryAttributes ?? [])];
+  const attrs: HbAttribute[] = rawCat.map((a) => {
     const id = String(a.id ?? a.attributeId ?? a.name ?? "");
     const isEnum = String(a.type ?? "").toLowerCase() === "enum";
     return {
@@ -37,7 +55,7 @@ export async function hbCategoryAttributes(c: ChannelCredentials, categoryId: nu
       variant: isVariantId(id) || !!(a.variant ?? a.variantable),
       values: [],
     };
-  }).filter((a) => a.id);
+  }).filter((a) => a.id && !isBaseField(a.id, a.name)); // temel/otomatik alanları ele
   // Enum niteliklerin değerlerini paralel çek.
   await Promise.all(attrs.filter((a) => a.isEnum).map(async (a) => {
     try {

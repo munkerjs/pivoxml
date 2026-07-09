@@ -14,8 +14,10 @@ import { Modal } from "@/components/ui/Modal";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MpProduct } from "@/lib/marketplace/types";
+import type { PublicationRow } from "@velocity/db";
 import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces } from "../actions";
 import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
+import { getHbPublication } from "../../msc/[id]/hepsiburadaActions";
 import type { MpChannelView } from "./MarketplaceDetail";
 
 const money = (n: number | string, currency = "TRY") =>
@@ -105,8 +107,16 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
 // ————————————————————————— Katalog / Ürünler —————————————————————————
 function CatalogTab({ channelId }: { channelId: string }) {
   const [sendMsc, setSendMsc] = React.useState<string | null>(null);
+  const [edit, setEdit] = React.useState<{ mscId: string; existing: PublicationRow } | null>(null);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [reloadKey, setReloadKey] = React.useState(0);
+
+  const openEdit = async (merchantSku: string | null) => {
+    if (!merchantSku) { toast.error("Stok kodu yok."); return; }
+    const r = await getHbPublication(channelId, merchantSku);
+    if (!r.ok || !r.mscId || !r.existing) { toast.error(r.error ?? "Kayıt bulunamadı"); return; }
+    setEdit({ mscId: r.mscId, existing: r.existing });
+  };
 
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
     const r = await fetchMpProducts(channelId, q.pageIndex, q.pageSize, q.globalFilter || undefined);
@@ -124,6 +134,8 @@ function CatalogTab({ channelId }: { channelId: string }) {
     { accessorKey: "salePrice", header: "Fiyat", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.salePrice != null ? money(row.original.salePrice) : "—"}</span> },
     { accessorKey: "quantity", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity}</span> },
     { accessorKey: "approved", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.approved ? <Badge variant="success">Satışta</Badge> : <Badge variant="outline">Beklemede</Badge> },
+    { id: "edit", header: "İşlem", enableSorting: false, cell: ({ row }) => <Button size="sm" variant="outline" onClick={() => openEdit(row.original.stockCode)}>Düzenle</Button> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   ], []);
 
   return (
@@ -135,6 +147,9 @@ function CatalogTab({ channelId }: { channelId: string }) {
       </Modal>
       <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Hepsiburada'ya Yayınla" className="max-w-4xl">
         {sendMsc && <HepsiburadaPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
+      </Modal>
+      <Modal open={!!edit} onClose={() => setEdit(null)} title="Hepsiburada Ürününü Güncelle" className="max-w-4xl">
+        {edit && <HepsiburadaPublish mscId={edit.mscId} channelId={channelId} existing={edit.existing} onDone={() => { setEdit(null); setReloadKey((k) => k + 1); }} />}
       </Modal>
 
       <DataGrid<MpProduct>
