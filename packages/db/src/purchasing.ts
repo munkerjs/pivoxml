@@ -295,6 +295,39 @@ export async function listSupplierBalances(tenantId: string): Promise<SupplierBa
   });
 }
 
+export interface SupplierScorecard {
+  poCount: number; totalSpend: number; openDebt: number; received: number; cancelled: number;
+  cancelRate: number; avgDeliveryDays: number | null; currency: string;
+}
+
+/** Tedarikçi performans karnesi: sipariş/ciro/borç, iptal oranı, ortalama teslim süresi. */
+export async function getSupplierScorecard(tenantId: string, supplierId: string): Promise<SupplierScorecard> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute(sql`
+      select
+        count(*) filter (where status <> 'draft')::int as po_count,
+        coalesce(sum(total) filter (where status not in ('draft','cancelled')), 0)::numeric as total_spend,
+        coalesce(sum(total - paid_amount) filter (where status not in ('draft','cancelled')), 0)::numeric as open_debt,
+        count(*) filter (where status = 'received')::int as received,
+        count(*) filter (where status = 'cancelled')::int as cancelled,
+        avg(extract(epoch from (received_at - coalesce(sent_at, created_at))) / 86400.0)
+          filter (where status = 'received' and received_at is not null) as avg_days,
+        max(currency) as currency
+      from purchase_orders where supplier_id = ${supplierId}
+    `);
+    const r = (((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown[]))[0] ?? {}) as Record<string, unknown>;
+    const poCount = Number(r.po_count) || 0;
+    const cancelled = Number(r.cancelled) || 0;
+    return {
+      poCount, totalSpend: Number(r.total_spend) || 0, openDebt: Number(r.open_debt) || 0,
+      received: Number(r.received) || 0, cancelled,
+      cancelRate: poCount > 0 ? cancelled / poCount : 0,
+      avgDeliveryDays: r.avg_days == null ? null : Number(r.avg_days),
+      currency: (r.currency as string) || "TRY",
+    };
+  });
+}
+
 export async function purchasingStats(tenantId: string): Promise<{ byStatus: Record<string, number>; openTotal: number; draft: number }> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.select({ status: schema.purchaseOrders.status, c: count(), sum: sql<string>`coalesce(sum(${schema.purchaseOrders.total}), 0)` })
