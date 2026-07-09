@@ -32,7 +32,7 @@ const MP_TYPE_LABEL: Record<string, string> = { trendyol: "Trendyol", hepsiburad
 // Ayarlar formundaki kimlik alan etiketleri (registry'yi client'a bundle etmemek için burada tekrar).
 const MP_CRED_META: Record<string, { sellerIdLabel: string; keyLabel: string; secretLabel: string; singleKey: boolean }> = {
   trendyol: { sellerIdLabel: "Satıcı ID (Cari ID)", keyLabel: "API Key", secretLabel: "API Secret", singleKey: false },
-  hepsiburada: { sellerIdLabel: "Mağaza ID (Merchant ID)", keyLabel: "Kullanıcı Adı (User-Agent)", secretLabel: "Secret Key (Şifre)", singleKey: false },
+  hepsiburada: { sellerIdLabel: "Mağaza ID (Merchant ID)", keyLabel: "User-Agent (Geliştirici Kullanıcı Adı · ör. liderkirtasiye_dev)", secretLabel: "Secret Key (Şifre)", singleKey: false },
   n11: { sellerIdLabel: "Mağaza ID", keyLabel: "App Key", secretLabel: "App Secret", singleKey: false },
 };
 

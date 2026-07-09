@@ -50,9 +50,9 @@ export const MARKETPLACE_PROVIDERS: MpProviderMeta[] = [
     description: "Ürün açma, fiyat/stok senkronu ve sipariş takibi.",
     // Basic auth: username=Mağaza ID, password=Secret Key. User-Agent=Developer Username (ör. firma_dev).
     sellerIdLabel: "Mağaza ID (Merchant ID)", sellerIdRequired: true,
-    apiKeyLabel: "Kullanıcı Adı (User-Agent · ör. firma_dev)", apiSecretLabel: "Secret Key (Şifre)",
+    apiKeyLabel: "User-Agent (Geliştirici Kullanıcı Adı · ör. liderkirtasiye_dev)", apiSecretLabel: "Secret Key (Şifre)",
     testModeLabel: "SIT (Test) Ortamı", testModeHelp: "Açıkken Hepsiburada SIT ortamına bağlanır (…-sit.hepsiburada.com). Gerçek mağaza için kapalı bırakın.",
-    connectHint: "Mağaza ID, Developer Username (User-Agent) ve Secret Key'inizi Hepsiburada'nın ilettiği entegrasyon bilgilerinden girin.",
+    connectHint: "Hepsiburada 3 bilgi verir: (1) Mağaza ID = Merchant ID, (2) User-Agent = geliştirici kullanıcı adı (ör. liderkirtasiye_dev — Mağaza ID DEĞİL!), (3) Secret Key = şifre. Üçünü de ilgili alanlara girin.",
   },
   {
     key: "n11", label: "N11", available: true,
