@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Modal } from "@/components/ui/Modal";
 import { Offcanvas } from "@/components/ui/Offcanvas";
+import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Plus, PackageSearch, SlidersHorizontal, Upload, FileText, Sparkles } from "lucide-react";
 import type { MpProduct, MpOrder, MpCategory } from "@/lib/marketplace/types";
 import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, bulkSaveCommissionsAction, getCommissionRateAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories } from "../actions";
@@ -505,14 +506,36 @@ function ProductPicker({ channelId, onPick }: { channelId: string; onPick: (mscI
             <SearchSelect value={draft.category ?? ""} onChange={(v) => setDraft((d) => ({ ...d, category: v || undefined }))} allLabel="Tümü" options={facetOpts(facets?.categories ?? [])} />
           </FilterField>
           <FilterField label="Tedarikçi">
-            <SearchSelect value={draft.supplierId ?? ""} onChange={(v) => setDraft((d) => ({ ...d, supplierId: v || undefined }))} allLabel="Tümü" options={(facets?.suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))} />
+            <SearchSelect value={draft.supplierId ?? ""} onChange={(v) => setDraft((d) => ({ ...d, supplierId: v || undefined, feedId: undefined }))} allLabel="Tümü" options={(facets?.suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))} />
           </FilterField>
           <FilterField label="Feed">
-            <SearchSelect value={draft.feedId ?? ""} onChange={(v) => setDraft((d) => ({ ...d, feedId: v || undefined }))} allLabel="Tümü" options={(facets?.feeds ?? []).map((f) => ({ value: f.id, label: f.name }))} />
+            <SearchSelect value={draft.feedId ?? ""} onChange={(v) => setDraft((d) => ({ ...d, feedId: v || undefined }))} allLabel="Tümü"
+              options={(facets?.feeds ?? []).filter((f) => !draft.supplierId || f.supplierId === draft.supplierId).map((f) => ({ value: f.id, label: f.name }))} />
+          </FilterField>
+          <FilterField label="Site (üründe yayında)">
+            <SearchSelect value={draft.siteChannelId ?? ""} onChange={(v) => setDraft((d) => ({ ...d, siteChannelId: v || undefined }))} allLabel="Tümü" options={(facets?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} />
           </FilterField>
           <div className="grid grid-cols-2 gap-3">
+            <FilterField label="Para Birimi">
+              <SearchSelect value={draft.currency ?? ""} onChange={(v) => setDraft((d) => ({ ...d, currency: v || undefined }))} allLabel="Tümü" options={facetOpts(facets?.currencies ?? [])} />
+            </FilterField>
+            <FilterField label="KDV Oranı">
+              <SearchSelect value={draft.vat ?? ""} onChange={(v) => setDraft((d) => ({ ...d, vat: v || undefined }))} allLabel="Tümü" options={(facets?.vats ?? []).map((v) => ({ value: v, label: `%${v}` }))} />
+            </FilterField>
+          </div>
+          {facets && facets.priceBounds.max > facets.priceBounds.min && (
+            <FilterField label={`Fiyat Aralığı (₺${(draft.minPrice ?? facets.priceBounds.min).toLocaleString("tr-TR")} – ₺${(draft.maxPrice ?? facets.priceBounds.max).toLocaleString("tr-TR")})`}>
+              <div className="px-1 pt-2">
+                <RangeSlider min={facets.priceBounds.min} max={facets.priceBounds.max}
+                  value={[draft.minPrice ?? facets.priceBounds.min, draft.maxPrice ?? facets.priceBounds.max]}
+                  onChange={([lo, hi]) => setDraft((d) => ({ ...d, minPrice: lo <= facets.priceBounds.min ? undefined : lo, maxPrice: hi >= facets.priceBounds.max ? undefined : hi }))} />
+              </div>
+            </FilterField>
+          )}
+          <div className="grid grid-cols-3 gap-3">
             <FilterField label="Min. Stok"><Input type="number" min="0" value={draft.minStock ?? ""} onChange={(e) => setDraft((d) => ({ ...d, minStock: e.target.value === "" ? undefined : Number(e.target.value) }))} /></FilterField>
             <FilterField label="Maks. Stok"><Input type="number" min="0" value={draft.maxStock ?? ""} onChange={(e) => setDraft((d) => ({ ...d, maxStock: e.target.value === "" ? undefined : Number(e.target.value) }))} /></FilterField>
+            <FilterField label="Min. Sipariş"><Input type="number" min="0" value={draft.minOrder ?? ""} onChange={(e) => setDraft((d) => ({ ...d, minOrder: e.target.value === "" ? undefined : Number(e.target.value) }))} /></FilterField>
           </div>
         </div>
       </Offcanvas>

@@ -6,8 +6,16 @@ export interface MscPublishTarget {
   id: string; name: string; sku: string | null; barcode: string | null; image: string | null;
   brand: string | null; category: string | null; stock: number; locations: string[];
 }
-export interface PublishTargetFilter { q?: string; brand?: string; category?: string; feedId?: string; supplierId?: string; minStock?: number; maxStock?: number }
-export interface PublishFilterFacets { brands: string[]; categories: string[]; suppliers: { id: string; name: string }[]; feeds: { id: string; name: string }[] }
+export interface PublishTargetFilter {
+  q?: string; brand?: string; category?: string; feedId?: string; supplierId?: string;
+  siteChannelId?: string; currency?: string; vat?: string; minOrder?: number;
+  minStock?: number; maxStock?: number; minPrice?: number; maxPrice?: number;
+}
+export interface PublishFilterFacets {
+  brands: string[]; categories: string[]; currencies: string[]; vats: string[];
+  suppliers: { id: string; name: string }[]; feeds: { id: string; name: string; supplierId: string | null }[];
+  sites: { id: string; name: string }[]; priceBounds: { min: number; max: number };
+}
 
 /** Pazaryerine gönderilmek üzere MSC ürün seçici. Bu kanalda ZATEN yayında olanlar hariç tutulur.
  *  Filtre (marka/kategori/feed/tedarikçi/stok) + sonsuz kaydırma (offset). locations = yayında olduğu diğer kanallar. */
@@ -19,8 +27,14 @@ export async function listMscPublishTargets(tenantId: string, channelId: string,
     if (filter.category) conds.push(sql`m.category = ${filter.category}`);
     if (filter.feedId) conds.push(sql`m.feed_id = ${filter.feedId}::uuid`);
     if (filter.supplierId) conds.push(sql`m.supplier_id = ${filter.supplierId}::uuid`);
+    if (filter.currency) conds.push(sql`m.cost_currency = ${filter.currency}`);
+    if (filter.vat) conds.push(sql`m.vat_rate = ${filter.vat}::numeric`);
+    if (filter.minOrder != null) conds.push(sql`coalesce(m.order_increment,1) >= ${filter.minOrder}`);
     if (filter.minStock != null) conds.push(sql`coalesce(m.stock,0) >= ${filter.minStock}`);
     if (filter.maxStock != null) conds.push(sql`coalesce(m.stock,0) <= ${filter.maxStock}`);
+    if (filter.minPrice != null) conds.push(sql`coalesce(m.list_price,0) >= ${filter.minPrice}`);
+    if (filter.maxPrice != null) conds.push(sql`coalesce(m.list_price,0) <= ${filter.maxPrice}`);
+    if (filter.siteChannelId) conds.push(sql`exists (select 1 from msc_publications p2 where p2.msc_id = m.id and p2.channel_id = ${filter.siteChannelId}::uuid and p2.status = 'published')`);
     const where = sql.join(conds, sql` and `);
     const res = await tx.execute(sql`
       select m.id, m.name, m.sku, m.barcode, m.brand, m.category, m.images->>0 as image, coalesce(m.stock,0)::int as stock,
@@ -43,20 +57,24 @@ export async function listMscPublishTargets(tenantId: string, channelId: string,
   });
 }
 
-/** Ürün seçici filtreleri için seçenek listeleri: marka, kategori, tedarikçi, feed. */
+/** Ürün seçici filtreleri için seçenek listeleri: marka, kategori, para birimi, KDV, tedarikçi, feed, site, fiyat sınırı. */
 export async function getPublishFilterFacets(tenantId: string): Promise<PublishFilterFacets> {
   return withTenant(tenantId, async (tx) => {
-    const distinctCol = async (col: "brand" | "category"): Promise<string[]> => {
-      const res = await tx.execute(sql`select distinct ${sql.raw(col)} as v from master_stock_cards where deleted_at is null and ${sql.raw(col)} is not null and ${sql.raw(col)} <> '' order by 1`);
+    const distinctCol = async (col: string): Promise<string[]> => {
+      const res = await tx.execute(sql`select distinct ${sql.raw(col)} as v from master_stock_cards where deleted_at is null and ${sql.raw(col)} is not null and ${sql.raw(col)}::text <> '' order by 1`);
       const rows = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown[])) as Record<string, unknown>[];
       return rows.map((r) => String(r.v));
     };
-    const [brands, categories, suppliers, feeds] = await Promise.all([
-      distinctCol("brand"), distinctCol("category"),
+    const [brands, categories, currencies, vats, suppliers, feeds, sites, bounds] = await Promise.all([
+      distinctCol("brand"), distinctCol("category"), distinctCol("cost_currency"), distinctCol("vat_rate"),
       tx.selectDistinct({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.masterStockCards).innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.masterStockCards.supplierId)).orderBy(asc(schema.suppliers.name)),
-      tx.select({ id: schema.supplierFeeds.id, name: schema.supplierFeeds.name }).from(schema.supplierFeeds).orderBy(asc(schema.supplierFeeds.name)),
+      tx.select({ id: schema.supplierFeeds.id, name: schema.supplierFeeds.name, supplierId: schema.supplierFeeds.supplierId }).from(schema.supplierFeeds).orderBy(asc(schema.supplierFeeds.name)),
+      tx.select({ id: schema.channels.id, name: schema.channels.name }).from(schema.channels).where(sql`${schema.channels.type} in ('woocommerce','smartstore')`).orderBy(asc(schema.channels.name)),
+      tx.execute(sql`select coalesce(min(list_price),0) as lo, coalesce(max(list_price),0) as hi from master_stock_cards where deleted_at is null and list_price is not null`),
     ]);
-    return { brands, categories, suppliers, feeds };
+    const bRows = ((bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown[])) as Record<string, unknown>[];
+    const b = bRows[0] ?? {};
+    return { brands, categories, currencies, vats, suppliers, feeds, sites, priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
   });
 }
 
