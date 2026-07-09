@@ -5,12 +5,13 @@
 // göre kontrol edilecek. SIT (test) alan adları "-sit" ekiyle ayrılır.
 import type { ChannelCredentials } from "@velocity/db";
 
-export type HbService = "mpop" | "listing" | "oms";
+export type HbService = "mpop" | "listing" | "oms" | "diskonto";
 
 const BASES: Record<HbService, { prod: string; sit: string }> = {
   mpop: { prod: "https://mpop.hepsiburada.com", sit: "https://mpop-sit.hepsiburada.com" },
   listing: { prod: "https://listing-external.hepsiburada.com", sit: "https://listing-external-sit.hepsiburada.com" },
   oms: { prod: "https://oms-external.hepsiburada.com", sit: "https://oms-external-sit.hepsiburada.com" },
+  diskonto: { prod: "https://diskonto-external.hepsiburada.com", sit: "https://diskonto-external-sit.hepsiburada.com" },
 };
 
 export function hbBase(c: ChannelCredentials, svc: HbService): string {

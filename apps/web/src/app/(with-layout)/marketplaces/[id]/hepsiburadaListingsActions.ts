@@ -3,7 +3,7 @@
 import { getChannelCredentials, insertSyncLogs } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import {
-  hbListListings, hbUpdatePrice, hbUpdateStock, hbActivate, hbDeactivate, hbDeleteListing, hbBulkUnlock,
+  hbListListings, hbUpdatePrice, hbUpdateStock, hbActivate, hbDeactivate, hbDeleteListing, hbBulkUnlock, hbCommissions,
   type HbListing,
 } from "@/lib/marketplace/hepsiburada/listings";
 
@@ -64,4 +64,14 @@ export async function hbBulkUnlockAction(channelId: string, hbSkuList: string[])
   if (hbSkuList.length === 0) return { ok: false, error: "Kilidi kaldırılacak SKU seçin." };
   const r = await hbBulkUnlock(m.c, hbSkuList);
   return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+
+/** SKU bazlı komisyon sorgulama (maks 50 sku). Virgülle ayrılmış girdiyi parse eder. */
+export async function hbCommissionsAction(channelId: string, skuInput: string): Promise<{ ok: boolean; rows?: { sku: string; commission: number | null; category: string | null }[]; error?: string }> {
+  const m = await creds(channelId);
+  if (!m) return { ok: false, error: "Hepsiburada kanalı bulunamadı." };
+  const skus = skuInput.split(/[,\s\n]+/).map((s) => s.trim()).filter(Boolean).slice(0, 50);
+  if (skus.length === 0) return { ok: false, error: "En az 1 SKU girin (virgülle ayırın)." };
+  try { return { ok: true, rows: await hbCommissions(m.c, skus) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
 }

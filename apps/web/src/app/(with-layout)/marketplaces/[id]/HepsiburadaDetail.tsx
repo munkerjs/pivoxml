@@ -15,12 +15,16 @@ import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MpProduct } from "@/lib/marketplace/types";
 import type { PublicationRow } from "@velocity/db";
-import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces } from "../actions";
+import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction } from "../actions";
 import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
 import { getHbPublication } from "../../msc/[id]/hepsiburadaActions";
 import {
-  hbListingsAction, hbUpdatePriceAction, hbUpdateStockAction, hbSetSalableAction, hbDeleteListingAction, hbBulkUnlockAction,
+  hbListingsAction, hbUpdatePriceAction, hbUpdateStockAction, hbSetSalableAction, hbDeleteListingAction, hbBulkUnlockAction, hbCommissionsAction,
 } from "./hepsiburadaListingsActions";
+import { hbCampaignsAction, hbCreateCampaignAction, hbCancelCampaignAction } from "./hepsiburadaCampaignsActions";
+import type { HbCampaign, HbCampaignType } from "@/lib/marketplace/hepsiburada/campaigns";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { CommissionTab } from "./MarketplaceDetail";
 import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
 import { confirmDialog } from "@/lib/confirm";
 import type { MpChannelView } from "./MarketplaceDetail";
@@ -100,8 +104,8 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
           {active === "catalog" && <CatalogTab channelId={channel.id} />}
           {active === "listings" && <ListingsTab channelId={channel.id} />}
           {active === "orders" && <Staged title="Siparişler" desc="Hepsiburada OMS sipariş yönetimi. Sipariş entegrasyonu dokümanı iletilince kurulacak." />}
-          {active === "campaigns" && <Staged title="Kampanyalar" desc="Sepete TL / Yüzde / X-Al-Y-Öde indirimleri. Sıradaki adımda kuruluyor." />}
-          {active === "commission" && <Staged title="Komisyon" desc="SKU bazlı komisyon sorgulama + kategori komisyon yönetimi. Sıradaki adımda kuruluyor." />}
+          {active === "campaigns" && <CampaignsTab channelId={channel.id} />}
+          {active === "commission" && <CommissionTabHb channelId={channel.id} />}
           {active === "settings" && <SettingsTab channel={channel} />}
         </div>
       </div>
@@ -317,6 +321,180 @@ function ListingEdit({ channelId, listing, onDone }: { channelId: string; listin
         <Button size="sm" onClick={save} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
       </div>
     </div>
+  );
+}
+
+// ————————————————————————— Kampanyalar (self-campaign sepet indirimleri) —————————————————————————
+function CampaignsTab({ channelId }: { channelId: string }) {
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [open, setOpen] = React.useState(false);
+
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    const r = await hbCampaignsAction(channelId, q.pageIndex, q.pageSize);
+    if (!r.ok) { toast.error(r.error ?? "Kampanyalar alınamadı"); return { rows: [], total: 0 }; }
+    return { rows: r.items ?? [], total: r.total ?? 0 };
+  }, [channelId]);
+
+  const cancel = async (c: HbCampaign) => {
+    if (!(await confirmDialog({ text: `"${c.name || c.id}" kampanyası iptal edilsin mi?`, danger: true, confirmText: "İptal Et" }))) return;
+    const r = await hbCancelCampaignAction(channelId, Number(c.id));
+    if (r.ok) { toast.success("Kampanya iptal edildi."); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "İptal edilemedi");
+  };
+
+  const fmtDate = (s: string | null) => s ? new Date(s).toLocaleDateString("tr-TR") : "—";
+  const columns = React.useMemo<ColumnDef<HbCampaign, unknown>[]>(() => [
+    { accessorKey: "name", header: "Kampanya", enableSorting: false, cell: ({ row }) => <span className="font-medium">{row.original.name || row.original.description || row.original.id}</span> },
+    { accessorKey: "type", header: "Tür", enableSorting: false, cell: ({ row }) => <Badge variant="secondary">{row.original.type || "—"}</Badge> },
+    { id: "dates", header: "Tarih", enableSorting: false, cell: ({ row }) => <span className="text-xs text-muted-foreground">{fmtDate(row.original.startDate)} – {fmtDate(row.original.endDate)}</span> },
+    { accessorKey: "status", header: "Durum", enableSorting: false, cell: ({ row }) => <Badge variant="outline">{row.original.status || "—"}</Badge> },
+  ], []);
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Hepsiburada sepet indirimleri (Sepete TL / Yüzde / X-Al-Y-Öde). Kampanya belirli SKU veya kategorilere uygulanabilir.</p>
+      <Modal open={open} onClose={() => setOpen(false)} title="Yeni Kampanya" className="max-w-lg">
+        <CampaignCreate channelId={channelId} onDone={() => { setOpen(false); setReloadKey((k) => k + 1); }} />
+      </Modal>
+      <DataGrid<HbCampaign>
+        columns={columns}
+        fetcher={fetcher}
+        getRowId={(c) => c.id}
+        reloadKey={reloadKey}
+        hideSearch
+        rowActions={(c) => [{ label: "İptal Et", danger: true, onClick: () => cancel(c) }]}
+        toolbarLeft={<Button size="sm" onClick={() => setOpen(true)}><Plus className="size-4" /> Yeni Kampanya</Button>}
+      />
+    </div>
+  );
+}
+
+function CampaignCreate({ channelId, onDone }: { channelId: string; onDone: () => void }) {
+  const [type, setType] = React.useState<HbCampaignType>("percent");
+  const [name, setName] = React.useState("");
+  const [start, setStart] = React.useState("");
+  const [end, setEnd] = React.useState("");
+  const [oneTime, setOneTime] = React.useState(false);
+  const [skus, setSkus] = React.useState("");
+  const [f, setF] = React.useState({ discountPercentage: "", maxDiscountAmount: "", conditionAmount: "", budget: "", discountAmount: "", conditionProductCount: "", mustPayProductCount: "", iterationCount: "1", maxCartCount: "" });
+  const [busy, setBusy] = React.useState(false);
+  const n = (v: string) => parseFloat(v.replace(",", ".")) || 0;
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
+
+  const save = async () => {
+    if (!name.trim() || !start || !end) { toast.error("Ad, başlangıç ve bitiş tarihi zorunlu."); return; }
+    setBusy(true);
+    const r = await hbCreateCampaignAction(channelId, {
+      type, name: name.trim(),
+      startDate: `${start}T00:00:00+00:00`, endDate: `${end}T23:59:59+00:00`,
+      conditionSkus: skus.split(/[,\s\n]+/).map((s) => s.trim()).filter(Boolean),
+      oneTimeUsage: oneTime,
+      discountPercentage: n(f.discountPercentage), maxDiscountAmount: n(f.maxDiscountAmount), conditionAmount: n(f.conditionAmount),
+      budget: n(f.budget), discountAmount: n(f.discountAmount),
+      conditionProductCount: n(f.conditionProductCount), mustPayProductCount: n(f.mustPayProductCount), iterationCount: n(f.iterationCount) || 1, maxCartCount: n(f.maxCartCount),
+    });
+    setBusy(false);
+    if (r.ok) { toast.success("Kampanya oluşturuldu."); onDone(); } else toast.error(r.error ?? "Oluşturulamadı");
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5"><Label>Kampanya Türü</Label>
+          <SearchSelect value={type} onChange={(v) => setType((v as HbCampaignType) || "percent")} allLabel="Yüzde İndirim"
+            options={[{ value: "percent", label: "Sepete Yüzde İndirimi" }, { value: "tl", label: "Sepete TL İndirimi" }, { value: "xy", label: "X Al Y Öde" }]} />
+        </div>
+        <div className="space-y-1.5"><Label>Kampanya Adı *</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Yaz İndirimi" /></div>
+        <div className="space-y-1.5"><Label>Başlangıç *</Label><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+        <div className="space-y-1.5"><Label>Bitiş *</Label><Input type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
+      </div>
+
+      {type === "percent" && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5"><Label>İndirim %</Label><Input type="number" value={f.discountPercentage} onChange={set("discountPercentage")} /></div>
+          <div className="space-y-1.5"><Label>Maks. İndirim ₺</Label><Input type="number" value={f.maxDiscountAmount} onChange={set("maxDiscountAmount")} /></div>
+          <div className="space-y-1.5"><Label>Alt Limit ₺</Label><Input type="number" value={f.conditionAmount} onChange={set("conditionAmount")} /></div>
+        </div>
+      )}
+      {type === "tl" && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5"><Label>İndirim ₺</Label><Input type="number" value={f.discountAmount} onChange={set("discountAmount")} /></div>
+          <div className="space-y-1.5"><Label>Alt Limit ₺</Label><Input type="number" value={f.conditionAmount} onChange={set("conditionAmount")} /></div>
+          <div className="space-y-1.5"><Label>Bütçe ₺</Label><Input type="number" value={f.budget} onChange={set("budget")} /></div>
+        </div>
+      )}
+      {type === "xy" && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1.5"><Label>Al (X)</Label><Input type="number" value={f.conditionProductCount} onChange={set("conditionProductCount")} /></div>
+          <div className="space-y-1.5"><Label>Öde (Y)</Label><Input type="number" value={f.mustPayProductCount} onChange={set("mustPayProductCount")} /></div>
+          <div className="space-y-1.5"><Label>Tekrar</Label><Input type="number" value={f.iterationCount} onChange={set("iterationCount")} /></div>
+        </div>
+      )}
+
+      <div className="space-y-1.5"><Label>Hedef SKU&apos;lar <span className="text-xs font-normal text-muted-foreground">(opsiyonel, virgülle)</span></Label><Input value={skus} onChange={(e) => setSkus(e.target.value)} placeholder="SKU1, SKU2… (boşsa tüm ürünler)" /></div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={oneTime} onChange={(e) => setOneTime(e.target.checked)} className="size-4 accent-primary" /> Müşteri başına tek kullanım</label>
+
+      <div className="flex justify-end gap-2 border-t pt-3">
+        <Button variant="outline" size="sm" onClick={onDone} disabled={busy}>Vazgeç</Button>
+        <Button size="sm" onClick={save} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Megaphone className="size-4" />} Oluştur</Button>
+      </div>
+    </div>
+  );
+}
+
+// ————————————————————————— Komisyon (kategori yönetimi + SKU bazlı sorgu) —————————————————————————
+function CommissionTabHb({ channelId }: { channelId: string }) {
+  return (
+    <div className="space-y-6">
+      <HbSkuCommission channelId={channelId} />
+      <CommissionTab channelId={channelId} mpType="hepsiburada" mpLabel="Hepsiburada" />
+    </div>
+  );
+}
+
+function HbSkuCommission({ channelId }: { channelId: string }) {
+  const [input, setInput] = React.useState("");
+  const [rows, setRows] = React.useState<{ sku: string; commission: number | null; category: string | null }[] | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  const query = async () => {
+    setBusy(true);
+    const r = await hbCommissionsAction(channelId, input);
+    setBusy(false);
+    if (!r.ok) { toast.error(r.error ?? "Sorgulanamadı"); return; }
+    setRows(r.rows ?? []);
+    if ((r.rows ?? []).length === 0) toast.info("Sonuç yok.");
+  };
+  const saveCat = async (category: string, commission: number) => {
+    const r = await saveCommissionAction(category, commission, "hepsiburada");
+    if (r.ok) toast.success(`"${category}" komisyonu (%${commission}) kaydedildi.`); else toast.error(r.error ?? "Kaydedilemedi");
+  };
+
+  return (
+    <Card><CardContent className="space-y-3 pt-6">
+      <h3 className="flex items-center gap-2 text-sm font-semibold"><Calculator className="size-4 text-primary" /> Listing Komisyon Sorgula (SKU bazlı)</h3>
+      <p className="text-xs text-muted-foreground">Hepsiburada&apos;da komisyon <strong>listing/SKU bazlıdır</strong> (kategori tablosu yok). merchantSku veya HB SKU&apos;larını virgülle girin (maks 50). Kategori dönerse tek tıkla kategori komisyonuna kaydedebilirsiniz.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex-1 space-y-1"><Label className="text-xs">SKU listesi</Label><Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="SKU1, SKU2, SKU3…" className="h-8" /></div>
+        <Button size="sm" onClick={query} disabled={busy || !input.trim()}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Calculator className="size-4" />} Sorgula</Button>
+      </div>
+      {rows && rows.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full min-w-[420px] text-sm">
+            <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground"><tr><th className="p-2">SKU</th><th className="p-2">Kategori</th><th className="p-2 text-right">Komisyon</th><th className="w-24 p-2" /></tr></thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={i} className="border-b last:border-0">
+                  <td className="p-2 font-mono text-xs">{r.sku}</td>
+                  <td className="p-2">{r.category ?? "—"}</td>
+                  <td className="p-2 text-right tabular-nums font-medium">{r.commission != null ? `%${r.commission}` : "—"}</td>
+                  <td className="p-2">{r.category && r.commission != null && <Button size="sm" variant="outline" onClick={() => saveCat(r.category!, r.commission!)}>Kategoriye Kaydet</Button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </CardContent></Card>
   );
 }
 

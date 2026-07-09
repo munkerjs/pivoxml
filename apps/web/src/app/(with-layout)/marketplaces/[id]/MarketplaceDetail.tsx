@@ -129,7 +129,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
 }
 
 // ————————————————————————— Komisyon Hesabı + Oranları —————————————————————————
-function CommissionTab({ channelId, mpType, mpLabel }: { channelId: string; mpType: string; mpLabel: string }) {
+export function CommissionTab({ channelId, mpType, mpLabel }: { channelId: string; mpType: string; mpLabel: string }) {
   const [category, setCategory] = React.useState("");
   const [salePrice, setSalePrice] = React.useState("100");
   const [commission, setCommission] = React.useState("15");
