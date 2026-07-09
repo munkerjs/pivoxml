@@ -76,10 +76,19 @@ export function HepsiburadaPublish({ mscId, channelId, existing, onDone, onBack 
     setAttrsLoading(true);
     hbCategoryAttributesAction(channelId, cat.id).then((r) => {
       setAttrsLoading(false);
-      if (r.ok) setAttrs(r.attributes ?? []); else { setAttrs([]); toast.error(r.error ?? "Nitelikler alınamadı"); }
+      if (!r.ok) { setAttrs([]); toast.error(r.error ?? "Nitelikler alınamadı"); return; }
+      const list = r.attributes ?? [];
+      setAttrs(list);
+      // Görsel niteliklerini (Paket Görseli vb.) MSC ilk görseliyle otomatik doldur — kullanıcı değiştirebilir.
+      const img = preview?.images?.[0];
+      if (img) setAttrVals((prev) => {
+        const next = { ...prev };
+        for (const a of list) if (a.isImage && !next[a.id]) next[a.id] = img;
+        return next;
+      });
     });
     getHbCommissionRate(cat.path).then((r) => setComRate(r.ok ? r.rate : null));
-  }, [cat?.id, cat?.path, channelId]);
+  }, [cat?.id, cat?.path, channelId, preview?.images]);
 
   const variantAttrs = attrs.filter((a) => a.variant);
   const mandatoryAttrs = attrs.filter((a) => a.mandatory && !a.variant);
@@ -133,8 +142,16 @@ export function HepsiburadaPublish({ mscId, channelId, existing, onDone, onBack 
 
   const AttrField = ({ a }: { a: HbAttribute }) => (
     <div className="space-y-1">
-      <span className="text-xs text-muted-foreground">{a.name}{a.mandatory && " *"}{a.variant && " (varyant)"}</span>
-      {a.isEnum && a.values.length > 0 ? (
+      <span className="text-xs text-muted-foreground">{a.name}{a.mandatory && " *"}{a.variant && " (varyant)"}{a.isImage && " (görsel)"}</span>
+      {a.isImage ? (
+        <div className="flex items-center gap-2">
+          {attrVals[a.id]
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={attrVals[a.id]} alt="" className="size-9 shrink-0 rounded border object-cover" />
+            : <div className="size-9 shrink-0 rounded border bg-muted" />}
+          <Input value={attrVals[a.id] ?? ""} onChange={(e) => setAttrVals((s) => ({ ...s, [a.id]: e.target.value }))} placeholder="Görsel URL (otomatik dolar)" className="font-mono text-xs" />
+        </div>
+      ) : a.isEnum && a.values.length > 0 ? (
         <SearchSelect value={attrVals[a.id] ?? ""} onChange={(v) => setAttrVals((s) => ({ ...s, [a.id]: v }))} allLabel="— Seçiniz —"
           options={a.values.map((v) => ({ value: v.value, label: v.value }))} />
       ) : (

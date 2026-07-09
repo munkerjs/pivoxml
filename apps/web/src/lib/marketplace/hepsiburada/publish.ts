@@ -10,6 +10,7 @@ import { hbRequest, hbError, hbMerchantId } from "./client";
 export interface HbAttributeValue { id: string; value: string }
 export interface HbAttribute {
   id: string; name: string; mandatory: boolean; isEnum: boolean; multiValue: boolean; variant: boolean;
+  isImage: boolean; // görsel niteliği (Paket Görseli vb.) → formda MSC görseliyle ön-doldurulur
   values: HbAttributeValue[];
 }
 
@@ -19,6 +20,7 @@ const isVariantId = (id: string) => /_variant_property$/i.test(id);
 // Temel ürün alanları (MSC'den otomatik doldurulan sabit import alanları) — "Nitelikler"de GÖSTERİLMEZ,
 // çünkü ürün adı/barkod/görsel/fiyat/stok/KDV/açıklama/marka/garanti/desi vb. zaten formdan ve karttan gelir.
 const norm = (s: string) => s.toLocaleLowerCase("tr").replace(/[^a-z0-9]/g, "");
+// SADECE import'un sabit alanlarına birebir karşılık gelen metin alanları gizlenir (MSC'den otomatik).
 const BASE_FIELDS = new Set([
   "merchantsku", "varyantgroupid", "barcode", "barkod",
   "urunadi", "productname", "urunismi", "isim",
@@ -26,13 +28,17 @@ const BASE_FIELDS = new Set([
   "marka", "brand", "garantisuresi", "warrantyperiod", "warranty", "garanti",
   "kg", "desi", "agirlik", "taxvatrate", "kdv", "vat", "vergi",
   "price", "fiyat", "stock", "stok", "video1", "video",
-  "paketgorseli", "packageimage", "kutugorseli",
 ]);
+// Numaralı ana görseller (Image1..10 / Görsel1..10) — buildHbImportBody bunları MSC'den gönderir → gizle.
+const isNumberedImage = (s: string) => /^(image|gorsel|resim|img)\d+$/.test(s);
+// Görsel niteliği mi (Paket Görseli, Kutu Görseli vb. — numaralı olmayan) → gösterilir ama otomatik doldurulur.
+const isImageAttr = (id: string, name: string) => {
+  const a = norm(id), b = norm(name);
+  return /gorsel|resim|image|img/.test(a) || /gorsel|resim|image|img/.test(b);
+};
 const isBaseField = (id: string, name: string) => {
   const a = norm(id), b = norm(name);
-  if (BASE_FIELDS.has(a) || BASE_FIELDS.has(b)) return true;
-  // Görsel alanları: image1..10 / gorsel1..10 / resim1..10
-  return /^(image|gorsel|resim|img)\d+$/.test(a) || /^(image|gorsel|resim|img)\d+$/.test(b);
+  return BASE_FIELDS.has(a) || BASE_FIELDS.has(b) || isNumberedImage(a) || isNumberedImage(b);
 };
 
 /** Kategori nitelikleri (SADECE kategoriye özel; temel ürün alanları hariç) + enum değerleri (ayrı uçtan). */
@@ -45,17 +51,19 @@ export async function hbCategoryAttributes(c: ChannelCredentials, categoryId: nu
   const rawCat: any[] = Array.isArray(d) ? d : [...(d?.attributes ?? []), ...(d?.categoryAttributes ?? [])];
   const attrs: HbAttribute[] = rawCat.map((a) => {
     const id = String(a.id ?? a.attributeId ?? a.name ?? "");
+    const name = String(a.name ?? id);
     const isEnum = String(a.type ?? "").toLowerCase() === "enum";
     return {
       id,
-      name: String(a.name ?? id),
+      name,
       mandatory: !!(a.mandatory ?? a.required),
       isEnum,
       multiValue: !!(a.multiValue ?? a.multivalue),
       variant: isVariantId(id) || !!(a.variant ?? a.variantable),
+      isImage: isImageAttr(id, name),
       values: [],
     };
-  }).filter((a) => a.id && !isBaseField(a.id, a.name)); // temel/otomatik alanları ele
+  }).filter((a) => a.id && !isBaseField(a.id, a.name)); // yalnız gerçek kategori nitelikleri kalsın
   // Enum niteliklerin değerlerini paralel çek.
   await Promise.all(attrs.filter((a) => a.isEnum).map(async (a) => {
     try {
