@@ -16,8 +16,9 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Plus, PackageSearch, SlidersHorizontal, Upload, FileText, Sparkles, Coins } from "lucide-react";
 import type { MpProduct, MpOrder, MpCategory } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, bulkSaveCommissionsAction, getCommissionRateAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpProductProfit, updateMpProductMarkup, type MpProductProfit } from "../actions";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, deleteCommissionsAction, setCommissionRateForIdsAction, bulkSaveCommissionsAction, getCommissionRateAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpProductProfit, updateMpProductMarkup, type MpProductProfit } from "../actions";
 import type { SyncLogRow, SyncLogFilter, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow } from "@velocity/db";
+import { confirmDialog } from "@/lib/confirm";
 import type { ParsedCommission } from "@/lib/marketplace/commissionImport";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -208,9 +209,38 @@ function CommissionRates({ channelId }: { channelId: string }) {
   const [pulling, setPulling] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [editing, setEditing] = React.useState<{ id: string; value: string } | null>(null);
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = React.useState(false);
+  const [bulkRate, setBulkRate] = React.useState("");
+  const [bulkBusy, setBulkBusy] = React.useState(false);
 
   const load = React.useCallback(async () => { const r = await listCommissionsAction(); if (r.ok) setRows(r.rows ?? []); }, []);
   React.useEffect(() => { load(); }, [load]);
+
+  const toggleOne = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+
+  const bulkDelete = async () => {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    if (!(await confirmDialog({ text: `${ids.length} komisyon kaydı silinsin mi?`, danger: true, confirmText: "Sil" }))) return;
+    setRows((c) => c.filter((r) => !selected.has(r.id)));
+    setSelected(new Set());
+    const r = await deleteCommissionsAction(ids);
+    if (!r.ok) { toast.error(r.error ?? "Silinemedi"); load(); } else toast.success(`${r.deleted} kayıt silindi.`);
+  };
+
+  const bulkAssign = async () => {
+    const ids = [...selected];
+    const val = parseFloat(bulkRate.replace(",", ".")) || 0;
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    const r = await setCommissionRateForIdsAction(ids, val);
+    setBulkBusy(false);
+    if (!r.ok) { toast.error(r.error ?? "Atanamadı"); return; }
+    setRows((c) => c.map((row) => (selected.has(row.id) ? { ...row, rate: val } : row)));
+    toast.success(`${r.updated} kayda %${val} komisyon atandı.`);
+    setBulkOpen(false); setBulkRate(""); setSelected(new Set());
+  };
 
   // Komisyon oranını satır içinde düzenle (çift tık) → aynı kategoriyi yeni oranla kaydet (upsert).
   const commitEdit = async () => {
@@ -248,6 +278,15 @@ function CommissionRates({ channelId }: { channelId: string }) {
   const matched = q.trim() ? rows.filter((r) => r.category.toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))) : rows;
   const filtered = matched.slice(0, 200); // binlerce kategori çekilince render'ı sınırla (donmasın); fazlası için arayın
 
+  // Seçim (görünen/filtrelenmiş satırlar üzerinden).
+  const allSelected = filtered.length > 0 && filtered.every((r) => selected.has(r.id));
+  const someSelected = filtered.some((r) => selected.has(r.id));
+  const toggleAll = () => setSelected((p) => {
+    const n = new Set(p);
+    if (allSelected) filtered.forEach((r) => n.delete(r.id)); else filtered.forEach((r) => n.add(r.id));
+    return n;
+  });
+
   return (
     <Card><CardContent className="space-y-3 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -275,15 +314,28 @@ function CommissionRates({ channelId }: { channelId: string }) {
         <Button size="sm" onClick={add}><Plus className="size-4" /> Ekle</Button>
       </div>
 
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kayıtlı kategorilerde ara…" className="h-8" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kayıtlı kategorilerde ara…" className="h-8 flex-1" />
+        {selected.size > 0 && (
+          <>
+            <span className="text-xs text-muted-foreground">{selected.size} seçili</span>
+            <Button size="sm" variant="outline" onClick={() => { setBulkRate(""); setBulkOpen(true); }}><Calculator className="size-4" /> Toplu Komisyon Ata</Button>
+            <Button size="sm" variant="outline" className="text-destructive" onClick={bulkDelete}><Trash2 className="size-4" /> Seçilenleri Sil</Button>
+          </>
+        )}
+      </div>
 
       <div className="max-h-72 overflow-auto rounded-lg border">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)]"><tr className="text-left text-xs text-muted-foreground"><th className="p-2">Kategori</th><th className="p-2 text-right">Komisyon</th><th className="w-10 p-2" /></tr></thead>
+          <thead className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)]"><tr className="text-left text-xs text-muted-foreground">
+            <th className="w-9 p-2"><input type="checkbox" aria-label="Tümünü seç" className="size-4 cursor-pointer rounded border-input accent-primary" checked={allSelected} ref={(el) => { if (el) el.indeterminate = someSelected && !allSelected; }} onChange={toggleAll} /></th>
+            <th className="p-2">Kategori</th><th className="p-2 text-right">Komisyon</th><th className="w-10 p-2" />
+          </tr></thead>
           <tbody>
-            {filtered.length === 0 && <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">{rows.length === 0 ? "Henüz oran yok. Trendyol'dan çekin, manuel ekleyin veya PDF/metinden içe aktarın." : "Aramayla eşleşen yok."}</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={4} className="p-4 text-center text-muted-foreground">{rows.length === 0 ? "Henüz oran yok. Trendyol'dan çekin, manuel ekleyin veya PDF/metinden içe aktarın." : "Aramayla eşleşen yok."}</td></tr>}
             {filtered.map((r) => (
-              <tr key={r.id} className="border-t">
+              <tr key={r.id} className={`border-t ${selected.has(r.id) ? "bg-primary/5" : ""}`}>
+                <td className="p-2"><input type="checkbox" aria-label="Satırı seç" className="size-4 cursor-pointer rounded border-input accent-primary" checked={selected.has(r.id)} onChange={() => toggleOne(r.id)} /></td>
                 <td className="break-words p-2">{r.category}</td>
                 <td className="p-2 text-right" onDoubleClick={() => setEditing({ id: r.id, value: String(r.rate) })} title="Düzenlemek için çift tıklayın">
                   {editing?.id === r.id ? (
@@ -306,6 +358,21 @@ function CommissionRates({ channelId }: { channelId: string }) {
 
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Komisyon Oranlarını İçe Aktar (AI)" className="max-w-2xl">
         <ImportCommissions onDone={() => { setImportOpen(false); load(); }} />
+      </Modal>
+
+      <Modal open={bulkOpen} onClose={() => setBulkOpen(false)} title="Toplu Komisyon Ata" className="max-w-sm">
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Seçili <strong>{selected.size}</strong> kategoriye aynı komisyon oranı atanacak.</p>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Komisyon Oranı (%)</Label>
+            <Input autoFocus type="number" min="0" step="0.1" value={bulkRate} onChange={(e) => setBulkRate(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") bulkAssign(); }} placeholder="Ör. 15" />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setBulkOpen(false)}>Vazgeç</Button>
+            <Button size="sm" onClick={bulkAssign} disabled={bulkBusy || bulkRate.trim() === ""}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Calculator className="size-4" />} Ata</Button>
+          </div>
+        </div>
       </Modal>
     </CardContent></Card>
   );

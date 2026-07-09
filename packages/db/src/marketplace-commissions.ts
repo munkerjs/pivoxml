@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -62,6 +62,29 @@ export async function bulkAddCommissionCategories(tenantId: string, categories: 
 export async function deleteCommission(tenantId: string, id: string): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     await tx.delete(schema.marketplaceCommissions).where(eq(schema.marketplaceCommissions.id, id));
+  });
+}
+
+/** Seçili komisyon kayıtlarını topluca siler. */
+export async function deleteCommissions(tenantId: string, ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.delete(schema.marketplaceCommissions)
+      .where(inArray(schema.marketplaceCommissions.id, ids))
+      .returning({ id: schema.marketplaceCommissions.id });
+    return res.length;
+  });
+}
+
+/** Seçili id'lerdeki kayıtların hepsine aynı komisyon oranını atar. */
+export async function setCommissionRateForIds(tenantId: string, ids: string[], rate: number, marketplaceType = "trendyol"): Promise<number> {
+  if (ids.length === 0) return 0;
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.update(schema.marketplaceCommissions)
+      .set({ rate: String(Math.max(0, rate)), updatedAt: new Date() })
+      .where(and(eq(schema.marketplaceCommissions.marketplaceType, marketplaceType), inArray(schema.marketplaceCommissions.id, ids)))
+      .returning({ id: schema.marketplaceCommissions.id });
+    return res.length;
   });
 }
 

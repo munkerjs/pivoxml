@@ -3,7 +3,7 @@
 import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
   listSyncLogsPage, deleteSyncLogs, clearSyncLogs, listMscPublishTargets, getPublishFilterFacets,
-  listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, findCommissionRate, getActiveAiConfigForTenant,
+  listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, deleteCommissions, setCommissionRateForIds, findCommissionRate, getActiveAiConfigForTenant,
   findPublicationByExternalSku, getMasterStockCard, upsertPublication, insertSyncLogs,
   type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type SyncLogFilter, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets, type CommissionRow,
 } from "@velocity/db";
@@ -216,6 +216,22 @@ export async function deleteCommissionAction(id: string): Promise<{ ok: boolean 
   if (!tid) return { ok: false };
   try { await deleteCommission(tid, id); return { ok: true }; }
   catch { return { ok: false }; }
+}
+
+/** Seçili komisyon kayıtlarını topluca sil. */
+export async function deleteCommissionsAction(ids: string[]): Promise<{ ok: boolean; deleted?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, deleted: await deleteCommissions(tid, ids) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Seçili kayıtların hepsine aynı komisyon oranını ata. */
+export async function setCommissionRateForIdsAction(ids: string[], rate: number): Promise<{ ok: boolean; updated?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, updated: await setCommissionRateForIds(tid, ids, rate) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Trendyol'daki TÜM yaprak kategorileri 0 komisyonla ekler (var olan oranlara dokunmaz). */
