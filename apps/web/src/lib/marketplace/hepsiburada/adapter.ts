@@ -20,8 +20,8 @@ async function allCategories(c: ChannelCredentials): Promise<MpCategory[]> {
   const key = c.testMode ? "sit" : "prod";
   const hit = catCache.get(key);
   if (hit && Date.now() - hit.at < CAT_TTL_MS) return hit.flat;
-  // DOĞRULA: get-all-categories tüm ağacı sayfasız döndürmeyebilir (page/size). İlk sürümde tek sayfa.
-  const res = await hbRequest(c, "mpop", "/product/api/categories/get-all-categories?leaf=true&status=ACTIVE&page=0&size=2000&version=1");
+  // Kullanıcının 200 aldığı sorgu şekliyle birebir (available=true dahil). İlk sürümde tek sayfa 2000.
+  const res = await hbRequest(c, "mpop", "/product/api/categories/get-all-categories?leaf=true&status=ACTIVE&available=true&version=1&page=0&size=2000");
   if (!res.ok) throw new Error(await hbError(res));
   const j = (await res.json()) as { data?: any[] };
   const flat: MpCategory[] = (j.data ?? []).map((n: any) => ({
@@ -65,8 +65,8 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
 
   async testConnection(c) {
     try {
-      // Listing servisinden 1 kayıt iste — kimlik + merchantId doğrulaması.
-      const res = await hbRequest(c, "listing", `/listings/merchantid/${encodeURIComponent(hbMerchantId(c))}?offset=0&limit=1`);
+      // MPOP kategori ucu ile kimlik doğrula (kullanıcının 200 aldığı, tüm kimliklerden bağımsız çalışan uç).
+      const res = await hbRequest(c, "mpop", "/product/api/categories/get-all-categories?leaf=true&status=ACTIVE&available=true&version=1&page=0&size=1");
       if (!res.ok) return { ok: false, error: await hbError(res) };
       return { ok: true };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
