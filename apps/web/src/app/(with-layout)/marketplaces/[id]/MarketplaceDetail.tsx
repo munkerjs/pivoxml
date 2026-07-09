@@ -70,9 +70,22 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
         </div>
       </div>
 
+      {/* Mobil: yatay kaydırmalı sekme şeridi (accordion dikeyde çok yer kaplıyor) */}
+      <nav className="mb-4 -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:hidden">
+        {NAV.flatMap((g) => g.items).map((it) => {
+          const Icon = it.icon;
+          return (
+            <button key={it.id} onClick={() => setActive(it.id)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${active === it.id ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-accent"}`}>
+              <Icon className="size-4" /> {it.label}
+            </button>
+          );
+        })}
+      </nav>
+
       <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-        {/* Sol accordion menü */}
-        <nav className="space-y-2">
+        {/* Masaüstü: sol accordion menü */}
+        <nav className="hidden space-y-2 lg:block">
           {NAV.map((g) => (
             <details key={g.group} open className="rounded-lg border bg-card">
               <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -194,9 +207,22 @@ function CommissionRates({ channelId }: { channelId: string }) {
   const [importOpen, setImportOpen] = React.useState(false);
   const [pulling, setPulling] = React.useState(false);
   const [q, setQ] = React.useState("");
+  const [editing, setEditing] = React.useState<{ id: string; value: string } | null>(null);
 
   const load = React.useCallback(async () => { const r = await listCommissionsAction(); if (r.ok) setRows(r.rows ?? []); }, []);
   React.useEffect(() => { load(); }, [load]);
+
+  // Komisyon oranını satır içinde düzenle (çift tık) → aynı kategoriyi yeni oranla kaydet (upsert).
+  const commitEdit = async () => {
+    if (!editing) return;
+    const row = rows.find((r) => r.id === editing.id);
+    const val = parseFloat(editing.value.replace(",", ".")) || 0;
+    setEditing(null);
+    if (!row || val === row.rate) return;
+    setRows((c) => c.map((r) => (r.id === editing.id ? { ...r, rate: val } : r)));
+    const r = await saveCommissionAction(row.category, val);
+    if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); load(); } else toast.success("Komisyon güncellendi.");
+  };
 
   // Kategori adı yazınca Trendyol'dan öner (debounce).
   React.useEffect(() => {
@@ -226,7 +252,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
     <Card><CardContent className="space-y-3 pt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold"><FileText className="size-4 text-primary" /> Kategori Komisyon Oranları <Badge variant="secondary">{rows.length}</Badge></h3>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={pullAll} disabled={pulling}>{pulling ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Trendyol Kategorilerini Çek</Button>
           <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><Upload className="size-4" /> PDF / Metinden İçe Aktar (AI)</Button>
         </div>
@@ -253,13 +279,23 @@ function CommissionRates({ channelId }: { channelId: string }) {
 
       <div className="max-h-72 overflow-auto rounded-lg border">
         <table className="w-full text-sm">
-          <thead className="sticky top-0 bg-muted/50"><tr className="text-left text-xs text-muted-foreground"><th className="p-2">Kategori</th><th className="p-2 text-right">Komisyon</th><th className="w-10 p-2" /></tr></thead>
+          <thead className="sticky top-0 z-10 bg-background shadow-[inset_0_-1px_0_var(--border)]"><tr className="text-left text-xs text-muted-foreground"><th className="p-2">Kategori</th><th className="p-2 text-right">Komisyon</th><th className="w-10 p-2" /></tr></thead>
           <tbody>
             {filtered.length === 0 && <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">{rows.length === 0 ? "Henüz oran yok. Trendyol'dan çekin, manuel ekleyin veya PDF/metinden içe aktarın." : "Aramayla eşleşen yok."}</td></tr>}
             {filtered.map((r) => (
               <tr key={r.id} className="border-t">
-                <td className="p-2">{r.category}</td>
-                <td className="p-2 text-right tabular-nums font-medium">%{r.rate}</td>
+                <td className="break-words p-2">{r.category}</td>
+                <td className="p-2 text-right" onDoubleClick={() => setEditing({ id: r.id, value: String(r.rate) })} title="Düzenlemek için çift tıklayın">
+                  {editing?.id === r.id ? (
+                    <input autoFocus type="number" step="0.1" min="0" value={editing.value}
+                      onChange={(e) => setEditing({ id: r.id, value: e.target.value })}
+                      onBlur={commitEdit}
+                      onKeyDown={(e) => { if (e.key === "Enter") commitEdit(); else if (e.key === "Escape") setEditing(null); }}
+                      className="h-7 w-20 rounded border border-input bg-background px-1.5 text-right text-sm tabular-nums" />
+                  ) : (
+                    <span className="cursor-pointer rounded px-1 tabular-nums font-medium hover:bg-accent">%{r.rate}</span>
+                  )}
+                </td>
                 <td className="p-2"><button onClick={() => del(r.id)} className="text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></button></td>
               </tr>
             ))}
@@ -637,8 +673,8 @@ function OrdersTab({ channelId }: { channelId: string }) {
         </Button>
         <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
       </div>
-      <Card><CardContent className="p-0">
-        <table className="w-full text-sm">
+      <Card><CardContent className="overflow-x-auto p-0">
+        <table className="w-full min-w-[720px] text-sm">
           <thead><tr className="border-b text-left text-xs text-muted-foreground">
             <th className="p-3">Sipariş No</th><th className="p-3">Tarih</th><th className="p-3">Müşteri</th><th className="p-3">Ürünler</th>
             <th className="p-3 text-right">Tutar</th><th className="p-3">Kargo Takip</th><th className="p-3">Durum</th>
@@ -689,8 +725,8 @@ function OrderDetail({ order }: { order: MpOrder }) {
       </div>
       <div>
         <div className="mb-2 text-sm font-medium">Ürünler</div>
-        <Card><CardContent className="p-0">
-          <table className="w-full text-sm">
+        <Card><CardContent className="overflow-x-auto p-0">
+          <table className="w-full min-w-[520px] text-sm">
             <thead><tr className="border-b text-left text-xs text-muted-foreground">
               <th className="p-2.5">Ürün</th><th className="p-2.5">Barkod</th><th className="p-2.5 text-right">Adet</th>
               <th className="p-2.5 text-right">Birim Fiyat</th><th className="p-2.5 text-right">Tutar</th>

@@ -353,7 +353,9 @@ export function DataGrid<T>({
             ) : table.getRowModel().rows.map((row) => (
               <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}>
                 {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id} className={hasSizing ? "overflow-hidden" : undefined} style={hasSizing ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
+                  // Sabit-genişlik modunda hücre içindeki sabit `max-w-[Npx]` kısıtlarını kaldır ki
+                  // sütun genişletilince metnin devamı görünsün (truncate hücre genişliğine göre çalışır).
+                  <TableCell key={cell.id} className={hasSizing ? "overflow-hidden [&_*]:max-w-full!" : undefined} style={hasSizing ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}
