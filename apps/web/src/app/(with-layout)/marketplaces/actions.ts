@@ -3,9 +3,12 @@
 import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
   listSyncLogsPage, listMscPublishTargets, getPublishFilterFacets,
-  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets,
+  listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, findCommissionRate, getActiveAiConfigForTenant,
+  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets, type CommissionRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { pdfToText } from "@/lib/pdf";
+import { extractCommissionsFromText, type ParsedCommission } from "@/lib/marketplace/commissionImport";
 import { getMarketplaceAdapter, isMarketplace, getProviderMeta } from "@/lib/marketplace/registry";
 import type { MpCategory, MpAttribute, MpBrand, MpProduct, MpOrder } from "@/lib/marketplace/types";
 import type { DataGridQuery } from "@/components/common/DataGrid";
@@ -165,4 +168,84 @@ export async function getPublishFacets(): Promise<{ ok: boolean; facets?: Publis
   if (!tid) return { ok: false, error: "Oturum yok." };
   try { return { ok: true, facets: await getPublishFilterFacets(tid) }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+// ————————————————————————— Komisyon Oranları —————————————————————————
+export async function listCommissionsAction(): Promise<{ ok: boolean; rows?: CommissionRow[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, rows: await listCommissions(tid) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function saveCommissionAction(category: string, rate: number): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!category.trim()) return { ok: false, error: "Kategori adı gerekli." };
+  try { await upsertCommission(tid, { category, rate }); return { ok: true }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function deleteCommissionAction(id: string): Promise<{ ok: boolean }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false };
+  try { await deleteCommission(tid, id); return { ok: true }; }
+  catch { return { ok: false }; }
+}
+
+/** Trendyol'daki TÜM yaprak kategorileri 0 komisyonla ekler (var olan oranlara dokunmaz). */
+export async function importAllCategoriesAction(channelId: string): Promise<{ ok: boolean; added?: number; total?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const m = await mpCreds(channelId);
+  if (!m) return { ok: false, error: "Pazaryeri bulunamadı." };
+  try {
+    const adapter = getMarketplaceAdapter(m.type);
+    const cats = adapter.listAllCategories ? await adapter.listAllCategories(m.c) : await adapter.searchCategories(m.c, "");
+    const names = cats.map((c) => c.path).filter(Boolean);
+    if (names.length === 0) return { ok: false, error: "Kategori bulunamadı." };
+    const added = await bulkAddCommissionCategories(tid, names);
+    return { ok: true, added, total: names.length };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function bulkSaveCommissionsAction(rows: ParsedCommission[]): Promise<{ ok: boolean; saved?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, saved: await bulkSetCommissions(tid, rows) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Bir kategori için kayıtlı komisyon oranı (hesaplayıcı otomatik-doldurma). */
+export async function getCommissionRateAction(category: string): Promise<{ ok: boolean; rate: number | null }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, rate: null };
+  try { return { ok: true, rate: await findCommissionRate(tid, category) }; }
+  catch { return { ok: false, rate: null }; }
+}
+
+/** Serbest metinden AI ile komisyon satırları çıkar (kaydetmez, önizleme döner). */
+export async function importCommissionsFromText(text: string): Promise<{ ok: boolean; rows?: ParsedCommission[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!text.trim()) return { ok: false, error: "Metin boş." };
+  const cfg = await getActiveAiConfigForTenant(tid);
+  if (!cfg || !cfg.apiKey) return { ok: false, error: "AI anahtarı yok — Araçlar > Entegrasyonlar'dan model seçip API anahtarını girin." };
+  try { return { ok: true, rows: await extractCommissionsFromText(cfg, text) }; }
+  catch (e) { return { ok: false, error: "AI çıkarımı başarısız: " + (e as Error).message }; }
+}
+
+/** PDF'ten metni çıkarıp AI ile komisyon satırları döndürür (kaydetmez, önizleme). */
+export async function importCommissionsFromPdf(formData: FormData): Promise<{ ok: boolean; rows?: ParsedCommission[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const file = formData.get("pdf");
+  if (!(file instanceof File)) return { ok: false, error: "PDF dosyası gerekli." };
+  const cfg = await getActiveAiConfigForTenant(tid);
+  if (!cfg || !cfg.apiKey) return { ok: false, error: "AI anahtarı yok — Araçlar > Entegrasyonlar'dan model seçip API anahtarını girin." };
+  try {
+    const text = await pdfToText(await file.arrayBuffer());
+    if (!text.trim()) return { ok: false, error: "PDF'ten metin çıkarılamadı (taranmış/görsel PDF olabilir)." };
+    return { ok: true, rows: await extractCommissionsFromText(cfg, text) };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

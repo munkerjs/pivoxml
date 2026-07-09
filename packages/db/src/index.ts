@@ -113,6 +113,8 @@ export {
   ACTIVITY_TYPES, ACTIVITY_LABEL,
 } from "./supplier-crm";
 export type { ActivityType, SupplierActivityRow, SupplierActivityInput } from "./supplier-crm";
+export { listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, findCommissionRate } from "./marketplace-commissions";
+export type { CommissionRow, CommissionInput } from "./marketplace-commissions";
 export { getSmtpSettings, getSmtpCredentials, saveSmtpSettings } from "./smtp-settings";
 export type { SmtpSettingsRow, SmtpSettingsInput, SmtpCredentials } from "./smtp-settings";
 export {

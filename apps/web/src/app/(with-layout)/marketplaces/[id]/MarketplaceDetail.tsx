@@ -13,10 +13,11 @@ import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Modal } from "@/components/ui/Modal";
 import { Offcanvas } from "@/components/ui/Offcanvas";
-import { Plus, PackageSearch, SlidersHorizontal } from "lucide-react";
-import type { MpProduct, MpOrder } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs, listPublishTargets, getPublishFacets } from "../actions";
-import type { SyncLogRow, MscPublishTarget, PublishTargetFilter, PublishFilterFacets } from "@velocity/db";
+import { Plus, PackageSearch, SlidersHorizontal, Upload, FileText, Sparkles } from "lucide-react";
+import type { MpProduct, MpOrder, MpCategory } from "@/lib/marketplace/types";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, bulkSaveCommissionsAction, getCommissionRateAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories } from "../actions";
+import type { SyncLogRow, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow } from "@velocity/db";
+import type { ParsedCommission } from "@/lib/marketplace/commissionImport";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
 
@@ -94,7 +95,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
           {active === "products" && <ProductsTab channelId={channel.id} />}
           {active === "orders" && <OrdersTab channelId={channel.id} />}
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
-          {active === "commission" && <CommissionTab />}
+          {active === "commission" && <CommissionTab channelId={channel.id} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}
           {active === "settings" && <SettingsTab channel={channel} />}
         </div>
@@ -103,23 +104,36 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   );
 }
 
-// ————————————————————————— Komisyon Hesabı —————————————————————————
-function CommissionTab() {
+// ————————————————————————— Komisyon Hesabı + Oranları —————————————————————————
+function CommissionTab({ channelId }: { channelId: string }) {
+  const [category, setCategory] = React.useState("");
   const [salePrice, setSalePrice] = React.useState("100");
   const [commission, setCommission] = React.useState("15");
+  const [autoRate, setAutoRate] = React.useState<number | null>(null);
+  const [notFound, setNotFound] = React.useState(false); // kategori girildi ama komisyon kaydı yok
   const [cargo, setCargo] = React.useState("0");
   const [service, setService] = React.useState("0");
   const [cost, setCost] = React.useState("0");
 
+  // Kategori yazınca kayıtlı komisyon oranını otomatik uygula (debounce).
+  React.useEffect(() => {
+    if (!category.trim()) { setAutoRate(null); setNotFound(false); return; }
+    const h = setTimeout(async () => {
+      const r = await getCommissionRateAction(category);
+      if (r.ok && r.rate != null) { setAutoRate(r.rate); setNotFound(false); setCommission(String(r.rate)); }
+      else { setAutoRate(null); setNotFound(true); }
+    }, 400);
+    return () => clearTimeout(h);
+  }, [category]);
+
   const n = (v: string) => parseFloat(v.replace(",", ".")) || 0;
   const sale = n(salePrice), comPct = n(commission), cargoC = n(cargo), svc = n(service), c = n(cost);
   const comAmt = sale * comPct / 100;
-  const deductions = comAmt + cargoC + svc;
-  const payout = sale - deductions;      // eline geçen (KDV/stopaj hariç kabaca)
-  const profit = payout - c;             // net kâr
+  const payout = sale - (comAmt + cargoC + svc);
+  const profit = payout - c;
   const margin = sale > 0 ? (profit / sale) * 100 : 0;
 
-  const Row = ({ label, val, tone }: { label: string; val: number; tone?: "neg" | "pos" | "muted" }) => (
+  const Row = ({ label, val, tone }: { label: string; val: number; tone?: "neg" | "pos" }) => (
     <div className="flex items-center justify-between border-b py-2 text-sm last:border-0">
       <span className="text-muted-foreground">{label}</span>
       <span className={`tabular-nums font-medium ${tone === "neg" ? "text-destructive" : tone === "pos" ? "text-emerald-600" : ""}`}>{money(val)}</span>
@@ -127,34 +141,191 @@ function CommissionTab() {
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card><CardContent className="space-y-3 pt-6">
-        <h3 className="flex items-center gap-2 text-sm font-semibold"><Calculator className="size-4 text-primary" /> Komisyon & Net Kazanç Hesabı</h3>
-        <p className="text-xs text-muted-foreground">Trendyol kategori komisyon oranını satıcı panelinden girin (kategoriye göre değişir). Değerler KDV dahil satış fiyatı üzerinden hesaplanır.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Satış Fiyatı (KDV dahil ₺)"><Input type="number" min="0" step="0.01" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} /></Field>
-          <Field label="Komisyon Oranı (%)"><Input type="number" min="0" step="0.1" value={commission} onChange={(e) => setCommission(e.target.value)} /></Field>
-          <Field label="Kargo / Desi Bedeli (₺)"><Input type="number" min="0" step="0.01" value={cargo} onChange={(e) => setCargo(e.target.value)} /></Field>
-          <Field label="Hizmet / İşlem Bedeli (₺)"><Input type="number" min="0" step="0.01" value={service} onChange={(e) => setService(e.target.value)} /></Field>
-          <Field label="Ürün Maliyeti (₺, opsiyonel)"><Input type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>
-        </div>
-      </CardContent></Card>
+    <div className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card><CardContent className="space-y-3 pt-6">
+          <h3 className="flex items-center gap-2 text-sm font-semibold"><Calculator className="size-4 text-primary" /> Komisyon & Net Kazanç Hesabı</h3>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Kategori <span className="font-normal text-muted-foreground">(yazınca kayıtlı oran uygulanır)</span></Label>
+            <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Ör. Yapışkanlı Not Kağıtları" />
+            {autoRate != null && <p className="text-[11px] text-emerald-600">Kayıtlı komisyon oranı uygulandı: %{autoRate}</p>}
+            {notFound && <p className="text-[11px] text-amber-600">⚠ Bu kategorinin komisyonu girilmedi — %{commission || 0} ile hesaplandı. Aşağıdan ekleyebilirsiniz.</p>}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Satış Fiyatı (KDV dahil ₺)"><Input type="number" min="0" step="0.01" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} /></Field>
+            <Field label="Komisyon Oranı (%)"><Input type="number" min="0" step="0.1" value={commission} onChange={(e) => { setCommission(e.target.value); setAutoRate(null); }} /></Field>
+            <Field label="Kargo / Desi Bedeli (₺)"><Input type="number" min="0" step="0.01" value={cargo} onChange={(e) => setCargo(e.target.value)} /></Field>
+            <Field label="Hizmet / İşlem Bedeli (₺)"><Input type="number" min="0" step="0.01" value={service} onChange={(e) => setService(e.target.value)} /></Field>
+            <Field label="Ürün Maliyeti (₺, opsiyonel)"><Input type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>
+          </div>
+        </CardContent></Card>
 
-      <Card><CardContent className="pt-6">
-        <h3 className="mb-3 text-sm font-semibold">Sonuç</h3>
-        <Row label="Satış Fiyatı" val={sale} />
-        <Row label={`Komisyon (%${comPct})`} val={-comAmt} tone="neg" />
-        <Row label="Kargo / Desi" val={-cargoC} tone="neg" />
-        <Row label="Hizmet Bedeli" val={-svc} tone="neg" />
-        <div className="flex items-center justify-between border-y-2 py-2 text-sm font-semibold">
-          <span>Eline Geçen</span><span className="tabular-nums">{money(payout)}</span>
+        <Card><CardContent className="pt-6">
+          <h3 className="mb-3 text-sm font-semibold">Sonuç</h3>
+          <Row label="Satış Fiyatı" val={sale} />
+          <Row label={`Komisyon (%${comPct})`} val={-comAmt} tone="neg" />
+          <Row label="Kargo / Desi" val={-cargoC} tone="neg" />
+          <Row label="Hizmet Bedeli" val={-svc} tone="neg" />
+          <div className="flex items-center justify-between border-y-2 py-2 text-sm font-semibold">
+            <span>Eline Geçen</span><span className="tabular-nums">{money(payout)}</span>
+          </div>
+          {c > 0 && <Row label="Ürün Maliyeti" val={-c} tone="neg" />}
+          <div className="mt-2 flex items-center justify-between rounded-lg bg-muted/50 px-3 py-3">
+            <span className="text-sm font-medium">Net Kâr</span>
+            <span className={`text-lg font-bold tabular-nums ${profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>{money(profit)} · %{margin.toFixed(1)}</span>
+          </div>
+        </CardContent></Card>
+      </div>
+
+      <CommissionRates channelId={channelId} />
+    </div>
+  );
+}
+
+// ————————————————————————— Kategori Komisyon Oranları (yönetim + Trendyol çek + PDF/AI içe aktarma) —————————————————————————
+function CommissionRates({ channelId }: { channelId: string }) {
+  const [rows, setRows] = React.useState<CommissionRow[]>([]);
+  const [newCat, setNewCat] = React.useState("");
+  const [newRate, setNewRate] = React.useState("");
+  const [catHits, setCatHits] = React.useState<MpCategory[]>([]);
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [pulling, setPulling] = React.useState(false);
+  const [q, setQ] = React.useState("");
+
+  const load = React.useCallback(async () => { const r = await listCommissionsAction(); if (r.ok) setRows(r.rows ?? []); }, []);
+  React.useEffect(() => { load(); }, [load]);
+
+  // Kategori adı yazınca Trendyol'dan öner (debounce).
+  React.useEffect(() => {
+    if (newCat.trim().length < 2) { setCatHits([]); return; }
+    const h = setTimeout(async () => { const r = await searchMpCategories(channelId, newCat); if (r.ok) setCatHits((r.items ?? []).slice(0, 8)); }, 350);
+    return () => clearTimeout(h);
+  }, [newCat, channelId]);
+
+  const add = async () => {
+    if (!newCat.trim()) return;
+    const r = await saveCommissionAction(newCat, parseFloat(newRate.replace(",", ".")) || 0);
+    if (r.ok) { setNewCat(""); setNewRate(""); setCatHits([]); toast.success("Eklendi."); load(); } else toast.error(r.error ?? "Eklenemedi");
+  };
+  const del = async (id: string) => { setRows((c) => c.filter((x) => x.id !== id)); await deleteCommissionAction(id); };
+  const pullAll = async () => {
+    setPulling(true);
+    const r = await importAllCategoriesAction(channelId);
+    setPulling(false);
+    if (r.ok) { toast.success(`${r.added} yeni kategori eklendi (toplam ${r.total}). Komisyonlarını yanlarına yazın.`); load(); }
+    else toast.error(r.error ?? "Kategoriler çekilemedi");
+  };
+
+  const filtered = q.trim() ? rows.filter((r) => r.category.toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))) : rows;
+
+  return (
+    <Card><CardContent className="space-y-3 pt-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><FileText className="size-4 text-primary" /> Kategori Komisyon Oranları <Badge variant="secondary">{rows.length}</Badge></h3>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={pullAll} disabled={pulling}>{pulling ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Trendyol Kategorilerini Çek</Button>
+          <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><Upload className="size-4" /> PDF / Metinden İçe Aktar (AI)</Button>
         </div>
-        {c > 0 && <Row label="Ürün Maliyeti" val={-c} tone="neg" />}
-        <div className="mt-2 flex items-center justify-between rounded-lg bg-muted/50 px-3 py-3">
-          <span className="text-sm font-medium">Net Kâr</span>
-          <span className={`text-lg font-bold tabular-nums ${profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>{money(profit)} · %{margin.toFixed(1)}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">Trendyol kategori komisyon oranlarını kaydedin; hesaplayıcı kategoriye göre otomatik kullanır. &quot;Trendyol Kategorilerini Çek&quot; tüm kategorileri boş komisyonla ekler — siz yalnız oranları yazarsınız.</p>
+
+      <div className="relative flex flex-wrap items-end gap-2 rounded-lg border p-2">
+        <div className="relative flex-1 space-y-1">
+          <Label className="text-xs">Kategori</Label>
+          <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Kategori adı (Trendyol'dan önerilir)" className="h-8" />
+          {catHits.length > 0 && (
+            <div className="absolute z-10 mt-1 max-h-40 w-full overflow-auto rounded-md border bg-popover shadow-md">
+              {catHits.map((h) => (
+                <button key={h.id} type="button" onClick={() => { setNewCat(h.path); setCatHits([]); }} className="block w-full border-b px-2 py-1.5 text-left text-xs last:border-0 hover:bg-accent">{h.path}</button>
+              ))}
+            </div>
+          )}
         </div>
-      </CardContent></Card>
+        <div className="w-24 space-y-1"><Label className="text-xs">Komisyon %</Label><Input type="number" min="0" step="0.1" value={newRate} onChange={(e) => setNewRate(e.target.value)} className="h-8" /></div>
+        <Button size="sm" onClick={add}><Plus className="size-4" /> Ekle</Button>
+      </div>
+
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Kayıtlı kategorilerde ara…" className="h-8" />
+
+      <div className="max-h-72 overflow-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-muted/50"><tr className="text-left text-xs text-muted-foreground"><th className="p-2">Kategori</th><th className="p-2 text-right">Komisyon</th><th className="w-10 p-2" /></tr></thead>
+          <tbody>
+            {filtered.length === 0 && <tr><td colSpan={3} className="p-4 text-center text-muted-foreground">{rows.length === 0 ? "Henüz oran yok. Trendyol'dan çekin, manuel ekleyin veya PDF/metinden içe aktarın." : "Aramayla eşleşen yok."}</td></tr>}
+            {filtered.map((r) => (
+              <tr key={r.id} className="border-t">
+                <td className="p-2">{r.category}</td>
+                <td className="p-2 text-right tabular-nums font-medium">%{r.rate}</td>
+                <td className="p-2"><button onClick={() => del(r.id)} className="text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Komisyon Oranlarını İçe Aktar (AI)" className="max-w-2xl">
+        <ImportCommissions onDone={() => { setImportOpen(false); load(); }} />
+      </Modal>
+    </CardContent></Card>
+  );
+}
+
+function ImportCommissions({ onDone }: { onDone: () => void }) {
+  const [text, setText] = React.useState("");
+  const [rows, setRows] = React.useState<ParsedCommission[] | null>(null);
+  const [busy, setBusy] = React.useState<"text" | "pdf" | "save" | null>(null);
+  const fileRef = React.useRef<HTMLInputElement>(null);
+
+  const fromText = async () => {
+    setBusy("text");
+    const r = await importCommissionsFromText(text);
+    setBusy(null);
+    if (r.ok) { setRows(r.rows ?? []); if ((r.rows ?? []).length === 0) toast.info("Satır bulunamadı."); } else toast.error(r.error ?? "Hata");
+  };
+  const fromPdf = async (file: File) => {
+    setBusy("pdf");
+    const fd = new FormData(); fd.append("pdf", file);
+    const r = await importCommissionsFromPdf(fd);
+    setBusy(null);
+    if (r.ok) { setRows(r.rows ?? []); if ((r.rows ?? []).length === 0) toast.info("Satır bulunamadı."); } else toast.error(r.error ?? "Hata");
+  };
+  const save = async () => {
+    if (!rows?.length) return;
+    setBusy("save");
+    const r = await bulkSaveCommissionsAction(rows);
+    setBusy(null);
+    if (r.ok) { toast.success(`${r.saved} komisyon oranı kaydedildi.`); onDone(); } else toast.error(r.error ?? "Kaydedilemedi");
+  };
+
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">Trendyol&apos;un komisyon <strong>PDF</strong>&apos;ini yükleyin ya da tabloyu kopyalayıp aşağıya <strong>yapıştırın</strong>. AI kategori→komisyon çiftlerini çıkarır; onaylayınca kaydedilir.</p>
+      <div className="flex flex-wrap gap-2">
+        <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) fromPdf(f); e.currentTarget.value = ""; }} />
+        <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={busy !== null}>{busy === "pdf" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} PDF Yükle</Button>
+      </div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} placeholder="…veya komisyon tablosunu buraya yapıştırın" className="w-full rounded-md border border-input bg-background p-2 text-sm" />
+      <div className="flex justify-end">
+        <Button variant="outline" size="sm" onClick={fromText} disabled={busy !== null || !text.trim()}>{busy === "text" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Metinden Çıkar</Button>
+      </div>
+
+      {rows && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium">{rows.length} satır bulundu</span>
+            <Button size="sm" onClick={save} disabled={busy !== null || rows.length === 0}>{busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null} Tümünü Kaydet</Button>
+          </div>
+          <div className="max-h-64 overflow-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i} className="border-t first:border-0"><td className="p-2">{r.category}</td><td className="p-2 text-right tabular-nums font-medium">%{r.rate}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

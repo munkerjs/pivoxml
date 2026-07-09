@@ -51,6 +51,8 @@ export interface MarketplaceAdapter {
   orderStatusLabel(status: string): { label: string; tone: "default" | "success" | "warning" | "destructive" };
   testConnection(c: ChannelCredentials): Promise<{ ok: boolean; error?: string }>;
   searchCategories(c: ChannelCredentials, q: string): Promise<MpCategory[]>;
+  /** Tüm yaprak kategoriler (komisyon tablosunu doldurmak için). Opsiyonel — yoksa searchCategories("") kullanılır. */
+  listAllCategories?(c: ChannelCredentials): Promise<MpCategory[]>;
   fetchCategoryAttributes(c: ChannelCredentials, categoryId: number): Promise<MpAttribute[]>;
   searchBrands(c: ChannelCredentials, q: string): Promise<MpBrand[]>;
   fetchProducts(c: ChannelCredentials, page: number, size: number, q?: string): Promise<{ items: MpProduct[]; total: number }>;

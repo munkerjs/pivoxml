@@ -87,6 +87,10 @@ export const trendyolAdapter: MarketplaceAdapter = {
     return hits.slice(0, 50);
   },
 
+  async listAllCategories(c) {
+    return (await allCategories(c)).filter((x) => x.leaf);
+  },
+
   async fetchCategoryAttributes(c, categoryId) {
     const res = await tyRequest(c, `/product/product-categories/${categoryId}/attributes`);
     if (!res.ok) throw new Error(await tyError(res));
