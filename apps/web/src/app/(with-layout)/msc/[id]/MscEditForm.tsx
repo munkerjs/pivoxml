@@ -488,9 +488,16 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         )}
       </form>
 
-      <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title={`Siteye Yayınla (${publishCh ? (PLATFORM_LABEL[channels.find((x) => x.id === publishCh)?.type ?? ""] ?? "Site") : "Site"})`} className="max-w-2xl">
-        {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={channels.find((x) => x.id === publishCh)?.type ?? "woocommerce"} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
-      </Modal>
+      {(() => {
+        const pubType = publishCh ? channels.find((x) => x.id === publishCh)?.type : undefined;
+        const isMp = !!pubType && ["trendyol", "hepsiburada", "n11"].includes(pubType);
+        const label = PLATFORM_LABEL[pubType ?? ""] ?? (isMp ? "Pazaryeri" : "Site");
+        return (
+          <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title={`${isMp ? "Pazaryerine" : "Siteye"} Yayınla (${label})`} className={isMp ? "max-w-4xl" : "max-w-2xl"}>
+            {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={pubType ?? "woocommerce"} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
+          </Modal>
+        );
+      })()}
 
       <Modal open={ai.running} onClose={() => {}} title="AI ile İçerik Üretiliyor" className="max-w-md">
         <div className="space-y-4">

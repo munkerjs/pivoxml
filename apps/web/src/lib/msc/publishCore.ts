@@ -85,6 +85,15 @@ export function marketplaceExVatPrice(msc: MscRow): number {
 /** Siteye giden toplam stok = MSC/XML stoğu + yayına özel manuel stok. */
 export const channelStock = (msc: MscRow, manualStock: number | null | undefined) => (msc.stock ?? 0) + (manualStock || 0);
 
+/** Trendyol platform limiti: 20.000 ve üzeri stok reddedilir. */
+export const MP_STOCK_HARD_CAP = 19999;
+/** Pazaryerine giden stok = channelStock, kullanıcı maks. sınırı ve platform hard-cap'i (19999) ile kısıtlı. */
+export const marketplaceQuantity = (msc: MscRow, manualStock: number | null | undefined, maxStock: number | null | undefined) => {
+  const base = channelStock(msc, manualStock);
+  const userCap = maxStock != null && maxStock > 0 ? maxStock : Infinity;
+  return Math.max(0, Math.min(base, userCap, MP_STOCK_HARD_CAP));
+};
+
 /** "Güncellenecek Alanlar" süzgeci: var olan üründe yalnız seçili alanlar; yeni üründe/`null`da hepsi. */
 export function fieldGate(updateFields: string[] | null | undefined, isUpdate: boolean) {
   const gate = isUpdate && Array.isArray(updateFields);
@@ -122,7 +131,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       const sale = Number((exVat * (1 + vat / 100)).toFixed(2));
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
-      if (wantStock) item.quantity = channelStock(msc, pub.manualStock);
+      if (wantStock) item.quantity = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);
       try {
         const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
         if (r.ok) {

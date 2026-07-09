@@ -617,6 +617,13 @@
       "when": 1783420011000,
       "tag": "0087_supplier_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1783420012000,
+      "tag": "0088_mp_max_stock",
+      "breakpoints": true
     }
   ]
 }

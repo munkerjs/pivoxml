@@ -12,7 +12,7 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
-  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, channelStock, fieldGate,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, channelStock, marketplaceQuantity, fieldGate,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -494,7 +494,7 @@ export async function resyncPublishedFull(mscId: string): Promise<{ ok: boolean;
       const sale = Number((exVat * (1 + vat / 100)).toFixed(2)); // pazaryeri fiyatı KDV DAHİL
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
-      if (wantStock) item.quantity = channelStock(mpMsc, pub.manualStock);
+      if (wantStock) item.quantity = marketplaceQuantity(mpMsc, pub.manualStock, pub.mpMaxStock);
       try {
         const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
         if (r.ok) { updated++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "manual" }]).catch(() => {}); }
@@ -617,6 +617,7 @@ export interface MpPublishSettings {
   cargoCompanyId: number;
   attributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[];
   manualStock: number;
+  maxStock?: number | null;
   updateFields?: string[] | null;
 }
 
@@ -645,6 +646,7 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
     cargoCompanyId: s.cargoCompanyId,
     mpAttributes: s.attributes,
     manualStock: s.manualStock,
+    mpMaxStock: s.maxStock ?? null,
     updateFields: s.updateFields ?? null,
   });
   const pub = await getPublication(tid, mscId, channelId);
@@ -661,7 +663,7 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
     productMainId: (msc.modelNo ?? msc.sku ?? barcode).slice(0, 40),
     brandId: s.brandId,
     categoryId: s.categoryId,
-    quantity: channelStock(msc, s.manualStock),
+    quantity: marketplaceQuantity(msc, s.manualStock, s.maxStock),
     stockCode: (msc.sku ?? barcode).slice(0, 100),
     dimensionalWeight: Math.max(1, Math.round(parseFloat(msc.weight ?? "") || 1)),
     description: (msc.longDescription || msc.shortDescription || msc.name).slice(0, 30000),
@@ -674,7 +676,7 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
   });
   if (!r.ok) return { ok: false, error: r.error };
   if (pub && r.batchId) await upsertPublication(tid, { mscId, channelId, mpBatchId: r.batchId });
-  await insertSyncLogs(tid, [{ channelId, mscId, sku: barcode, action: "publish", salePrice: sale, quantity: channelStock(msc, s.manualStock), batchId: r.batchId ?? null, source: "publish" }]).catch(() => {});
+  await insertSyncLogs(tid, [{ channelId, mscId, sku: barcode, action: "publish", salePrice: sale, quantity: marketplaceQuantity(msc, s.manualStock, s.maxStock), batchId: r.batchId ?? null, source: "publish" }]).catch(() => {});
   return { ok: true, batchId: r.batchId };
 }
 
@@ -707,7 +709,9 @@ export async function linkMarketplaceProduct(mscId: string, channelId: string, b
   // Barkod gerçekten mağazada var mı? (yanlış bağlamayı önle)
   const found = await getMarketplaceAdapter(c.type).fetchProducts(c, 0, 1, b);
   const hit = found.items.find((x) => x.barcode === b);
-  if (!hit) return { ok: false, error: "Bu barkod mağazanızda bulunamadı — önce 'Trendyol'a Gönder' ile ürünü açın." };
+  // "Mevcut Ürüne Bağla" YALNIZ kendi mağazanızdaki ürünleri sorgular (Trendyol başka satıcıların
+  // kataloğunu API ile sorgulatmaz). Barkod başka satıcıda varsa "Trendyol'a Gönder" o içeriğe otomatik eşler.
+  if (!hit) return { ok: false, error: "Bu barkod SİZİN mağazanızda satışta değil. Ürünü ilk kez açıyorsanız 'Trendyol'a Gönder'i kullanın — barkod Trendyol kataloğunda başka satıcıda varsa gönderim o içeriğe otomatik eşlenir." };
   await upsertPublication(tid, { mscId, channelId, externalSku: b, updateFields: null });
   const pub = await getPublication(tid, mscId, channelId);
   if (pub) await setPublicationResult(tid, pub.id, { status: "published", lastPublishedAt: new Date() });
