@@ -1,10 +1,11 @@
 import { notFound, redirect } from "next/navigation";
-import { getSupplier, getSupplierScorecard } from "@velocity/db";
+import { getSupplier, getSupplierScorecard, listSupplierActivities } from "@velocity/db";
 import { ClipboardCheck, Wallet, Coins, PackageCheck, XCircle, Timer } from "lucide-react";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { SupplierForm } from "../SupplierForm";
+import SupplierCrm from "./SupplierCrm";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,9 @@ export default async function EditSupplierPage({ params }: { params: Promise<{ i
   const supplier = await getSupplier(tenantId, id);
   if (!supplier) notFound();
   const sc = await getSupplierScorecard(tenantId, id);
+  const activities = (await listSupplierActivities(tenantId, id)).map((a) => ({
+    ...a, dueDate: a.dueDate ? a.dueDate.toISOString() : null, createdAt: a.createdAt.toISOString(),
+  }));
 
   const cells = [
     { label: "Sipariş", value: String(sc.poCount), icon: ClipboardCheck, tint: "text-sky-600" },
@@ -46,6 +50,8 @@ export default async function EditSupplierPage({ params }: { params: Promise<{ i
         </div>
         {sc.poCount === 0 && <p className="mt-3 text-xs text-muted-foreground">Bu tedarikçiye henüz satın alma siparişi verilmemiş.</p>}
       </CardContent></Card>
+
+      <SupplierCrm supplierId={id} initial={activities} />
 
       <Card><CardContent><SupplierForm supplier={supplier} /></CardContent></Card>
     </div>

@@ -70,6 +70,21 @@ export const goodsReceiptLines = pgTable("goods_receipt_lines", {
   receiptIdx: index("goods_receipt_lines_receipt_idx").on(t.receiptId),
 }));
 
+/** Tedarikçi CRM aktivitesi: not / görüşme günlüğü / hatırlatma-görev. */
+export const supplierActivities = pgTable("supplier_activities", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  type: text("type").notNull().default("note"), // note|call|email|meeting|task
+  note: text("note").notNull().default(""),
+  dueDate: timestamp("due_date", { withTimezone: true }), // görev/hatırlatma için
+  done: boolean("done").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  supplierIdx: index("supplier_activities_supplier_idx").on(t.supplierId),
+  tenantIdx: index("supplier_activities_tenant_idx").on(t.tenantId),
+}));
+
 /** PO satır kalemi. Ürün (MSC) opsiyonel — serbest kalem de girilebilir. */
 export const purchaseOrderItems = pgTable("purchase_order_items", {
   id: uuid("id").primaryKey().defaultRandom(),

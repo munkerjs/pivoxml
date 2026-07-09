@@ -610,6 +610,13 @@
       "when": 1783420010000,
       "tag": "0086_po_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1783420011000,
+      "tag": "0087_supplier_activities",
+      "breakpoints": true
     }
   ]
 }
