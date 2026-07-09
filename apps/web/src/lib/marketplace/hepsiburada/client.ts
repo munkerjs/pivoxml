@@ -26,12 +26,16 @@ export function hbMerchantId(c: ChannelCredentials): string {
 }
 
 function hbHeaders(c: ChannelCredentials): Record<string, string> {
-  const user = c.consumerKey ?? "", pass = c.consumerSecret ?? "";
-  if (!user || !pass) throw new Error("Hepsiburada API kullanıcı adı/parolası tanımlı değil.");
+  // Hepsiburada panelinde tek gizli kimlik "Servis Anahtarı"dır → consumerSecret'te saklanır.
+  // Kimlik: Basic base64(merchantId:serviceKey). (DOĞRULA: bazı Hepsiburada uçları Bearer {serviceKey}
+  // ister; canlı SIT anahtarıyla ilk istekte 401 gelirse Bearer'a çevrilecek.)
+  const serviceKey = (c.consumerSecret ?? "").trim();
+  if (!serviceKey) throw new Error("Hepsiburada Servis Anahtarı tanımlı değil.");
+  const merchantId = hbMerchantId(c);
   return {
-    Authorization: "Basic " + Buffer.from(`${user}:${pass}`).toString("base64"),
+    Authorization: "Basic " + Buffer.from(`${merchantId}:${serviceKey}`).toString("base64"),
     // Hepsiburada entegrasyon kuralı: User-Agent = merchantId (zorunlu).
-    "User-Agent": hbMerchantId(c),
+    "User-Agent": merchantId,
     "Content-Type": "application/json",
     Accept: "application/json",
   };

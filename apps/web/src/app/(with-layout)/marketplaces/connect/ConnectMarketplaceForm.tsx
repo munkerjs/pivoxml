@@ -19,8 +19,9 @@ export function ConnectMarketplaceForm({ meta }: { meta: MpProviderMeta }) {
   const [testResult, setTestResult] = React.useState<{ ok: boolean; error?: string } | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => { setF((s) => ({ ...s, [k]: e.target.value })); setTestResult(null); };
 
-  const input = (): MarketplaceInput => ({ name: f.name, type: meta.key as ChannelType, sellerId: f.sellerId, apiKey: f.apiKey, apiSecret: f.apiSecret, testMode: f.testMode });
-  const valid = f.name.trim() && (!meta.sellerIdRequired || f.sellerId.trim()) && f.apiKey.trim() && f.apiSecret.trim();
+  const keyRequired = meta.apiKeyRequired !== false; // false → sağlayıcının tek gizli anahtarı var (yalnız secret alanı)
+  const input = (): MarketplaceInput => ({ name: f.name, type: meta.key as ChannelType, sellerId: f.sellerId, apiKey: keyRequired ? f.apiKey : "", apiSecret: f.apiSecret, testMode: f.testMode });
+  const valid = f.name.trim() && (!meta.sellerIdRequired || f.sellerId.trim()) && (!keyRequired || f.apiKey.trim()) && f.apiSecret.trim();
 
   const test = async () => {
     if (!valid) { toast.error("Zorunlu alanları doldurun."); return; }
@@ -52,10 +53,14 @@ export function ConnectMarketplaceForm({ meta }: { meta: MpProviderMeta }) {
       </div>
 
       <Field label={`${meta.sellerIdLabel}${meta.sellerIdRequired ? " *" : ""}`}><Input value={f.sellerId} onChange={set("sellerId")} className="font-mono" /></Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={`${meta.apiKeyLabel} *`}><Input value={f.apiKey} onChange={set("apiKey")} className="font-mono" autoComplete="off" /></Field>
+      {keyRequired ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={`${meta.apiKeyLabel} *`}><Input value={f.apiKey} onChange={set("apiKey")} className="font-mono" autoComplete="off" /></Field>
+          <Field label={`${meta.apiSecretLabel} *`}><Input type="password" value={f.apiSecret} onChange={set("apiSecret")} className="font-mono" autoComplete="new-password" /></Field>
+        </div>
+      ) : (
         <Field label={`${meta.apiSecretLabel} *`}><Input type="password" value={f.apiSecret} onChange={set("apiSecret")} className="font-mono" autoComplete="new-password" /></Field>
-      </div>
+      )}
 
       {testResult && (
         <div className={`flex items-start gap-2 rounded-md border p-3 text-sm ${testResult.ok ? "border-emerald-500/40 bg-emerald-500/5 text-emerald-700" : "border-destructive/40 bg-destructive/5 text-destructive"}`}>

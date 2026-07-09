@@ -29,6 +29,12 @@ export interface MpChannelView { id: string; name: string; type: string; sellerI
 
 const money = (n: number, cur = "TRY") => n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + (cur === "TRY" ? " ₺" : ` ${cur}`);
 const MP_TYPE_LABEL: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
+// Ayarlar formundaki kimlik alan etiketleri (registry'yi client'a bundle etmemek için burada tekrar).
+const MP_CRED_META: Record<string, { sellerIdLabel: string; keyLabel: string; secretLabel: string; singleKey: boolean }> = {
+  trendyol: { sellerIdLabel: "Satıcı ID (Cari ID)", keyLabel: "API Key", secretLabel: "API Secret", singleKey: false },
+  hepsiburada: { sellerIdLabel: "Mağaza ID (Merchant ID)", keyLabel: "—", secretLabel: "Servis Anahtarı", singleKey: true },
+  n11: { sellerIdLabel: "Mağaza ID", keyLabel: "App Key", secretLabel: "App Secret", singleKey: false },
+};
 
 const STATUS_OPTS = [
   { value: "Created", label: "Yeni" }, { value: "Picking", label: "Hazırlanıyor" }, { value: "Invoiced", label: "Faturalandı" },
@@ -882,6 +888,7 @@ function SettingsTab({ channel }: { channel: MpChannelView }) {
   const [f, setF] = React.useState({ name: channel.name, sellerId: channel.sellerId ?? "", apiKey: "", apiSecret: "", testMode: channel.testMode, status: channel.status });
   const [busy, setBusy] = React.useState<"save" | "test" | "del" | null>(null);
   const [delOpen, setDelOpen] = React.useState(false);
+  const cm = MP_CRED_META[channel.type] ?? { sellerIdLabel: "Satıcı ID", keyLabel: "API Key", secretLabel: "API Secret", singleKey: false };
 
   const save = async () => {
     setBusy("save");
@@ -908,11 +915,15 @@ function SettingsTab({ channel }: { channel: MpChannelView }) {
   return (
     <Card><CardContent className="max-w-xl space-y-4 pt-6">
       <div className="space-y-1.5"><Label>Hesap Adı</Label><Input value={f.name} onChange={(e) => setF((s) => ({ ...s, name: e.target.value }))} /></div>
-      <div className="space-y-1.5"><Label>Satıcı ID (Cari ID)</Label><Input value={f.sellerId} onChange={(e) => setF((s) => ({ ...s, sellerId: e.target.value }))} className="font-mono" /></div>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label>API Key</Label><Input value={f.apiKey} onChange={(e) => setF((s) => ({ ...s, apiKey: e.target.value }))} placeholder={channel.apiKey ? "•••• (değiştirmek için yazın)" : ""} className="font-mono" autoComplete="off" /></div>
-        <div className="space-y-1.5"><Label>API Secret</Label><Input type="password" value={f.apiSecret} onChange={(e) => setF((s) => ({ ...s, apiSecret: e.target.value }))} placeholder={channel.hasSecret ? "•••• (değiştirmek için yazın)" : ""} className="font-mono" autoComplete="new-password" /></div>
-      </div>
+      <div className="space-y-1.5"><Label>{cm.sellerIdLabel}</Label><Input value={f.sellerId} onChange={(e) => setF((s) => ({ ...s, sellerId: e.target.value }))} className="font-mono" /></div>
+      {cm.singleKey ? (
+        <div className="space-y-1.5"><Label>{cm.secretLabel}</Label><Input type="password" value={f.apiSecret} onChange={(e) => setF((s) => ({ ...s, apiSecret: e.target.value }))} placeholder={channel.hasSecret ? "•••• (değiştirmek için yazın)" : ""} className="font-mono" autoComplete="new-password" /></div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>{cm.keyLabel}</Label><Input value={f.apiKey} onChange={(e) => setF((s) => ({ ...s, apiKey: e.target.value }))} placeholder={channel.apiKey ? "•••• (değiştirmek için yazın)" : ""} className="font-mono" autoComplete="off" /></div>
+          <div className="space-y-1.5"><Label>{cm.secretLabel}</Label><Input type="password" value={f.apiSecret} onChange={(e) => setF((s) => ({ ...s, apiSecret: e.target.value }))} placeholder={channel.hasSecret ? "•••• (değiştirmek için yazın)" : ""} className="font-mono" autoComplete="new-password" /></div>
+        </div>
+      )}
       <div className="flex items-center justify-between rounded-lg border p-3">
         <div className="text-sm font-medium">Stage (Test) Ortamı</div>
         <Switch checked={f.testMode} onCheckedChange={(v) => setF((s) => ({ ...s, testMode: v }))} />

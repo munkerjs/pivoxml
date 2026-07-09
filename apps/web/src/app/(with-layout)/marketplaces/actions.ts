@@ -40,7 +40,8 @@ export async function createMarketplace(input: MarketplaceInput): Promise<{ ok: 
   if (!input.name.trim()) return { ok: false, error: "Ad zorunlu." };
   const meta = getProviderMeta(input.type);
   if ((meta?.sellerIdRequired ?? true) && !input.sellerId.trim()) return { ok: false, error: `${meta?.sellerIdLabel ?? "Satıcı ID"} zorunlu.` };
-  if (!input.apiKey || !input.apiSecret) return { ok: false, error: "API Key ve Secret zorunlu." };
+  const keyRequired = meta?.apiKeyRequired !== false;
+  if ((keyRequired && !input.apiKey) || !input.apiSecret) return { ok: false, error: keyRequired ? "API Key ve Secret zorunlu." : `${meta?.apiSecretLabel ?? "Gizli anahtar"} zorunlu.` };
   try {
     const { id } = await createChannel(tid, {
       name: input.name.trim(), type: input.type, storeUrl: "", authMethod: "rest_api",

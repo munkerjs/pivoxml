@@ -29,6 +29,8 @@ export interface MpProviderMeta {
   /** Kimlik alan etiketleri (ChannelCredentials → sellerId/consumerKey/consumerSecret). */
   sellerIdLabel: string; sellerIdRequired: boolean;
   apiKeyLabel: string; apiSecretLabel: string;
+  /** false → sağlayıcının tek gizli anahtarı vardır (yalnız "secret" alanı gösterilir; ör. Hepsiburada Servis Anahtarı). */
+  apiKeyRequired?: boolean;
   testModeLabel: string; testModeHelp: string;
   connectHint: string; // bağlama sayfası açıklaması
 }
@@ -46,10 +48,11 @@ export const MARKETPLACE_PROVIDERS: MpProviderMeta[] = [
   {
     key: "hepsiburada", label: "Hepsiburada", available: true,
     description: "Ürün açma, fiyat/stok senkronu ve sipariş takibi. (Adaptör altyapısı hazır — uçlar birlikte revize edilecek.)",
-    sellerIdLabel: "Merchant ID", sellerIdRequired: true,
-    apiKeyLabel: "API Kullanıcı Adı", apiSecretLabel: "API Parolası",
+    sellerIdLabel: "Mağaza ID (Merchant ID)", sellerIdRequired: true,
+    // Hepsiburada panelinde TEK gizli kimlik vardır: "Servis Anahtarı". API Key/Secret çifti yok.
+    apiKeyRequired: false, apiKeyLabel: "—", apiSecretLabel: "Servis Anahtarı",
     testModeLabel: "SIT (Test) Ortamı", testModeHelp: "Açıkken Hepsiburada SIT ortamına bağlanır (…-sit.hepsiburada.com). Gerçek mağaza için kapalı bırakın.",
-    connectHint: "Merchant ID ve API kullanıcı bilgilerinizi Hepsiburada satıcı panelindeki entegrasyon/erişim bilgilerinden alın.",
+    connectHint: "Mağaza ID ve Servis Anahtarınızı Hepsiburada satıcı panelindeki entegrasyon/servis yönetimi bölümünden alın.",
   },
   {
     key: "n11", label: "N11", available: true,
