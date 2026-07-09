@@ -22,7 +22,7 @@ export default function CreatePOForm({ suppliers }: { suppliers: Supplier[] }) {
   const [note, setNote] = React.useState("");
   const [items, setItems] = React.useState<Item[]>([]);
   const [q, setQ] = React.useState("");
-  const [results, setResults] = React.useState<{ id: string; name: string; sku: string | null; unitCost: number; currency: string; stock: number; supplierStock: number | null }[]>([]);
+  const [results, setResults] = React.useState<{ id: string; name: string; sku: string | null; unitCost: number; currency: string; stock: number; supplierStock: number | null; image: string | null }[]>([]);
   const [searching, setSearching] = React.useState(false);
   const [searched, setSearched] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -150,9 +150,14 @@ export default function CreatePOForm({ suppliers }: { suppliers: Supplier[] }) {
                 return (
                   <button key={r.id} onClick={() => addFromResult(r)} disabled={added}
                     className={`flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-left text-sm ${added ? "opacity-50" : "hover:border-primary/40"}`}>
-                    <span className="min-w-0">
-                      <span className="block truncate">{r.name}</span>
-                      <span className="text-xs text-muted-foreground">{r.sku || "—"} · elde {r.stock}{r.supplierStock != null && <span className="text-emerald-600"> · ted. {r.supplierStock}</span>}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      {r.image
+                        ? <img src={r.image} alt="" className="size-9 shrink-0 rounded border object-cover" />
+                        : <span className="size-9 shrink-0 rounded border bg-muted" />}
+                      <span className="min-w-0">
+                        <span className="block truncate">{r.name}</span>
+                        <span className="text-xs text-muted-foreground">{r.sku || "—"} · elde {r.stock}{r.supplierStock != null && <span className="text-emerald-600"> · ted. {r.supplierStock}</span>}</span>
+                      </span>
                     </span>
                     <span className="shrink-0 text-right">
                       <span className="block tabular-nums text-xs text-muted-foreground">{r.unitCost.toLocaleString("tr-TR")} {r.currency}</span>

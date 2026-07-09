@@ -85,7 +85,7 @@ export interface PurchaseOrderRow {
 }
 export interface PurchaseOrderItemRow {
   id: string; mscId: string | null; name: string; sku: string | null; supplierSku: string | null;
-  qty: number; unitCost: string; lineTotal: string; receivedQty: number;
+  qty: number; unitCost: string; lineTotal: string; receivedQty: number; image: string | null;
 }
 export interface PurchaseOrderDetail extends PurchaseOrderRow { items: PurchaseOrderItemRow[] }
 
@@ -168,7 +168,10 @@ export async function getPurchaseOrder(tenantId: string, id: string): Promise<Pu
       id: schema.purchaseOrderItems.id, mscId: schema.purchaseOrderItems.mscId, name: schema.purchaseOrderItems.name,
       sku: schema.purchaseOrderItems.sku, supplierSku: schema.purchaseOrderItems.supplierSku, qty: schema.purchaseOrderItems.qty,
       unitCost: schema.purchaseOrderItems.unitCost, lineTotal: schema.purchaseOrderItems.lineTotal, receivedQty: schema.purchaseOrderItems.receivedQty,
-    }).from(schema.purchaseOrderItems).where(eq(schema.purchaseOrderItems.poId, id)).orderBy(asc(schema.purchaseOrderItems.createdAt));
+      image: sql<string | null>`${schema.masterStockCards.images}->>0`,
+    }).from(schema.purchaseOrderItems)
+      .leftJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.purchaseOrderItems.mscId))
+      .where(eq(schema.purchaseOrderItems.poId, id)).orderBy(asc(schema.purchaseOrderItems.createdAt));
     return { ...(row as PurchaseOrderRow), items: items as PurchaseOrderItemRow[] };
   });
 }
@@ -388,7 +391,7 @@ export async function listReorderSuggestions(tenantId: string): Promise<ReorderS
   });
 }
 
-export interface PurchaseSearchRow { id: string; name: string; sku: string | null; unitCost: number; currency: string; stock: number; supplierStock: number | null }
+export interface PurchaseSearchRow { id: string; name: string; sku: string | null; unitCost: number; currency: string; stock: number; supplierStock: number | null; image: string | null }
 
 /** MSC'leri PO kalemine dönüştürmek için ürün arama (ad/sku). Kendi stoğumuz + tedarikçi stoğu (feed) döner. */
 export async function searchMscForPurchase(tenantId: string, q: string, supplierId?: string | null): Promise<PurchaseSearchRow[]> {
@@ -398,8 +401,8 @@ export async function searchMscForPurchase(tenantId: string, q: string, supplier
     const conds = [sql`${m.deletedAt} is null`];
     if (q.trim()) conds.push(or(ilike(m.name, `%${q}%`), ilike(m.sku, `%${q}%`))!);
     if (supplierId) conds.push(eq(m.supplierId, supplierId));
-    const rows = await tx.select({ id: m.id, name: m.name, sku: m.sku, cost: m.listPrice, cur: m.costCurrency, stock: m.stock, supplierStock: fp.stock })
+    const rows = await tx.select({ id: m.id, name: m.name, sku: m.sku, cost: m.listPrice, cur: m.costCurrency, stock: m.stock, supplierStock: fp.stock, image: sql<string | null>`${m.images}->>0` })
       .from(m).leftJoin(fp, eq(fp.id, m.sourceFeedProductId)).where(and(...conds)).orderBy(asc(m.name)).limit(20);
-    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? null, unitCost: Number(r.cost) || 0, currency: r.cur || "TRY", stock: r.stock ?? 0, supplierStock: r.supplierStock == null ? null : Number(r.supplierStock) }));
+    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? null, unitCost: Number(r.cost) || 0, currency: r.cur || "TRY", stock: r.stock ?? 0, supplierStock: r.supplierStock == null ? null : Number(r.supplierStock), image: r.image ?? null }));
   });
 }

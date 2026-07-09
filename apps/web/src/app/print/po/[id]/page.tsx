@@ -61,7 +61,12 @@ export default async function PoPrintPage({ params }: { params: Promise<{ id: st
         <tbody>
           {po.items.map((it) => (
             <tr key={it.id}>
-              <td style={tdc}>{it.name}</td>
+              <td style={tdc}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {it.image && <img src={it.image} alt="" style={{ width: 32, height: 32, objectFit: "cover", borderRadius: 4, border: "1px solid #e2e8f0" }} />}
+                  <span>{it.name}</span>
+                </div>
+              </td>
               <td style={tdc}>{it.supplierSku || it.sku || "—"}</td>
               <td style={tdr}>{it.qty}</td>
               <td style={tdr}>{money(it.unitCost, po.currency)}</td>

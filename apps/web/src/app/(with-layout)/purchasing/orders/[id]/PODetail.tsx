@@ -199,7 +199,14 @@ export default function PODetail({ po, receipts = [], approvalThreshold = 0 }: {
             <TableBody>
               {po.items.map((i) => (
                 <TableRow key={i.id}>
-                  <TableCell className="max-w-[280px]"><span className="block truncate">{i.name}</span></TableCell>
+                  <TableCell className="max-w-[300px]">
+                    <div className="flex items-center gap-2">
+                      {i.image
+                        ? <img src={i.image} alt="" className="size-9 shrink-0 rounded border object-cover" />
+                        : <div className="size-9 shrink-0 rounded border bg-muted" />}
+                      <span className="block truncate">{i.name}</span>
+                    </div>
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{i.supplierSku || i.sku || "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{i.qty}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(i.unitCost, po.currency)}</TableCell>
