@@ -12,10 +12,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Modal } from "@/components/ui/Modal";
+import { Plus, PackageSearch } from "lucide-react";
 import type { MpProduct, MpOrder } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs } from "../actions";
-import type { SyncLogRow } from "@velocity/db";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs, listPublishTargets } from "../actions";
+import type { SyncLogRow, MscPublishTarget } from "@velocity/db";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
+import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
 
 export interface MpChannelView { id: string; name: string; type: string; sellerId: string | null; testMode: boolean; status: boolean; hasSecret: boolean; apiKey: string | null }
 
@@ -167,6 +169,8 @@ function ProductsTab({ channelId }: { channelId: string }) {
   const [page, setPage] = React.useState(0);
   const [q, setQ] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  const [pickerOpen, setPickerOpen] = React.useState(false);
+  const [sendMsc, setSendMsc] = React.useState<string | null>(null);
   const size = 25;
 
   const load = React.useCallback(async (p: number, query: string) => {
@@ -186,8 +190,19 @@ function ProductsTab({ channelId }: { channelId: string }) {
         <Button variant="outline" size="sm" onClick={() => { setPage(0); load(0, q); }} disabled={loading}>
           {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile
         </Button>
+        <Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Ekle</Button>
         <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} ürün</span>
       </div>
+
+      {/* Ürün seçici (yayınlanan/işlem bekleyenlerden) */}
+      <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Trendyol'a Gönderilecek Ürünü Seç" className="max-w-3xl">
+        <ProductPicker channelId={channelId} onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
+      </Modal>
+
+      {/* Seçilen ürün için yayın modalı */}
+      <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Pazaryerine Yayınla (Trendyol)" className="max-w-4xl">
+        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); load(0, q); }} />}
+      </Modal>
       <Card><CardContent className="p-0">
         <table className="w-full text-sm">
           <thead><tr className="border-b text-left text-xs text-muted-foreground">
@@ -217,6 +232,60 @@ function ProductsTab({ channelId }: { channelId: string }) {
         <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => { const p = page - 1; setPage(p); load(p, q); }}><ChevronLeft className="size-4" /> Önceki</Button>
         <span className="text-sm text-muted-foreground">Sayfa {page + 1} / {Math.max(1, Math.ceil(total / size))}</span>
         <Button variant="outline" size="sm" disabled={(page + 1) * size >= total || loading} onClick={() => { const p = page + 1; setPage(p); load(p, q); }}>Sonraki <ChevronRight className="size-4" /></Button>
+      </div>
+    </div>
+  );
+}
+
+// ————————————————————————— Ürün Seçici (yayınlanan/işlem bekleyenlerden) —————————————————————————
+function ProductPicker({ channelId, onPick }: { channelId: string; onPick: (mscId: string) => void }) {
+  const [q, setQ] = React.useState("");
+  const [items, setItems] = React.useState<MscPublishTarget[]>([]);
+  const [loading, setLoading] = React.useState(false);
+
+  const load = React.useCallback(async (query: string) => {
+    setLoading(true);
+    const r = await listPublishTargets(channelId, query);
+    setLoading(false);
+    if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return; }
+    setItems(r.items ?? []);
+  }, [channelId]);
+
+  React.useEffect(() => { load(""); }, [load]);
+  React.useEffect(() => {
+    const h = setTimeout(() => load(q), 300);
+    return () => clearTimeout(h);
+  }, [q, load]);
+
+  return (
+    <div className="space-y-3">
+      <div className="relative">
+        <PackageSearch className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı / SKU / barkod ara…" className="pl-8" />
+      </div>
+      <p className="text-xs text-muted-foreground">Yayınlanan veya işlem bekleyen ürünlerinizden seçin. <strong>Konum</strong> = ürünün şu an yayında olduğu kanallar.</p>
+      <div className="max-h-[55vh] space-y-1.5 overflow-auto">
+        {loading && items.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Yükleniyor…</div>}
+        {!loading && items.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">Ürün bulunamadı.</div>}
+        {items.map((it) => (
+          <div key={it.id} className="flex items-center gap-3 rounded-lg border p-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {it.image ? <img src={it.image} alt="" className="size-11 shrink-0 rounded border object-cover" /> : <div className="size-11 shrink-0 rounded border bg-muted" />}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{it.name}</p>
+              <p className="text-xs text-muted-foreground">{it.sku || "SKU yok"}{it.barcode && ` · ${it.barcode}`} · stok {it.stock}</p>
+              <div className="mt-1 flex flex-wrap items-center gap-1">
+                <span className="text-[10px] text-muted-foreground">Konum:</span>
+                {it.locations.length > 0
+                  ? it.locations.map((loc) => <Badge key={loc} variant="secondary" className="text-[10px]">{loc}</Badge>)
+                  : <Badge variant="outline" className="text-[10px]">Havuzda / işlem bekliyor</Badge>}
+              </div>
+            </div>
+            {it.here
+              ? <Badge variant="success" className="shrink-0">Bu kanalda</Badge>
+              : <Button size="sm" onClick={() => onPick(it.id)}>Seç & Gönder</Button>}
+          </div>
+        ))}
       </div>
     </div>
   );

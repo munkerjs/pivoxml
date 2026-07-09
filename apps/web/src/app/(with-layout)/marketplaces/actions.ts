@@ -2,8 +2,8 @@
 // Pazaryeri server action'ları — kimlikler şifreli saklanır, client'a asla dönmez.
 import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
-  listSyncLogsPage,
-  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow,
+  listSyncLogsPage, listMscPublishTargets,
+  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type MscPublishTarget,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { getMarketplaceAdapter, isMarketplace, getProviderMeta } from "@/lib/marketplace/registry";
@@ -148,5 +148,13 @@ export async function fetchSyncLogs(channelId: string, pageIndex: number): Promi
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try { const r = await listSyncLogsPage(tid, channelId, pageIndex, 50); return { ok: true, ...r }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Pazaryerine gönderilecek ürün seçici: MSC listesi + her ürünün hangi kanallarda olduğu (konum). */
+export async function listPublishTargets(channelId: string, q: string): Promise<{ ok: boolean; items?: MscPublishTarget[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, items: await listMscPublishTargets(tid, channelId, q, 30) }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }

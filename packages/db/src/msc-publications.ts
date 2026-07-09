@@ -1,6 +1,38 @@
-import { and, asc, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
+
+export interface MscPublishTarget {
+  id: string; name: string; sku: string | null; barcode: string | null; image: string | null;
+  stock: number; locations: string[]; here: boolean;
+}
+
+/** Pazaryerine gönderilmek üzere MSC ürün seçici: ad/sku/barkod arar; ürünün hangi kanallarda
+ *  yayında olduğunu (locations) ve bu kanalda zaten yayın kaydı olup olmadığını (here) döner. */
+export async function listMscPublishTargets(tenantId: string, channelId: string, q: string, limit = 30): Promise<MscPublishTarget[]> {
+  return withTenant(tenantId, async (tx) => {
+    const like = `%${q.trim()}%`;
+    const res = await tx.execute(sql`
+      select m.id, m.name, m.sku, m.barcode, m.images->>0 as image, coalesce(m.stock,0)::int as stock,
+        coalesce(array_agg(distinct ch.name) filter (where p.status = 'published' and ch.id <> ${channelId}::uuid), '{}') as locations,
+        bool_or(p.channel_id = ${channelId}::uuid) as here
+      from master_stock_cards m
+      left join msc_publications p on p.msc_id = m.id
+      left join channels ch on ch.id = p.channel_id
+      where m.deleted_at is null
+        ${q.trim() ? sql`and (m.name ilike ${like} or m.sku ilike ${like} or m.barcode ilike ${like})` : sql``}
+      group by m.id
+      order by m.updated_at desc
+      limit ${limit}
+    `);
+    const rows = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown[])) as Record<string, unknown>[];
+    return rows.map((r) => ({
+      id: r.id as string, name: r.name as string, sku: (r.sku as string) ?? null, barcode: (r.barcode as string) ?? null,
+      image: (r.image as string) ?? null, stock: Number(r.stock) || 0,
+      locations: (r.locations as string[]) ?? [], here: !!r.here,
+    }));
+  });
+}
 
 export type PublicationStatus = "draft" | "published" | "removed";
 
