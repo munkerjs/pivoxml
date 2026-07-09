@@ -18,6 +18,11 @@ import type { PublicationRow } from "@velocity/db";
 import { fetchMpProducts, updateMarketplace, testMarketplace, deleteMarketplaces } from "../actions";
 import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
 import { getHbPublication } from "../../msc/[id]/hepsiburadaActions";
+import {
+  hbListingsAction, hbUpdatePriceAction, hbUpdateStockAction, hbSetSalableAction, hbDeleteListingAction, hbBulkUnlockAction,
+} from "./hepsiburadaListingsActions";
+import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
+import { confirmDialog } from "@/lib/confirm";
 import type { MpChannelView } from "./MarketplaceDetail";
 
 const money = (n: number | string, currency = "TRY") =>
@@ -93,7 +98,7 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
 
         <div className="min-w-0">
           {active === "catalog" && <CatalogTab channelId={channel.id} />}
-          {active === "listings" && <Staged title="Listeler (Fiyat/Stok)" desc="Listing grid + fiyat/stok güncelleme + satışa aç/kapat + kilit kaldırma. Sıradaki adımda kuruluyor." />}
+          {active === "listings" && <ListingsTab channelId={channel.id} />}
           {active === "orders" && <Staged title="Siparişler" desc="Hepsiburada OMS sipariş yönetimi. Sipariş entegrasyonu dokümanı iletilince kurulacak." />}
           {active === "campaigns" && <Staged title="Kampanyalar" desc="Sepete TL / Yüzde / X-Al-Y-Öde indirimleri. Sıradaki adımda kuruluyor." />}
           {active === "commission" && <Staged title="Komisyon" desc="SKU bazlı komisyon sorgulama + kategori komisyon yönetimi. Sıradaki adımda kuruluyor." />}
@@ -197,6 +202,119 @@ function MscPicker({ onPick }: { onPick: (mscId: string) => void }) {
             <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
           </button>
         ))}
+      </div>
+    </div>
+  );
+}
+
+// ————————————————————————— Listeler (Fiyat/Stok/Satış) —————————————————————————
+function ListingsTab({ channelId }: { channelId: string }) {
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [edit, setEdit] = React.useState<HbListing | null>(null);
+  const [selected, setSelected] = React.useState<HbListing[]>([]);
+  const [rowsRef, setRowsRef] = React.useState<Record<string, HbListing>>({});
+
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    const r = await hbListingsAction(channelId, q.pageIndex * q.pageSize, q.pageSize, q.globalFilter || undefined);
+    if (!r.ok) { toast.error(r.error ?? "Listeler alınamadı"); return { rows: [], total: 0 }; }
+    const items = r.items ?? [];
+    setRowsRef(Object.fromEntries(items.map((x) => [x.merchantSku || x.hepsiburadaSku, x])));
+    return { rows: items, total: r.total ?? 0 };
+  }, [channelId]);
+
+  const setSalable = async (l: HbListing, salable: boolean) => {
+    const r = await hbSetSalableAction(channelId, l.hepsiburadaSku || l.merchantSku, salable);
+    if (r.ok) { toast.success(salable ? "Satışa açıldı." : "Satışa kapatıldı."); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "İşlem başarısız");
+  };
+  const del = async (l: HbListing) => {
+    if (!(await confirmDialog({ text: `${l.merchantSku || l.hepsiburadaSku} listingi silinsin mi? (Satıştaki silinemez)`, danger: true, confirmText: "Sil" }))) return;
+    const r = await hbDeleteListingAction(channelId, l.hepsiburadaSku, l.merchantSku);
+    if (r.ok) { toast.success("Silindi."); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Silinemedi");
+  };
+
+  const columns = React.useMemo<ColumnDef<HbListing, unknown>[]>(() => [
+    { accessorKey: "merchantSku", header: "merchantSku", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.merchantSku || "—"}</span> },
+    { accessorKey: "hepsiburadaSku", header: "HB SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.hepsiburadaSku || "—"}</span> },
+    { accessorKey: "productName", header: "Ürün", enableSorting: false, cell: ({ row }) => <span className="block max-w-[260px] truncate" title={row.original.productName}>{row.original.productName || "—"}</span> },
+    { accessorKey: "price", header: "Fiyat", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.price != null ? money(row.original.price) : "—"}</span> },
+    { accessorKey: "availableStock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.availableStock}</span> },
+    { id: "durum", header: "Durum", enableSorting: false, cell: ({ row }) => (
+      <div className="flex flex-wrap gap-1">
+        {row.original.isSalable ? <Badge variant="success">Satışta</Badge> : <Badge variant="outline">Kapalı</Badge>}
+        {row.original.isLocked && <Badge variant="destructive" title={row.original.lockReasons.join(", ")}>Kilitli</Badge>}
+        {row.original.isSuspended && <Badge variant="secondary">Askıda</Badge>}
+      </div>
+    ) },
+  ], []);
+
+  const rowActions = React.useCallback((l: HbListing) => [
+    { label: "Fiyat / Stok Düzenle", onClick: () => setEdit(l) },
+    { label: l.isSalable ? "Satışa Kapat" : "Satışa Aç", onClick: () => setSalable(l, !l.isSalable) },
+    { label: "Sil", danger: true, onClick: () => del(l) },
+  ], [channelId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Hepsiburada&apos;daki aktif listingleriniz (fiyat/stok/satış durumu). Fiyat virgülle işlenir; stok/fiyat 0 → satışa kapanır. Kilitli (MinLock/MaxLock) ürünleri seçip toplu kilit kaldırabilirsiniz.</p>
+
+      <Modal open={!!edit} onClose={() => setEdit(null)} title={edit ? `Fiyat / Stok — ${edit.merchantSku || edit.hepsiburadaSku}` : ""} className="max-w-sm">
+        {edit && <ListingEdit channelId={channelId} listing={edit} onDone={() => { setEdit(null); setReloadKey((k) => k + 1); }} />}
+      </Modal>
+
+      <DataGrid<HbListing>
+        columns={columns}
+        fetcher={fetcher}
+        getRowId={(l) => l.merchantSku || l.hepsiburadaSku}
+        rowActions={rowActions}
+        enableSelection
+        reloadKey={reloadKey}
+        searchPlaceholder="merchantSku ile ara…"
+        onSelectionChange={(ids) => setSelected(ids.map((id) => rowsRef[id]).filter(Boolean))}
+        bulkActions={[{ label: "Kilit Kaldır", run: async () => {
+          const hbSkus = selected.map((l) => l.hepsiburadaSku).filter(Boolean);
+          const r = await hbBulkUnlockAction(channelId, hbSkus);
+          if (!r.ok) { toast.error(r.error ?? "Kilit kaldırılamadı"); throw new Error(); }
+          setReloadKey((k) => k + 1);
+        } }]}
+      />
+    </div>
+  );
+}
+
+function ListingEdit({ channelId, listing, onDone }: { channelId: string; listing: HbListing; onDone: () => void }) {
+  const [price, setPrice] = React.useState(listing.price != null ? String(listing.price) : "");
+  const [stock, setStock] = React.useState(String(listing.availableStock));
+  const [busy, setBusy] = React.useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    const p = parseFloat(price.replace(",", "."));
+    const s = parseInt(stock, 10);
+    let err: string | undefined;
+    if (Number.isFinite(p) && p !== listing.price) {
+      const r = await hbUpdatePriceAction(channelId, listing.merchantSku, listing.hepsiburadaSku, p);
+      if (!r.ok) err = r.error;
+    }
+    if (!err && Number.isFinite(s) && s !== listing.availableStock) {
+      const r = await hbUpdateStockAction(channelId, listing.merchantSku, listing.hepsiburadaSku, s);
+      if (!r.ok) err = r.error;
+    }
+    setBusy(false);
+    if (err) { toast.error(err); return; }
+    toast.success("Güncellendi (HB işliyor).");
+    onDone();
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5"><Label>Fiyat (₺)</Label><Input type="number" step="0.01" min="0" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
+        <div className="space-y-1.5"><Label>Stok</Label><Input type="number" min="0" value={stock} onChange={(e) => setStock(e.target.value)} /></div>
+      </div>
+      <p className="text-[11px] text-muted-foreground">Stok/fiyat 0 gönderirseniz ürün satışa kapanır. Fiyat platform aralığı dışındaysa kilitlenebilir (kilidi bu ekrandan kaldırın).</p>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" size="sm" onClick={onDone} disabled={busy}>Vazgeç</Button>
+        <Button size="sm" onClick={save} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
       </div>
     </div>
   );
