@@ -17,6 +17,7 @@ export interface MpProduct {
   quantity: number; salePrice: number | null; listPrice: number | null;
   vatRate: number | null;           // KDV-hariç net fiyat hesabı için (Trendyol fiyatları KDV dahil)
   approved: boolean; onSale: boolean; imageUrl: string | null; productUrl: string | null;
+  statusLabel?: string | null;      // sağlayıcı durum etiketi (İncelenecek/Eşleşen/Satışa Hazır…) — varsa gösterilir
 }
 
 export interface MpOrderLine { productName: string; barcode: string | null; quantity: number; price: number }

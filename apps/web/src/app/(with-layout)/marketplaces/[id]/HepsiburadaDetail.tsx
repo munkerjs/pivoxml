@@ -24,7 +24,7 @@ import {
 import { hbCampaignsAction, hbCreateCampaignAction, hbCancelCampaignAction } from "./hepsiburadaCampaignsActions";
 import type { HbCampaign, HbCampaignType } from "@/lib/marketplace/hepsiburada/campaigns";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { CommissionTab } from "./MarketplaceDetail";
+import { CommissionTab, ProductPicker } from "./MarketplaceDetail";
 import { BulkMargin } from "./BulkMargin";
 import type { HbListing } from "@/lib/marketplace/hepsiburada/listings";
 import { confirmDialog } from "@/lib/confirm";
@@ -154,7 +154,11 @@ function CatalogTab({ channelId }: { channelId: string }) {
     { accessorKey: "stockCode", header: "merchantSku", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.stockCode ?? "—"}</span> },
     { accessorKey: "salePrice", header: "Fiyat", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.salePrice != null ? money(row.original.salePrice) : "—"}</span> },
     { accessorKey: "quantity", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity}</span> },
-    { accessorKey: "approved", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.approved ? <Badge variant="success">Satışta</Badge> : <Badge variant="outline">Beklemede</Badge> },
+    { accessorKey: "approved", header: "Durum", enableSorting: false, cell: ({ row }) => {
+      const s = row.original.statusLabel;
+      if (!s) return row.original.approved ? <Badge variant="success">Satışa Hazır</Badge> : <Badge variant="outline">—</Badge>;
+      return <Badge variant={row.original.approved ? "success" : /reddedil/i.test(s) ? "destructive" : "secondary"}>{s}</Badge>;
+    } },
     { id: "edit", header: "İşlem", enableSorting: false, cell: ({ row }) => <Button size="sm" variant="outline" onClick={() => openEdit(row.original.stockCode)}>Düzenle</Button> },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], []);
@@ -164,7 +168,7 @@ function CatalogTab({ channelId }: { channelId: string }) {
       <p className="text-sm text-muted-foreground">Hepsiburada kataloğuna gönderdiğiniz ürünler (MPOP). Yeni ürün açmak için &quot;Yeni Ürün Gönder&quot;; HB kataloğunda barkodu olan ürünler için forma girip &quot;Hızlı Listele&quot; kullanın.</p>
 
       <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Hepsiburada'ya Gönderilecek Ürünü Seç" className="max-w-3xl">
-        <MscPicker onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
+        <ProductPicker channelId={channelId} onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
       </Modal>
       <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Hepsiburada'ya Yayınla" className="max-w-4xl">
         {sendMsc && <HepsiburadaPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
@@ -199,43 +203,6 @@ function CatalogTab({ channelId }: { channelId: string }) {
   );
 }
 
-// Basit MSC seçici (Trendyol'un zengin picker'ı yerine sade — sadece arama).
-function MscPicker({ onPick }: { onPick: (mscId: string) => void }) {
-  const [q, setQ] = React.useState("");
-  const [items, setItems] = React.useState<{ id: string; name: string; sku: string; barcode: string; image: string | null }[]>([]);
-  const [loading, setLoading] = React.useState(false);
-
-  const search = React.useCallback(async (query: string) => {
-    setLoading(true);
-    const { searchMscForHb } = await import("../../msc/[id]/hepsiburadaPickerAction");
-    const r = await searchMscForHb(query);
-    setLoading(false);
-    setItems(r);
-  }, []);
-  React.useEffect(() => { const h = setTimeout(() => search(q), 300); return () => clearTimeout(h); }, [q, search]);
-
-  return (
-    <div className="space-y-3">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı / SKU / barkod ara…" autoFocus />
-      <div className="max-h-96 space-y-1 overflow-auto">
-        {loading && <div className="py-4 text-center text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Aranıyor…</div>}
-        {!loading && items.length === 0 && <div className="py-4 text-center text-sm text-muted-foreground">Sonuç yok. Yazarak arayın.</div>}
-        {items.map((m) => (
-          <button key={m.id} type="button" onClick={() => onPick(m.id)} className="flex w-full items-center gap-3 rounded-md border p-2 text-left hover:bg-accent">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {m.image ? <img src={m.image} alt="" className="size-10 shrink-0 rounded border object-cover" /> : <div className="size-10 shrink-0 rounded border bg-muted" />}
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{m.name}</div>
-              <div className="truncate font-mono text-xs text-muted-foreground">SKU: {m.sku || "—"} · Barkod: {m.barcode || "—"}</div>
-            </div>
-            <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 // ————————————————————————— Listeler (Fiyat/Stok/Satış) —————————————————————————
 function ListingsTab({ channelId }: { channelId: string }) {
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -264,7 +231,7 @@ function ListingsTab({ channelId }: { channelId: string }) {
   const columns = React.useMemo<ColumnDef<HbListing, unknown>[]>(() => [
     { accessorKey: "merchantSku", header: "merchantSku", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.merchantSku || "—"}</span> },
     { accessorKey: "hepsiburadaSku", header: "HB SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.hepsiburadaSku || "—"}</span> },
-    { accessorKey: "productName", header: "Ürün", enableSorting: false, cell: ({ row }) => <span className="block max-w-[260px] truncate" title={row.original.productName}>{row.original.productName || "—"}</span> },
+    { accessorKey: "productName", header: "Ürün", enableSorting: false, cell: ({ row }) => { const t = row.original.productName || row.original.merchantSku || "—"; return <span className="block max-w-[260px] truncate" title={t}>{t}</span>; } },
     { accessorKey: "price", header: "Fiyat", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.price != null ? money(row.original.price) : "—"}</span> },
     { accessorKey: "availableStock", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.availableStock}</span> },
     { id: "durum", header: "Durum", enableSorting: false, cell: ({ row }) => (
@@ -300,9 +267,12 @@ function ListingsTab({ channelId }: { channelId: string }) {
         searchPlaceholder="merchantSku ile ara…"
         onSelectionChange={(ids) => setSelected(ids.map((id) => rowsRef[id]).filter(Boolean))}
         bulkActions={[{ label: "Kilit Kaldır", run: async () => {
-          const hbSkus = selected.map((l) => l.hepsiburadaSku).filter(Boolean);
+          // Yalnız KİLİTLİ listinglerin kilidi kaldırılabilir (yoksa HB "can not unlock" hatası verir).
+          const hbSkus = selected.filter((l) => l.isLocked).map((l) => l.hepsiburadaSku).filter(Boolean);
+          if (hbSkus.length === 0) { toast.error("Seçili kilitli ürün yok — yalnız 'Kilitli' rozetli ürünlerde çalışır."); throw new Error(); }
           const r = await hbBulkUnlockAction(channelId, hbSkus);
           if (!r.ok) { toast.error(r.error ?? "Kilit kaldırılamadı"); throw new Error(); }
+          toast.success(`${hbSkus.length} ürünün kilidi kaldırıldı.`);
           setReloadKey((k) => k + 1);
         } }]}
       />

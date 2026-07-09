@@ -47,6 +47,23 @@ const ORDER_STATUS: Record<string, { label: string; tone: "default" | "success" 
   Returned: { label: "İade", tone: "destructive" },
 };
 
+// Katalog ürün statüsü → TR etiket + satışa hazır mı. (Kod ya da Türkçe gelebilir.)
+function hbProductStatusLabel(s: string): { label: string | null; approved: boolean } {
+  if (!s) return { label: null, approved: false };
+  const map: Record<string, { label: string; approved: boolean }> = {
+    WAITING: { label: "İncelenecek", approved: false },
+    MISSING_INFO: { label: "Eksik Bilgi", approved: false },
+    MATCHED: { label: "Satışa Hazır", approved: true },
+    PRE_MATCHED: { label: "Eşleşen", approved: false },
+    REJECTED: { label: "Reddedildi", approved: false },
+    MATCHED_WITH_STAGED: { label: "Ön Katalog Eşleşen", approved: false },
+    CREATED: { label: "Yaratıldı", approved: true },
+  };
+  const hit = map[s.toLocaleUpperCase("tr").replace(/\s+/g, "_")];
+  if (hit) return hit;
+  return { label: s, approved: /satışa hazır|yaratıldı|satışta/i.test(s) };
+}
+
 export const hepsiburadaAdapter: MarketplaceAdapter = {
   key: "hepsiburada",
   label: "Hepsiburada",
@@ -121,6 +138,8 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
     const items: MpProduct[] = rows.map((p: any) => {
       const at = p.attributes ?? {};
       const img = p.image1 ?? at.Image1 ?? (Array.isArray(p.images) ? p.images[0] : null);
+      const rawStatus = String(p.productStatus ?? p.status ?? p.listingStatus ?? "").trim();
+      const st = hbProductStatusLabel(rawStatus);
       return {
         id: 0, // HB'de sayısal içerik id'si yok (hbSku string)
         barcode: String(p.barcode ?? at.Barcode ?? ""),
@@ -130,10 +149,11 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
         salePrice: num(p.price ?? at.price),
         listPrice: null,
         vatRate: num(p.tax ?? at.tax_vat_rate),
-        approved: true,
-        onSale: true,
+        approved: st.approved,
+        onSale: st.approved,
         imageUrl: img ? String(img) : null,
         productUrl: null,
+        statusLabel: st.label,
       };
     });
     return { items, total: Number(j.totalElements ?? items.length) };

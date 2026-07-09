@@ -606,7 +606,7 @@ function ProfitCalc({ channelId, product, onSaved }: { channelId: string; produc
 }
 
 // ————————————————————————— Ürün Seçici (yayınlanan/işlem bekleyenlerden) —————————————————————————
-function ProductPicker({ channelId, onPick }: { channelId: string; onPick: (mscId: string) => void }) {
+export function ProductPicker({ channelId, onPick }: { channelId: string; onPick: (mscId: string) => void }) {
   const [q, setQ] = React.useState("");
   const [applied, setApplied] = React.useState<PublishTargetFilter>({});     // uygulanmış offcanvas filtreleri
   const [draft, setDraft] = React.useState<PublishTargetFilter>({});          // offcanvas taslak
