@@ -16,7 +16,7 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Plus, PackageSearch, SlidersHorizontal, Upload, FileText, Sparkles, Coins } from "lucide-react";
 import type { MpProduct, MpOrder, MpCategory } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, deleteCommissionsAction, setCommissionRateForIdsAction, bulkSaveCommissionsAction, getCommissionRateAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpProductProfit, updateMpProductMarkup, type MpProductProfit } from "../actions";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, deleteCommissionsAction, setCommissionRateForIdsAction, bulkSaveCommissionsAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories, getMpProductProfit, updateMpProductMarkup, type MpProductProfit } from "../actions";
 import type { SyncLogRow, SyncLogFilter, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow } from "@velocity/db";
 import { confirmDialog } from "@/lib/confirm";
 import type { ParsedCommission } from "@/lib/marketplace/commissionImport";
@@ -127,21 +127,20 @@ function CommissionTab({ channelId }: { channelId: string }) {
   const [salePrice, setSalePrice] = React.useState("100");
   const [commission, setCommission] = React.useState("15");
   const [autoRate, setAutoRate] = React.useState<number | null>(null);
-  const [notFound, setNotFound] = React.useState(false); // kategori girildi ama komisyon kaydı yok
   const [cargo, setCargo] = React.useState("0");
   const [service, setService] = React.useState("0");
   const [cost, setCost] = React.useState("0");
+  const [cats, setCats] = React.useState<CommissionRow[]>([]);
 
-  // Kategori yazınca kayıtlı komisyon oranını otomatik uygula (debounce).
-  React.useEffect(() => {
-    if (!category.trim()) { setAutoRate(null); setNotFound(false); return; }
-    const h = setTimeout(async () => {
-      const r = await getCommissionRateAction(category);
-      if (r.ok && r.rate != null) { setAutoRate(r.rate); setNotFound(false); setCommission(String(r.rate)); }
-      else { setAutoRate(null); setNotFound(true); }
-    }, 400);
-    return () => clearTimeout(h);
-  }, [category]);
+  // Kayıtlı kategori komisyonlarını yükle (selectbox + otomatik oran).
+  React.useEffect(() => { listCommissionsAction().then((r) => { if (r.ok) setCats(r.rows ?? []); }); }, []);
+
+  // Kategori seçilince o kategorinin kayıtlı komisyon oranını uygula.
+  const pickCategory = (v: string) => {
+    setCategory(v);
+    const row = cats.find((c) => c.category === v);
+    if (row) { setAutoRate(row.rate); setCommission(String(row.rate)); } else setAutoRate(null);
+  };
 
   const n = (v: string) => parseFloat(v.replace(",", ".")) || 0;
   const sale = n(salePrice), comPct = n(commission), cargoC = n(cargo), svc = n(service), c = n(cost);
@@ -163,10 +162,11 @@ function CommissionTab({ channelId }: { channelId: string }) {
         <Card><CardContent className="space-y-3 pt-6">
           <h3 className="flex items-center gap-2 text-sm font-semibold"><Calculator className="size-4 text-primary" /> Komisyon & Net Kazanç Hesabı</h3>
           <div className="space-y-1.5">
-            <Label className="text-xs">Kategori <span className="font-normal text-muted-foreground">(yazınca kayıtlı oran uygulanır)</span></Label>
-            <Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Ör. Yapışkanlı Not Kağıtları" />
+            <Label className="text-xs">Kategori <span className="font-normal text-muted-foreground">(seçilince kayıtlı oran uygulanır)</span></Label>
+            <SearchSelect value={category} onChange={pickCategory} allLabel="Kategori seçin…"
+              options={cats.map((c) => ({ value: c.category, label: `${c.category} · %${c.rate}` }))} />
+            {cats.length === 0 && <p className="text-[11px] text-amber-600">⚠ Henüz kayıtlı kategori yok — aşağıdaki &quot;Kategori Komisyon Oranları&quot; bölümünden ekleyin.</p>}
             {autoRate != null && <p className="text-[11px] text-emerald-600">Kayıtlı komisyon oranı uygulandı: %{autoRate}</p>}
-            {notFound && <p className="text-[11px] text-amber-600">⚠ Bu kategorinin komisyonu girilmedi — %{commission || 0} ile hesaplandı. Aşağıdan ekleyebilirsiniz.</p>}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Satış Fiyatı (KDV dahil ₺)"><Input type="number" min="0" step="0.01" value={salePrice} onChange={(e) => setSalePrice(e.target.value)} /></Field>
