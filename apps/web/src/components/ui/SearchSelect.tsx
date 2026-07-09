@@ -41,10 +41,11 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
       const t = e.target as Node;
       if (!btnRef.current?.contains(t) && !popRef.current?.contains(t)) { setOpen(false); setQ(""); }
     };
-    // Liste kendi içinde kaydırılınca (popRef) KAPATMA — yalnız dış/sayfa kaydırmasında kapat.
+    // Liste kendi içinde kaydırılınca (popRef) dokunma; dış/sayfa kaydırmasında KAPATMA yerine
+    // yeniden konumla (alanı takip etsin) — böylece modal içinde kaydırınca dropdown kaybolmaz.
     const onScroll = (e: Event) => {
       if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
-      setOpen(false); setQ("");
+      place();
     };
     const onResize = () => { setOpen(false); setQ(""); };
     document.addEventListener("mousedown", onDown);
@@ -71,7 +72,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
             <Search className="size-3.5 text-muted-foreground" />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="w-full bg-transparent text-sm outline-none" />
           </div>
-          <div className="max-h-56 overflow-auto p-1">
+          <div className="max-h-56 overflow-auto overscroll-contain p-1">
             <button type="button" onClick={() => pick("")}
               className="block w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent">{allLabel}</button>
             {filtered.map((o) => (
