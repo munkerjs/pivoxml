@@ -97,40 +97,41 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
     return out;
   },
 
-  async searchBrands(c, q) {
-    const name = q.trim();
-    if (!name) return [];
-    // DOĞRULA: marka arama ucu (by-name / query paramı).
-    const res = await hbRequest(c, "mpop", `/product/api/brands/by-name?name=${encodeURIComponent(name)}`);
-    if (res.status === 404) return [];
-    if (!res.ok) throw new Error(await hbError(res));
-    const j = (await res.json()) as any;
-    const arr = Array.isArray(j) ? j : (j?.data ?? j?.brands ?? []);
-    return (arr as any[]).slice(0, 30).map((b) => ({ id: Number(b.id ?? b.brandId), name: String(b.name ?? "") }));
+  async searchBrands() {
+    // Hepsiburada'da marka ID tabanlı arama YOKTUR — ürün gönderiminde "Marka" serbest metin string'dir
+    // (katalog import modeli). Bu yüzden boş dönüyoruz; HB yayın formu markayı metin olarak alacak.
+    return [];
   },
 
   async fetchProducts(c, page, size, q) {
-    const offset = page * size;
-    const sp = new URLSearchParams({ offset: String(offset), limit: String(size) });
-    if (q?.trim()) sp.set("merchantSku", q.trim()); // DOĞRULA: arama paramı (merchantSku/barcode)
-    const res = await hbRequest(c, "listing", `/listings/merchantid/${encodeURIComponent(hbMerchantId(c))}?${sp}`);
+    // Mağaza Bazlı Ürün Bilgisi Listeleme (MPOP): /product/api/products/all-products-of-merchant/{merchantId}
+    // (katalog entegrasyonundan yüklenen ürünler; page 0-tabanlı, size ≤1000; barcode/merchantSku/hbSku query).
+    const sp = new URLSearchParams({ page: String(page), size: String(Math.min(size, 1000)) });
+    if (q?.trim()) sp.set("merchantSku", q.trim());
+    const res = await hbRequest(c, "mpop", `/product/api/products/all-products-of-merchant/${encodeURIComponent(hbMerchantId(c))}?${sp}`);
     if (!res.ok) throw new Error(await hbError(res));
-    const j = (await res.json()) as { listings?: any[]; totalCount?: number };
-    const items: MpProduct[] = (j.listings ?? []).map((p: any) => ({
-      id: Number(p.hepsiburadaSku ? 0 : p.id ?? 0) || 0,
-      barcode: String(p.barcode ?? ""),
-      title: String(p.productName ?? p.name ?? ""),
-      stockCode: p.merchantSku != null ? String(p.merchantSku) : null,
-      quantity: Number(p.availableStock ?? p.stock ?? 0),
-      salePrice: p.price != null ? Number(p.price) : null,
-      listPrice: p.listPrice != null ? Number(p.listPrice) : (p.price != null ? Number(p.price) : null),
-      vatRate: p.tax != null ? Number(p.tax) : (p.vatRate != null ? Number(p.vatRate) : null),
-      approved: p.isSalable != null ? !!p.isSalable : true,
-      onSale: p.isSalable != null ? !!p.isSalable : true,
-      imageUrl: p.image ? String(p.image) : null,
-      productUrl: p.productUrl ? String(p.productUrl) : null,
-    }));
-    return { items, total: Number(j.totalCount ?? items.length) };
+    const j = (await res.json()) as { data?: any[]; totalElements?: number };
+    const rows = Array.isArray(j.data) ? j.data : [];
+    const num = (v: unknown) => v == null ? null : Number(String(v).replace(",", ".")) || 0;
+    const items: MpProduct[] = rows.map((p: any) => {
+      const at = p.attributes ?? {};
+      const img = p.image1 ?? at.Image1 ?? (Array.isArray(p.images) ? p.images[0] : null);
+      return {
+        id: 0, // HB'de sayısal içerik id'si yok (hbSku string)
+        barcode: String(p.barcode ?? at.Barcode ?? ""),
+        title: String(p.productName ?? at.UrunAdi ?? p.name ?? ""),
+        stockCode: (p.merchantSku ?? at.merchantSku) != null ? String(p.merchantSku ?? at.merchantSku) : null,
+        quantity: Number(p.stock ?? p.availableStock ?? at.stock ?? 0),
+        salePrice: num(p.price ?? at.price),
+        listPrice: null,
+        vatRate: num(p.tax ?? at.tax_vat_rate),
+        approved: true,
+        onSale: true,
+        imageUrl: img ? String(img) : null,
+        productUrl: null,
+      };
+    });
+    return { items, total: Number(j.totalElements ?? items.length) };
   },
 
   async fetchOrders(c, params: MpOrdersQuery) {
@@ -211,14 +212,28 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
   },
 
   async getBatchStatus(c, batchId): Promise<MpBatchResult> {
-    // DOĞRULA: durum ucu ürün mü envanter mi olduğuna göre değişir (products/status vs inventory-uploads/id).
-    const res = await hbRequest(c, "listing", `/listings/merchantid/${encodeURIComponent(hbMerchantId(c))}/inventory-uploads/id/${encodeURIComponent(batchId)}`);
+    // Ürün Durumu Sorgulama (MPOP): /product/api/products/status/{trackingId}
+    // data[] her ürün için importStatus (PROCESSING/SUCCESS/FAILED) + importMessages/validationResults/taskDetails.
+    const res = await hbRequest(c, "mpop", `/product/api/products/status/${encodeURIComponent(batchId)}?version=1&page=0&size=1000`);
     if (!res.ok) throw new Error(await hbError(res));
-    const j = (await res.json()) as { status?: string; errors?: any[]; failedCount?: number; totalCount?: number };
-    const status = String(j.status ?? "").toUpperCase();
-    const failed = Number(j.failedCount ?? (Array.isArray(j.errors) ? j.errors.length : 0));
-    const pending = ["PROCESSING", "INPROGRESS", "PENDING", "WAITING"].includes(status);
-    const errors = (j.errors ?? []).map((e: any) => String(e?.message ?? e)).slice(0, 10);
-    return { status: pending ? "pending" : failed ? "failed" : "done", total: Number(j.totalCount ?? 0), failed, errors };
+    const j = (await res.json()) as { data?: any[]; totalElements?: number };
+    const rows = Array.isArray(j.data) ? j.data : [];
+    if (rows.length === 0) return { status: "pending", total: 0, failed: 0, errors: [] };
+    const isProcessing = (r: any) => String(r.importStatus ?? "").toUpperCase() === "PROCESSING";
+    const isFailed = (r: any) => String(r.importStatus ?? "").toUpperCase() === "FAILED";
+    const errors: string[] = [];
+    for (const r of rows) {
+      for (const m of (r.importMessages ?? [])) if (String(m?.severity ?? "").toUpperCase() === "ERROR" && m?.message) errors.push(String(m.message));
+      for (const v of (r.validationResults ?? [])) if (v?.message) errors.push(`${v.attributeName ?? ""}: ${v.message}`.trim());
+      if (r.taskDetails?.reason) errors.push(String(r.taskDetails.reason));
+    }
+    const failed = rows.filter(isFailed).length;
+    const pending = rows.some(isProcessing);
+    return {
+      status: pending ? "pending" : failed ? "failed" : "done",
+      total: Number(j.totalElements ?? rows.length),
+      failed,
+      errors: errors.slice(0, 10),
+    };
   },
 };
