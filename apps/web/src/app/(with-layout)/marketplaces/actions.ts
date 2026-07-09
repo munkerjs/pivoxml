@@ -2,9 +2,9 @@
 // Pazaryeri server action'ları — kimlikler şifreli saklanır, client'a asla dönmez.
 import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
-  listSyncLogsPage, listMscPublishTargets, getPublishFilterFacets,
+  listSyncLogsPage, deleteSyncLogs, clearSyncLogs, listMscPublishTargets, getPublishFilterFacets,
   listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, findCommissionRate, getActiveAiConfigForTenant,
-  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets, type CommissionRow,
+  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type SyncLogFilter, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets, type CommissionRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { pdfToText } from "@/lib/pdf";
@@ -144,6 +144,29 @@ export async function getMarketplace(channelId: string): Promise<ChannelRow | nu
   if (!tid) return null;
   const ch = await getChannel(tid, channelId);
   return ch && isMarketplace(ch.type) ? ch : null;
+}
+
+/** Kanal senkron geçmişi — DataGrid fetcher (filtreli/sayfalı). */
+export async function fetchSyncLogsGrid(channelId: string, q: DataGridQuery, filter?: SyncLogFilter): Promise<{ rows: SyncLogRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  return listSyncLogsPage(tid, channelId, q.pageIndex, q.pageSize, { ...filter, search: q.globalFilter || filter?.search });
+}
+
+/** Seçili senkron kayıtlarını sil. */
+export async function deleteSyncLogsAction(ids: string[]): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { await deleteSyncLogs(tid, ids); return { ok: true }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Kanalın tüm geçmişini temizle. */
+export async function clearSyncLogsAction(channelId: string): Promise<{ ok: boolean; cleared?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, cleared: await clearSyncLogs(tid, channelId) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Kanal senkron geçmişi (fiyat/stok/yayın kayıtları). */

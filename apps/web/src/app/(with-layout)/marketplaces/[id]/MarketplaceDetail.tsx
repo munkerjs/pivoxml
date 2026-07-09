@@ -16,9 +16,11 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Plus, PackageSearch, SlidersHorizontal, Upload, FileText, Sparkles } from "lucide-react";
 import type { MpProduct, MpOrder, MpCategory } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, bulkSaveCommissionsAction, getCommissionRateAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories } from "../actions";
-import type { SyncLogRow, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow } from "@velocity/db";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogsGrid, deleteSyncLogsAction, clearSyncLogsAction, listPublishTargets, getPublishFacets, listCommissionsAction, saveCommissionAction, deleteCommissionAction, bulkSaveCommissionsAction, getCommissionRateAction, importCommissionsFromText, importCommissionsFromPdf, importAllCategoriesAction, searchMpCategories } from "../actions";
+import type { SyncLogRow, SyncLogFilter, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow } from "@velocity/db";
 import type { ParsedCommission } from "@/lib/marketplace/commissionImport";
+import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import type { ColumnDef } from "@tanstack/react-table";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
 
@@ -612,61 +614,61 @@ function OrdersTab({ channelId }: { channelId: string }) {
   );
 }
 
-// ————————————————————————— Geçmiş (senkron kayıtları) —————————————————————————
+// ————————————————————————— Geçmiş (senkron kayıtları — DataGrid) —————————————————————————
 const ACTION_LABEL: Record<string, string> = {
-  "price-stock": "Fiyat/Stok", publish: "Yayınlama", "stock-zero": "Stok Sıfırlama", unpublish: "Yayından Kaldırma", link: "Ürüne Bağlama",
+  "price-stock": "Fiyat/Stok", publish: "Yayınlama", "stock-zero": "Stok Sıfırlama", unpublish: "Yayından Kaldırma", link: "Ürüne Bağlama", error: "Hata",
 };
-const SOURCE_LABEL: Record<string, string> = { "feed-sync": "XML Senkronu", manual: "Manuel", publish: "Yayınlama", adopt: "Devralma" };
+const SOURCE_LABEL: Record<string, string> = { "feed-sync": "XML Senkronu", manual: "Manuel", publish: "Yayınlama", adopt: "Devralma", reprice: "Repricing" };
+const ACTION_OPTS = Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }));
+const SOURCE_OPTS = Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label }));
 
 function HistoryTab({ channelId }: { channelId: string }) {
-  const [rows, setRows] = React.useState<SyncLogRow[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(0);
-  const [loading, setLoading] = React.useState(false);
+  const [actionDraft, setActionDraft] = React.useState("");
+  const [sourceDraft, setSourceDraft] = React.useState("");
+  const [filter, setFilter] = React.useState<SyncLogFilter>({});
+  const [reloadKey, setReloadKey] = React.useState(0);
 
-  const load = React.useCallback(async (p: number) => {
-    setLoading(true);
-    const r = await fetchSyncLogs(channelId, p);
-    setLoading(false);
-    if (!r.ok) { toast.error(r.error ?? "Geçmiş alınamadı"); return; }
-    setRows(r.rows ?? []); setTotal(r.total ?? 0);
-  }, [channelId]);
-  React.useEffect(() => { load(0); }, [load]);
+  const fetcher = React.useCallback((q: DataGridQuery) => fetchSyncLogsGrid(channelId, q, filter), [channelId, filter]);
+
+  const columns = React.useMemo<ColumnDef<SyncLogRow, unknown>[]>(() => [
+    { accessorKey: "createdAt", header: "Tarih", cell: ({ row }) => <span className="whitespace-nowrap text-muted-foreground">{new Date(row.original.createdAt).toLocaleString("tr-TR")}</span> },
+    { accessorKey: "action", header: "İşlem", enableSorting: false, cell: ({ row }) => { const a = row.original.action; return <Badge variant={a === "stock-zero" || a === "unpublish" || a === "error" ? "destructive" : a === "publish" || a === "link" ? "success" : "secondary"}>{ACTION_LABEL[a] ?? a}</Badge>; } },
+    { accessorKey: "sku", header: "Barkod", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku}</span> },
+    { accessorKey: "salePrice", header: "Fiyat", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.salePrice != null ? money(Number(row.original.salePrice)) : "—"}</span> },
+    { accessorKey: "quantity", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity ?? "—"}</span> },
+    { accessorKey: "source", header: "Kaynak", enableSorting: false, cell: ({ row }) => <span className="text-xs">{SOURCE_LABEL[row.original.source] ?? row.original.source}</span> },
+    { accessorKey: "note", header: "Not / Batch", enableSorting: false, cell: ({ row }) => { const r = row.original; return <span className="block max-w-[240px] truncate text-xs text-muted-foreground" title={r.note ?? r.batchId ?? undefined}>{r.note ?? (r.batchId ? `batch: ${r.batchId.slice(0, 12)}…` : "—")}</span>; } },
+  ], []);
+
+  const clearAll = async () => {
+    if (!window.confirm("Bu kanalın TÜM senkron geçmişini silmek istiyor musunuz?")) return;
+    const r = await clearSyncLogsAction(channelId);
+    if (r.ok) { toast.success(`${r.cleared} kayıt silindi.`); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Silinemedi");
+  };
+
+  const filtersSlot = (
+    <div className="space-y-3">
+      <div className="space-y-1.5"><Label className="text-xs">İşlem</Label><SearchSelect value={actionDraft} onChange={setActionDraft} allLabel="Tümü" options={ACTION_OPTS} /></div>
+      <div className="space-y-1.5"><Label className="text-xs">Kaynak</Label><SearchSelect value={sourceDraft} onChange={setSourceDraft} allLabel="Tümü" options={SOURCE_OPTS} /></div>
+    </div>
+  );
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => load(page)} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
-        <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} kayıt</span>
-      </div>
-      <Card><CardContent className="p-0">
-        <table className="w-full text-sm">
-          <thead><tr className="border-b text-left text-xs text-muted-foreground">
-            <th className="p-3">Tarih</th><th className="p-3">İşlem</th><th className="p-3">Barkod</th>
-            <th className="p-3 text-right">Fiyat</th><th className="p-3 text-right">Stok</th><th className="p-3">Kaynak</th><th className="p-3">Not / Batch</th>
-          </tr></thead>
-          <tbody>
-            {rows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{loading ? "Yükleniyor…" : "Henüz kayıt yok — ilk fiyat/stok senkronunda dolar."}</td></tr>}
-            {rows.map((r) => (
-              <tr key={r.id} className="border-b last:border-0">
-                <td className="whitespace-nowrap p-3">{new Date(r.createdAt).toLocaleString("tr-TR")}</td>
-                <td className="p-3"><Badge variant={r.action === "stock-zero" || r.action === "unpublish" ? "destructive" : r.action === "publish" || r.action === "link" ? "success" : "secondary"}>{ACTION_LABEL[r.action] ?? r.action}</Badge></td>
-                <td className="p-3 font-mono text-xs">{r.sku}</td>
-                <td className="p-3 text-right tabular-nums">{r.salePrice != null ? money(Number(r.salePrice)) : "—"}</td>
-                <td className="p-3 text-right tabular-nums">{r.quantity ?? "—"}</td>
-                <td className="p-3 text-xs">{SOURCE_LABEL[r.source] ?? r.source}</td>
-                <td className="max-w-[220px] truncate p-3 text-xs text-muted-foreground" title={r.note ?? r.batchId ?? undefined}>{r.note ?? (r.batchId ? `batch: ${r.batchId.slice(0, 12)}…` : "—")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </CardContent></Card>
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => { const p = page - 1; setPage(p); load(p); }}><ChevronLeft className="size-4" /> Önceki</Button>
-        <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
-        <Button variant="outline" size="sm" disabled={(page + 1) * 50 >= total || loading} onClick={() => { const p = page + 1; setPage(p); load(p); }}>Sonraki <ChevronRight className="size-4" /></Button>
-      </div>
-    </div>
+    <DataGrid<SyncLogRow>
+      columns={columns}
+      fetcher={fetcher}
+      getRowId={(r) => r.id}
+      searchPlaceholder="Barkod / not ara…"
+      reloadKey={reloadKey}
+      enableSelection
+      enableColumnToggle
+      bulkActions={[{ label: "Seçilenleri Sil", confirm: "Seçili kayıtlar silinsin mi?", run: async (ids) => { const r = await deleteSyncLogsAction(ids); if (r.ok) { toast.success("Silindi."); setReloadKey((k) => k + 1); } else toast.error(r.error ?? "Silinemedi"); } }]}
+      toolbarLeft={<Button variant="outline" size="sm" className="text-destructive" onClick={clearAll}><Trash2 className="size-4" /> Tümünü Temizle</Button>}
+      filtersSlot={filtersSlot}
+      activeFilterCount={(filter.action ? 1 : 0) + (filter.source ? 1 : 0)}
+      onApplyFilters={() => setFilter({ action: actionDraft || undefined, source: sourceDraft || undefined })}
+      onClearFilters={() => { setActionDraft(""); setSourceDraft(""); setFilter({}); }}
+    />
   );
 }
 
