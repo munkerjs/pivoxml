@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Save, Trash2, PlugZap, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown, GitMerge, RefreshCw, Download } from "lucide-react";
+import { ArrowLeft, Loader2, Save, Trash2, PlugZap, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown, ChevronLeft, ChevronRight, GitMerge, RefreshCw, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,7 +14,8 @@ import { Modal } from "@/components/ui/Modal";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { PublicationRow, ChannelPublicationRow } from "@velocity/db";
-import { updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, getMpPublicationForEdit, listChannelPubSkus } from "../actions";
+import { updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, getMpPublicationForEdit, listChannelPubSkus, fetchMpOrders } from "../actions";
+import type { MpOrder } from "@/lib/marketplace/types";
 import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
 import {
   hbListingsAction, hbUpdatePriceAction, hbUpdateStockAction, hbSetSalableAction, hbDeleteListingAction, hbBulkUnlockAction, hbCommissionsAction,
@@ -105,7 +106,7 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
           {active === "catalog" && <CatalogTab channelId={channel.id} />}
           {active === "listings" && <ListingsTab channelId={channel.id} />}
           {active === "adopt" && <AdoptTab channelId={channel.id} />}
-          {active === "orders" && <Staged title="Siparişler" desc="Hepsiburada OMS sipariş yönetimi. Sipariş entegrasyonu dokümanı iletilince kurulacak." />}
+          {active === "orders" && <OrdersTabHb channelId={channel.id} />}
           {active === "campaigns" && <CampaignsTab channelId={channel.id} />}
           {active === "commission" && <CommissionTabHb channelId={channel.id} />}
           {active === "settings" && <SettingsTab channel={channel} />}
@@ -463,6 +464,119 @@ function HbSkuCommission({ channelId }: { channelId: string }) {
   );
 }
 
+// ————————————————————————— Siparişler (OMS) —————————————————————————
+// HB OMS statüleri Trendyol'dan farklı — kendi etiket/filtre setini kullanır.
+const HB_STATUS_OPTS = [
+  { value: "Open", label: "Yeni / Açık" },
+  { value: "Packaged", label: "Paketlendi" },
+  { value: "ReadyToShip", label: "Kargoya Hazır" },
+  { value: "Shipped", label: "Kargoda" },
+  { value: "Delivered", label: "Teslim Edildi" },
+  { value: "CancelledByCustomer", label: "Müşteri İptali" },
+  { value: "CancelledByMerchant", label: "Satıcı İptali" },
+  { value: "UnDelivered", label: "Teslim Edilemedi" },
+];
+const hbStatusLabel = (s: string) => HB_STATUS_OPTS.find((o) => o.value === s)?.label ?? (s || "—");
+const hbStatusTone = (s: string): "success" | "secondary" | "destructive" | "outline" =>
+  s === "Delivered" ? "success"
+    : s === "Shipped" || s === "ReadyToShip" ? "outline"
+    : s.startsWith("Cancelled") || s === "UnDelivered" ? "destructive"
+    : "secondary";
+
+function OrdersTabHb({ channelId }: { channelId: string }) {
+  const [items, setItems] = React.useState<MpOrder[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [page, setPage] = React.useState(0);
+  const [days, setDays] = React.useState("14");
+  const [status, setStatus] = React.useState("");
+  const [loading, setLoading] = React.useState(false);
+  const [detail, setDetail] = React.useState<MpOrder | null>(null);
+
+  const load = React.useCallback(async (p: number, d: string, st: string) => {
+    setLoading(true);
+    const r = await fetchMpOrders(channelId, { days: parseInt(d, 10) || 14, status: st || undefined, page: p });
+    setLoading(false);
+    if (!r.ok) { toast.error(r.error ?? "Siparişler alınamadı"); setItems([]); setTotal(0); return; }
+    setItems(r.items ?? []); setTotal(r.total ?? 0);
+  }, [channelId]);
+
+  React.useEffect(() => { void load(0, "14", ""); }, [load]);
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Hepsiburada siparişleriniz (OMS). Duruma/tarihe göre süzün; detay için satıra tıklayın.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-40"><SearchSelect value={days} onChange={(v) => { setDays(v || "14"); setPage(0); void load(0, v || "14", status); }} allLabel="Son 14 gün"
+          options={[{ value: "7", label: "Son 7 gün" }, { value: "14", label: "Son 14 gün" }, { value: "30", label: "Son 30 gün" }, { value: "90", label: "Son 90 gün" }]} /></div>
+        <div className="w-48"><SearchSelect value={status} onChange={(v) => { setStatus(v); setPage(0); void load(0, days, v); }} allLabel="Tüm durumlar" options={HB_STATUS_OPTS} /></div>
+        <Button variant="outline" size="sm" onClick={() => load(page, days, status)} disabled={loading}>
+          {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile
+        </Button>
+        <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
+      </div>
+      <Card><CardContent className="overflow-x-auto p-0">
+        <table className="w-full min-w-[720px] text-sm">
+          <thead><tr className="border-b text-left text-xs text-muted-foreground">
+            <th className="p-3">Sipariş No</th><th className="p-3">Tarih</th><th className="p-3">Müşteri</th><th className="p-3">Ürünler</th>
+            <th className="p-3 text-right">Tutar</th><th className="p-3">Kargo Takip</th><th className="p-3">Durum</th>
+          </tr></thead>
+          <tbody>
+            {items.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{loading ? "Yükleniyor…" : "Sipariş yok."}</td></tr>}
+            {items.map((o) => (
+              <tr key={o.id} className="cursor-pointer border-b align-top last:border-0 hover:bg-muted/50" onClick={() => setDetail(o)}>
+                <td className="p-3 font-mono text-xs">{o.orderNumber}</td>
+                <td className="whitespace-nowrap p-3">{o.orderDate ? new Date(o.orderDate).toLocaleString("tr-TR") : "—"}</td>
+                <td className="p-3">{o.customer}</td>
+                <td className="max-w-[280px] p-3">
+                  {o.lines.map((l, i) => <div key={i} className="truncate text-xs" title={l.productName}>{l.quantity}× {l.productName}</div>)}
+                </td>
+                <td className="p-3 text-right font-semibold tabular-nums">{money(o.totalPrice, o.currency)}</td>
+                <td className="p-3 font-mono text-xs">{o.cargoTrackingNumber ?? "—"}{o.cargoProvider && <div className="text-muted-foreground">{o.cargoProvider}</div>}</td>
+                <td className="p-3"><Badge variant={hbStatusTone(o.status)}>{hbStatusLabel(o.status)}</Badge></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CardContent></Card>
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => { const p = page - 1; setPage(p); void load(p, days, status); }}><ChevronLeft className="size-4" /> Önceki</Button>
+        <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
+        <Button variant="outline" size="sm" disabled={(page + 1) * 50 >= total || loading} onClick={() => { const p = page + 1; setPage(p); void load(p, days, status); }}>Sonraki <ChevronRight className="size-4" /></Button>
+      </div>
+
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail ? `Sipariş ${detail.orderNumber}` : ""} className="max-w-2xl">
+        {detail && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+              <div><div className="text-xs text-muted-foreground">Durum</div><Badge variant={hbStatusTone(detail.status)}>{hbStatusLabel(detail.status)}</Badge></div>
+              <div><div className="text-xs text-muted-foreground">Tarih</div><div>{detail.orderDate ? new Date(detail.orderDate).toLocaleString("tr-TR") : "—"}</div></div>
+              <div><div className="text-xs text-muted-foreground">Müşteri</div><div>{detail.customer || "—"}</div></div>
+              <div><div className="text-xs text-muted-foreground">Kargo Takip No</div><div className="font-mono text-xs">{detail.cargoTrackingNumber ?? "—"}</div></div>
+              <div><div className="text-xs text-muted-foreground">Kargo Firması</div><div>{detail.cargoProvider ?? "—"}</div></div>
+              <div><div className="text-xs text-muted-foreground">Toplam Tutar</div><div className="font-semibold">{money(detail.totalPrice, detail.currency)}</div></div>
+            </div>
+            <div className="rounded-lg border">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="p-2.5">Ürün</th><th className="p-2.5">Barkod/SKU</th><th className="p-2.5 text-right">Adet</th><th className="p-2.5 text-right">Fiyat</th></tr></thead>
+                <tbody>
+                  {detail.lines.map((l, i) => (
+                    <tr key={i} className="border-b last:border-0">
+                      <td className="p-2.5">{l.productName}</td>
+                      <td className="p-2.5 font-mono text-xs">{l.barcode ?? "—"}</td>
+                      <td className="p-2.5 text-right">{l.quantity}</td>
+                      <td className="p-2.5 text-right tabular-nums">{money(l.price, detail.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
 // ————————————————————————— Devralma (HB'de olup katalogda olmayanları içeri al) —————————————————————————
 function AdoptTab({ channelId }: { channelId: string }) {
   const [page, setPage] = React.useState(0);
@@ -574,16 +688,6 @@ function AdoptTab({ channelId }: { channelId: string }) {
         <Button variant="outline" size="sm" onClick={() => scan(page + 1)} disabled={loading || busy || items.length === 0}>Sonraki</Button>
       </div>
     </div>
-  );
-}
-
-function Staged({ title, desc }: { title: string; desc: string }) {
-  return (
-    <Card><CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-      <Loader2 className="size-6 text-muted-foreground" />
-      <h3 className="text-base font-semibold">{title}</h3>
-      <p className="max-w-md text-sm text-muted-foreground">{desc}</p>
-    </CardContent></Card>
   );
 }
 
