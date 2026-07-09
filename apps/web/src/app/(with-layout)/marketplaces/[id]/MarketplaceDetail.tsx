@@ -532,6 +532,7 @@ function OrdersTab({ channelId }: { channelId: string }) {
   const [days, setDays] = React.useState("14");
   const [status, setStatus] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  const [detail, setDetail] = React.useState<MpOrder | null>(null);
 
   const load = React.useCallback(async (p: number, d: string, st: string) => {
     setLoading(true);
@@ -563,7 +564,7 @@ function OrdersTab({ channelId }: { channelId: string }) {
           <tbody>
             {items.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{loading ? "Yükleniyor…" : "Sipariş yok."}</td></tr>}
             {items.map((o) => (
-              <tr key={o.id} className="border-b align-top last:border-0">
+              <tr key={o.id} className="cursor-pointer border-b align-top last:border-0 hover:bg-muted/50" onClick={() => setDetail(o)}>
                 <td className="p-3 font-mono text-xs">{o.orderNumber}</td>
                 <td className="whitespace-nowrap p-3">{o.orderDate ? o.orderDate instanceof Date ? o.orderDate.toLocaleString("tr-TR") : new Date(o.orderDate).toLocaleString("tr-TR") : "—"}</td>
                 <td className="p-3">{o.customer}</td>
@@ -582,6 +583,50 @@ function OrdersTab({ channelId }: { channelId: string }) {
         <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => { const p = page - 1; setPage(p); load(p, days, status); }}><ChevronLeft className="size-4" /> Önceki</Button>
         <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
         <Button variant="outline" size="sm" disabled={(page + 1) * 50 >= total || loading} onClick={() => { const p = page + 1; setPage(p); load(p, days, status); }}>Sonraki <ChevronRight className="size-4" /></Button>
+      </div>
+
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail ? `Sipariş ${detail.orderNumber}` : ""} className="max-w-2xl">
+        {detail && <OrderDetail order={detail} />}
+      </Modal>
+    </div>
+  );
+}
+
+function OrderDetail({ order }: { order: MpOrder }) {
+  const date = order.orderDate ? (order.orderDate instanceof Date ? order.orderDate : new Date(order.orderDate)).toLocaleString("tr-TR") : "—";
+  const itemsTotal = order.lines.reduce((s, l) => s + l.price * l.quantity, 0);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+        <div><div className="text-xs text-muted-foreground">Durum</div><Badge variant={statusTone(order.status)}>{statusLabel(order.status)}</Badge></div>
+        <div><div className="text-xs text-muted-foreground">Tarih</div><div>{date}</div></div>
+        <div><div className="text-xs text-muted-foreground">Müşteri</div><div>{order.customer || "—"}</div></div>
+        <div><div className="text-xs text-muted-foreground">Kargo Takip No</div><div className="font-mono text-xs">{order.cargoTrackingNumber ?? "—"}</div></div>
+        <div><div className="text-xs text-muted-foreground">Kargo Firması</div><div>{order.cargoProvider ?? "—"}</div></div>
+        <div><div className="text-xs text-muted-foreground">Toplam Tutar</div><div className="font-semibold">{money(order.totalPrice, order.currency)}</div></div>
+      </div>
+      <div>
+        <div className="mb-2 text-sm font-medium">Ürünler</div>
+        <Card><CardContent className="p-0">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b text-left text-xs text-muted-foreground">
+              <th className="p-2.5">Ürün</th><th className="p-2.5">Barkod</th><th className="p-2.5 text-right">Adet</th>
+              <th className="p-2.5 text-right">Birim Fiyat</th><th className="p-2.5 text-right">Tutar</th>
+            </tr></thead>
+            <tbody>
+              {order.lines.map((l, i) => (
+                <tr key={i} className="border-b last:border-0">
+                  <td className="p-2.5" title={l.productName}>{l.productName}</td>
+                  <td className="p-2.5 font-mono text-xs">{l.barcode ?? "—"}</td>
+                  <td className="p-2.5 text-right tabular-nums">{l.quantity}</td>
+                  <td className="p-2.5 text-right tabular-nums">{money(l.price, order.currency)}</td>
+                  <td className="p-2.5 text-right font-medium tabular-nums">{money(l.price * l.quantity, order.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr className="border-t"><td className="p-2.5 text-right font-medium" colSpan={4}>Ürünler Toplamı</td><td className="p-2.5 text-right font-semibold tabular-nums">{money(itemsTotal, order.currency)}</td></tr></tfoot>
+          </table>
+        </CardContent></Card>
       </div>
     </div>
   );
