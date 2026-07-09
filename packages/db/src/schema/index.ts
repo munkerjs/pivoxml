@@ -17,3 +17,4 @@ export * from "./product-catalog";
 export * from "./sync-logs";
 export * from "./smtp";
 export * from "./purchasing";
+export * from "./marketplace-commissions";

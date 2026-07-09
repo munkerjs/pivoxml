@@ -341,75 +341,48 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 // ————————————————————————— Ürünler —————————————————————————
 function ProductsTab({ channelId }: { channelId: string }) {
-  const [items, setItems] = React.useState<MpProduct[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [page, setPage] = React.useState(0);
-  const [q, setQ] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [sendMsc, setSendMsc] = React.useState<string | null>(null);
-  const size = 25;
+  const [reloadKey, setReloadKey] = React.useState(0);
 
-  const load = React.useCallback(async (p: number, query: string) => {
-    setLoading(true);
-    const r = await fetchMpProducts(channelId, p, size, query || undefined);
-    setLoading(false);
-    if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return; }
-    setItems(r.items ?? []); setTotal(r.total ?? 0);
+  const fetcher = React.useCallback(async (q: DataGridQuery) => {
+    const r = await fetchMpProducts(channelId, q.pageIndex, q.pageSize, q.globalFilter || undefined);
+    if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return { rows: [], total: 0 }; }
+    return { rows: r.items ?? [], total: r.total ?? 0 };
   }, [channelId]);
 
-  React.useEffect(() => { load(0, ""); }, [load]);
+  const columns = React.useMemo<ColumnDef<MpProduct, unknown>[]>(() => [
+    { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => row.original.imageUrl
+      // eslint-disable-next-line @next/next/no-img-element
+      ? <img src={row.original.imageUrl} alt="" className="size-10 rounded border object-cover" /> : <div className="size-10 rounded border bg-muted" /> },
+    { accessorKey: "title", header: "Ürün", enableSorting: false, cell: ({ row }) => { const p = row.original; return <span className="block max-w-[280px] truncate font-medium" title={p.title}>{p.productUrl ? <a href={p.productUrl} target="_blank" rel="noreferrer" className="hover:underline">{p.title} <ExternalLink className="inline size-3 text-muted-foreground" /></a> : p.title}</span>; } },
+    { accessorKey: "barcode", header: "Barkod", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.barcode}</span> },
+    { accessorKey: "stockCode", header: "Stok Kodu", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.stockCode ?? "—"}</span> },
+    { accessorKey: "salePrice", header: "Satış Fiyatı", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.salePrice != null ? money(row.original.salePrice) : "—"}</span> },
+    { accessorKey: "quantity", header: "Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity}</span> },
+    { accessorKey: "approved", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.approved ? <Badge variant="success">Onaylı</Badge> : <Badge variant="outline">Onay Bekliyor</Badge> },
+  ], []);
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { setPage(0); load(0, q); } }} placeholder="Barkod ile ara…" className="w-64" />
-        <Button variant="outline" size="sm" onClick={() => { setPage(0); load(0, q); }} disabled={loading}>
-          {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile
-        </Button>
-        <Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Ekle</Button>
-        <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} ürün</span>
-      </div>
-
-      {/* Ürün seçici (yayınlanan/işlem bekleyenlerden) */}
+      {/* Ürün seçici */}
       <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Trendyol'a Gönderilecek Ürünü Seç" className="max-w-3xl">
         <ProductPicker channelId={channelId} onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
       </Modal>
-
-      {/* Seçilen ürün için yayın modalı */}
+      {/* Yayın modalı */}
       <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Pazaryerine Yayınla (Trendyol)" className="max-w-4xl">
-        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); load(0, q); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
+        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
       </Modal>
-      <Card><CardContent className="p-0">
-        <table className="w-full text-sm">
-          <thead><tr className="border-b text-left text-xs text-muted-foreground">
-            <th className="p-3">Görsel</th><th className="p-3">Ürün</th><th className="p-3">Barkod</th><th className="p-3">Stok Kodu</th>
-            <th className="p-3 text-right">Satış Fiyatı</th><th className="p-3 text-right">Stok</th><th className="p-3">Durum</th>
-          </tr></thead>
-          <tbody>
-            {items.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">{loading ? "Yükleniyor…" : "Ürün yok."}</td></tr>}
-            {items.map((p) => (
-              <tr key={p.barcode + (p.stockCode ?? "")} className="border-b last:border-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <td className="p-3">{p.imageUrl ? <img src={p.imageUrl} alt="" className="size-10 rounded object-cover" /> : <div className="size-10 rounded bg-muted" />}</td>
-                <td className="max-w-[280px] truncate p-3 font-medium" title={p.title}>
-                  {p.productUrl ? <a href={p.productUrl} target="_blank" rel="noreferrer" className="hover:underline">{p.title} <ExternalLink className="inline size-3 text-muted-foreground" /></a> : p.title}
-                </td>
-                <td className="p-3 font-mono text-xs">{p.barcode}</td>
-                <td className="p-3 font-mono text-xs">{p.stockCode ?? "—"}</td>
-                <td className="p-3 text-right tabular-nums">{p.salePrice != null ? money(p.salePrice) : "—"}</td>
-                <td className="p-3 text-right tabular-nums">{p.quantity}</td>
-                <td className="p-3">{p.approved ? <Badge variant="success">Onaylı</Badge> : <Badge variant="outline">Onay Bekliyor</Badge>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </CardContent></Card>
-      <div className="flex items-center justify-end gap-2">
-        <Button variant="outline" size="sm" disabled={page === 0 || loading} onClick={() => { const p = page - 1; setPage(p); load(p, q); }}><ChevronLeft className="size-4" /> Önceki</Button>
-        <span className="text-sm text-muted-foreground">Sayfa {page + 1} / {Math.max(1, Math.ceil(total / size))}</span>
-        <Button variant="outline" size="sm" disabled={(page + 1) * size >= total || loading} onClick={() => { const p = page + 1; setPage(p); load(p, q); }}>Sonraki <ChevronRight className="size-4" /></Button>
-      </div>
+
+      <DataGrid<MpProduct>
+        columns={columns}
+        fetcher={fetcher}
+        getRowId={(p) => p.barcode + (p.stockCode ?? "")}
+        searchPlaceholder="Barkod ile ara…"
+        reloadKey={reloadKey}
+        enableColumnToggle
+        toolbarLeft={<Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Yeni Ürün Ekle</Button>}
+      />
     </div>
   );
 }
