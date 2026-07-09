@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History, CreditCard, ShieldCheck, Printer } from "lucide-react";
+import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History, CreditCard, ShieldCheck, Printer, Scale } from "lucide-react";
 import type { PurchaseOrderDetail, PurchaseOrderStatus, PaymentStatus } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,14 @@ export default function PODetail({ po, receipts = [], approvalThreshold = 0 }: {
   const [approved, setApproved] = React.useState(!!po.approvedAt);
   const [busy, setBusy] = React.useState<string | null>(null);
   const needsApproval = approvalThreshold > 0 && Number(po.total) >= approvalThreshold && !approved;
+
+  // Maliyet mutabakatı: sipariş anındaki birim maliyet vs ürünün güncel maliyeti.
+  const reconRows = po.items.filter((i) => i.currentCost != null).map((i) => {
+    const order = Number(i.unitCost) || 0, cur = Number(i.currentCost) || 0;
+    return { name: i.name, order, cur, delta: cur - order, impact: (cur - order) * i.qty };
+  });
+  const totalImpact = reconRows.reduce((s, r) => s + r.impact, 0);
+  const showRecon = status !== "draft" && reconRows.some((r) => Math.abs(r.delta) > 0.009);
   const [recv, setRecv] = React.useState<Record<string, number>>(() => Object.fromEntries(po.items.map((i) => [i.id, i.receivedQty])));
   const [bumpStock, setBumpStock] = React.useState(true);
   const [editing, setEditing] = React.useState(false);
@@ -258,6 +266,40 @@ export default function PODetail({ po, receipts = [], approvalThreshold = 0 }: {
             </div>
             <Button onClick={savePayment} disabled={!!busy}>{busy === "pay" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
             <button onClick={() => { setPaid(String(Number(po.total) || 0)); }} className="h-9 self-end text-xs text-primary hover:underline">Tamamı ödendi</button>
+          </div>
+        </CardContent></Card>
+      )}
+
+      {/* Maliyet mutabakatı */}
+      {showRecon && (
+        <Card><CardContent className="pt-6">
+          <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold"><Scale className="size-4 text-primary" /> Maliyet Mutabakatı</h3>
+          <p className="mb-3 text-xs text-muted-foreground">Sipariş anındaki birim maliyet ile ürünün <strong>güncel</strong> tedarikçi maliyeti karşılaştırması.</p>
+          <div className="rounded-lg border">
+            <Table>
+              <TableHeader><TableRow>
+                <TableHead>Ürün</TableHead><TableHead className="text-right">Sipariş Maliyeti</TableHead>
+                <TableHead className="text-right">Güncel Maliyet</TableHead><TableHead className="text-right">Fark</TableHead>
+              </TableRow></TableHeader>
+              <TableBody>
+                {reconRows.map((r, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell className="max-w-[280px]"><span className="block truncate">{r.name}</span></TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.order, po.currency)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(r.cur, po.currency)}</TableCell>
+                    <TableCell className={`text-right tabular-nums ${r.delta > 0.009 ? "text-destructive" : r.delta < -0.009 ? "text-emerald-600" : "text-muted-foreground"}`}>
+                      {r.delta > 0 ? "+" : ""}{money(r.delta, po.currency)}{r.order > 0 ? ` (${r.delta > 0 ? "+" : ""}%${Math.round((r.delta / r.order) * 100)})` : ""}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <div className="mt-3 flex items-center justify-between border-t pt-3 text-sm">
+            <span className="text-muted-foreground">Toplam kâr etkisi (maliyet değişimi × adet)</span>
+            <span className={`font-bold tabular-nums ${totalImpact > 0.009 ? "text-destructive" : totalImpact < -0.009 ? "text-emerald-600" : ""}`}>
+              {totalImpact > 0 ? "+" : ""}{money(totalImpact, po.currency)} {totalImpact > 0.009 ? "· maliyet arttı, marj eridi" : totalImpact < -0.009 ? "· maliyet düştü, marj arttı" : ""}
+            </span>
           </div>
         </CardContent></Card>
       )}

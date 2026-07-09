@@ -86,6 +86,7 @@ export interface PurchaseOrderRow {
 export interface PurchaseOrderItemRow {
   id: string; mscId: string | null; name: string; sku: string | null; supplierSku: string | null;
   qty: number; unitCost: string; lineTotal: string; receivedQty: number; image: string | null;
+  currentCost: number | null; // ürünün güncel tedarikçi maliyeti (mutabakat için)
 }
 export interface PurchaseOrderDetail extends PurchaseOrderRow { items: PurchaseOrderItemRow[] }
 
@@ -169,10 +170,12 @@ export async function getPurchaseOrder(tenantId: string, id: string): Promise<Pu
       sku: schema.purchaseOrderItems.sku, supplierSku: schema.purchaseOrderItems.supplierSku, qty: schema.purchaseOrderItems.qty,
       unitCost: schema.purchaseOrderItems.unitCost, lineTotal: schema.purchaseOrderItems.lineTotal, receivedQty: schema.purchaseOrderItems.receivedQty,
       image: sql<string | null>`${schema.masterStockCards.images}->>0`,
+      currentCost: sql<number | null>`${schema.masterStockCards.listPrice}`,
     }).from(schema.purchaseOrderItems)
       .leftJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.purchaseOrderItems.mscId))
       .where(eq(schema.purchaseOrderItems.poId, id)).orderBy(asc(schema.purchaseOrderItems.createdAt));
-    return { ...(row as PurchaseOrderRow), items: items as PurchaseOrderItemRow[] };
+    const mapped = items.map((i) => ({ ...i, currentCost: i.currentCost == null ? null : Number(i.currentCost) })) as PurchaseOrderItemRow[];
+    return { ...(row as PurchaseOrderRow), items: mapped };
   });
 }
 
