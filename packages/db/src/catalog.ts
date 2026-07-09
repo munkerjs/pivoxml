@@ -16,6 +16,7 @@ export const MODULES = [
   { key: "rules", label: "Dönüşüm Kuralları", group: "feed" },
   { key: "matching", label: "Eşleştirme", group: "feed" },
   { key: "manual_trigger", label: "Manuel Tetikle", group: "feed" },
+  { key: "supplier_portal", label: "Tedarikçi Portalı", group: "feed" },
   // Ürün
   { key: "products", label: "Ürün Havuzu", group: "product" },
   { key: "msc", label: "Satış Kartları (MSC)", group: "product" },
@@ -40,6 +41,7 @@ export const MODULES = [
 
 export const LIMITS = [
   { key: "maxSuppliers", label: "Maks. Tedarikçi" },
+  { key: "maxSupplierShops", label: "Maks. Dükkân (Portal)" },
   { key: "maxFeeds", label: "Maks. Feed" },
   { key: "maxProducts", label: "Maks. Havuz Ürünü" },
   { key: "maxMscCards", label: "Maks. Satış Kartı" },

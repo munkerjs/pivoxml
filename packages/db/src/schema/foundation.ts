@@ -3,7 +3,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 export const tenantStatus = pgEnum("tenant_status", ["onboarding", "active", "suspended"]);
-export const memberRole = pgEnum("member_role", ["owner", "admin", "operator", "viewer"]);
+export const memberRole = pgEnum("member_role", ["owner", "admin", "operator", "viewer", "supplier"]);
 export const membershipStatus = pgEnum("membership_status", ["active", "invited", "disabled"]);
 export const jobStatus = pgEnum("job_status", ["queued", "running", "succeeded", "failed"]);
 
@@ -37,6 +37,8 @@ export const memberships = pgTable("memberships", {
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   role: memberRole("role").notNull().default("viewer"),
   status: membershipStatus("status").notNull().default("active"),
+  // supplier rolündeki kullanıcı bir dükkâna (suppliers.id) kilitlidir; diğer rollerde null.
+  supplierId: uuid("supplier_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   uniqMember: uniqueIndex("memberships_tenant_user_uq").on(t.tenantId, t.userId),

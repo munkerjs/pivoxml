@@ -18,3 +18,4 @@ export * from "./sync-logs";
 export * from "./smtp";
 export * from "./purchasing";
 export * from "./marketplace-commissions";
+export * from "./supplier-portal";

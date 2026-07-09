@@ -1,0 +1,44 @@
+import { pgTable, uuid, text, boolean, integer, numeric, jsonb, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { tenants } from "./foundation";
+import { suppliers } from "./app";
+import { masterStockCards } from "./feeds";
+
+/** Dükkân portal profili — 1:1 suppliers. Yalnız portal-etkin (login'li) dükkânlarda var.
+ *  Teslim modu / güvenlik payı Faz 2 (sipariş akışı) tarafından kullanılır. */
+export const supplierPortal = pgTable("supplier_portal", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").notNull().unique().references(() => suppliers.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(true),
+  productLimit: integer("product_limit").notNull().default(500),
+  fulfillmentMode: text("fulfillment_mode").notNull().default("pickup"), // 'pickup' | 'dropship'
+  safetyBuffer: integer("safety_buffer").notNull().default(0),
+  status: text("status").notNull().default("active"), // 'active' | 'suspended'
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  byTenant: index("supplier_portal_tenant_idx").on(t.tenantId),
+}));
+
+/** Dükkânın panelden girdiği ham ürünler. Barkod eşleşince mevcut msc_sources'a bağlanır
+ *  (status=linked), eşleşmezse tenant inceleme kuyruğuna düşer (status=pending). */
+export const supplierProducts = pgTable("supplier_products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  barcode: text("barcode"),
+  brand: text("brand"),
+  category: text("category"),
+  price: numeric("price"), // dükkân fiyatı = tenant'ın maliyeti
+  stock: integer("stock").notNull().default(0),
+  images: jsonb("images").$type<string[]>().notNull().default([]),
+  status: text("status").notNull().default("pending"), // 'pending' | 'linked' | 'rejected'
+  mscId: uuid("msc_id").references(() => masterStockCards.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  bySupplier: index("supplier_products_tenant_supplier_idx").on(t.tenantId, t.supplierId),
+  byStatus: index("supplier_products_status_idx").on(t.tenantId, t.status),
+  barcodeUq: uniqueIndex("supplier_products_barcode_uq").on(t.tenantId, t.supplierId, t.barcode),
+}));
