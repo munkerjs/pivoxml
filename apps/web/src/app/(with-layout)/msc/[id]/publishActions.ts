@@ -12,7 +12,7 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
-  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, marketplaceSalePrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -489,9 +489,7 @@ export async function resyncPublishedFull(mscId: string): Promise<{ ok: boolean;
       const uf = pub.updateFields;
       const wantPrice = !Array.isArray(uf) || uf.includes("price");
       const wantStock = !Array.isArray(uf) || uf.includes("stock");
-      const exVat = marketplaceExVatPrice(mpMsc); // pazaryeri: ham kart fiyatı (kural/repricing yok)
-      const vat = parseFloat(mpMsc.vatRate ?? "") || 0;
-      const sale = Number((exVat * (1 + vat / 100)).toFixed(2)); // pazaryeri fiyatı KDV DAHİL
+      const sale = marketplaceSalePrice(mpMsc, pub.mpMarkupPct); // KDV dahil + pazaryeri kâr marjı
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
       if (wantStock) item.quantity = marketplaceQuantity(mpMsc, pub.manualStock, pub.mpMaxStock);
@@ -624,6 +622,7 @@ export interface MpPublishSettings {
   attributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[];
   manualStock: number;
   maxStock?: number | null;
+  markupPct?: number | null;
   updateFields?: string[] | null;
 }
 
@@ -653,13 +652,13 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
     mpAttributes: s.attributes,
     manualStock: s.manualStock,
     mpMaxStock: s.maxStock ?? null,
+    mpMarkupPct: s.markupPct != null ? String(s.markupPct) : null,
     updateFields: s.updateFields ?? null,
   });
   const pub = await getPublication(tid, mscId, channelId);
 
-  const exVat = marketplaceExVatPrice(msc); // pazaryeri: ham kart fiyatı (fiyat kuralları/repricing hariç)
   const vat = parseFloat(msc.vatRate ?? "") || 0;
-  const sale = Number((exVat * (1 + vat / 100)).toFixed(2)); // pazaryeri fiyatları KDV dahil
+  const sale = marketplaceSalePrice(msc, s.markupPct); // KDV dahil + pazaryeri kâr marjı
   if (!(sale > 0)) return { ok: false, error: "Satış fiyatı hesaplanamadı — MSC maliyet/marj alanlarını kontrol edin." };
 
   const adapter = getMarketplaceAdapter(c.type);

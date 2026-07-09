@@ -217,7 +217,8 @@ function CommissionRates({ channelId }: { channelId: string }) {
     else toast.error(r.error ?? "Kategoriler çekilemedi");
   };
 
-  const filtered = q.trim() ? rows.filter((r) => r.category.toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))) : rows;
+  const matched = q.trim() ? rows.filter((r) => r.category.toLocaleLowerCase("tr").includes(q.trim().toLocaleLowerCase("tr"))) : rows;
+  const filtered = matched.slice(0, 200); // binlerce kategori çekilince render'ı sınırla (donmasın); fazlası için arayın
 
   return (
     <Card><CardContent className="space-y-3 pt-6">
@@ -263,6 +264,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
           </tbody>
         </table>
       </div>
+      {matched.length > filtered.length && <p className="text-xs text-muted-foreground">{filtered.length} / {matched.length.toLocaleString("tr-TR")} gösteriliyor — daha fazlası için yukarıdan arayın.</p>}
 
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Komisyon Oranlarını İçe Aktar (AI)" className="max-w-2xl">
         <ImportCommissions onDone={() => { setImportOpen(false); load(); }} />
@@ -374,7 +376,7 @@ function ProductsTab({ channelId }: { channelId: string }) {
 
       {/* Seçilen ürün için yayın modalı */}
       <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Pazaryerine Yayınla (Trendyol)" className="max-w-4xl">
-        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); load(0, q); }} />}
+        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); load(0, q); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
       </Modal>
       <Card><CardContent className="p-0">
         <table className="w-full text-sm">

@@ -71,6 +71,7 @@ export const mscPublications = pgTable("msc_publications", {
   mpBatchId: text("mp_batch_id"),
   cargoCompanyId: integer("cargo_company_id"),
   mpMaxStock: integer("mp_max_stock"), // pazaryerine gönderilecek maksimum stok (Trendyol 20000 limiti; null=sınırsız→hard cap)
+  mpMarkupPct: numeric("mp_markup_pct", { precision: 6, scale: 2 }), // pazaryerine özel kâr marjı %: satış fiyatı = kart fiyatı × (1+%)
   status: publicationStatus("status").notNull().default("draft"),
   mediaIds: jsonb("media_ids").$type<number[]>().notNull().default([]),
   lastPublishedAt: timestamp("last_published_at", { withTimezone: true }),

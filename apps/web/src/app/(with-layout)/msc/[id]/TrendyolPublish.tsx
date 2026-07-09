@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Send, RefreshCw, CheckCircle2, XCircle, Clock, Link2, Package, Tag, Boxes, Layers, ExternalLink, ChevronLeft, ChevronRight, ZoomIn, X } from "lucide-react";
+import { Loader2, Send, RefreshCw, CheckCircle2, XCircle, Clock, Link2, Package, Tag, Boxes, Layers, ExternalLink, ChevronLeft, ChevronRight, ZoomIn, X, Coins } from "lucide-react";
 import type { PublicationRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import type { MpCategory, MpAttribute, MpBrand, MpBatchResult } from "@/lib/marketplace/types";
-import { searchMpCategories, fetchMpCategoryAttributes, searchMpBrands } from "../../marketplaces/actions";
+import { searchMpCategories, fetchMpCategoryAttributes, searchMpBrands, getCommissionRateAction } from "../../marketplaces/actions";
 import { getMpPublishPreview, publishToMarketplace, checkMpBatchStatus, linkMarketplaceProduct, type MpPublishPreview } from "./publishActions";
 
 const CARGO = [
@@ -19,10 +19,10 @@ const CARGO = [
 ];
 const STOCK_HARD_CAP = 19999; // Trendyol: 20.000 ve üzeri reddedilir.
 
-interface Props { mscId: string; channelId: string; existing?: PublicationRow; onDone: () => void }
+interface Props { mscId: string; channelId: string; existing?: PublicationRow; onDone: () => void; onBack?: () => void }
 
 /** MSC → Trendyol yayını: kategori (zorunlu + varyant nitelikleriyle) + marka + kargo + barkod + maks. stok. */
-export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
+export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: Props) {
   const [preview, setPreview] = React.useState<MpPublishPreview | null>(null);
   const [barcode, setBarcode] = React.useState(existing?.externalSku ?? "");
   const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
@@ -47,6 +47,14 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
   const [batch, setBatch] = React.useState<MpBatchResult | null>(null);
   const [gi, setGi] = React.useState(0);           // galeri aktif görsel
   const [zoom, setZoom] = React.useState(false);   // lightbox açık mı
+  const [markup, setMarkup] = React.useState(existing?.mpMarkupPct != null ? String(existing.mpMarkupPct) : "0"); // pazaryeri kâr marjı %
+  const [comRate, setComRate] = React.useState<number | null>(null); // seçili kategorinin komisyon oranı
+
+  // Kategori seçilince kayıtlı komisyon oranını getir (kâr hesabı için).
+  React.useEffect(() => {
+    if (!cat) { setComRate(null); return; }
+    getCommissionRateAction(cat.path).then((r) => setComRate(r.ok ? r.rate : null));
+  }, [cat?.id, cat?.path]);
 
   React.useEffect(() => {
     getMpPublishPreview(mscId, channelId).then((r) => {
@@ -124,6 +132,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
       cargoCompanyId: parseInt(cargo, 10) || 17,
       attributes, manualStock: parseInt(manualStock, 10) || 0,
       maxStock: maxStock.trim() ? parseInt(maxStock, 10) || 0 : null,
+      markupPct: parseFloat(markup.replace(",", ".")) || 0,
     });
     setBusy(null);
     if (r.ok) toast.success("Ürün Trendyol'a gönderildi — onay için 'Durumu Sorgula'ya basın.");
@@ -303,6 +312,41 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
         </div>
       </Section>
 
+      {/* Kâr & Komisyon */}
+      {(() => {
+        const mk = parseFloat(markup.replace(",", ".")) || 0;
+        const listing = preview.salePrice * (1 + mk / 100);
+        const rate = comRate ?? 0;
+        const comAmt = listing * rate / 100;
+        const net = listing - comAmt;
+        const profit = net - preview.netCost;
+        const margin = listing > 0 ? (profit / listing) * 100 : 0;
+        const fmt = (n: number) => "₺" + n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        return (
+          <Section icon={Coins} title="Kâr & Komisyon" note="Pazaryeri kâr marjını girin; komisyon kategoriye göre otomatik gelir. Fiyat güncellenince bu marja göre pazaryerine gider.">
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>Pazaryeri Kâr Marjı (%)</Label>
+                <Input type="number" step="0.5" value={markup} onChange={(e) => setMarkup(e.target.value)} />
+                <p className="text-[11px] text-muted-foreground">Kart fiyatı ₺{preview.salePrice.toLocaleString("tr-TR", { minimumFractionDigits: 2 })} → liste <strong>{fmt(listing)}</strong></p>
+              </div>
+              <div className="space-y-1 lg:col-span-2">
+                <div className="flex items-center justify-between border-b py-1 text-sm"><span className="text-muted-foreground">Liste Fiyatı (KDV dahil)</span><span className="tabular-nums font-medium">{fmt(listing)}</span></div>
+                <div className="flex items-center justify-between border-b py-1 text-sm">
+                  <span className="text-muted-foreground">Komisyon {comRate != null ? `(%${rate})` : ""}</span>
+                  {comRate != null ? <span className="tabular-nums text-destructive">-{fmt(comAmt)}</span> : <span className="text-[11px] text-amber-600">kategori komisyonu girilmedi</span>}
+                </div>
+                <div className="flex items-center justify-between border-b py-1 text-sm"><span className="text-muted-foreground">Net Maliyet</span><span className="tabular-nums text-destructive">-{fmt(preview.netCost)}</span></div>
+                <div className="flex items-center justify-between rounded-md bg-muted/50 px-2 py-1.5 text-sm">
+                  <span className="font-medium">Tahmini Net Kâr</span>
+                  <span className={`font-bold tabular-nums ${profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>{fmt(profit)} · %{margin.toFixed(1)}</span>
+                </div>
+              </div>
+            </div>
+          </Section>
+        );
+      })()}
+
       {attrsLoading && <p className="text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Kategori nitelikleri yükleniyor…</p>}
 
       {/* 3) Varyant nitelikleri (Renk/Beden vb.) */}
@@ -345,7 +389,8 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-        <p className="text-xs text-muted-foreground">Fiyat/stok her senkronda otomatik güncellenir. Onay Trendyol&apos;da birkaç dakika sürebilir.</p>
+        {onBack ? <Button variant="ghost" onClick={onBack} disabled={busy !== null}><ChevronLeft className="size-4" /> Geri Dön</Button> : <span />}
+        <p className="hidden text-xs text-muted-foreground sm:block">Fiyat/stok her senkronda otomatik güncellenir.</p>
         <div className="flex gap-2">
           {(existing?.mpBatchId || batch) && (
             <Button variant="outline" onClick={check} disabled={busy !== null}>

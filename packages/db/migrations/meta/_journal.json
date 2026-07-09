@@ -624,6 +624,20 @@
       "when": 1783420012000,
       "tag": "0088_mp_max_stock",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1783420013000,
+      "tag": "0089_marketplace_commissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1783420014000,
+      "tag": "0090_mp_markup",
+      "breakpoints": true
     }
   ]
 }

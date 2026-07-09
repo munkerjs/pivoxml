@@ -76,10 +76,18 @@ export function smartExVatPrice(msc: MscRow, rules: PrRule[], channelId: string)
   return channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
 }
 
-/** PAZARYERİ KDV-hariç fiyatı: karttaki HAM satış fiyatı — fiyat kuralları ve repricing UYGULANMAZ.
- *  Pazaryerinde kâr yönetimi tamamen farklı (ayrı ele alınacak); şimdilik yalnız kart fiyatı gider. */
+/** PAZARYERİ KDV-hariç fiyatı: karttaki HAM satış fiyatı — fiyat kuralları ve repricing UYGULANMAZ. */
 export function marketplaceExVatPrice(msc: MscRow): number {
   return mscPricingOf(msc).saleExVatTRY;
+}
+
+/** Pazaryerine giden KDV-DAHİL satış fiyatı: kart fiyatı (KDV dahil) × (1 + pazaryeri kâr marjı %).
+ *  markupPct komisyonu karşılamak/kâr eklemek için pazaryerine özel eklenir; fiyat güncellenince buna göre yeniden gider. */
+export function marketplaceSalePrice(msc: MscRow, markupPct: number | string | null | undefined): number {
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  const base = marketplaceExVatPrice(msc) * (1 + vat / 100);
+  const m = typeof markupPct === "string" ? parseFloat(markupPct) : (markupPct ?? 0);
+  return Number((base * (1 + (isFinite(m) ? m : 0) / 100)).toFixed(2));
 }
 
 /** Siteye giden toplam stok = MSC/XML stoğu + yayına özel manuel stok. */
@@ -126,9 +134,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) continue;
-      const exVat = marketplaceExVatPrice(msc);
-      const vat = parseFloat(msc.vatRate ?? "") || 0;
-      const sale = Number((exVat * (1 + vat / 100)).toFixed(2));
+      const sale = marketplaceSalePrice(msc, pub.mpMarkupPct); // pazaryeri kâr marjı dahil (fiyat güncellenince buna göre gider)
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
       if (wantStock) item.quantity = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);
