@@ -320,18 +320,17 @@ export function DataGrid<T>({
                         flexRender(h.column.columnDef.header, h.getContext())
                       )}
                       {canResize && (
-                        // Sütun genişletme tutamağı — sürükleyerek genişlik ayarlanır (localStorage'a yazılır).
+                        // Sütun genişletme tutamağı — geniş kavrama alanı + görünür çizgi. Sürükle: genişlik; çift tık: sıfırla.
                         <span
                           onMouseDown={h.getResizeHandler()}
                           onTouchStart={h.getResizeHandler()}
                           onDoubleClick={() => h.column.resetSize()}
                           onClick={(e) => e.stopPropagation()}
-                          title="Sürükle: genişlik ayarla · Çift tık: sıfırla"
-                          className={cn(
-                            "absolute top-0 right-0 h-full w-1.5 cursor-col-resize select-none touch-none opacity-0 transition-opacity hover:opacity-100",
-                            h.column.getIsResizing() ? "bg-primary opacity-100" : "bg-border",
-                          )}
-                        />
+                          title="Sürükle: sütun genişliği · Çift tık: sıfırla"
+                          className="group/rz absolute top-0 right-0 z-10 flex h-full w-3 cursor-col-resize touch-none select-none items-stretch justify-end"
+                        >
+                          <span className={cn("w-0.5 transition-colors", h.column.getIsResizing() ? "bg-primary" : "bg-border group-hover/rz:bg-primary")} />
+                        </span>
                       )}
                     </TableHead>
                   );
