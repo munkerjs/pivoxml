@@ -203,6 +203,17 @@ export async function getPublication(tenantId: string, mscId: string, channelId:
   });
 }
 
+/** Bir kanalda barkoda (externalSku) göre yayın kaydını bulur — pazaryeri ürününü yerel MSC'ye eşlemek için. */
+export async function findPublicationByExternalSku(tenantId: string, channelId: string, externalSku: string): Promise<PublicationRow | null> {
+  const sku = externalSku.trim();
+  if (!sku) return null;
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const [row] = await tx.select().from(p).where(and(eq(p.channelId, channelId), eq(p.externalSku, sku))).limit(1);
+    return (row as PublicationRow) ?? null;
+  });
+}
+
 export async function listPublicationsForMsc(tenantId: string, mscId: string): Promise<PublicationRow[]> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.mscPublications;

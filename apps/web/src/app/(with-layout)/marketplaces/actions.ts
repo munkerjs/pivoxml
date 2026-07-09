@@ -4,9 +4,11 @@ import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
   listSyncLogsPage, deleteSyncLogs, clearSyncLogs, listMscPublishTargets, getPublishFilterFacets,
   listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, findCommissionRate, getActiveAiConfigForTenant,
+  findPublicationByExternalSku, getMasterStockCard, upsertPublication, insertSyncLogs,
   type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type SyncLogFilter, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets, type CommissionRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { marketplaceExVatPrice, marketplaceSalePrice, marketplaceQuantity, mscPricingOf } from "@/lib/msc/publishCore";
 import { pdfToText } from "@/lib/pdf";
 import { extractCommissionsFromText, type ParsedCommission } from "@/lib/marketplace/commissionImport";
 import { getMarketplaceAdapter, isMarketplace, getProviderMeta } from "@/lib/marketplace/registry";
@@ -270,5 +272,64 @@ export async function importCommissionsFromPdf(formData: FormData): Promise<{ ok
     const text = await pdfToText(await file.arrayBuffer());
     if (!text.trim()) return { ok: false, error: "PDF'ten metin çıkarılamadı (taranmış/görsel PDF olabilir)." };
     return { ok: true, rows: await extractCommissionsFromText(cfg, text) };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+// ————————————————————————— Yayınlanan ürün kâr hesabı —————————————————————————
+export interface MpProductProfit {
+  mscId: string;
+  linked: boolean;               // yerel MSC ile eşleşti mi
+  title: string;
+  netCost: number;               // tedarikçi net maliyeti (KDV hariç, TRY)
+  cardPrice: number;             // kart fiyatı (KDV dahil, marj hariç) — marj bunun üstüne eklenir
+  vat: number;
+  markupPct: number;             // kayıtlı pazaryeri kâr marjı
+  category: string | null;
+  commissionRate: number | null; // kategoriye göre komisyon oranı (yoksa null)
+}
+
+/** Yayınlanan bir pazaryeri ürününün (barkod) kâr hesabı bağlamını döndürür. */
+export async function getMpProductProfit(channelId: string, barcode: string): Promise<{ ok: boolean; profit?: MpProductProfit; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const pub = await findPublicationByExternalSku(tid, channelId, barcode);
+  if (!pub) return { ok: false, error: "Bu ürün yerel bir karta bağlı değil — kâr hesabı yapılamıyor. (Barkod eşleşmesi bulunamadı.)" };
+  const msc = await getMasterStockCard(tid, pub.mscId);
+  if (!msc) return { ok: false, error: "Bağlı ürün kartı bulunamadı." };
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  const cardPrice = Number((marketplaceExVatPrice(msc) * (1 + vat / 100)).toFixed(2));
+  const category = pub.categoryName || msc.category || null;
+  const rate = category ? await findCommissionRate(tid, category) : null;
+  return {
+    ok: true,
+    profit: {
+      mscId: pub.mscId, linked: true, title: msc.name,
+      netCost: mscPricingOf(msc).netCostTRY, cardPrice, vat,
+      markupPct: pub.mpMarkupPct != null ? parseFloat(pub.mpMarkupPct) || 0 : 0,
+      category, commissionRate: rate,
+    },
+  };
+}
+
+/** Yayınlanan ürünün pazaryeri kâr marjını revize eder → yeni fiyatı hesaplayıp pazaryerine gönderir. */
+export async function updateMpProductMarkup(channelId: string, barcode: string, markupPct: number): Promise<{ ok: boolean; salePrice?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c || !isMarketplace(c.type)) return { ok: false, error: "Pazaryeri bulunamadı." };
+  const pub = await findPublicationByExternalSku(tid, channelId, barcode);
+  if (!pub) return { ok: false, error: "Ürün yerel bir karta bağlı değil — marj güncellenemez." };
+  const msc = await getMasterStockCard(tid, pub.mscId);
+  if (!msc) return { ok: false, error: "Bağlı ürün kartı bulunamadı." };
+  const mk = Number.isFinite(markupPct) ? markupPct : 0;
+  const sale = marketplaceSalePrice(msc, mk); // KDV dahil + yeni marj
+  if (!(sale > 0)) return { ok: false, error: "Satış fiyatı hesaplanamadı — kart maliyet/fiyat alanlarını kontrol edin." };
+  const qty = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);
+  try {
+    const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode, quantity: qty, salePrice: sale, listPrice: sale }]);
+    if (!r.ok) return { ok: false, error: r.error };
+    await upsertPublication(tid, { mscId: pub.mscId, channelId, mpMarkupPct: String(mk) });
+    await insertSyncLogs(tid, [{ channelId, mscId: pub.mscId, sku: barcode, action: "price-stock", salePrice: sale, quantity: qty, batchId: r.batchId ?? null, source: "manual", note: `Kâr marjı %${mk} olarak güncellendi` }]).catch(() => {});
+    return { ok: true, salePrice: sale };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
