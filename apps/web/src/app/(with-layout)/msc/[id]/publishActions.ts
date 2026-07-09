@@ -1,6 +1,6 @@
 "use server";
 import {
-  getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields,
+  getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields, getSupplier,
   upsertPublication, getPublication, listPublicationsForMsc, listPublishedMscIds, setPublicationResult, listActivePricingRules,
   insertSyncLogs,
   type PublicationRow, type ChannelCredentials, type MscRow,
@@ -12,7 +12,7 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
-  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, channelStock, marketplaceQuantity, fieldGate,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -584,9 +584,10 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
 export interface MpPublishPreview {
   barcode: string; title: string; stockCode: string; salePrice: number; vatRate: number;
   stock: number; desi: number; imageCount: number; hasDescription: boolean;
+  brand: string | null; category: string | null; image: string | null; netCost: number; supplierName: string | null;
 }
 
-/** Pazaryeri yayın formu için MSC'den türetilen varsayılanlar + motor fiyatı (KDV dahil). */
+/** Pazaryeri yayın formu için MSC'den türetilen varsayılanlar + motor fiyatı (KDV dahil) + karar için ürün bilgisi. */
 export async function getMpPublishPreview(mscId: string, channelId: string): Promise<{ ok: boolean; preview?: MpPublishPreview; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
@@ -594,6 +595,8 @@ export async function getMpPublishPreview(mscId: string, channelId: string): Pro
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
   const exVat = marketplaceExVatPrice(msc); // pazaryeri: ham kart fiyatı (fiyat kuralları/repricing hariç)
   const vat = parseFloat(msc.vatRate ?? "") || 0;
+  const netCost = mscPricingOf(msc).netCostTRY; // tedarikçi net maliyeti (KDV hariç, TRY)
+  const supplier = msc.supplierId ? await getSupplier(tid, msc.supplierId).catch(() => null) : null;
   return {
     ok: true,
     preview: {
@@ -606,6 +609,9 @@ export async function getMpPublishPreview(mscId: string, channelId: string): Pro
       desi: Math.max(1, Math.round(parseFloat(msc.weight ?? "") || 1)),
       imageCount: (msc.images ?? []).length,
       hasDescription: !!(msc.longDescription || msc.shortDescription),
+      brand: msc.brand || null, category: msc.category || null,
+      image: (msc.images ?? [])[0] ?? null, netCost,
+      supplierName: supplier?.name ?? null,
     },
   };
 }

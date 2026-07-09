@@ -2,8 +2,8 @@
 // Pazaryeri server action'ları — kimlikler şifreli saklanır, client'a asla dönmez.
 import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
-  listSyncLogsPage, listMscPublishTargets,
-  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type MscPublishTarget,
+  listSyncLogsPage, listMscPublishTargets, getPublishFilterFacets,
+  type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { getMarketplaceAdapter, isMarketplace, getProviderMeta } from "@/lib/marketplace/registry";
@@ -151,10 +151,18 @@ export async function fetchSyncLogs(channelId: string, pageIndex: number): Promi
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Pazaryerine gönderilecek ürün seçici: MSC listesi + her ürünün hangi kanallarda olduğu (konum). */
-export async function listPublishTargets(channelId: string, q: string): Promise<{ ok: boolean; items?: MscPublishTarget[]; error?: string }> {
+/** Pazaryerine gönderilecek ürün seçici: filtreli + sayfalı; bu kanaldakiler hariç. */
+export async function listPublishTargets(channelId: string, filter: PublishTargetFilter, offset: number): Promise<{ ok: boolean; items?: MscPublishTarget[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  try { return { ok: true, items: await listMscPublishTargets(tid, channelId, q, 30) }; }
+  try { return { ok: true, items: await listMscPublishTargets(tid, channelId, filter, offset, 30) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Ürün seçici filtre seçenekleri (marka/kategori/tedarikçi/feed). */
+export async function getPublishFacets(): Promise<{ ok: boolean; facets?: PublishFilterFacets; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, facets: await getPublishFilterFacets(tid) }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }

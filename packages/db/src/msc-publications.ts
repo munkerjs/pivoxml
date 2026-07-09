@@ -4,33 +4,59 @@ import * as schema from "./schema";
 
 export interface MscPublishTarget {
   id: string; name: string; sku: string | null; barcode: string | null; image: string | null;
-  stock: number; locations: string[]; here: boolean;
+  brand: string | null; category: string | null; stock: number; locations: string[];
 }
+export interface PublishTargetFilter { q?: string; brand?: string; category?: string; feedId?: string; supplierId?: string; minStock?: number; maxStock?: number }
+export interface PublishFilterFacets { brands: string[]; categories: string[]; suppliers: { id: string; name: string }[]; feeds: { id: string; name: string }[] }
 
-/** Pazaryerine gönderilmek üzere MSC ürün seçici: ad/sku/barkod arar; ürünün hangi kanallarda
- *  yayında olduğunu (locations) ve bu kanalda zaten yayın kaydı olup olmadığını (here) döner. */
-export async function listMscPublishTargets(tenantId: string, channelId: string, q: string, limit = 30): Promise<MscPublishTarget[]> {
+/** Pazaryerine gönderilmek üzere MSC ürün seçici. Bu kanalda ZATEN yayında olanlar hariç tutulur.
+ *  Filtre (marka/kategori/feed/tedarikçi/stok) + sonsuz kaydırma (offset). locations = yayında olduğu diğer kanallar. */
+export async function listMscPublishTargets(tenantId: string, channelId: string, filter: PublishTargetFilter, offset = 0, limit = 30): Promise<MscPublishTarget[]> {
   return withTenant(tenantId, async (tx) => {
-    const like = `%${q.trim()}%`;
+    const conds = [sql`m.deleted_at is null`];
+    if (filter.q?.trim()) { const like = `%${filter.q.trim()}%`; conds.push(sql`(m.name ilike ${like} or m.sku ilike ${like} or m.barcode ilike ${like})`); }
+    if (filter.brand) conds.push(sql`m.brand = ${filter.brand}`);
+    if (filter.category) conds.push(sql`m.category = ${filter.category}`);
+    if (filter.feedId) conds.push(sql`m.feed_id = ${filter.feedId}::uuid`);
+    if (filter.supplierId) conds.push(sql`m.supplier_id = ${filter.supplierId}::uuid`);
+    if (filter.minStock != null) conds.push(sql`coalesce(m.stock,0) >= ${filter.minStock}`);
+    if (filter.maxStock != null) conds.push(sql`coalesce(m.stock,0) <= ${filter.maxStock}`);
+    const where = sql.join(conds, sql` and `);
     const res = await tx.execute(sql`
-      select m.id, m.name, m.sku, m.barcode, m.images->>0 as image, coalesce(m.stock,0)::int as stock,
-        coalesce(array_agg(distinct ch.name) filter (where p.status = 'published' and ch.id <> ${channelId}::uuid), '{}') as locations,
-        bool_or(p.channel_id = ${channelId}::uuid) as here
+      select m.id, m.name, m.sku, m.barcode, m.brand, m.category, m.images->>0 as image, coalesce(m.stock,0)::int as stock,
+        coalesce(array_agg(distinct ch.name) filter (where p.status = 'published' and ch.id <> ${channelId}::uuid), '{}') as locations
       from master_stock_cards m
       left join msc_publications p on p.msc_id = m.id
       left join channels ch on ch.id = p.channel_id
-      where m.deleted_at is null
-        ${q.trim() ? sql`and (m.name ilike ${like} or m.sku ilike ${like} or m.barcode ilike ${like})` : sql``}
+      where ${where}
       group by m.id
+      having not bool_or(p.channel_id = ${channelId}::uuid)
       order by m.updated_at desc
-      limit ${limit}
+      limit ${limit} offset ${offset}
     `);
     const rows = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown[])) as Record<string, unknown>[];
     return rows.map((r) => ({
       id: r.id as string, name: r.name as string, sku: (r.sku as string) ?? null, barcode: (r.barcode as string) ?? null,
-      image: (r.image as string) ?? null, stock: Number(r.stock) || 0,
-      locations: (r.locations as string[]) ?? [], here: !!r.here,
+      brand: (r.brand as string) ?? null, category: (r.category as string) ?? null,
+      image: (r.image as string) ?? null, stock: Number(r.stock) || 0, locations: (r.locations as string[]) ?? [],
     }));
+  });
+}
+
+/** Ürün seçici filtreleri için seçenek listeleri: marka, kategori, tedarikçi, feed. */
+export async function getPublishFilterFacets(tenantId: string): Promise<PublishFilterFacets> {
+  return withTenant(tenantId, async (tx) => {
+    const distinctCol = async (col: "brand" | "category"): Promise<string[]> => {
+      const res = await tx.execute(sql`select distinct ${sql.raw(col)} as v from master_stock_cards where deleted_at is null and ${sql.raw(col)} is not null and ${sql.raw(col)} <> '' order by 1`);
+      const rows = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown[])) as Record<string, unknown>[];
+      return rows.map((r) => String(r.v));
+    };
+    const [brands, categories, suppliers, feeds] = await Promise.all([
+      distinctCol("brand"), distinctCol("category"),
+      tx.selectDistinct({ id: schema.suppliers.id, name: schema.suppliers.name }).from(schema.masterStockCards).innerJoin(schema.suppliers, eq(schema.suppliers.id, schema.masterStockCards.supplierId)).orderBy(asc(schema.suppliers.name)),
+      tx.select({ id: schema.supplierFeeds.id, name: schema.supplierFeeds.name }).from(schema.supplierFeeds).orderBy(asc(schema.supplierFeeds.name)),
+    ]);
+    return { brands, categories, suppliers, feeds };
   });
 }
 

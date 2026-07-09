@@ -162,12 +162,24 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone }: Props) {
 
   return (
     <div className="space-y-5">
-      {/* Önizleme şeridi */}
-      <div className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-4">
-        <div><span className="text-muted-foreground">Fiyat (KDV dahil): </span><strong className="tabular-nums">₺{preview.salePrice.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</strong></div>
-        <div><span className="text-muted-foreground">KDV: </span>%{preview.vatRate}</div>
-        <div><span className="text-muted-foreground">Desi: </span>{preview.desi}</div>
-        <div><span className="text-muted-foreground">Görsel: </span>{preview.imageCount > 0 ? `${preview.imageCount} adet` : <span className="text-destructive">yok — zorunlu!</span>}</div>
+      {/* Ürün önizleme: karar için resim + ad + marka/kategori + maliyet + fiyat */}
+      <div className="flex gap-3 rounded-lg border bg-muted/30 p-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {preview.image ? <img src={preview.image} alt="" className="size-20 shrink-0 rounded-md border object-cover" /> : <div className="flex size-20 shrink-0 items-center justify-center rounded-md border bg-muted text-xs text-destructive">görsel yok</div>}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{preview.title}</p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {preview.brand && <Badge variant="secondary" className="text-[10px]">{preview.brand}</Badge>}
+            {preview.category && <Badge variant="outline" className="text-[10px]">{preview.category}</Badge>}
+            {preview.supplierName && <Badge variant="outline" className="text-[10px]">Tedarikçi: {preview.supplierName}</Badge>}
+          </div>
+          <div className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div><span className="text-muted-foreground">Fiyat (KDV dahil): </span><strong className="tabular-nums">₺{preview.salePrice.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</strong></div>
+            <div><span className="text-muted-foreground">Net maliyet: </span><span className="tabular-nums">₺{preview.netCost.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</span></div>
+            <div><span className="text-muted-foreground">KDV: </span>%{preview.vatRate} · <span className="text-muted-foreground">Desi: </span>{preview.desi}</div>
+            <div><span className="text-muted-foreground">Görsel: </span>{preview.imageCount > 0 ? `${preview.imageCount} adet` : <span className="text-destructive">yok — zorunlu!</span>}</div>
+          </div>
+        </div>
       </div>
 
       {/* 1) Kimlik & Stok */}

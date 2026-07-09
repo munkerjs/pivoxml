@@ -12,10 +12,11 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Modal } from "@/components/ui/Modal";
-import { Plus, PackageSearch } from "lucide-react";
+import { Offcanvas } from "@/components/ui/Offcanvas";
+import { Plus, PackageSearch, SlidersHorizontal } from "lucide-react";
 import type { MpProduct, MpOrder } from "@/lib/marketplace/types";
-import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs, listPublishTargets } from "../actions";
-import type { SyncLogRow, MscPublishTarget } from "@velocity/db";
+import { testMarketplace, updateMarketplace, deleteMarketplaces, fetchMpProducts, fetchMpOrders, fetchSyncLogs, listPublishTargets, getPublishFacets } from "../actions";
+import type { SyncLogRow, MscPublishTarget, PublishTargetFilter, PublishFilterFacets } from "@velocity/db";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";
 
@@ -240,55 +241,116 @@ function ProductsTab({ channelId }: { channelId: string }) {
 // ————————————————————————— Ürün Seçici (yayınlanan/işlem bekleyenlerden) —————————————————————————
 function ProductPicker({ channelId, onPick }: { channelId: string; onPick: (mscId: string) => void }) {
   const [q, setQ] = React.useState("");
+  const [applied, setApplied] = React.useState<PublishTargetFilter>({});     // uygulanmış offcanvas filtreleri
+  const [draft, setDraft] = React.useState<PublishTargetFilter>({});          // offcanvas taslak
   const [items, setItems] = React.useState<MscPublishTarget[]>([]);
   const [loading, setLoading] = React.useState(false);
+  const [hasMore, setHasMore] = React.useState(true);
+  const [facets, setFacets] = React.useState<PublishFilterFacets | null>(null);
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const loadingRef = React.useRef(false);
 
-  const load = React.useCallback(async (query: string) => {
-    setLoading(true);
-    const r = await listPublishTargets(channelId, query);
-    setLoading(false);
+  const effFilter = React.useMemo<PublishTargetFilter>(() => ({ ...applied, q: q.trim() || undefined }), [applied, q]);
+
+  const load = React.useCallback(async (reset: boolean, filter: PublishTargetFilter) => {
+    if (loadingRef.current) return;
+    loadingRef.current = true; setLoading(true);
+    const offset = reset ? 0 : items.length;
+    const r = await listPublishTargets(channelId, filter, offset);
+    loadingRef.current = false; setLoading(false);
     if (!r.ok) { toast.error(r.error ?? "Ürünler alınamadı"); return; }
-    setItems(r.items ?? []);
-  }, [channelId]);
+    const got = r.items ?? [];
+    setItems((cur) => (reset ? got : [...cur, ...got]));
+    setHasMore(got.length === 30);
+  }, [channelId, items.length]);
 
-  React.useEffect(() => { load(""); }, [load]);
+  React.useEffect(() => { getPublishFacets().then((r) => { if (r.ok) setFacets(r.facets ?? null); }); }, []);
+  // Arama/filtre değişince baştan yükle (debounce).
   React.useEffect(() => {
-    const h = setTimeout(() => load(q), 300);
+    const h = setTimeout(() => load(true, effFilter), 300);
     return () => clearTimeout(h);
-  }, [q, load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effFilter]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el || loadingRef.current || !hasMore) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) load(false, effFilter);
+  };
+
+  const activeCount = Object.entries(applied).filter(([, v]) => v != null && v !== "").length;
+  const facetOpts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <PackageSearch className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı / SKU / barkod ara…" className="pl-8" />
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <PackageSearch className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı / SKU / barkod ara…" className="pl-8" />
+        </div>
+        <Button variant="outline" onClick={() => { setDraft(applied); setFiltersOpen(true); }}>
+          <SlidersHorizontal className="size-4" /> Filtreler{activeCount > 0 && <Badge variant="secondary" className="ml-1">{activeCount}</Badge>}
+        </Button>
       </div>
-      <p className="text-xs text-muted-foreground">Yayınlanan veya işlem bekleyen ürünlerinizden seçin. <strong>Konum</strong> = ürünün şu an yayında olduğu kanallar.</p>
-      <div className="max-h-[55vh] space-y-1.5 overflow-auto">
-        {loading && items.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Yükleniyor…</div>}
-        {!loading && items.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">Ürün bulunamadı.</div>}
+      <p className="text-xs text-muted-foreground">Bu kanalda zaten yayında olanlar listelenmez. <strong>Konum</strong> = ürünün yayında olduğu diğer kanallar.</p>
+
+      <div ref={scrollRef} onScroll={onScroll} className="max-h-[55vh] space-y-1.5 overflow-auto pr-1">
         {items.map((it) => (
           <div key={it.id} className="flex items-center gap-3 rounded-lg border p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {it.image ? <img src={it.image} alt="" className="size-11 shrink-0 rounded border object-cover" /> : <div className="size-11 shrink-0 rounded border bg-muted" />}
+            {it.image ? <img src={it.image} alt="" className="size-12 shrink-0 rounded border object-cover" /> : <div className="size-12 shrink-0 rounded border bg-muted" />}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{it.name}</p>
-              <p className="text-xs text-muted-foreground">{it.sku || "SKU yok"}{it.barcode && ` · ${it.barcode}`} · stok {it.stock}</p>
+              <p className="text-xs text-muted-foreground">{it.sku || "SKU yok"}{it.barcode && ` · ${it.barcode}`} · stok {it.stock}{it.brand && ` · ${it.brand}`}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1">
-                <span className="text-[10px] text-muted-foreground">Konum:</span>
+                {it.category && <Badge variant="outline" className="text-[10px]">{it.category}</Badge>}
                 {it.locations.length > 0
-                  ? it.locations.map((loc) => <Badge key={loc} variant="secondary" className="text-[10px]">{loc}</Badge>)
-                  : <Badge variant="outline" className="text-[10px]">Havuzda / işlem bekliyor</Badge>}
+                  ? it.locations.map((loc) => <Badge key={loc} variant="secondary" className="text-[10px]">📍 {loc}</Badge>)
+                  : <span className="text-[10px] text-muted-foreground">Havuzda / işlem bekliyor</span>}
               </div>
             </div>
-            {it.here
-              ? <Badge variant="success" className="shrink-0">Bu kanalda</Badge>
-              : <Button size="sm" onClick={() => onPick(it.id)}>Seç & Gönder</Button>}
+            <Button size="sm" onClick={() => onPick(it.id)}>Seç & Gönder</Button>
           </div>
         ))}
+        {loading && <div className="py-4 text-center text-sm text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /> Yükleniyor…</div>}
+        {!loading && items.length === 0 && <div className="py-6 text-center text-sm text-muted-foreground">Ürün bulunamadı.</div>}
+        {!loading && !hasMore && items.length > 0 && <div className="py-3 text-center text-xs text-muted-foreground">Tüm sonuçlar yüklendi.</div>}
       </div>
+
+      {/* Filtre offcanvas */}
+      <Offcanvas open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Ürün Filtreleri"
+        footer={
+          <div className="flex justify-between gap-2">
+            <Button variant="outline" onClick={() => { setDraft({}); setApplied({}); setFiltersOpen(false); }}>Temizle</Button>
+            <Button onClick={() => { setApplied(draft); setFiltersOpen(false); }}>Uygula</Button>
+          </div>
+        }>
+        <div className="space-y-4">
+          <FilterField label="Marka">
+            <SearchSelect value={draft.brand ?? ""} onChange={(v) => setDraft((d) => ({ ...d, brand: v || undefined }))} allLabel="Tümü" options={facetOpts(facets?.brands ?? [])} />
+          </FilterField>
+          <FilterField label="Kategori">
+            <SearchSelect value={draft.category ?? ""} onChange={(v) => setDraft((d) => ({ ...d, category: v || undefined }))} allLabel="Tümü" options={facetOpts(facets?.categories ?? [])} />
+          </FilterField>
+          <FilterField label="Tedarikçi">
+            <SearchSelect value={draft.supplierId ?? ""} onChange={(v) => setDraft((d) => ({ ...d, supplierId: v || undefined }))} allLabel="Tümü" options={(facets?.suppliers ?? []).map((s) => ({ value: s.id, label: s.name }))} />
+          </FilterField>
+          <FilterField label="Feed">
+            <SearchSelect value={draft.feedId ?? ""} onChange={(v) => setDraft((d) => ({ ...d, feedId: v || undefined }))} allLabel="Tümü" options={(facets?.feeds ?? []).map((f) => ({ value: f.id, label: f.name }))} />
+          </FilterField>
+          <div className="grid grid-cols-2 gap-3">
+            <FilterField label="Min. Stok"><Input type="number" min="0" value={draft.minStock ?? ""} onChange={(e) => setDraft((d) => ({ ...d, minStock: e.target.value === "" ? undefined : Number(e.target.value) }))} /></FilterField>
+            <FilterField label="Maks. Stok"><Input type="number" min="0" value={draft.maxStock ?? ""} onChange={(e) => setDraft((d) => ({ ...d, maxStock: e.target.value === "" ? undefined : Number(e.target.value) }))} /></FilterField>
+          </div>
+        </div>
+      </Offcanvas>
     </div>
   );
+}
+
+function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1.5"><Label className="text-xs">{label}</Label>{children}</div>;
 }
 
 // ————————————————————————— Siparişler —————————————————————————
