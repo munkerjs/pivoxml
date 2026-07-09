@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Save, Trash2, PlugZap, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown } from "lucide-react";
+import { ArrowLeft, Loader2, Save, Trash2, PlugZap, Plus, Boxes, ListTree, ClipboardList, Megaphone, Calculator, Settings as SettingsIcon, ChevronDown, GitMerge, RefreshCw, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,6 +20,7 @@ import {
   hbListingsAction, hbUpdatePriceAction, hbUpdateStockAction, hbSetSalableAction, hbDeleteListingAction, hbBulkUnlockAction, hbCommissionsAction,
 } from "./hepsiburadaListingsActions";
 import { hbCampaignsAction, hbCreateCampaignAction, hbCancelCampaignAction } from "./hepsiburadaCampaignsActions";
+import { hbAdoptScan, hbAdoptCreate, type HbAdoptItem } from "./hepsiburadaAdoptActions";
 import type { HbCampaign, HbCampaignType } from "@/lib/marketplace/hepsiburada/campaigns";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { CommissionTab, ProductPicker } from "./MarketplaceDetail";
@@ -31,11 +32,12 @@ import type { MpChannelView } from "./MarketplaceDetail";
 const money = (n: number | string, currency = "TRY") =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency }).format(typeof n === "string" ? parseFloat(n) || 0 : n);
 
-type SectionId = "catalog" | "listings" | "orders" | "campaigns" | "commission" | "settings";
+type SectionId = "catalog" | "listings" | "adopt" | "orders" | "campaigns" | "commission" | "settings";
 const NAV: { group: string; items: { id: SectionId; label: string; icon: typeof Boxes }[] }[] = [
   { group: "Ürün", items: [
     { id: "catalog", label: "Katalog / Ürünler", icon: Boxes },
     { id: "listings", label: "Listeler (Fiyat/Stok)", icon: ListTree },
+    { id: "adopt", label: "Devralma", icon: GitMerge },
   ] },
   { group: "Satış", items: [
     { id: "orders", label: "Siparişler", icon: ClipboardList },
@@ -102,6 +104,7 @@ export function HepsiburadaDetail({ channel }: { channel: MpChannelView }) {
         <div className="min-w-0">
           {active === "catalog" && <CatalogTab channelId={channel.id} />}
           {active === "listings" && <ListingsTab channelId={channel.id} />}
+          {active === "adopt" && <AdoptTab channelId={channel.id} />}
           {active === "orders" && <Staged title="Siparişler" desc="Hepsiburada OMS sipariş yönetimi. Sipariş entegrasyonu dokümanı iletilince kurulacak." />}
           {active === "campaigns" && <CampaignsTab channelId={channel.id} />}
           {active === "commission" && <CommissionTabHb channelId={channel.id} />}
@@ -457,6 +460,120 @@ function HbSkuCommission({ channelId }: { channelId: string }) {
         </div>
       )}
     </CardContent></Card>
+  );
+}
+
+// ————————————————————————— Devralma (HB'de olup katalogda olmayanları içeri al) —————————————————————————
+function AdoptTab({ channelId }: { channelId: string }) {
+  const [page, setPage] = React.useState(0);
+  const [items, setItems] = React.useState<HbAdoptItem[]>([]);
+  const [total, setTotal] = React.useState(0);
+  const [loading, setLoading] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [sel, setSel] = React.useState<Set<string>>(new Set());
+  const [onlyNew, setOnlyNew] = React.useState(true);
+
+  const keyOf = (it: HbAdoptItem) => it.merchantSku || it.barcode;
+
+  const scan = React.useCallback(async (p: number) => {
+    setLoading(true); setSel(new Set());
+    const r = await hbAdoptScan(channelId, p);
+    setLoading(false);
+    if (!r.ok) { toast.error(r.error ?? "Tarama başarısız"); setItems([]); setTotal(0); return; }
+    setItems(r.items ?? []); setTotal(r.total ?? 0); setPage(p);
+  }, [channelId]);
+
+  React.useEffect(() => { void scan(0); }, [scan]);
+
+  const shown = onlyNew ? items.filter((i) => !i.existsLocally) : items;
+  const adoptable = items.filter((i) => !i.existsLocally);
+  const allSelected = adoptable.length > 0 && adoptable.every((i) => sel.has(keyOf(i)));
+  const toggleAll = () => setSel(allSelected ? new Set() : new Set(adoptable.map(keyOf)));
+  const toggle = (it: HbAdoptItem) => setSel((s) => { const n = new Set(s); const k = keyOf(it); n.has(k) ? n.delete(k) : n.add(k); return n; });
+
+  const adopt = async () => {
+    const chosen = items.filter((i) => !i.existsLocally && sel.has(keyOf(i)));
+    if (!chosen.length) { toast.error("Devralınacak ürün seçin."); return; }
+    setBusy(true);
+    const r = await hbAdoptCreate(channelId, chosen.map((i) => ({ barcode: i.barcode, merchantSku: i.merchantSku, name: i.name, price: i.price, stock: i.stock, image: i.image })));
+    setBusy(false);
+    if (!r.ok) { toast.error(r.error ?? "Devralma başarısız"); return; }
+    toast.success(`${r.created ?? 0} ürün katalog kartı olarak devralındı${r.skipped ? ` · ${r.skipped} atlandı (zaten var)` : ""}.`);
+    void scan(page);
+  };
+
+  const newCount = adoptable.length;
+  const existCount = items.length - newCount;
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Hepsiburada&apos;daki ürünlerinizi tarar. Yerel katalogunuzda <strong>bulunmayanları</strong> seçip manuel ürün kartı olarak içeri alabilirsiniz (devralma). Barkod/stok koduyla eşleşen ürünler &quot;Katalogda var&quot; olarak işaretlenir.
+      </p>
+
+      <Card><CardContent className="flex flex-wrap items-center gap-2 py-3">
+        <Button variant="outline" size="sm" onClick={() => scan(page)} disabled={loading || busy}>
+          {loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile
+        </Button>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={onlyNew} onCheckedChange={setOnlyNew} /> Yalnızca yeni (katalogda olmayan)</label>
+        <span className="text-sm text-muted-foreground">Bu sayfada: <strong>{newCount}</strong> yeni · {existCount} mevcut{total ? ` · toplam ~${total}` : ""}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <Badge variant="secondary">{sel.size} seçili</Badge>
+          <Button size="sm" onClick={adopt} disabled={busy || loading || sel.size === 0}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} Seçilenleri Devral
+          </Button>
+        </div>
+      </CardContent></Card>
+
+      <Card><CardContent className="p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="border-b bg-muted/40">
+              <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <th className="w-10 px-3 py-2"><input type="checkbox" checked={allSelected} onChange={toggleAll} disabled={!adoptable.length} aria-label="Tümünü seç" /></th>
+                <th className="px-3 py-2">Ürün</th>
+                <th className="px-3 py-2">Barkod / Stok Kodu</th>
+                <th className="px-3 py-2 text-right">Fiyat</th>
+                <th className="px-3 py-2 text-right">Stok</th>
+                <th className="px-3 py-2">Durum</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={6} className="px-3 py-12 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>
+              ) : shown.length === 0 ? (
+                <tr><td colSpan={6} className="px-3 py-12 text-center text-muted-foreground">{onlyNew ? "Devralınacak yeni ürün yok." : "Ürün bulunamadı."}</td></tr>
+              ) : shown.map((it) => {
+                const k = keyOf(it);
+                return (
+                  <tr key={k} className="border-b last:border-0 hover:bg-accent/40">
+                    <td className="px-3 py-2">
+                      <input type="checkbox" checked={sel.has(k)} onChange={() => toggle(it)} disabled={it.existsLocally} aria-label="Seç" />
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        {it.image ? <img src={it.image} alt="" className="size-9 shrink-0 rounded border object-cover" /> : <div className="size-9 shrink-0 rounded border bg-muted" />}
+                        <span className="line-clamp-2 max-w-[26rem]">{it.name || "—"}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs">{it.barcode || "—"}{it.merchantSku && it.merchantSku !== it.barcode ? <div className="text-muted-foreground">{it.merchantSku}</div> : null}</td>
+                    <td className="px-3 py-2 text-right">{it.price != null ? money(it.price) : "—"}</td>
+                    <td className="px-3 py-2 text-right">{it.stock}</td>
+                    <td className="px-3 py-2">{it.existsLocally ? <Badge variant="secondary">Katalogda var</Badge> : <Badge variant="success">Yeni</Badge>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </CardContent></Card>
+
+      <div className="flex items-center justify-between">
+        <Button variant="outline" size="sm" onClick={() => scan(Math.max(0, page - 1))} disabled={loading || busy || page === 0}>Önceki</Button>
+        <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
+        <Button variant="outline" size="sm" onClick={() => scan(page + 1)} disabled={loading || busy || items.length === 0}>Sonraki</Button>
+      </div>
+    </div>
   );
 }
 
