@@ -379,6 +379,14 @@ export async function getChannelPubFacets(channelId: string): Promise<ChannelPub
   return getChannelPublicationFacets(tid, channelId);
 }
 
+/** Kanalda yayınlanan ürünlerin SKU'ları (kampanya hedef-SKU seçici için). externalSku = TY barkod / HB merchantSku. */
+export async function listChannelPubSkus(channelId: string, q?: string): Promise<{ sku: string; name: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const { rows } = await listChannelPublications(tid, channelId, { q, status: "published" }, 0, 300, "name");
+  return rows.filter((r) => r.externalSku).map((r) => ({ sku: r.externalSku as string, name: r.name }));
+}
+
 /** Düzenleme için yayın kaydını (mscId+channelId) döndürür — yayın formunu dolu açmak için. */
 export async function getMpPublicationForEdit(channelId: string, mscId: string): Promise<{ ok: boolean; existing?: import("@velocity/db").PublicationRow; error?: string }> {
   const tid = await currentTenantId();

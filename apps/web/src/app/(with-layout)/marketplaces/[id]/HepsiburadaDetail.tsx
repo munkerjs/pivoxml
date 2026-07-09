@@ -14,7 +14,7 @@ import { Modal } from "@/components/ui/Modal";
 import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { PublicationRow, ChannelPublicationRow } from "@velocity/db";
-import { updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, getMpPublicationForEdit } from "../actions";
+import { updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, getMpPublicationForEdit, listChannelPubSkus } from "../actions";
 import { HepsiburadaPublish } from "../../msc/[id]/HepsiburadaPublish";
 import {
   hbListingsAction, hbUpdatePriceAction, hbUpdateStockAction, hbSetSalableAction, hbDeleteListingAction, hbBulkUnlockAction, hbCommissionsAction,
@@ -316,11 +316,16 @@ function CampaignCreate({ channelId, onDone }: { channelId: string; onDone: () =
   const [start, setStart] = React.useState("");
   const [end, setEnd] = React.useState("");
   const [oneTime, setOneTime] = React.useState(false);
-  const [skus, setSkus] = React.useState("");
+  const [skuOpts, setSkuOpts] = React.useState<{ sku: string; name: string }[]>([]);
+  const [selSkus, setSelSkus] = React.useState<string[]>([]);
   const [f, setF] = React.useState({ discountPercentage: "", maxDiscountAmount: "", conditionAmount: "", budget: "", discountAmount: "", conditionProductCount: "", mustPayProductCount: "", iterationCount: "1", maxCartCount: "" });
   const [busy, setBusy] = React.useState(false);
   const n = (v: string) => parseFloat(v.replace(",", ".")) || 0;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
+
+  // Yayında olan ürünlerin SKU'larını yükle (hedef seçimi için).
+  React.useEffect(() => { listChannelPubSkus(channelId).then(setSkuOpts).catch(() => setSkuOpts([])); }, [channelId]);
+  const nameOfSku = (sku: string) => skuOpts.find((o) => o.sku === sku)?.name ?? sku;
 
   const save = async () => {
     if (!name.trim() || !start || !end) { toast.error("Ad, başlangıç ve bitiş tarihi zorunlu."); return; }
@@ -328,7 +333,7 @@ function CampaignCreate({ channelId, onDone }: { channelId: string; onDone: () =
     const r = await hbCreateCampaignAction(channelId, {
       type, name: name.trim(),
       startDate: `${start}T00:00:00+00:00`, endDate: `${end}T23:59:59+00:00`,
-      conditionSkus: skus.split(/[,\s\n]+/).map((s) => s.trim()).filter(Boolean),
+      conditionSkus: selSkus,
       oneTimeUsage: oneTime,
       discountPercentage: n(f.discountPercentage), maxDiscountAmount: n(f.maxDiscountAmount), conditionAmount: n(f.conditionAmount),
       budget: n(f.budget), discountAmount: n(f.discountAmount),
@@ -372,7 +377,22 @@ function CampaignCreate({ channelId, onDone }: { channelId: string; onDone: () =
         </div>
       )}
 
-      <div className="space-y-1.5"><Label>Hedef SKU&apos;lar <span className="text-xs font-normal text-muted-foreground">(opsiyonel, virgülle)</span></Label><Input value={skus} onChange={(e) => setSkus(e.target.value)} placeholder="SKU1, SKU2… (boşsa tüm ürünler)" /></div>
+      <div className="space-y-1.5">
+        <Label>Hedef Ürünler <span className="text-xs font-normal text-muted-foreground">(opsiyonel — boşsa tüm ürünler)</span></Label>
+        <SearchSelect value="" onChange={(sku) => { if (sku && !selSkus.includes(sku)) setSelSkus((s) => [...s, sku]); }}
+          allLabel={skuOpts.length ? "Ürün ekle…" : "Yayında ürün yok"}
+          options={skuOpts.filter((o) => !selSkus.includes(o.sku)).map((o) => ({ value: o.sku, label: `${o.name} (${o.sku})` }))} />
+        {selSkus.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {selSkus.map((sku) => (
+              <span key={sku} className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2 py-0.5 text-xs">
+                <span className="max-w-[180px] truncate" title={nameOfSku(sku)}>{nameOfSku(sku)}</span>
+                <button type="button" onClick={() => setSelSkus((s) => s.filter((x) => x !== sku))} className="text-muted-foreground hover:text-destructive">×</button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={oneTime} onChange={(e) => setOneTime(e.target.checked)} className="size-4 accent-primary" /> Müşteri başına tek kullanım</label>
 
       <div className="flex justify-end gap-2 border-t pt-3">
