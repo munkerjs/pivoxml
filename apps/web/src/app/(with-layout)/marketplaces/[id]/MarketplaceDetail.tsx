@@ -56,6 +56,7 @@ const NAV: { group: string; items: { id: SectionId; label: string; icon: typeof 
 
 export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
   const [active, setActive] = React.useState<SectionId>("products");
+  const mpLabel = MP_TYPE_LABEL[channel.type] ?? channel.type;
   return (
     <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
@@ -109,10 +110,10 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
 
         {/* Sağ içerik */}
         <div className="min-w-0">
-          {active === "products" && <ProductsTab channelId={channel.id} />}
+          {active === "products" && <ProductsTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "orders" && <OrdersTab channelId={channel.id} />}
           {active === "reconcile" && <ReconcileTab channelId={channel.id} />}
-          {active === "commission" && <CommissionTab channelId={channel.id} />}
+          {active === "commission" && <CommissionTab channelId={channel.id} mpType={channel.type} mpLabel={mpLabel} />}
           {active === "history" && <HistoryTab channelId={channel.id} />}
           {active === "settings" && <SettingsTab channel={channel} />}
         </div>
@@ -122,7 +123,7 @@ export function MarketplaceDetail({ channel }: { channel: MpChannelView }) {
 }
 
 // ————————————————————————— Komisyon Hesabı + Oranları —————————————————————————
-function CommissionTab({ channelId }: { channelId: string }) {
+function CommissionTab({ channelId, mpType, mpLabel }: { channelId: string; mpType: string; mpLabel: string }) {
   const [category, setCategory] = React.useState("");
   const [salePrice, setSalePrice] = React.useState("100");
   const [commission, setCommission] = React.useState("15");
@@ -132,8 +133,8 @@ function CommissionTab({ channelId }: { channelId: string }) {
   const [cost, setCost] = React.useState("0");
   const [cats, setCats] = React.useState<CommissionRow[]>([]);
 
-  // Kayıtlı kategori komisyonlarını yükle (selectbox + otomatik oran).
-  React.useEffect(() => { listCommissionsAction().then((r) => { if (r.ok) setCats(r.rows ?? []); }); }, []);
+  // Kayıtlı kategori komisyonlarını yükle (selectbox + otomatik oran) — pazaryeri türüne göre.
+  React.useEffect(() => { listCommissionsAction(mpType).then((r) => { if (r.ok) setCats(r.rows ?? []); }); }, [mpType]);
 
   // Kategori seçilince o kategorinin kayıtlı komisyon oranını uygula.
   const pickCategory = (v: string) => {
@@ -194,13 +195,13 @@ function CommissionTab({ channelId }: { channelId: string }) {
         </CardContent></Card>
       </div>
 
-      <CommissionRates channelId={channelId} />
+      <CommissionRates channelId={channelId} mpType={mpType} mpLabel={mpLabel} />
     </div>
   );
 }
 
 // ————————————————————————— Kategori Komisyon Oranları (yönetim + Trendyol çek + PDF/AI içe aktarma) —————————————————————————
-function CommissionRates({ channelId }: { channelId: string }) {
+function CommissionRates({ channelId, mpType, mpLabel }: { channelId: string; mpType: string; mpLabel: string }) {
   const [rows, setRows] = React.useState<CommissionRow[]>([]);
   const [newCat, setNewCat] = React.useState("");
   const [newRate, setNewRate] = React.useState("");
@@ -214,7 +215,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
   const [bulkRate, setBulkRate] = React.useState("");
   const [bulkBusy, setBulkBusy] = React.useState(false);
 
-  const load = React.useCallback(async () => { const r = await listCommissionsAction(); if (r.ok) setRows(r.rows ?? []); }, []);
+  const load = React.useCallback(async () => { const r = await listCommissionsAction(mpType); if (r.ok) setRows(r.rows ?? []); }, [mpType]);
   React.useEffect(() => { load(); }, [load]);
 
   const toggleOne = (id: string) => setSelected((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -250,7 +251,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
     setEditing(null);
     if (!row || val === row.rate) return;
     setRows((c) => c.map((r) => (r.id === editing.id ? { ...r, rate: val } : r)));
-    const r = await saveCommissionAction(row.category, val);
+    const r = await saveCommissionAction(row.category, val, mpType);
     if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); load(); } else toast.success("Komisyon güncellendi.");
   };
 
@@ -263,7 +264,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
 
   const add = async () => {
     if (!newCat.trim()) return;
-    const r = await saveCommissionAction(newCat, parseFloat(newRate.replace(",", ".")) || 0);
+    const r = await saveCommissionAction(newCat, parseFloat(newRate.replace(",", ".")) || 0, mpType);
     if (r.ok) { setNewCat(""); setNewRate(""); setCatHits([]); toast.success("Eklendi."); load(); } else toast.error(r.error ?? "Eklenemedi");
   };
   const del = async (id: string) => { setRows((c) => c.filter((x) => x.id !== id)); await deleteCommissionAction(id); };
@@ -292,16 +293,16 @@ function CommissionRates({ channelId }: { channelId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold"><FileText className="size-4 text-primary" /> Kategori Komisyon Oranları <Badge variant="secondary">{rows.length}</Badge></h3>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={pullAll} disabled={pulling}>{pulling ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Trendyol Kategorilerini Çek</Button>
+          <Button size="sm" variant="outline" onClick={pullAll} disabled={pulling}>{pulling ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} {mpLabel} Kategorilerini Çek</Button>
           <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><Upload className="size-4" /> PDF / Metinden İçe Aktar (AI)</Button>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Trendyol kategori komisyon oranlarını kaydedin; hesaplayıcı kategoriye göre otomatik kullanır. &quot;Trendyol Kategorilerini Çek&quot; tüm kategorileri boş komisyonla ekler — siz yalnız oranları yazarsınız.</p>
+      <p className="text-xs text-muted-foreground">{mpLabel} kategori komisyon oranlarını kaydedin; hesaplayıcı kategoriye göre otomatik kullanır. &quot;{mpLabel} Kategorilerini Çek&quot; tüm kategorileri boş komisyonla ekler — siz yalnız oranları yazarsınız.</p>
 
       <div className="relative flex flex-wrap items-end gap-2 rounded-lg border p-2">
         <div className="relative flex-1 space-y-1">
           <Label className="text-xs">Kategori</Label>
-          <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Kategori adı (Trendyol'dan önerilir)" className="h-8" />
+          <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={`Kategori adı (${mpLabel}'dan önerilir)`} className="h-8" />
           {catHits.length > 0 && (
             <div className="absolute z-10 mt-1 max-h-40 w-full overflow-auto rounded-md border bg-popover shadow-md">
               {catHits.map((h) => (
@@ -332,7 +333,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
             <th className="p-2">Kategori</th><th className="p-2 text-right">Komisyon</th><th className="w-10 p-2" />
           </tr></thead>
           <tbody>
-            {filtered.length === 0 && <tr><td colSpan={4} className="p-4 text-center text-muted-foreground">{rows.length === 0 ? "Henüz oran yok. Trendyol'dan çekin, manuel ekleyin veya PDF/metinden içe aktarın." : "Aramayla eşleşen yok."}</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={4} className="p-4 text-center text-muted-foreground">{rows.length === 0 ? `Henüz oran yok. ${mpLabel}'dan çekin, manuel ekleyin veya PDF/metinden içe aktarın.` : "Aramayla eşleşen yok."}</td></tr>}
             {filtered.map((r) => (
               <tr key={r.id} className={`border-t ${selected.has(r.id) ? "bg-primary/5" : ""}`}>
                 <td className="p-2"><input type="checkbox" aria-label="Satırı seç" className="size-4 cursor-pointer rounded border-input accent-primary" checked={selected.has(r.id)} onChange={() => toggleOne(r.id)} /></td>
@@ -357,7 +358,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
       {matched.length > filtered.length && <p className="text-xs text-muted-foreground">{filtered.length} / {matched.length.toLocaleString("tr-TR")} gösteriliyor — daha fazlası için yukarıdan arayın.</p>}
 
       <Modal open={importOpen} onClose={() => setImportOpen(false)} title="Komisyon Oranlarını İçe Aktar (AI)" className="max-w-2xl">
-        <ImportCommissions onDone={() => { setImportOpen(false); load(); }} />
+        <ImportCommissions mpType={mpType} mpLabel={mpLabel} onDone={() => { setImportOpen(false); load(); }} />
       </Modal>
 
       <Modal open={bulkOpen} onClose={() => setBulkOpen(false)} title="Toplu Komisyon Ata" className="max-w-sm">
@@ -378,7 +379,7 @@ function CommissionRates({ channelId }: { channelId: string }) {
   );
 }
 
-function ImportCommissions({ onDone }: { onDone: () => void }) {
+function ImportCommissions({ onDone, mpType, mpLabel }: { onDone: () => void; mpType: string; mpLabel: string }) {
   const [text, setText] = React.useState("");
   const [rows, setRows] = React.useState<ParsedCommission[] | null>(null);
   const [busy, setBusy] = React.useState<"text" | "pdf" | "save" | null>(null);
@@ -400,14 +401,14 @@ function ImportCommissions({ onDone }: { onDone: () => void }) {
   const save = async () => {
     if (!rows?.length) return;
     setBusy("save");
-    const r = await bulkSaveCommissionsAction(rows);
+    const r = await bulkSaveCommissionsAction(rows, mpType);
     setBusy(null);
     if (r.ok) { toast.success(`${r.saved} komisyon oranı kaydedildi.`); onDone(); } else toast.error(r.error ?? "Kaydedilemedi");
   };
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Trendyol&apos;un komisyon <strong>PDF</strong>&apos;ini yükleyin ya da tabloyu kopyalayıp aşağıya <strong>yapıştırın</strong>. AI kategori→komisyon çiftlerini çıkarır; onaylayınca kaydedilir.</p>
+      <p className="text-xs text-muted-foreground">{mpLabel}&apos;un komisyon <strong>PDF</strong>&apos;ini yükleyin ya da tabloyu kopyalayıp aşağıya <strong>yapıştırın</strong>. AI kategori→komisyon çiftlerini çıkarır; onaylayınca kaydedilir.</p>
       <div className="flex flex-wrap gap-2">
         <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) fromPdf(f); e.currentTarget.value = ""; }} />
         <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={busy !== null}>{busy === "pdf" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} PDF Yükle</Button>
@@ -443,7 +444,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 // ————————————————————————— Ürünler —————————————————————————
-function ProductsTab({ channelId }: { channelId: string }) {
+function ProductsTab({ channelId, mpType, mpLabel }: { channelId: string; mpType: string; mpLabel: string }) {
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [sendMsc, setSendMsc] = React.useState<string | null>(null);
   const [profitFor, setProfitFor] = React.useState<MpProduct | null>(null);
@@ -471,12 +472,12 @@ function ProductsTab({ channelId }: { channelId: string }) {
   return (
     <div className="space-y-3">
       {/* Ürün seçici */}
-      <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title="Trendyol'a Gönderilecek Ürünü Seç" className="max-w-3xl">
+      <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} title={`Gönderilecek Ürünü Seç (${mpLabel})`} className="max-w-3xl">
         <ProductPicker channelId={channelId} onPick={(id) => { setPickerOpen(false); setSendMsc(id); }} />
       </Modal>
       {/* Yayın modalı */}
-      <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title="Pazaryerine Yayınla (Trendyol)" className="max-w-4xl">
-        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
+      <Modal open={!!sendMsc} onClose={() => setSendMsc(null)} title={`Pazaryerine Yayınla (${mpLabel})`} className="max-w-4xl">
+        {sendMsc && <TrendyolPublish mscId={sendMsc} channelId={channelId} mpType={mpType} providerLabel={mpLabel} onDone={() => { setSendMsc(null); setReloadKey((k) => k + 1); }} onBack={() => { setSendMsc(null); setPickerOpen(true); }} />}
       </Modal>
       {/* Kâr hesabı modalı */}
       <Modal open={!!profitFor} onClose={() => setProfitFor(null)} title={profitFor ? `Kâr Hesabı — ${profitFor.title}` : ""} className="max-w-lg">

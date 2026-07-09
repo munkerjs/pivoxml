@@ -76,13 +76,13 @@ export async function deleteCommissions(tenantId: string, ids: string[]): Promis
   });
 }
 
-/** Seçili id'lerdeki kayıtların hepsine aynı komisyon oranını atar. */
-export async function setCommissionRateForIds(tenantId: string, ids: string[], rate: number, marketplaceType = "trendyol"): Promise<number> {
+/** Seçili id'lerdeki kayıtların hepsine aynı komisyon oranını atar (id benzersiz → tür filtresi gerekmez). */
+export async function setCommissionRateForIds(tenantId: string, ids: string[], rate: number): Promise<number> {
   if (ids.length === 0) return 0;
   return withTenant(tenantId, async (tx) => {
     const res = await tx.update(schema.marketplaceCommissions)
       .set({ rate: String(Math.max(0, rate)), updatedAt: new Date() })
-      .where(and(eq(schema.marketplaceCommissions.marketplaceType, marketplaceType), inArray(schema.marketplaceCommissions.id, ids)))
+      .where(inArray(schema.marketplaceCommissions.id, ids))
       .returning({ id: schema.marketplaceCommissions.id });
     return res.length;
   });

@@ -9,20 +9,22 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import type { MpCategory, MpAttribute, MpBrand, MpBatchResult } from "@/lib/marketplace/types";
-import { searchMpCategories, fetchMpCategoryAttributes, searchMpBrands, getCommissionRateAction } from "../../marketplaces/actions";
+import { searchMpCategories, fetchMpCategoryAttributes, searchMpBrands, getCommissionRateAction, getMpCargoCompanies } from "../../marketplaces/actions";
 import { getMpPublishPreview, publishToMarketplace, checkMpBatchStatus, linkMarketplaceProduct, type MpPublishPreview } from "./publishActions";
 
-const CARGO = [
+// Varsayılan kargo listesi (Trendyol). Sağlayıcıya göre bileşen açılışta adaptörden yeniler.
+const CARGO_FALLBACK = [
   { id: 17, name: "Trendyol Express" }, { id: 4, name: "Yurtiçi Kargo" }, { id: 9, name: "Aras Kargo" },
   { id: 10, name: "MNG Kargo" }, { id: 7, name: "Sürat Kargo" }, { id: 19, name: "PTT Kargo" },
   { id: 6, name: "Horoz Lojistik" }, { id: 38, name: "Sendeo" },
 ];
-const STOCK_HARD_CAP = 19999; // Trendyol: 20.000 ve üzeri reddedilir.
+const STOCK_HARD_CAP = 19999; // Pazaryeri üst sınırı (Trendyol 20.000 ve üzeri reddeder).
 
-interface Props { mscId: string; channelId: string; existing?: PublicationRow; onDone: () => void; onBack?: () => void }
+interface Props { mscId: string; channelId: string; existing?: PublicationRow; onDone: () => void; onBack?: () => void; mpType?: string; providerLabel?: string }
 
-/** MSC → Trendyol yayını: kategori (zorunlu + varyant nitelikleriyle) + marka + kargo + barkod + maks. stok. */
-export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: Props) {
+/** MSC → pazaryeri yayını: kategori (zorunlu + varyant nitelikleriyle) + marka + kargo + barkod + maks. stok. */
+export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack, mpType = "trendyol", providerLabel = "Trendyol" }: Props) {
+  const [cargoList, setCargoList] = React.useState(CARGO_FALLBACK);
   const [preview, setPreview] = React.useState<MpPublishPreview | null>(null);
   const [barcode, setBarcode] = React.useState(existing?.externalSku ?? "");
   const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
@@ -51,11 +53,16 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
   const [markup, setMarkup] = React.useState(existing?.mpMarkupPct != null ? String(existing.mpMarkupPct) : "0"); // pazaryeri kâr marjı %
   const [comRate, setComRate] = React.useState<number | null>(null); // seçili kategorinin komisyon oranı
 
-  // Kategori seçilince kayıtlı komisyon oranını getir (kâr hesabı için).
+  // Sağlayıcıya özgü kargo firmalarını yükle (yoksa fallback Trendyol listesi).
+  React.useEffect(() => {
+    getMpCargoCompanies(channelId).then((list) => { if (list.length) setCargoList(list); }).catch(() => {});
+  }, [channelId]);
+
+  // Kategori seçilince kayıtlı komisyon oranını getir (kâr hesabı için) — pazaryeri türüne göre.
   React.useEffect(() => {
     if (!cat) { setComRate(null); return; }
-    getCommissionRateAction(cat.path).then((r) => setComRate(r.ok ? r.rate : null));
-  }, [cat?.id, cat?.path]);
+    getCommissionRateAction(cat.path, mpType).then((r) => setComRate(r.ok ? r.rate : null));
+  }, [cat?.id, cat?.path, mpType]);
 
   React.useEffect(() => {
     getMpPublishPreview(mscId, channelId).then((r) => {
@@ -97,7 +104,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
     setBrandLoading(true);
     const r = await searchMpBrands(channelId, brandQ);
     setBrandLoading(false);
-    if (r.ok) { setBrandHits(r.items ?? []); if ((r.items ?? []).length === 0) toast.info("Marka bulunamadı — Trendyol'da kayıtlı tam adıyla arayın."); }
+    if (r.ok) { setBrandHits(r.items ?? []); if ((r.items ?? []).length === 0) toast.info(`Marka bulunamadı — ${providerLabel}'da kayıtlı tam adıyla arayın.`); }
     else toast.error(r.error ?? "Marka araması hatası");
   };
 
@@ -136,7 +143,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
       markupPct: parseFloat(markup.replace(",", ".")) || 0,
     });
     setBusy(null);
-    if (r.ok) { setSent(true); toast.success("Ürün Trendyol'a gönderildi — onay için 'Durumu Sorgula'ya basın."); }
+    if (r.ok) { setSent(true); toast.success("Ürün pazaryerine gönderildi — onay için 'Durumu Sorgula'ya basın."); }
     else toast.error(r.error ?? "Gönderilemedi");
   };
 
@@ -146,7 +153,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
     setBusy(null);
     if (!r.ok) { toast.error(r.error ?? "Sorgulanamadı"); return; }
     setBatch(r.result ?? null);
-    if (r.result?.status === "done" && r.result.failed === 0) { toast.success("Ürün Trendyol'da yayında 🎉"); onDone(); }
+    if (r.result?.status === "done" && r.result.failed === 0) { toast.success("Ürün pazaryerinde yayında 🎉"); onDone(); }
   };
 
   const link = async () => {
@@ -241,14 +248,14 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
       <Section icon={Package} title="Kimlik & Stok">
         <div className="grid gap-3 lg:grid-cols-3">
           <div className="space-y-1.5 lg:col-span-2">
-            <Label>Barkod * <span className="text-xs font-normal text-muted-foreground">(Trendyol ürün kimliği)</span></Label>
+            <Label>Barkod * <span className="text-xs font-normal text-muted-foreground">({providerLabel} ürün kimliği)</span></Label>
             <div className="flex gap-2">
               <Input value={barcode} onChange={(e) => setBarcode(e.target.value)} className="font-mono" />
               <Button type="button" variant="outline" onClick={link} disabled={busy !== null} title="Bu barkodlu ürün SİZİN mağazanızda zaten satıştaysa, göndermeden bağlar">
                 {busy === "link" ? <Loader2 className="size-4 animate-spin" /> : <><Link2 className="size-4" /> Mevcut Ürüne Bağla</>}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">Barkod Trendyol kataloğunda başka satıcıda varsa &quot;Trendyol&apos;a Gönder&quot; otomatik o içeriğe eşler. Ürün <strong>zaten sizin mağazanızda</strong> satıyorsa &quot;Mevcut Ürüne Bağla&quot; yeterli.</p>
+            <p className="text-xs text-muted-foreground">Barkod {providerLabel} kataloğunda başka satıcıda varsa &quot;Pazaryerine Gönder&quot; otomatik o içeriğe eşler. Ürün <strong>zaten sizin mağazanızda</strong> satıyorsa &quot;Mevcut Ürüne Bağla&quot; yeterli.</p>
           </div>
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -259,7 +266,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Maksimum stok gönder <span className="text-xs font-normal text-muted-foreground">(Trendyol limiti: &lt;20.000)</span></Label>
+            <Label>Maksimum stok gönder <span className="text-xs font-normal text-muted-foreground">(pazaryeri stok limiti: &lt;20.000)</span></Label>
             <Input type="number" min="0" max={STOCK_HARD_CAP} value={maxStock} onChange={(e) => setMaxStock(e.target.value)} placeholder={String(STOCK_HARD_CAP)} />
           </div>
           <div className="flex items-end">
@@ -293,7 +300,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
           <div className="space-y-1.5">
             <Label>2) Marka * {brand && <Badge variant="secondary" className="ml-1">{brand.name}</Badge>}</Label>
             <div className="flex gap-2">
-              <Input value={brandQ} onChange={(e) => setBrandQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchBrandsGo(); } }} placeholder="Trendyol'daki marka adı…" />
+              <Input value={brandQ} onChange={(e) => setBrandQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchBrandsGo(); } }} placeholder={`${providerLabel}'daki marka adı…`} />
               <Button type="button" variant="outline" onClick={searchBrandsGo} disabled={brandLoading}>{brandLoading ? <Loader2 className="size-4 animate-spin" /> : "Ara"}</Button>
             </div>
             {brandHits.length > 0 && (
@@ -308,7 +315,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
           {/* Kargo */}
           <div className="space-y-1.5 sm:max-w-xs">
             <Label>3) Kargo Firması *</Label>
-            <SearchSelect value={cargo} onChange={(v) => setCargo(v || "17")} allLabel="— Seçiniz —" options={CARGO.map((c) => ({ value: String(c.id), label: c.name }))} />
+            <SearchSelect value={cargo} onChange={(v) => setCargo(v || "17")} allLabel="— Seçiniz —" options={cargoList.map((c) => ({ value: String(c.id), label: c.name }))} />
           </div>
         </div>
       </Section>
@@ -352,7 +359,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
 
       {/* 3) Varyant nitelikleri (Renk/Beden vb.) */}
       {!attrsLoading && cat && variantAttrs.length > 0 && (
-        <Section icon={Layers} title={`Varyant Nitelikleri (${variantAttrs.length})`} note="Trendyol'da ürün varyantını (renk, beden…) belirler. Zorunlu olanlar * ile işaretlidir.">
+        <Section icon={Layers} title={`Varyant Nitelikleri (${variantAttrs.length})`} note={`${providerLabel}'da ürün varyantını (renk, beden…) belirler. Zorunlu olanlar * ile işaretlidir.`}>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {variantAttrs.map((a) => <AttrField key={a.id} a={a} />)}
           </div>
@@ -383,7 +390,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
         <div className={`flex items-start gap-2 rounded-md border p-3 text-sm ${batch.status === "done" && batch.failed === 0 ? "border-emerald-500/40 bg-emerald-500/5" : batch.status === "pending" ? "border-amber-500/40 bg-amber-500/5" : "border-destructive/40 bg-destructive/5"}`}>
           {batch.status === "pending" ? <Clock className="mt-0.5 size-4 shrink-0 text-amber-600" /> : batch.failed === 0 ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" />}
           <div>
-            <div className="font-medium">{batch.status === "pending" ? "Trendyol işliyor — birazdan tekrar sorgulayın." : batch.failed === 0 ? "Onaylandı — ürün yayında!" : `${batch.failed} öğe reddedildi.`}</div>
+            <div className="font-medium">{batch.status === "pending" ? "Pazaryeri işliyor — birazdan tekrar sorgulayın." : batch.failed === 0 ? "Onaylandı — ürün yayında!" : `${batch.failed} öğe reddedildi.`}</div>
             {batch.errors.length > 0 && <ul className="mt-1 list-disc pl-4 text-xs text-destructive">{batch.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>}
           </div>
         </div>
@@ -399,7 +406,7 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack }: 
             </Button>
           )}
           <Button onClick={send} disabled={busy !== null || preview.imageCount === 0}>
-            {busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {existing?.externalSku ? "Güncelle & Gönder" : "Trendyol'a Gönder"}
+            {busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {existing?.externalSku ? "Güncelle & Gönder" : "Pazaryerine Gönder"}
           </Button>
         </div>
       </div>

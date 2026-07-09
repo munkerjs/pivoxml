@@ -196,18 +196,19 @@ export async function getPublishFacets(): Promise<{ ok: boolean; facets?: Publis
 }
 
 // ————————————————————————— Komisyon Oranları —————————————————————————
-export async function listCommissionsAction(): Promise<{ ok: boolean; rows?: CommissionRow[]; error?: string }> {
+// Komisyon oranları pazaryeri TÜRÜNE göre saklanır (Trendyol/Hepsiburada/N11 ayrı setler).
+export async function listCommissionsAction(marketplaceType = "trendyol"): Promise<{ ok: boolean; rows?: CommissionRow[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  try { return { ok: true, rows: await listCommissions(tid) }; }
+  try { return { ok: true, rows: await listCommissions(tid, marketplaceType) }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-export async function saveCommissionAction(category: string, rate: number): Promise<{ ok: boolean; error?: string }> {
+export async function saveCommissionAction(category: string, rate: number, marketplaceType = "trendyol"): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!category.trim()) return { ok: false, error: "Kategori adı gerekli." };
-  try { await upsertCommission(tid, { category, rate }); return { ok: true }; }
+  try { await upsertCommission(tid, { category, rate }, marketplaceType); return { ok: true }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -245,23 +246,23 @@ export async function importAllCategoriesAction(channelId: string): Promise<{ ok
     const cats = adapter.listAllCategories ? await adapter.listAllCategories(m.c) : await adapter.searchCategories(m.c, "");
     const names = cats.map((c) => c.path).filter(Boolean);
     if (names.length === 0) return { ok: false, error: "Kategori bulunamadı." };
-    const added = await bulkAddCommissionCategories(tid, names);
+    const added = await bulkAddCommissionCategories(tid, names, m.type); // kanalın pazaryeri türüne yaz
     return { ok: true, added, total: names.length };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-export async function bulkSaveCommissionsAction(rows: ParsedCommission[]): Promise<{ ok: boolean; saved?: number; error?: string }> {
+export async function bulkSaveCommissionsAction(rows: ParsedCommission[], marketplaceType = "trendyol"): Promise<{ ok: boolean; saved?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  try { return { ok: true, saved: await bulkSetCommissions(tid, rows) }; }
+  try { return { ok: true, saved: await bulkSetCommissions(tid, rows, marketplaceType) }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Bir kategori için kayıtlı komisyon oranı (hesaplayıcı otomatik-doldurma). */
-export async function getCommissionRateAction(category: string): Promise<{ ok: boolean; rate: number | null }> {
+export async function getCommissionRateAction(category: string, marketplaceType = "trendyol"): Promise<{ ok: boolean; rate: number | null }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, rate: null };
-  try { return { ok: true, rate: await findCommissionRate(tid, category) }; }
+  try { return { ok: true, rate: await findCommissionRate(tid, category, marketplaceType) }; }
   catch { return { ok: false, rate: null }; }
 }
 
@@ -315,7 +316,8 @@ export async function getMpProductProfit(channelId: string, barcode: string): Pr
   const vat = parseFloat(msc.vatRate ?? "") || 0;
   const cardPrice = Number((marketplaceExVatPrice(msc) * (1 + vat / 100)).toFixed(2));
   const category = pub.categoryName || msc.category || null;
-  const rate = category ? await findCommissionRate(tid, category) : null;
+  const ch = await getChannel(tid, channelId); // kanalın pazaryeri türüne göre komisyon
+  const rate = category ? await findCommissionRate(tid, category, ch?.type ?? "trendyol") : null;
   return {
     ok: true,
     profit: {
@@ -348,4 +350,14 @@ export async function updateMpProductMarkup(channelId: string, barcode: string, 
     await insertSyncLogs(tid, [{ channelId, mscId: pub.mscId, sku: barcode, action: "price-stock", salePrice: sale, quantity: qty, batchId: r.batchId ?? null, source: "manual", note: `Kâr marjı %${mk} olarak güncellendi` }]).catch(() => {});
     return { ok: true, salePrice: sale };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Kanalın pazaryeri sağlayıcısına ait kargo firmaları (yayın formundaki kargo seçimi için). */
+export async function getMpCargoCompanies(channelId: string): Promise<{ id: number; name: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const ch = await getChannel(tid, channelId);
+  if (!ch || !isMarketplace(ch.type)) return [];
+  try { return getMarketplaceAdapter(ch.type).cargoCompanies; }
+  catch { return []; }
 }

@@ -113,8 +113,9 @@ function UpdateFieldsSection({ fields, value, onChange }: { fields: string[]; va
 // pazaryeri tipleri buraya yönlenir. NOT: kargo listesi/marka arama/etiketler henüz Trendyol'a göre; sağlayıcı-bazlı
 // ince ayar (Hepsiburada kargo kodları, n11 shipmentTemplate) birlikte revize edilecek.
 const MP_PUBLISH_TYPES = ["trendyol", "hepsiburada", "n11"];
+const MP_LABELS: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 export function PublishModal(props: CommonProps) {
-  if (MP_PUBLISH_TYPES.includes(props.channelType)) return <TrendyolPublish mscId={props.mscId} channelId={props.channelId} existing={props.existing} onDone={props.onDone} />;
+  if (MP_PUBLISH_TYPES.includes(props.channelType)) return <TrendyolPublish mscId={props.mscId} channelId={props.channelId} existing={props.existing} onDone={props.onDone} mpType={props.channelType} providerLabel={MP_LABELS[props.channelType] ?? props.channelType} />;
   return props.channelType === "smartstore" ? <SmartPublish {...props} /> : <WooPublish {...props} />;
 }
 
