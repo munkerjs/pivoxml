@@ -2,7 +2,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History, CreditCard, ShieldCheck } from "lucide-react";
+import { Mail, CheckCircle2, XCircle, Trash2, PackageCheck, Loader2, Bot, Pencil, Plus, Save, X, History, CreditCard, ShieldCheck, Printer } from "lucide-react";
 import type { PurchaseOrderDetail, PurchaseOrderStatus, PaymentStatus } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -142,6 +142,7 @@ export default function PODetail({ po, receipts = [], approvalThreshold = 0 }: {
           {canSend && !needsApproval && <Button variant="outline" onClick={sendAi} disabled={!!busy} title="E-posta metnini AI yazsın ve gönder">{busy === "sendAi" ? <Loader2 className="size-4 animate-spin" /> : <Bot className="size-4" />} AI ile Yaz & Gönder</Button>}
           {canConfirm && <Button variant="outline" onClick={confirm} disabled={!!busy}>{busy === "confirm" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Onaylandı İşaretle</Button>}
           {canCancel && <Button variant="outline" onClick={cancel} disabled={!!busy}>{busy === "cancel" ? <Loader2 className="size-4 animate-spin" /> : <XCircle className="size-4" />} İptal Et</Button>}
+          <Button variant="outline" asChild><a href={`/print/po/${po.id}`} target="_blank" rel="noopener noreferrer"><Printer className="size-4" /> Yazdır / PDF</a></Button>
           {status === "draft" && <Button variant="outline" className="text-destructive" onClick={del} disabled={!!busy}>{busy === "del" ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Sil</Button>}
           {status === "draft" && !po.supplierEmail && <span className="self-center text-xs text-amber-600">Göndermek için tedarikçiye e-posta ekleyin.</span>}
         </div>
