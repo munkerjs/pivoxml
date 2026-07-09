@@ -19,8 +19,9 @@ const pick = (o: any, ...keys: string[]) => { for (const k of keys) if (o?.[k] !
 export async function hbListCampaigns(c: ChannelCredentials, page: number, pagesize: number): Promise<{ items: HbCampaign[]; total: number }> {
   const sp = new URLSearchParams({ page: String(page), pagesize: String(pagesize) });
   const res = await hbRequest(c, "diskonto", `/self-campaign/${encodeURIComponent(hbMerchantId(c))}/discounts?${sp}`);
+  if (res.status === 404) return { items: [], total: 0 }; // kampanya yok / servis o merchant'ta yok
   if (!res.ok) throw new Error(await hbError(res));
-  const j = (await res.json()) as any;
+  const j = (await res.json().catch(() => ({}))) as any;
   const rows: any[] = Array.isArray(j) ? j : (j.data ?? j.discounts ?? j.content ?? j.items ?? []);
   const items: HbCampaign[] = rows.map((r) => ({
     id: String(pick(r, "id", "campaignId", "Id") ?? ""),

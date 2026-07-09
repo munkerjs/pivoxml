@@ -265,11 +265,15 @@ function ListingEdit({ channelId, listing, onDone }: { channelId: string; listin
 function CampaignsTab({ channelId }: { channelId: string }) {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [open, setOpen] = React.useState(false);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   const fetcher = React.useCallback(async (q: DataGridQuery) => {
-    const r = await hbCampaignsAction(channelId, q.pageIndex, q.pageSize);
-    if (!r.ok) { toast.error(r.error ?? "Kampanyalar alınamadı"); return { rows: [], total: 0 }; }
-    return { rows: r.items ?? [], total: r.total ?? 0 };
+    try {
+      const r = await hbCampaignsAction(channelId, q.pageIndex, q.pageSize);
+      if (!r.ok) { setErrorMsg(r.error ?? "Kampanyalar alınamadı"); return { rows: [], total: 0 }; }
+      setErrorMsg(null);
+      return { rows: r.items ?? [], total: r.total ?? 0 };
+    } catch (e) { setErrorMsg((e as Error).message || "Kampanya servisine ulaşılamadı"); return { rows: [], total: 0 }; }
   }, [channelId]);
 
   const cancel = async (c: HbCampaign) => {
@@ -289,13 +293,14 @@ function CampaignsTab({ channelId }: { channelId: string }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">Hepsiburada sepet indirimleri (Sepete TL / Yüzde / X-Al-Y-Öde). Kampanya belirli SKU veya kategorilere uygulanabilir.</p>
+      {errorMsg && <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-amber-700">Kampanya servisine ulaşılamadı: {errorMsg}. (Test/SIT ortamında promosyon servisi tanımlı olmayabilir — kampanya oluşturmayı yine deneyebilirsiniz.)</div>}
       <Modal open={open} onClose={() => setOpen(false)} title="Yeni Kampanya" className="max-w-lg">
         <CampaignCreate channelId={channelId} onDone={() => { setOpen(false); setReloadKey((k) => k + 1); }} />
       </Modal>
       <DataGrid<HbCampaign>
         columns={columns}
         fetcher={fetcher}
-        getRowId={(c) => c.id}
+        getRowId={(c) => c.id || `${c.name}|${c.startDate ?? ""}`}
         reloadKey={reloadKey}
         hideSearch
         rowActions={(c) => [{ label: "İptal Et", danger: true, onClick: () => cancel(c) }]}
