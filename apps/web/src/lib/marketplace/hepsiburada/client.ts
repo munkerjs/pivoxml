@@ -52,7 +52,10 @@ function hbHeaders(c: ChannelCredentials): Record<string, string> {
 }
 
 export async function hbRequest(c: ChannelCredentials, svc: HbService, path: string, init?: RequestInit): Promise<Response> {
-  return fetch(hbBase(c, svc) + path, { ...init, headers: { ...hbHeaders(c), ...(init?.headers as Record<string, string> | undefined) } });
+  const headers = { ...hbHeaders(c), ...(init?.headers as Record<string, string> | undefined) };
+  // Multipart (dosya import) isteklerinde Content-Type'ı fetch kendi (boundary ile) koyar → JSON tipini kaldır.
+  if (typeof FormData !== "undefined" && init?.body instanceof FormData) delete (headers as Record<string, string>)["Content-Type"];
+  return fetch(hbBase(c, svc) + path, { ...init, headers });
 }
 
 /** Hepsiburada hata gövdesini okunur mesaja çevirir. */
