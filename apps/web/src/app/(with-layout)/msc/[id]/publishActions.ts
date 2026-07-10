@@ -617,8 +617,11 @@ export async function getMpPublishPreview(mscId: string, channelId: string): Pro
 export interface MpPublishSettings {
   barcode: string;
   categoryId: number; categoryName: string;
+  /** n11'de marka bir kategori özelliğidir → brandId 0 ve brandName "" gelebilir. */
   brandId: number; brandName: string;
   cargoCompanyId: number;
+  /** n11: satıcı panelindeki teslimat şablonu ADI (kargo firması yerine). */
+  shipmentTemplate?: string | null;
   attributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[];
   manualStock: number;
   maxStock?: number | null;
@@ -637,8 +640,11 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
   const barcode = s.barcode.trim();
   if (!barcode) return { ok: false, error: "Barkod zorunlu (pazaryerinde ürün kimliğidir)." };
   if (!s.categoryId) return { ok: false, error: "Kategori seçin." };
-  if (!s.brandId) return { ok: false, error: "Marka seçin." };
-  if (!s.cargoCompanyId) return { ok: false, error: "Kargo firması seçin." };
+  // n11: marka kategori niteliği olarak girilir (brandId yok) + kargo yerine teslimat şablonu ADI zorunlu.
+  const isN11 = c.type === "n11";
+  if (!isN11 && !s.brandId) return { ok: false, error: "Marka seçin." };
+  if (isN11 && !(s.shipmentTemplate ?? "").trim()) return { ok: false, error: "Teslimat şablonu adı zorunlu (n11 satıcı paneli > Hesabım > Teslimat Bilgilerim)." };
+  if (!isN11 && !s.cargoCompanyId) return { ok: false, error: "Kargo firması seçin." };
   const images = (msc.images ?? []).filter(Boolean).slice(0, 8);
   if (images.length === 0) return { ok: false, error: "Pazaryeri için en az 1 ürün görseli gerekli (MSC formundan ekleyin)." };
 
@@ -648,7 +654,8 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
     externalSku: barcode,
     categoryId: s.categoryId, categoryName: s.categoryName,
     brandId: s.brandId, brandName: s.brandName,
-    cargoCompanyId: s.cargoCompanyId,
+    cargoCompanyId: s.cargoCompanyId || null,
+    mpShipmentTemplate: s.shipmentTemplate?.trim() || null,
     mpAttributes: s.attributes,
     manualStock: s.manualStock,
     mpMaxStock: s.maxStock ?? null,
@@ -676,6 +683,7 @@ export async function publishToMarketplace(mscId: string, channelId: string, s: 
     salePrice: sale,
     vatRate: Math.round(vat),
     cargoCompanyId: s.cargoCompanyId,
+    shipmentTemplate: s.shipmentTemplate?.trim() || undefined,
     images,
     attributes: s.attributes,
   });

@@ -37,3 +37,14 @@ test("adapter: sipariş durumu etiketleri", () => {
   expect(a.orderStatusLabel("Delivered").label).toBe("Teslim Edildi");
   expect(a.orderStatusLabel("Bilinmeyen").label).toBe("Bilinmeyen");
 });
+
+test("n11: sipariş durumu etiketleri (GetShipmentPackages statüleri) + marka/kargo farkları", async () => {
+  const a = getMarketplaceAdapter("n11");
+  expect(a.orderStatusLabel("Created").label).toBe("Yeni");
+  expect(a.orderStatusLabel("Picking").label).toBe("Hazırlanıyor");
+  expect(a.orderStatusLabel("UnSupplied").tone).toBe("destructive");
+  expect(a.orderStatusLabel("UnPacked").label).toBe("Paket Bölündü");
+  // n11'de marka bağımsız aranmaz (kategori niteliğidir) ve sabit kargo listesi yoktur (teslimat şablonu adı).
+  expect(await a.searchBrands(creds({ type: "n11" }), "adidas")).toEqual([]);
+  expect(a.cargoCompanies).toEqual([]);
+});

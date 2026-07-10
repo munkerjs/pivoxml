@@ -24,6 +24,10 @@ interface Props { mscId: string; channelId: string; existing?: PublicationRow; o
 
 /** MSC → pazaryeri yayını: kategori (zorunlu + varyant nitelikleriyle) + marka + kargo + barkod + maks. stok. */
 export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack, mpType = "trendyol", providerLabel = "Trendyol" }: Props) {
+  // n11 farkları: marka bağımsız aranmaz (kategori niteliği "Marka" olarak girilir) + kargo firması yerine
+  // satıcı panelinde tanımlı teslimat şablonu ADI gönderilir.
+  const isN11 = mpType === "n11";
+  const [shipTpl, setShipTpl] = React.useState(existing?.mpShipmentTemplate ?? "");
   const [cargoList, setCargoList] = React.useState(CARGO_FALLBACK);
   const [preview, setPreview] = React.useState<MpPublishPreview | null>(null);
   const [barcode, setBarcode] = React.useState(existing?.externalSku ?? "");
@@ -123,7 +127,8 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack, mp
 
   const send = async () => {
     if (!cat) { toast.error("Kategori seçin."); return; }
-    if (!brand) { toast.error("Marka seçin."); return; }
+    if (!isN11 && !brand) { toast.error("Marka seçin."); return; }
+    if (isN11 && !shipTpl.trim()) { toast.error("Teslimat şablonu adını girin (n11 paneli > Hesabım > Teslimat Bilgilerim)."); return; }
     if (!barcode.trim()) { toast.error("Barkod zorunlu."); return; }
     if (missingRequired.length) { toast.error("Zorunlu/varyant nitelikleri doldurun: " + missingRequired.map((a) => a.name).join(", ")); return; }
     const attributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[] = [];
@@ -136,8 +141,9 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack, mp
     setBusy("send"); setBatch(null);
     const r = await publishToMarketplace(mscId, channelId, {
       barcode: barcode.trim(), categoryId: cat.id, categoryName: cat.path,
-      brandId: brand.id, brandName: brand.name,
-      cargoCompanyId: parseInt(cargo, 10) || 17,
+      brandId: brand?.id ?? 0, brandName: brand?.name ?? "",
+      cargoCompanyId: isN11 ? 0 : (parseInt(cargo, 10) || 17),
+      shipmentTemplate: isN11 ? shipTpl.trim() : null,
       attributes, manualStock: parseInt(manualStock, 10) || 0,
       maxStock: maxStock.trim() ? parseInt(maxStock, 10) || 0 : null,
       markupPct: parseFloat(markup.replace(",", ".")) || 0,
@@ -277,8 +283,8 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack, mp
         </div>
       </Section>
 
-      {/* 2) Kategori, Marka, Kargo — alt alta (sade) */}
-      <Section icon={Tag} title="Kategori, Marka, Kargo">
+      {/* 2) Kategori, Marka, Kargo — alt alta (sade). n11: marka kategori niteliğidir + kargo yerine teslimat şablonu adı. */}
+      <Section icon={Tag} title={isN11 ? "Kategori & Teslimat" : "Kategori, Marka, Kargo"}>
         <div className="space-y-4">
           {/* Kategori */}
           <div className="space-y-1.5">
@@ -296,27 +302,37 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack, mp
               </div>
             )}
           </div>
-          {/* Marka */}
-          <div className="space-y-1.5">
-            <Label>2) Marka * {brand && <Badge variant="secondary" className="ml-1">{brand.name}</Badge>}</Label>
-            <div className="flex gap-2">
-              <Input value={brandQ} onChange={(e) => setBrandQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchBrandsGo(); } }} placeholder={`${providerLabel}'daki marka adı…`} />
-              <Button type="button" variant="outline" onClick={searchBrandsGo} disabled={brandLoading}>{brandLoading ? <Loader2 className="size-4 animate-spin" /> : "Ara"}</Button>
-            </div>
-            {brandHits.length > 0 && (
-              <div className="max-h-36 overflow-auto rounded-md border">
-                {brandHits.map((b) => (
-                  <button key={b.id} type="button" onClick={() => { setBrand(b); setBrandHits([]); setBrandQ(""); }}
-                    className="block w-full border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-accent">{b.name}</button>
-                ))}
+          {/* Marka (n11'de kategori niteliği olarak girilir → gizli) */}
+          {!isN11 && (
+            <div className="space-y-1.5">
+              <Label>2) Marka * {brand && <Badge variant="secondary" className="ml-1">{brand.name}</Badge>}</Label>
+              <div className="flex gap-2">
+                <Input value={brandQ} onChange={(e) => setBrandQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); searchBrandsGo(); } }} placeholder={`${providerLabel}'daki marka adı…`} />
+                <Button type="button" variant="outline" onClick={searchBrandsGo} disabled={brandLoading}>{brandLoading ? <Loader2 className="size-4 animate-spin" /> : "Ara"}</Button>
               </div>
-            )}
-          </div>
-          {/* Kargo */}
-          <div className="space-y-1.5 sm:max-w-xs">
-            <Label>3) Kargo Firması *</Label>
-            <SearchSelect value={cargo} onChange={(v) => setCargo(v || "17")} allLabel="— Seçiniz —" options={cargoList.map((c) => ({ value: String(c.id), label: c.name }))} />
-          </div>
+              {brandHits.length > 0 && (
+                <div className="max-h-36 overflow-auto rounded-md border">
+                  {brandHits.map((b) => (
+                    <button key={b.id} type="button" onClick={() => { setBrand(b); setBrandHits([]); setBrandQ(""); }}
+                      className="block w-full border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-accent">{b.name}</button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {/* Kargo (n11: teslimat şablonu ADI) */}
+          {isN11 ? (
+            <div className="space-y-1.5 sm:max-w-sm">
+              <Label>2) Teslimat Şablonu Adı *</Label>
+              <Input value={shipTpl} onChange={(e) => setShipTpl(e.target.value)} placeholder="n11 paneli > Hesabım > Teslimat Bilgilerim'deki şablon adı" />
+              <p className="text-xs text-muted-foreground">Marka bilgisini aşağıdaki kategori niteliklerindeki <strong>Marka</strong> alanına yazın.</p>
+            </div>
+          ) : (
+            <div className="space-y-1.5 sm:max-w-xs">
+              <Label>3) Kargo Firması *</Label>
+              <SearchSelect value={cargo} onChange={(v) => setCargo(v || "17")} allLabel="— Seçiniz —" options={cargoList.map((c) => ({ value: String(c.id), label: c.name }))} />
+            </div>
+          )}
         </div>
       </Section>
 

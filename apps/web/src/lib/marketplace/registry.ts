@@ -56,11 +56,11 @@ export const MARKETPLACE_PROVIDERS: MpProviderMeta[] = [
   },
   {
     key: "n11", label: "N11", available: true,
-    description: "Ürün açma, fiyat/stok senkronu ve sipariş takibi. (Adaptör altyapısı hazır — uçlar birlikte revize edilecek.)",
+    description: "Ürün açma, fiyat/stok senkronu ve sipariş takibi.",
     sellerIdLabel: "Mağaza ID (opsiyonel)", sellerIdRequired: false,
     apiKeyLabel: "App Key", apiSecretLabel: "App Secret",
     testModeLabel: "Test Ortamı", testModeHelp: "n11 REST API tek ortam kullanır; test hesabı varsa açık bırakın (işlevsel fark yaratmaz).",
-    connectHint: "App Key / App Secret bilgilerinizi n11 satıcı panelindeki Mağaza → API Erişim/Entegrasyon bölümünden alın.",
+    connectHint: "App Key / App Secret bilgilerinizi n11 satıcı panelindeki Mağaza → API Erişim/Entegrasyon bölümünden alın. Not: Ürün açarken n11 panelinizde tanımlı bir Teslimat Şablonu adı gerekir (Hesabım > Teslimat Bilgilerim).",
   },
   { key: "amazon", label: "Amazon", available: false, description: "Yakında — adaptör altyapısı hazır.",
     sellerIdLabel: "Satıcı ID", sellerIdRequired: true, apiKeyLabel: "API Key", apiSecretLabel: "API Secret",

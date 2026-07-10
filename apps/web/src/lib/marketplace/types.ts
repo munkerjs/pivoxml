@@ -35,6 +35,8 @@ export interface MpPublishInput {
   quantity: number; stockCode: string; dimensionalWeight: number;
   description: string; listPrice: number; salePrice: number; vatRate: number;
   cargoCompanyId: number; images: string[];
+  /** n11: satıcı panelindeki teslimat şablonu ADI (kargo firma id'si yerine). Diğer sağlayıcılar yok sayar. */
+  shipmentTemplate?: string;
   attributes: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[];
 }
 

@@ -70,6 +70,7 @@ export const mscPublications = pgTable("msc_publications", {
   mpAttributes: jsonb("mp_attributes").$type<{ attributeId: number; attributeValueId?: number; customAttributeValue?: string }[]>(),
   mpBatchId: text("mp_batch_id"),
   cargoCompanyId: integer("cargo_company_id"),
+  mpShipmentTemplate: text("mp_shipment_template"), // n11: satıcı panelindeki teslimat şablonu ADI (kargo id yerine)
   mpMaxStock: integer("mp_max_stock"), // pazaryerine gönderilecek maksimum stok (Trendyol 20000 limiti; null=sınırsız→hard cap)
   mpMarkupPct: numeric("mp_markup_pct", { precision: 6, scale: 2 }), // pazaryerine özel kâr marjı %: satış fiyatı = kart fiyatı × (1+%)
   status: publicationStatus("status").notNull().default("draft"),
