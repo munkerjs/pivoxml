@@ -133,7 +133,7 @@ export type {
 } from "./purchasing";
 export {
   createShop, listShops, getShop, updateShop, resetShopPassword, countShops, getShopBySupplierUser,
-  getPortalConfig, setPriceVatMode,
+  getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog,
 } from "./supplier-portal";
 export type { ShopInput, ShopRow } from "./supplier-portal";
 export {

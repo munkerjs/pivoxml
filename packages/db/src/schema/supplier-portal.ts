@@ -21,6 +21,19 @@ export const supplierPortal = pgTable("supplier_portal", {
   byTenant: index("supplier_portal_tenant_idx").on(t.tenantId),
 }));
 
+/** Dükkâna ÖZEL marka/kategori listesi — dükkânın ürün formundaki seçicileri besler.
+ *  Tenant'ın product_catalog'unu ETKİLEMEZ. */
+export const supplierCatalog = pgTable("supplier_catalog", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // 'brand' | 'category'
+  value: text("value").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uq: uniqueIndex("supplier_catalog_uq").on(t.tenantId, t.supplierId, t.kind, t.value),
+}));
+
 /** Dükkânın panelden girdiği ham ürünler. Barkod eşleşince mevcut msc_sources'a bağlanır
  *  (status=linked), eşleşmezse tenant inceleme kuyruğuna düşer (status=pending). */
 export const supplierProducts = pgTable("supplier_products", {

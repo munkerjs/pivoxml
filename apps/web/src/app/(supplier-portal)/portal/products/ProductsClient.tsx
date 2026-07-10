@@ -3,7 +3,7 @@ import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Plus, Loader2, Save, ImagePlus, X } from "lucide-react";
-import type { SupplierProductRow, SupplierProductInput, CatalogItem } from "@velocity/db";
+import type { SupplierProductRow, SupplierProductInput } from "@velocity/db";
 import { DataGrid, type RowAction } from "@/components/common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +32,7 @@ type FormState = { name: string; sku: string; barcode: string; brand: string; ca
 const EMPTY: FormState = { name: "", sku: "", barcode: "", brand: "", category: "", description: "", price: "", stock: "0", images: [], commit: false };
 
 function CatalogPicker({ kind, value, onChange, allLabel }: { kind: "brand" | "category"; value: string; onChange: (v: string) => void; allLabel: string }) {
-  const [opts, setOpts] = React.useState<CatalogItem[]>([]);
+  const [opts, setOpts] = React.useState<{ id: string; value: string }[]>([]);
   const [adding, setAdding] = React.useState(false);
   const [nv, setNv] = React.useState("");
   const reload = React.useCallback(() => { void myCatalog(kind).then(setOpts); }, [kind]);
@@ -152,15 +152,13 @@ export function ProductsClient() {
         <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
           {/* Sol: bilgiler */}
           <div className="space-y-3">
+            <div><Label>Ürün Adı *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Örn. Tükenmez Kalem" /></div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div><Label>Ürün Adı *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Örn. Tükenmez Kalem" /></div>
               <div><Label>SKU *</Label><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} placeholder="Stok kodunuz" /></div>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
               <div><Label>Barkod</Label><Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} disabled={!!editId} placeholder="868…" /></div>
-              <div><Label>Marka</Label><CatalogPicker kind="brand" value={f.brand} onChange={(v) => setF({ ...f, brand: v })} allLabel="Marka seç" /></div>
             </div>
             <div><Label>Kategori (opsiyonel)</Label><CatalogPicker kind="category" value={f.category} onChange={(v) => setF({ ...f, category: v })} allLabel="Kategori seç" /></div>
+            <div><Label>Marka</Label><CatalogPicker kind="brand" value={f.brand} onChange={(v) => setF({ ...f, brand: v })} allLabel="Marka seç" /></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div><Label>Fiyat ({vatLabel})</Label><Input value={f.price} onChange={(e) => setF({ ...f, price: fmtTR(e.target.value) })} inputMode="decimal" placeholder="0,00" /></div>
               <div><Label>Stok</Label><Input value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value.replace(/\D/g, "") })} inputMode="numeric" /></div>

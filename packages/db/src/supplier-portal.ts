@@ -127,6 +127,28 @@ export async function setPriceVatMode(tenantId: string, supplierId: string, mode
   });
 }
 
+/** Dükkâna özel marka/kategori listesi (kendi seçicilerini besler; tenant kataloğundan bağımsız). */
+export async function listShopCatalog(tenantId: string, supplierId: string, kind: "brand" | "category"): Promise<{ id: string; value: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.supplierCatalog;
+    return tx.select({ id: c.id, value: c.value }).from(c)
+      .where(and(eq(c.supplierId, supplierId), eq(c.kind, kind))).orderBy(c.value);
+  });
+}
+
+/** Dükkâna marka/kategori ekler (varsa mevcut değeri döndürür — mükerrer yok). */
+export async function addShopCatalog(tenantId: string, supplierId: string, kind: "brand" | "category", value: string): Promise<{ id: string; value: string }> {
+  const v = value.trim();
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.supplierCatalog;
+    const [existing] = await tx.select({ id: c.id, value: c.value }).from(c)
+      .where(and(eq(c.supplierId, supplierId), eq(c.kind, kind), eq(c.value, v))).limit(1);
+    if (existing) return existing;
+    const [row] = await tx.insert(c).values({ tenantId, supplierId, kind, value: v }).returning({ id: c.id, value: c.value });
+    return row;
+  });
+}
+
 /** Login/middleware için: supplier kullanıcısının tenant + dükkânını çözer (RLS öncesi, getDb). */
 export async function getShopBySupplierUser(userId: string): Promise<{ tenantId: string; supplierId: string } | null> {
   const db = getDb();

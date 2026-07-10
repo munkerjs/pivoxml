@@ -3,8 +3,8 @@
 import { currentSupplier } from "@/lib/tenant";
 import {
   listSupplierProducts, upsertSupplierProduct, updateSupplierProduct, getSupplierProduct,
-  getShop, getPortalConfig, setPriceVatMode, listCatalog, addCatalogItem,
-  LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput, type CatalogItem,
+  getShop, getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog,
+  LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput,
 } from "@velocity/db";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
@@ -39,18 +39,18 @@ export async function setMyPriceVatMode(mode: "included" | "excluded"): Promise<
   return { ok: true };
 }
 
-/** Marka/kategori listesi (tenant kataloğu) — panelde selectbox besler. */
-export async function myCatalog(kind: "brand" | "category"): Promise<CatalogItem[]> {
+/** Dükkâna ÖZEL marka/kategori listesi — panelde selectbox besler (tenant kataloğundan bağımsız). */
+export async function myCatalog(kind: "brand" | "category"): Promise<{ id: string; value: string }[]> {
   const s = await currentSupplier();
   if (!s) return [];
-  return listCatalog(s.tenantId, kind);
+  return listShopCatalog(s.tenantId, s.supplierId, kind);
 }
 
 export async function addToCatalog(kind: "brand" | "category", value: string): Promise<{ ok: boolean; value?: string; error?: string }> {
   const s = await currentSupplier();
   if (!s) return { ok: false, error: "Oturum bulunamadı." };
   if (!value.trim()) return { ok: false, error: "Değer boş olamaz." };
-  try { const r = await addCatalogItem(s.tenantId, kind, value.trim()); return { ok: true, value: r.value }; }
+  try { const r = await addShopCatalog(s.tenantId, s.supplierId, kind, value.trim()); return { ok: true, value: r.value }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
