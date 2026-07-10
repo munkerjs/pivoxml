@@ -20,6 +20,7 @@ export async function authenticate(
       tenantId: schema.memberships.tenantId,
       tenantSlug: schema.tenants.slug,
       role: schema.memberships.role,
+      supplierId: schema.memberships.supplierId,
     })
     .from(schema.memberships)
     .innerJoin(schema.tenants, eq(schema.memberships.tenantId, schema.tenants.id))
@@ -29,6 +30,6 @@ export async function authenticate(
     userId: user.id,
     email: user.email,
     isPlatformAdmin: user.isPlatformAdmin,
-    memberships: rows.map((r) => ({ tenantId: r.tenantId, tenantSlug: r.tenantSlug, role: r.role })),
+    memberships: rows.map((r) => ({ tenantId: r.tenantId, tenantSlug: r.tenantSlug, role: r.role, supplierId: r.supplierId })),
   };
 }

@@ -11,6 +11,8 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   ],
   operator: ["matching:approve", "products:read"],
   viewer: ["products:read"],
+  // Dükkân sahibi: yalnız kendi portal ürünlerini yönetir; ana panel yetkisi yok.
+  supplier: ["portal:products"],
 };
 
 export function can(role: Role, permission: Permission): boolean {

@@ -1,4 +1,4 @@
-export type Role = "owner" | "admin" | "operator" | "viewer";
+export type Role = "owner" | "admin" | "operator" | "viewer" | "supplier";
 
 export type Permission =
   | "tenant:manage"
@@ -8,12 +8,15 @@ export type Permission =
   | "matching:approve"
   | "channels:manage"
   | "channels:publish"
-  | "products:read";
+  | "products:read"
+  | "portal:products";
 
 export interface MembershipInfo {
   tenantId: string;
   tenantSlug: string;
   role: Role;
+  /** supplier rolündeki kullanıcı için bağlı dükkân (suppliers.id); diğer rollerde null. */
+  supplierId?: string | null;
 }
 
 export interface Principal {
