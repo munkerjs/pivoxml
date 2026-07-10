@@ -1,14 +1,12 @@
 "use client";
 import React from "react";
-import { toast } from "sonner";
-import { Loader2, Search, ShoppingCart, Store, ChevronLeft, ChevronRight, PackageCheck, Truck, Info } from "lucide-react";
-import type { DiscoverProductRow, DiscoverDetailRow, SupplierOrderRow } from "@velocity/db";
+import Link from "next/link";
+import { Loader2, Search, Store, ChevronLeft, ChevronRight, Truck } from "lucide-react";
+import type { DiscoverProductRow, SupplierOrderRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Modal } from "@/components/ui/Modal";
-import { discoverList, discoverCategories, discoverDetail, placeOrder, myPurchases } from "./actions";
+import { discoverList, discoverCategories, myPurchases } from "./actions";
 
 const PAGE = 12;
 const money = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -16,11 +14,6 @@ const P_STATUS: Record<string, { label: string; variant: "success" | "secondary"
   awaiting: { label: "Onay Bekliyor", variant: "outline" }, approved: { label: "Hazırlanıyor", variant: "secondary" },
   shipped: { label: "Kargolandı", variant: "success" }, rejected: { label: "Reddedildi", variant: "destructive" }, cancelled: { label: "İptal", variant: "destructive" },
 };
-function deliveryLabel(days: number | null): string {
-  if (days == null) return "Teslimat süresi belirtilmemiş";
-  const d = new Date(); d.setDate(d.getDate() + days);
-  return `Tahmini ${days} gün · en geç ${d.toLocaleDateString("tr-TR", { day: "2-digit", month: "long" })}`;
-}
 
 export function DiscoverClient() {
   const [tab, setTab] = React.useState<"browse" | "orders">("browse");
@@ -31,10 +24,6 @@ export function DiscoverClient() {
   const [cats, setCats] = React.useState<{ category: string; count: number }[]>([]);
   const [activeCat, setActiveCat] = React.useState("");
   const [loading, setLoading] = React.useState(true);
-  const [detail, setDetail] = React.useState<DiscoverDetailRow | null>(null);
-  const [detailLoading, setDetailLoading] = React.useState(false);
-  const [qty, setQty] = React.useState("1");
-  const [busy, setBusy] = React.useState(false);
   const [buys, setBuys] = React.useState<SupplierOrderRow[]>([]);
   const [buysTotal, setBuysTotal] = React.useState(0);
   const [buysPage, setBuysPage] = React.useState(0);
@@ -48,27 +37,7 @@ export function DiscoverClient() {
   React.useEffect(() => { void load(0, "", ""); void discoverCategories().then(setCats); }, [load]);
   React.useEffect(() => { if (tab === "orders") void loadBuys(0); }, [tab, loadBuys]);
 
-  const openDetail = async (r: DiscoverProductRow) => {
-    setDetailLoading(true); setQty("1"); setDetail({ ...(r as unknown as DiscoverDetailRow), sku: null, longDescription: null, specs: null });
-    const d = await discoverDetail(r.kind, r.id);
-    setDetailLoading(false);
-    if (d) setDetail(d); else { setDetail(null); toast.error("Ürün bulunamadı."); }
-  };
-
-  const submitOrder = async () => {
-    if (!detail) return;
-    const n = parseInt(qty, 10) || 0;
-    if (n < 1) { toast.error("Adet en az 1 olmalı."); return; }
-    setBusy(true);
-    const r = await placeOrder(detail.kind, detail.id, n);
-    setBusy(false);
-    if (!r.ok) { toast.error(r.error ?? "Sipariş başarısız"); return; }
-    toast.success("Siparişiniz alındı — hazırlanınca bilgilendirileceksiniz.");
-    setDetail(null); void load(page, q, activeCat);
-  };
-
   const selectCat = (c: string) => { setActiveCat(c); void load(0, q, c); };
-  const specEntries = detail?.specs ? Object.entries(detail.specs).filter(([, v]) => v != null && String(v).trim() !== "") : [];
 
   return (
     <div className="space-y-3">
@@ -102,11 +71,11 @@ export function DiscoverClient() {
           {/* Sağ: arama + ürünler */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <div className="relative max-w-xs flex-1"><Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") load(0, q, activeCat); }} placeholder="Ürün / barkod / marka…" className="pl-8" /></div>
+              <div className="relative flex-1"><Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") load(0, q, activeCat); }} placeholder="Ürün / barkod / marka…" className="pl-8" /></div>
               <Button variant="outline" size="sm" onClick={() => load(0, q, activeCat)}>Ara</Button>
               {/* Mobil kategori seçimi */}
               <div className="lg:hidden"><select value={activeCat} onChange={(e) => selectCat(e.target.value)} className="h-9 rounded-md border bg-transparent px-2 text-sm"><option value="">Tüm kategoriler</option>{cats.map((c) => <option key={c.category} value={c.category}>{c.category} ({c.count})</option>)}</select></div>
-              <span className="ml-auto text-sm text-muted-foreground">{total} ürün</span>
+              <span className="ml-auto shrink-0 text-sm text-muted-foreground">{total} ürün</span>
             </div>
 
             {loading ? (
@@ -116,7 +85,7 @@ export function DiscoverClient() {
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {rows.map((r) => (
-                  <button key={`${r.kind}-${r.id}`} onClick={() => openDetail(r)} className="flex flex-col overflow-hidden rounded-lg border bg-card text-left transition-shadow hover:shadow-md">
+                  <Link key={`${r.kind}-${r.id}`} href={`/portal/discover/${r.kind}/${r.id}`} className="flex flex-col overflow-hidden rounded-lg border bg-card text-left transition-shadow hover:shadow-md">
                     <div className="aspect-square bg-muted">
                       {r.images?.[0] ? <img src={r.images[0]} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><Store className="size-8" /></div>}
                     </div>
@@ -129,7 +98,7 @@ export function DiscoverClient() {
                         <Badge variant="secondary">Stok {r.stock}</Badge>
                       </div>
                     </div>
-                  </button>
+                  </Link>
                 ))}
               </div>
             )}
@@ -173,51 +142,6 @@ export function DiscoverClient() {
           </div>
         </>
       )}
-
-      {/* Ürün detay */}
-      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.name ?? ""} className="max-w-2xl">
-        {detail && (
-          <div className="grid gap-4 sm:grid-cols-[220px_1fr]">
-            <div>
-              <div className="aspect-square overflow-hidden rounded-lg border bg-muted">
-                {detail.images?.[0] ? <img src={detail.images[0]} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><Store className="size-10" /></div>}
-              </div>
-              {detail.images && detail.images.length > 1 && (
-                <div className="mt-2 grid grid-cols-4 gap-1">{detail.images.slice(1, 5).map((s, i) => <img key={i} src={s} alt="" className="aspect-square rounded border object-cover" />)}</div>
-              )}
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xl font-bold">{money(detail.price)} ₺</span>
-                <Badge variant="secondary">Stok {detail.stock}</Badge>
-              </div>
-              <div className="flex items-center gap-1.5 text-sm text-emerald-600"><Truck className="size-4" /> {deliveryLabel(detail.deliveryDays)}</div>
-              <div className="text-xs text-muted-foreground">Satıcı: Platform{detail.brand ? ` · ${detail.brand}` : ""}{detail.category ? ` · ${detail.category}` : ""}</div>
-              {detailLoading && <div className="text-xs text-muted-foreground"><Loader2 className="inline size-3 animate-spin" /> teknik detaylar yükleniyor…</div>}
-              {(detail.description || detail.longDescription) && <p className="whitespace-pre-line text-sm text-muted-foreground">{detail.longDescription || detail.description}</p>}
-              {specEntries.length > 0 && (
-                <div className="rounded-md border">
-                  <div className="flex items-center gap-1.5 border-b px-2.5 py-1.5 text-xs font-semibold text-muted-foreground"><Info className="size-3.5" /> Teknik Özellikler</div>
-                  <dl className="divide-y text-sm">
-                    {specEntries.map(([k, v]) => <div key={k} className="flex justify-between gap-3 px-2.5 py-1.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{String(v)}</dd></div>)}
-                  </dl>
-                </div>
-              )}
-              <div className="flex items-center gap-2 pt-1">
-                <div className="w-24"><Label className="text-xs">Adet</Label><Input value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} inputMode="numeric" /></div>
-                <div className="flex-1 text-right">
-                  <div className="text-xs text-muted-foreground">Toplam</div>
-                  <div className="font-semibold">{money(detail.price * (parseInt(qty, 10) || 0))} ₺</div>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-1">
-                <Button variant="outline" onClick={() => setDetail(null)} disabled={busy}>Kapat</Button>
-                <Button onClick={submitOrder} disabled={busy || detail.stock < 1}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ShoppingCart className="size-4" />} Sipariş Ver</Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }
