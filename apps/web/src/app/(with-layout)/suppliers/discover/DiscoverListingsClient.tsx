@@ -24,20 +24,22 @@ export function DiscoverListingsClient() {
   const [picked, setPicked] = React.useState<{ id: string; name: string; basePrice: number } | null>(null);
   const [markup, setMarkup] = React.useState("20");
   const [stock, setStock] = React.useState("0");
+  const [delivery, setDelivery] = React.useState("3");
 
   const load = React.useCallback(() => { setLoading(true); void myListingsAction().then((r) => { setRows(r); setLoading(false); }); }, []);
   React.useEffect(() => { load(); }, [load]);
 
   const doSearch = async () => { if (!q.trim()) return; setResults(await searchMscAction(q)); };
   const pick = async (id: string) => { const b = await mscBaseAction(id); if (b) { setPicked({ id, name: b.name, basePrice: b.basePrice }); setResults([]); setQ(b.name); } };
-  const openNew = () => { setPicked(null); setQ(""); setResults([]); setMarkup("20"); setStock("0"); setOpen(true); };
+  const openNew = () => { setPicked(null); setQ(""); setResults([]); setMarkup("20"); setStock("0"); setDelivery("3"); setOpen(true); };
 
   const preview = picked ? picked.basePrice * (1 + (parseFloat(markup) || 0) / 100) : 0;
 
   const publish = async () => {
     if (!picked) { toast.error("Ürün seçin."); return; }
+    if (!delivery || parseInt(delivery, 10) < 1) { toast.error("Tahmini teslimat süresini (gün) girin."); return; }
     setBusy("publish");
-    const r = await publishAction(picked.id, parseFloat(markup) || 0, parseInt(stock, 10) || 0);
+    const r = await publishAction(picked.id, parseFloat(markup) || 0, parseInt(stock, 10) || 0, parseInt(delivery, 10) || null);
     setBusy(null);
     if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
     toast.success(`Keşfet'e eklendi — ${money(r.price ?? preview)} ₺`);
@@ -63,7 +65,7 @@ export function DiscoverListingsClient() {
         <table className="w-full text-sm">
           <thead className="border-b bg-muted/40"><tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
             <th className="px-3 py-2">Ürün</th><th className="px-3 py-2">Barkod</th><th className="px-3 py-2 text-right">Kâr %</th>
-            <th className="px-3 py-2 text-right">Keşfet Fiyatı</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">İşlem</th>
+            <th className="px-3 py-2 text-right">Keşfet Fiyatı</th><th className="px-3 py-2 text-right">Stok</th><th className="px-3 py-2 text-right">Teslimat</th><th className="px-3 py-2 text-right">İşlem</th>
           </tr></thead>
           <tbody>
             {loading ? (
@@ -82,6 +84,7 @@ export function DiscoverListingsClient() {
                 <td className="px-3 py-2 text-right">%{r.markupPct}</td>
                 <td className="px-3 py-2 text-right font-semibold">{money(parseFloat(r.price))} ₺</td>
                 <td className="px-3 py-2 text-right">{r.stock}</td>
+                <td className="px-3 py-2 text-right">{r.deliveryDays != null ? `${r.deliveryDays} gün` : "—"}</td>
                 <td className="px-3 py-2 text-right"><Button variant="ghost" size="sm" onClick={() => remove(r)} disabled={busy === r.id}><Trash2 className="size-4" /></Button></td>
               </tr>
             ))}
@@ -107,9 +110,10 @@ export function DiscoverListingsClient() {
           {picked && (
             <>
               <div className="rounded-md border bg-muted/30 p-2 text-sm"><strong>{picked.name}</strong><div className="text-muted-foreground">Nihai satış fiyatı (KDV dahil): {money(picked.basePrice)} ₺</div></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><Label>Keşfet Kâr Marjı (%)</Label><Input value={markup} onChange={(e) => setMarkup(e.target.value.replace(/[^\d.,]/g, ""))} inputMode="decimal" /></div>
+              <div className="grid grid-cols-3 gap-3">
+                <div><Label>Kâr Marjı (%)</Label><Input value={markup} onChange={(e) => setMarkup(e.target.value.replace(/[^\d.,]/g, ""))} inputMode="decimal" /></div>
                 <div><Label>Keşfet Stok</Label><Input value={stock} onChange={(e) => setStock(e.target.value.replace(/\D/g, ""))} inputMode="numeric" /></div>
+                <div><Label>Teslimat (gün) *</Label><Input value={delivery} onChange={(e) => setDelivery(e.target.value.replace(/\D/g, ""))} inputMode="numeric" /></div>
               </div>
               <div className="flex items-center justify-between rounded-md border p-2 text-sm">
                 <span className="text-muted-foreground">Keşfet satış fiyatı (KDV dahil)</span>

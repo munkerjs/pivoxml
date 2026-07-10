@@ -30,8 +30,8 @@ const fmtTR = (raw: string) => {
 };
 const toDecimal = (display: string) => (display || "").replace(/\./g, "").replace(",", ".");
 
-type FormState = { name: string; sku: string; barcode: string; brand: string; category: string; description: string; price: string; stock: string; images: string[]; commit: boolean };
-const EMPTY: FormState = { name: "", sku: "", barcode: "", brand: "", category: "", description: "", price: "", stock: "0", images: [], commit: false };
+type FormState = { name: string; sku: string; barcode: string; brand: string; category: string; description: string; price: string; stock: string; delivery: string; images: string[]; commit: boolean };
+const EMPTY: FormState = { name: "", sku: "", barcode: "", brand: "", category: "", description: "", price: "", stock: "0", delivery: "", images: [], commit: false };
 
 function CatalogPicker({ kind, value, onChange, allLabel }: { kind: "brand" | "category"; value: string; onChange: (v: string) => void; allLabel: string }) {
   const [opts, setOpts] = React.useState<{ id: string; value: string }[]>([]);
@@ -107,7 +107,7 @@ export function ProductsClient() {
     setEditId(r.id);
     setF({ name: r.name, sku: r.sku ?? "", barcode: r.barcode ?? "", brand: r.brand ?? "", category: r.category ?? "",
       description: r.description ?? "", price: r.price ? fmtTR(String(r.price).replace(".", ",")) : "", stock: String(r.stock),
-      images: r.images ?? [], commit: r.supplyCommitment });
+      delivery: r.deliveryDays != null ? String(r.deliveryDays) : "", images: r.images ?? [], commit: r.supplyCommitment });
     setOpen(true);
   };
 
@@ -139,12 +139,13 @@ export function ProductsClient() {
   const submit = async () => {
     if (!f.name.trim()) { toast.error("Ürün adı gerekli."); return; }
     if (!f.sku.trim()) { toast.error("SKU gerekli."); return; }
+    if (!f.delivery || parseInt(f.delivery, 10) < 1) { toast.error("Tahmini teslimat süresini (gün) girin."); return; }
     if (!editId && !f.commit) { toast.error("Tedarik taahhüdünü onaylayın."); return; }
     setBusy(true);
     const input: SupplierProductInput = {
       name: f.name, sku: f.sku, barcode: f.barcode || null, brand: f.brand || null, category: f.category || null,
       description: f.description || null, price: f.price ? toDecimal(f.price) : null, stock: parseInt(f.stock, 10) || 0,
-      images: f.images, supplyCommitment: f.commit,
+      deliveryDays: parseInt(f.delivery, 10) || null, images: f.images, supplyCommitment: f.commit,
     };
     const r = editId ? await updateMyProduct(editId, input) : await saveMyProduct(input);
     setBusy(false);
@@ -229,9 +230,10 @@ export function ProductsClient() {
             </div>
             <div><Label>Kategori (opsiyonel)</Label><CatalogPicker kind="category" value={f.category} onChange={(v) => setF({ ...f, category: v })} allLabel="Kategori seç" /></div>
             <div><Label>Marka</Label><CatalogPicker kind="brand" value={f.brand} onChange={(v) => setF({ ...f, brand: v })} allLabel="Marka seç" /></div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <div><Label>Fiyat ({vatLabel})</Label><Input value={f.price} onChange={(e) => setF({ ...f, price: fmtTR(e.target.value) })} inputMode="decimal" placeholder="0,00" /></div>
               <div><Label>Stok</Label><Input value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value.replace(/\D/g, "") })} inputMode="numeric" /></div>
+              <div><Label>Teslimat (gün) *</Label><Input value={f.delivery} onChange={(e) => setF({ ...f, delivery: e.target.value.replace(/\D/g, "") })} inputMode="numeric" placeholder="Örn. 3" /></div>
             </div>
             <label className="flex items-start gap-2 rounded-md border p-2 text-sm">
               <input type="checkbox" checked={f.commit} onChange={(e) => setF({ ...f, commit: e.target.checked })} className="mt-0.5" />

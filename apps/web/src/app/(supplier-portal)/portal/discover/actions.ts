@@ -2,8 +2,8 @@
 // Keşfet: dükkânlar-arası pazar. currentSupplier scope; kaynak dükkân gizli.
 import { currentSupplier, currentUserId } from "@/lib/tenant";
 import {
-  listDiscoverProducts, placeDiscoverOrder, listMyDiscoverPurchases, getSupplierUserId, createNotification,
-  type DiscoverProductRow, type SupplierOrderRow,
+  listDiscoverProducts, listDiscoverCategories, getDiscoverDetail, placeDiscoverOrder, listMyDiscoverPurchases, getSupplierUserId, createNotification,
+  type DiscoverProductRow, type DiscoverDetailRow, type SupplierOrderRow,
 } from "@velocity/db";
 import { mailShopOrder } from "@/lib/portalMail";
 
@@ -11,6 +11,18 @@ export async function discoverList(page: number, pageSize: number, opts?: { sear
   const s = await currentSupplier();
   if (!s) return { rows: [], total: 0 };
   return listDiscoverProducts(s.tenantId, s.supplierId, page, pageSize, opts);
+}
+
+export async function discoverCategories(): Promise<{ category: string; count: number }[]> {
+  const s = await currentSupplier();
+  if (!s) return [];
+  return listDiscoverCategories(s.tenantId, s.supplierId);
+}
+
+export async function discoverDetail(kind: "shop" | "catalog", id: string): Promise<DiscoverDetailRow | null> {
+  const s = await currentSupplier();
+  if (!s) return null;
+  return getDiscoverDetail(s.tenantId, s.supplierId, kind, id);
 }
 
 export async function placeOrder(kind: "shop" | "catalog", productId: string, quantity: number): Promise<{ ok: boolean; error?: string }> {

@@ -75,6 +75,7 @@ export async function saveMyProduct(input: SupplierProductInput): Promise<{ ok: 
   if (!s) return { ok: false, error: "Oturum bulunamadı." };
   if (!input.name?.trim()) return { ok: false, error: "Ürün adı gerekli." };
   if (!input.sku?.trim()) return { ok: false, error: "SKU gerekli." };
+  if (input.deliveryDays == null || input.deliveryDays < 1) return { ok: false, error: "Tahmini teslimat süresi (gün) gerekli." };
   if (!input.supplyCommitment) return { ok: false, error: "Tedarik taahhüdünü onaylamalısınız." };
   try {
     const r = await upsertSupplierProduct(s.tenantId, s.supplierId, input);

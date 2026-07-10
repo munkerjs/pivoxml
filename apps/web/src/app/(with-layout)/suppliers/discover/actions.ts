@@ -25,13 +25,14 @@ export async function mscBaseAction(mscId: string): Promise<{ name: string; base
   return { name: msc.name, basePrice: marketplaceSalePrice(msc, 0) };
 }
 
-export async function publishAction(mscId: string, markupPct: number, stock: number): Promise<{ ok: boolean; error?: string; price?: number }> {
+export async function publishAction(mscId: string, markupPct: number, stock: number, deliveryDays: number | null): Promise<{ ok: boolean; error?: string; price?: number }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
+  if (deliveryDays == null || deliveryDays < 1) return { ok: false, error: "Tahmini teslimat süresi (gün) gerekli." };
   const msc = await getMasterStockCard(t, mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
   const price = marketplaceSalePrice(msc, markupPct); // nihai KDV-dahil × (1+kâr%)
-  try { await publishDiscoverListing(t, mscId, markupPct, price, stock); return { ok: true, price }; }
+  try { await publishDiscoverListing(t, mscId, markupPct, price, stock, deliveryDays); return { ok: true, price }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

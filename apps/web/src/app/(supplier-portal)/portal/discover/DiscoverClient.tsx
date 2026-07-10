@@ -1,14 +1,14 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Search, ShoppingCart, Store, ChevronLeft, ChevronRight, PackageCheck } from "lucide-react";
-import type { DiscoverProductRow, SupplierOrderRow } from "@velocity/db";
+import { Loader2, Search, ShoppingCart, Store, ChevronLeft, ChevronRight, PackageCheck, Truck, Info } from "lucide-react";
+import type { DiscoverProductRow, DiscoverDetailRow, SupplierOrderRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
-import { discoverList, placeOrder, myPurchases } from "./actions";
+import { discoverList, discoverCategories, discoverDetail, placeOrder, myPurchases } from "./actions";
 
 const PAGE = 12;
 const money = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -16,6 +16,11 @@ const P_STATUS: Record<string, { label: string; variant: "success" | "secondary"
   awaiting: { label: "Onay Bekliyor", variant: "outline" }, approved: { label: "Hazırlanıyor", variant: "secondary" },
   shipped: { label: "Kargolandı", variant: "success" }, rejected: { label: "Reddedildi", variant: "destructive" }, cancelled: { label: "İptal", variant: "destructive" },
 };
+function deliveryLabel(days: number | null): string {
+  if (days == null) return "Teslimat süresi belirtilmemiş";
+  const d = new Date(); d.setDate(d.getDate() + days);
+  return `Tahmini ${days} gün · en geç ${d.toLocaleDateString("tr-TR", { day: "2-digit", month: "long" })}`;
+}
 
 export function DiscoverClient() {
   const [tab, setTab] = React.useState<"browse" | "orders">("browse");
@@ -23,36 +28,47 @@ export function DiscoverClient() {
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(0);
   const [q, setQ] = React.useState("");
+  const [cats, setCats] = React.useState<{ category: string; count: number }[]>([]);
+  const [activeCat, setActiveCat] = React.useState("");
   const [loading, setLoading] = React.useState(true);
-  const [order, setOrder] = React.useState<DiscoverProductRow | null>(null);
+  const [detail, setDetail] = React.useState<DiscoverDetailRow | null>(null);
+  const [detailLoading, setDetailLoading] = React.useState(false);
   const [qty, setQty] = React.useState("1");
   const [busy, setBusy] = React.useState(false);
   const [buys, setBuys] = React.useState<SupplierOrderRow[]>([]);
   const [buysTotal, setBuysTotal] = React.useState(0);
   const [buysPage, setBuysPage] = React.useState(0);
 
-  const load = React.useCallback(async (p: number, search: string) => {
+  const load = React.useCallback(async (p: number, search: string, cat: string) => {
     setLoading(true);
-    const r = await discoverList(p, PAGE, { search: search || undefined });
+    const r = await discoverList(p, PAGE, { search: search || undefined, category: cat || undefined });
     setRows(r.rows); setTotal(r.total); setPage(p); setLoading(false);
   }, []);
-  const loadBuys = React.useCallback(async (p: number) => {
-    const r = await myPurchases(p, PAGE); setBuys(r.rows); setBuysTotal(r.total); setBuysPage(p);
-  }, []);
-  React.useEffect(() => { void load(0, ""); }, [load]);
+  const loadBuys = React.useCallback(async (p: number) => { const r = await myPurchases(p, PAGE); setBuys(r.rows); setBuysTotal(r.total); setBuysPage(p); }, []);
+  React.useEffect(() => { void load(0, "", ""); void discoverCategories().then(setCats); }, [load]);
   React.useEffect(() => { if (tab === "orders") void loadBuys(0); }, [tab, loadBuys]);
 
+  const openDetail = async (r: DiscoverProductRow) => {
+    setDetailLoading(true); setQty("1"); setDetail({ ...(r as unknown as DiscoverDetailRow), sku: null, longDescription: null, specs: null });
+    const d = await discoverDetail(r.kind, r.id);
+    setDetailLoading(false);
+    if (d) setDetail(d); else { setDetail(null); toast.error("Ürün bulunamadı."); }
+  };
+
   const submitOrder = async () => {
-    if (!order) return;
+    if (!detail) return;
     const n = parseInt(qty, 10) || 0;
     if (n < 1) { toast.error("Adet en az 1 olmalı."); return; }
     setBusy(true);
-    const r = await placeOrder(order.kind, order.id, n);
+    const r = await placeOrder(detail.kind, detail.id, n);
     setBusy(false);
     if (!r.ok) { toast.error(r.error ?? "Sipariş başarısız"); return; }
     toast.success("Siparişiniz alındı — hazırlanınca bilgilendirileceksiniz.");
-    setOrder(null); void load(page, q);
+    setDetail(null); void load(page, q, activeCat);
   };
+
+  const selectCat = (c: string) => { setActiveCat(c); void load(0, q, c); };
+  const specEntries = detail?.specs ? Object.entries(detail.specs).filter(([, v]) => v != null && String(v).trim() !== "") : [];
 
   return (
     <div className="space-y-3">
@@ -68,47 +84,63 @@ export function DiscoverClient() {
       </div>
 
       {tab === "browse" ? (
-        <>
-          <div className="flex items-center gap-2">
-            <div className="relative max-w-xs flex-1">
-              <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") load(0, q); }} placeholder="Ürün / barkod / marka…" className="pl-8" />
-            </div>
-            <Button variant="outline" size="sm" onClick={() => load(0, q)}>Ara</Button>
-            <span className="ml-auto text-sm text-muted-foreground">{total} ürün</span>
-          </div>
-
-          {loading ? (
-            <div className="py-16 text-center text-muted-foreground"><Loader2 className="mx-auto size-6 animate-spin" /></div>
-          ) : rows.length === 0 ? (
-            <div className="py-16 text-center text-muted-foreground">Keşfet'te ürün yok.</div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {rows.map((r) => (
-                <div key={r.id} className="flex flex-col overflow-hidden rounded-lg border bg-card">
-                  <div className="aspect-square bg-muted">
-                    {r.images?.[0] ? <img src={r.images[0]} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><Store className="size-8" /></div>}
-                  </div>
-                  <div className="flex flex-1 flex-col gap-1 p-2.5">
-                    <div className="line-clamp-2 text-sm font-medium">{r.name}</div>
-                    {r.brand && <div className="text-xs text-muted-foreground">{r.brand}</div>}
-                    <div className="mt-auto flex items-center justify-between pt-1">
-                      <span className="text-base font-bold">{money(r.price)} ₺</span>
-                      <Badge variant="secondary">Stok {r.stock}</Badge>
-                    </div>
-                    <Button size="sm" className="mt-1 w-full" onClick={() => { setOrder(r); setQty("1"); }}><ShoppingCart className="size-4" /> Sipariş Ver</Button>
-                  </div>
-                </div>
+        <div className="grid gap-4 lg:grid-cols-[190px_1fr]">
+          {/* Sol: kategoriler */}
+          <aside className="hidden lg:block">
+            <div className="sticky top-16 space-y-0.5 rounded-lg border bg-card p-1.5">
+              <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kategoriler</div>
+              <button onClick={() => selectCat("")} className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm ${activeCat === "" ? "bg-primary/10 font-medium text-primary" : "hover:bg-accent"}`}>Tümü</button>
+              {cats.map((c) => (
+                <button key={c.category} onClick={() => selectCat(c.category)} className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-sm ${activeCat === c.category ? "bg-primary/10 font-medium text-primary" : "hover:bg-accent"}`}>
+                  <span className="truncate">{c.category}</span><span className="text-xs text-muted-foreground">{c.count}</span>
+                </button>
               ))}
+              {cats.length === 0 && <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Kategori yok</p>}
             </div>
-          )}
+          </aside>
 
-          <div className="flex items-center justify-between">
-            <Button variant="outline" size="sm" onClick={() => load(Math.max(0, page - 1), q)} disabled={loading || page === 0}><ChevronLeft className="size-4" /> Önceki</Button>
-            <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
-            <Button variant="outline" size="sm" onClick={() => load(page + 1, q)} disabled={loading || (page + 1) * PAGE >= total}>Sonraki <ChevronRight className="size-4" /></Button>
+          {/* Sağ: arama + ürünler */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <div className="relative max-w-xs flex-1"><Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") load(0, q, activeCat); }} placeholder="Ürün / barkod / marka…" className="pl-8" /></div>
+              <Button variant="outline" size="sm" onClick={() => load(0, q, activeCat)}>Ara</Button>
+              {/* Mobil kategori seçimi */}
+              <div className="lg:hidden"><select value={activeCat} onChange={(e) => selectCat(e.target.value)} className="h-9 rounded-md border bg-transparent px-2 text-sm"><option value="">Tüm kategoriler</option>{cats.map((c) => <option key={c.category} value={c.category}>{c.category} ({c.count})</option>)}</select></div>
+              <span className="ml-auto text-sm text-muted-foreground">{total} ürün</span>
+            </div>
+
+            {loading ? (
+              <div className="py-16 text-center text-muted-foreground"><Loader2 className="mx-auto size-6 animate-spin" /></div>
+            ) : rows.length === 0 ? (
+              <div className="py-16 text-center text-muted-foreground">Bu kategoride ürün yok.</div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {rows.map((r) => (
+                  <button key={`${r.kind}-${r.id}`} onClick={() => openDetail(r)} className="flex flex-col overflow-hidden rounded-lg border bg-card text-left transition-shadow hover:shadow-md">
+                    <div className="aspect-square bg-muted">
+                      {r.images?.[0] ? <img src={r.images[0]} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><Store className="size-8" /></div>}
+                    </div>
+                    <div className="flex flex-1 flex-col gap-1 p-2.5">
+                      <div className="line-clamp-2 text-sm font-medium">{r.name}</div>
+                      {r.brand && <div className="text-xs text-muted-foreground">{r.brand}</div>}
+                      {r.deliveryDays != null && <div className="flex items-center gap-1 text-[11px] text-emerald-600"><Truck className="size-3" /> {r.deliveryDays} gün</div>}
+                      <div className="mt-auto flex items-center justify-between pt-1">
+                        <span className="text-base font-bold">{money(r.price)} ₺</span>
+                        <Badge variant="secondary">Stok {r.stock}</Badge>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between">
+              <Button variant="outline" size="sm" onClick={() => load(Math.max(0, page - 1), q, activeCat)} disabled={loading || page === 0}><ChevronLeft className="size-4" /> Önceki</Button>
+              <span className="text-sm text-muted-foreground">Sayfa {page + 1}</span>
+              <Button variant="outline" size="sm" onClick={() => load(page + 1, q, activeCat)} disabled={loading || (page + 1) * PAGE >= total}>Sonraki <ChevronRight className="size-4" /></Button>
+            </div>
           </div>
-        </>
+        </div>
       ) : (
         <>
           <div className="overflow-x-auto rounded-lg border">
@@ -142,25 +174,46 @@ export function DiscoverClient() {
         </>
       )}
 
-      <Modal open={!!order} onClose={() => setOrder(null)} title="Sipariş Ver" className="max-w-sm">
-        {order && (
-          <div className="space-y-3">
-            <div className="flex gap-3">
-              {order.images?.[0] ? <img src={order.images[0]} alt="" className="size-16 rounded border object-cover" /> : <div className="flex size-16 items-center justify-center rounded border bg-muted"><Store className="size-6 text-muted-foreground" /></div>}
-              <div>
-                <div className="font-medium">{order.name}</div>
-                <div className="text-sm text-muted-foreground">Birim: {money(order.price)} ₺ · Stok {order.stock}</div>
-                <div className="text-xs text-muted-foreground">Satıcı: Platform</div>
+      {/* Ürün detay */}
+      <Modal open={!!detail} onClose={() => setDetail(null)} title={detail?.name ?? ""} className="max-w-2xl">
+        {detail && (
+          <div className="grid gap-4 sm:grid-cols-[220px_1fr]">
+            <div>
+              <div className="aspect-square overflow-hidden rounded-lg border bg-muted">
+                {detail.images?.[0] ? <img src={detail.images[0]} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><Store className="size-10" /></div>}
               </div>
+              {detail.images && detail.images.length > 1 && (
+                <div className="mt-2 grid grid-cols-4 gap-1">{detail.images.slice(1, 5).map((s, i) => <img key={i} src={s} alt="" className="aspect-square rounded border object-cover" />)}</div>
+              )}
             </div>
-            <div><Label>Adet</Label><Input value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} inputMode="numeric" /></div>
-            <div className="flex items-center justify-between rounded-md border p-2 text-sm">
-              <span className="text-muted-foreground">Toplam</span>
-              <span className="font-semibold">{money(order.price * (parseInt(qty, 10) || 0))} ₺</span>
-            </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="outline" onClick={() => setOrder(null)} disabled={busy}>Vazgeç</Button>
-              <Button onClick={submitOrder} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <PackageCheck className="size-4" />} Sipariş Ver</Button>
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xl font-bold">{money(detail.price)} ₺</span>
+                <Badge variant="secondary">Stok {detail.stock}</Badge>
+              </div>
+              <div className="flex items-center gap-1.5 text-sm text-emerald-600"><Truck className="size-4" /> {deliveryLabel(detail.deliveryDays)}</div>
+              <div className="text-xs text-muted-foreground">Satıcı: Platform{detail.brand ? ` · ${detail.brand}` : ""}{detail.category ? ` · ${detail.category}` : ""}</div>
+              {detailLoading && <div className="text-xs text-muted-foreground"><Loader2 className="inline size-3 animate-spin" /> teknik detaylar yükleniyor…</div>}
+              {(detail.description || detail.longDescription) && <p className="whitespace-pre-line text-sm text-muted-foreground">{detail.longDescription || detail.description}</p>}
+              {specEntries.length > 0 && (
+                <div className="rounded-md border">
+                  <div className="flex items-center gap-1.5 border-b px-2.5 py-1.5 text-xs font-semibold text-muted-foreground"><Info className="size-3.5" /> Teknik Özellikler</div>
+                  <dl className="divide-y text-sm">
+                    {specEntries.map(([k, v]) => <div key={k} className="flex justify-between gap-3 px-2.5 py-1.5"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-medium">{String(v)}</dd></div>)}
+                  </dl>
+                </div>
+              )}
+              <div className="flex items-center gap-2 pt-1">
+                <div className="w-24"><Label className="text-xs">Adet</Label><Input value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} inputMode="numeric" /></div>
+                <div className="flex-1 text-right">
+                  <div className="text-xs text-muted-foreground">Toplam</div>
+                  <div className="font-semibold">{money(detail.price * (parseInt(qty, 10) || 0))} ₺</div>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="outline" onClick={() => setDetail(null)} disabled={busy}>Kapat</Button>
+                <Button onClick={submitOrder} disabled={busy || detail.stock < 1}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ShoppingCart className="size-4" />} Sipariş Ver</Button>
+              </div>
             </div>
           </div>
         )}

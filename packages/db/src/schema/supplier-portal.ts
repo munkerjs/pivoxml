@@ -49,6 +49,7 @@ export const supplierProducts = pgTable("supplier_products", {
   price: numeric("price"), // dükkân fiyatı = tenant'ın maliyeti
   stock: integer("stock").notNull().default(0),
   supplyCommitment: boolean("supply_commitment").notNull().default(false), // "satılırsa tedarik ederim" taahhüdü
+  deliveryDays: integer("delivery_days"), // tahmini teslimat süresi (gün) — dükkân girişinde zorunlu
   discoverable: boolean("discoverable").notNull().default(false), // Keşfet'te diğer dükkânlara görünsün mü
   discoverMarkupPct: numeric("discover_markup_pct", { precision: 6, scale: 2 }), // Keşfet komisyonu %; fiyat = price*(1+%/100) okuma anında
   images: jsonb("images").$type<string[]>().notNull().default([]),
@@ -99,6 +100,7 @@ export const discoverListings = pgTable("discover_listings", {
   markupPct: numeric("markup_pct", { precision: 6, scale: 2 }).notNull().default("0"),
   price: numeric("price").notNull().default("0"), // Keşfet satış fiyatı (KDV dahil, kâr dahil) — snapshot
   stock: integer("stock").notNull().default(0),
+  deliveryDays: integer("delivery_days"), // tahmini teslimat süresi (gün)
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
