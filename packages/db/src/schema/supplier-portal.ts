@@ -49,6 +49,8 @@ export const supplierProducts = pgTable("supplier_products", {
   price: numeric("price"), // dükkân fiyatı = tenant'ın maliyeti
   stock: integer("stock").notNull().default(0),
   supplyCommitment: boolean("supply_commitment").notNull().default(false), // "satılırsa tedarik ederim" taahhüdü
+  discoverable: boolean("discoverable").notNull().default(false), // Keşfet'te diğer dükkânlara görünsün mü
+  discoverMarkupPct: numeric("discover_markup_pct", { precision: 6, scale: 2 }), // Keşfet komisyonu %; fiyat = price*(1+%/100) okuma anında
   images: jsonb("images").$type<string[]>().notNull().default([]),
   status: text("status").notNull().default("pending"), // 'pending' | 'linked' | 'rejected'
   mscId: uuid("msc_id").references(() => masterStockCards.id, { onDelete: "set null" }),
@@ -66,6 +68,7 @@ export const supplierOrders = pgTable("supplier_orders", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  buyerSupplierId: uuid("buyer_supplier_id"), // Keşfet: siparişi veren dükkân (varsa dükkânlar-arası sipariş)
   channelId: uuid("channel_id"),
   externalOrderNo: text("external_order_no").notNull(),
   customerName: text("customer_name"),

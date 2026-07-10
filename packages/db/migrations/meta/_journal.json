@@ -666,6 +666,13 @@
       "when": 1783665092040,
       "tag": "0094_overjoyed_hellfire_club",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1783666240515,
+      "tag": "0095_freezing_warhawk",
+      "breakpoints": true
     }
   ]
 }

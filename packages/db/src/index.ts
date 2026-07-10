@@ -138,11 +138,12 @@ export {
 export type { ShopInput, ShopRow } from "./supplier-portal";
 export {
   upsertSupplierProduct, listSupplierProducts, getSupplierProduct, getSupplierProductByMsc, getSupplierProductFacets, updateSupplierProduct,
-  countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, LIMIT_ERROR,
+  countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct,
+  setDiscoverable, listDiscoverProducts, getDiscoverProductForOrder, LIMIT_ERROR,
 } from "./supplier-products";
-export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow, SupplierProductFilter } from "./supplier-products";
+export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow, SupplierProductFilter, DiscoverProductRow } from "./supplier-products";
 export {
   findShopsForBarcode, getSupplierUserId, createSupplierOrder, listShopOrders, listSupplierOrdersForTenant,
-  approveShopOrder, rejectShopOrder, shipShopOrder, cancelSupplierOrder,
+  approveShopOrder, rejectShopOrder, shipShopOrder, cancelSupplierOrder, placeDiscoverOrder, listMyDiscoverPurchases,
 } from "./supplier-orders";
 export type { ShopForBarcode, SupplierOrderInput, SupplierOrderRow } from "./supplier-orders";

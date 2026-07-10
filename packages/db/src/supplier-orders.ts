@@ -2,17 +2,18 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
+import { getDiscoverProductForOrder } from "./supplier-products";
 
 export interface ShopForBarcode { supplierId: string; shopName: string; fulfillmentMode: string; productPrice: string | null }
 
 export interface SupplierOrderInput {
-  supplierId: string; channelId?: string | null; externalOrderNo: string; customerName?: string | null;
+  supplierId: string; buyerSupplierId?: string | null; channelId?: string | null; externalOrderNo: string; customerName?: string | null;
   productName: string; barcode?: string | null; sku?: string | null; quantity: number; unitPrice?: string | null;
   mscId?: string | null; fulfillmentMode: string;
 }
 
 export interface SupplierOrderRow {
-  id: string; supplierId: string; channelId: string | null; externalOrderNo: string; customerName: string | null;
+  id: string; supplierId: string; buyerSupplierId: string | null; channelId: string | null; externalOrderNo: string; customerName: string | null;
   productName: string; barcode: string | null; sku: string | null; quantity: number; unitPrice: string | null;
   mscId: string | null; fulfillmentMode: string;
   status: "awaiting" | "approved" | "shipped" | "rejected" | "cancelled";
@@ -48,7 +49,7 @@ export async function getSupplierUserId(tenantId: string, supplierId: string): P
 export async function createSupplierOrder(tenantId: string, input: SupplierOrderInput): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.insert(schema.supplierOrders).values({
-      tenantId, supplierId: input.supplierId, channelId: input.channelId ?? null,
+      tenantId, supplierId: input.supplierId, buyerSupplierId: input.buyerSupplierId ?? null, channelId: input.channelId ?? null,
       externalOrderNo: input.externalOrderNo, customerName: input.customerName ?? null,
       productName: input.productName, barcode: input.barcode ?? null, sku: input.sku ?? null,
       quantity: Math.max(1, Math.round(input.quantity || 1)), unitPrice: input.unitPrice ?? null,
@@ -80,7 +81,7 @@ export async function listSupplierOrdersForTenant(
     const where = status ? eq(so.status, status) : undefined;
     const [{ c }] = await tx.select({ c: sql<number>`count(*)::int` }).from(so).where(where);
     const rows = await tx.select({
-      id: so.id, supplierId: so.supplierId, channelId: so.channelId, externalOrderNo: so.externalOrderNo,
+      id: so.id, supplierId: so.supplierId, buyerSupplierId: so.buyerSupplierId, channelId: so.channelId, externalOrderNo: so.externalOrderNo,
       customerName: so.customerName, productName: so.productName, barcode: so.barcode, sku: so.sku,
       quantity: so.quantity, unitPrice: so.unitPrice, mscId: so.mscId, fulfillmentMode: so.fulfillmentMode,
       status: so.status, trackingNumber: so.trackingNumber, cargoProvider: so.cargoProvider, note: so.note,
@@ -108,3 +109,42 @@ export const shipShopOrder = (tenantId: string, supplierId: string, id: string, 
   setStatus(tenantId, id, { status: "shipped", trackingNumber, cargoProvider: cargoProvider ?? null }, supplierId);
 export const cancelSupplierOrder = (tenantId: string, id: string) =>
   setStatus(tenantId, id, { status: "cancelled" });
+
+// ————————————————————————— Keşfet siparişi (dükkânlar-arası) —————————————————————————
+
+/** Dükkân B, Keşfet'ten bir ürün sipariş eder → kaynak dükkâna (A) supplier_order düşer.
+ *  buyerSupplierId = B. Kaynak gizli; fiyat komisyon dahil snapshot. */
+export async function placeDiscoverOrder(
+  tenantId: string, buyerSupplierId: string, productId: string, quantity: number,
+): Promise<{ ok: boolean; orderId?: string; sourceSupplierId?: string; productName?: string; quantity?: number; error?: string }> {
+  const prod = await getDiscoverProductForOrder(tenantId, buyerSupplierId, productId);
+  if (!prod) return { ok: false, error: "Ürün Keşfet'te bulunamadı." };
+  const qty = Math.max(1, Math.round(quantity || 1));
+  if (qty > prod.stock) return { ok: false, error: `Yeterli stok yok (mevcut: ${prod.stock}).` };
+  // kaynak dükkânın teslim modu
+  const mode = await withTenant(tenantId, async (tx) => {
+    const [p] = await tx.select({ m: schema.supplierPortal.fulfillmentMode }).from(schema.supplierPortal)
+      .where(eq(schema.supplierPortal.supplierId, prod.supplierId)).limit(1);
+    return p?.m ?? "pickup";
+  });
+  const orderNo = "KESFET-" + Date.now().toString(36).toUpperCase();
+  const r = await createSupplierOrder(tenantId, {
+    supplierId: prod.supplierId, buyerSupplierId, externalOrderNo: orderNo, customerName: "Keşfet siparişi",
+    productName: prod.name, barcode: prod.barcode, sku: prod.sku, quantity: qty, unitPrice: String(prod.price),
+    fulfillmentMode: mode,
+  });
+  return { ok: true, orderId: r.id, sourceSupplierId: prod.supplierId, productName: prod.name, quantity: qty };
+}
+
+/** Dükkânın Keşfet'ten yaptığı alımlar (buyer = ben). Kaynak dükkân gösterilmez ("Platform"). */
+export async function listMyDiscoverPurchases(
+  tenantId: string, buyerSupplierId: string, page: number, pageSize: number,
+): Promise<{ rows: SupplierOrderRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const so = schema.supplierOrders;
+    const where = eq(so.buyerSupplierId, buyerSupplierId);
+    const [{ c }] = await tx.select({ c: sql<number>`count(*)::int` }).from(so).where(where);
+    const rows = await tx.select().from(so).where(where).orderBy(desc(so.createdAt)).limit(pageSize).offset(page * pageSize);
+    return { rows: rows as SupplierOrderRow[], total: c };
+  });
+}
