@@ -42,3 +42,30 @@ export const supplierProducts = pgTable("supplier_products", {
   byStatus: index("supplier_products_status_idx").on(t.tenantId, t.status),
   barcodeUq: uniqueIndex("supplier_products_barcode_uq").on(t.tenantId, t.supplierId, t.barcode),
 }));
+
+/** Faz 2: kanaldan gelen siparişin bir dükkâna manuel iletilen kaleminin snapshot'ı.
+ *  Siparişler saklanmadığı için tetik anındaki veriler burada tutulur. */
+export const supplierOrders = pgTable("supplier_orders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id"),
+  externalOrderNo: text("external_order_no").notNull(),
+  customerName: text("customer_name"),
+  productName: text("product_name").notNull(),
+  barcode: text("barcode"),
+  sku: text("sku"),
+  quantity: integer("quantity").notNull().default(1),
+  unitPrice: numeric("unit_price"),
+  mscId: uuid("msc_id"),
+  fulfillmentMode: text("fulfillment_mode").notNull().default("pickup"),
+  status: text("status").notNull().default("awaiting"), // awaiting|approved|shipped|rejected|cancelled
+  trackingNumber: text("tracking_number"),
+  cargoProvider: text("cargo_provider"),
+  note: text("note"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  bySupplier: index("supplier_orders_tenant_supplier_idx").on(t.tenantId, t.supplierId, t.status),
+  byStatus: index("supplier_orders_tenant_status_idx").on(t.tenantId, t.status),
+}));
