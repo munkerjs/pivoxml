@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3 } from "lucide-react";
+import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,10 +10,12 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { fetchSiteOrders, fetchPoolCosts, fetchMscCostBasis, type WooOrder } from "../[id]/actions";
 import { fetchMpOrders } from "../../marketplaces/actions";
+import type { MpOrderLine } from "@/lib/marketplace/types";
+import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
 
 interface Channel { id: string; name: string }
 interface Marketplace { id: string; name: string; type: string }
-interface Row extends WooOrder { channelId: string; channelName: string; kind: "site" | "marketplace"; mpLabel?: string }
+interface Row extends WooOrder { channelId: string; channelName: string; kind: "site" | "marketplace"; mpLabel?: string; lines?: MpOrderLine[] }
 
 const MP_LABEL: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
@@ -67,6 +69,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   const [rangePreset, setRangePreset] = useState<RangePreset>("30");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showChart, setShowChart] = useState(false);
+  const [sendOrder, setSendOrder] = useState<SendOrderInfo | null>(null); // "Dükkâna Gönder" modalı
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
   const applyPreset = (p: "30" | "month") => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); };
   const setDate = (k: "from" | "to", v: string) => { set(k, v); setRangePreset("custom"); };
@@ -99,6 +102,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
         customer: o.customer, email: "", origin: MP_LABEL[res.mp.type] ?? res.mp.type,
         date: o.orderDate ? new Date(o.orderDate).toISOString() : "",
         channelId: res.mp.id, channelName: res.mp.name, kind: "marketplace", mpLabel: MP_LABEL[res.mp.type] ?? res.mp.type,
+        lines: o.lines,
       });
     }
     merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -318,11 +322,12 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
               <th className="px-3 py-2 text-right font-medium">Tutar</th>
               <th className="px-3 py-2 text-right font-medium">Kâr</th>
               <th className="px-3 py-2 font-medium">Tarih</th>
+              <th className="px-3 py-2 font-medium"></th>
             </tr>
           </thead>
           <tbody>
-            {loading && rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
-            {!loading && shown.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
+            {loading && rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
+            {!loading && shown.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
             {paged.map((o) => {
               const st = STATUS[o.status] ?? { label: o.status, variant: "secondary" as const };
               const readOnly = o.origin === "SmartStore" || o.kind === "marketplace"; // SmartStore + pazaryeri salt-okunur
@@ -356,6 +361,13 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
                     })()}
                   </td>
                   <td className="px-3 py-2 text-muted-foreground">{fmtDate(o.date)}</td>
+                  <td className="px-3 py-2 text-right">
+                    {o.kind === "marketplace" && (o.lines?.length ?? 0) > 0 && (
+                      <Button variant="ghost" size="sm" onClick={() => setSendOrder({ number: o.number, customer: o.customer, channelId: o.channelId, lines: o.lines ?? [] })}>
+                        <Store className="size-4" /> Dükkâna Gönder
+                      </Button>
+                    )}
+                  </td>
                 </tr>
               );
             })}
@@ -372,6 +384,8 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
           </div>
         </div>
       )}
+
+      <SendToShopModal order={sendOrder} onClose={() => setSendOrder(null)} />
     </div>
   );
 }
