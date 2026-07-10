@@ -22,13 +22,13 @@ export async function myLimits(): Promise<{ count: number; limit: number }> {
   return { count: shop?.productCount ?? 0, limit: shop?.productLimit ?? 0 };
 }
 
-export async function saveMyProduct(input: SupplierProductInput): Promise<{ ok: boolean; status?: string; matched?: boolean; error?: string }> {
+export async function saveMyProduct(input: SupplierProductInput): Promise<{ ok: boolean; status?: string; error?: string }> {
   const s = await currentSupplier();
   if (!s) return { ok: false, error: "Oturum bulunamadı." };
   if (!input.name?.trim()) return { ok: false, error: "Ürün adı gerekli." };
   try {
     const r = await upsertSupplierProduct(s.tenantId, s.supplierId, input);
-    return { ok: true, status: r.status, matched: r.matched };
+    return { ok: true, status: r.status };
   } catch (e) {
     const msg = (e as Error).message === LIMIT_ERROR ? "Ürün limitiniz dolu — yeni ürün ekleyemezsiniz." : (e as Error).message;
     return { ok: false, error: msg };

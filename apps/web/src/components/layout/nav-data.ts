@@ -28,7 +28,7 @@ export const appNav: NavGroup[] = [
       { label: "Tüm Tedarikçiler", href: "/suppliers", icon: Truck },
       { label: "Feedler", href: "/feeds", icon: CloudDownload },
       { label: "Dükkânlar (Portal)", href: "/suppliers/shops", icon: Store },
-      { label: "İnceleme Kuyruğu", href: "/suppliers/review", icon: Inbox },
+      { label: "Dükkân Ürünleri", href: "/suppliers/review", icon: Inbox },
       { label: "Dükkân Siparişleri", href: "/suppliers/shop-orders", icon: ClipboardCheck },
     ],
   },

@@ -1,20 +1,28 @@
 "use server";
-// Tenant: dükkânlardan gelen, katalogla eşleşmeyen ürünlerin inceleme kuyruğu.
+// Tenant: dükkânların girdiği ürün havuzu. Ürünler burada tutulur; satmak istenince "Kataloğa Al".
 import { currentTenantId } from "@/lib/tenant";
-import { listReviewQueue, approveSupplierProduct, rejectSupplierProduct, type SupplierProductRow } from "@velocity/db";
+import { listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, listShops, type ShopProductPoolRow } from "@velocity/db";
 
-export type ReviewRow = SupplierProductRow & { shopName: string };
+export type PoolRow = ShopProductPoolRow;
 
-export async function reviewQueueAction(page: number, pageSize: number): Promise<{ rows: ReviewRow[]; total: number }> {
+export async function shopProductsPool(
+  page: number, pageSize: number, filter?: { status?: string; supplierId?: string; search?: string },
+): Promise<{ rows: PoolRow[]; total: number }> {
   const t = await currentTenantId();
   if (!t) return { rows: [], total: 0 };
-  return listReviewQueue(t, page, pageSize);
+  return listAllShopProducts(t, page, pageSize, filter);
 }
 
-export async function approveAction(id: string): Promise<{ ok: boolean; error?: string }> {
+export async function poolShopsAction(): Promise<{ supplierId: string; name: string }[]> {
+  const t = await currentTenantId();
+  if (!t) return [];
+  return (await listShops(t)).map((s) => ({ supplierId: s.supplierId, name: s.name }));
+}
+
+export async function takeIntoCatalogAction(id: string): Promise<{ ok: boolean; linkedExisting?: boolean; error?: string }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
-  try { await approveSupplierProduct(t, id); return { ok: true }; }
+  try { const r = await takeIntoCatalog(t, id); return { ok: true, linkedExisting: r.linkedExisting }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -23,17 +31,4 @@ export async function rejectAction(id: string): Promise<{ ok: boolean; error?: s
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
   try { await rejectSupplierProduct(t, id); return { ok: true }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
-}
-
-export async function bulkReviewAction(ids: string[], op: "approve" | "reject"): Promise<{ ok: boolean; done: number; error?: string }> {
-  const t = await currentTenantId();
-  if (!t) return { ok: false, done: 0, error: "Oturum bulunamadı." };
-  let done = 0;
-  try {
-    for (const id of ids) {
-      if (op === "approve") await approveSupplierProduct(t, id); else await rejectSupplierProduct(t, id);
-      done++;
-    }
-    return { ok: true, done };
-  } catch (e) { return { ok: false, done, error: (e as Error).message }; }
 }

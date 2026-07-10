@@ -1,14 +1,14 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
-import { ReviewClient } from "./ReviewClient";
+import { PoolClient } from "./ReviewClient";
 
-export default function ReviewQueuePage() {
+export default function ShopProductsPoolPage() {
   return (
     <div>
       <div className="mb-4">
-        <PageHeader title="İnceleme Kuyruğu" parent="Tedarikçiler" parentHref="/suppliers" />
+        <PageHeader title="Dükkân Ürünleri" parent="Tedarikçiler" parentHref="/suppliers" />
       </div>
-      <Card><CardContent><ReviewClient /></CardContent></Card>
+      <Card><CardContent><PoolClient /></CardContent></Card>
     </div>
   );
 }

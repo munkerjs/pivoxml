@@ -1,5 +1,5 @@
 // Faz 2: dükkâna iletilen sipariş kalemleri (snapshot). Tetik manuel; durum geçişleri burada.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -31,7 +31,7 @@ export async function findShopsForBarcode(tenantId: string, barcode: string): Pr
     }).from(sp)
       .innerJoin(po, eq(po.supplierId, sp.supplierId))
       .innerJoin(s, eq(s.id, sp.supplierId))
-      .where(and(eq(sp.barcode, b), eq(sp.status, "linked"), eq(po.status, "active")));
+      .where(and(eq(sp.barcode, b), ne(sp.status, "rejected"), eq(po.status, "active")));
     return rows as ShopForBarcode[];
   });
 }

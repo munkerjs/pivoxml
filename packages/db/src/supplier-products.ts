@@ -2,7 +2,7 @@
 // Not: Bu kod tabanında çok-tedarikçili "msc_sources" tablosu YOK. Barkod eşleşmesi bilgi amaçlıdır
 // (supplier_products.mscId set edilir, mevcut MSC'nin fiyat/stoku DEĞİŞTİRİLMEZ). Onayda ise yeni MSC
 // createMasterStockCard ile oluşturulur (supplierId = dükkân). Sipariş yönlendirmesi Faz 2'de bu bağı kullanır.
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 import { findMscBySkuOrBarcode, createMasterStockCard } from "./msc";
@@ -44,30 +44,26 @@ export async function upsertSupplierProduct(
   tenantId: string,
   supplierId: string,
   input: SupplierProductInput,
-): Promise<{ id: string; status: string; matched: boolean }> {
+): Promise<{ id: string; status: string }> {
   return withTenant(tenantId, async (tx) => {
     const sp = schema.supplierProducts;
     const barcode = norm(input.barcode);
-    // eşleşme: barkod mevcut bir MSC'ye denk mi?
-    const hit = barcode ? await findMscBySkuOrBarcode(tenantId, null, barcode) : null;
-    const status = hit ? "linked" : "pending";
-    const mscId = hit ? hit.id : null;
-
-    // aynı dükkânda aynı barkod varsa güncelle
+    // Otomatik kataloğa alma YOK: ürün havuzda "pending" (beklemede) bekler; tenant "Kataloğa Al" der.
+    // aynı dükkânda aynı barkod varsa günceller (durum/mscId'ye DOKUNMAZ).
     const existing = barcode
-      ? (await tx.select({ id: sp.id }).from(sp).where(and(eq(sp.supplierId, supplierId), eq(sp.barcode, barcode))).limit(1))[0]
+      ? (await tx.select({ id: sp.id, status: sp.status }).from(sp).where(and(eq(sp.supplierId, supplierId), eq(sp.barcode, barcode))).limit(1))[0]
       : undefined;
 
-    const values = {
+    const editable = {
       name: input.name.trim().slice(0, 500),
       barcode, brand: norm(input.brand), category: norm(input.category),
       price: norm(input.price), stock: Math.max(0, Math.round(input.stock || 0)),
-      images: input.images ?? [], status, mscId, updatedAt: new Date(),
+      images: input.images ?? [], updatedAt: new Date(),
     };
 
     if (existing) {
-      await tx.update(sp).set(values).where(eq(sp.id, existing.id));
-      return { id: existing.id, status, matched: !!hit };
+      await tx.update(sp).set(editable).where(eq(sp.id, existing.id));
+      return { id: existing.id, status: existing.status };
     }
 
     // yeni kayıt → limit kontrolü
@@ -76,8 +72,8 @@ export async function upsertSupplierProduct(
       .where(eq(schema.supplierPortal.supplierId, supplierId)).limit(1);
     if (lim && (cnt?.c ?? 0) >= lim.l) throw new Error(LIMIT_ERROR);
 
-    const [row] = await tx.insert(sp).values({ tenantId, supplierId, ...values }).returning({ id: sp.id });
-    return { id: row.id, status, matched: !!hit };
+    const [row] = await tx.insert(sp).values({ tenantId, supplierId, ...editable, status: "pending", mscId: null }).returning({ id: sp.id });
+    return { id: row.id, status: "pending" };
   });
 }
 
@@ -158,24 +154,58 @@ export async function listReviewQueue(
   });
 }
 
-/** Onay: pending ürünü manuel MSC'ye çevirir (supplierId = dükkân), status=linked yapar. */
-export async function approveSupplierProduct(tenantId: string, id: string): Promise<{ mscId: string }> {
+export interface ShopProductPoolRow extends SupplierProductRow { shopName: string; catalogMscId: string | null }
+
+/** Tüm dükkân ürünleri havuzu (tenant): durum/dükkân/arama filtreli. catalogMscId = barkodu
+ *  kataloğunuzda zaten var olan bir MSC'ye denk geliyorsa onun id'si (ipucu). */
+export async function listAllShopProducts(
+  tenantId: string, page: number, pageSize: number,
+  filter?: { status?: string; supplierId?: string; search?: string },
+): Promise<{ rows: ShopProductPoolRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const sp = schema.supplierProducts, s = schema.suppliers, m = schema.masterStockCards;
+    const conds: SQL[] = [];
+    if (filter?.status) conds.push(eq(sp.status, filter.status));
+    if (filter?.supplierId) conds.push(eq(sp.supplierId, filter.supplierId));
+    if (filter?.search) { const q = `%${filter.search}%`; conds.push(or(ilike(sp.name, q), ilike(sp.barcode, q))!); }
+    const where = conds.length ? and(...conds) : undefined;
+    const [{ c }] = await tx.select({ c: sql<number>`count(*)::int` }).from(sp).where(where);
+    const rows = await tx.select({
+      id: sp.id, supplierId: sp.supplierId, name: sp.name, barcode: sp.barcode, brand: sp.brand,
+      category: sp.category, price: sp.price, stock: sp.stock, images: sp.images, status: sp.status,
+      mscId: sp.mscId, createdAt: sp.createdAt, updatedAt: sp.updatedAt, shopName: s.name,
+      catalogMscId: sql<string | null>`(select ${m.id} from ${m} where ${m.barcode} = ${sp.barcode} and ${sp.barcode} is not null limit 1)`,
+    }).from(sp).innerJoin(s, eq(s.id, sp.supplierId)).where(where)
+      .orderBy(desc(sp.createdAt)).limit(pageSize).offset(page * pageSize);
+    return { rows: rows as ShopProductPoolRow[], total: c };
+  });
+}
+
+/** "Kataloğa Al": barkod kataloğunuzdaki bir MSC'ye denk gelirse ONA bağlar (yeni kart açmaz);
+ *  aksi halde yeni MSC oluşturur. status=linked (Satışta), mscId set. */
+export async function takeIntoCatalog(tenantId: string, id: string): Promise<{ mscId: string; linkedExisting: boolean }> {
   const sp = schema.supplierProducts;
   const row = await withTenant(tenantId, async (tx) => {
     const [r] = await tx.select().from(sp).where(eq(sp.id, id)).limit(1);
     return r as SupplierProductRow | undefined;
   });
   if (!row) throw new Error("NOT_FOUND");
-  if (row.status !== "pending") return { mscId: row.mscId ?? "" };
-  const { id: mscId } = await createMasterStockCard(tenantId, {
-    name: row.name, barcode: row.barcode, brand: row.brand, category: row.category,
-    listPrice: row.price, stock: row.stock, images: row.images,
-    supplierId: row.supplierId, published: true,
-  });
+  if (row.status === "linked" && row.mscId) return { mscId: row.mscId, linkedExisting: true };
+  const hit = row.barcode ? await findMscBySkuOrBarcode(tenantId, null, row.barcode) : null;
+  let mscId: string;
+  let linkedExisting = false;
+  if (hit) { mscId = hit.id; linkedExisting = true; }
+  else {
+    const created = await createMasterStockCard(tenantId, {
+      name: row.name, barcode: row.barcode, brand: row.brand, category: row.category,
+      listPrice: row.price, stock: row.stock, images: row.images, supplierId: row.supplierId, published: true,
+    });
+    mscId = created.id;
+  }
   await withTenant(tenantId, async (tx) => {
     await tx.update(sp).set({ status: "linked", mscId, updatedAt: new Date() }).where(eq(sp.id, id));
   });
-  return { mscId };
+  return { mscId, linkedExisting };
 }
 
 export async function rejectSupplierProduct(tenantId: string, id: string): Promise<void> {

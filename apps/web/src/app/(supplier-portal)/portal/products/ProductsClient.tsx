@@ -13,8 +13,8 @@ import { Modal } from "@/components/ui/Modal";
 import { myProducts, myLimits, saveMyProduct, updateMyProduct } from "../actions";
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
-  linked: { label: "Yayında", variant: "success" },
-  pending: { label: "Onay Bekliyor", variant: "outline" },
+  linked: { label: "Satışta", variant: "success" },
+  pending: { label: "Beklemede", variant: "outline" },
   rejected: { label: "Reddedildi", variant: "destructive" },
 };
 
@@ -52,9 +52,7 @@ export function ProductsClient() {
     const r = editId ? await updateMyProduct(editId, input) : await saveMyProduct(input);
     setBusy(false);
     if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
-    if (!editId && "matched" in r) {
-      toast.success(r.matched ? "Ürün katalogla eşleşti ve yayına alındı." : "Ürün eklendi, onay bekliyor.");
-    } else toast.success("Kaydedildi.");
+    toast.success(editId ? "Güncellendi." : "Ürün eklendi — beklemede.");
     setOpen(false); setReloadKey((k) => k + 1);
   };
 

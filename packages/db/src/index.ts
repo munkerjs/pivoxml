@@ -137,9 +137,9 @@ export {
 export type { ShopInput, ShopRow } from "./supplier-portal";
 export {
   upsertSupplierProduct, listSupplierProducts, getSupplierProduct, updateSupplierProduct,
-  countSupplierProducts, listReviewQueue, approveSupplierProduct, rejectSupplierProduct, LIMIT_ERROR,
+  countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, LIMIT_ERROR,
 } from "./supplier-products";
-export type { SupplierProductInput, SupplierProductRow } from "./supplier-products";
+export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow } from "./supplier-products";
 export {
   findShopsForBarcode, getSupplierUserId, createSupplierOrder, listShopOrders, listSupplierOrdersForTenant,
   approveShopOrder, rejectShopOrder, shipShopOrder, cancelSupplierOrder,
