@@ -28,8 +28,19 @@ export default auth((req) => {
 
   if (!req.auth) return NextResponse.redirect(new URL("/login", req.nextUrl));
   const user = req.auth.user as { memberships?: MembershipInfo[]; isPlatformAdmin?: boolean };
-  if ((user.memberships ?? []).length === 0) {
+  const memberships = user.memberships ?? [];
+  if (memberships.length === 0) {
     return NextResponse.redirect(new URL("/login", req.nextUrl));
+  }
+
+  // Dükkân sahibi (supplier) = yalnız tedarikçi portalı. Ana panele/admin'e giremez.
+  const isSupplier = memberships.every((m) => m.role === "supplier");
+  if (pathname.startsWith("/portal")) {
+    if (!isSupplier) return NextResponse.redirect(new URL("/dashboard", req.nextUrl));
+    return NextResponse.next();
+  }
+  if (isSupplier) {
+    return NextResponse.redirect(new URL("/portal/products", req.nextUrl));
   }
 
   // Admin area is gated to platform admins.
