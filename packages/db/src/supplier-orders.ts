@@ -1,5 +1,5 @@
 // Faz 2: dükkâna iletilen sipariş kalemleri (snapshot). Tetik manuel; durum geçişleri burada.
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 import { getDiscoverProductForOrder, getDiscoverCatalogForOrder, decrementDiscoverListingStock } from "./supplier-products";
@@ -75,7 +75,7 @@ export async function listShopOrders(
 
 export async function listSupplierOrdersForTenant(
   tenantId: string, page: number, pageSize: number, status?: string,
-): Promise<{ rows: (SupplierOrderRow & { shopName: string })[]; total: number }> {
+): Promise<{ rows: (SupplierOrderRow & { shopName: string; buyerShopName: string | null })[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const so = schema.supplierOrders, s = schema.suppliers;
     const where = status ? eq(so.status, status) : undefined;
@@ -85,10 +85,12 @@ export async function listSupplierOrdersForTenant(
       customerName: so.customerName, productName: so.productName, barcode: so.barcode, sku: so.sku,
       quantity: so.quantity, unitPrice: so.unitPrice, mscId: so.mscId, fulfillmentMode: so.fulfillmentMode,
       status: so.status, trackingNumber: so.trackingNumber, cargoProvider: so.cargoProvider, note: so.note,
-      createdAt: so.createdAt, updatedAt: so.updatedAt, shopName: sql<string>`coalesce(${s.name}, 'Platform (Katalog)')`,
+      createdAt: so.createdAt, updatedAt: so.updatedAt,
+      shopName: sql<string>`coalesce(${s.name}, 'Platform (Katalog)')`,
+      buyerShopName: sql<string | null>`(select b.name from ${s} b where b.id = ${so.buyerSupplierId})`,
     }).from(so).leftJoin(s, eq(s.id, so.supplierId)).where(where)
       .orderBy(desc(so.createdAt)).limit(pageSize).offset(page * pageSize);
-    return { rows: rows as (SupplierOrderRow & { shopName: string })[], total: c };
+    return { rows: rows as (SupplierOrderRow & { shopName: string; buyerShopName: string | null })[], total: c };
   });
 }
 
@@ -109,6 +111,18 @@ export const shipShopOrder = (tenantId: string, supplierId: string, id: string, 
   setStatus(tenantId, id, { status: "shipped", trackingNumber, cargoProvider: cargoProvider ?? null }, supplierId);
 export const cancelSupplierOrder = (tenantId: string, id: string) =>
   setStatus(tenantId, id, { status: "cancelled" });
+
+// Katalog (Platform) siparişleri — kaynak dükkân yok (supplier_id IS NULL); karşılayan tenant'ın kendisi.
+async function setCatalogStatus(tenantId: string, id: string, patch: Record<string, unknown>): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const so = schema.supplierOrders;
+    await tx.update(so).set({ ...patch, updatedAt: new Date() }).where(and(eq(so.id, id), isNull(so.supplierId)));
+  });
+}
+export const tenantApproveCatalogOrder = (tenantId: string, id: string) =>
+  setCatalogStatus(tenantId, id, { status: "approved" });
+export const tenantShipCatalogOrder = (tenantId: string, id: string, trackingNumber: string, cargoProvider?: string) =>
+  setCatalogStatus(tenantId, id, { status: "shipped", trackingNumber, cargoProvider: cargoProvider ?? null });
 
 // ————————————————————————— Keşfet siparişi (dükkânlar-arası) —————————————————————————
 

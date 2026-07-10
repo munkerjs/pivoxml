@@ -3,11 +3,12 @@
 import { currentTenantId } from "@/lib/tenant";
 import {
   listSupplierOrdersForTenant, cancelSupplierOrder, findShopsForBarcode, createSupplierOrder,
-  getSupplierUserId, createNotification, type SupplierOrderRow, type ShopForBarcode,
+  getSupplierUserId, createNotification, tenantApproveCatalogOrder, tenantShipCatalogOrder,
+  type SupplierOrderRow, type ShopForBarcode,
 } from "@velocity/db";
 import { mailShopOrder } from "@/lib/portalMail";
 
-export type TenantShopOrder = SupplierOrderRow & { shopName: string };
+export type TenantShopOrder = SupplierOrderRow & { shopName: string; buyerShopName: string | null };
 
 export async function tenantShopOrders(page: number, pageSize: number, status?: string): Promise<{ rows: TenantShopOrder[]; total: number }> {
   const t = await currentTenantId();
@@ -34,6 +35,37 @@ export async function cancelOrderAction(id: string): Promise<{ ok: boolean; erro
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
   try { await cancelSupplierOrder(t, id); return { ok: true }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Katalog (Platform) Keşfet siparişini onaylar — kaynak dükkân yoktur, karşılayan sizsiniz. Alıcı dükkâna bildirim gider. */
+export async function approveCatalogOrderAction(o: TenantShopOrder): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, error: "Oturum bulunamadı." };
+  if (o.supplierId) return { ok: false, error: "Bu sipariş bir dükkâna ait — onayı ilgili dükkân verir." };
+  try {
+    await tenantApproveCatalogOrder(t, o.id);
+    if (o.buyerSupplierId) {
+      const uid = await getSupplierUserId(t, o.buyerSupplierId);
+      if (uid) await createNotification(t, { userId: uid, title: "Keşfet siparişiniz onaylandı", body: `${o.productName} × ${o.quantity} hazırlanıyor.`, level: "success", link: "/portal/discover" });
+    }
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Katalog (Platform) Keşfet siparişini kargolar (takip no + firma) — alıcı dükkâna bildirim gider. */
+export async function shipCatalogOrderAction(o: TenantShopOrder, trackingNumber: string, cargoProvider?: string): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, error: "Oturum bulunamadı." };
+  if (o.supplierId) return { ok: false, error: "Bu sipariş bir dükkâna ait — kargoyu ilgili dükkân girer." };
+  if (!trackingNumber.trim()) return { ok: false, error: "Takip numarası gerekli." };
+  try {
+    await tenantShipCatalogOrder(t, o.id, trackingNumber.trim(), cargoProvider?.trim() || undefined);
+    if (o.buyerSupplierId) {
+      const uid = await getSupplierUserId(t, o.buyerSupplierId);
+      if (uid) await createNotification(t, { userId: uid, title: "Keşfet siparişiniz kargolandı", body: `${o.productName} × ${o.quantity} — takip: ${trackingNumber.trim()}`, level: "success", link: "/portal/discover" });
+    }
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 export async function resendShops(barcode: string): Promise<ShopForBarcode[]> {

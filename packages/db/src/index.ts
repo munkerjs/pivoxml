@@ -147,5 +147,6 @@ export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow, Supp
 export {
   findShopsForBarcode, getSupplierUserId, createSupplierOrder, listShopOrders, listSupplierOrdersForTenant,
   approveShopOrder, rejectShopOrder, shipShopOrder, cancelSupplierOrder, placeDiscoverOrder, listMyDiscoverPurchases,
+  tenantApproveCatalogOrder, tenantShipCatalogOrder,
 } from "./supplier-orders";
 export type { ShopForBarcode, SupplierOrderInput, SupplierOrderRow } from "./supplier-orders";

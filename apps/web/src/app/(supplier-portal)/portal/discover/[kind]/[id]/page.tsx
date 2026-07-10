@@ -35,11 +35,11 @@ export default async function DiscoverDetailPage({ params }: { params: Promise<{
       <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
         {/* Görseller */}
         <div>
-          <div className="aspect-square overflow-hidden rounded-xl border bg-muted">
-            {detail.images?.[0] ? <img src={detail.images[0]} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><Store className="size-12" /></div>}
+          <div className="flex aspect-square items-center justify-center overflow-hidden rounded-xl border bg-white p-3">
+            {detail.images?.[0] ? <img src={detail.images[0]} alt="" className="max-h-full max-w-full object-contain" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><Store className="size-12" /></div>}
           </div>
           {detail.images && detail.images.length > 1 && (
-            <div className="mt-2 grid grid-cols-5 gap-2">{detail.images.slice(1, 6).map((src, i) => <img key={i} src={src} alt="" className="aspect-square rounded-lg border object-cover" />)}</div>
+            <div className="mt-2 grid grid-cols-5 gap-2">{detail.images.slice(1, 6).map((src, i) => <div key={i} className="flex aspect-square items-center justify-center overflow-hidden rounded-lg border bg-white p-1"><img src={src} alt="" className="max-h-full max-w-full object-contain" /></div>)}</div>
           )}
         </div>
 
@@ -63,7 +63,7 @@ export default async function DiscoverDetailPage({ params }: { params: Promise<{
           {(detail.description || detail.longDescription) && (
             <div className="space-y-1">
               <h2 className="text-sm font-semibold">Açıklama</h2>
-              <p className="whitespace-pre-line text-sm text-muted-foreground">{detail.longDescription || detail.description}</p>
+              <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert" dangerouslySetInnerHTML={{ __html: detail.longDescription || detail.description || "" }} />
             </div>
           )}
 
