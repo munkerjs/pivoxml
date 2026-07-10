@@ -13,6 +13,7 @@ export const supplierPortal = pgTable("supplier_portal", {
   productLimit: integer("product_limit").notNull().default(500),
   fulfillmentMode: text("fulfillment_mode").notNull().default("pickup"), // 'pickup' | 'dropship'
   safetyBuffer: integer("safety_buffer").notNull().default(0),
+  priceVatMode: text("price_vat_mode").notNull().default("included"), // 'included' | 'excluded' — dükkânın fiyat girişi
   status: text("status").notNull().default("active"), // 'active' | 'suspended'
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -27,11 +28,14 @@ export const supplierProducts = pgTable("supplier_products", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
+  sku: text("sku"),
   barcode: text("barcode"),
   brand: text("brand"),
   category: text("category"),
+  description: text("description"),
   price: numeric("price"), // dükkân fiyatı = tenant'ın maliyeti
   stock: integer("stock").notNull().default(0),
+  supplyCommitment: boolean("supply_commitment").notNull().default(false), // "satılırsa tedarik ederim" taahhüdü
   images: jsonb("images").$type<string[]>().notNull().default([]),
   status: text("status").notNull().default("pending"), // 'pending' | 'linked' | 'rejected'
   mscId: uuid("msc_id").references(() => masterStockCards.id, { onDelete: "set null" }),

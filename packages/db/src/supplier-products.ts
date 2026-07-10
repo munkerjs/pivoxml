@@ -9,24 +9,30 @@ import { findMscBySkuOrBarcode, createMasterStockCard } from "./msc";
 
 export interface SupplierProductInput {
   name: string;
+  sku?: string | null;
   barcode?: string | null;
   brand?: string | null;
   category?: string | null;
+  description?: string | null;
   price?: string | null;
   stock: number;
   images?: string[];
+  supplyCommitment?: boolean;
 }
 
 export interface SupplierProductRow {
   id: string;
   supplierId: string;
   name: string;
+  sku: string | null;
   barcode: string | null;
   brand: string | null;
   category: string | null;
+  description: string | null;
   price: string | null;
   stock: number;
   images: string[];
+  supplyCommitment: boolean;
   status: "pending" | "linked" | "rejected";
   mscId: string | null;
   createdAt: Date;
@@ -55,10 +61,10 @@ export async function upsertSupplierProduct(
       : undefined;
 
     const editable = {
-      name: input.name.trim().slice(0, 500),
-      barcode, brand: norm(input.brand), category: norm(input.category),
+      name: input.name.trim().slice(0, 500), sku: norm(input.sku),
+      barcode, brand: norm(input.brand), category: norm(input.category), description: norm(input.description),
       price: norm(input.price), stock: Math.max(0, Math.round(input.stock || 0)),
-      images: input.images ?? [], updatedAt: new Date(),
+      images: input.images ?? [], supplyCommitment: !!input.supplyCommitment, updatedAt: new Date(),
     };
 
     if (existing) {
@@ -124,6 +130,20 @@ export async function updateSupplierProduct(
     if (patch.stock !== undefined) set.stock = Math.max(0, Math.round(patch.stock || 0));
     if (patch.images !== undefined) set.images = patch.images;
     await tx.update(sp).set(set).where(and(eq(sp.id, id), eq(sp.supplierId, supplierId)));
+  });
+}
+
+/** Bir MSC'ye bağlı (kataloğa alınmış) dükkân ürününü + dükkân adını döndürür — MSC kaynak sekmesi için. */
+export async function getSupplierProductByMsc(tenantId: string, mscId: string): Promise<(SupplierProductRow & { shopName: string }) | null> {
+  return withTenant(tenantId, async (tx) => {
+    const sp = schema.supplierProducts, s = schema.suppliers;
+    const [row] = await tx.select({
+      id: sp.id, supplierId: sp.supplierId, name: sp.name, sku: sp.sku, barcode: sp.barcode, brand: sp.brand,
+      category: sp.category, description: sp.description, price: sp.price, stock: sp.stock, images: sp.images,
+      supplyCommitment: sp.supplyCommitment, status: sp.status, mscId: sp.mscId, createdAt: sp.createdAt, updatedAt: sp.updatedAt,
+      shopName: s.name,
+    }).from(sp).innerJoin(s, eq(s.id, sp.supplierId)).where(eq(sp.mscId, mscId)).limit(1);
+    return (row as SupplierProductRow & { shopName: string }) ?? null;
   });
 }
 
@@ -197,8 +217,9 @@ export async function takeIntoCatalog(tenantId: string, id: string): Promise<{ m
   if (hit) { mscId = hit.id; linkedExisting = true; }
   else {
     const created = await createMasterStockCard(tenantId, {
-      name: row.name, barcode: row.barcode, brand: row.brand, category: row.category,
-      listPrice: row.price, stock: row.stock, images: row.images, supplierId: row.supplierId, published: true,
+      name: row.name, sku: row.sku, barcode: row.barcode, brand: row.brand, category: row.category,
+      shortDescription: row.description, listPrice: row.price, stock: row.stock, images: row.images,
+      supplierId: row.supplierId, published: true,
     });
     mscId = created.id;
   }

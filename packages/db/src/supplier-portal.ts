@@ -21,6 +21,7 @@ export interface ShopRow {
   productLimit: number;
   fulfillmentMode: string;
   safetyBuffer: number;
+  priceVatMode: string;
   status: string;
   userId: string | null;
   loginEmail: string | null;
@@ -61,7 +62,7 @@ function shopSelect(tx: Parameters<Parameters<typeof withTenant>[1]>[0]) {
   return tx.select({
     supplierId: sp.supplierId, portalId: sp.id, name: s.name, email: s.email,
     productLimit: sp.productLimit, fulfillmentMode: sp.fulfillmentMode, safetyBuffer: sp.safetyBuffer,
-    status: sp.status, userId: m.userId, loginEmail: u.email,
+    priceVatMode: sp.priceVatMode, status: sp.status, userId: m.userId, loginEmail: u.email,
     productCount: sql<number>`(select count(*)::int from ${prod} where ${prod.supplierId} = ${sp.supplierId})`,
   }).from(sp)
     .innerJoin(s, eq(s.id, sp.supplierId))
@@ -107,6 +108,22 @@ export async function countShops(tenantId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const r = await tx.select({ c: sql<number>`count(*)::int` }).from(schema.supplierPortal);
     return r[0]?.c ?? 0;
+  });
+}
+
+/** Dükkânın portal ayarı (fiyat KDV modu vb.) — panel bunu okur/yazar. */
+export async function getPortalConfig(tenantId: string, supplierId: string): Promise<{ priceVatMode: string } | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select({ priceVatMode: schema.supplierPortal.priceVatMode }).from(schema.supplierPortal)
+      .where(eq(schema.supplierPortal.supplierId, supplierId)).limit(1);
+    return r ?? null;
+  });
+}
+
+export async function setPriceVatMode(tenantId: string, supplierId: string, mode: "included" | "excluded"): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.supplierPortal).set({ priceVatMode: mode, updatedAt: new Date() })
+      .where(eq(schema.supplierPortal.supplierId, supplierId));
   });
 }
 

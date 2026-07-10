@@ -133,10 +133,11 @@ export type {
 } from "./purchasing";
 export {
   createShop, listShops, getShop, updateShop, resetShopPassword, countShops, getShopBySupplierUser,
+  getPortalConfig, setPriceVatMode,
 } from "./supplier-portal";
 export type { ShopInput, ShopRow } from "./supplier-portal";
 export {
-  upsertSupplierProduct, listSupplierProducts, getSupplierProduct, updateSupplierProduct,
+  upsertSupplierProduct, listSupplierProducts, getSupplierProduct, getSupplierProductByMsc, updateSupplierProduct,
   countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, LIMIT_ERROR,
 } from "./supplier-products";
 export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow } from "./supplier-products";
