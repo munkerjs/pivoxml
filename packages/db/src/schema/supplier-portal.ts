@@ -80,9 +80,10 @@ export const supplierOrders = pgTable("supplier_orders", {
   unitPrice: numeric("unit_price"),
   mscId: uuid("msc_id"),
   fulfillmentMode: text("fulfillment_mode").notNull().default("pickup"),
-  status: text("status").notNull().default("awaiting"), // awaiting|approved|shipped|rejected|cancelled
+  status: text("status").notNull().default("awaiting"), // awaiting|approved|shipped|delivered|rejected|cancelled
   trackingNumber: text("tracking_number"),
   cargoProvider: text("cargo_provider"),
+  shippingCost: numeric("shipping_cost"), // tenant'ın bu sipariş için kendi kargo/teslim gideri (kargolarken girilir)
   note: text("note"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

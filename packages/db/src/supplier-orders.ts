@@ -1,5 +1,5 @@
 // Faz 2: dükkâna iletilen sipariş kalemleri (snapshot). Tetik manuel; durum geçişleri burada.
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 import { getDiscoverProductForOrder, getDiscoverCatalogForOrder, decrementDiscoverListingStock } from "./supplier-products";
@@ -16,8 +16,8 @@ export interface SupplierOrderRow {
   id: string; supplierId: string | null; buyerSupplierId: string | null; channelId: string | null; externalOrderNo: string; customerName: string | null;
   productName: string; barcode: string | null; sku: string | null; quantity: number; unitPrice: string | null;
   mscId: string | null; fulfillmentMode: string;
-  status: "awaiting" | "approved" | "shipped" | "rejected" | "cancelled";
-  trackingNumber: string | null; cargoProvider: string | null; note: string | null;
+  status: "awaiting" | "approved" | "shipped" | "delivered" | "rejected" | "cancelled";
+  trackingNumber: string | null; cargoProvider: string | null; shippingCost: string | null; note: string | null;
   createdAt: Date; updatedAt: Date;
 }
 
@@ -84,7 +84,7 @@ export async function listSupplierOrdersForTenant(
       id: so.id, supplierId: so.supplierId, buyerSupplierId: so.buyerSupplierId, channelId: so.channelId, externalOrderNo: so.externalOrderNo,
       customerName: so.customerName, productName: so.productName, barcode: so.barcode, sku: so.sku,
       quantity: so.quantity, unitPrice: so.unitPrice, mscId: so.mscId, fulfillmentMode: so.fulfillmentMode,
-      status: so.status, trackingNumber: so.trackingNumber, cargoProvider: so.cargoProvider, note: so.note,
+      status: so.status, trackingNumber: so.trackingNumber, cargoProvider: so.cargoProvider, shippingCost: so.shippingCost, note: so.note,
       createdAt: so.createdAt, updatedAt: so.updatedAt,
       shopName: sql<string>`coalesce(${s.name}, 'Platform (Katalog)')`,
       buyerShopName: sql<string | null>`(select b.name from ${s} b where b.id = ${so.buyerSupplierId})`,
@@ -121,8 +121,33 @@ async function setCatalogStatus(tenantId: string, id: string, patch: Record<stri
 }
 export const tenantApproveCatalogOrder = (tenantId: string, id: string) =>
   setCatalogStatus(tenantId, id, { status: "approved" });
-export const tenantShipCatalogOrder = (tenantId: string, id: string, trackingNumber: string, cargoProvider?: string) =>
-  setCatalogStatus(tenantId, id, { status: "shipped", trackingNumber, cargoProvider: cargoProvider ?? null });
+export const tenantShipCatalogOrder = (tenantId: string, id: string, trackingNumber: string, cargoProvider?: string, shippingCost?: number | null) =>
+  setCatalogStatus(tenantId, id, { status: "shipped", trackingNumber, cargoProvider: cargoProvider ?? null, shippingCost: shippingCost != null ? String(shippingCost) : null });
+
+/** Toplu durum geçişi. Yalnız tenant'ın (RLS) siparişleri; opsiyonel fromStatus koruması ile. Güncellenen satır sayısını döner. */
+export async function bulkSetOrderStatus(tenantId: string, ids: string[], status: string, fromStatus?: string): Promise<number> {
+  if (!ids.length) return 0;
+  return withTenant(tenantId, async (tx) => {
+    const so = schema.supplierOrders;
+    const conds = [inArray(so.id, ids)];
+    if (fromStatus) conds.push(eq(so.status, fromStatus));
+    const rows = await tx.update(so).set({ status, updatedAt: new Date() }).where(and(...conds)).returning({ id: so.id });
+    return rows.length;
+  });
+}
+/** Kargolanan siparişleri "teslim edildi" yapar. */
+export const bulkDeliverOrders = (tenantId: string, ids: string[]) => bulkSetOrderStatus(tenantId, ids, "delivered", "shipped");
+
+/** Teslim edilen siparişlerin finansal özet satırları (kâr hesabı web katmanında MSC maliyetiyle yapılır). */
+export interface DeliveredSummaryRow { mscId: string | null; unitPrice: string | null; quantity: number; shippingCost: string | null }
+export async function listDeliveredOrdersForSummary(tenantId: string): Promise<DeliveredSummaryRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const so = schema.supplierOrders;
+    const rows = await tx.select({ mscId: so.mscId, unitPrice: so.unitPrice, quantity: so.quantity, shippingCost: so.shippingCost })
+      .from(so).where(eq(so.status, "delivered"));
+    return rows as DeliveredSummaryRow[];
+  });
+}
 
 // ————————————————————————— Keşfet siparişi (dükkânlar-arası) —————————————————————————
 
