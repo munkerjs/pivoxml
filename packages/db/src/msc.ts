@@ -384,6 +384,19 @@ export async function searchMscBySku(tenantId: string, query: string, limit = 20
   });
 }
 
+export interface MscDiscoverHit { id: string; name: string; sku: string | null; barcode: string | null; brand: string | null; image: string | null }
+/** Keşfet'e yayınlama seçici için zengin arama: ad/SKU/barkod ile eşleşir, görsel + marka döner. */
+export async function searchMscForDiscover(tenantId: string, query: string, limit = 20): Promise<MscDiscoverHit[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const q = `%${query}%`;
+    const rows = await tx.select({ id: c.id, name: c.name, sku: c.sku, barcode: c.barcode, brand: c.brand, images: c.images }).from(c)
+      .where(sql`(${c.sku} ilike ${q} or ${c.name} ilike ${q} or ${c.barcode} ilike ${q})`)
+      .orderBy(asc(c.name)).limit(limit);
+    return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku, barcode: r.barcode, brand: r.brand, image: (r.images as string[] | null)?.[0] ?? null }));
+  });
+}
+
 export interface MscDupHit { id: string; name: string; sku: string | null; barcode: string | null }
 /** Aynı tenant'ta verilen SKU VEYA barkoda sahip İLK MSC (mükerrer kontrolü). Boş değerler yok sayılır. */
 export async function findMscBySkuOrBarcode(tenantId: string, sku?: string | null, barcode?: string | null): Promise<MscDupHit | null> {

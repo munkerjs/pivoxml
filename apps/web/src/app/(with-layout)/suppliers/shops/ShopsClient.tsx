@@ -12,8 +12,8 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import { listShopsAction, createShopAction, updateShopAction, resetShopPasswordAction, portalStatusAction } from "./actions";
 
-type NewForm = { name: string; email: string; phone: string; loginEmail: string; password: string; productLimit: string; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: string };
-const EMPTY: NewForm = { name: "", email: "", phone: "", loginEmail: "", password: "", productLimit: "500", fulfillmentMode: "pickup", safetyBuffer: "1" };
+type NewForm = { name: string; email: string; phone: string; address: string; loginEmail: string; password: string; productLimit: string; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: string };
+const EMPTY: NewForm = { name: "", email: "", phone: "", address: "", loginEmail: "", password: "", productLimit: "500", fulfillmentMode: "pickup", safetyBuffer: "1" };
 
 export function ShopsClient() {
   const [shops, setShops] = React.useState<ShopRow[]>([]);
@@ -41,7 +41,7 @@ export function ShopsClient() {
     if (!f.loginEmail.trim()) { toast.error("Giriş e-postası gerekli."); return; }
     setBusy(true);
     const r = await createShopAction(
-      { name: f.name, email: f.email || null, phone: f.phone || null, productLimit: parseInt(f.productLimit, 10) || 500, fulfillmentMode: f.fulfillmentMode, safetyBuffer: parseInt(f.safetyBuffer, 10) || 0 },
+      { name: f.name, email: f.email || null, phone: f.phone || null, address: f.address.trim() || null, productLimit: parseInt(f.productLimit, 10) || 500, fulfillmentMode: f.fulfillmentMode, safetyBuffer: parseInt(f.safetyBuffer, 10) || 0 },
       { email: f.loginEmail, password: f.password || undefined },
     );
     setBusy(false);
@@ -55,7 +55,7 @@ export function ShopsClient() {
     setBusy(true);
     const r = await updateShopAction(edit.supplierId, {
       productLimit: edit.productLimit, fulfillmentMode: edit.fulfillmentMode as "pickup" | "dropship",
-      safetyBuffer: edit.safetyBuffer, status: edit.status as "active" | "suspended",
+      safetyBuffer: edit.safetyBuffer, status: edit.status as "active" | "suspended", address: edit.address ?? null,
     });
     setBusy(false);
     if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
@@ -136,6 +136,7 @@ export function ShopsClient() {
               <div><Label>İletişim E-postası</Label><Input value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></div>
               <div><Label>Telefon</Label><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
             </div>
+            <div><Label>Adres</Label><textarea value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} rows={3} placeholder="Dükkân açık adresi (il/ilçe, cadde, no…)" className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" /></div>
             <div className="grid grid-cols-3 gap-3">
               <div><Label>Ürün Limiti</Label><Input value={f.productLimit} onChange={(e) => setF({ ...f, productLimit: e.target.value })} inputMode="numeric" /></div>
               <div><Label>Teslim</Label><SearchSelect value={f.fulfillmentMode} onChange={(v) => setF({ ...f, fulfillmentMode: (v as "pickup" | "dropship") || "pickup" })} options={[{ value: "pickup", label: "Sen teslim alırsın" }, { value: "dropship", label: "Dükkân kargolar" }]} /></div>
@@ -166,6 +167,7 @@ export function ShopsClient() {
             </div>
             <div><Label>Teslim Modu</Label><SearchSelect value={edit.fulfillmentMode} onChange={(v) => setEdit({ ...edit, fulfillmentMode: (v as string) || "pickup" })} options={[{ value: "pickup", label: "Sen teslim alırsın" }, { value: "dropship", label: "Dükkân kargolar" }]} /></div>
             <div><Label>Durum</Label><SearchSelect value={edit.status} onChange={(v) => setEdit({ ...edit, status: (v as string) || "active" })} options={[{ value: "active", label: "Aktif" }, { value: "suspended", label: "Askıya al" }]} /></div>
+            <div><Label>Adres</Label><textarea value={edit.address ?? ""} onChange={(e) => setEdit({ ...edit, address: e.target.value })} rows={3} placeholder="Dükkân açık adresi" className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" /></div>
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => setEdit(null)} disabled={busy}>Vazgeç</Button>
               <Button onClick={saveEdit} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>

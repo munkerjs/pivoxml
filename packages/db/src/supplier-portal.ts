@@ -8,6 +8,7 @@ export interface ShopInput {
   name: string;
   email?: string | null;
   phone?: string | null;
+  address?: string | null;
   productLimit: number;
   fulfillmentMode: "pickup" | "dropship";
   safetyBuffer: number;
@@ -18,6 +19,7 @@ export interface ShopRow {
   portalId: string;
   name: string;
   email: string | null;
+  address: string | null;
   productLimit: number;
   fulfillmentMode: string;
   safetyBuffer: number;
@@ -41,6 +43,7 @@ export async function createShop(
   return db.transaction(async (tx) => {
     const [sup] = await tx.insert(schema.suppliers).values({
       tenantId, name: input.name, email: input.email ?? null, phone1: input.phone ?? null,
+      companyAddress: input.address ?? null,
       xmlIntegrationActive: false, // portal dükkânı XML tedarikçisi değil
     }).returning({ id: schema.suppliers.id });
     await tx.insert(schema.supplierPortal).values({
@@ -60,7 +63,7 @@ export async function createShop(
 function shopSelect(tx: Parameters<Parameters<typeof withTenant>[1]>[0]) {
   const sp = schema.supplierPortal, s = schema.suppliers, m = schema.memberships, u = schema.users, prod = schema.supplierProducts;
   return tx.select({
-    supplierId: sp.supplierId, portalId: sp.id, name: s.name, email: s.email,
+    supplierId: sp.supplierId, portalId: sp.id, name: s.name, email: s.email, address: s.companyAddress,
     productLimit: sp.productLimit, fulfillmentMode: sp.fulfillmentMode, safetyBuffer: sp.safetyBuffer,
     priceVatMode: sp.priceVatMode, status: sp.status, userId: m.userId, loginEmail: u.email,
     productCount: sql<number>`(select count(*)::int from ${prod} where ${prod.supplierId} = ${sp.supplierId})`,
@@ -87,11 +90,16 @@ export async function getShop(tenantId: string, supplierId: string): Promise<Sho
 export async function updateShop(
   tenantId: string,
   supplierId: string,
-  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended" }>,
+  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended"; address: string | null }>,
 ): Promise<void> {
+  const { address, ...portalPatch } = patch;
   await withTenant(tenantId, async (tx) => {
-    await tx.update(schema.supplierPortal).set({ ...patch, updatedAt: new Date() })
-      .where(eq(schema.supplierPortal.supplierId, supplierId));
+    if (Object.keys(portalPatch).length > 0)
+      await tx.update(schema.supplierPortal).set({ ...portalPatch, updatedAt: new Date() })
+        .where(eq(schema.supplierPortal.supplierId, supplierId));
+    if (address !== undefined)
+      await tx.update(schema.suppliers).set({ companyAddress: address })
+        .where(eq(schema.suppliers.id, supplierId));
   });
 }
 

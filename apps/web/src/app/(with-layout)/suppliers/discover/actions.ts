@@ -1,7 +1,7 @@
 "use server";
 // Tenant: kendi yayınlanmış ürünlerini (MSC) Keşfet'e koyar (Keşfet'e özel kâr marjı + stok).
 import { currentTenantId } from "@/lib/tenant";
-import { listDiscoverListings, publishDiscoverListing, removeDiscoverListing, searchMscBySku, getMasterStockCard, type DiscoverListingRow } from "@velocity/db";
+import { listDiscoverListings, publishDiscoverListing, removeDiscoverListing, searchMscForDiscover, getMasterStockCard, type DiscoverListingRow, type MscDiscoverHit } from "@velocity/db";
 import { marketplaceSalePrice } from "@/lib/msc/publishCore";
 
 export async function myListingsAction(): Promise<DiscoverListingRow[]> {
@@ -10,10 +10,40 @@ export async function myListingsAction(): Promise<DiscoverListingRow[]> {
   return listDiscoverListings(t);
 }
 
-export async function searchMscAction(q: string): Promise<{ id: string; name: string; sku: string }[]> {
+/** DataGrid sayfalayıcısı: ad/barkod/marka arama + sıralama + stokta filtresi (bellekte, tenant listesi küçük). */
+export async function fetchDiscoverListingsPage(q: {
+  pageIndex: number; pageSize: number; sorting: { id: string; desc: boolean }[]; globalFilter: string; onlyInStock?: boolean;
+}): Promise<{ rows: DiscoverListingRow[]; total: number }> {
+  const t = await currentTenantId();
+  if (!t) return { rows: [], total: 0 };
+  let rows = await listDiscoverListings(t);
+  const gf = (q.globalFilter ?? "").trim().toLowerCase();
+  if (gf) rows = rows.filter((r) => r.name.toLowerCase().includes(gf) || (r.barcode ?? "").toLowerCase().includes(gf) || (r.brand ?? "").toLowerCase().includes(gf));
+  if (q.onlyInStock) rows = rows.filter((r) => r.stock > 0);
+  const s = q.sorting?.[0];
+  if (s) {
+    const dir = s.desc ? -1 : 1;
+    rows = [...rows].sort((a, b) => {
+      switch (s.id) {
+        case "name": return a.name.localeCompare(b.name, "tr") * dir;
+        case "barcode": return (a.barcode ?? "").localeCompare(b.barcode ?? "", "tr") * dir;
+        case "markupPct": return (parseFloat(a.markupPct) - parseFloat(b.markupPct)) * dir;
+        case "price": return (parseFloat(a.price) - parseFloat(b.price)) * dir;
+        case "stock": return (a.stock - b.stock) * dir;
+        case "deliveryDays": return ((a.deliveryDays ?? 0) - (b.deliveryDays ?? 0)) * dir;
+        default: return 0;
+      }
+    });
+  }
+  const total = rows.length;
+  const start = q.pageIndex * q.pageSize;
+  return { rows: rows.slice(start, start + q.pageSize), total };
+}
+
+export async function searchMscAction(q: string): Promise<MscDiscoverHit[]> {
   const t = await currentTenantId();
   if (!t || !q.trim()) return [];
-  return searchMscBySku(t, q.trim(), 15);
+  return searchMscForDiscover(t, q.trim(), 15);
 }
 
 /** Ürünün Keşfet baz fiyatı = son nihai KDV-dahil satış fiyatı (kâr %=0). */
