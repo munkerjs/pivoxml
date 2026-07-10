@@ -3,7 +3,7 @@
 import { currentTenantId } from "@/lib/tenant";
 import {
   listShops, createShop, updateShop, resetShopPassword, countShops,
-  tenantHasModule, getTenantLimit, type ShopRow, type ShopInput,
+  getTenantPortalAccess, type ShopRow, type ShopInput,
 } from "@velocity/db";
 import { hashPassword } from "@velocity/auth";
 
@@ -19,10 +19,8 @@ function genPassword(): string {
 export async function portalStatusAction(): Promise<{ enabled: boolean; count: number; limit: number | null }> {
   const t = await tid();
   if (!t) return { enabled: false, count: 0, limit: 0 };
-  const [enabled, count, limit] = await Promise.all([
-    tenantHasModule(t, "supplier_portal"), countShops(t), getTenantLimit(t, "maxSupplierShops"),
-  ]);
-  return { enabled, count, limit };
+  const [access, count] = await Promise.all([getTenantPortalAccess(t), countShops(t)]);
+  return { enabled: access.enabled, count, limit: access.shopLimit };
 }
 
 export async function listShopsAction(): Promise<ShopRow[]> {
@@ -37,8 +35,9 @@ export async function createShopAction(
 ): Promise<{ ok: boolean; error?: string; loginEmail?: string; password?: string; link?: string }> {
   const t = await tid();
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
-  if (!(await tenantHasModule(t, "supplier_portal"))) return { ok: false, error: "Tedarikçi Portalı paketinizde bulunmuyor." };
-  const limit = await getTenantLimit(t, "maxSupplierShops");
+  const access = await getTenantPortalAccess(t);
+  if (!access.enabled) return { ok: false, error: "Tedarikçi/Dükkân Portalı üyeliğiniz aktif değil." };
+  const limit = access.shopLimit;
   const count = await countShops(t);
   if (limit != null && count >= limit) return { ok: false, error: `Dükkân limitiniz dolu (${limit}).` };
   if (!input.name?.trim()) return { ok: false, error: "Dükkân adı gerekli." };

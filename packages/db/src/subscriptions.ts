@@ -63,6 +63,18 @@ export async function tenantHasModule(tenantId: string, moduleKey: ModuleKey, db
   return !!pkg?.modules.includes(moduleKey);
 }
 
+/** Üyelik-bazlı özellik: Tedarikçi/Dükkân Portalı erişimi. Pakete DEĞİL, müşteriye özel açılır (tenants sütunları). */
+export async function getTenantPortalAccess(tenantId: string, db: Database = getDb()): Promise<{ enabled: boolean; shopLimit: number | null }> {
+  const [row] = await db.select({ enabled: schema.tenants.supplierPortalEnabled, shopLimit: schema.tenants.supplierShopLimit })
+    .from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  return { enabled: !!row?.enabled, shopLimit: row?.shopLimit ?? null };
+}
+/** Admin: müşteriye Dükkân Portalı üyeliğini açar/kapatır + dükkân limitini ayarlar. */
+export async function setTenantPortalAccess(tenantId: string, enabled: boolean, shopLimit: number | null, db: Database = getDb()): Promise<void> {
+  await db.update(schema.tenants).set({ supplierPortalEnabled: enabled, supplierShopLimit: shopLimit, updatedAt: new Date() })
+    .where(eq(schema.tenants.id, tenantId));
+}
+
 /** Aktif paketteki sayısal limit. Tanımsız/null → sınırsız (null döner). */
 export async function getTenantLimit(tenantId: string, limitKey: LimitKey, db: Database = getDb()): Promise<number | null> {
   const sub = await getActiveSubscription(tenantId, db);

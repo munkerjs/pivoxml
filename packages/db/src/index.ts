@@ -80,7 +80,7 @@ export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listL
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
 export type { MailTemplateRow, MailTemplateInput } from "./mail";
-export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit } from "./subscriptions";
+export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit, getTenantPortalAccess, setTenantPortalAccess } from "./subscriptions";
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
 export { createOrder, updateOrderStatus, listOrdersPage } from "./orders";
 export type { OrderRow, CreateOrderInput, OrdersPageQuery } from "./orders";

@@ -16,7 +16,8 @@ export const MODULES = [
   { key: "rules", label: "Dönüşüm Kuralları", group: "feed" },
   { key: "matching", label: "Eşleştirme", group: "feed" },
   { key: "manual_trigger", label: "Manuel Tetikle", group: "feed" },
-  { key: "supplier_portal", label: "Tedarikçi Portalı", group: "feed" },
+  // NOT: Tedarikçi/Dükkân Portalı artık pakete DEĞİL, müşteriye özel üyelik olarak atanır
+  // (tenants.supplier_portal_enabled + supplier_shop_limit). Bkz. getTenantPortalAccess.
   // Ürün
   { key: "products", label: "Ürün Havuzu", group: "product" },
   { key: "msc", label: "Satış Kartları (MSC)", group: "product" },
@@ -41,7 +42,7 @@ export const MODULES = [
 
 export const LIMITS = [
   { key: "maxSuppliers", label: "Maks. Tedarikçi" },
-  { key: "maxSupplierShops", label: "Maks. Dükkân (Portal)" },
+  // maxSupplierShops kaldırıldı — Dükkân limiti artık üyelik (tenants.supplier_shop_limit) ile yönetilir.
   { key: "maxFeeds", label: "Maks. Feed" },
   { key: "maxProducts", label: "Maks. Havuz Ürünü" },
   { key: "maxMscCards", label: "Maks. Satış Kartı" },

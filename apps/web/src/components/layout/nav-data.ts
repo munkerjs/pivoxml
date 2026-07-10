@@ -9,6 +9,8 @@ export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** Yalnız Dükkân Portalı üyeliği aktifse görünür (üyelik-bazlı). */
+  portal?: boolean;
 }
 
 export interface NavGroup {
@@ -27,10 +29,10 @@ export const appNav: NavGroup[] = [
     items: [
       { label: "Tüm Tedarikçiler", href: "/suppliers", icon: Truck },
       { label: "Feedler", href: "/feeds", icon: CloudDownload },
-      { label: "Dükkânlar (Portal)", href: "/suppliers/shops", icon: Store },
-      { label: "Dükkân Ürünleri", href: "/suppliers/review", icon: Inbox },
-      { label: "Dükkân Siparişleri", href: "/suppliers/shop-orders", icon: ClipboardCheck },
-      { label: "Keşfet (Ürünlerim)", href: "/suppliers/discover", icon: Compass },
+      { label: "Dükkânlar (Portal)", href: "/suppliers/shops", icon: Store, portal: true },
+      { label: "Dükkân Ürünleri", href: "/suppliers/review", icon: Inbox, portal: true },
+      { label: "Dükkân Siparişleri", href: "/suppliers/shop-orders", icon: ClipboardCheck, portal: true },
+      { label: "Keşfet (Ürünlerim)", href: "/suppliers/discover", icon: Compass, portal: true },
     ],
   },
   {

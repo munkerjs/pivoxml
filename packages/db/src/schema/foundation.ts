@@ -13,6 +13,9 @@ export const tenants = pgTable("tenants", {
   slug: text("slug").notNull(),
   status: tenantStatus("status").notNull().default("active"),
   settings: jsonb("settings").notNull().default({}),
+  // Üyelik-bazlı ek özellik: Tedarikçi/Dükkân Portalı (pakete değil, müşteriye özel açılır).
+  supplierPortalEnabled: boolean("supplier_portal_enabled").notNull().default(false),
+  supplierShopLimit: integer("supplier_shop_limit"), // null = sınırsız
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

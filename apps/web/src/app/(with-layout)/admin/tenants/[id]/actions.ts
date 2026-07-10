@@ -1,7 +1,19 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus } from "@velocity/db";
+import { cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus, setTenantPortalAccess } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
+
+export async function setPortalAccessAction(formData: FormData): Promise<void> {
+  await requirePlatformAdmin();
+  const tenantId = String(formData.get("tenantId") ?? "");
+  if (!tenantId) return;
+  const enabled = String(formData.get("enabled") ?? "") === "true";
+  const rawLimit = String(formData.get("shopLimit") ?? "").trim();
+  const parsed = rawLimit ? parseInt(rawLimit, 10) : NaN;
+  const shopLimit = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  await setTenantPortalAccess(tenantId, enabled, shopLimit);
+  revalidatePath(`/admin/tenants/${tenantId}`);
+}
 
 export async function cancelSubAction(tenantId: string): Promise<void> {
   await requirePlatformAdmin();

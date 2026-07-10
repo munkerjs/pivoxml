@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
-import { getTenantAdminDetail, getTenantUsage, listActivePackages, type TenantUsage, type LimitKey } from "@velocity/db";
+import { getTenantAdminDetail, getTenantUsage, listActivePackages, getTenantPortalAccess, type TenantUsage, type LimitKey } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cancelSubAction, assignPackageAction, setAdminAction, setStatusAction } from "./actions";
+import { cancelSubAction, assignPackageAction, setAdminAction, setStatusAction, setPortalAccessAction } from "./actions";
 
 const statusBadge: Record<string, React.ReactNode> = {
   active: <Badge variant="success">Aktif</Badge>,
@@ -53,7 +54,7 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const detail = await getTenantAdminDetail(id);
   if (!detail) notFound();
-  const [packages, usage] = await Promise.all([listActivePackages(), getTenantUsage(id)]);
+  const [packages, usage, portal] = await Promise.all([listActivePackages(), getTenantUsage(id), getTenantPortalAccess(id)]);
 
   const sub = detail.subscription;
   const remainingDays = sub?.currentPeriodEnd
@@ -115,6 +116,24 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
           </CardContent>
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <CardHeader><CardTitle>Dükkân Portalı (Üyelik)</CardTitle></CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-muted-foreground">Mevcut durum:</span>
+            {portal.enabled ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
+            {portal.enabled && <span className="text-muted-foreground">· Dükkân limiti: {portal.shopLimit ?? "sınırsız"}</span>}
+          </div>
+          <p className="text-xs text-muted-foreground">Bu özellik paketten bağımsızdır; müşteriye özel açılır. Aktifleştirilince müşteri menüsünde Dükkânlar, Dükkân Ürünleri, Dükkân Siparişleri ve Keşfet görünür.</p>
+          <form action={setPortalAccessAction} className="flex flex-wrap items-end gap-2 border-t pt-3">
+            <input type="hidden" name="tenantId" value={id} />
+            <div className="w-32"><Label className="mb-1 block text-xs">Durum</Label><Select name="enabled" options={portal.enabled ? [["true", "Aktif"], ["false", "Pasif"]] : [["false", "Pasif"], ["true", "Aktif"]]} /></div>
+            <div className="w-40"><Label className="mb-1 block text-xs">Dükkân Limiti</Label><Input name="shopLimit" defaultValue={portal.shopLimit ?? ""} placeholder="Boş = sınırsız" inputMode="numeric" /></div>
+            <Button type="submit" size="sm">Kaydet</Button>
+          </form>
+        </CardContent>
+      </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

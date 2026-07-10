@@ -116,7 +116,7 @@ function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride, navCou
 
 export interface AppBrand { name: string; logoUrl: string | null }
 
-export function AppShell({ children, navCounts, brand }: { children: React.ReactNode; navCounts?: Record<string, number>; brand?: AppBrand }) {
+export function AppShell({ children, navCounts, brand, portalEnabled }: { children: React.ReactNode; navCounts?: Record<string, number>; brand?: AppBrand; portalEnabled?: boolean }) {
   const brandName = brand?.name || "Velocity";
   const pathname = usePathname() ?? "";
   const { data } = useSession();
@@ -139,7 +139,12 @@ export function AppShell({ children, navCounts, brand }: { children: React.React
   const searchParams = useSearchParams();
   const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;
   const inAdmin = pathname.startsWith("/admin");
-  const groups = inAdmin ? adminNav : appNav;
+  const rawGroups = inAdmin ? adminNav : appNav;
+  // Dükkân Portalı üyeliği kapalıysa portal menü öğelerini gizle (üyelik-bazlı).
+  const groups = React.useMemo(
+    () => (inAdmin || portalEnabled) ? rawGroups : rawGroups.map((g) => ({ ...g, items: g.items.filter((i) => !i.portal) })),
+    [rawGroups, inAdmin, portalEnabled],
+  );
   // MSC detayı iki listeden de açılabilir; ?from=sold ise "Yayınlanan Ürünler" aktif sayılsın.
   const mscDetail = /^\/msc\/[^/]+$/.test(pathname) && pathname !== "/msc/sold";
   // Sipariş detayı bir siteye bağlıdır (/channels/[id]/orders/[orderId]) ama menüde "Siparişler" aktif kalsın.
