@@ -131,3 +131,12 @@ export type {
   PurchaseOrderDetail, PoQuery, PoFilter, ReorderSuggestion, PurchaseSearchRow,
   PurchasingSettings, PurchasingSettingsInput, GoodsReceiptRow, PaymentStatus, SupplierBalance, SupplierScorecard,
 } from "./purchasing";
+export {
+  createShop, listShops, getShop, updateShop, resetShopPassword, countShops, getShopBySupplierUser,
+} from "./supplier-portal";
+export type { ShopInput, ShopRow } from "./supplier-portal";
+export {
+  upsertSupplierProduct, listSupplierProducts, getSupplierProduct, updateSupplierProduct,
+  countSupplierProducts, listReviewQueue, approveSupplierProduct, rejectSupplierProduct, LIMIT_ERROR,
+} from "./supplier-products";
+export type { SupplierProductInput, SupplierProductRow } from "./supplier-products";
