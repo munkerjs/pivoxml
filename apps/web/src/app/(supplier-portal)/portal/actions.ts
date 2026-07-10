@@ -3,8 +3,8 @@
 import { currentSupplier } from "@/lib/tenant";
 import {
   listSupplierProducts, upsertSupplierProduct, updateSupplierProduct, getSupplierProduct,
-  getShop, getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog, getSupplierProductFacets,
-  LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput, type SupplierProductFilter,
+  getShop, getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog, getSupplierProductFacets, lookupProductByBarcode,
+  LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput, type SupplierProductFilter, type BarcodeLookup,
 } from "@velocity/db";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
@@ -98,4 +98,11 @@ export async function getMyProduct(id: string): Promise<SupplierProductRow | nul
   const s = await currentSupplier();
   if (!s) return null;
   return getSupplierProduct(s.tenantId, s.supplierId, id);
+}
+
+/** Taranan/girilen barkod sistemde varsa ad/sku/marka/kategori döner (form otomatik doldurma). */
+export async function lookupBarcode(barcode: string): Promise<BarcodeLookup | null> {
+  const s = await currentSupplier();
+  if (!s) return null;
+  return lookupProductByBarcode(s.tenantId, barcode);
 }

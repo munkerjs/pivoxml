@@ -2,7 +2,7 @@
 import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Plus, Loader2, Save, ImagePlus, X } from "lucide-react";
+import { Plus, Loader2, Save, ImagePlus, X, ScanLine } from "lucide-react";
 import type { SupplierProductRow, SupplierProductInput, SupplierProductFilter } from "@velocity/db";
 import { DataGrid, type RowAction } from "@/components/common/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
-import { myProducts, myPortalConfig, myProductFacets, setMyPriceVatMode, saveMyProduct, updateMyProduct, myCatalog, addToCatalog, uploadShopImage } from "../actions";
+import { myProducts, myPortalConfig, myProductFacets, setMyPriceVatMode, saveMyProduct, updateMyProduct, myCatalog, addToCatalog, uploadShopImage, lookupBarcode } from "../actions";
+import { BarcodeScanner } from "./BarcodeScanner";
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
   linked: { label: "Satışta", variant: "success" },
@@ -124,6 +125,17 @@ export function ProductsClient() {
   };
   const removeImage = (i: number) => setF((s) => ({ ...s, images: s.images.filter((_, j) => j !== i) }));
 
+  const [scanOpen, setScanOpen] = React.useState(false);
+  const applyLookup = React.useCallback(async (code: string) => {
+    if (!code.trim()) return;
+    const hit = await lookupBarcode(code.trim());
+    if (hit) {
+      setF((s) => ({ ...s, name: s.name || hit.name, sku: s.sku || (hit.sku ?? ""), brand: s.brand || (hit.brand ?? ""), category: s.category || (hit.category ?? "") }));
+      toast.success("Ürün sistemde bulundu — bilgiler dolduruldu.");
+    }
+  }, []);
+  const onScan = React.useCallback((code: string) => { setScanOpen(false); setF((s) => ({ ...s, barcode: code })); void applyLookup(code); }, [applyLookup]);
+
   const submit = async () => {
     if (!f.name.trim()) { toast.error("Ürün adı gerekli."); return; }
     if (!f.sku.trim()) { toast.error("SKU gerekli."); return; }
@@ -207,7 +219,13 @@ export function ProductsClient() {
             <div><Label>Ürün Adı *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Örn. Tükenmez Kalem" /></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div><Label>SKU *</Label><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} placeholder="Stok kodunuz" /></div>
-              <div><Label>Barkod</Label><Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} disabled={!!editId} placeholder="868…" /></div>
+              <div>
+                <Label>Barkod</Label>
+                <div className="flex gap-1">
+                  <Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} onBlur={(e) => { if (!editId) void applyLookup(e.target.value); }} disabled={!!editId} placeholder="868…" />
+                  {!editId && <Button type="button" variant="outline" size="icon" title="Kamerayla tara" onClick={() => setScanOpen(true)}><ScanLine className="size-4" /></Button>}
+                </div>
+              </div>
             </div>
             <div><Label>Kategori (opsiyonel)</Label><CatalogPicker kind="category" value={f.category} onChange={(v) => setF({ ...f, category: v })} allLabel="Kategori seç" /></div>
             <div><Label>Marka</Label><CatalogPicker kind="brand" value={f.brand} onChange={(v) => setF({ ...f, brand: v })} allLabel="Marka seç" /></div>
@@ -249,6 +267,8 @@ export function ProductsClient() {
           <Button onClick={submit} disabled={busy || uploading}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
         </div>
       </Modal>
+
+      <BarcodeScanner open={scanOpen} onClose={() => setScanOpen(false)} onScan={onScan} />
     </div>
   );
 }

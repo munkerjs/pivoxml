@@ -44,6 +44,23 @@ export interface SupplierProductRow {
 /** Ürün limiti aşımında fırlatılır (web katmanı mesaja çevirir). */
 export const LIMIT_ERROR = "SUPPLIER_PRODUCT_LIMIT";
 
+export interface BarcodeLookup { name: string; sku: string | null; brand: string | null; category: string | null; barcode: string }
+
+/** Barkodu sistemde (MSC → yoksa feed ürünleri) arar; bulursa ad/sku/marka/kategori döner (dükkân formunu otomatik doldurur). */
+export async function lookupProductByBarcode(tenantId: string, barcode: string): Promise<BarcodeLookup | null> {
+  const b = (barcode ?? "").trim();
+  if (!b) return null;
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards;
+    const [msc] = await tx.select({ name: m.name, sku: m.sku, brand: m.brand, category: m.category }).from(m).where(eq(m.barcode, b)).limit(1);
+    if (msc) return { name: msc.name, sku: msc.sku, brand: msc.brand, category: msc.category, barcode: b };
+    const fp = schema.feedProducts;
+    const [f] = await tx.select({ name: fp.name, sku: fp.sku, brand: fp.brand, category: fp.category }).from(fp).where(or(eq(fp.gtin, b), eq(fp.matchValue, b))).limit(1);
+    if (f && f.name) return { name: f.name, sku: f.sku, brand: f.brand, category: f.category, barcode: b };
+    return null;
+  });
+}
+
 const norm = (v: string | null | undefined) => { const t = (v ?? "").trim(); return t === "" ? null : t; };
 
 /** Dükkânın ürün kaydı. Aynı barkod varsa günceller (limit'e saymaz); yeni ise limit kontrolü yapıp ekler.

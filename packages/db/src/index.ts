@@ -140,9 +140,10 @@ export {
   upsertSupplierProduct, listSupplierProducts, getSupplierProduct, getSupplierProductByMsc, getSupplierProductFacets, updateSupplierProduct,
   countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct,
   setDiscoverable, listDiscoverProducts, getDiscoverProductForOrder,
-  publishDiscoverListing, listDiscoverListings, removeDiscoverListing, getDiscoverCatalogForOrder, decrementDiscoverListingStock, LIMIT_ERROR,
+  publishDiscoverListing, listDiscoverListings, removeDiscoverListing, getDiscoverCatalogForOrder, decrementDiscoverListingStock,
+  lookupProductByBarcode, LIMIT_ERROR,
 } from "./supplier-products";
-export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow, SupplierProductFilter, DiscoverProductRow, DiscoverListingRow } from "./supplier-products";
+export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow, SupplierProductFilter, DiscoverProductRow, DiscoverListingRow, BarcodeLookup } from "./supplier-products";
 export {
   findShopsForBarcode, getSupplierUserId, createSupplierOrder, listShopOrders, listSupplierOrdersForTenant,
   approveShopOrder, rejectShopOrder, shipShopOrder, cancelSupplierOrder, placeDiscoverOrder, listMyDiscoverPurchases,
