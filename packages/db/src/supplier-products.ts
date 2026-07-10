@@ -2,7 +2,7 @@
 // Not: Bu kod tabanında çok-tedarikçili "msc_sources" tablosu YOK. Barkod eşleşmesi bilgi amaçlıdır
 // (supplier_products.mscId set edilir, mevcut MSC'nin fiyat/stoku DEĞİŞTİRİLMEZ). Onayda ise yeni MSC
 // createMasterStockCard ile oluşturulur (supplierId = dükkân). Sipariş yönlendirmesi Faz 2'de bu bağı kullanır.
-import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 import { findMscBySkuOrBarcode, createMasterStockCard } from "./msc";
@@ -83,21 +83,30 @@ export async function upsertSupplierProduct(
   });
 }
 
+export interface SupplierProductFilter {
+  search?: string; status?: string; name?: string; sku?: string; barcode?: string;
+  priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number;
+}
+
 export async function listSupplierProducts(
   tenantId: string,
   supplierId: string,
   page: number,
   pageSize: number,
-  opts?: { search?: string; status?: string },
+  opts?: SupplierProductFilter,
 ): Promise<{ rows: SupplierProductRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const sp = schema.supplierProducts;
-    const conds = [eq(sp.supplierId, supplierId)];
+    const conds: SQL[] = [eq(sp.supplierId, supplierId)];
     if (opts?.status) conds.push(eq(sp.status, opts.status));
-    if (opts?.search) {
-      const q = `%${opts.search}%`;
-      conds.push(or(ilike(sp.name, q), ilike(sp.barcode, q))!);
-    }
+    if (opts?.search) { const q = `%${opts.search}%`; conds.push(or(ilike(sp.name, q), ilike(sp.sku, q), ilike(sp.barcode, q))!); }
+    if (opts?.name) conds.push(ilike(sp.name, `%${opts.name}%`));
+    if (opts?.sku) conds.push(ilike(sp.sku, `%${opts.sku}%`));
+    if (opts?.barcode) conds.push(ilike(sp.barcode, `%${opts.barcode}%`));
+    if (opts?.priceMin != null) conds.push(sql`${sp.price} is not null and ${sp.price}::numeric >= ${opts.priceMin}`);
+    if (opts?.priceMax != null) conds.push(sql`${sp.price} is not null and ${sp.price}::numeric <= ${opts.priceMax}`);
+    if (opts?.stockMin != null) conds.push(gte(sp.stock, opts.stockMin));
+    if (opts?.stockMax != null) conds.push(lte(sp.stock, opts.stockMax));
     const where = and(...conds);
     const [{ c }] = await tx.select({ c: sql<number>`count(*)::int` }).from(sp).where(where);
     const rows = await tx.select().from(sp).where(where)
@@ -144,6 +153,20 @@ export async function getSupplierProductByMsc(tenantId: string, mscId: string): 
       shopName: s.name,
     }).from(sp).innerJoin(s, eq(s.id, sp.supplierId)).where(eq(sp.mscId, mscId)).limit(1);
     return (row as SupplierProductRow & { shopName: string }) ?? null;
+  });
+}
+
+/** Dükkânın ürünlerindeki fiyat/stok min-max sınırları — grid filtre kaydırıcılarını besler. */
+export async function getSupplierProductFacets(tenantId: string, supplierId: string): Promise<{ price: { min: number; max: number }; stock: { min: number; max: number } }> {
+  return withTenant(tenantId, async (tx) => {
+    const sp = schema.supplierProducts;
+    const [r] = await tx.select({
+      pmin: sql<number>`coalesce(floor(min(${sp.price}::numeric)), 0)::int`,
+      pmax: sql<number>`coalesce(ceil(max(${sp.price}::numeric)), 0)::int`,
+      smin: sql<number>`coalesce(min(${sp.stock}), 0)::int`,
+      smax: sql<number>`coalesce(max(${sp.stock}), 0)::int`,
+    }).from(sp).where(eq(sp.supplierId, supplierId));
+    return { price: { min: r?.pmin ?? 0, max: r?.pmax ?? 0 }, stock: { min: r?.smin ?? 0, max: r?.smax ?? 0 } };
   });
 }
 

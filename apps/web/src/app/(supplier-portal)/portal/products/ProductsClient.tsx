@@ -3,7 +3,7 @@ import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Plus, Loader2, Save, ImagePlus, X } from "lucide-react";
-import type { SupplierProductRow, SupplierProductInput } from "@velocity/db";
+import type { SupplierProductRow, SupplierProductInput, SupplierProductFilter } from "@velocity/db";
 import { DataGrid, type RowAction } from "@/components/common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { myProducts, myPortalConfig, setMyPriceVatMode, saveMyProduct, updateMyProduct, myCatalog, addToCatalog, uploadShopImage } from "../actions";
+import { RangeSlider } from "@/components/ui/RangeSlider";
+import { myProducts, myPortalConfig, myProductFacets, setMyPriceVatMode, saveMyProduct, updateMyProduct, myCatalog, addToCatalog, uploadShopImage } from "../actions";
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
   linked: { label: "Satışta", variant: "success" },
@@ -58,6 +59,12 @@ function CatalogPicker({ kind, value, onChange, allLabel }: { kind: "brand" | "c
   );
 }
 
+function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="space-y-1"><span className="text-xs text-muted-foreground">{label}</span>{children}</div>;
+}
+
+type Facets = { price: { min: number; max: number }; stock: { min: number; max: number } };
+
 export function ProductsClient() {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [cfg, setCfg] = React.useState<{ priceVatMode: string; count: number; limit: number }>({ priceVatMode: "included", count: 0, limit: 0 });
@@ -66,9 +73,30 @@ export function ProductsClient() {
   const [f, setF] = React.useState<FormState>(EMPTY);
   const [busy, setBusy] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
+  // Filtreler
+  const [facets, setFacets] = React.useState<Facets>({ price: { min: 0, max: 0 }, stock: { min: 0, max: 0 } });
+  const [draft, setDraft] = React.useState<SupplierProductFilter>({});
+  const [applied, setApplied] = React.useState<SupplierProductFilter>({});
 
-  const refresh = React.useCallback(() => { void myPortalConfig().then(setCfg); }, []);
+  const refresh = React.useCallback(() => { void myPortalConfig().then(setCfg); void myProductFacets().then(setFacets); }, []);
   React.useEffect(() => { refresh(); }, [refresh, reloadKey]);
+  React.useEffect(() => { setReloadKey((k) => k + 1); }, [applied]);
+
+  const pMin = facets.price.min, pMax = Math.max(facets.price.max, facets.price.min + 1);
+  const sMin = facets.stock.min, sMax = Math.max(facets.stock.max, facets.stock.min + 1);
+  const priceVal: [number, number] = [draft.priceMin ?? pMin, draft.priceMax ?? pMax];
+  const stockVal: [number, number] = [draft.stockMin ?? sMin, draft.stockMax ?? sMax];
+  const activeCount = (["name", "sku", "barcode", "status", "priceMin", "priceMax", "stockMin", "stockMax"] as const).filter((k) => applied[k] != null && applied[k] !== "").length;
+
+  const apply = () => {
+    const a: SupplierProductFilter = { name: draft.name || undefined, sku: draft.sku || undefined, barcode: draft.barcode || undefined, status: draft.status || undefined };
+    if (draft.priceMin != null && draft.priceMin > pMin) a.priceMin = draft.priceMin;
+    if (draft.priceMax != null && draft.priceMax < pMax) a.priceMax = draft.priceMax;
+    if (draft.stockMin != null && draft.stockMin > sMin) a.stockMin = draft.stockMin;
+    if (draft.stockMax != null && draft.stockMax < sMax) a.stockMax = draft.stockMax;
+    setApplied(a);
+  };
+  const clearFilters = () => { setDraft({}); setApplied({}); };
 
   const full = cfg.limit > 0 && cfg.count >= cfg.limit;
   const vatLabel = cfg.priceVatMode === "excluded" ? "KDV Hariç" : "KDV Dahil";
@@ -146,7 +174,31 @@ export function ProductsClient() {
         </div>
       </div>
 
-      <DataGrid<SupplierProductRow> columns={columns} fetcher={(q) => myProducts(q)} getRowId={(r) => r.id} rowActions={rowActions} reloadKey={reloadKey} searchPlaceholder="Ürün / barkod ara…" />
+      <DataGrid<SupplierProductRow>
+        columns={columns}
+        fetcher={(q) => myProducts(q, applied)}
+        getRowId={(r) => r.id}
+        rowActions={rowActions}
+        reloadKey={reloadKey}
+        searchPlaceholder="Ürün / SKU / barkod ara…"
+        activeFilterCount={activeCount}
+        onApplyFilters={apply}
+        onClearFilters={clearFilters}
+        filtersSlot={
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <FilterField label="Ürün Adı"><Input value={draft.name ?? ""} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value || undefined }))} placeholder="Ara…" /></FilterField>
+            <FilterField label="SKU"><Input value={draft.sku ?? ""} onChange={(e) => setDraft((d) => ({ ...d, sku: e.target.value || undefined }))} placeholder="Ara…" /></FilterField>
+            <FilterField label="Barkod"><Input value={draft.barcode ?? ""} onChange={(e) => setDraft((d) => ({ ...d, barcode: e.target.value || undefined }))} placeholder="Ara…" /></FilterField>
+            <FilterField label="Durum"><SearchSelect value={draft.status ?? ""} onChange={(v) => setDraft((d) => ({ ...d, status: v || undefined }))} allLabel="Tümü" options={[{ value: "pending", label: "Beklemede" }, { value: "linked", label: "Satışta" }, { value: "rejected", label: "Reddedildi" }]} /></FilterField>
+            <FilterField label={`Stok: ${stockVal[0]} – ${stockVal[1]}`}>
+              <RangeSlider min={sMin} max={sMax} value={stockVal} onChange={([lo, hi]) => setDraft((d) => ({ ...d, stockMin: lo, stockMax: hi }))} />
+            </FilterField>
+            <FilterField label={`Fiyat: ${priceVal[0].toLocaleString("tr-TR")} – ${priceVal[1].toLocaleString("tr-TR")} ₺`}>
+              <RangeSlider min={pMin} max={pMax} value={priceVal} onChange={([lo, hi]) => setDraft((d) => ({ ...d, priceMin: lo, priceMax: hi }))} />
+            </FilterField>
+          </div>
+        }
+      />
 
       <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Ürünü Düzenle" : "Yeni Ürün"} className="w-full max-w-3xl">
         <div className="grid gap-4 lg:grid-cols-[1fr_260px]">

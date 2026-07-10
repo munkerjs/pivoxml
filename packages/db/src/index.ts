@@ -137,10 +137,10 @@ export {
 } from "./supplier-portal";
 export type { ShopInput, ShopRow } from "./supplier-portal";
 export {
-  upsertSupplierProduct, listSupplierProducts, getSupplierProduct, getSupplierProductByMsc, updateSupplierProduct,
+  upsertSupplierProduct, listSupplierProducts, getSupplierProduct, getSupplierProductByMsc, getSupplierProductFacets, updateSupplierProduct,
   countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, LIMIT_ERROR,
 } from "./supplier-products";
-export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow } from "./supplier-products";
+export type { SupplierProductInput, SupplierProductRow, ShopProductPoolRow, SupplierProductFilter } from "./supplier-products";
 export {
   findShopsForBarcode, getSupplierUserId, createSupplierOrder, listShopOrders, listSupplierOrdersForTenant,
   approveShopOrder, rejectShopOrder, shipShopOrder, cancelSupplierOrder,

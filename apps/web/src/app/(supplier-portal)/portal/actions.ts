@@ -3,18 +3,24 @@
 import { currentSupplier } from "@/lib/tenant";
 import {
   listSupplierProducts, upsertSupplierProduct, updateSupplierProduct, getSupplierProduct,
-  getShop, getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog,
-  LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput,
+  getShop, getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog, getSupplierProductFacets,
+  LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput, type SupplierProductFilter,
 } from "@velocity/db";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
-export async function myProducts(q: DataGridQuery, status?: string): Promise<{ rows: SupplierProductRow[]; total: number }> {
+export async function myProducts(q: DataGridQuery, filter?: SupplierProductFilter): Promise<{ rows: SupplierProductRow[]; total: number }> {
   const s = await currentSupplier();
   if (!s) return { rows: [], total: 0 };
   return listSupplierProducts(s.tenantId, s.supplierId, q.pageIndex, q.pageSize, {
-    search: q.globalFilter || undefined, status: status || undefined,
+    ...filter, search: q.globalFilter || filter?.search,
   });
+}
+
+export async function myProductFacets(): Promise<{ price: { min: number; max: number }; stock: { min: number; max: number } }> {
+  const s = await currentSupplier();
+  if (!s) return { price: { min: 0, max: 0 }, stock: { min: 0, max: 0 } };
+  return getSupplierProductFacets(s.tenantId, s.supplierId);
 }
 
 export async function myLimits(): Promise<{ count: number; limit: number }> {
