@@ -385,14 +385,16 @@ export async function searchMscBySku(tenantId: string, query: string, limit = 20
 }
 
 export interface MscDiscoverHit { id: string; name: string; sku: string | null; barcode: string | null; brand: string | null; image: string | null }
-/** Keşfet'e yayınlama seçici için zengin arama: ad/SKU/barkod ile eşleşir, görsel + marka döner. */
-export async function searchMscForDiscover(tenantId: string, query: string, limit = 20): Promise<MscDiscoverHit[]> {
+/** Keşfet'e yayınlama seçici için zengin arama/gezinme: boş sorgu = tüm ürünler (ada göre), offset ile sayfalanır. Görsel + marka döner. */
+export async function searchMscForDiscover(tenantId: string, query: string, limit = 20, offset = 0): Promise<MscDiscoverHit[]> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    const q = `%${query}%`;
-    const rows = await tx.select({ id: c.id, name: c.name, sku: c.sku, barcode: c.barcode, brand: c.brand, images: c.images }).from(c)
-      .where(sql`(${c.sku} ilike ${q} or ${c.name} ilike ${q} or ${c.barcode} ilike ${q})`)
-      .orderBy(asc(c.name)).limit(limit);
+    const term = query.trim();
+    const base = tx.select({ id: c.id, name: c.name, sku: c.sku, barcode: c.barcode, brand: c.brand, images: c.images }).from(c);
+    const filtered = term
+      ? base.where(sql`(${c.sku} ilike ${`%${term}%`} or ${c.name} ilike ${`%${term}%`} or ${c.barcode} ilike ${`%${term}%`})`)
+      : base;
+    const rows = await filtered.orderBy(asc(c.name)).limit(limit).offset(offset);
     return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku, barcode: r.barcode, brand: r.brand, image: (r.images as string[] | null)?.[0] ?? null }));
   });
 }

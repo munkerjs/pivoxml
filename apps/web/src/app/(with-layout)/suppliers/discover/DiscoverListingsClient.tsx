@@ -30,6 +30,10 @@ export function DiscoverListingsClient() {
   const [q, setQ] = React.useState("");
   const [results, setResults] = React.useState<MscDiscoverHit[]>([]);
   const [searching, setSearching] = React.useState(false);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [hasMore, setHasMore] = React.useState(false);
+  const offsetRef = React.useRef(0);
+  const qRef = React.useRef("");
   const [picked, setPicked] = React.useState<{ id: string; name: string; basePrice: number } | null>(null);
   const [markup, setMarkup] = React.useState("20");
   const [stock, setStock] = React.useState("0");
@@ -45,21 +49,38 @@ export function DiscoverListingsClient() {
   const applyFilters = () => { setApplied({ onlyInStock }); reload(); };
   const clearFilters = () => { setOnlyInStock(false); setApplied({ onlyInStock: false }); reload(); };
 
-  // canlı arama (debounce)
-  React.useEffect(() => {
-    if (!open) return;
-    const term = q.trim();
-    if (term.length < 2 || picked) { setResults([]); return; }
+  const SEARCH_PAGE = 20;
+  // ilk sayfayı yükle (boş sorgu = tüm ürünler); sorgu değişince baştan
+  const loadFirst = React.useCallback(async (term: string) => {
+    qRef.current = term; offsetRef.current = 0;
     setSearching(true);
-    const h = setTimeout(async () => { setResults(await searchMscAction(term)); setSearching(false); }, 250);
+    const rows = await searchMscAction(term, 0);
+    setResults(rows); offsetRef.current = rows.length; setHasMore(rows.length === SEARCH_PAGE); setSearching(false);
+  }, []);
+  const loadMore = React.useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const rows = await searchMscAction(qRef.current, offsetRef.current);
+    setResults((prev) => [...prev, ...rows]); offsetRef.current += rows.length; setHasMore(rows.length === SEARCH_PAGE); setLoadingMore(false);
+  }, [loadingMore, hasMore]);
+
+  // modal açılınca + sorgu değişince (debounce); seçiliyken arama yapma
+  React.useEffect(() => {
+    if (!open || picked) return;
+    const h = setTimeout(() => { void loadFirst(q.trim()); }, 200);
     return () => clearTimeout(h);
-  }, [q, open, picked]);
+  }, [q, open, picked, loadFirst]);
+
+  const onResultsScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) void loadMore();
+  };
 
   const pick = async (id: string) => {
     const b = await mscBaseAction(id);
     if (b) { setPicked({ id, name: b.name, basePrice: b.basePrice }); setResults([]); setQ(b.name); }
   };
-  const openNew = () => { setPicked(null); setQ(""); setResults([]); setMarkup("20"); setStock("0"); setDelivery("3"); setOpen(true); };
+  const openNew = () => { setPicked(null); setQ(""); setResults([]); setHasMore(false); setMarkup("20"); setStock("0"); setDelivery("3"); setOpen(true); };
   const clearPick = () => { setPicked(null); setQ(""); setResults([]); };
 
   const preview = picked ? picked.basePrice * (1 + (parseFloat(markup) || 0) / 100) : 0;
@@ -135,14 +156,14 @@ export function DiscoverListingsClient() {
       <Modal open={open} onClose={() => setOpen(false)} title="Keşfet'e Ürün Ekle" className="max-w-lg">
         <div className="space-y-3">
           <div>
-            <Label>Ürün ara (yayınlanmış ürünlerim)</Label>
+            <Label>Ürün seç (aramak için yazın ya da listeden seçin)</Label>
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => { setQ(e.target.value); if (picked) setPicked(null); }} placeholder="Ad / SKU / barkod… (en az 2 karakter)" className="pl-8" autoFocus />
+              <Input value={q} onChange={(e) => { setQ(e.target.value); if (picked) setPicked(null); }} placeholder="Ad / SKU / barkod ara…" className="pl-8" autoFocus />
               {searching && <Loader2 className="absolute right-2.5 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
             </div>
-            {!picked && results.length > 0 && (
-              <div className="mt-1 max-h-72 overflow-auto rounded-md border">
+            {!picked && (
+              <div onScroll={onResultsScroll} className="mt-1 max-h-80 overflow-auto rounded-md border">
                 {results.map((m) => (
                   <button key={m.id} type="button" onClick={() => pick(m.id)} className="flex w-full items-center gap-2.5 border-b px-2.5 py-2 text-left last:border-0 hover:bg-accent">
                     {m.image
@@ -158,10 +179,10 @@ export function DiscoverListingsClient() {
                     </div>
                   </button>
                 ))}
+                {loadingMore && <div className="flex items-center justify-center py-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" /></div>}
+                {!searching && results.length === 0 && <p className="px-2.5 py-6 text-center text-xs text-muted-foreground">Ürün bulunamadı.</p>}
+                {!loadingMore && !hasMore && results.length > 0 && <p className="py-2 text-center text-[11px] text-muted-foreground">Tüm ürünler listelendi.</p>}
               </div>
-            )}
-            {!picked && !searching && q.trim().length >= 2 && results.length === 0 && (
-              <p className="mt-1 text-xs text-muted-foreground">Eşleşen ürün yok.</p>
             )}
           </div>
 

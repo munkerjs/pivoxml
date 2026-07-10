@@ -40,10 +40,11 @@ export async function fetchDiscoverListingsPage(q: {
   return { rows: rows.slice(start, start + q.pageSize), total };
 }
 
-export async function searchMscAction(q: string): Promise<MscDiscoverHit[]> {
+/** Keşfet'e ekleme seçici: boş sorgu = tüm ürünler (ada göre); offset ile sonsuz kaydırma. Sayfa boyutu 20. */
+export async function searchMscAction(q: string, offset = 0): Promise<MscDiscoverHit[]> {
   const t = await currentTenantId();
-  if (!t || !q.trim()) return [];
-  return searchMscForDiscover(t, q.trim(), 15);
+  if (!t) return [];
+  return searchMscForDiscover(t, q.trim(), 20, offset);
 }
 
 /** Ürünün Keşfet baz fiyatı = son nihai KDV-dahil satış fiyatı (kâr %=0). */
