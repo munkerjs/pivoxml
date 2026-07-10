@@ -3,8 +3,10 @@
 import { currentSupplier } from "@/lib/tenant";
 import {
   listSupplierProducts, upsertSupplierProduct, updateSupplierProduct, getSupplierProduct,
-  getShop, LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput,
+  getShop, getPortalConfig, setPriceVatMode, listCatalog, addCatalogItem,
+  LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput, type CatalogItem,
 } from "@velocity/db";
+import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/common/DataGrid";
 
 export async function myProducts(q: DataGridQuery, status?: string): Promise<{ rows: SupplierProductRow[]; total: number }> {
@@ -22,10 +24,52 @@ export async function myLimits(): Promise<{ count: number; limit: number }> {
   return { count: shop?.productCount ?? 0, limit: shop?.productLimit ?? 0 };
 }
 
+/** Dükkânın fiyat KDV modu + limit bilgisi (form üstü). */
+export async function myPortalConfig(): Promise<{ priceVatMode: string; count: number; limit: number }> {
+  const s = await currentSupplier();
+  if (!s) return { priceVatMode: "included", count: 0, limit: 0 };
+  const [cfg, shop] = await Promise.all([getPortalConfig(s.tenantId, s.supplierId), getShop(s.tenantId, s.supplierId)]);
+  return { priceVatMode: cfg?.priceVatMode ?? "included", count: shop?.productCount ?? 0, limit: shop?.productLimit ?? 0 };
+}
+
+export async function setMyPriceVatMode(mode: "included" | "excluded"): Promise<{ ok: boolean }> {
+  const s = await currentSupplier();
+  if (!s) return { ok: false };
+  await setPriceVatMode(s.tenantId, s.supplierId, mode);
+  return { ok: true };
+}
+
+/** Marka/kategori listesi (tenant kataloğu) — panelde selectbox besler. */
+export async function myCatalog(kind: "brand" | "category"): Promise<CatalogItem[]> {
+  const s = await currentSupplier();
+  if (!s) return [];
+  return listCatalog(s.tenantId, kind);
+}
+
+export async function addToCatalog(kind: "brand" | "category", value: string): Promise<{ ok: boolean; value?: string; error?: string }> {
+  const s = await currentSupplier();
+  if (!s) return { ok: false, error: "Oturum bulunamadı." };
+  if (!value.trim()) return { ok: false, error: "Değer boş olamaz." };
+  try { const r = await addCatalogItem(s.tenantId, kind, value.trim()); return { ok: true, value: r.value }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Görsel yükleme — telefondan/kameradan da (accept image + capture). */
+export async function uploadShopImage(fd: FormData): Promise<{ ok: boolean; url?: string; error?: string }> {
+  const s = await currentSupplier();
+  if (!s) return { ok: false, error: "Oturum bulunamadı." };
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Dosya yok." };
+  try { const url = await saveUploadedImage(file, "shop"); return { ok: true, url }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 export async function saveMyProduct(input: SupplierProductInput): Promise<{ ok: boolean; status?: string; error?: string }> {
   const s = await currentSupplier();
   if (!s) return { ok: false, error: "Oturum bulunamadı." };
   if (!input.name?.trim()) return { ok: false, error: "Ürün adı gerekli." };
+  if (!input.sku?.trim()) return { ok: false, error: "SKU gerekli." };
+  if (!input.supplyCommitment) return { ok: false, error: "Tedarik taahhüdünü onaylamalısınız." };
   try {
     const r = await upsertSupplierProduct(s.tenantId, s.supplierId, input);
     return { ok: true, status: r.status };
