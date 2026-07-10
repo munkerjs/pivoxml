@@ -185,7 +185,7 @@ export function ProductsClient() {
         onApplyFilters={apply}
         onClearFilters={clearFilters}
         filtersSlot={
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3">
             <FilterField label="Ürün Adı"><Input value={draft.name ?? ""} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value || undefined }))} placeholder="Ara…" /></FilterField>
             <FilterField label="SKU"><Input value={draft.sku ?? ""} onChange={(e) => setDraft((d) => ({ ...d, sku: e.target.value || undefined }))} placeholder="Ara…" /></FilterField>
             <FilterField label="Barkod"><Input value={draft.barcode ?? ""} onChange={(e) => setDraft((d) => ({ ...d, barcode: e.target.value || undefined }))} placeholder="Ara…" /></FilterField>
@@ -200,9 +200,9 @@ export function ProductsClient() {
         }
       />
 
-      <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Ürünü Düzenle" : "Yeni Ürün"} className="w-full max-w-3xl">
-        <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
-          {/* Sol: bilgiler */}
+      <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Ürünü Düzenle" : "Yeni Ürün"} className="w-full max-w-2xl">
+        <div className="space-y-4">
+          {/* Bilgiler */}
           <div className="space-y-3">
             <div><Label>Ürün Adı *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Örn. Tükenmez Kalem" /></div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -222,10 +222,10 @@ export function ProductsClient() {
             <div><Label>Açıklama</Label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} rows={3} className="w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring" placeholder="Ürün açıklaması…" /></div>
           </div>
 
-          {/* Sağ: görseller (çoklu) */}
+          {/* Görseller (çoklu) — en altta */}
           <div>
             <Label>Görseller {f.images.length > 0 && <span className="text-muted-foreground">({f.images.length})</span>}</Label>
-            <div className="mt-1 grid grid-cols-3 gap-2 lg:grid-cols-2">
+            <div className="mt-1 grid grid-cols-4 gap-2 sm:grid-cols-6">
               {f.images.map((src, i) => (
                 <div key={i} className="group relative aspect-square overflow-hidden rounded border">
                   <img src={src} alt="" className="size-full object-cover" />
