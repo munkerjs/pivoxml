@@ -140,3 +140,8 @@ export {
   countSupplierProducts, listReviewQueue, approveSupplierProduct, rejectSupplierProduct, LIMIT_ERROR,
 } from "./supplier-products";
 export type { SupplierProductInput, SupplierProductRow } from "./supplier-products";
+export {
+  findShopsForBarcode, getSupplierUserId, createSupplierOrder, listShopOrders, listSupplierOrdersForTenant,
+  approveShopOrder, rejectShopOrder, shipShopOrder, cancelSupplierOrder,
+} from "./supplier-orders";
+export type { ShopForBarcode, SupplierOrderInput, SupplierOrderRow } from "./supplier-orders";

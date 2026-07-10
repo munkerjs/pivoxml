@@ -1,0 +1,110 @@
+// Faz 2: dükkâna iletilen sipariş kalemleri (snapshot). Tetik manuel; durum geçişleri burada.
+import { and, desc, eq, sql } from "drizzle-orm";
+import { getDb, withTenant } from "./client";
+import * as schema from "./schema";
+
+export interface ShopForBarcode { supplierId: string; shopName: string; fulfillmentMode: string; productPrice: string | null }
+
+export interface SupplierOrderInput {
+  supplierId: string; channelId?: string | null; externalOrderNo: string; customerName?: string | null;
+  productName: string; barcode?: string | null; sku?: string | null; quantity: number; unitPrice?: string | null;
+  mscId?: string | null; fulfillmentMode: string;
+}
+
+export interface SupplierOrderRow {
+  id: string; supplierId: string; channelId: string | null; externalOrderNo: string; customerName: string | null;
+  productName: string; barcode: string | null; sku: string | null; quantity: number; unitPrice: string | null;
+  mscId: string | null; fulfillmentMode: string;
+  status: "awaiting" | "approved" | "shipped" | "rejected" | "cancelled";
+  trackingNumber: string | null; cargoProvider: string | null; note: string | null;
+  createdAt: Date; updatedAt: Date;
+}
+
+/** Barkodu satan (linked) aktif dükkânlar — tetik modalı bunu kullanır. */
+export async function findShopsForBarcode(tenantId: string, barcode: string): Promise<ShopForBarcode[]> {
+  const b = (barcode ?? "").trim();
+  if (!b) return [];
+  return withTenant(tenantId, async (tx) => {
+    const sp = schema.supplierProducts, po = schema.supplierPortal, s = schema.suppliers;
+    const rows = await tx.select({
+      supplierId: sp.supplierId, shopName: s.name, fulfillmentMode: po.fulfillmentMode, productPrice: sp.price,
+    }).from(sp)
+      .innerJoin(po, eq(po.supplierId, sp.supplierId))
+      .innerJoin(s, eq(s.id, sp.supplierId))
+      .where(and(eq(sp.barcode, b), eq(sp.status, "linked"), eq(po.status, "active")));
+    return rows as ShopForBarcode[];
+  });
+}
+
+/** supplier rolündeki kullanıcının id'si (bildirim için). */
+export async function getSupplierUserId(tenantId: string, supplierId: string): Promise<string | null> {
+  const db = getDb();
+  const r = await db.select({ userId: schema.memberships.userId }).from(schema.memberships)
+    .where(and(eq(schema.memberships.tenantId, tenantId), eq(schema.memberships.supplierId, supplierId), eq(schema.memberships.role, "supplier")))
+    .limit(1);
+  return r[0]?.userId ?? null;
+}
+
+export async function createSupplierOrder(tenantId: string, input: SupplierOrderInput): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.insert(schema.supplierOrders).values({
+      tenantId, supplierId: input.supplierId, channelId: input.channelId ?? null,
+      externalOrderNo: input.externalOrderNo, customerName: input.customerName ?? null,
+      productName: input.productName, barcode: input.barcode ?? null, sku: input.sku ?? null,
+      quantity: Math.max(1, Math.round(input.quantity || 1)), unitPrice: input.unitPrice ?? null,
+      mscId: input.mscId ?? null, fulfillmentMode: input.fulfillmentMode, status: "awaiting",
+    }).returning({ id: schema.supplierOrders.id });
+    return { id: row.id };
+  });
+}
+
+export async function listShopOrders(
+  tenantId: string, supplierId: string, page: number, pageSize: number, status?: string,
+): Promise<{ rows: SupplierOrderRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const so = schema.supplierOrders;
+    const conds = [eq(so.supplierId, supplierId)];
+    if (status) conds.push(eq(so.status, status));
+    const where = and(...conds);
+    const [{ c }] = await tx.select({ c: sql<number>`count(*)::int` }).from(so).where(where);
+    const rows = await tx.select().from(so).where(where).orderBy(desc(so.createdAt)).limit(pageSize).offset(page * pageSize);
+    return { rows: rows as SupplierOrderRow[], total: c };
+  });
+}
+
+export async function listSupplierOrdersForTenant(
+  tenantId: string, page: number, pageSize: number, status?: string,
+): Promise<{ rows: (SupplierOrderRow & { shopName: string })[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const so = schema.supplierOrders, s = schema.suppliers;
+    const where = status ? eq(so.status, status) : undefined;
+    const [{ c }] = await tx.select({ c: sql<number>`count(*)::int` }).from(so).where(where);
+    const rows = await tx.select({
+      id: so.id, supplierId: so.supplierId, channelId: so.channelId, externalOrderNo: so.externalOrderNo,
+      customerName: so.customerName, productName: so.productName, barcode: so.barcode, sku: so.sku,
+      quantity: so.quantity, unitPrice: so.unitPrice, mscId: so.mscId, fulfillmentMode: so.fulfillmentMode,
+      status: so.status, trackingNumber: so.trackingNumber, cargoProvider: so.cargoProvider, note: so.note,
+      createdAt: so.createdAt, updatedAt: so.updatedAt, shopName: s.name,
+    }).from(so).innerJoin(s, eq(s.id, so.supplierId)).where(where)
+      .orderBy(desc(so.createdAt)).limit(pageSize).offset(page * pageSize);
+    return { rows: rows as (SupplierOrderRow & { shopName: string })[], total: c };
+  });
+}
+
+async function setStatus(tenantId: string, id: string, patch: Record<string, unknown>, supplierId?: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    const so = schema.supplierOrders;
+    const conds = [eq(so.id, id)];
+    if (supplierId) conds.push(eq(so.supplierId, supplierId));
+    await tx.update(so).set({ ...patch, updatedAt: new Date() }).where(and(...conds));
+  });
+}
+
+export const approveShopOrder = (tenantId: string, supplierId: string, id: string) =>
+  setStatus(tenantId, id, { status: "approved" }, supplierId);
+export const rejectShopOrder = (tenantId: string, supplierId: string, id: string, note?: string) =>
+  setStatus(tenantId, id, { status: "rejected", note: note ?? null }, supplierId);
+export const shipShopOrder = (tenantId: string, supplierId: string, id: string, trackingNumber: string, cargoProvider?: string) =>
+  setStatus(tenantId, id, { status: "shipped", trackingNumber, cargoProvider: cargoProvider ?? null }, supplierId);
+export const cancelSupplierOrder = (tenantId: string, id: string) =>
+  setStatus(tenantId, id, { status: "cancelled" });
