@@ -53,7 +53,7 @@ export { getManualSyncSettings, setManualSyncSettings, listTenantsWithManualSync
 export type { PublicationRow, PublicationInput, PublicationStatus, MscPublishTarget, PublishTargetFilter, PublishFilterFacets } from "./msc-publications";
 export {
   createNotification, createNotificationsForTenants, listMyNotifications, listMyNotificationsPage,
-  unreadNotificationCount, markNotificationRead, markAllNotificationsRead,
+  unreadNotificationCount, listUserNotifications, countUserUnread, markNotificationRead, markAllNotificationsRead,
 } from "./notifications";
 export type { NotificationRow, NewNotification, NotificationLevel, NotificationSource } from "./notifications";
 export {

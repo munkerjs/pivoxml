@@ -94,6 +94,37 @@ export async function unreadNotificationCount(tenantId: string, userId: string):
   });
 }
 
+/** YALNIZ bu kullanıcıya özel bildirimler (tenant-geneli broadcast HARİÇ) — dükkân/portal paneli için. */
+export async function listUserNotifications(tenantId: string, userId: string, limit = 30): Promise<NotificationRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const n = schema.notifications, r = schema.notificationReads;
+    const rows = await tx
+      .select({
+        id: n.id, tenantId: n.tenantId, userId: n.userId, title: n.title, body: n.body,
+        level: n.level, link: n.link, source: n.source, createdAt: n.createdAt,
+        read: sql<boolean>`${r.id} is not null`,
+      })
+      .from(n)
+      .leftJoin(r, and(eq(r.notificationId, n.id), eq(r.userId, userId)))
+      .where(eq(n.userId, userId))
+      .orderBy(desc(n.createdAt))
+      .limit(limit);
+    return rows as NotificationRow[];
+  });
+}
+
+export async function countUserUnread(tenantId: string, userId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const n = schema.notifications, r = schema.notificationReads;
+    const [{ value }] = await tx
+      .select({ value: sql<number>`count(*)::int` })
+      .from(n)
+      .leftJoin(r, and(eq(r.notificationId, n.id), eq(r.userId, userId)))
+      .where(and(eq(n.userId, userId), isNull(r.id)));
+    return value;
+  });
+}
+
 /** Tek bildirimi okundu işaretler (idempotent). */
 export async function markNotificationRead(tenantId: string, userId: string, notificationId: string): Promise<void> {
   await withTenant(tenantId, async (tx) => {

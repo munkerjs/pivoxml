@@ -1,7 +1,7 @@
 "use server";
 // Dükkân paneli bildirimleri — dükkân kullanıcısının kendi bildirimleri (scope: currentSupplier + userId).
 import { currentSupplier, currentUserId } from "@/lib/tenant";
-import { listMyNotifications, unreadNotificationCount, markNotificationRead, markAllNotificationsRead, type NotificationRow } from "@velocity/db";
+import { listUserNotifications, countUserUnread, markNotificationRead, markAllNotificationsRead, type NotificationRow } from "@velocity/db";
 
 async function ctx() {
   const [s, uid] = await Promise.all([currentSupplier(), currentUserId()]);
@@ -12,8 +12,8 @@ export async function myNotifications(): Promise<{ rows: NotificationRow[]; unre
   const c = await ctx();
   if (!c) return { rows: [], unread: 0 };
   const [rows, unread] = await Promise.all([
-    listMyNotifications(c.tenantId, c.uid, 30),
-    unreadNotificationCount(c.tenantId, c.uid),
+    listUserNotifications(c.tenantId, c.uid, 30),
+    countUserUnread(c.tenantId, c.uid),
   ]);
   return { rows, unread };
 }
@@ -21,7 +21,7 @@ export async function myNotifications(): Promise<{ rows: NotificationRow[]; unre
 export async function myUnreadCount(): Promise<number> {
   const c = await ctx();
   if (!c) return 0;
-  return unreadNotificationCount(c.tenantId, c.uid);
+  return countUserUnread(c.tenantId, c.uid);
 }
 
 export async function markNotif(id: string): Promise<void> {
