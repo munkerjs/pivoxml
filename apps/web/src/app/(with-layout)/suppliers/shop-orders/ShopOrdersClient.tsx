@@ -1,14 +1,14 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Ban, Repeat, ChevronLeft, ChevronRight, Send } from "lucide-react";
+import { Loader2, Ban, Repeat, ChevronLeft, ChevronRight, Send, BellRing } from "lucide-react";
 import type { ShopForBarcode } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
-import { tenantShopOrders, cancelOrderAction, resendShops, resendOrder, type TenantShopOrder } from "./actions";
+import { tenantShopOrders, cancelOrderAction, resendShops, resendOrder, remindOrderAction, type TenantShopOrder } from "./actions";
 
 const PAGE = 20;
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
@@ -48,6 +48,14 @@ export function ShopOrdersClient() {
     setBusy(null);
     if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
     toast.success("İptal edildi"); void load(page, status);
+  };
+
+  const remind = async (o: TenantShopOrder) => {
+    setBusy(o.id);
+    const r = await remindOrderAction(o);
+    setBusy(null);
+    if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
+    toast.success("Dükkâna hatırlatma gönderildi (bildirim + e-posta).");
   };
 
   const openResend = async (o: TenantShopOrder) => {
@@ -94,6 +102,7 @@ export function ShopOrdersClient() {
                   <td className="px-3 py-2 font-mono text-xs">{o.trackingNumber ?? "—"}{o.cargoProvider ? <div className="text-muted-foreground">{o.cargoProvider}</div> : null}</td>
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
+                      {o.status === "awaiting" && <Button variant="ghost" size="sm" onClick={() => remind(o)} disabled={busy === o.id}><BellRing className="size-4" /> Hatırlat</Button>}
                       {o.status === "rejected" && <Button variant="ghost" size="sm" onClick={() => openResend(o)}><Repeat className="size-4" /> Yeniden Gönder</Button>}
                       {(o.status === "awaiting" || o.status === "approved") && <Button variant="ghost" size="sm" onClick={() => cancel(o)} disabled={busy === o.id}><Ban className="size-4" /> İptal</Button>}
                     </div>
