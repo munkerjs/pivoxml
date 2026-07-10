@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Package, ClipboardList } from "lucide-react";
+import { Package, ClipboardList, Compass } from "lucide-react";
 
 const ITEMS = [
   { href: "/portal/products", label: "Ürünler", icon: Package },
   { href: "/portal/orders", label: "Siparişler", icon: ClipboardList },
+  { href: "/portal/discover", label: "Keşfet", icon: Compass },
 ];
 
 export function PortalNav() {

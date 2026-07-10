@@ -1,7 +1,7 @@
 "use server";
 // Tenant: dükkânların girdiği ürün havuzu. Ürünler burada tutulur; satmak istenince "Kataloğa Al".
 import { currentTenantId } from "@/lib/tenant";
-import { listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, listShops, type ShopProductPoolRow } from "@velocity/db";
+import { listAllShopProducts, takeIntoCatalog, rejectSupplierProduct, listShops, setDiscoverable, type ShopProductPoolRow } from "@velocity/db";
 
 export type PoolRow = ShopProductPoolRow;
 
@@ -23,6 +23,14 @@ export async function takeIntoCatalogAction(id: string): Promise<{ ok: boolean; 
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
   try { const r = await takeIntoCatalog(t, id); return { ok: true, linkedExisting: r.linkedExisting }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Ürünü Keşfet'e aç/kapat + ürün başına komisyon %'si. */
+export async function setDiscoverableAction(id: string, discoverable: boolean, markupPct: number | null): Promise<{ ok: boolean; error?: string }> {
+  const t = await currentTenantId();
+  if (!t) return { ok: false, error: "Oturum bulunamadı." };
+  try { await setDiscoverable(t, id, discoverable, markupPct); return { ok: true }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

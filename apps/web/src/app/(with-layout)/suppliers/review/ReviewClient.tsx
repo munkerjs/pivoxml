@@ -1,11 +1,14 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, X, ChevronLeft, ChevronRight, PackagePlus } from "lucide-react";
+import { Loader2, X, ChevronLeft, ChevronRight, PackagePlus, Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { shopProductsPool, poolShopsAction, takeIntoCatalogAction, rejectAction, type PoolRow } from "./actions";
+import { shopProductsPool, poolShopsAction, takeIntoCatalogAction, rejectAction, setDiscoverableAction, type PoolRow } from "./actions";
 
 const PAGE = 20;
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
@@ -51,6 +54,21 @@ export function PoolClient() {
     toast.success("Reddedildi"); void load(page, status, shopId);
   };
 
+  // Keşfet
+  const [disc, setDisc] = React.useState<PoolRow | null>(null);
+  const [dEnabled, setDEnabled] = React.useState(false);
+  const [dMarkup, setDMarkup] = React.useState("20");
+  const openDiscover = (r: PoolRow) => { setDisc(r); setDEnabled(r.discoverable); setDMarkup(r.discoverMarkupPct ?? "20"); };
+  const saveDiscover = async () => {
+    if (!disc) return;
+    setBusy(disc.id);
+    const res = await setDiscoverableAction(disc.id, dEnabled, dEnabled ? (parseFloat(dMarkup) || 0) : null);
+    setBusy(null);
+    if (!res.ok) { toast.error(res.error ?? "İşlem başarısız"); return; }
+    toast.success(dEnabled ? `Keşfet'e açıldı (%${dMarkup} komisyon).` : "Keşfet'ten kaldırıldı.");
+    setDisc(null); void load(page, status, shopId);
+  };
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -90,6 +108,7 @@ export function PoolClient() {
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
                       {r.status !== "linked" && <Button variant="ghost" size="sm" onClick={() => take(r)} disabled={busy === r.id}><PackagePlus className="size-4" /> Kataloğa Al</Button>}
+                      {r.status === "linked" && <Button variant="ghost" size="sm" onClick={() => openDiscover(r)} disabled={busy === r.id}><Compass className="size-4" /> {r.discoverable ? `Keşfet %${r.discoverMarkupPct ?? 0}` : "Keşfet"}</Button>}
                       {r.status === "pending" && <Button variant="ghost" size="sm" onClick={() => reject(r)} disabled={busy === r.id}><X className="size-4" /></Button>}
                     </div>
                   </td>
@@ -105,6 +124,27 @@ export function PoolClient() {
         <span className="text-sm text-muted-foreground">Toplam {total} · Sayfa {page + 1}</span>
         <Button variant="outline" size="sm" onClick={() => load(page + 1, status, shopId)} disabled={loading || (page + 1) * PAGE >= total}>Sonraki <ChevronRight className="size-4" /></Button>
       </div>
+
+      <Modal open={!!disc} onClose={() => setDisc(null)} title="Keşfet'te Yayınla" className="max-w-sm">
+        {disc && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">{disc.name} · dükkân fiyatı {disc.price ?? "—"} ₺</p>
+            <label className="flex items-center gap-2 rounded-md border p-2 text-sm">
+              <input type="checkbox" checked={dEnabled} onChange={(e) => setDEnabled(e.target.checked)} />
+              <span>Bu ürünü diğer mağazalarda (Keşfet) göster</span>
+            </label>
+            <div>
+              <Label>Komisyon (%)</Label>
+              <Input value={dMarkup} onChange={(e) => setDMarkup(e.target.value.replace(/[^\d.,]/g, ""))} inputMode="decimal" disabled={!dEnabled} placeholder="20" />
+              {dEnabled && disc.price && <p className="mt-1 text-xs text-muted-foreground">Keşfet satış fiyatı ≈ {(parseFloat(String(disc.price)) * (1 + (parseFloat(dMarkup) || 0) / 100)).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} ₺ (satıcı: Platform)</p>}
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => setDisc(null)}>Vazgeç</Button>
+              <Button onClick={saveDiscover} disabled={busy === disc.id}>{busy === disc.id ? <Loader2 className="size-4 animate-spin" /> : <Compass className="size-4" />} Kaydet</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
