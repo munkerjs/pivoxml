@@ -258,9 +258,14 @@ export async function takeIntoCatalog(tenantId: string, id: string): Promise<{ m
 // ————————————————————————— Keşfet (dükkânlar-arası pazar) —————————————————————————
 
 export interface DiscoverProductRow {
-  id: string; name: string; barcode: string | null; brand: string | null; category: string | null;
+  kind: "shop" | "catalog"; id: string; name: string; barcode: string | null; brand: string | null; category: string | null;
   description: string | null; images: string[]; stock: number;
   markupPct: number; basePrice: number; price: number; // price = komisyon dahil (hesaplanan)
+}
+
+export interface DiscoverListingRow {
+  id: string; mscId: string; name: string; barcode: string | null; brand: string | null; images: string[];
+  markupPct: string; price: string; stock: number; active: boolean;
 }
 
 /** Tenant: bir dükkân ürününü Keşfet'e açar/kapatır + komisyon %'sini ayarlar (yalnız satıştaki ürün). */
@@ -273,27 +278,77 @@ export async function setDiscoverable(tenantId: string, id: string, discoverable
   return { ok: true };
 }
 
-/** Keşfet listesi: BAŞKA dükkânların açtığı (discoverable, satışta, stok>0) ürünler.
- *  Kaynak dükkân GİZLİ; fiyat = price*(1+komisyon/100) okuma anında hesaplanır (fiyat güncellenince otomatik yansır). */
+/** Keşfet listesi: BAŞKA dükkânların açtığı ürünler + tenant'ın kendi katalog Keşfet ürünleri (UNION).
+ *  Dükkân ürününde fiyat=price*(1+komisyon) hesaplanır (fiyat güncellenince yansır); katalog ürününde snapshot fiyat. Kaynak GİZLİ. */
 export async function listDiscoverProducts(
   tenantId: string, viewerSupplierId: string, page: number, pageSize: number,
-  opts?: { search?: string; category?: string },
+  opts?: { search?: string },
 ): Promise<{ rows: DiscoverProductRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
-    const sp = schema.supplierProducts;
-    const conds: SQL[] = [eq(sp.discoverable, true), eq(sp.status, "linked"), sql`${sp.supplierId} <> ${viewerSupplierId}`, sql`${sp.stock} > 0`, sql`${sp.price} is not null`];
-    if (opts?.category) conds.push(eq(sp.category, opts.category));
-    if (opts?.search) { const q = `%${opts.search}%`; conds.push(or(ilike(sp.name, q), ilike(sp.barcode, q), ilike(sp.brand, q))!); }
-    const where = and(...conds);
-    const [{ c }] = await tx.select({ c: sql<number>`count(*)::int` }).from(sp).where(where);
-    const priceExpr = sql<number>`round(${sp.price}::numeric * (1 + coalesce(${sp.discoverMarkupPct}, 0) / 100), 2)::float`;
-    const rows = await tx.select({
-      id: sp.id, name: sp.name, barcode: sp.barcode, brand: sp.brand, category: sp.category,
-      description: sp.description, images: sp.images, stock: sp.stock,
-      markupPct: sql<number>`coalesce(${sp.discoverMarkupPct}, 0)::float`,
-      basePrice: sql<number>`${sp.price}::float`, price: priceExpr,
-    }).from(sp).where(where).orderBy(desc(sp.updatedAt)).limit(pageSize).offset(page * pageSize);
-    return { rows: rows as DiscoverProductRow[], total: c };
+    const like = opts?.search ? `%${opts.search}%` : null;
+    const union = sql`
+      (select 'shop'::text as kind, sp.id, sp.name, sp.barcode, sp.brand, sp.category, sp.images, sp.stock,
+              coalesce(sp.discover_markup_pct,0)::float as markup_pct, sp.price::float as base_price,
+              round(sp.price::numeric*(1+coalesce(sp.discover_markup_pct,0)/100),2)::float as price, sp.updated_at
+       from supplier_products sp
+       where sp.discoverable=true and sp.status='linked' and sp.supplier_id <> ${viewerSupplierId} and sp.stock>0 and sp.price is not null)
+      union all
+      (select 'catalog'::text as kind, dl.id, m.name, m.barcode, m.brand, m.category, m.images, dl.stock,
+              dl.markup_pct::float as markup_pct, dl.price::float as base_price, dl.price::float as price, dl.updated_at
+       from discover_listings dl join master_stock_cards m on m.id=dl.msc_id
+       where dl.active=true and dl.stock>0)`;
+    const filt = like ? sql`where u.name ilike ${like} or u.barcode ilike ${like} or u.brand ilike ${like}` : sql``;
+    const cntRes = await tx.execute(sql`select count(*)::int as c from (${union}) u ${filt}`);
+    const total = Number((cntRes as unknown as { c: number }[])[0]?.c ?? 0);
+    const res = await tx.execute(sql`select * from (${union}) u ${filt} order by u.updated_at desc limit ${pageSize} offset ${page * pageSize}`);
+    const rows = (res as unknown as Record<string, unknown>[]).map((r) => ({
+      kind: r.kind as "shop" | "catalog", id: String(r.id), name: String(r.name),
+      barcode: r.barcode as string | null, brand: r.brand as string | null, category: r.category as string | null,
+      description: null, images: (r.images as string[]) ?? [], stock: Number(r.stock),
+      markupPct: Number(r.markup_pct), basePrice: Number(r.base_price), price: Number(r.price),
+    }));
+    return { rows, total };
+  });
+}
+
+/** Tenant: kendi MSC'sini Keşfet'e yayınlar/günceller (fiyat + kâr + stok snapshot). */
+export async function publishDiscoverListing(tenantId: string, mscId: string, markupPct: number, price: number, stock: number): Promise<{ id: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const dl = schema.discoverListings;
+    const [ex] = await tx.select({ id: dl.id }).from(dl).where(and(eq(dl.tenantId, tenantId), eq(dl.mscId, mscId))).limit(1);
+    if (ex) { await tx.update(dl).set({ markupPct: String(markupPct), price: String(price), stock: Math.max(0, Math.round(stock)), active: true, updatedAt: new Date() }).where(eq(dl.id, ex.id)); return { id: ex.id }; }
+    const [row] = await tx.insert(dl).values({ tenantId, mscId, markupPct: String(markupPct), price: String(price), stock: Math.max(0, Math.round(stock)), active: true }).returning({ id: dl.id });
+    return { id: row.id };
+  });
+}
+
+export async function listDiscoverListings(tenantId: string): Promise<DiscoverListingRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const dl = schema.discoverListings, m = schema.masterStockCards;
+    const rows = await tx.select({ id: dl.id, mscId: dl.mscId, name: m.name, barcode: m.barcode, brand: m.brand, images: m.images, markupPct: dl.markupPct, price: dl.price, stock: dl.stock, active: dl.active })
+      .from(dl).innerJoin(m, eq(m.id, dl.mscId)).where(eq(dl.tenantId, tenantId)).orderBy(desc(dl.updatedAt));
+    return rows as DiscoverListingRow[];
+  });
+}
+
+export async function removeDiscoverListing(tenantId: string, id: string): Promise<void> {
+  await withTenant(tenantId, async (tx) => { await tx.delete(schema.discoverListings).where(eq(schema.discoverListings.id, id)); });
+}
+
+/** Keşfet katalog siparişi için: aktif listeleme + MSC bilgisi (fiyat snapshot). */
+export async function getDiscoverCatalogForOrder(tenantId: string, id: string): Promise<{ id: string; mscId: string; name: string; barcode: string | null; sku: string | null; price: number; stock: number } | null> {
+  return withTenant(tenantId, async (tx) => {
+    const dl = schema.discoverListings, m = schema.masterStockCards;
+    const [row] = await tx.select({ id: dl.id, mscId: dl.mscId, name: m.name, barcode: m.barcode, sku: m.sku, price: sql<number>`${dl.price}::float`, stock: dl.stock })
+      .from(dl).innerJoin(m, eq(m.id, dl.mscId)).where(and(eq(dl.id, id), eq(dl.active, true))).limit(1);
+    return row ?? null;
+  });
+}
+
+/** Katalog Keşfet siparişi sonrası stok düşümü. */
+export async function decrementDiscoverListingStock(tenantId: string, id: string, qty: number): Promise<void> {
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.discoverListings).set({ stock: sql`greatest(0, ${schema.discoverListings.stock} - ${qty})`, updatedAt: new Date() }).where(eq(schema.discoverListings.id, id));
   });
 }
 

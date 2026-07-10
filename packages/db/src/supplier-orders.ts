@@ -2,18 +2,18 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
-import { getDiscoverProductForOrder } from "./supplier-products";
+import { getDiscoverProductForOrder, getDiscoverCatalogForOrder, decrementDiscoverListingStock } from "./supplier-products";
 
 export interface ShopForBarcode { supplierId: string; shopName: string; fulfillmentMode: string; productPrice: string | null }
 
 export interface SupplierOrderInput {
-  supplierId: string; buyerSupplierId?: string | null; channelId?: string | null; externalOrderNo: string; customerName?: string | null;
+  supplierId: string | null; buyerSupplierId?: string | null; channelId?: string | null; externalOrderNo: string; customerName?: string | null;
   productName: string; barcode?: string | null; sku?: string | null; quantity: number; unitPrice?: string | null;
   mscId?: string | null; fulfillmentMode: string;
 }
 
 export interface SupplierOrderRow {
-  id: string; supplierId: string; buyerSupplierId: string | null; channelId: string | null; externalOrderNo: string; customerName: string | null;
+  id: string; supplierId: string | null; buyerSupplierId: string | null; channelId: string | null; externalOrderNo: string; customerName: string | null;
   productName: string; barcode: string | null; sku: string | null; quantity: number; unitPrice: string | null;
   mscId: string | null; fulfillmentMode: string;
   status: "awaiting" | "approved" | "shipped" | "rejected" | "cancelled";
@@ -85,8 +85,8 @@ export async function listSupplierOrdersForTenant(
       customerName: so.customerName, productName: so.productName, barcode: so.barcode, sku: so.sku,
       quantity: so.quantity, unitPrice: so.unitPrice, mscId: so.mscId, fulfillmentMode: so.fulfillmentMode,
       status: so.status, trackingNumber: so.trackingNumber, cargoProvider: so.cargoProvider, note: so.note,
-      createdAt: so.createdAt, updatedAt: so.updatedAt, shopName: s.name,
-    }).from(so).innerJoin(s, eq(s.id, so.supplierId)).where(where)
+      createdAt: so.createdAt, updatedAt: so.updatedAt, shopName: sql<string>`coalesce(${s.name}, 'Platform (Katalog)')`,
+    }).from(so).leftJoin(s, eq(s.id, so.supplierId)).where(where)
       .orderBy(desc(so.createdAt)).limit(pageSize).offset(page * pageSize);
     return { rows: rows as (SupplierOrderRow & { shopName: string })[], total: c };
   });
@@ -112,26 +112,36 @@ export const cancelSupplierOrder = (tenantId: string, id: string) =>
 
 // ————————————————————————— Keşfet siparişi (dükkânlar-arası) —————————————————————————
 
-/** Dükkân B, Keşfet'ten bir ürün sipariş eder → kaynak dükkâna (A) supplier_order düşer.
- *  buyerSupplierId = B. Kaynak gizli; fiyat komisyon dahil snapshot. */
+/** Keşfet siparişi. kind='shop' → kaynak dükkâna sipariş; kind='catalog' → tenant kendi ürününü karşılar (supplierId=null). */
 export async function placeDiscoverOrder(
-  tenantId: string, buyerSupplierId: string, productId: string, quantity: number,
-): Promise<{ ok: boolean; orderId?: string; sourceSupplierId?: string; productName?: string; quantity?: number; error?: string }> {
+  tenantId: string, buyerSupplierId: string, kind: "shop" | "catalog", productId: string, quantity: number,
+): Promise<{ ok: boolean; orderId?: string; sourceSupplierId?: string | null; productName?: string; quantity?: number; error?: string }> {
+  const qty = Math.max(1, Math.round(quantity || 1));
+  const orderNo = "KESFET-" + Date.now().toString(36).toUpperCase();
+
+  if (kind === "catalog") {
+    const prod = await getDiscoverCatalogForOrder(tenantId, productId);
+    if (!prod) return { ok: false, error: "Ürün Keşfet'te bulunamadı." };
+    if (qty > prod.stock) return { ok: false, error: `Yeterli stok yok (mevcut: ${prod.stock}).` };
+    const r = await createSupplierOrder(tenantId, {
+      supplierId: null, buyerSupplierId, mscId: prod.mscId, externalOrderNo: orderNo, customerName: "Keşfet siparişi (katalog)",
+      productName: prod.name, barcode: prod.barcode, sku: prod.sku, quantity: qty, unitPrice: String(prod.price), fulfillmentMode: "pickup",
+    });
+    await decrementDiscoverListingStock(tenantId, productId, qty);
+    return { ok: true, orderId: r.id, sourceSupplierId: null, productName: prod.name, quantity: qty };
+  }
+
   const prod = await getDiscoverProductForOrder(tenantId, buyerSupplierId, productId);
   if (!prod) return { ok: false, error: "Ürün Keşfet'te bulunamadı." };
-  const qty = Math.max(1, Math.round(quantity || 1));
   if (qty > prod.stock) return { ok: false, error: `Yeterli stok yok (mevcut: ${prod.stock}).` };
-  // kaynak dükkânın teslim modu
   const mode = await withTenant(tenantId, async (tx) => {
     const [p] = await tx.select({ m: schema.supplierPortal.fulfillmentMode }).from(schema.supplierPortal)
       .where(eq(schema.supplierPortal.supplierId, prod.supplierId)).limit(1);
     return p?.m ?? "pickup";
   });
-  const orderNo = "KESFET-" + Date.now().toString(36).toUpperCase();
   const r = await createSupplierOrder(tenantId, {
     supplierId: prod.supplierId, buyerSupplierId, externalOrderNo: orderNo, customerName: "Keşfet siparişi",
-    productName: prod.name, barcode: prod.barcode, sku: prod.sku, quantity: qty, unitPrice: String(prod.price),
-    fulfillmentMode: mode,
+    productName: prod.name, barcode: prod.barcode, sku: prod.sku, quantity: qty, unitPrice: String(prod.price), fulfillmentMode: mode,
   });
   return { ok: true, orderId: r.id, sourceSupplierId: prod.supplierId, productName: prod.name, quantity: qty };
 }

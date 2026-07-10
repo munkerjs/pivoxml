@@ -19,10 +19,12 @@ export async function tenantShopOrders(page: number, pageSize: number, status?: 
 export async function remindOrderAction(o: TenantShopOrder): Promise<{ ok: boolean; error?: string }> {
   const t = await currentTenantId();
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
+  if (!o.supplierId) return { ok: false, error: "Bu sipariş kendi katalog ürününüz — hatırlatma göndermeye gerek yok." };
+  const supplierId = o.supplierId;
   try {
-    const uid = await getSupplierUserId(t, o.supplierId);
+    const uid = await getSupplierUserId(t, supplierId);
     if (uid) await createNotification(t, { userId: uid, title: "Sipariş hatırlatması", body: `${o.productName} × ${o.quantity} — onayınız bekleniyor.`, level: "warning", link: "/portal/orders" });
-    await mailShopOrder(t, o.supplierId, { externalOrderNo: o.externalOrderNo, productName: o.productName, quantity: o.quantity }, "reminder");
+    await mailShopOrder(t, supplierId, { externalOrderNo: o.externalOrderNo, productName: o.productName, quantity: o.quantity }, "reminder");
     return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

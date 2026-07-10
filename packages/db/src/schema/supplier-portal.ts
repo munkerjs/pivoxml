@@ -67,7 +67,7 @@ export const supplierProducts = pgTable("supplier_products", {
 export const supplierOrders = pgTable("supplier_orders", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
-  supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "cascade" }), // null = tenant kendi katalog ürününü karşılar (Keşfet katalog siparişi)
   buyerSupplierId: uuid("buyer_supplier_id"), // Keşfet: siparişi veren dükkân (varsa dükkânlar-arası sipariş)
   channelId: uuid("channel_id"),
   externalOrderNo: text("external_order_no").notNull(),
@@ -88,4 +88,20 @@ export const supplierOrders = pgTable("supplier_orders", {
 }, (t) => ({
   bySupplier: index("supplier_orders_tenant_supplier_idx").on(t.tenantId, t.supplierId, t.status),
   byStatus: index("supplier_orders_tenant_status_idx").on(t.tenantId, t.status),
+}));
+
+/** Tenant'ın KENDİ ürünlerini (MSC) Keşfet'e koyması. Fiyat = ürünün nihai KDV-dahil fiyatı × (1+kâr%),
+ *  yayın anında snapshot alınır; Keşfet'e özel stok. Shop'lar bunları "Platform" olarak görür. */
+export const discoverListings = pgTable("discover_listings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  mscId: uuid("msc_id").notNull().references(() => masterStockCards.id, { onDelete: "cascade" }),
+  markupPct: numeric("markup_pct", { precision: 6, scale: 2 }).notNull().default("0"),
+  price: numeric("price").notNull().default("0"), // Keşfet satış fiyatı (KDV dahil, kâr dahil) — snapshot
+  stock: integer("stock").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  uq: uniqueIndex("discover_listings_msc_uq").on(t.tenantId, t.mscId),
 }));

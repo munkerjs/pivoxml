@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
-  ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox,
+  ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass,
 } from "lucide-react";
 
 export interface NavItem {
@@ -30,6 +30,7 @@ export const appNav: NavGroup[] = [
       { label: "Dükkânlar (Portal)", href: "/suppliers/shops", icon: Store },
       { label: "Dükkân Ürünleri", href: "/suppliers/review", icon: Inbox },
       { label: "Dükkân Siparişleri", href: "/suppliers/shop-orders", icon: ClipboardCheck },
+      { label: "Keşfet (Ürünlerim)", href: "/suppliers/discover", icon: Compass },
     ],
   },
   {

@@ -47,7 +47,7 @@ export function DiscoverClient() {
     const n = parseInt(qty, 10) || 0;
     if (n < 1) { toast.error("Adet en az 1 olmalı."); return; }
     setBusy(true);
-    const r = await placeOrder(order.id, n);
+    const r = await placeOrder(order.kind, order.id, n);
     setBusy(false);
     if (!r.ok) { toast.error(r.error ?? "Sipariş başarısız"); return; }
     toast.success("Siparişiniz alındı — hazırlanınca bilgilendirileceksiniz.");
