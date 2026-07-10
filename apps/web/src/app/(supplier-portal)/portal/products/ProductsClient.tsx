@@ -2,7 +2,7 @@
 import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Plus, Loader2, Save, ImagePlus } from "lucide-react";
+import { Plus, Loader2, Save, ImagePlus, X } from "lucide-react";
 import type { SupplierProductRow, SupplierProductInput, CatalogItem } from "@velocity/db";
 import { DataGrid, type RowAction } from "@/components/common/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -28,8 +28,8 @@ const fmtTR = (raw: string) => {
 };
 const toDecimal = (display: string) => (display || "").replace(/\./g, "").replace(",", ".");
 
-type FormState = { name: string; sku: string; barcode: string; brand: string; category: string; description: string; price: string; stock: string; image: string; commit: boolean };
-const EMPTY: FormState = { name: "", sku: "", barcode: "", brand: "", category: "", description: "", price: "", stock: "0", image: "", commit: false };
+type FormState = { name: string; sku: string; barcode: string; brand: string; category: string; description: string; price: string; stock: string; images: string[]; commit: boolean };
+const EMPTY: FormState = { name: "", sku: "", barcode: "", brand: "", category: "", description: "", price: "", stock: "0", images: [], commit: false };
 
 function CatalogPicker({ kind, value, onChange, allLabel }: { kind: "brand" | "category"; value: string; onChange: (v: string) => void; allLabel: string }) {
   const [opts, setOpts] = React.useState<CatalogItem[]>([]);
@@ -78,19 +78,23 @@ export function ProductsClient() {
     setEditId(r.id);
     setF({ name: r.name, sku: r.sku ?? "", barcode: r.barcode ?? "", brand: r.brand ?? "", category: r.category ?? "",
       description: r.description ?? "", price: r.price ? fmtTR(String(r.price).replace(".", ",")) : "", stock: String(r.stock),
-      image: r.images?.[0] ?? "", commit: r.supplyCommitment });
+      images: r.images ?? [], commit: r.supplyCommitment });
     setOpen(true);
   };
 
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file) return;
+    const files = Array.from(e.target.files ?? []); if (!files.length) return;
+    e.target.value = "";
     setUploading(true);
-    const fd = new FormData(); fd.append("file", file);
-    const r = await uploadShopImage(fd);
+    for (const file of files) {
+      const fd = new FormData(); fd.append("file", file);
+      const r = await uploadShopImage(fd);
+      if (r.ok && r.url) setF((s) => ({ ...s, images: [...s.images, r.url!] }));
+      else toast.error(r.error ?? "Yüklenemedi");
+    }
     setUploading(false);
-    if (!r.ok || !r.url) { toast.error(r.error ?? "Yüklenemedi"); return; }
-    setF((s) => ({ ...s, image: r.url! }));
   };
+  const removeImage = (i: number) => setF((s) => ({ ...s, images: s.images.filter((_, j) => j !== i) }));
 
   const submit = async () => {
     if (!f.name.trim()) { toast.error("Ürün adı gerekli."); return; }
@@ -100,7 +104,7 @@ export function ProductsClient() {
     const input: SupplierProductInput = {
       name: f.name, sku: f.sku, barcode: f.barcode || null, brand: f.brand || null, category: f.category || null,
       description: f.description || null, price: f.price ? toDecimal(f.price) : null, stock: parseInt(f.stock, 10) || 0,
-      images: f.image.trim() ? [f.image.trim()] : [], supplyCommitment: f.commit,
+      images: f.images, supplyCommitment: f.commit,
     };
     const r = editId ? await updateMyProduct(editId, input) : await saveMyProduct(input);
     setBusy(false);
@@ -144,41 +148,55 @@ export function ProductsClient() {
 
       <DataGrid<SupplierProductRow> columns={columns} fetcher={(q) => myProducts(q)} getRowId={(r) => r.id} rowActions={rowActions} reloadKey={reloadKey} searchPlaceholder="Ürün / barkod ara…" />
 
-      <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Ürünü Düzenle" : "Yeni Ürün"} className="max-w-lg">
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Ürün Adı *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Örn. Tükenmez Kalem" /></div>
-            <div><Label>SKU *</Label><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} placeholder="Stok kodunuz" /></div>
+      <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Ürünü Düzenle" : "Yeni Ürün"} className="w-full max-w-3xl">
+        <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
+          {/* Sol: bilgiler */}
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Label>Ürün Adı *</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Örn. Tükenmez Kalem" /></div>
+              <div><Label>SKU *</Label><Input value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} placeholder="Stok kodunuz" /></div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Label>Barkod</Label><Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} disabled={!!editId} placeholder="868…" /></div>
+              <div><Label>Marka</Label><CatalogPicker kind="brand" value={f.brand} onChange={(v) => setF({ ...f, brand: v })} allLabel="Marka seç" /></div>
+            </div>
+            <div><Label>Kategori (opsiyonel)</Label><CatalogPicker kind="category" value={f.category} onChange={(v) => setF({ ...f, category: v })} allLabel="Kategori seç" /></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><Label>Fiyat ({vatLabel})</Label><Input value={f.price} onChange={(e) => setF({ ...f, price: fmtTR(e.target.value) })} inputMode="decimal" placeholder="0,00" /></div>
+              <div><Label>Stok</Label><Input value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value.replace(/\D/g, "") })} inputMode="numeric" /></div>
+            </div>
+            <label className="flex items-start gap-2 rounded-md border p-2 text-sm">
+              <input type="checkbox" checked={f.commit} onChange={(e) => setF({ ...f, commit: e.target.checked })} className="mt-0.5" />
+              <span>Ürün satılırsa <strong>tedarik etmek zorunda olduğumu</strong> kabul ediyorum.</span>
+            </label>
+            <div><Label>Açıklama</Label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} rows={3} className="w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring" placeholder="Ürün açıklaması…" /></div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Barkod</Label><Input value={f.barcode} onChange={(e) => setF({ ...f, barcode: e.target.value })} disabled={!!editId} placeholder="868…" /></div>
-            <div><Label>Marka</Label><CatalogPicker kind="brand" value={f.brand} onChange={(v) => setF({ ...f, brand: v })} allLabel="Marka seç" /></div>
-          </div>
-          <div><Label>Kategori (opsiyonel)</Label><CatalogPicker kind="category" value={f.category} onChange={(v) => setF({ ...f, category: v })} allLabel="Kategori seç" /></div>
-          <div className="grid grid-cols-2 gap-3">
-            <div><Label>Fiyat ({vatLabel})</Label><Input value={f.price} onChange={(e) => setF({ ...f, price: fmtTR(e.target.value) })} inputMode="decimal" placeholder="0,00" /></div>
-            <div><Label>Stok</Label><Input value={f.stock} onChange={(e) => setF({ ...f, stock: e.target.value.replace(/\D/g, "") })} inputMode="numeric" /></div>
-          </div>
-          <label className="flex items-start gap-2 rounded-md border p-2 text-sm">
-            <input type="checkbox" checked={f.commit} onChange={(e) => setF({ ...f, commit: e.target.checked })} className="mt-0.5" />
-            <span>Ürün satılırsa <strong>tedarik etmek zorunda olduğumu</strong> kabul ediyorum.</span>
-          </label>
-          <div><Label>Açıklama</Label><textarea value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} rows={3} className="w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring" placeholder="Ürün açıklaması…" /></div>
+
+          {/* Sağ: görseller (çoklu) */}
           <div>
-            <Label>Görsel</Label>
-            <div className="flex items-center gap-3">
-              {f.image ? <img src={f.image} alt="" className="size-16 rounded border object-cover" /> : <div className="flex size-16 items-center justify-center rounded border bg-muted text-muted-foreground"><ImagePlus className="size-5" /></div>}
-              <label className="cursor-pointer">
-                <input type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile} />
-                <span className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-accent">{uploading ? <Loader2 className="size-4 animate-spin" /> : <ImagePlus className="size-4" />} {f.image ? "Değiştir" : "Yükle / Fotoğraf çek"}</span>
+            <Label>Görseller {f.images.length > 0 && <span className="text-muted-foreground">({f.images.length})</span>}</Label>
+            <div className="mt-1 grid grid-cols-3 gap-2 lg:grid-cols-2">
+              {f.images.map((src, i) => (
+                <div key={i} className="group relative aspect-square overflow-hidden rounded border">
+                  <img src={src} alt="" className="size-full object-cover" />
+                  {i === 0 && <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white">Kapak</span>}
+                  <button type="button" onClick={() => removeImage(i)} className="absolute right-1 top-1 rounded-full bg-black/60 p-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100"><X className="size-3.5" /></button>
+                </div>
+              ))}
+              <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded border border-dashed text-muted-foreground hover:bg-accent">
+                <input type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={onFile} />
+                {uploading ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}
+                <span className="text-[11px]">Ekle / Çek</span>
               </label>
             </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">İlk görsel kapak olur. Telefondan çekebilirsiniz.</p>
           </div>
-          {editId && <p className="text-xs text-muted-foreground">Barkod değiştirilemez. Fiyat/stok güncellemeleriniz anında yansır.</p>}
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Vazgeç</Button>
-            <Button onClick={submit} disabled={busy || uploading}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
-          </div>
+        </div>
+
+        {editId && <p className="mt-3 text-xs text-muted-foreground">Barkod değiştirilemez. Fiyat/stok güncellemeleriniz anında yansır.</p>}
+        <div className="mt-4 flex justify-end gap-2 border-t pt-3">
+          <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Vazgeç</Button>
+          <Button onClick={submit} disabled={busy || uploading}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Kaydet</Button>
         </div>
       </Modal>
     </div>
