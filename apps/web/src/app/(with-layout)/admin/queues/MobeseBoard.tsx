@@ -1,13 +1,13 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Activity, Pause, Play, RotateCcw, RefreshCw, CalendarClock, FileClock } from "lucide-react";
+import { Activity, Pause, Play, RotateCcw, RefreshCw, CalendarClock, FileClock, ListTree, Trash2, ArrowUpToLine } from "lucide-react";
 import type { BlogPlanAdminRow } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { getMobeseOverview, pauseQueue, retryQueueFailed, getContentPlans, type MobeseOverview } from "./actions";
+import { getMobeseOverview, pauseQueue, retryQueueFailed, getContentPlans, getLiveJobs, jobAction, type MobeseOverview, type LiveJobRow } from "./actions";
 
 const ago = (ms: number | null) => {
   if (ms == null) return "—";
@@ -16,6 +16,25 @@ const ago = (ms: number | null) => {
   if (s < 3600) return `${Math.round(s / 60)} dk önce`;
   return `${Math.round(s / 3600)} sa önce`;
 };
+
+const inMin = (ms: number | null) => {
+  if (ms == null) return "—";
+  const s = Math.round((ms - Date.now()) / 1000);
+  if (s <= 0) return "şimdi";
+  if (s < 60) return `${s} sn sonra`;
+  if (s < 3600) return `${Math.round(s / 60)} dk sonra`;
+  return `${Math.round(s / 3600)} sa sonra`;
+};
+
+const STATE_BADGE: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "success" }> = {
+  active: { label: "Çalışıyor", variant: "success" },
+  waiting: { label: "Bekliyor", variant: "secondary" },
+  delayed: { label: "Zamanlanmış", variant: "outline" },
+  failed: { label: "Hatalı", variant: "destructive" },
+  completed: { label: "Bitti", variant: "outline" },
+};
+
+const TRIGGER_TR: Record<string, string> = { manual: "elle", cron: "zamanlayıcı", schedule: "zamanlayıcı", auto: "otomatik" };
 
 function Stat({ label, value, tone }: { label: string; value: number; tone: "muted" | "blue" | "amber" | "red" | "green" }) {
   const color = { muted: "text-foreground", blue: "text-sky-600", amber: "text-amber-600", red: "text-destructive", green: "text-emerald-600" }[tone];
@@ -30,11 +49,13 @@ function Stat({ label, value, tone }: { label: string; value: number; tone: "mut
 export function MobeseBoard() {
   const [ov, setOv] = React.useState<MobeseOverview | null>(null);
   const [plans, setPlans] = React.useState<BlogPlanAdminRow[]>([]);
+  const [jobs, setJobs] = React.useState<LiveJobRow[] | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = React.useState<number | null>(null);
 
   const refresh = React.useCallback(async () => {
     try { const o = await getMobeseOverview(); setOv(o); setUpdatedAt(Date.now()); } catch { /* sessiz */ }
+    try { setJobs(await getLiveJobs()); } catch { /* sessiz */ }
   }, []);
 
   React.useEffect(() => {
@@ -47,6 +68,12 @@ export function MobeseBoard() {
   const doPause = async (key: string, paused: boolean) => {
     setBusy(key); await pauseQueue(key, paused); await refresh(); setBusy(null);
     toast.success(paused ? "Kuyruk duraklatıldı" : "Kuyruk devam ediyor");
+  };
+  const doJob = async (queueKey: string, id: string, action: "retry" | "remove" | "promote") => {
+    const r = await jobAction(queueKey, id, action);
+    if (!r.ok) { toast.error(r.error ?? "İşlem başarısız"); return; }
+    toast.success(action === "retry" ? "Yeniden kuyruğa alındı" : action === "remove" ? "İş silindi" : "Öne alındı");
+    refresh();
   };
   const doRetry = async (key: string) => {
     setBusy(key); const r = await retryQueueFailed(key); await refresh(); setBusy(null);
@@ -119,6 +146,49 @@ export function MobeseBoard() {
           );
         })}
       </div>
+
+      {/* Canlı işler: hangi müşterinin hangi işi, ne zaman kuyruğa girdi / ne zaman çalışacak */}
+      <Card>
+        <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><ListTree className="size-4" /> Kuyruktaki İşler {jobs && <span className="text-sm font-normal text-muted-foreground">({jobs.length})</span>}</CardTitle></CardHeader>
+        <CardContent>
+          {!jobs ? <p className="text-sm text-muted-foreground">Yükleniyor…</p>
+          : jobs.length === 0 ? <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">Şu anda kuyrukta iş yok. Zamanı gelen işler burada belirir.</p>
+          : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader><TableRow>
+                  <TableHead>Durum</TableHead><TableHead>Kuyruk</TableHead><TableHead>Müşteri</TableHead><TableHead>İş</TableHead>
+                  <TableHead>Tetik</TableHead><TableHead>Kuyruğa Girdi</TableHead><TableHead>Çalışma Zamanı</TableHead><TableHead>Deneme</TableHead><TableHead></TableHead>
+                </TableRow></TableHeader>
+                <TableBody>
+                  {jobs.map((j) => {
+                    const sb = STATE_BADGE[j.state] ?? { label: j.state, variant: "outline" as const };
+                    return (
+                      <TableRow key={`${j.queueKey}:${j.id}:${j.state}`}>
+                        <TableCell><Badge variant={sb.variant}>{sb.label}</Badge>{j.failedReason && <div className="mt-0.5 max-w-[260px] truncate text-[11px] text-destructive" title={j.failedReason}>{j.failedReason}</div>}</TableCell>
+                        <TableCell className="whitespace-nowrap text-sm">{j.queueLabel}</TableCell>
+                        <TableCell className="text-sm">{j.tenantName ?? (j.tenantId ? j.tenantId.slice(0, 8) : "—")}</TableCell>
+                        <TableCell className="max-w-[220px] truncate text-sm" title={j.subject}>{j.subject}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{j.trigger ? (TRIGGER_TR[j.trigger] ?? j.trigger) : "—"}</TableCell>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{ago(j.enqueuedAt)}</TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">{j.state === "delayed" ? <span className="font-medium text-sky-600">{inMin(j.runAt)}</span> : j.state === "active" ? <span className="text-amber-600">{ago(j.processedOn)} başladı</span> : "—"}</TableCell>
+                        <TableCell className="text-xs tabular-nums">{j.attemptsMade}</TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-1">
+                            {j.state === "failed" && <Button variant="ghost" size="icon" className="size-7" title="Yeniden dene" onClick={() => doJob(j.queueKey, j.id, "retry")}><RotateCcw className="size-3.5" /></Button>}
+                            {j.state === "delayed" && <Button variant="ghost" size="icon" className="size-7" title="Şimdi çalıştır" onClick={() => doJob(j.queueKey, j.id, "promote")}><ArrowUpToLine className="size-3.5" /></Button>}
+                            {j.state !== "active" && <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" title="Sil" onClick={() => doJob(j.queueKey, j.id, "remove")}><Trash2 className="size-3.5" /></Button>}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Zamanlı işler özeti */}
       <Card>

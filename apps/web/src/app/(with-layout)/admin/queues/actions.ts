@@ -1,6 +1,6 @@
 "use server";
 import * as cron from "cron-parser";
-import { listScheduledFeedsAdmin, setFeedScheduleStatus, getFeedTenant, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, listBlogPlansAdmin, type BlogPlanAdminRow } from "@velocity/db";
+import { listScheduledFeedsAdmin, setFeedScheduleStatus, getFeedTenant, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, listBlogPlansAdmin, getTenantNames, type BlogPlanAdminRow } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import { feedQueue, connection, WORKER_HEARTBEAT_KEY, enqueueFeedRun } from "@/lib/feeds/queue";
 import { scrapeQueue } from "@/lib/scraper/queue";
@@ -200,3 +200,81 @@ export async function runFeedNow(feedId: string): Promise<{ ok: boolean; error?:
   await enqueueFeedRun({ tenantId, feedId, trigger: "manual" });
   return { ok: true };
 }
+
+// ————— Canlı iş listesi (tüm kuyruklar, müşteri adıyla) —————
+
+export interface LiveJobRow {
+  queueKey: string; queueLabel: string;
+  id: string; state: JobState;
+  tenantId: string | null; tenantName: string | null;
+  /** İşin ne olduğu: feed/scrape/blog/görünürlük + payload kimliği. */
+  subject: string;
+  trigger: string | null;
+  /** Kuyruğa eklendiği an (ms) — "kaç dk önce kuyruğa geldi" bundan hesaplanır. */
+  enqueuedAt: number | null;
+  /** delayed işler için planlanan çalışma anı (ms). */
+  runAt: number | null;
+  processedOn: number | null;
+  attemptsMade: number;
+  failedReason: string | null;
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function jobSubject(queueKey: string, data: any): string {
+  if (!data) return "—";
+  if (queueKey === "feed") return data.feedName ? `Feed: ${data.feedName}` : data.feedId ? `Feed ${String(data.feedId).slice(0, 8)}` : "Feed senkron";
+  if (queueKey === "scrape") return data.targetId ? `Hedef ${String(data.targetId).slice(0, 8)}` : "Rakip tarama";
+  if (queueKey === "blog") return data.planId ? `Plan ${String(data.planId).slice(0, 8)}` : "Blog üretimi";
+  if (queueKey === "visibility") return data.targetId ? `Site ${String(data.targetId).slice(0, 8)}` : "AI görünürlük ölçümü";
+  return "—";
+}
+
+/** Tüm kuyruklardaki bekleyen/aktif/gecikmeli/başarısız işleri müşteri adıyla listeler. */
+export async function getLiveJobs(states: JobState[] = ["active", "waiting", "delayed", "failed"], perState = 50): Promise<LiveJobRow[]> {
+  await requirePlatformAdmin();
+  const out: LiveJobRow[] = [];
+  for (const { key, label, q } of QUEUE_REG) {
+    for (const state of states) {
+      let jobs: any[] = [];
+      try { jobs = await q.getJobs([state], 0, perState - 1, false); } catch { continue; }
+      for (const j of jobs) {
+        if (!j) continue;
+        const ts = j.timestamp ?? null;
+        out.push({
+          queueKey: key, queueLabel: label,
+          id: String(j.id), state,
+          tenantId: j.data?.tenantId ?? null, tenantName: null,
+          subject: jobSubject(key, j.data),
+          trigger: j.data?.trigger ?? null,
+          enqueuedAt: ts,
+          runAt: state === "delayed" && ts != null ? ts + (j.delay ?? 0) : null,
+          processedOn: j.processedOn ?? null,
+          attemptsMade: j.attemptsMade ?? 0,
+          failedReason: j.failedReason ? String(j.failedReason).slice(0, 300) : null,
+        });
+      }
+    }
+  }
+  // Müşteri adlarını tek sorguda çöz
+  const names = await getTenantNames(out.map((r) => r.tenantId ?? "").filter(Boolean));
+  for (const r of out) if (r.tenantId) r.tenantName = names[r.tenantId] ?? null;
+  // Aktif → bekleyen → gecikmeli → başarısız; kendi içinde en yeni üstte
+  const rank: Record<string, number> = { active: 0, waiting: 1, delayed: 2, failed: 3, completed: 4 };
+  out.sort((a, b) => (rank[a.state] - rank[b.state]) || ((b.enqueuedAt ?? 0) - (a.enqueuedAt ?? 0)));
+  return out;
+}
+
+/** Herhangi bir kuyruktan tek işi yeniden dener / siler / öne alır. */
+export async function jobAction(queueKey: string, id: string, action: "retry" | "remove" | "promote"): Promise<{ ok: boolean; error?: string }> {
+  await requirePlatformAdmin();
+  const q = byKey(queueKey); if (!q) return { ok: false, error: "Kuyruk yok" };
+  try {
+    const job = await q.getJob(id);
+    if (!job) return { ok: false, error: "İş bulunamadı" };
+    if (action === "retry") await job.retry();
+    else if (action === "remove") await job.remove();
+    else await job.promote();
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */

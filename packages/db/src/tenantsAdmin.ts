@@ -209,3 +209,12 @@ export async function adminAssignPackage(
 export async function setPlatformAdmin(userId: string, value: boolean, db: Database = getDb()): Promise<void> {
   await db.update(schema.users).set({ isPlatformAdmin: value }).where(eq(schema.users.id, userId));
 }
+
+/** id → müşteri adı eşlemesi (kuyruk panosu gibi platform ekranları için). */
+export async function getTenantNames(ids: string[], db: Database = getDb()): Promise<Record<string, string>> {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  if (!uniq.length) return {};
+  const rows = await db.select({ id: schema.tenants.id, name: schema.tenants.name })
+    .from(schema.tenants).where(inArray(schema.tenants.id, uniq));
+  return Object.fromEntries(rows.map((r) => [r.id, r.name]));
+}

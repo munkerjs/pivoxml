@@ -67,7 +67,7 @@ export type {
 export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct } from "./product-analyses";
 export type { AnalysisRow, AnalysisResult, SaveAnalysisInput } from "./product-analyses";
 export {
-  listTenantsPage, getTenantAdminDetail, getTenantUsage, getPlatformStats, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus,
+  listTenantsPage, getTenantAdminDetail, getTenantUsage, getPlatformStats, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus, getTenantNames,
 } from "./tenantsAdmin";
 export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage, PlatformStats } from "./tenantsAdmin";
 export {
