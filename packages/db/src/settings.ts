@@ -5,8 +5,14 @@ import { encryptSecret, decryptSecret } from "./crypto";
 
 const SINGLETON_ID = "00000000-0000-0000-0000-000000000001";
 
+export interface CompanyInfo {
+  legalName?: string; address?: string; taxOffice?: string; taxNumber?: string;
+  mersisNo?: string; phone?: string; email?: string; kepAddress?: string;
+}
+
 export interface PlatformSettingsView {
   siteName: string;
+  companyInfo: CompanyInfo | null;
   logoUrl: string | null;
   contactEmail: string | null;
   registrationOpen: boolean;
@@ -48,6 +54,7 @@ export interface PlatformSettingsView {
 
 export interface PlatformSettingsPatch {
   siteName?: string;
+  companyInfo?: CompanyInfo;
   logoUrl?: string | null;
   contactEmail?: string | null;
   registrationOpen?: boolean;
@@ -120,6 +127,7 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
   const r = await ensureRow(db);
   return {
     siteName: r.siteName,
+    companyInfo: (r.companyInfo as CompanyInfo | null) ?? null,
     logoUrl: r.logoUrl,
     contactEmail: r.contactEmail,
     registrationOpen: r.registrationOpen,
@@ -167,7 +175,7 @@ export async function updatePlatformSettings(
   await ensureRow(db);
   const set: Record<string, unknown> = { updatedAt: new Date() };
   const plain: (keyof PlatformSettingsPatch)[] = [
-    "siteName", "logoUrl", "contactEmail", "registrationOpen", "requireEmailVerification",
+    "siteName", "companyInfo", "logoUrl", "contactEmail", "registrationOpen", "requireEmailVerification",
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",

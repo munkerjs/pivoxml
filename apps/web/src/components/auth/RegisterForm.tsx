@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { registerAction } from "@/app/(auth)/register/actions";
+import { LegalLink } from "./LegalDialog";
 
 function Consent({ name, defaultChecked, children }: { name: string; defaultChecked?: boolean; children: React.ReactNode }) {
   return (
@@ -35,7 +36,8 @@ const HERO_POINTS = [
   { icon: Sparkles, text: "AI ile ürün analizi, blog ve SEO içerikleri" },
 ];
 
-export function RegisterForm() {
+export function RegisterForm({ brand }: { brand?: { name: string; logoUrl: string | null } } = {}) {
+  const siteName = brand?.name ?? "Velocity";
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [phone, setPhone] = useState("");
@@ -69,11 +71,16 @@ export function RegisterForm() {
       <div className="flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md">
           <Link href="/" className="mb-8 flex items-center gap-2">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Zap className="size-5" /></span>
-            <span className="text-xl font-bold tracking-tight">Velocity</span>
+            {brand?.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={brand.logoUrl} alt={siteName} className="h-9 max-w-44 object-contain" />
+            ) : (
+              <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Zap className="size-5" /></span>
+            )}
+            <span className="text-xl font-bold tracking-tight">{siteName}</span>
           </Link>
           <h1 className="text-2xl font-bold tracking-tight">Hesap oluştur</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Velocity'yi kullanmaya başlayın — kredi kartı gerekmez.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{siteName}'yi kullanmaya başlayın — kredi kartı gerekmez.</p>
 
           <form onSubmit={onSubmit} className="mt-8 space-y-4">
             <div className="space-y-1.5">
@@ -102,8 +109,8 @@ export function RegisterForm() {
               <Input id="passwordConfirm" name="passwordConfirm" type="password" autoComplete="new-password" required />
             </div>
             <div className="space-y-2 pt-1">
-              <Consent name="kvkk"><Link href="/kvkk" target="_blank" className="text-foreground hover:underline">KVKK Aydınlatma Metni</Link>&apos;ni okudum, onaylıyorum.</Consent>
-              <Consent name="privacy"><Link href="/gizlilik" target="_blank" className="text-foreground hover:underline">Gizlilik Politikası</Link>&apos;nı kabul ediyorum.</Consent>
+              <Consent name="kvkk"><LegalLink doc="kvkk">KVKK Aydınlatma Metni</LegalLink>&apos;ni okudum, onaylıyorum.</Consent>
+              <Consent name="privacy"><LegalLink doc="privacy">Gizlilik Politikası</LegalLink>&apos;nı kabul ediyorum.</Consent>
               <Consent name="commercialMessage">Kampanyalar için SMS/E-posta ile iletişimi kabul ediyorum. (isteğe bağlı)</Consent>
             </div>
             <Button type="submit" className="w-full" size="lg" disabled={loading}>{loading ? "Oluşturuluyor…" : "Kayıt Ol"}</Button>
@@ -124,7 +131,7 @@ export function RegisterForm() {
             <span className="bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">her yerde sat.</span>
           </h2>
           <p className="mt-4 text-muted-foreground">
-            Tedarikçi XML'lerini bağla, marjını kur; Velocity kataloğunu sitene ve pazaryerlerine
+            Tedarikçi XML'lerini bağla, marjını kur; {siteName} kataloğunu sitene ve pazaryerlerine
             otomatik dağıtsın. Sen sadece satışı izle.
           </p>
           <ul className="mt-8 space-y-4">

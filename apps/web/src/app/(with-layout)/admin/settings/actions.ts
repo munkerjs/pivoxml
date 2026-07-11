@@ -15,6 +15,12 @@ export async function saveSettings(formData: FormData): Promise<void> {
   const ogImageUrl = ogImageFile instanceof File && ogImageFile.size > 0 ? await saveUploadedImage(ogImageFile, "og") : undefined;
   await updatePlatformSettings({
     siteName: str("siteName") || "Velocity",
+    companyInfo: {
+      legalName: str("companyLegalName"), address: str("companyAddress"),
+      taxOffice: str("companyTaxOffice"), taxNumber: str("companyTaxNumber"),
+      mersisNo: str("companyMersisNo"), phone: str("companyPhone"),
+      email: str("companyEmail"), kepAddress: str("companyKepAddress"),
+    },
     logoUrl,
     faviconUrl,
     contactEmail: str("contactEmail") || null,

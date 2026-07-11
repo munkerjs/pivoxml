@@ -174,6 +174,19 @@ export function combineValues(values: string[], mode: CombineMode, separator = "
   }
 }
 
+/**
+ * Metin Sil: | ile ayrılmış sabit metinlerin TÜM geçişlerini değerden çıkarır,
+ * artakalan çift boşlukları tekler (ör. ürün adındaki "- Ücretsiz Sevk" son eki).
+ */
+export function applyStripText(value: string, patterns: string | null | undefined): string {
+  if (!patterns) return value;
+  let v = value;
+  for (const p of patterns.split("|")) {
+    if (p !== "") v = v.split(p).join("");
+  }
+  return v.replace(/\s{2,}/g, " ").trim();
+}
+
 /** Özel alan şablonu: {deger}/{value} yer tutucularını değerle değiştirir. Şablon boşsa ham değer döner. */
 export function applyTemplate(template: string | null | undefined, value: string): string {
   if (!template || !template.trim()) return value;

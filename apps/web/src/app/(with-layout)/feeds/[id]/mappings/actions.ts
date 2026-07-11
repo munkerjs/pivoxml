@@ -21,6 +21,7 @@ export async function saveMapping(feedId: string, formData: FormData): Promise<v
     defaultValue: String(formData.get("defaultValue") ?? "") || null,
     affixValue: String(formData.get("affixValue") ?? "") || null,
     affixSide: (String(formData.get("affixSide") ?? "right")) as "left" | "right",
+    stripText: String(formData.get("stripText") ?? "") || null,
     transforms,
     required: formData.get("required") === "on",
     sortOrder: Number(formData.get("sortOrder") ?? 0) || 0,

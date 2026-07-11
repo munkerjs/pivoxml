@@ -149,6 +149,8 @@ export const platformSettings = pgTable("platform_settings", {
   seoMetaDescription: text("seo_meta_description"),
   // Özel paket birim fiyatları (TL): { enabled, baseFeeTry, yearlyDiscountPct, dims: [{key,label,blockSize,priceTry,min,max,step,def}] }
   customPricing: jsonb("custom_pricing"),
+  // Şirket bilgileri (KVKK/gizlilik metinlerinde "veri sorumlusu" bloğu): {legalName,address,taxOffice,taxNumber,mersisNo,phone,email,kepAddress}
+  companyInfo: jsonb("company_info").$type<Record<string, string>>(),
   seoKeywords: text("seo_keywords"),
   ogTitle: text("og_title"),
   ogDescription: text("og_description"),

@@ -101,6 +101,19 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
                   <Select name="exchangeRateSource" defaultValue={s.exchangeRateSource} options={[["tcmb", "TCMB"], ["manuel", "Manuel"]]} />
                 </Field>
               </div>
+
+              <h3 className="mt-6 mb-1 font-medium">Şirket Bilgileri</h3>
+              <p className="mb-3 text-xs text-muted-foreground">KVKK, Gizlilik gibi yasal metinlerin altında &quot;veri sorumlusu&quot; bloğu olarak gösterilir.</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Ticari Unvan"><Input name="companyLegalName" defaultValue={s.companyInfo?.legalName ?? ""} placeholder="ör. Velocity Yazılım A.Ş." /></Field>
+                <Field label="Telefon"><Input name="companyPhone" defaultValue={s.companyInfo?.phone ?? ""} /></Field>
+                <div className="sm:col-span-2"><Field label="Adres"><Input name="companyAddress" defaultValue={s.companyInfo?.address ?? ""} /></Field></div>
+                <Field label="Vergi Dairesi"><Input name="companyTaxOffice" defaultValue={s.companyInfo?.taxOffice ?? ""} /></Field>
+                <Field label="Vergi No"><Input name="companyTaxNumber" defaultValue={s.companyInfo?.taxNumber ?? ""} /></Field>
+                <Field label="MERSİS No"><Input name="companyMersisNo" defaultValue={s.companyInfo?.mersisNo ?? ""} /></Field>
+                <Field label="KEP Adresi"><Input name="companyKepAddress" defaultValue={s.companyInfo?.kepAddress ?? ""} /></Field>
+                <Field label="Resmi E-posta"><Input name="companyEmail" defaultValue={s.companyInfo?.email ?? ""} /></Field>
+              </div>
             </TabsContent>
 
             <TabsContent value="google">

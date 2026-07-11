@@ -8,7 +8,7 @@ export interface MappingRow {
   id: string; tenantId: string; feedId: string; targetField: string; sourcePath: string;
   sourcePaths: string[] | null; combineMode: CombineMode; combineSeparator: string;
   isAttribute: boolean; multiValueStrategy: MultiValueStrategy; defaultValue: string | null;
-  affixValue: string | null; affixSide: AffixSide;
+  affixValue: string | null; affixSide: AffixSide; stripText: string | null;
   transforms: TransformKey[]; required: boolean; sortOrder: number; createdAt: Date; updatedAt: Date;
 }
 
@@ -16,11 +16,11 @@ export interface MappingInput {
   feedId: string; targetField: string; sourcePath?: string; sourcePaths?: string[] | null;
   combineMode?: CombineMode; combineSeparator?: string; isAttribute?: boolean;
   multiValueStrategy?: MultiValueStrategy; defaultValue?: string | null;
-  affixValue?: string | null; affixSide?: AffixSide; transforms?: TransformKey[];
+  affixValue?: string | null; affixSide?: AffixSide; stripText?: string | null; transforms?: TransformKey[];
   required?: boolean; sortOrder?: number;
 }
 
-const ASSIGNABLE = ["feedId", "targetField", "sourcePath", "sourcePaths", "combineMode", "combineSeparator", "isAttribute", "multiValueStrategy", "defaultValue", "affixValue", "affixSide", "transforms", "required", "sortOrder"] as const;
+const ASSIGNABLE = ["feedId", "targetField", "sourcePath", "sourcePaths", "combineMode", "combineSeparator", "isAttribute", "multiValueStrategy", "defaultValue", "affixValue", "affixSide", "stripText", "transforms", "required", "sortOrder"] as const;
 
 export async function listMappings(tenantId: string, feedId: string): Promise<MappingRow[]> {
   return withTenant(tenantId, async (tx) => {

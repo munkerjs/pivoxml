@@ -729,6 +729,20 @@
       "when": 1783758251152,
       "tag": "0103_aromatic_cardiac",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1783758251153,
+      "tag": "0104_mapping_strip_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1783758251154,
+      "tag": "0105_company_info",
+      "breakpoints": true
     }
   ]
 }

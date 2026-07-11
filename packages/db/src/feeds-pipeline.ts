@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { applyMultiValue, applyTransforms, applyTemplate, combineValues, normalizeVatRate, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
+import { applyMultiValue, applyStripText, applyTransforms, applyTemplate, combineValues, normalizeVatRate, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
 import { ruleMatches, applyRuleAction, type ActionType } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
@@ -38,6 +38,7 @@ export function mapProduct(fields: PField[], mappings: MappingRow[]): MapResult 
       ? (perPath[0] ?? "")
       : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
     v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
+    if (v !== "" && m.stripText) v = applyStripText(v, m.stripText);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     // Ek Değer: dolu değere ön/son ek (WordPress prefix/suffix mantığı).
     if (v !== "" && m.affixValue) v = m.affixSide === "left" ? m.affixValue + v : v + m.affixValue;
@@ -200,6 +201,7 @@ function mapProductTrace(fields: PField[], mappings: MappingRow[]): { trace: Map
       ? (perPath[0] ?? "")
       : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
     v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
+    if (v !== "" && m.stripText) v = applyStripText(v, m.stripText);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     if (v !== "" && m.affixValue) v = m.affixSide === "left" ? m.affixValue + v : v + m.affixValue;
     const missing = !!m.required && v === "";

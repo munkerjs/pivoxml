@@ -91,6 +91,10 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
             <Input name="affixValue" defaultValue={mapping?.affixValue ?? ""} placeholder="ör.  TL  veya  https://site.com/" className="min-w-0 flex-1" />
           </div>
         </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <Label className="flex items-center">Metin Sil<InfoTip text="Değerden silinecek sabit metin(ler). Örn. ürün adı sonundaki '- Ücretsiz Sevk' yazısını buraya yazarsanız tüm ürünlerden temizlenir. Birden fazla metin için | ile ayırın." /></Label>
+          <Input name="stripText" defaultValue={mapping?.stripText ?? ""} placeholder="ör.  - Ücretsiz Sevk  (birden çok: metin1|metin2)" />
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-6">

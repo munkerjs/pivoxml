@@ -3,7 +3,7 @@ export { getDb, withTenant, closeDb } from "./client";
 export type { Database } from "./client";
 export { encryptSecret, decryptSecret } from "./crypto";
 export { getPlatformSettings, updatePlatformSettings, getDecryptedSecret, getActiveAiConfig } from "./settings";
-export type { PlatformSettingsView, PlatformSettingsPatch, ActiveAiConfig } from "./settings";
+export type { PlatformSettingsView, PlatformSettingsPatch, ActiveAiConfig, CompanyInfo } from "./settings";
 export { listUsersPage, deleteUsers } from "./users";
 export type { UsersPageQuery, UserRow } from "./users";
 export { MODULES, LIMITS, MODULE_GROUPS } from "./catalog";

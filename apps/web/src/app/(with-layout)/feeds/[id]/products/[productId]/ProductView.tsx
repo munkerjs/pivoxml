@@ -141,8 +141,12 @@ export function ProductView({ feedId, product, meta, history, allFields, back, s
             <Card className="mt-6">
               <CardHeader className="pb-2"><CardTitle className="text-sm">Açıklama</CardTitle></CardHeader>
               <CardContent className="space-y-2 text-sm">
-                {product.shortDescription && <p className="font-medium">{product.shortDescription}</p>}
-                {product.description && <p className="whitespace-pre-wrap text-muted-foreground">{product.description}</p>}
+                {product.shortDescription && (/<[a-z][\s\S]*>/i.test(product.shortDescription)
+                  ? <div className="prose prose-sm max-w-none font-medium dark:prose-invert" dangerouslySetInnerHTML={{ __html: product.shortDescription }} />
+                  : <p className="font-medium">{product.shortDescription}</p>)}
+                {product.description && (/<[a-z][\s\S]*>/i.test(product.description)
+                  ? <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert" dangerouslySetInnerHTML={{ __html: product.description }} />
+                  : <p className="whitespace-pre-wrap text-muted-foreground">{product.description}</p>)}
               </CardContent>
             </Card>
           )}

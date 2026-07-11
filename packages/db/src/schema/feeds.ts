@@ -64,6 +64,8 @@ export const feedFieldMappings = pgTable("feed_field_mappings", {
   defaultValue: text("default_value"),
   affixValue: text("affix_value"),
   affixSide: text("affix_side").notNull().default("right"),
+  // Metin Sil: değerden çıkarılacak sabit metin(ler), | ile ayrılır (ör. "- Ücretsiz Sevk").
+  stripText: text("strip_text"),
   transforms: jsonb("transforms").$type<string[]>().notNull().default([]),
   required: boolean("required").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),

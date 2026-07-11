@@ -1,4 +1,5 @@
 import { getPublishedLegalDocument } from "@velocity/db";
+import { CompanyInfoBlock } from "@/components/legal/CompanyInfoBlock";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export default async function MembershipAgreementPage() {
       ) : (
         <p className="text-muted-foreground">Bu metin henüz yayınlanmadı.</p>
       )}
+      <CompanyInfoBlock />
     </section>
   );
 }
