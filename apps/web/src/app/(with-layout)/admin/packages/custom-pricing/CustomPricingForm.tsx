@@ -3,18 +3,18 @@ import React from "react";
 import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import type { CustomPricingConfig } from "@velocity/db";
-import { MODULES, MODULE_GROUPS } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { saveCustomPricingAction } from "./actions";
 
 const money = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const MOD_LABEL = new Map(MODULES.map((m) => [m.key as string, m.label]));
-const MOD_GROUP = new Map(MODULES.map((m) => [m.key as string, m.group as string]));
-const GROUP_LABEL = new Map(MODULE_GROUPS.map((g) => [g.key as string, g.label]));
+/** Modül etiketleri sunucudan gelir — @velocity/db'den DEĞER importu client bundle'a postgres sürükler. */
+export interface ModuleMeta { key: string; label: string; group: string }
 
-export function CustomPricingForm({ initial }: { initial: CustomPricingConfig }) {
+export function CustomPricingForm({ initial, moduleMeta }: { initial: CustomPricingConfig; moduleMeta: ModuleMeta[] }) {
+  const MOD_LABEL = new Map(moduleMeta.map((m) => [m.key, m.label]));
+  const GROUP_LABEL = new Map(moduleMeta.map((m) => [m.key, m.group]));
   const [cfg, setCfg] = React.useState<CustomPricingConfig>(initial);
   const [busy, setBusy] = React.useState(false);
 
@@ -85,7 +85,7 @@ export function CustomPricingForm({ initial }: { initial: CustomPricingConfig })
               {cfg.modules.map((m) => (
                 <tr key={m.key} className={`border-b last:border-0 ${m.mode === "off" ? "opacity-50" : ""}`}>
                   <td className="px-3 py-2 font-medium">{MOD_LABEL.get(m.key) ?? m.key}<div className="font-mono text-[10px] text-muted-foreground">{m.key}</div></td>
-                  <td className="px-3 py-2 text-xs text-muted-foreground">{GROUP_LABEL.get(MOD_GROUP.get(m.key) ?? "") ?? "—"}</td>
+                  <td className="px-3 py-2 text-xs text-muted-foreground">{GROUP_LABEL.get(m.key) ?? "—"}</td>
                   <td className="px-3 py-2">
                     <select value={m.mode} onChange={(e) => setMod(m.key, { mode: e.target.value as "core" | "optional" | "off" })}
                       className="h-8 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
