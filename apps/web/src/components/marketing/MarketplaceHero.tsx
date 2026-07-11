@@ -16,7 +16,8 @@ const MARKETPLACES = [
 function Logo({ name, src }: { name: string; src: string }) {
   const [broken, setBroken] = React.useState(false);
   if (broken) {
-    return <span className="text-xl font-bold tracking-tight text-foreground/80">{name}</span>;
+    // Kart zemini dark'ta beyaz olduğu için isim rozeti her temada koyu renk.
+    return <span className="text-xl font-bold tracking-tight text-neutral-700">{name}</span>;
   }
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={src} alt={name} className="max-h-12 max-w-40 object-contain" onError={() => setBroken(true)} />;
@@ -41,7 +42,7 @@ export function MarketplaceHero() {
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
           {MARKETPLACES.map((m) => (
-            <div key={m.key} className="flex h-24 items-center justify-center rounded-xl border bg-background p-4 shadow-sm transition-shadow hover:shadow-md">
+            <div key={m.key} className="flex h-24 items-center justify-center rounded-xl border bg-background p-4 shadow-sm transition-shadow hover:shadow-md dark:bg-white">
               <Logo name={m.name} src={m.src} />
             </div>
           ))}

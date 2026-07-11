@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Zap } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { getSiteBrand } from "@/lib/brand";
+import { auth } from "@/auth";
+import { PublicHeaderActions } from "@/components/marketing/PublicHeaderActions";
 
 export default async function PublicLayout({ children }: { children: ReactNode }) {
-  const brand = await getSiteBrand();
+  const [brand, session] = await Promise.all([getSiteBrand(), auth()]);
+  const loggedIn = !!session?.user;
   return (
     <div className="flex min-h-screen flex-col">
       <header className="border-b bg-background">
@@ -21,12 +23,11 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             )}
             <span className="text-lg tracking-tight">{brand.name}</span>
           </Link>
-          <nav className="flex items-center gap-1 sm:gap-4">
+          <nav className="flex items-center gap-1 sm:gap-3">
             <Link href="/hakkimizda" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">Hakkımızda</Link>
             <Link href="/fiyatlandirma" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">Fiyatlandırma</Link>
             <Link href="/iletisim" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">İletişim</Link>
-            <Button asChild variant="outline" size="sm"><Link href="/login">Giriş</Link></Button>
-            <Button asChild size="sm"><Link href="/register">Kayıt Ol</Link></Button>
+            <PublicHeaderActions loggedIn={loggedIn} />
           </nav>
         </div>
       </header>
