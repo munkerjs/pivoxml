@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import Script from "next/script";
 import { notFound, redirect } from "next/navigation";
 import { getDb, getOrder } from "@velocity/db";
 import { auth } from "@/auth";
@@ -39,25 +40,38 @@ export default async function PaymentPage({ searchParams }: { searchParams: Prom
     } catch (e) { checkoutError = (e as Error).message; }
   }
 
-  // iyzico: doğrudan ödeme sayfasına yönlendir.
-  if (checkout.mode === "redirect" && checkout.redirectUrl) redirect(checkout.redirectUrl);
+  // iyzico: doğrudan ödeme sayfasına yönlendir — ama gösterilecek bir HATA varsa önce onu göster,
+  // kullanıcı "Tekrar Dene" ile gitsin (yoksa mesajı hiç göremeden tekrar POS'a düşer).
+  const showError = !!err || order.status === "failed";
+  if (checkout.mode === "redirect" && checkout.redirectUrl && !showError) redirect(checkout.redirectUrl);
 
   return (
     <div className={checkout.mode === "iframe" ? "mx-auto max-w-2xl" : "mx-auto max-w-md"}>
       <h1 className="mb-2 text-2xl font-bold tracking-tight">Ödeme</h1>
       <p className="mb-6 text-sm text-muted-foreground">Tutar: <strong className="text-foreground">₺{money(order.amountTry)}</strong> · Sipariş #{orderId.slice(0, 8)}</p>
 
-      {err && <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">Ödeme başarısız oldu. Tekrar deneyin.</div>}
+      {showError && (
+        <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          <strong>Ödeme başarısız oldu.</strong> {order.errorMessage ?? "Kartınız reddedilmiş olabilir — bilgilerinizi kontrol edip tekrar deneyin."}
+          {order.errorCode ? <span className="ml-1 text-xs opacity-70">(kod: {order.errorCode})</span> : null}
+        </div>
+      )}
       {checkoutError && (
         <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
           Ödeme başlatılamadı: {checkoutError}
         </div>
       )}
 
-      {/* PayTR: güvenli iframe */}
+      {/* iyzico: hata sonrası elle tekrar deneme */}
+      {checkout.mode === "redirect" && checkout.redirectUrl && showError && (
+        <Button asChild size="lg" className="w-full"><a href={checkout.redirectUrl}>Tekrar Dene — Ödemeye Git</a></Button>
+      )}
+
+      {/* PayTR: güvenli iframe (resmi iframeResizer ile — 3DS sayfaları kesilmesin) */}
       {checkout.mode === "iframe" && checkout.iframeUrl && (
         <div className="overflow-hidden rounded-xl border bg-card">
-          <iframe src={checkout.iframeUrl} className="h-[640px] w-full" frameBorder={0} scrolling="no" />
+          <iframe src={checkout.iframeUrl} id="paytriframe" className="min-h-[640px] w-full" frameBorder={0} scrolling="no" />
+          <Script id="paytr-resizer" strategy="afterInteractive">{`(function(){var s=document.createElement('script');s.src='https://www.paytr.com/js/iframeResizer.min.js';s.onload=function(){try{window.iFrameResize({},'#paytriframe')}catch(e){}};document.body.appendChild(s);})();`}</Script>
         </div>
       )}
 
