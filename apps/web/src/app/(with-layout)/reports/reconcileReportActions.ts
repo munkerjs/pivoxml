@@ -1,4 +1,6 @@
 "use server";
+import { logAuditEvents } from "@velocity/db";
+import { currentUserId as _uidForAudit } from "@/lib/tenant";
 import { listReconcileItemsForTenant, listChannelsPage, bulkBumpMscMargin, getReconcileItemsMeta, type ReconcileItemRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { adoptSiteOnly } from "../channels/[id]/reconcileActions";
@@ -53,6 +55,7 @@ export async function bulkIncreaseMargin(itemIds: string[], addPct: number): Pro
     const mscIds = [...new Set(meta.map((m) => m.adoptedMscId).filter((x): x is string => !!x))];
     if (mscIds.length === 0) return { ok: false, error: "Seçili satırların hiçbiri devralınmamış. Marj yalnız ürün kartına (MSC) çevrilmiş satırlar için ayarlanabilir — önce 'Manuel'e Al'." };
     const r = await bulkBumpMscMargin(tid, mscIds, addPct);
+    try { const uid = await _uidForAudit(); await logAuditEvents(tid, mscIds.map((id) => ({ userId: uid, action: "msc.margin-bulk", entity: "msc", entityId: id, meta: { note: `Toplu marj güncellemesi: +%${addPct}` } }))); } catch { /* yut */ }
     await syncManyPublished(tid, mscIds, "manual").catch(() => {}); // yeni fiyatı kanallara gönder
     return { ok: true, updated: r.updated, skipped: ids.length - mscIds.length };
   } catch (e) { return { ok: false, error: (e as Error).message }; }

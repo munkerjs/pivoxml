@@ -1,6 +1,8 @@
 "use server";
+import { logAuditEvents, getMasterStockCard as _getMscForAudit } from "@velocity/db";
+import { diffMscPatch } from "@/lib/auditMsc";
 import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
-import { currentTenantId } from "@/lib/tenant";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
@@ -247,7 +249,18 @@ export async function fetchMscPage(q: DataGridQuery, filters?: MscFilters): Prom
 export async function updateMsc(id: string, patch: Partial<MscInput>): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  const before = await _getMscForAudit(tid, id); // audit diff'i için eski hali oku
   await updateMasterStockCard(tid, id, patch);
+  // Değişiklik Geçmişi (best-effort — kaydetme akışını bloklamaz).
+  try {
+    if (before) {
+      const changes = diffMscPatch(before, patch);
+      if (changes.length) {
+        const uid = await currentUserId();
+        await logAuditEvents(tid, [{ userId: uid, action: "msc.update", entity: "msc", entityId: id, meta: { name: before.name, changes } }]);
+      }
+    }
+  } catch { /* loglama hatası kaydı engellemesin */ }
   return { ok: true };
 }
 
