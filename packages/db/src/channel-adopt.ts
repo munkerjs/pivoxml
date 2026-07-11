@@ -3,6 +3,7 @@ import { withTenant } from "./client";
 import * as schema from "./schema";
 import { bulkCreateMscFromProducts } from "./msc";
 import type { MscRow } from "./msc";
+import { isMarketplaceType } from "./channels";
 import { RECONCILE_SUSPICIOUS_MARGIN, RECONCILE_NAME_SIM_MIN } from "./channel-reconcile";
 
 /**
@@ -64,7 +65,9 @@ export async function adoptReconcileBatch(
       select id, sku, woo_id, woo_price, chosen_feed_product_id from channel_reconcile_items where ${where} order by id limit ${limit}
     `));
     // Pazaryeri taraması fiyatı zaten KDV-HARİÇ net saklar → geri-hesapta KDV bir daha ÇIKARILMAZ.
-    const isMp = String(ch.type) === "trendyol";
+    // TÜM pazaryeri tipleri (trendyol/hepsiburada/n11) — yalnız 'trendyol' kontrolü HB/N11 devralmasında
+    // hem KDV'yi çift düşürür hem yayın bağını woo_product_id'ye yazardı (external_sku yerine).
+    const isMp = isMarketplaceType(String(ch.type));
     return {
       taxInc: !!ch.prices_tax_inclusive && !isMp,
       isMp,

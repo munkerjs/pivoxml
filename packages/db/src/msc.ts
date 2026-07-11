@@ -458,12 +458,14 @@ export interface MscFilters {
   currency?: string; unit?: string; vat?: string; supplierId?: string;
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
   published?: "yes" | "no"; sold?: "yes" | "no";
+  /** Belirli bir kanalda (site/pazaryeri) canlı yayında olanlar. */
+  channelId?: string;
   /** manual = feed'siz (elle açılmış) kartlar; feed = XML kaynaklı kartlar. */
   source?: "manual" | "feed";
   /** "yes" → yalnız çöp kutusundakiler; verilmezse çöptekiler HARİÇ (varsayılan). */
   trashed?: "yes";
 }
-export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; priceBounds: { min: number; max: number } }
+export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; channels: { id: string; name: string; type: string }[]; priceBounds: { min: number; max: number } }
 
 /** İşlem Bekleyenler / Yayınlanan liste filtreleri için seçenek listeleri (bu tenant'ın MSC'lerinden). */
 export async function getMscFacets(tenantId: string): Promise<MscFacets> {
@@ -475,24 +477,27 @@ export async function getMscFacets(tenantId: string): Promise<MscFacets> {
       const rows = await tx.selectDistinct({ v: col }).from(c).where(sql`${col} is not null`);
       return rows.map((r) => (r.v == null ? "" : String(r.v))).filter((v) => v !== "").sort((a, b) => a.localeCompare(b, "tr", { numeric: true }));
     };
-    const [brands, currencies, units, vats, suppliers, bounds] = await Promise.all([
+    const [brands, currencies, units, vats, suppliers, channels, bounds] = await Promise.all([
       distinct(c.brand), distinct(c.costCurrency), distinct(c.unit), distinct(c.vatRate),
       tx.selectDistinct({ id: sup.id, name: sup.name }).from(c).innerJoin(sup, eq(sup.id, c.supplierId)).orderBy(asc(sup.name)),
+      tx.select({ id: schema.channels.id, name: schema.channels.name, type: schema.channels.type }).from(schema.channels).where(eq(schema.channels.status, true)).orderBy(asc(schema.channels.name)),
       tx.execute(sql`select coalesce(min(list_price),0) as lo, coalesce(max(list_price),0) as hi from master_stock_cards where deleted_at is null and list_price is not null`),
     ]);
     const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
     const b = (bRows as Record<string, unknown>[])[0] ?? {};
-    return { brands, currencies, units, vats, suppliers, priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
+    return { brands, currencies, units, vats, suppliers, channels: channels as { id: string; name: string; type: string }[], priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
   });
 }
 export interface MscPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: MscFilters }
 export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery): Promise<{ rows: MscRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    // "Satışta" = aktif bir kanalda yayında (woo_product_id dolu).
+    // "Satışta" = aktif bir kanalda yayında: site (woo_product_id dolu) VEYA pazaryeri/smartstore
+    // (external_sku dolu + status=published — taslaklar sayılmaz).
     // NOT: ${c.id} SELECT listesindeki alt-sorguda niteliksiz "id" render ediliyor (ambiguous) —
     // bu yüzden korelasyon referansını açıkça master_stock_cards.id yazıyoruz.
-    const soldExists = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and mp.woo_product_id is not null and ch.status = true)`;
+    const PUB_LIVE = sql`(mp.woo_product_id is not null or (mp.external_sku is not null and mp.status = 'published'))`;
+    const soldExists = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`;
     const conds: SQL[] = [];
     const f = q.filters ?? {};
     if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
@@ -515,6 +520,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.published === "no") conds.push(eq(c.published, false));
     if (f.sold === "yes") conds.push(soldExists);
     if (f.sold === "no") conds.push(sql`not ${soldExists}`);
+    // Belirli bir aktif kanalda (site/pazaryeri) yayında olanlar.
+    if (f.channelId) conds.push(sql`exists (select 1 from msc_publications mp where mp.msc_id = master_stock_cards.id and mp.channel_id = ${f.channelId}::uuid and ${PUB_LIVE})`);
     if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
     if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
     // Çöp kutusu: varsayılan olarak silinmişler HARİÇ; trashed="yes" ise yalnız silinmişler.
@@ -526,7 +533,7 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const order = q.sort?.desc ?? true ? desc(col) : asc(col);
     const rows = await tx.select({
       ...getTableColumns(c),
-      publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and mp.woo_product_id is not null and ch.status = true)`,
+      publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`,
     }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as unknown as MscRow[], total };
   });

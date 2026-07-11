@@ -25,7 +25,7 @@ export default async function SoldProductsPage() {
   return (
     <div>
       <PageHeader title="Yayınlanan Ürünler" parent="İşlem Bekleyenler" parentHref="/msc" />
-      <p className="mb-4 text-sm text-muted-foreground">En az bir aktif sitede yayında olan ürünler. Fiyat/marj değişiklikleri yayındaki sitelere otomatik yansır.</p>
+      <p className="mb-4 text-sm text-muted-foreground">En az bir aktif sitede veya pazaryerinde yayında olan ürünler. Filtrelerden kanala (site/pazaryeri) göre daraltabilirsiniz. Fiyat/marj değişiklikleri yayındaki kanallara otomatik yansır.</p>
       <Card><CardContent><MscGrid initialData={first} baseFilter={{ sold: "yes" }} facets={facets} rules={rules} /></CardContent></Card>
     </div>
   );

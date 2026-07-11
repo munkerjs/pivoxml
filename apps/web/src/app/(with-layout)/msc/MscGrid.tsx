@@ -31,11 +31,11 @@ const rowPricing = (r: MscRow) => computeMscPricing({
 interface Draft {
   name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
   priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
-  published: string; sold: string;
+  published: string; sold: string; channelId: string;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
-  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "",
+  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
 };
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
@@ -46,10 +46,13 @@ function toFilters(d: Draft): MscFilters {
     priceMin: n(d.priceMin), priceMax: n(d.priceMax), vat: s(d.vat), currency: s(d.currency),
     stockMin: n(d.stockMin), stockMax: n(d.stockMax), unit: s(d.unit),
     published: (d.published as "yes" | "no") || undefined, sold: (d.sold as "yes" | "no") || undefined,
+    channelId: s(d.channelId),
   };
 }
 
 const prCtx = (r: MscRow) => ({ sku: r.sku ?? "", category: r.category ?? "", brand: r.brand ?? "", name: r.name });
+// Kanal tipi rozet metni (filtre listesinde site/pazaryeri ayrımı görünsün diye).
+const MP_TYPE_TAG: Record<string, string> = { woocommerce: "Site", smartstore: "Site", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
 export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets; rules?: PrRule[] }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -210,6 +213,12 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
       </div>
       {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
+      {sold && (
+        <Field label="Kanal (Site / Pazaryeri)">
+          <SearchSelect value={draft.channelId} onChange={(v) => set("channelId", v)} allLabel="Tüm kanallar"
+            options={(facets.channels ?? []).map((ch) => ({ value: ch.id, label: `${ch.name}${MP_TYPE_TAG[ch.type] ? ` · ${MP_TYPE_TAG[ch.type]}` : ""}` }))} />
+        </Field>
+      )}
     </div>
   );
 
