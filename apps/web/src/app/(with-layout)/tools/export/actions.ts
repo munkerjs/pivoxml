@@ -22,10 +22,19 @@ export async function saveExportAction(id: string | null, input: ExportFeedInput
   const tid = await currentTenantId();
   if (!tid) return NO_SESSION;
   if (!input.name?.trim()) return { ok: false, error: "İsim gerekli." };
+  const isPriceSource = (s: string) => s === "price" || s === "priceExVat";
   const clean: ExportFeedInput = {
     ...input,
     name: input.name.trim(),
-    fields: (input.fields ?? []).map((f) => ({ tag: f.tag.trim(), source: f.source })).filter((f) => f.tag && f.source),
+    fields: (input.fields ?? []).map((f) => ({
+      tag: f.tag.trim(), source: f.source,
+      // İskonto yalnız fiyat kaynaklarında saklanır; 0/negatifse alan çıkar.
+      ...(isPriceSource(f.source) && f.discountPct && f.discountPct > 0 ? { discountPct: f.discountPct } : {}),
+    })).filter((f) => f.tag && f.source),
+    allowedIps: (input.allowedIps ?? []).map((s) => s.trim()).filter(Boolean),
+    rules: input.rules
+      ? { ...input.rules, conditions: (input.rules.conditions ?? []).filter((c) => c.field && c.op) }
+      : null,
   };
   try {
     if (id) { await updateExportFeed(tid, id, clean); revalidatePath("/tools/export"); return { ok: true, id }; }

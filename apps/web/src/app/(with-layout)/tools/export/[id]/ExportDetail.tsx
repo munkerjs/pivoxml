@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/Modal";
 import { DataGrid } from "@/components/common/DataGrid";
+import { copyToClipboard } from "@/lib/clipboard";
 import { ExportForm } from "../ExportForm";
 import {
   fetchExportItems, addItemsAction, updateItemMarginAction, removeItemsAction,
@@ -56,7 +57,11 @@ export function ExportDetail({ exp, sources, defaultFields }: {
   const url = `${origin}/api/export/${exp.token}`;
 
   const reload = () => setReloadKey((k) => k + 1);
-  const copy = () => { void navigator.clipboard?.writeText(url); toast.success("Bağlantı kopyalandı"); };
+  const copy = async () => {
+    const ok = await copyToClipboard(url);
+    if (ok) toast.success("Bağlantı kopyalandı");
+    else toast.error("Kopyalanamadı — bağlantıyı elle seçip kopyalayın");
+  };
   const genNow = async () => {
     setGenBusy(true);
     const r = await generateNowAction(exp.id);

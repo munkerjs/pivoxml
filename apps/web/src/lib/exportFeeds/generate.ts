@@ -2,7 +2,7 @@
 // seçili para birimine çevirir ve alan eşlemesine göre XML kurar. Hem UI "Şimdi Üret" hem
 // worker cron'u bu fonksiyonu çağırır.
 import {
-  getExportFeed, listExportItemsWithMsc, saveGeneratedXml, getTcmbRate,
+  getExportFeed, listExportItemsWithMsc, listMscForExportRules, saveGeneratedXml, getTcmbRate,
   type ExportField, type MscRow,
 } from "@velocity/db";
 import { mscPricingOf } from "@/lib/msc/publishCore";
@@ -69,8 +69,10 @@ function itemPricesTRY(msc: MscRow, item: ItemLike): { incVat: number; exVat: nu
   return { incVat: p.saleIncVatTRY * mul, exVat: p.saleExVatTRY * mul };
 }
 
-function fieldValue(source: string, msc: MscRow, prices: { incVat: number; exVat: number }, currency: string, rate: number): string | string[] {
-  const money = (try_: number) => (try_ / rate).toFixed(2); // TRY→hedef kur (TRY'de rate=1)
+function fieldValue(f: ExportField, msc: MscRow, prices: { incVat: number; exVat: number }, currency: string, rate: number): string | string[] {
+  const source = f.source;
+  const disc = f.discountPct && f.discountPct > 0 ? 1 - f.discountPct / 100 : 1; // alan başına iskonto (yalnız fiyatta)
+  const money = (try_: number) => ((try_ * disc) / rate).toFixed(2); // TRY→hedef kur (TRY'de rate=1) + iskonto
   switch (source) {
     case "price": return money(prices.incVat);
     case "priceExVat": return money(prices.exVat);
@@ -101,16 +103,25 @@ export async function generateExportXml(tenantId: string, exportId: string): Pro
       if (last <= 0) throw new Error(`Kur alınamadı (${(e as Error).message}) ve kayıtlı kur yok`);
       rate = last;
     }
-    const rows = await listExportItemsWithMsc(tenantId, exportId);
+    // Kaynak 1: kalem kalem eklenen ürünler (kendi marjıyla). Kaynak 2: kurala uyan ürünler (kural marjıyla).
+    // Aynı ürün her ikisinde de varsa MANUEL kalem kazanır (marjı korunur).
+    const manual = await listExportItemsWithMsc(tenantId, exportId);
+    const ruleMargin = { marginType: exp.rules?.marginType ?? "percent", marginValue: String(exp.rules?.marginValue ?? 0) };
+    const ruleMscs = await listMscForExportRules(tenantId, exp.rules ?? null);
+    const seen = new Set(manual.map((r) => r.msc.id));
+    const merged: { item: ItemLike; msc: MscRow }[] = [
+      ...manual.map((r) => ({ item: r.item as ItemLike, msc: r.msc as MscRow })),
+      ...ruleMscs.filter((m) => !seen.has(m.id)).map((m) => ({ item: ruleMargin, msc: m as MscRow })),
+    ];
     const fields = (exp.fields?.length ? exp.fields : DEFAULT_EXPORT_FIELDS) as ExportField[];
 
     const parts: string[] = [`<?xml version="1.0" encoding="UTF-8"?>`, `<products>`];
-    for (const { item, msc } of rows as { item: ItemLike; msc: MscRow }[]) {
+    for (const { item, msc } of merged) {
       const prices = itemPricesTRY(msc, item);
       parts.push("  <product>");
       for (const f of fields) {
         const tag = safeTag(f.tag);
-        const v = fieldValue(f.source, msc, prices, exp.currency, rate);
+        const v = fieldValue(f, msc, prices, exp.currency, rate);
         if (Array.isArray(v)) {
           parts.push(`    <${tag}>`);
           for (const u of v) parts.push(`      <image>${escXml(String(u))}</image>`);
@@ -125,7 +136,7 @@ export async function generateExportXml(tenantId: string, exportId: string): Pro
     parts.push("</products>");
 
     await saveGeneratedXml(tenantId, exportId, { xml: parts.join("\n"), fxRate: rate, error: null });
-    return { ok: true, count: rows.length };
+    return { ok: true, count: merged.length };
   } catch (e) {
     const msg = (e as Error).message;
     await saveGeneratedXml(tenantId, exportId, { error: msg }).catch(() => {});

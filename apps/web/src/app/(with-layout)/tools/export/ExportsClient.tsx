@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { confirmDialog } from "@/lib/confirm";
+import { copyToClipboard } from "@/lib/clipboard";
 import { ExportForm, EXPORT_CRON_PRESETS } from "./ExportForm";
 import { deleteExportAction, generateNowAction } from "./actions";
 
@@ -24,7 +25,11 @@ export function ExportsClient({ exports, sources, defaultFields }: {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 
   const cronLabel = (v: string) => EXPORT_CRON_PRESETS.find((c) => c.v === v)?.label ?? v;
-  const copy = (text: string) => { void navigator.clipboard?.writeText(text); toast.success("Bağlantı kopyalandı"); };
+  const copy = async (text: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) toast.success("Bağlantı kopyalandı");
+    else toast.error("Kopyalanamadı — bağlantıyı elle seçip kopyalayın");
+  };
 
   const del = async (e: ExportFeedRow) => {
     if (!(await confirmDialog({ text: `"${e.name}" XML'i silinsin mi? Dağıttığınız bağlantı çalışmaz olur.`, danger: true, confirmText: "Sil" }))) return;

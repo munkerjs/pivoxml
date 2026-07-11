@@ -160,7 +160,8 @@ export type { ActiveSessionRow } from "./activity";
 export {
   createExportFeed, updateExportFeed, deleteExportFeeds, listExportFeeds, getExportFeed,
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems, listExportItemsWithMsc,
+  listMscForExportRules, EXPORT_RULE_FIELDS, EXPORT_RULE_OPS,
   saveGeneratedXml, getExportXmlByToken, listScheduledExportFeeds,
   listSubscriptionsForMailCron, markSubscriptionMailSent,
 } from "./export-feeds";
-export type { ExportFeedRow, ExportFeedInput, ExportField, ExportCurrency, ExportItemRow, SubscriptionMailRow } from "./export-feeds";
+export type { ExportFeedRow, ExportFeedInput, ExportField, ExportCurrency, ExportItemRow, SubscriptionMailRow, ExportRules, ExportRuleCondition } from "./export-feeds";

@@ -1,22 +1,26 @@
 // Dışa Aktar (XML feed): seçilen MSC'lerden marjlı + kura duyarlı XML üretimi için CRUD.
 // XML'in kendisi web katmanında üretilir (lib/exportFeeds) — burada veri + saklama var.
 import { randomBytes } from "crypto";
-import { and, asc, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Database } from "./client";
 import * as schema from "./schema";
+import type { ExportRules, ExportRuleCondition } from "./schema/export-feeds";
 
+export type { ExportRules, ExportRuleCondition } from "./schema/export-feeds";
 export type ExportCurrency = "TRY" | "USD" | "EUR" | "GBP";
-export interface ExportField { tag: string; source: string }
+export interface ExportField { tag: string; source: string; discountPct?: number }
 
 export interface ExportFeedRow {
   id: string; tenantId: string; name: string; isActive: boolean;
   currency: ExportCurrency; cronExpr: string; fields: ExportField[];
+  rules: ExportRules | null; allowedIps: string[] | null;
   token: string; itemCount: number; fxRate: string | null;
   lastRunAt: Date | null; lastError: string | null; createdAt: Date; updatedAt: Date;
 }
 
 export interface ExportFeedInput {
-  name: string; isActive?: boolean; currency?: ExportCurrency; cronExpr?: string; fields?: ExportField[];
+  name: string; isActive?: boolean; currency?: ExportCurrency; cronExpr?: string;
+  fields?: ExportField[]; rules?: ExportRules | null; allowedIps?: string[] | null;
 }
 
 export async function createExportFeed(tenantId: string, input: ExportFeedInput): Promise<ExportFeedRow> {
@@ -24,7 +28,8 @@ export async function createExportFeed(tenantId: string, input: ExportFeedInput)
     const [row] = await tx.insert(schema.exportFeeds).values({
       tenantId, name: input.name, isActive: input.isActive ?? true,
       currency: input.currency ?? "TRY", cronExpr: input.cronExpr ?? "manual",
-      fields: input.fields ?? [], token: randomBytes(18).toString("base64url"),
+      fields: input.fields ?? [], rules: input.rules ?? null, allowedIps: input.allowedIps ?? null,
+      token: randomBytes(18).toString("base64url"),
     }).returning();
     return row as unknown as ExportFeedRow;
   });
@@ -33,7 +38,7 @@ export async function createExportFeed(tenantId: string, input: ExportFeedInput)
 export async function updateExportFeed(tenantId: string, id: string, patch: Partial<ExportFeedInput>): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     const set: Record<string, unknown> = { updatedAt: new Date() };
-    for (const k of ["name", "isActive", "currency", "cronExpr", "fields"] as const) {
+    for (const k of ["name", "isActive", "currency", "cronExpr", "fields", "rules", "allowedIps"] as const) {
       if (patch[k] !== undefined) set[k] = patch[k];
     }
     await tx.update(schema.exportFeeds).set(set).where(eq(schema.exportFeeds.id, id));
@@ -52,7 +57,8 @@ export async function listExportFeeds(tenantId: string): Promise<ExportFeedRow[]
     const rows = await tx.select({
       id: schema.exportFeeds.id, tenantId: schema.exportFeeds.tenantId, name: schema.exportFeeds.name,
       isActive: schema.exportFeeds.isActive, currency: schema.exportFeeds.currency, cronExpr: schema.exportFeeds.cronExpr,
-      fields: schema.exportFeeds.fields, token: schema.exportFeeds.token, itemCount: schema.exportFeeds.itemCount,
+      fields: schema.exportFeeds.fields, rules: schema.exportFeeds.rules, allowedIps: schema.exportFeeds.allowedIps,
+      token: schema.exportFeeds.token, itemCount: schema.exportFeeds.itemCount,
       fxRate: schema.exportFeeds.fxRate, lastRunAt: schema.exportFeeds.lastRunAt, lastError: schema.exportFeeds.lastError,
       createdAt: schema.exportFeeds.createdAt, updatedAt: schema.exportFeeds.updatedAt,
     }).from(schema.exportFeeds).orderBy(desc(schema.exportFeeds.createdAt));
@@ -62,7 +68,9 @@ export async function listExportFeeds(tenantId: string): Promise<ExportFeedRow[]
 
 export async function getExportFeed(tenantId: string, id: string): Promise<ExportFeedRow | undefined> {
   return withTenant(tenantId, async (tx) => {
-    const row = await tx.query.exportFeeds.findFirst({ where: eq(schema.exportFeeds.id, id) });
+    // NOT: relational query API (tx.query.exportFeeds) yerine düz select — çalışma anında
+    // drizzle ilişkisel registry'de tablo bulunamayınca "findFirst of undefined" veriyordu.
+    const [row] = await tx.select().from(schema.exportFeeds).where(eq(schema.exportFeeds.id, id)).limit(1);
     if (!row) return undefined;
     const { generatedXml: _xml, ...rest } = row as Record<string, unknown>;
     return rest as unknown as ExportFeedRow;
@@ -144,6 +152,82 @@ export async function listExportItemsWithMsc(tenantId: string, exportId: string)
   });
 }
 
+// ————— Ürün dahil etme kuralları (koşula uyan MSC'leri otomatik XML'e al) —————
+
+/** Kurallarda seçilebilir alanlar + operatörleri (UI ve motor ortak kullanır). */
+export const EXPORT_RULE_FIELDS = [
+  { key: "category", label: "Kategori", type: "text" },
+  { key: "brand", label: "Marka", type: "text" },
+  { key: "name", label: "Ürün Adı", type: "text" },
+  { key: "sku", label: "Stok Kodu (SKU)", type: "text" },
+  { key: "barcode", label: "Barkod", type: "text" },
+  { key: "stock", label: "Stok", type: "number" },
+  { key: "listPrice", label: "Liste Fiyatı", type: "number" },
+  { key: "published", label: "Yayın Durumu", type: "bool" },
+] as const;
+export const EXPORT_RULE_OPS = [
+  { key: "eq", label: "eşittir", types: ["text", "number", "bool"] },
+  { key: "ne", label: "eşit değildir", types: ["text", "number"] },
+  { key: "contains", label: "içerir", types: ["text"] },
+  { key: "not_contains", label: "içermez", types: ["text"] },
+  { key: "starts_with", label: "ile başlar", types: ["text"] },
+  { key: "in_list", label: "listede (virgülle)", types: ["text"] },
+  { key: "not_in_list", label: "listede değil", types: ["text"] },
+  { key: "gt", label: "büyüktür", types: ["number"] },
+  { key: "gte", label: "büyük-eşittir", types: ["number"] },
+  { key: "lt", label: "küçüktür", types: ["number"] },
+  { key: "lte", label: "küçük-eşittir", types: ["number"] },
+  { key: "not_empty", label: "boş değil", types: ["text"] },
+  { key: "empty", label: "boş", types: ["text"] },
+] as const;
+
+const RULE_COL: Record<string, ReturnType<typeof colOf>> = {};
+function colOf(field: string) {
+  const m = schema.masterStockCards;
+  switch (field) {
+    case "category": return m.category; case "brand": return m.brand; case "name": return m.name;
+    case "sku": return m.sku; case "barcode": return m.barcode; case "stock": return m.stock;
+    case "listPrice": return m.listPrice; case "published": return m.published;
+    default: return null;
+  }
+}
+
+/** Tek koşulu SQL'e çevirir (bilinmeyen alan/operatör → null → yok sayılır). */
+function conditionSql(c: ExportRuleCondition): SQL | null {
+  const col = RULE_COL[c.field] ?? (RULE_COL[c.field] = colOf(c.field));
+  if (!col) return null;
+  const v = (c.value ?? "").trim();
+  const like = `%${v}%`;
+  switch (c.op) {
+    case "eq": return c.field === "published" ? eq(col as never, (v === "true" || v === "1" || v === "yayında") as never) : sql`${col}::text = ${v}`;
+    case "ne": return sql`coalesce(${col}::text,'') <> ${v}`;
+    case "contains": return ilike(col as never, like);
+    case "not_contains": return sql`coalesce(${col}::text,'') not ilike ${like}`;
+    case "starts_with": return ilike(col as never, `${v}%`);
+    case "in_list": { const arr = v.split(",").map((s) => s.trim()).filter(Boolean); return arr.length ? inArray(col as never, arr as never) : sql`false`; }
+    case "not_in_list": { const arr = v.split(",").map((s) => s.trim()).filter(Boolean); return arr.length ? sql`coalesce(${col}::text,'') <> all(${arr})` : null; }
+    case "gt": return sql`${col} > ${Number(v) || 0}`;
+    case "gte": return sql`${col} >= ${Number(v) || 0}`;
+    case "lt": return sql`${col} < ${Number(v) || 0}`;
+    case "lte": return sql`${col} <= ${Number(v) || 0}`;
+    case "not_empty": return sql`coalesce(${col}::text,'') <> ''`;
+    case "empty": return sql`coalesce(${col}::text,'') = ''`;
+    default: return null;
+  }
+}
+
+/** Kurala uyan MSC satırları (silinmişler hariç). Kural pasif/koşulsuz → boş. */
+export async function listMscForExportRules(tenantId: string, rules: ExportRules | null) {
+  if (!rules?.enabled || !rules.conditions?.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards;
+    const parts = rules.conditions.map(conditionSql).filter((x): x is SQL => x != null);
+    if (!parts.length) return [];
+    const combined = rules.logic === "or" ? or(...parts) : and(...parts);
+    return tx.select().from(m).where(and(sql`${m.deletedAt} is null`, combined)).orderBy(asc(m.name)).limit(5000);
+  });
+}
+
 export async function saveGeneratedXml(
   tenantId: string, exportId: string,
   r: { xml?: string; fxRate?: number | null; error?: string | null },
@@ -158,10 +242,10 @@ export async function saveGeneratedXml(
 }
 
 /** Public servis: token'dan XML (oturumsuz, getDb — RLS dışı tek okuma). */
-export async function getExportXmlByToken(token: string, db: Database = getDb()): Promise<{ xml: string; name: string } | null> {
-  const row = await db.query.exportFeeds.findFirst({ where: eq(schema.exportFeeds.token, token) });
+export async function getExportXmlByToken(token: string, db: Database = getDb()): Promise<{ xml: string; name: string; allowedIps: string[] | null } | null> {
+  const [row] = await db.select().from(schema.exportFeeds).where(eq(schema.exportFeeds.token, token)).limit(1);
   if (!row || !row.isActive || !row.generatedXml) return null;
-  return { xml: row.generatedXml, name: row.name };
+  return { xml: row.generatedXml, name: row.name, allowedIps: (row.allowedIps as string[] | null) ?? null };
 }
 
 /** Worker zamanlayıcısı: cron'lu aktif exportlar (tüm tenant'lar). */
