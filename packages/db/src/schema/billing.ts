@@ -45,6 +45,9 @@ export const subscriptions = pgTable("subscriptions", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   canceledAt: timestamp("canceled_at", { withTimezone: true }),
+  // Worker mail cron'u: aynı dönem için hatırlatma/süre-doldu maili bir kez gönderilsin.
+  reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+  expiredNoticeSentAt: timestamp("expired_notice_sent_at", { withTimezone: true }),
 });
 
 export const paymentOrders = pgTable("payment_orders", {

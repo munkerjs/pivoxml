@@ -21,6 +21,8 @@ const PUBLIC_PREFIXES = [
   // Ödeme sağlayıcı dönüşleri OTURUMSUZ gelir: iyzico tarayıcı POST'u (SameSite çerezsiz) ve
   // PayTR sunucudan sunucuya bildirimi. Login'e yönlendirilirse ödeme asla işlenmez!
   "/api/payments",
+  // Dışa Aktar XML feed'leri: alıcı sistemler (pazaryeri/başka site) oturumsuz çeker.
+  "/api/export",
 ];
 
 export default auth((req) => {

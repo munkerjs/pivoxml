@@ -1,0 +1,100 @@
+"use server";
+// Dışa Aktar (XML) server action'ları: CRUD + kalem yönetimi + üretim + ürün arama.
+import { revalidatePath } from "next/cache";
+import {
+  createExportFeed, updateExportFeed, deleteExportFeeds, listExportFeeds, getExportFeed,
+  addExportItems, updateExportItemMargin, removeExportItems, listExportItems,
+  listMasterStockCardsPage,
+  type ExportFeedRow, type ExportFeedInput, type ExportItemRow,
+} from "@velocity/db";
+import { currentTenantId } from "@/lib/tenant";
+import { generateExportXml } from "@/lib/exportFeeds/generate";
+
+type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+const NO_SESSION = { ok: false as const, error: "Oturum bulunamadı." };
+
+export async function listExportsAction(): Promise<ExportFeedRow[]> {
+  const tid = await currentTenantId();
+  return tid ? listExportFeeds(tid) : [];
+}
+
+export async function saveExportAction(id: string | null, input: ExportFeedInput): Promise<R<{ id: string }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  if (!input.name?.trim()) return { ok: false, error: "İsim gerekli." };
+  const clean: ExportFeedInput = {
+    ...input,
+    name: input.name.trim(),
+    fields: (input.fields ?? []).map((f) => ({ tag: f.tag.trim(), source: f.source })).filter((f) => f.tag && f.source),
+  };
+  try {
+    if (id) { await updateExportFeed(tid, id, clean); revalidatePath("/tools/export"); return { ok: true, id }; }
+    const row = await createExportFeed(tid, clean);
+    revalidatePath("/tools/export");
+    return { ok: true, id: row.id };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function deleteExportAction(id: string): Promise<R> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  await deleteExportFeeds(tid, [id]);
+  revalidatePath("/tools/export");
+  return { ok: true };
+}
+
+export async function generateNowAction(id: string): Promise<R<{ count: number }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  const r = await generateExportXml(tid, id);
+  revalidatePath(`/tools/export/${id}`);
+  return r.ok ? { ok: true, count: r.count ?? 0 } : { ok: false, error: r.error ?? "Üretim başarısız" };
+}
+
+export async function fetchExportItems(exportId: string, q: { pageIndex: number; pageSize: number; globalFilter: string }): Promise<{ rows: ExportItemRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  return listExportItems(tid, exportId, { pageIndex: q.pageIndex, pageSize: q.pageSize, search: q.globalFilter || undefined });
+}
+
+export async function addItemsAction(
+  exportId: string,
+  items: { mscId: string; marginType: "percent" | "fixed"; marginValue: number }[],
+): Promise<R<{ added: number }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  try {
+    const added = await addExportItems(tid, exportId, items);
+    return { ok: true, added };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function updateItemMarginAction(itemId: string, marginType: "percent" | "fixed", marginValue: number): Promise<R> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  await updateExportItemMargin(tid, itemId, marginType, marginValue);
+  return { ok: true };
+}
+
+export async function removeItemsAction(exportId: string, itemIds: string[]): Promise<R> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  await removeExportItems(tid, exportId, itemIds);
+  return { ok: true };
+}
+
+export interface MscPickRow { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null }
+
+/** Ürün seçici: MSC araması (kaynağı fark etmez — feed/manuel/dükkân hepsi kartta). */
+export async function searchMscAction(search: string, pageIndex = 0): Promise<{ rows: MscPickRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex, pageSize: 20, search: search || undefined });
+  return { rows: rows.map((m) => ({ id: m.id, name: m.name, sku: m.sku, brand: m.brand, stock: m.stock })), total };
+}
+
+export async function getExportAction(id: string): Promise<ExportFeedRow | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  return (await getExportFeed(tid, id)) ?? null;
+}

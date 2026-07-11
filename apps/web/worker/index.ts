@@ -1,7 +1,9 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings } from "@velocity/db";
+import { generateExportXml } from "../src/lib/exportFeeds/generate";
+import { sendTemplateMail } from "../src/lib/mail-send";
 import { runAutoProcurement } from "../src/lib/purchasing/autoRun";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
 import { runFeedPipeline } from "../src/lib/feeds/runEngine";
@@ -111,6 +113,7 @@ function nextAfter(expr: string, from: Date): Date | null {
 }
 
 let lastTrashPurge = 0; // çöp kutusu purge zaman damgası (günde bir)
+let lastSubMailCron = 0; // abonelik hatırlatma mailleri (6 saatte bir)
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
 setInterval(async () => {
   try {
@@ -172,6 +175,49 @@ setInterval(async () => {
         const r = await runAutoProcurement(t.id);
         if (r.created > 0 || r.errors.length) console.log(`[auto-procure] ${t.id}: ${r.created} PO, ${r.sent} gönderildi, ${r.errors.length} hata`);
       } catch (e) { console.error("[auto-procure]", t.id, (e as Error).message); }
+    }
+
+    // Dışa Aktar (XML): cron'lu aktif exportları zamanı gelince yeniden üret (fiyat/stok/kur tazelenir).
+    for (const x of await listScheduledExportFeeds()) {
+      const from = x.lastRunAt ?? new Date(now.getTime() - 86400000);
+      const next = nextAfter(x.cronExpr, from);
+      if (next && next.getTime() <= now.getTime()) {
+        try {
+          const r = await generateExportXml(x.tenantId, x.id); // lastRunAt üretimde set edilir
+          if (!r.ok) console.error(`[export-xml] ${x.id} hata: ${r.error}`);
+          else console.log(`[export-xml] ${x.id} üretildi (${r.count} ürün)`);
+        } catch (e) { console.error("[export-xml]", x.id, (e as Error).message); }
+      }
+    }
+
+    // Abonelik mailleri (6 saatte bir): son 7 günde yenileme hatırlatması + süre dolunca grace uyarısı.
+    if (now.getTime() - lastSubMailCron >= 6 * 3_600_000) {
+      lastSubMailCron = now.getTime();
+      try {
+        const base = process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "";
+        const graceDays = await getPlatformSettings().then((s) => s.gracePeriodDays ?? 7).catch(() => 7);
+        for (const s of await listSubscriptionsForMailCron()) {
+          if (!s.ownerEmail) continue;
+          const end = new Date(s.currentPeriodEnd);
+          const remaining = Math.ceil((end.getTime() - now.getTime()) / 86_400_000);
+          const endStr = end.toLocaleDateString("tr-TR");
+          // Hatırlatma: dönem sonuna 1–7 gün kala, bu dönem için bir kez (yenilemede end değişir → koşul sıfırlanır).
+          if (remaining > 0 && remaining <= 7 && (!s.reminderSentAt || s.reminderSentAt.getTime() < end.getTime() - 8 * 86_400_000)) {
+            const r = await sendTemplateMail("renewal_reminder", s.ownerEmail, {
+              ad: s.ownerName ?? s.ownerEmail, paket: s.packageName, kalanGun: remaining,
+              donemSonu: endStr, yenilemeLink: `${base}/renew`,
+            });
+            if (r.ok) { await markSubscriptionMailSent(s.subscriptionId, "reminder"); console.log(`[sub-mail] hatırlatma → ${s.ownerEmail} (${remaining} gün)`); }
+          }
+          // Süre doldu: dönem geçtiyse ve bu dönem için gönderilmediyse (grace penceresi içinde).
+          if (remaining <= 0 && remaining > -graceDays - 1 && (!s.expiredNoticeSentAt || s.expiredNoticeSentAt.getTime() < end.getTime())) {
+            const r = await sendTemplateMail("subscription_expired", s.ownerEmail, {
+              ad: s.ownerName ?? s.ownerEmail, paket: s.packageName, ekSure: graceDays, yenilemeLink: `${base}/renew`,
+            });
+            if (r.ok) { await markSubscriptionMailSent(s.subscriptionId, "expired"); console.log(`[sub-mail] süre doldu → ${s.ownerEmail}`); }
+          }
+        }
+      } catch (e) { console.error("[sub-mail]", (e as Error).message); }
     }
 
     // Manuel senkron: feed'siz (manuel + devralınan) ürünleri cron'a göre sitelere + pazaryerlerine push.

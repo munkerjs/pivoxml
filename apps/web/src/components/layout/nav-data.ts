@@ -95,6 +95,7 @@ export const appNav: NavGroup[] = [
       { label: "Kargolar", href: "/tools/shipping", icon: Truck },
       { label: "SMTP Ayarları", href: "/tools/smtp", icon: Mail },
       { label: "Özel Alanlar (ACF)", href: "/tools/custom-fields", icon: Tags },
+      { label: "Dışa Aktar (XML)", href: "/tools/export", icon: CloudDownload },
     ],
   },
 ];
