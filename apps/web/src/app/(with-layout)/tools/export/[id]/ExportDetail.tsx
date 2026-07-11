@@ -71,6 +71,7 @@ export function ExportDetail({ exp, sources }: {
     const r = await generateNowAction(exp.id);
     setGenBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
+    if (r.capped) toast.warning("Kural eşleşmesi üst sınıra dayandı — bazı ürünler XML dışında kaldı. Kuralı daraltın.");
     toast.success(`XML üretildi (${r.count} ürün)`); router.refresh();
   };
 
@@ -102,7 +103,9 @@ export function ExportDetail({ exp, sources }: {
             <code className="truncate rounded bg-muted px-1.5 py-0.5">{url}</code>
             {mounted && exp.lastRunAt && <span className="shrink-0">son üretim: {new Date(exp.lastRunAt).toLocaleString("tr-TR")}</span>}
           </div>
-          {exp.lastError && <p className="mt-1 text-xs text-destructive">Son üretim hatası: {exp.lastError}</p>}
+          {exp.lastError && (exp.lastError.startsWith("⚠")
+            ? <p className="mt-1 text-xs text-amber-600">{exp.lastError}</p>
+            : <p className="mt-1 text-xs text-destructive">Son üretim hatası: {exp.lastError}</p>)}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={copy}><Copy className="size-3.5" /> Kopyala</Button>

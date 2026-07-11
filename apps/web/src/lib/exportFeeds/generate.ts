@@ -2,7 +2,7 @@
 // seçili para birimine çevirir ve alan eşlemesine göre XML kurar. Hem UI "Şimdi Üret" hem
 // worker cron'u bu fonksiyonu çağırır.
 import {
-  getExportFeed, listExportItemsWithMsc, listMscForExportRules, saveGeneratedXml, getTcmbRate,
+  getExportFeed, listExportItemsWithMsc, listMscForExportRules, saveGeneratedXml, getTcmbRate, EXPORT_RULE_MAX,
   type ExportField, type MscRow,
 } from "@velocity/db";
 import { mscPricingOf } from "@/lib/msc/publishCore";
@@ -55,7 +55,8 @@ function fieldValue(
     case "price": return money(prices.incVat);
     case "priceExVat": return money(prices.exVat);
     case "currency": return currency;
-    case "images": return (msc.images ?? []).map((u) => imgMap.get(u) ?? u); // bizim aynalanan URL (yoksa kaynak)
+    // Yalnız BİZİM aynalanan URL'ler; indirilemeyen görsel hiç yazılmaz (tedarikçi URL'i XML'e sızmasın).
+    case "images": return (msc.images ?? []).map((u) => imgMap.get(u)).filter((x): x is string => !!x);
     case "stock": return String(msc.stock ?? 0);
     case "vatRate": return String(parseFloat(msc.vatRate ?? "") || 0);
     default: {
@@ -68,7 +69,7 @@ function fieldValue(
 const HTML_SOURCES = new Set(["shortDescription", "longDescription"]);
 
 /** Export XML'ini üretir ve DB'ye kaydeder. Hata olursa lastError'a yazar (XML'e dokunmaz). */
-export async function generateExportXml(tenantId: string, exportId: string): Promise<{ ok: boolean; count?: number; error?: string }> {
+export async function generateExportXml(tenantId: string, exportId: string): Promise<{ ok: boolean; count?: number; error?: string; capped?: boolean }> {
   try {
     const exp = await getExportFeed(tenantId, exportId);
     if (!exp) return { ok: false, error: "Export bulunamadı" };
@@ -83,14 +84,18 @@ export async function generateExportXml(tenantId: string, exportId: string): Pro
     }
     // Kaynak 1: kalem kalem eklenen ürünler (kendi marjıyla). Kaynak 2: kurala uyan ürünler (kural marjıyla).
     // Aynı ürün her ikisinde de varsa MANUEL kalem kazanır (marjı korunur).
+    const oos = exp.excludeOutOfStock !== false; // varsayılan: stokta olmayanı dahil etme
     const manual = await listExportItemsWithMsc(tenantId, exportId);
     const ruleMargin = { marginType: exp.rules?.marginType ?? "percent", marginValue: String(exp.rules?.marginValue ?? 0) };
-    const ruleMscs = await listMscForExportRules(tenantId, exp.rules ?? null);
+    const ruleMscs = await listMscForExportRules(tenantId, exp.rules ?? null, oos); // stok filtresi SQL'de
+    const capped = ruleMscs.length >= EXPORT_RULE_MAX; // kural eşleşmesi üst sınıra dayandı mı
     const seen = new Set(manual.map((r) => r.msc.id));
-    const merged: { item: ItemLike; msc: MscRow }[] = [
+    let merged: { item: ItemLike; msc: MscRow }[] = [
       ...manual.map((r) => ({ item: r.item as ItemLike, msc: r.msc as MscRow })),
       ...ruleMscs.filter((m) => !seen.has(m.id)).map((m) => ({ item: ruleMargin, msc: m as MscRow })),
     ];
+    // Stokta olmayanları hariç tut: kalem eklenmiş ürünler de dinamik olarak elenir (rule tarafı SQL'de elendi).
+    if (oos) merged = merged.filter(({ msc }) => (msc.stock ?? 0) > 0);
     const fields = (exp.fields?.length ? exp.fields : DEFAULT_EXPORT_FIELDS) as ExportField[];
 
     // Görselleri KENDİ sistemimize aynala (tedarikçi URL'i XML'e sızmasın). Referans edilmeyenler GC ile silinir.
@@ -126,8 +131,10 @@ export async function generateExportXml(tenantId: string, exportId: string): Pro
     }
     parts.push("</products>");
 
-    await saveGeneratedXml(tenantId, exportId, { xml: parts.join("\n"), fxRate: rate, error: null });
-    return { ok: true, count: merged.length };
+    // Kural eşleşmesi üst sınıra dayandıysa (fazlası XML dışında kaldı) uyarıyı lastError'a "not" olarak yaz.
+    const warn = capped ? `⚠ Kural eşleşmesi ${EXPORT_RULE_MAX.toLocaleString("tr-TR")} üründe sınırlandı — fazlası XML'e girmedi. Kuralı daraltın.` : null;
+    await saveGeneratedXml(tenantId, exportId, { xml: parts.join("\n"), fxRate: rate, error: warn, itemCount: merged.length });
+    return { ok: true, count: merged.length, capped };
   } catch (e) {
     const msg = (e as Error).message;
     await saveGeneratedXml(tenantId, exportId, { error: msg }).catch(() => {});

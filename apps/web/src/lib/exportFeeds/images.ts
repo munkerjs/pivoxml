@@ -25,7 +25,7 @@ function extFromUrl(url: string): string {
 }
 
 export interface MirrorResult {
-  /** kaynak URL → bizim public yol (/uploads/export-images/...). İndirilemeyende kaynak URL kalır. */
+  /** kaynak URL → bizim public yol. İndirilemeyen görsel map'e GİRMEZ → XML'de o görsel atlanır (tedarikçi URL'i sızmaz). */
   map: Map<string, string>;
   /** bu üretimde kullanılan dosya adları (GC referansı). */
   usedFiles: Set<string>;
@@ -54,7 +54,7 @@ export async function mirrorExportImages(exportId: string, urls: string[], base:
     }
     try {
       const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; VelocityBot/1.0)" }, signal: AbortSignal.timeout(15000) });
-      if (!res.ok) return; // başarısız → kaynak URL'de kalır
+      if (!res.ok) return; // başarısız → map'e girmez → XML'de atlanır
       const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       const ext = EXT_BY_TYPE[type] || extFromUrl(url) || "jpg";
       const buf = Buffer.from(await res.arrayBuffer());
@@ -64,7 +64,7 @@ export async function mirrorExportImages(exportId: string, urls: string[], base:
       existing.add(fname);
       usedFiles.add(fname);
       map.set(url, publicPath(exportId, fname, base));
-    } catch { /* indirilemedi → kaynak URL'de kalır */ }
+    } catch { /* indirilemedi → map'e girmez → XML'de atlanır */ }
   }));
 
   return { map, usedFiles };

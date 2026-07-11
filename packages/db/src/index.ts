@@ -160,7 +160,7 @@ export type { ActiveSessionRow } from "./activity";
 export {
   createExportFeed, updateExportFeed, deleteExportFeeds, listExportFeeds, getExportFeed,
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems, listExportItemsWithMsc,
-  listMscForExportRules, EXPORT_RULE_FIELDS, EXPORT_RULE_OPS,
+  listMscForExportRules, EXPORT_RULE_FIELDS, EXPORT_RULE_OPS, EXPORT_RULE_MAX,
   listMscIdsBySourceProducts, listExportsToRegenForFeed,
   saveGeneratedXml, getExportXmlByToken, listScheduledExportFeeds,
   listSubscriptionsForMailCron, markSubscriptionMailSent,

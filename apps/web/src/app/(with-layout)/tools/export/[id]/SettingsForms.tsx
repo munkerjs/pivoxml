@@ -35,6 +35,7 @@ export function GeneralForm({ exp, sources }: { exp: ExportFeedRow; sources: { k
   const [isActive, setIsActive] = React.useState(exp.isActive);
   const [currency, setCurrency] = React.useState<ExportCurrency>(exp.currency);
   const [cron, setCron] = React.useState(exp.cronExpr);
+  const [excludeOos, setExcludeOos] = React.useState(exp.excludeOutOfStock !== false);
   const [fields, setFields] = React.useState<ExportField[]>((exp.fields ?? []).filter((f) => !isPriceSource(f.source)));
   const [saving, setSaving] = React.useState(false);
   const nonPriceSources = sources.filter((s) => !isPriceSource(s.key));
@@ -42,7 +43,7 @@ export function GeneralForm({ exp, sources }: { exp: ExportFeedRow; sources: { k
   const save = async () => {
     setSaving(true);
     const priceFields = (exp.fields ?? []).filter((f) => isPriceSource(f.source));
-    const r = await patchExportAction(exp.id, { name, isActive, currency, cronExpr: cron, fields: [...fields, ...priceFields] });
+    const r = await patchExportAction(exp.id, { name, isActive, currency, cronExpr: cron, excludeOutOfStock: excludeOos, fields: [...fields, ...priceFields] });
     setSaving(false);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success("Kaydedildi"); router.refresh();
@@ -65,6 +66,14 @@ export function GeneralForm({ exp, sources }: { exp: ExportFeedRow; sources: { k
           <select className={sel} value={EXPORT_CRON_PRESETS.some((c) => c.v === cron) ? cron : "manual"} onChange={(e) => setCron(e.target.value)}>
             {EXPORT_CRON_PRESETS.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
           </select>
+        </div>
+      </div>
+
+      <div className="flex items-start gap-3 rounded-lg border bg-muted/30 px-3 py-2.5">
+        <Switch checked={excludeOos} onCheckedChange={setExcludeOos} className="mt-0.5" />
+        <div>
+          <Label>Stokta olmayanları hariç tut</Label>
+          <p className="text-xs text-muted-foreground">Açıkken stoğu 0 (veya altı) olan ürünler XML&apos;e hiç girmez — elle eklenmiş olsalar bile. Her üretimde stok yeniden değerlendirilir.</p>
         </div>
       </div>
 

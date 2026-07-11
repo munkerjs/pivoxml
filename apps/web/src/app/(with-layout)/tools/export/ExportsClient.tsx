@@ -39,6 +39,7 @@ export function ExportsClient({ exports }: { exports: ExportFeedRow[] }) {
     const r = await generateNowAction(e.id);
     setBusy(null);
     if (!r.ok) { toast.error(r.error); return; }
+    if (r.capped) toast.warning("Kural eşleşmesi üst sınıra dayandı — bazı ürünler XML dışında kaldı.");
     toast.success(`XML üretildi (${r.count} ürün)`); router.refresh();
   };
 
@@ -73,7 +74,7 @@ export function ExportsClient({ exports }: { exports: ExportFeedRow[] }) {
                   <div className="mt-0.5 text-xs text-muted-foreground">
                     {e.itemCount} ürün · {cronLabel(e.cronExpr)}
                     {e.lastRunAt && ` · son üretim: ${new Date(e.lastRunAt).toLocaleString("tr-TR")}`}
-                    {e.lastError && <span className="text-destructive"> · hata: {e.lastError}</span>}
+                    {e.lastError && (e.lastError.startsWith("⚠") ? <span className="text-amber-600"> · {e.lastError}</span> : <span className="text-destructive"> · hata: {e.lastError}</span>)}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">

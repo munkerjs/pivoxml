@@ -8,19 +8,20 @@ import type { ExportRules, ExportRuleCondition } from "./schema/export-feeds";
 
 export type { ExportRules, ExportRuleCondition } from "./schema/export-feeds";
 export type ExportCurrency = "TRY" | "USD" | "EUR" | "GBP";
+export const EXPORT_RULE_MAX = 20000; // kural eşleşmesi üst sınırı — aşımda üretim tarafı uyarır
 export interface ExportField { tag: string; source: string; adjustType?: "discount" | "markup"; adjustPct?: number; discountPct?: number }
 
 export interface ExportFeedRow {
   id: string; tenantId: string; name: string; isActive: boolean;
   currency: ExportCurrency; cronExpr: string; fields: ExportField[];
-  rules: ExportRules | null; allowedIps: string[] | null;
+  rules: ExportRules | null; allowedIps: string[] | null; excludeOutOfStock: boolean;
   token: string; itemCount: number; fxRate: string | null;
   lastRunAt: Date | null; lastError: string | null; createdAt: Date; updatedAt: Date;
 }
 
 export interface ExportFeedInput {
   name: string; isActive?: boolean; currency?: ExportCurrency; cronExpr?: string;
-  fields?: ExportField[]; rules?: ExportRules | null; allowedIps?: string[] | null;
+  fields?: ExportField[]; rules?: ExportRules | null; allowedIps?: string[] | null; excludeOutOfStock?: boolean;
 }
 
 export async function createExportFeed(tenantId: string, input: ExportFeedInput): Promise<ExportFeedRow> {
@@ -29,6 +30,7 @@ export async function createExportFeed(tenantId: string, input: ExportFeedInput)
       tenantId, name: input.name, isActive: input.isActive ?? true,
       currency: input.currency ?? "TRY", cronExpr: input.cronExpr ?? "manual",
       fields: input.fields ?? [], rules: input.rules ?? null, allowedIps: input.allowedIps ?? null,
+      excludeOutOfStock: input.excludeOutOfStock ?? true,
       token: randomBytes(18).toString("base64url"),
     }).returning();
     return row as unknown as ExportFeedRow;
@@ -38,7 +40,7 @@ export async function createExportFeed(tenantId: string, input: ExportFeedInput)
 export async function updateExportFeed(tenantId: string, id: string, patch: Partial<ExportFeedInput>): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     const set: Record<string, unknown> = { updatedAt: new Date() };
-    for (const k of ["name", "isActive", "currency", "cronExpr", "fields", "rules", "allowedIps"] as const) {
+    for (const k of ["name", "isActive", "currency", "cronExpr", "fields", "rules", "allowedIps", "excludeOutOfStock"] as const) {
       if (patch[k] !== undefined) set[k] = patch[k];
     }
     await tx.update(schema.exportFeeds).set(set).where(eq(schema.exportFeeds.id, id));
@@ -57,7 +59,7 @@ export async function listExportFeeds(tenantId: string): Promise<ExportFeedRow[]
     const rows = await tx.select({
       id: schema.exportFeeds.id, tenantId: schema.exportFeeds.tenantId, name: schema.exportFeeds.name,
       isActive: schema.exportFeeds.isActive, currency: schema.exportFeeds.currency, cronExpr: schema.exportFeeds.cronExpr,
-      fields: schema.exportFeeds.fields, rules: schema.exportFeeds.rules, allowedIps: schema.exportFeeds.allowedIps,
+      fields: schema.exportFeeds.fields, rules: schema.exportFeeds.rules, allowedIps: schema.exportFeeds.allowedIps, excludeOutOfStock: schema.exportFeeds.excludeOutOfStock,
       token: schema.exportFeeds.token, itemCount: schema.exportFeeds.itemCount,
       fxRate: schema.exportFeeds.fxRate, lastRunAt: schema.exportFeeds.lastRunAt, lastError: schema.exportFeeds.lastError,
       createdAt: schema.exportFeeds.createdAt, updatedAt: schema.exportFeeds.updatedAt,
@@ -216,25 +218,30 @@ function conditionSql(c: ExportRuleCondition): SQL | null {
   }
 }
 
-/** Kurala uyan MSC satırları (silinmişler hariç). Kural pasif/koşulsuz → boş. */
-export async function listMscForExportRules(tenantId: string, rules: ExportRules | null) {
+/** Kurala uyan MSC satırları (silinmişler hariç). Kural pasif/koşulsuz → boş.
+ *  excludeOutOfStock: stoğu 0 (veya altı) ürünleri SQL'de eler (üst-sınır baskısını da azaltır). */
+export async function listMscForExportRules(tenantId: string, rules: ExportRules | null, excludeOutOfStock = false) {
   if (!rules?.enabled || !rules.conditions?.length) return [];
   return withTenant(tenantId, async (tx) => {
     const m = schema.masterStockCards;
     const parts = rules.conditions.map(conditionSql).filter((x): x is SQL => x != null);
     if (!parts.length) return [];
     const combined = rules.logic === "or" ? or(...parts) : and(...parts);
-    return tx.select().from(m).where(and(sql`${m.deletedAt} is null`, combined)).orderBy(asc(m.name)).limit(5000);
+    const conds = [sql`${m.deletedAt} is null`, combined!];
+    if (excludeOutOfStock) conds.push(sql`${m.stock} > 0`);
+    return tx.select().from(m).where(and(...conds)).orderBy(asc(m.name)).limit(EXPORT_RULE_MAX);
   });
 }
 
 export async function saveGeneratedXml(
   tenantId: string, exportId: string,
-  r: { xml?: string; fxRate?: number | null; error?: string | null },
+  r: { xml?: string; fxRate?: number | null; error?: string | null; itemCount?: number },
 ): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     await tx.update(schema.exportFeeds).set({
       ...(r.xml !== undefined ? { generatedXml: r.xml } : {}),
+      // itemCount = XML'e yazılan gerçek ürün sayısı (kural eşleşmeleri + stok filtresi dahil), kalem sayısı değil.
+      ...(r.itemCount !== undefined ? { itemCount: r.itemCount } : {}),
       fxRate: r.fxRate != null ? String(r.fxRate) : undefined,
       lastRunAt: new Date(), lastError: r.error ?? null, updatedAt: new Date(),
     }).where(eq(schema.exportFeeds.id, exportId));

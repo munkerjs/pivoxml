@@ -92,12 +92,12 @@ export async function deleteExportAction(id: string): Promise<R> {
   return { ok: true };
 }
 
-export async function generateNowAction(id: string): Promise<R<{ count: number }>> {
+export async function generateNowAction(id: string): Promise<R<{ count: number; capped?: boolean }>> {
   const tid = await currentTenantId();
   if (!tid) return NO_SESSION;
   const r = await generateExportXml(tid, id);
   revalidatePath(`/tools/export/${id}`);
-  return r.ok ? { ok: true, count: r.count ?? 0 } : { ok: false, error: r.error ?? "Üretim başarısız" };
+  return r.ok ? { ok: true, count: r.count ?? 0, capped: r.capped } : { ok: false, error: r.error ?? "Üretim başarısız" };
 }
 
 export async function fetchExportItems(exportId: string, q: { pageIndex: number; pageSize: number; globalFilter: string }): Promise<{ rows: ExportItemRow[]; total: number }> {

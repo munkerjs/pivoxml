@@ -29,6 +29,8 @@ export const exportFeeds = pgTable("export_feeds", {
   rules: jsonb("rules").$type<ExportRules | null>(),
   // IP kısıtlaması: dolu ise yalnız listedeki IP'ler /api/export/<token>'a erişebilir (boş = herkes).
   allowedIps: jsonb("allowed_ips").$type<string[] | null>(),
+  // Açıksa stoğu 0 (veya altı) ürünler XML'e HİÇ girmez — kalem eklenmiş olsa bile (dinamik).
+  excludeOutOfStock: boolean("exclude_out_of_stock").notNull().default(true),
   token: text("token").notNull(),                                    // public URL gizli anahtarı
   generatedXml: text("generated_xml"),                               // son üretilen XML (route bundan servis eder)
   itemCount: integer("item_count").notNull().default(0),
