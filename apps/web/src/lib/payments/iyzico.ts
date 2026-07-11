@@ -2,7 +2,7 @@
 // Kimlik (Genel Ayarlar > Ödeme): Public Key = API Key, Secret Key = Secret Key. Test modu → sandbox API.
 // Akış: checkoutform/initialize → paymentPageUrl'e yönlendir → iyzico, callbackUrl'e (bizde
 // /api/payments/iyzico) tarayıcı POST'u ile token gönderir → retrieve ile sonuç doğrulanır.
-import crypto from "node:crypto";
+import { createHmac } from "crypto";
 import { getPlatformSettings, getDecryptedSecret } from "@velocity/db";
 import type { PaymentProvider, CheckoutRequest, CheckoutResult, VerifyResult } from "./types";
 
@@ -20,7 +20,7 @@ async function iyziRequest(path: string, body: Record<string, unknown>): Promise
   const c = await creds();
   const payload = JSON.stringify(body);
   const randomKey = Date.now().toString() + Math.random().toString(36).slice(2, 10);
-  const signature = crypto.createHmac("sha256", c.secretKey).update(randomKey + path + payload).digest("hex");
+  const signature = createHmac("sha256", c.secretKey).update(randomKey + path + payload).digest("hex");
   const authString = `apiKey:${c.apiKey}&randomKey:${randomKey}&signature:${signature}`;
   const res = await fetch(c.base + path, {
     method: "POST",

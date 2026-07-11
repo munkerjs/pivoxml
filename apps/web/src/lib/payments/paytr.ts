@@ -3,7 +3,7 @@
 // Akış: get-token (paytr_token imzalı) → iframe https://www.paytr.com/odeme/guvenli/{token} →
 // PayTR, mağaza panelinde tanımlı BİLDİRİM URL'ine (bizde /api/payments/paytr) sunucudan POST atar;
 // hash doğrulanır, siparişe işlenir ve düz metin "OK" dönülür (dönülmezse PayTR tekrar dener).
-import crypto from "node:crypto";
+import { createHmac } from "crypto";
 import { getPlatformSettings, getDecryptedSecret } from "@velocity/db";
 import type { PaymentProvider, CheckoutRequest, CheckoutResult, VerifyResult } from "./types";
 
@@ -38,7 +38,7 @@ export const paytrProvider: PaymentProvider = {
 
     // paytr_token = base64(HMAC-SHA256(mid+ip+oid+email+amount+basket+noinst+maxinst+currency+test+salt, key))
     const hashStr = c.merchantId + req.userIp + merchantOid + req.email + paymentAmount + basket + noInstallment + maxInstallment + currency + c.testMode + c.merchantSalt;
-    const paytrToken = crypto.createHmac("sha256", c.merchantKey).update(hashStr).digest("base64");
+    const paytrToken = createHmac("sha256", c.merchantKey).update(hashStr).digest("base64");
 
     const form = new URLSearchParams({
       merchant_id: c.merchantId,
@@ -76,7 +76,7 @@ export const paytrProvider: PaymentProvider = {
   async verify(payload: Record<string, string>): Promise<VerifyResult> {
     const c = await creds();
     const { merchant_oid = "", status = "", total_amount = "", hash = "", failed_reason_code, failed_reason_msg } = payload;
-    const expected = crypto.createHmac("sha256", c.merchantKey).update(merchant_oid + c.merchantSalt + status + total_amount).digest("base64");
+    const expected = createHmac("sha256", c.merchantKey).update(merchant_oid + c.merchantSalt + status + total_amount).digest("base64");
     if (!merchant_oid || hash !== expected) {
       return { status: "failed", errorCode: "PAYTR_BAD_HASH", errorMessage: "PayTR bildirimi hash doğrulaması başarısız." };
     }
