@@ -52,7 +52,10 @@ export function ExportDetail({ exp, sources }: {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [genBusy, setGenBusy] = React.useState(false);
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  // mount SONRASI: origin + yerel tarih formatı yalnız istemcide belirir → SSR/hydration uyuşmazlığı olmaz.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => { setMounted(true); }, []);
+  const origin = mounted && typeof window !== "undefined" ? window.location.origin : "";
   const url = `${origin}/api/export/${exp.token}`;
   const priceFieldCount = (exp.fields ?? []).filter((f) => f.source === "price" || f.source === "priceExVat").length;
 
@@ -96,7 +99,7 @@ export function ExportDetail({ exp, sources }: {
           </div>
           <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
             <code className="truncate rounded bg-muted px-1.5 py-0.5">{url}</code>
-            {exp.lastRunAt && <span className="shrink-0">son üretim: {new Date(exp.lastRunAt).toLocaleString("tr-TR")}</span>}
+            {mounted && exp.lastRunAt && <span className="shrink-0">son üretim: {new Date(exp.lastRunAt).toLocaleString("tr-TR")}</span>}
           </div>
           {exp.lastError && <p className="mt-1 text-xs text-destructive">Son üretim hatası: {exp.lastError}</p>}
         </div>
