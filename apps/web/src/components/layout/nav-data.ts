@@ -29,10 +29,6 @@ export const appNav: NavGroup[] = [
     items: [
       { label: "Tüm Tedarikçiler", href: "/suppliers", icon: Truck },
       { label: "Feedler", href: "/feeds", icon: CloudDownload },
-      { label: "Dükkânlar (Portal)", href: "/suppliers/shops", icon: Store, portal: true },
-      { label: "Dükkân Ürünleri", href: "/suppliers/review", icon: Inbox, portal: true },
-      { label: "Dükkân Siparişleri", href: "/suppliers/shop-orders", icon: ClipboardCheck, portal: true },
-      { label: "Keşfet (Ürünlerim)", href: "/suppliers/discover", icon: Compass, portal: true },
     ],
   },
   {
@@ -45,6 +41,7 @@ export const appNav: NavGroup[] = [
       { label: "Manuel Ürünler", href: "/msc/manual", icon: PackagePlus },
       { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
       { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
+      { label: "Siparişler", href: "/channels/orders", icon: ClipboardList },
     ],
   },
   {
@@ -52,7 +49,6 @@ export const appNav: NavGroup[] = [
     icon: Store,
     items: [
       { label: "Tüm Siteler", href: "/channels", icon: Store },
-      { label: "Siparişler", href: "/channels/orders", icon: ClipboardList },
     ],
   },
   {
@@ -61,6 +57,16 @@ export const appNav: NavGroup[] = [
     items: [
       { label: "Pazaryerlerim", href: "/marketplaces", icon: ShoppingBag },
       { label: "Trendyol ile Başla", href: "/marketplaces/connect/trendyol", icon: Rocket },
+    ],
+  },
+  {
+    label: "Dükkanlar",
+    icon: Store,
+    items: [
+      { label: "Tüm Dükkânlar", href: "/suppliers/shops", icon: Store, portal: true },
+      { label: "Dükkân Ürünleri", href: "/suppliers/review", icon: Inbox, portal: true },
+      { label: "Dükkân Siparişleri", href: "/suppliers/shop-orders", icon: ClipboardCheck, portal: true },
+      { label: "Keşfet (Ürünlerim)", href: "/suppliers/discover", icon: Compass, portal: true },
     ],
   },
   {

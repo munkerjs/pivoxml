@@ -129,6 +129,22 @@ export async function countShops(tenantId: string): Promise<number> {
   });
 }
 
+export interface ShopDashboardStats { shopCount: number; pendingReview: number; pendingOrders: number; activeShops: number }
+
+/** Kontrol paneli dükkân kartları: dükkân sayısı + bekleyen inceleme ürünü + bekleyen dükkân siparişi. */
+export async function getShopDashboardStats(tenantId: string): Promise<ShopDashboardStats> {
+  return withTenant(tenantId, async (tx) => {
+    const s = schema.suppliers, sp = schema.supplierPortal, prod = schema.supplierProducts, so = schema.supplierOrders; void s;
+    const [shops] = await tx.select({
+      total: sql<number>`count(*)::int`,
+      active: sql<number>`count(*) filter (where ${sp.status} <> 'suspended')::int`,
+    }).from(sp).innerJoin(s, eq(s.id, sp.supplierId));
+    const [review] = await tx.select({ c: sql<number>`count(*)::int` }).from(prod).where(eq(prod.status, "pending"));
+    const [orders] = await tx.select({ c: sql<number>`count(*)::int` }).from(so).where(eq(so.status, "pending"));
+    return { shopCount: shops?.total ?? 0, activeShops: shops?.active ?? 0, pendingReview: review?.c ?? 0, pendingOrders: orders?.c ?? 0 };
+  });
+}
+
 /** Dükkânın portal ayarı (fiyat KDV modu vb.) — panel bunu okur/yazar. */
 export async function getPortalConfig(tenantId: string, supplierId: string): Promise<{ priceVatMode: string } | null> {
   return withTenant(tenantId, async (tx) => {

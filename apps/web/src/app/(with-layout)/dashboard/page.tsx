@@ -5,7 +5,8 @@ import {
   listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
   listChannelsPage, listMyNotifications, aiUsageDailyForTenant, aiCostByModelForTenant,
   mscFinanceSummary, mscCountBySupplier, productRegistrationDailyForTenant, channelDashboardStats,
-  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary, type ProductRegPoint, type ChannelDashboardStats,
+  getTenantPortalAccess, getShopDashboardStats,
+  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary, type ProductRegPoint, type ChannelDashboardStats, type ShopDashboardStats,
 } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTenantSubscriptionState } from "@/lib/subscription";
@@ -16,7 +17,7 @@ import {
   Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Radar,
   ArrowRight, Bell, ClipboardList, SlidersHorizontal, Bot, Activity,
   TrendingUp, Wallet, Percent, Boxes, AlertTriangle, Rocket,
-  ShoppingBag, PackagePlus, Link2, RefreshCw, Globe,
+  ShoppingBag, PackagePlus, Link2, RefreshCw, Globe, Inbox, ClipboardCheck, Compass,
 } from "lucide-react";
 
 const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
@@ -40,8 +41,10 @@ export default async function DashboardPage() {
   let bySupplier: { name: string; count: number }[] = [];
   let prodLog: ProductRegPoint[] = [];
   let ch: ChannelDashboardStats = { siteCount: 0, marketplaceCount: 0, byType: [], sitePublished: 0, marketplacePublished: 0, manualCount: 0, adoptedCount: 0, syncEvents7d: 0 };
+  let portalEnabled = false;
+  let shop: ShopDashboardStats = { shopCount: 0, activeShops: 0, pendingReview: 0, pendingOrders: 0 };
   if (tid) {
-    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs, fa, cds] = await Promise.all([
+    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs, fa, cds, pa] = await Promise.all([
       listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
       listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
       getAllFeedProductTabCounts(tid),
@@ -55,15 +58,18 @@ export default async function DashboardPage() {
       mscCountBySupplier(tid),
       productRegistrationDailyForTenant(tid, 30),
       channelDashboardStats(tid),
+      getTenantPortalAccess(tid),
     ]);
     nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; notifs = ns;
     aiDaily = ad; aiByModel = am; fin = fs; bySupplier = bs; prodLog = fa; ch = cds;
+    portalEnabled = pa.enabled;
+    if (portalEnabled) shop = await getShopDashboardStats(tid).catch(() => shop);
   }
   const aiCost30 = aiDaily.reduce((s, d) => s + d.costUsd, 0);
 
   const finance = [
     { label: "Potansiyel Kâr", value: fmtTRY(fin.potentialProfitTRY), icon: TrendingUp, hint: "Her üründen 1 adet satışında", accent: "text-emerald-600" },
-    { label: "Satışa Çıkarılan", value: fin.publishedCount.toLocaleString("tr-TR"), icon: Rocket, hint: "Yayınlanan ürün adedi", href: "/msc/sold" },
+    { label: "Satışa Çıkarılan", value: nPublished.toLocaleString("tr-TR"), icon: Rocket, hint: "Kanalda yayında ürün adedi", href: "/msc/sold" },
     { label: "Toplam Stok Maliyeti", value: fmtTRY(fin.stockCostTRY), icon: Wallet, hint: "Envantere bağlı sermaye" },
     { label: "Ortalama Kâr Marjı", value: fin.avgMarginPct.toFixed(1) + "%", icon: Percent, hint: "Ağırlıklı net marj" },
     { label: "Toplam Stok Adedi", value: fin.totalStockUnits.toLocaleString("tr-TR"), icon: Boxes, hint: "Yayındaki toplam stok" },
@@ -112,6 +118,42 @@ export default async function DashboardPage() {
       </div>
 
       {subState && <SubscriptionCard state={subState} />}
+
+      {/* Dükkanlar — yalnız Dükkân Portalı aktifse. Bekleyen inceleme/sipariş sayıları vurgulu. */}
+      {portalEnabled && (
+        <div>
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-muted-foreground">Dükkanlar</h3>
+            <Link href="/suppliers/shops" className="text-xs text-primary hover:underline">Tüm Dükkânlar</Link>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: "Dükkân Sayısı", value: shop.shopCount as number | null, sub: `${shop.activeShops} aktif`, icon: Store, href: "/suppliers/shops", alert: false },
+              { label: "İncelenecek Ürün", value: shop.pendingReview as number | null, sub: "Dükkânlardan gelen, onay bekliyor", icon: Inbox, href: "/suppliers/review", alert: shop.pendingReview > 0 },
+              { label: "Bekleyen Sipariş", value: shop.pendingOrders as number | null, sub: "Dükkâna gönderilen, onay bekliyor", icon: ClipboardCheck, href: "/suppliers/shop-orders", alert: shop.pendingOrders > 0 },
+              { label: "Keşfet", value: null as number | null, sub: "Dükkânlar-arası ürün pazarı", icon: Compass, href: "/suppliers/discover", alert: false },
+            ].map((c) => {
+              const Icon = c.icon;
+              return (
+                <Link key={c.label} href={c.href}>
+                  <Card className={`h-full transition-colors hover:border-primary/50 ${c.alert ? "border-amber-500/50 bg-amber-500/[0.04]" : ""}`}>
+                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1.5">
+                      <CardTitle className="text-xs font-medium text-muted-foreground">{c.label}</CardTitle>
+                      <Icon className={`size-4 ${c.alert ? "text-amber-600" : "text-muted-foreground"}`} />
+                    </CardHeader>
+                    <CardContent>
+                      {c.value !== null
+                        ? <div className={`text-xl font-bold ${c.alert ? "text-amber-600" : ""}`}>{c.value.toLocaleString("tr-TR")}</div>
+                        : <div className="text-xl font-bold text-primary">Aç →</div>}
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">{c.sub}</div>
+                    </CardContent>
+                  </Card>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Özet metrikler */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

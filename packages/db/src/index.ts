@@ -137,10 +137,10 @@ export type {
   PurchasingSettings, PurchasingSettingsInput, GoodsReceiptRow, PaymentStatus, SupplierBalance, SupplierScorecard,
 } from "./purchasing";
 export {
-  createShop, listShops, getShop, updateShop, resetShopPassword, countShops, getShopBySupplierUser,
+  createShop, listShops, getShop, updateShop, resetShopPassword, countShops, getShopBySupplierUser, getShopDashboardStats,
   getPortalConfig, setPriceVatMode, listShopCatalog, addShopCatalog,
 } from "./supplier-portal";
-export type { ShopInput, ShopRow } from "./supplier-portal";
+export type { ShopInput, ShopRow , ShopDashboardStats } from "./supplier-portal";
 export {
   upsertSupplierProduct, listSupplierProducts, getSupplierProduct, getSupplierProductByMsc, getSupplierProductFacets, updateSupplierProduct,
   countSupplierProducts, listReviewQueue, listAllShopProducts, takeIntoCatalog, rejectSupplierProduct,

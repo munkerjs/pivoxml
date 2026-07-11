@@ -77,7 +77,7 @@ export async function mscFinanceSummary(tenantId: string): Promise<MscFinanceSum
           coalesce(fx_rate,1) as fx, coalesce(supplier_margin,0) as sup,
           coalesce(margin_value,0) as mv, margin_type,
           coalesce(extra_shipping,0) as extra, coalesce(stock,0) as stock, min_stock
-        from master_stock_cards where published = true
+        from master_stock_cards where published = true and deleted_at is null
       ), c as (
         select
           cost_foreign * fx as net_cost_try,

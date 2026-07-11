@@ -140,9 +140,11 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
   const user = data?.user as { email?: string; isPlatformAdmin?: boolean; memberships?: { role: string }[] } | undefined;
   const inAdmin = pathname.startsWith("/admin");
   const rawGroups = inAdmin ? adminNav : appNav;
-  // Dükkân Portalı üyeliği kapalıysa portal menü öğelerini gizle (üyelik-bazlı).
+  // Dükkân Portalı üyeliği kapalıysa portal menü öğelerini gizle (üyelik-bazlı);
+  // tüm öğeleri portal-gate'li olan grup (ör. Dükkanlar) böylece tamamen kaybolur.
   const groups = React.useMemo(
-    () => (inAdmin || portalEnabled) ? rawGroups : rawGroups.map((g) => ({ ...g, items: g.items.filter((i) => !i.portal) })),
+    () => ((inAdmin || portalEnabled) ? rawGroups : rawGroups.map((g) => ({ ...g, items: g.items.filter((i) => !i.portal) })))
+      .filter((g) => g.href || g.items.length > 0),
     [rawGroups, inAdmin, portalEnabled],
   );
   // MSC detayı iki listeden de açılabilir; ?from=sold ise "Yayınlanan Ürünler" aktif sayılsın.

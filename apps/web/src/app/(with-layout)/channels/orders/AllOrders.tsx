@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store } from "lucide-react";
+import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,6 +53,8 @@ function presetRange(p: "30" | "month"): { from: string; to: string } {
   return { from: isoDay(from), to: isoDay(today) };
 }
 
+type SortKey = "channel" | "number" | "customer" | "origin" | "status" | "total" | "profit" | "date";
+
 interface Filters {
   status: string; site: string; origin: string; customer: string; email: string; number: string;
   min: string; max: string; from: string; to: string; kind: string;
@@ -69,6 +71,8 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   const [rangePreset, setRangePreset] = useState<RangePreset>("30");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showChart, setShowChart] = useState(false);
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: true });
+  const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false }));
   const [sendOrder, setSendOrder] = useState<SendOrderInfo | null>(null); // "Dükkâna Gönder" modalı
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
   const applyPreset = (p: "30" | "month") => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); };
@@ -187,12 +191,30 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
   }, [shown, f.from, f.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const dayMax = Math.max(0, ...daily.map((d) => d.revenue));
 
+  // Sıralama (istemci tarafı — tüm veri elde). Kâr sıralaması hesaplanan değerle yapılır.
+  const sorted = useMemo(() => {
+    const dir = sort.desc ? -1 : 1;
+    const cmp = (a: Row, b: Row): number => {
+      switch (sort.key) {
+        case "channel": return a.channelName.localeCompare(b.channelName, "tr") * dir;
+        case "number": return a.number.localeCompare(b.number, "tr", { numeric: true }) * dir;
+        case "customer": return (a.customer || "").localeCompare(b.customer || "", "tr") * dir;
+        case "origin": return (a.origin || "").localeCompare(b.origin || "", "tr") * dir;
+        case "status": return (STATUS[a.status]?.label ?? a.status).localeCompare(STATUS[b.status]?.label ?? b.status, "tr") * dir;
+        case "total": return ((parseFloat(a.total || "0") || 0) - (parseFloat(b.total || "0") || 0)) * dir;
+        case "profit": return ((orderProfit(a)?.value ?? -Infinity) - (orderProfit(b)?.value ?? -Infinity)) * dir;
+        case "date": default: return (new Date(a.date).getTime() - new Date(b.date).getTime()) * dir;
+      }
+    };
+    return [...shown].sort(cmp);
+  }, [shown, sort, costs, mscCosts]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Sayfalama (istemci tarafı).
   const PAGE_SIZE = 25;
   const [page, setPage] = useState(0);
-  useEffect(() => { setPage(0); }, [f]);
-  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
-  const paged = shown.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  useEffect(() => { setPage(0); }, [f, sort]);
+  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const paged = sorted.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
 
   return (
     <div className="space-y-3">
@@ -314,15 +336,15 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2 font-medium">Site</th>
-              <th className="px-3 py-2 font-medium">Sipariş</th>
-              <th className="px-3 py-2 font-medium">Müşteri</th>
-              <th className="px-3 py-2 font-medium">Menşe</th>
-              <th className="px-3 py-2 font-medium">Durum</th>
-              <th className="px-3 py-2 text-right font-medium">Tutar</th>
-              <th className="px-3 py-2 text-right font-medium">Kâr</th>
-              <th className="px-3 py-2 font-medium">Tarih</th>
-              <th className="px-3 py-2 font-medium"></th>
+              <Th k="channel" sort={sort} onSort={toggleSort}>Site</Th>
+              <Th k="number" sort={sort} onSort={toggleSort}>Sipariş</Th>
+              <Th k="customer" sort={sort} onSort={toggleSort}>Müşteri</Th>
+              <Th k="origin" sort={sort} onSort={toggleSort}>Menşe</Th>
+              <Th k="status" sort={sort} onSort={toggleSort}>Durum</Th>
+              <Th k="total" sort={sort} onSort={toggleSort} align="right">Tutar</Th>
+              <Th k="profit" sort={sort} onSort={toggleSort} align="right">Kâr</Th>
+              <Th k="date" sort={sort} onSort={toggleSort}>Tarih</Th>
+              <th className="px-3 py-1.5 font-medium"></th>
             </tr>
           </thead>
           <tbody>
@@ -333,7 +355,7 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
               const readOnly = o.origin === "SmartStore" || o.kind === "marketplace"; // SmartStore + pazaryeri salt-okunur
               return (
                 <tr key={`${o.channelId}-${o.kind}-${o.number}`} className="border-t">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-1.5">
                     <div className="flex items-center gap-1.5">
                       {o.kind === "marketplace"
                         ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{o.channelName}</Link>
@@ -341,27 +363,27 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
                       {o.kind === "marketplace" && <><Badge variant="secondary">Pazaryeri</Badge><Badge variant="outline">{o.mpLabel}</Badge></>}
                     </div>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-1.5">
                     {readOnly
                       ? <span className="font-medium">#{o.number}</span>
                       : <Link href={`/channels/${o.channelId}/orders/${o.id}`} className="font-medium text-primary hover:underline">#{o.number}</Link>}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-1.5">
                     <div>{o.customer || "—"}</div>
                     {o.email && <div className="text-xs text-muted-foreground">{o.email}</div>}
                   </td>
-                  <td className="px-3 py-2 text-muted-foreground">{o.origin}</td>
-                  <td className="px-3 py-2"><Badge variant={st.variant}>{st.label}</Badge></td>
-                  <td className="px-3 py-2 text-right tabular-nums">{fmtMoney(o.total, o.currency)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  <td className="px-3 py-1.5 text-muted-foreground">{o.origin}</td>
+                  <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge></td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(o.total, o.currency)}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
                     {(() => {
                       const p = orderProfit(o);
                       if (!p) return <span className="text-muted-foreground">—</span>;
                       return <span className={`font-medium ${p.value < 0 ? "text-destructive" : "text-emerald-600"}`} title={p.partial ? "Bazı kalemler havuzda eşleşmedi — maliyet hariç, kâr eksik hesaplandı" : "Satış (KDV hariç) − net maliyet (havuz)"}>{p.value > 0 ? "+" : ""}{fmtMoney(String(p.value), "TRY")}{p.partial ? " *" : ""}</span>;
                     })()}
                   </td>
-                  <td className="px-3 py-2 text-muted-foreground">{fmtDate(o.date)}</td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-1.5 text-muted-foreground">{fmtDate(o.date)}</td>
+                  <td className="px-3 py-1.5 text-right">
                     {o.kind === "marketplace" && (o.lines?.length ?? 0) > 0 && (
                       <Button variant="ghost" size="sm" onClick={() => setSendOrder({ number: o.number, customer: o.customer, channelId: o.channelId, lines: o.lines ?? [] })}>
                         <Store className="size-4" /> Dükkâna Gönder
@@ -392,4 +414,16 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1"><Label className="text-xs">{label}</Label>{children}</div>;
+}
+
+function Th({ k, sort, onSort, align, children }: { k: SortKey; sort: { key: SortKey; desc: boolean }; onSort: (k: SortKey) => void; align?: "right"; children: React.ReactNode }) {
+  const active = sort.key === k;
+  return (
+    <th className={`px-3 py-1.5 font-medium ${align === "right" ? "text-right" : ""}`}>
+      <button type="button" onClick={() => onSort(k)} className={`inline-flex items-center gap-1 hover:text-foreground ${align === "right" ? "flex-row-reverse" : ""}`}>
+        {children}
+        {active ? (sort.desc ? <ChevronDown className="size-3.5" /> : <ChevronUp className="size-3.5" />) : <ChevronsUpDown className="size-3.5 opacity-40" />}
+      </button>
+    </th>
+  );
 }
