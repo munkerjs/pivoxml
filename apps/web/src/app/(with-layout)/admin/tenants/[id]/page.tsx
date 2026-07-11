@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cancelSubAction, assignPackageAction, setAdminAction, setStatusAction, setPortalAccessAction } from "./actions";
+import { ImpersonateButton } from "./ImpersonateButton";
 
 const statusBadge: Record<string, React.ReactNode> = {
   active: <Badge variant="success">Aktif</Badge>,
@@ -166,14 +167,17 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
                   {m.isPlatformAdmin && <Badge variant="success" className="ml-2">Platform Admin</Badge>}
                 </div>
               </div>
-              <form action={setAdminAction}>
-                <input type="hidden" name="tenantId" value={id} />
-                <input type="hidden" name="userId" value={m.userId} />
-                <input type="hidden" name="value" value={(!m.isPlatformAdmin).toString()} />
-                <Button type="submit" variant="outline" size="sm" disabled={!m.isPlatformAdmin ? false : m.userId === admin.userId}>
-                  {m.isPlatformAdmin ? "Admin'i Kaldır" : "Admin Yap"}
-                </Button>
-              </form>
+              <div className="flex items-center gap-2">
+                <ImpersonateButton userId={m.userId} email={m.email} />
+                <form action={setAdminAction}>
+                  <input type="hidden" name="tenantId" value={id} />
+                  <input type="hidden" name="userId" value={m.userId} />
+                  <input type="hidden" name="value" value={(!m.isPlatformAdmin).toString()} />
+                  <Button type="submit" variant="outline" size="sm" disabled={!m.isPlatformAdmin ? false : m.userId === admin.userId}>
+                    {m.isPlatformAdmin ? "Admin'i Kaldır" : "Admin Yap"}
+                  </Button>
+                </form>
+              </div>
             </div>
           ))}
         </CardContent>

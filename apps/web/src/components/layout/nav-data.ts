@@ -112,6 +112,7 @@ export const adminNav: NavGroup[] = [
     icon: Building2,
     items: [
       { label: "Müşteriler", href: "/admin/tenants", icon: Building2 },
+      { label: "Aktif Oturumlar", href: "/admin/sessions", icon: Eye },
       { label: "Kullanıcılar", href: "/admin/users", icon: Users },
       { label: "Paketler", href: "/admin/packages", icon: Package },
       { label: "Özel Paket Fiyatları", href: "/admin/packages/custom-pricing", icon: SlidersHorizontal },
@@ -133,6 +134,7 @@ export const adminNav: NavGroup[] = [
     items: [
       { label: "Cron & Kuyruk", href: "/admin/queues", icon: Timer },
       { label: "AI Modelleri", href: "/admin/ai", icon: Sparkles },
+      { label: "AI Raporu", href: "/admin/ai-report", icon: BarChart3 },
       { label: "Genel Ayarlar", href: "/admin/settings", icon: Settings },
       { label: "Geliştirme Notları", href: "/admin/dev-notes", icon: NotebookPen },
     ],

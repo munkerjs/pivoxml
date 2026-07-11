@@ -2,8 +2,9 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import { getDb, getGoogleAuthConfig } from "@velocity/db";
-import { authenticate, principalByEmail } from "@velocity/auth";
+import { authenticate, principalByEmail, principalByUserId } from "@velocity/auth";
 import { authConfig } from "./auth.config";
+import { verifyImpersonationToken } from "./lib/impersonation";
 
 const credentialsProvider = Credentials({
   credentials: { email: {}, password: {} },
@@ -22,6 +23,25 @@ const credentialsProvider = Credentials({
   },
 });
 
+// Müşteri yerine giriş: admin'in ürettiği imzalı token ile şifresiz oturum açılır.
+const impersonateProvider = Credentials({
+  id: "impersonate",
+  credentials: { token: {} },
+  authorize: async (creds) => {
+    const v = verifyImpersonationToken(String(creds?.token ?? ""));
+    if (!v) return null;
+    const principal = await principalByUserId(getDb(), v.userId);
+    if (!principal) return null;
+    return {
+      id: principal.userId,
+      email: principal.email,
+      isPlatformAdmin: false, // impersonation'da admin yetkisi TAŞINMAZ
+      memberships: principal.memberships,
+      impersonatedBy: v.adminEmail,
+    };
+  },
+});
+
 // Lazy init: Google istemci kimliği panelden (Genel Ayarlar) yönetildiği için
 // sağlayıcı listesi her istekte DB'den kurulur; Google tanımlı değilse yalnız Credentials kalır.
 export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
@@ -30,6 +50,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(async () => {
     ...authConfig,
     providers: [
       credentialsProvider,
+      impersonateProvider,
       ...(google ? [Google({ clientId: google.clientId, clientSecret: google.clientSecret, allowDangerousEmailAccountLinking: true })] : []),
     ],
     callbacks: {

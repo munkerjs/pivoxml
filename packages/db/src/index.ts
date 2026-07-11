@@ -155,3 +155,5 @@ export {
   tenantApproveCatalogOrder, tenantShipCatalogOrder, bulkSetOrderStatus, bulkDeliverOrders, listDeliveredOrdersForSummary,
 } from "./supplier-orders";
 export type { ShopForBarcode, SupplierOrderInput, SupplierOrderRow, DeliveredSummaryRow } from "./supplier-orders";
+export { touchUserActivity, listActiveSessions, pruneUserActivity } from "./activity";
+export type { ActiveSessionRow } from "./activity";

@@ -26,3 +26,27 @@ export async function principalByEmail(db: Database, email: string): Promise<Pri
     memberships: rows.map((r) => ({ tenantId: r.tenantId, tenantSlug: r.tenantSlug, role: r.role, supplierId: r.supplierId })),
   };
 }
+
+/** userId'den Principal çözer (admin impersonation için). */
+export async function principalByUserId(db: Database, userId: string): Promise<Principal | null> {
+  const user = await db.query.users.findFirst({ where: eq(schema.users.id, userId) });
+  if (!user) return null;
+
+  const rows = await db
+    .select({
+      tenantId: schema.memberships.tenantId,
+      tenantSlug: schema.tenants.slug,
+      role: schema.memberships.role,
+      supplierId: schema.memberships.supplierId,
+    })
+    .from(schema.memberships)
+    .innerJoin(schema.tenants, eq(schema.memberships.tenantId, schema.tenants.id))
+    .where(eq(schema.memberships.userId, user.id));
+
+  return {
+    userId: user.id,
+    email: user.email,
+    isPlatformAdmin: user.isPlatformAdmin,
+    memberships: rows.map((r) => ({ tenantId: r.tenantId, tenantSlug: r.tenantSlug, role: r.role, supplierId: r.supplierId })),
+  };
+}

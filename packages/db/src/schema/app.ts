@@ -94,3 +94,12 @@ export const aiUsageLogs = pgTable("ai_usage_logs", {
 }, (t) => ({
   createdIdx: index("ai_usage_created_idx").on(t.createdAt),
 }));
+
+// Aktif oturum izleme: her sayfa geçişinde upsert edilir (JWT oturumlarında sunucu-yanı kayıt yoktur).
+export const userActivity = pgTable("user_activity", {
+  userId: uuid("user_id").primaryKey(),
+  email: text("email").notNull(),
+  tenantId: uuid("tenant_id"),
+  path: text("path").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

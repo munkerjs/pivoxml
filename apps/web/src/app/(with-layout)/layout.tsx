@@ -8,10 +8,12 @@ import { AppShell } from "@/components/layout/app-shell";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
 import { resolveOnboarding } from "@/lib/onboarding";
+import { ActivityPing } from "@/components/layout/ActivityPing";
 
 export default async function WithLayout({ children }: { children: ReactNode }) {
   const session = await auth();
   const isAdmin = (session?.user as { isPlatformAdmin?: boolean } | undefined)?.isPlatformAdmin;
+  const impersonatedBy = (session?.user as { impersonatedBy?: string } | undefined)?.impersonatedBy ?? null;
   let graceBanner: { daysLeft: number } | null = null;
   if (!isAdmin) {
     const { tenantId, step } = await resolveOnboarding();
@@ -33,6 +35,14 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
   const brand = { name: s?.siteName || "Velocity", logoUrl: s?.logoUrl ?? null };
   return (
     <AppShell navCounts={{ "/msc": pending }} brand={brand} portalEnabled={portalEnabled}>
+      <ActivityPing />
+      {impersonatedBy && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
+          <AlertTriangle className="size-4 shrink-0 text-amber-600" />
+          <span><strong>Müşteri görünümündesiniz.</strong> {session?.user?.email} hesabında geziyorsunuz ({impersonatedBy} olarak). Bitirmek için çıkış yapıp admin hesabınızla girin.</span>
+          <Link href="/api/auth/signout" className="ml-auto rounded-md border border-amber-600 px-3 py-1.5 font-medium text-amber-700 hover:bg-amber-500/10 dark:text-amber-400">Oturumu Kapat</Link>
+        </div>
+      )}
       {graceBanner && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />

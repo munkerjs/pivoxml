@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createAiModel, updateAiModel, deleteAiModels, listAiUsagePage, getAiTotalCostUsd, costByTenant, type AiProviderKind, type AiUsageRow, type AiCostByTenant } from "@velocity/db";
+import { createAiModel, updateAiModel, deleteAiModels, listAiUsagePage, getAiTotalCostUsd, costByTenant, costByModel, type AiProviderKind, type AiUsageRow, type AiCostByTenant, type AiCostByModel } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 
 /** Admin: tüm AI isteklerinin sayfalı logu (DataGrid fetcher). */
@@ -11,10 +11,10 @@ export async function fetchAiUsage(q: { pageIndex: number; pageSize: number }, f
 }
 
 /** Admin: AI maliyet özeti (toplam + istek sayısı + müşteri kırılımı). */
-export async function getAiCostSummary(): Promise<{ total: number; requestCount: number; byTenant: AiCostByTenant[] }> {
+export async function getAiCostSummary(): Promise<{ total: number; requestCount: number; byTenant: AiCostByTenant[]; byModel: AiCostByModel[] }> {
   await requirePlatformAdmin();
-  const [total, page, byTenant] = await Promise.all([getAiTotalCostUsd(), listAiUsagePage({ pageIndex: 0, pageSize: 1 }), costByTenant()]);
-  return { total, requestCount: page.total, byTenant };
+  const [total, page, byTenant, byModel] = await Promise.all([getAiTotalCostUsd(), listAiUsagePage({ pageIndex: 0, pageSize: 1 }), costByTenant(), costByModel()]);
+  return { total, requestCount: page.total, byTenant, byModel };
 }
 
 export async function saveModel(formData: FormData): Promise<void> {

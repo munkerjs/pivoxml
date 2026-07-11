@@ -13,6 +13,8 @@ export const authConfig = {
       if (user) {
         token.isPlatformAdmin = (user as { isPlatformAdmin: boolean }).isPlatformAdmin;
         token.memberships = (user as { memberships: MembershipInfo[] }).memberships;
+        const imp = (user as { impersonatedBy?: string }).impersonatedBy;
+        if (imp) token.impersonatedBy = imp;
       }
       return token;
     },
@@ -22,6 +24,7 @@ export const authConfig = {
         token.isPlatformAdmin as boolean;
       (session.user as { memberships?: MembershipInfo[] }).memberships =
         (token.memberships as MembershipInfo[]) ?? [];
+      if (token.impersonatedBy) (session.user as { impersonatedBy?: string }).impersonatedBy = token.impersonatedBy as string;
       return session;
     },
   },

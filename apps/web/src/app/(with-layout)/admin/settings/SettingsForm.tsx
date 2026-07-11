@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { saveSettings } from "./actions";
-import { AiCostReport } from "../ai/AiCostReport";
 
 const secretBadge = (set: boolean) =>
   set ? <Badge variant="success">kayıtlı</Badge> : <Badge variant="secondary">boş</Badge>;
@@ -184,7 +183,7 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
                 <p className="text-sm text-muted-foreground">Henüz model yok. <a href="/admin/ai" className="text-foreground hover:underline">AI Modelleri</a> sayfasından ücret politikasıyla model ekleyin.</p>
               )}
               <p className="rounded-md border bg-muted/40 p-2 text-sm text-muted-foreground">API anahtarları artık <strong>her müşteri kendi hesabından</strong> yönetir (Araçlar → Entegrasyonlar). Platform anahtarı tutulmaz. Aşağıda tüm müşterilerin AI kullanımı ve maliyeti raporlanır.</p>
-              <AiCostReport />
+              <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">AI maliyet raporu ve istek logları artık menüdeki <a href="/admin/ai-report" className="text-primary hover:underline">AI Raporu</a> sayfasında.</p>
             </TabsContent>
 
             <TabsContent value="payment">

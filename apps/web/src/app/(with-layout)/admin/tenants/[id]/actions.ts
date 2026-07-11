@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus, setTenantPortalAccess } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
+import { mintImpersonationToken } from "@/lib/impersonation";
 
 export async function setPortalAccessAction(formData: FormData): Promise<void> {
   await requirePlatformAdmin();
@@ -45,4 +46,11 @@ export async function setAdminAction(formData: FormData): Promise<void> {
   if (!value && admin.userId === userId) throw new Error("CANNOT_DEMOTE_SELF");
   await setPlatformAdmin(userId, value);
   revalidatePath(`/admin/tenants/${tenantId}`);
+}
+
+/** Müşteri yerine giriş: hedef kullanıcı için 1 dk geçerli imzalı token üretir. */
+export async function mintImpersonationAction(userId: string): Promise<{ ok: boolean; token?: string; error?: string }> {
+  const admin = await requirePlatformAdmin();
+  if (!userId) return { ok: false, error: "Kullanıcı seçilmedi." };
+  return { ok: true, token: mintImpersonationToken(userId, admin.email) };
 }

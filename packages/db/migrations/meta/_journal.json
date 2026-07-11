@@ -750,6 +750,13 @@
       "when": 1783758251155,
       "tag": "0106_google_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1783758251156,
+      "tag": "0107_user_activity",
+      "breakpoints": true
     }
   ]
 }

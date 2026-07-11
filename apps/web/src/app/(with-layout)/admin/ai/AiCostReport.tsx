@@ -1,14 +1,14 @@
 "use client";
 import React from "react";
-import type { AiCostByTenant } from "@velocity/db";
+import type { AiCostByTenant, AiCostByModel } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { AiUsageLog } from "./AiUsageLog";
 import { getAiCostSummary } from "./actions";
 
 export function AiCostReport() {
-  const [sum, setSum] = React.useState<{ total: number; requestCount: number; byTenant: AiCostByTenant[] } | null>(null);
-  React.useEffect(() => { getAiCostSummary().then(setSum).catch(() => setSum({ total: 0, requestCount: 0, byTenant: [] })); }, []);
+  const [sum, setSum] = React.useState<{ total: number; requestCount: number; byTenant: AiCostByTenant[]; byModel: AiCostByModel[] } | null>(null);
+  React.useEffect(() => { getAiCostSummary().then(setSum).catch(() => setSum({ total: 0, requestCount: 0, byTenant: [], byModel: [] })); }, []);
 
   return (
     <div className="space-y-4">
@@ -32,6 +32,28 @@ export function AiCostReport() {
                       <TableCell className="text-right tabular-nums">{t.inputTokens.toLocaleString("tr-TR")}</TableCell>
                       <TableCell className="text-right tabular-nums">{t.outputTokens.toLocaleString("tr-TR")}</TableCell>
                       <TableCell className="text-right tabular-nums font-medium">${Number(t.total).toFixed(4)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Model Bazında Maliyet</CardTitle></CardHeader>
+        <CardContent>
+          {!sum || sum.byModel.length === 0 ? <p className="text-sm text-muted-foreground">Henüz kullanım kaydı yok.</p> : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader><TableRow><TableHead>Model</TableHead><TableHead className="text-right">İşlem</TableHead><TableHead className="text-right">Maliyet</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {sum.byModel.map((m) => (
+                    <TableRow key={m.modelId}>
+                      <TableCell className="font-medium">{m.modelId}</TableCell>
+                      <TableCell className="text-right tabular-nums">{m.count.toLocaleString("tr-TR")}</TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">${Number(m.total).toFixed(4)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
