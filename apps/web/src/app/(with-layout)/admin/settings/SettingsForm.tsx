@@ -161,13 +161,26 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
             <TabsContent value="payment">
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Sağlayıcı">
-                  <Select name="paymentProvider" defaultValue={s.paymentProvider} options={[["none", "Yok"], ["iyzico", "iyzico"], ["paytr", "PayTR"]]} />
+                  <Select name="paymentProvider" defaultValue={s.paymentProvider} options={[["none", "Yok (Sandbox)"], ["iyzico", "iyzico"], ["paytr", "PayTR"]]} />
                 </Field>
-                <Field label="Public Key"><Input name="paymentPublicKey" defaultValue={s.paymentPublicKey ?? ""} /></Field>
-                <Field label="Secret Key" badge={secretBadge(s.paymentSecretSet)}>
+                <Field label="Public Key (iyzico: API Key · PayTR: Merchant ID)"><Input name="paymentPublicKey" defaultValue={s.paymentPublicKey ?? ""} /></Field>
+                <Field label="Secret Key (iyzico: Secret Key · PayTR: Merchant Key)" badge={secretBadge(s.paymentSecretSet)}>
                   <Input name="paymentSecretKey" type="password" placeholder={s.paymentSecretSet ? "Değiştirmek için yeni anahtar girin" : ""} />
                 </Field>
+                <Field label="Salt (yalnız PayTR: Merchant Salt)" badge={secretBadge(s.paymentSaltSet)}>
+                  <Input name="paymentSalt" type="password" placeholder={s.paymentSaltSet ? "Değiştirmek için yeni değer girin" : ""} />
+                </Field>
+                <Field label="Test Modu">
+                  <label className="flex h-9 items-center gap-2 text-sm">
+                    <input type="checkbox" name="paymentTestMode" defaultChecked={s.paymentTestMode} className="size-4 rounded border-input accent-primary" />
+                    Açık (iyzico sandbox / PayTR test_mode=1)
+                  </label>
+                </Field>
               </div>
+              <p className="mt-3 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
+                <strong>PayTR:</strong> Mağaza panelindeki <em>Bildirim URL</em> alanına <code>https://ALAN-ADINIZ/api/payments/paytr</code> yazılmalıdır (ödeme onayı bu adrese gelir).
+                <strong className="ml-2">iyzico:</strong> callback otomatik ayarlanır (<code>/api/payments/iyzico</code>); yalnız API Key + Secret Key yeterlidir.
+              </p>
             </TabsContent>
 
             <TabsContent value="theme">

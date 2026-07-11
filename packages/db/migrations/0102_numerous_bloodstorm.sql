@@ -1,0 +1,2 @@
+ALTER TABLE "platform_settings" ADD COLUMN IF NOT EXISTS "payment_salt_enc" text;--> statement-breakpoint
+ALTER TABLE "platform_settings" ADD COLUMN IF NOT EXISTS "payment_test_mode" boolean DEFAULT true NOT NULL;

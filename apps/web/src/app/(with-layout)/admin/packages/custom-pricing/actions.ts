@@ -26,6 +26,12 @@ export async function saveCustomPricingAction(cfg: CustomPricingConfig): Promise
         def: Math.max(0, Math.round(Number(d.def) || 0)),
         enabled: !!d.enabled,
       })),
+      modules: (cfg.modules ?? []).map((m) => ({
+        ...m,
+        mode: (["core", "optional", "off"].includes(m.mode) ? m.mode : "optional") as "core" | "optional" | "off",
+        priceTry: Math.max(0, Number(m.priceTry) || 0),
+        defaultOn: !!m.defaultOn,
+      })),
     };
     await setCustomPricing(clean);
     revalidatePath("/admin/packages/custom-pricing");

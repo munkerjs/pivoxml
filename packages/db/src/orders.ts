@@ -26,6 +26,11 @@ export async function createOrder(input: CreateOrderInput, db: Database = getDb(
   return row as OrderRow;
 }
 
+export async function getOrder(id: string, db: Database = getDb()): Promise<OrderRow | undefined> {
+  const row = await db.query.paymentOrders.findFirst({ where: eq(schema.paymentOrders.id, id) });
+  return row as OrderRow | undefined;
+}
+
 export async function updateOrderStatus(id: string, patch: {
   status: OrderRow["status"]; providerRef?: string; errorCode?: string; errorMessage?: string; raw?: unknown;
 }, db: Database = getDb()): Promise<void> {

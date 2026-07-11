@@ -5,8 +5,8 @@ import { auth } from "@/auth";
 import {
   getDb, schema, getPackage, getTryRate, convertUsdToTry, priceForCycle,
   createPendingSubscription, createOrder, updateOrderStatus, activateSubscription,
-  upsertCompanyProfile, getCustomPricing, computeCustomMonthlyTry, customQtyToLimits, createPackage,
-  MODULES, type LimitKey,
+  upsertCompanyProfile, getCustomPricing, computeCustomMonthlyTry, customQtyToLimits, customSelectionToModules, createPackage,
+  type LimitKey, type ModuleKey,
 } from "@velocity/db";
 import { getProvider } from "@/lib/payments";
 
@@ -35,9 +35,11 @@ export async function startCustomPayment(formData: FormData): Promise<void> {
   const cycle = (String(formData.get("cycle") ?? "monthly")) as "monthly" | "yearly";
   let qty: Partial<Record<LimitKey, number>> = {};
   try { qty = JSON.parse(String(formData.get("qty") ?? "{}")) as Partial<Record<LimitKey, number>>; } catch { /* boş kalır → varsayılanlar */ }
+  let mods: ModuleKey[] = [];
+  try { const raw = JSON.parse(String(formData.get("mods") ?? "[]")); if (Array.isArray(raw)) mods = raw as ModuleKey[]; } catch { /* boş = yalnız çekirdek */ }
 
   // Fiyat HER ZAMAN sunucuda, kayıtlı birim fiyatlarla hesaplanır (istemci değerine güvenilmez).
-  const { monthlyTry } = computeCustomMonthlyTry(cfg, qty);
+  const { monthlyTry } = computeCustomMonthlyTry(cfg, qty, mods);
   const yearlyTry = monthlyTry * 12 * (1 - (cfg.yearlyDiscountPct || 0) / 100);
   const totalTry = cycle === "yearly" ? yearlyTry : monthlyTry;
   if (!(totalTry > 0)) redirect("/onboarding/packages");
@@ -54,7 +56,7 @@ export async function startCustomPayment(formData: FormData): Promise<void> {
     isActive: true, isCustom: true, sortOrder: 999,
     priceMonthlyUsd: (monthlyTry / rate).toFixed(2),
     priceYearlyUsd: (yearlyTry / rate).toFixed(2),
-    modules: MODULES.map((m) => m.key), // özel pakette tüm modüller açık; sınırlar seçimlerden gelir
+    modules: customSelectionToModules(cfg, mods), // çekirdek + müşterinin seçtiği özellikler
     limits,
   }, getDb());
 
@@ -101,6 +103,8 @@ export async function completePayment(formData: FormData): Promise<void> {
   const subId = String(formData.get("subId") ?? "");
   const outcome = String(formData.get("outcome") ?? "failure");
   const provider = await getProvider();
+  // Güvenlik: elle "başarılı" işaretleme YALNIZ sandbox'ta; gerçek sağlayıcılar sunucu bildirimiyle onaylanır.
+  if (provider.kind !== "sandbox") redirect(`/onboarding/payment?order=${orderId}&sub=${subId}`);
   const result = await provider.verify({ outcome });
   if (result.status === "success") {
     await updateOrderStatus(orderId, { status: "success", providerRef: result.providerRef }, getDb());

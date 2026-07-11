@@ -1,5 +1,5 @@
 import { listActivePackages, getTryRate, getCustomPricing } from "@velocity/db";
-import { buildPricedPackages } from "@/lib/pricing-view";
+import { buildPricedPackages, buildCustomModuleView } from "@/lib/pricing-view";
 import { PricingCards } from "@/components/PricingCards";
 import { CustomPackageBuilder } from "@/components/CustomPackageBuilder";
 import { choosePackage, startCustomPayment } from "../actions";
@@ -23,7 +23,7 @@ export default async function OnboardingPackagesPage() {
           {priced.length > 0 && <PricingCards packages={priced} selectAction={choosePackage} />}
           {custom.enabled && (
             <div className="mt-10">
-              <CustomPackageBuilder cfg={custom} mode="buy" buyAction={startCustomPayment} />
+              <CustomPackageBuilder cfg={custom} modules={buildCustomModuleView(custom)} mode="buy" buyAction={startCustomPayment} />
             </div>
           )}
         </>

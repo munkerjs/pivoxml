@@ -26,26 +26,77 @@ const steps = [
 export default function HomePage() {
   return (
     <>
-      {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,theme(colors.primary/8%),transparent_60%)]" />
-        <div className="mx-auto max-w-4xl px-4 py-20 text-center sm:py-28">
-          <span className="mb-4 inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-            <ShieldCheck className="size-3.5 text-primary" /> Trendyol · Hepsiburada · N11 · WooCommerce entegrasyonlu
-          </span>
-          <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">
-            Tüm tedarikçileriniz, tüm kanallarınız.<br className="hidden sm:block" />
-            <span className="text-primary"> Tek panel.</span>
-          </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">
-            Yüzlerce tedarikçiden gelen ürünleri tek katalogda birleştirin; marj ve fiyat kurallarınızı kurun,
-            sitelerinize ve pazaryerlerine otomatik yayınlayın. Fiyat/stok her zaman güncel — elle iş yok.
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Button asChild size="lg"><Link href="/register">Hemen başla <ArrowRight className="size-4" /></Link></Button>
-            <Button asChild size="lg" variant="outline"><Link href="/fiyatlandirma">Kendi paketini oluştur</Link></Button>
+      {/* Hero — sol: mesaj, sağ: canlı panel önizlemesi (saf CSS, tema uyumlu) */}
+      <section className="relative overflow-hidden border-b">
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom_right,theme(colors.primary/10%),transparent_45%)]" />
+        <div className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(theme(colors.border)_1px,transparent_1px)] [background-size:24px_24px]" />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:py-24 lg:grid-cols-2">
+          <div>
+            <span className="mb-5 inline-flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm">
+              <ShieldCheck className="size-3.5 text-primary" /> Türkiye'nin çok kanallı satış motoru
+            </span>
+            <h1 className="text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl xl:text-6xl">
+              Ürünü bir kez ekle,<br />
+              <span className="bg-gradient-to-r from-primary to-primary/60 bg-clip-text text-transparent">her yerde sat.</span>
+            </h1>
+            <p className="mt-5 max-w-xl text-lg text-muted-foreground">
+              Tedarikçi XML'lerini bağla, marjını kur; Velocity ürünlerini sitene ve Trendyol, Hepsiburada,
+              N11'e açsın. Fiyat ve stok 7/24 kendiliğinden güncel kalsın.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button asChild size="lg" className="shadow-lg shadow-primary/25"><Link href="/register">Ücretsiz hesap aç <ArrowRight className="size-4" /></Link></Button>
+              <Button asChild size="lg" variant="outline"><Link href="/fiyatlandirma">Paketini kendin kur</Link></Button>
+            </div>
+            <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1.5"><RefreshCw className="size-4 text-primary" /> Otomatik fiyat/stok</span>
+              <span className="flex items-center gap-1.5"><Radar className="size-4 text-primary" /> Rakip takibi</span>
+              <span className="flex items-center gap-1.5"><Sparkles className="size-4 text-primary" /> AI içerik</span>
+            </div>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Kredi kartı gerekmeden kayıt olun, paketinizi sonra seçin.</p>
+
+          {/* Panel önizleme mock'u */}
+          <div className="relative hidden lg:block" aria-hidden="true">
+            <div className="absolute -inset-6 rounded-3xl bg-primary/5 blur-2xl" />
+            <div className="relative rounded-2xl border bg-card p-4 shadow-2xl">
+              <div className="mb-3 flex items-center gap-1.5">
+                <span className="size-2.5 rounded-full bg-destructive/60" /><span className="size-2.5 rounded-full bg-amber-400/70" /><span className="size-2.5 rounded-full bg-emerald-500/70" />
+                <span className="ml-3 h-5 flex-1 rounded bg-muted" />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                {[["Yayında", "1.284"], ["Bugünkü Senkron", "3.512"], ["Ort. Marj", "%24"]].map(([k, v]) => (
+                  <div key={k} className="rounded-lg border bg-background p-3">
+                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{k}</div>
+                    <div className="mt-0.5 text-xl font-bold">{v}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 space-y-2">
+                {[
+                  { name: "Lazer Toner 85A Muadil", ch: ["Site", "Trendyol", "N11"], price: "₺389,90", up: true },
+                  { name: "A4 Fotokopi Kağıdı 80gr", ch: ["Site", "Hepsiburada"], price: "₺549,00", up: false },
+                  { name: "Kablosuz Mouse Sessiz Tık", ch: ["Trendyol", "N11"], price: "₺214,50", up: true },
+                ].map((r) => (
+                  <div key={r.name} className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2.5">
+                    <span className="size-8 shrink-0 rounded-md bg-gradient-to-br from-primary/25 to-primary/5" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium">{r.name}</div>
+                      <div className="mt-0.5 flex gap-1">
+                        {r.ch.map((c) => <span key={c} className="rounded bg-primary/10 px-1.5 py-px text-[9px] font-medium text-primary">{c}</span>)}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xs font-bold tabular-nums">{r.price}</div>
+                      <div className={`text-[9px] font-medium ${r.up ? "text-emerald-600" : "text-muted-foreground"}`}>{r.up ? "▲ senkronlandı" : "● güncel"}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex items-center justify-between rounded-lg bg-primary/10 px-3 py-2 text-[11px] font-medium text-primary">
+                <span className="flex items-center gap-1.5"><RefreshCw className="size-3.5" /> Feed senkronu tamamlandı</span>
+                <span>az önce</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

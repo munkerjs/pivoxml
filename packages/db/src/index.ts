@@ -13,8 +13,8 @@ export {
   listActivePackages, listPackagesPage,
 } from "./packages";
 export type { PackageRow, PackageInput, PackagesPageQuery } from "./packages";
-export { getCustomPricing, setCustomPricing, computeCustomMonthlyTry, customQtyToLimits, DEFAULT_CUSTOM_PRICING } from "./custom-pricing";
-export type { CustomPricingConfig, CustomPricingDim } from "./custom-pricing";
+export { getCustomPricing, setCustomPricing, computeCustomMonthlyTry, customQtyToLimits, customSelectionToModules, DEFAULT_CUSTOM_PRICING } from "./custom-pricing";
+export type { CustomPricingConfig, CustomPricingDim, CustomPricingModule } from "./custom-pricing";
 export { parseTcmbUsdTry, convertUsdToTry, getTryRate } from "./fx";
 export { isDiscountActive, priceForCycle } from "./pricing";
 export type { CyclePricing } from "./pricing";
@@ -84,7 +84,7 @@ export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
 export type { MailTemplateRow, MailTemplateInput } from "./mail";
 export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit, getTenantPortalAccess, setTenantPortalAccess } from "./subscriptions";
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
-export { createOrder, updateOrderStatus, listOrdersPage } from "./orders";
+export { createOrder, getOrder, updateOrderStatus, listOrdersPage } from "./orders";
 export type { OrderRow, CreateOrderInput, OrdersPageQuery } from "./orders";
 export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";

@@ -1,5 +1,5 @@
 import { listActivePackages, getTryRate, getCustomPricing } from "@velocity/db";
-import { buildPricedPackages } from "@/lib/pricing-view";
+import { buildPricedPackages, buildCustomModuleView } from "@/lib/pricing-view";
 import { PricingCards } from "@/components/PricingCards";
 import { CustomPackageBuilder } from "@/components/CustomPackageBuilder";
 
@@ -34,7 +34,7 @@ export default async function PricingPage() {
             <span className="text-sm font-medium text-muted-foreground">ya da</span>
             <div className="h-px flex-1 bg-border" />
           </div>
-          <CustomPackageBuilder cfg={custom} mode="preview" />
+          <CustomPackageBuilder cfg={custom} modules={buildCustomModuleView(custom)} mode="preview" />
         </div>
       )}
 

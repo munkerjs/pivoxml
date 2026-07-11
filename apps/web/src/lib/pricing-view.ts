@@ -1,4 +1,4 @@
-import { priceForCycle, convertUsdToTry, MODULES, type PackageRow } from "@velocity/db";
+import { priceForCycle, convertUsdToTry, MODULES, MODULE_GROUPS, type PackageRow, type CustomPricingConfig } from "@velocity/db";
 
 export interface PricedCycle {
   perMonthUsd: number;
@@ -41,4 +41,23 @@ export function buildPricedPackages(packages: PackageRow[], rate: number): Price
     monthly: cycleView(pkg, "monthly", rate),
     yearly: cycleView(pkg, "yearly", rate),
   }));
+}
+
+/** Builder'ın (client) kullanacağı etiketli modül görünümü — db paketi client'a sızmasın diye sunucuda hazırlanır. */
+export interface CustomModuleView { key: string; label: string; group: string; mode: "core" | "optional"; priceTry: number; defaultOn: boolean }
+export function buildCustomModuleView(cfg: CustomPricingConfig): CustomModuleView[] {
+  const groupLabel = new Map(MODULE_GROUPS.map((g) => [g.key as string, g.label]));
+  return (cfg.modules ?? [])
+    .filter((m) => m.mode !== "off")
+    .map((m) => {
+      const def = MODULES.find((x) => x.key === m.key);
+      return {
+        key: m.key as string,
+        label: def?.label ?? m.key,
+        group: groupLabel.get((def?.group as string) ?? "") ?? "Diğer",
+        mode: m.mode as "core" | "optional",
+        priceTry: Number(m.priceTry) || 0,
+        defaultOn: !!m.defaultOn,
+      };
+    });
 }

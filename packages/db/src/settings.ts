@@ -41,6 +41,8 @@ export interface PlatformSettingsView {
   smtpPassSet: boolean;
   recaptchaSecretSet: boolean;
   paymentSecretSet: boolean;
+  paymentSaltSet: boolean;
+  paymentTestMode: boolean;
 }
 
 export interface PlatformSettingsPatch {
@@ -79,6 +81,8 @@ export interface PlatformSettingsPatch {
   smtpPass?: string;
   recaptchaSecretKey?: string;
   paymentSecretKey?: string;
+  paymentSalt?: string; // PayTR merchant_salt; boş/undefined mevcutu korur
+  paymentTestMode?: boolean;
 }
 
 export interface ActiveAiConfig { provider: "anthropic" | "openai" | "gemini"; modelId: string; apiKey: string; tenantId?: string | null; userId?: string | null }
@@ -148,6 +152,8 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     smtpPassSet: !!r.smtpPassEnc,
     recaptchaSecretSet: !!r.recaptchaSecretKeyEnc,
     paymentSecretSet: !!r.paymentSecretKeyEnc,
+    paymentSaltSet: !!r.paymentSaltEnc,
+    paymentTestMode: r.paymentTestMode,
   };
 }
 
@@ -162,7 +168,7 @@ export async function updatePlatformSettings(
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
-    "paymentProvider", "paymentPublicKey", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
+    "paymentProvider", "paymentPublicKey", "paymentTestMode", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
     "seoMetaTitle", "seoMetaDescription", "seoKeywords", "ogTitle", "ogDescription", "ogImageUrl", "twitterSite",
     "activeAiModelId",
   ];
@@ -173,11 +179,12 @@ export async function updatePlatformSettings(
   if (patch.smtpPass) set.smtpPassEnc = encryptSecret(patch.smtpPass);
   if (patch.recaptchaSecretKey) set.recaptchaSecretKeyEnc = encryptSecret(patch.recaptchaSecretKey);
   if (patch.paymentSecretKey) set.paymentSecretKeyEnc = encryptSecret(patch.paymentSecretKey);
+  if (patch.paymentSalt) set.paymentSaltEnc = encryptSecret(patch.paymentSalt);
   await db.update(schema.platformSettings).set(set).where(eq(schema.platformSettings.id, SINGLETON_ID));
 }
 
 export async function getDecryptedSecret(
-  field: "anthropicApiKey" | "openaiApiKey" | "geminiApiKey" | "smtpPass" | "recaptchaSecret" | "paymentSecret",
+  field: "anthropicApiKey" | "openaiApiKey" | "geminiApiKey" | "smtpPass" | "recaptchaSecret" | "paymentSecret" | "paymentSalt",
   db: Database = getDb(),
 ): Promise<string | null> {
   const r = await ensureRow(db);
@@ -187,6 +194,7 @@ export async function getDecryptedSecret(
     : field === "geminiApiKey" ? r.geminiApiKeyEnc
     : field === "smtpPass" ? r.smtpPassEnc
     : field === "recaptchaSecret" ? r.recaptchaSecretKeyEnc
+    : field === "paymentSalt" ? r.paymentSaltEnc
     : r.paymentSecretKeyEnc;
   return enc ? decryptSecret(enc) : null;
 }

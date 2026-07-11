@@ -138,6 +138,8 @@ export const platformSettings = pgTable("platform_settings", {
   paymentProvider: text("payment_provider").notNull().default("none"),
   paymentPublicKey: text("payment_public_key"),
   paymentSecretKeyEnc: text("payment_secret_key_enc"),
+  paymentSaltEnc: text("payment_salt_enc"), // PayTR merchant_salt (şifreli)
+  paymentTestMode: boolean("payment_test_mode").notNull().default(true),
   themePrimary: text("theme_primary").notNull().default("#4f46e5"),
   themeSecondary: text("theme_secondary").notNull().default("#64748b"),
   whatsappNumber: text("whatsapp_number"),
