@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, FileCode2, Copy, Trash2, RefreshCw } from "lucide-react";
-import type { ExportFeedRow, ExportField } from "@velocity/db";
+import type { ExportFeedRow } from "@velocity/db";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
@@ -14,11 +14,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { ExportForm, EXPORT_CRON_PRESETS } from "./ExportForm";
 import { deleteExportAction, generateNowAction } from "./actions";
 
-export function ExportsClient({ exports, sources, defaultFields }: {
-  exports: ExportFeedRow[];
-  sources: { key: string; label: string }[];
-  defaultFields: ExportField[];
-}) {
+export function ExportsClient({ exports }: { exports: ExportFeedRow[] }) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
@@ -95,7 +91,7 @@ export function ExportsClient({ exports, sources, defaultFields }: {
       )}
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Yeni XML Oluştur" className="max-w-3xl">
-        <ExportForm sources={sources} defaultFields={defaultFields} />
+        <ExportForm />
       </Modal>
     </div>
   );

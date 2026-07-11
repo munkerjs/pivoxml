@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import {
   createExportFeed, updateExportFeed, deleteExportFeeds, listExportFeeds, getExportFeed,
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems,
-  listMasterStockCardsPage,
-  type ExportFeedRow, type ExportFeedInput, type ExportItemRow,
+  listMasterStockCardsPage, listMscForExportRules,
+  type ExportFeedRow, type ExportFeedInput, type ExportItemRow, type ExportRules,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { generateExportXml } from "@/lib/exportFeeds/generate";
+import { removeExportImages } from "@/lib/exportFeeds/images";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const NO_SESSION = { ok: false as const, error: "Oturum bulunamadı." };
@@ -44,10 +45,47 @@ export async function saveExportAction(id: string | null, input: ExportFeedInput
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+/** Kural önizleme: kurala uyan ürün sayısı + ilk birkaç örnek (canlı, kaydetmeden). */
+export async function previewRulesAction(rules: ExportRules): Promise<{ count: number; samples: string[] }> {
+  const tid = await currentTenantId();
+  if (!tid) return { count: 0, samples: [] };
+  const cleaned: ExportRules = { ...rules, conditions: (rules.conditions ?? []).filter((c) => c.field && c.op) };
+  const rows = await listMscForExportRules(tid, cleaned);
+  return { count: rows.length, samples: rows.slice(0, 8).map((r) => (r as { name: string | null }).name ?? "—") };
+}
+
+/** Kısmi güncelleme — detay sekmeleri (Ayarlar/Fiyat/Kurallar/IP) yalnız kendi bölümünü kaydeder. */
+export async function patchExportAction(id: string, patch: Partial<ExportFeedInput>): Promise<R> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  if (patch.name !== undefined && !patch.name.trim()) return { ok: false, error: "İsim gerekli." };
+  const isPriceSource = (s: string) => s === "price" || s === "priceExVat";
+  const clean: Partial<ExportFeedInput> = { ...patch };
+  if (patch.name !== undefined) clean.name = patch.name.trim();
+  if (patch.fields !== undefined) {
+    clean.fields = patch.fields.map((f) => ({
+      tag: f.tag.trim(), source: f.source,
+      ...(isPriceSource(f.source) && f.adjustType ? { adjustType: f.adjustType } : {}),
+      ...(isPriceSource(f.source) && f.adjustPct && f.adjustPct !== 0 ? { adjustPct: f.adjustPct } : {}),
+    })).filter((f) => f.tag && f.source);
+  }
+  if (patch.allowedIps !== undefined) clean.allowedIps = (patch.allowedIps ?? []).map((s) => s.trim()).filter(Boolean);
+  if (patch.rules !== undefined && patch.rules) {
+    clean.rules = { ...patch.rules, conditions: (patch.rules.conditions ?? []).filter((c) => c.field && c.op) };
+  }
+  try {
+    await updateExportFeed(tid, id, clean);
+    revalidatePath(`/tools/export/${id}`);
+    revalidatePath("/tools/export");
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 export async function deleteExportAction(id: string): Promise<R> {
   const tid = await currentTenantId();
   if (!tid) return NO_SESSION;
   await deleteExportFeeds(tid, [id]);
+  await removeExportImages(id).catch(() => {}); // aynalanan görselleri diskten temizle
   revalidatePath("/tools/export");
   return { ok: true };
 }

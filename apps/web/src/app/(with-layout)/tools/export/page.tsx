@@ -3,7 +3,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { currentTenantId } from "@/lib/tenant";
 import { redirect } from "next/navigation";
 import { listExportFeeds } from "@velocity/db";
-import { EXPORT_SOURCES, DEFAULT_EXPORT_FIELDS } from "@/lib/exportFeeds/generate";
 import { ExportsClient } from "./ExportsClient";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +19,7 @@ export default async function ExportsPage() {
         Bağlantıyı paylaşın; worker belirlediğiniz aralıkla fiyat/stok/kuru güncelleyerek XML'i yeniden üretir.
       </p>
       <Card><CardContent className="pt-6">
-        <ExportsClient exports={exports} sources={EXPORT_SOURCES} defaultFields={DEFAULT_EXPORT_FIELDS} />
+        <ExportsClient exports={exports} />
       </CardContent></Card>
     </div>
   );

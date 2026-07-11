@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, Copy, RefreshCw, ExternalLink, Search, Loader2 } from "lucide-react";
-import type { ExportFeedRow, ExportField, ExportItemRow } from "@velocity/db";
+import type { ExportFeedRow, ExportItemRow } from "@velocity/db";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/Modal";
 import { DataGrid } from "@/components/common/DataGrid";
 import { copyToClipboard } from "@/lib/clipboard";
-import { ExportForm } from "../ExportForm";
+import { GeneralForm, PriceFieldsForm, RulesForm, IpForm } from "./SettingsForms";
 import {
   fetchExportItems, addItemsAction, updateItemMarginAction, removeItemsAction,
   generateNowAction, searchMscAction, type MscPickRow,
@@ -44,10 +44,9 @@ function MarginCell({ row, onSaved }: { row: ExportItemRow; onSaved: () => void 
   );
 }
 
-export function ExportDetail({ exp, sources, defaultFields }: {
+export function ExportDetail({ exp, sources }: {
   exp: ExportFeedRow;
   sources: { key: string; label: string }[];
-  defaultFields: ExportField[];
 }) {
   const router = useRouter();
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -55,6 +54,7 @@ export function ExportDetail({ exp, sources, defaultFields }: {
   const [genBusy, setGenBusy] = React.useState(false);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const url = `${origin}/api/export/${exp.token}`;
+  const priceFieldCount = (exp.fields ?? []).filter((f) => f.source === "price" || f.source === "priceExVat").length;
 
   const reload = () => setReloadKey((k) => k + 1);
   const copy = async () => {
@@ -108,9 +108,12 @@ export function ExportDetail({ exp, sources, defaultFields }: {
       </div>
 
       <Tabs defaultValue="items">
-        <TabsList>
+        <TabsList className="flex-wrap">
           <TabsTrigger value="items">Ürünler {exp.itemCount > 0 && <Badge variant="secondary" className="ml-1">{exp.itemCount}</Badge>}</TabsTrigger>
-          <TabsTrigger value="settings">Ayarlar & Alanlar</TabsTrigger>
+          <TabsTrigger value="general">Ayarlar &amp; Alanlar</TabsTrigger>
+          <TabsTrigger value="prices">Fiyat Alanları {priceFieldCount > 0 && <Badge variant="secondary" className="ml-1">{priceFieldCount}</Badge>}</TabsTrigger>
+          <TabsTrigger value="rules">Dahil Etme Kuralları {exp.rules?.enabled && <Badge variant="success" className="ml-1">açık</Badge>}</TabsTrigger>
+          <TabsTrigger value="ip">IP Kısıtlaması {(exp.allowedIps?.length ?? 0) > 0 && <Badge variant="secondary" className="ml-1">{exp.allowedIps!.length}</Badge>}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="items" className="pt-4">
@@ -134,16 +137,20 @@ export function ExportDetail({ exp, sources, defaultFields }: {
               <Button size="sm" onClick={() => setPickerOpen(true)}><Plus className="size-4" /> Ürün Ekle</Button>
             }
           />
-          <p className="mt-2 text-xs text-muted-foreground">Marj, kartın güncel satış fiyatının (KDV dahil) ÜZERİNE eklenir; her üretimde güncel fiyat + marj + kur ile hesaplanır.</p>
+          <p className="mt-2 text-xs text-muted-foreground">Elle eklenen ürünler kendi marjını taşır. Kural ile toplu dahil etmek için &quot;Dahil Etme Kuralları&quot; sekmesini kullanın.</p>
         </TabsContent>
 
-        <TabsContent value="settings" className="pt-4">
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">XML Ayarları</CardTitle></CardHeader>
-            <CardContent>
-              <ExportForm exp={exp} sources={sources} defaultFields={defaultFields} onDone={() => router.refresh()} />
-            </CardContent>
-          </Card>
+        <TabsContent value="general" className="pt-4">
+          <Card><CardContent className="pt-6"><GeneralForm exp={exp} sources={sources} /></CardContent></Card>
+        </TabsContent>
+        <TabsContent value="prices" className="pt-4">
+          <Card><CardHeader className="pb-2"><CardTitle className="text-base">Fiyat Alanları</CardTitle></CardHeader><CardContent><PriceFieldsForm exp={exp} /></CardContent></Card>
+        </TabsContent>
+        <TabsContent value="rules" className="pt-4">
+          <Card><CardContent className="pt-6"><RulesForm exp={exp} /></CardContent></Card>
+        </TabsContent>
+        <TabsContent value="ip" className="pt-4">
+          <Card><CardContent className="pt-6"><IpForm exp={exp} /></CardContent></Card>
         </TabsContent>
       </Tabs>
 

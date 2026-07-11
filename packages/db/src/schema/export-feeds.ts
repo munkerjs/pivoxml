@@ -20,9 +20,10 @@ export const exportFeeds = pgTable("export_feeds", {
   isActive: boolean("is_active").notNull().default(true),            // yayınlanma durumu
   currency: text("currency").notNull().default("TRY"),               // TRY | USD | EUR | GBP
   cronExpr: text("cron_expr").notNull().default("manual"),           // manuel veya cron ifadesi
-  // Alan eşleme: [{ tag, source, discountPct? }, ...] — tag = XML etiketi, source = sistem parametresi.
-  // discountPct yalnız fiyat kaynaklarında (price/priceExVat) geçerlidir; standart fiyattan % iskonto düşer.
-  fields: jsonb("fields").$type<{ tag: string; source: string; discountPct?: number }[]>().notNull().default([]),
+  // Alan eşleme: [{ tag, source, adjustType?, adjustPct?, discountPct? }, ...].
+  // Fiyat kaynaklarında (price/priceExVat) adjustType 'discount'|'markup' + adjustPct standart fiyata uygulanır.
+  // discountPct = eski alanların geriye-dönük iskonto değeri (adjustType yoksa iskonto sayılır).
+  fields: jsonb("fields").$type<{ tag: string; source: string; adjustType?: "discount" | "markup"; adjustPct?: number; discountPct?: number }[]>().notNull().default([]),
   // Ürün dahil etme kuralları: koşula uyan TÜM MSC'ler otomatik XML'e girer (kalem kalem eklemeye ek/alternatif).
   // { enabled, logic: 'and'|'or', marginType: 'percent'|'fixed', marginValue, conditions: [{field, op, value}] }
   rules: jsonb("rules").$type<ExportRules | null>(),

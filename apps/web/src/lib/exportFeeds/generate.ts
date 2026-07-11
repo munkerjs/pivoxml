@@ -6,44 +6,11 @@ import {
   type ExportField, type MscRow,
 } from "@velocity/db";
 import { mscPricingOf } from "@/lib/msc/publishCore";
+import { mirrorExportImages, gcExportImages } from "./images";
+import { EXPORT_SOURCES, DEFAULT_EXPORT_FIELDS } from "./ruleCatalog";
+export { EXPORT_SOURCES, DEFAULT_EXPORT_FIELDS } from "./ruleCatalog";
 
-/** Eşlenebilir sistem parametreleri (Alan Seçimi > "Eşle" listesi). */
-export const EXPORT_SOURCES: { key: string; label: string }[] = [
-  { key: "name", label: "Ürün Adı" },
-  { key: "sku", label: "Stok Kodu (SKU)" },
-  { key: "barcode", label: "Barkod" },
-  { key: "modelNo", label: "Model No" },
-  { key: "brand", label: "Marka" },
-  { key: "category", label: "Kategori" },
-  { key: "price", label: "Satış Fiyatı (KDV dahil, marjlı)" },
-  { key: "priceExVat", label: "Satış Fiyatı (KDV hariç, marjlı)" },
-  { key: "currency", label: "Para Birimi" },
-  { key: "vatRate", label: "KDV Oranı" },
-  { key: "stock", label: "Stok" },
-  { key: "unit", label: "Stok Birimi" },
-  { key: "minStock", label: "Min. Sipariş" },
-  { key: "shortDescription", label: "Kısa Açıklama" },
-  { key: "longDescription", label: "Uzun Açıklama" },
-  { key: "images", label: "Görseller (<image> alt etiketleri)" },
-  { key: "weight", label: "Desi/Ağırlık" },
-  { key: "extraShipping", label: "Ek Kargo Ücreti" },
-  { key: "sefUrl", label: "SEF URL" },
-];
 
-/** Varsayılan alan seti (yeni export formu bununla açılır). */
-export const DEFAULT_EXPORT_FIELDS: ExportField[] = [
-  { tag: "name", source: "name" },
-  { tag: "sku", source: "sku" },
-  { tag: "barcode", source: "barcode" },
-  { tag: "brand", source: "brand" },
-  { tag: "category", source: "category" },
-  { tag: "price", source: "price" },
-  { tag: "currency", source: "currency" },
-  { tag: "vat", source: "vatRate" },
-  { tag: "stock", source: "stock" },
-  { tag: "description", source: "longDescription" },
-  { tag: "images", source: "images" },
-];
 
 const escXml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -69,15 +36,26 @@ function itemPricesTRY(msc: MscRow, item: ItemLike): { incVat: number; exVat: nu
   return { incVat: p.saleIncVatTRY * mul, exVat: p.saleExVatTRY * mul };
 }
 
-function fieldValue(f: ExportField, msc: MscRow, prices: { incVat: number; exVat: number }, currency: string, rate: number): string | string[] {
+/** Fiyat alanı için çarpan: adjustType 'markup' → +%, 'discount' → -%. Eski discountPct = iskonto. */
+function priceFactor(f: ExportField): number {
+  const pct = f.adjustPct != null ? f.adjustPct : (f.discountPct ?? 0);
+  if (!pct) return 1;
+  const type = f.adjustType ?? (f.discountPct != null ? "discount" : "discount");
+  return type === "markup" ? 1 + pct / 100 : 1 - pct / 100;
+}
+
+function fieldValue(
+  f: ExportField, msc: MscRow, prices: { incVat: number; exVat: number },
+  currency: string, rate: number, imgMap: Map<string, string>,
+): string | string[] {
   const source = f.source;
-  const disc = f.discountPct && f.discountPct > 0 ? 1 - f.discountPct / 100 : 1; // alan başına iskonto (yalnız fiyatta)
-  const money = (try_: number) => ((try_ * disc) / rate).toFixed(2); // TRY→hedef kur (TRY'de rate=1) + iskonto
+  const factor = priceFactor(f);
+  const money = (try_: number) => ((try_ * factor) / rate).toFixed(2); // TRY→hedef kur + alan iskontosu/artışı
   switch (source) {
     case "price": return money(prices.incVat);
     case "priceExVat": return money(prices.exVat);
     case "currency": return currency;
-    case "images": return (msc.images ?? []) as string[];
+    case "images": return (msc.images ?? []).map((u) => imgMap.get(u) ?? u); // bizim aynalanan URL (yoksa kaynak)
     case "stock": return String(msc.stock ?? 0);
     case "vatRate": return String(parseFloat(msc.vatRate ?? "") || 0);
     default: {
@@ -115,13 +93,26 @@ export async function generateExportXml(tenantId: string, exportId: string): Pro
     ];
     const fields = (exp.fields?.length ? exp.fields : DEFAULT_EXPORT_FIELDS) as ExportField[];
 
+    // Görselleri KENDİ sistemimize aynala (tedarikçi URL'i XML'e sızmasın). Referans edilmeyenler GC ile silinir.
+    const hasImageField = fields.some((f) => f.source === "images");
+    let imgMap = new Map<string, string>();
+    if (hasImageField) {
+      const allUrls = merged.flatMap(({ msc }) => (msc.images ?? []) as string[]);
+      const base = process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "";
+      const r = await mirrorExportImages(exportId, allUrls, base);
+      imgMap = r.map;
+      await gcExportImages(exportId, r.usedFiles).catch(() => {});
+    } else {
+      await gcExportImages(exportId, new Set()).catch(() => {}); // görsel alanı yoksa hepsini temizle
+    }
+
     const parts: string[] = [`<?xml version="1.0" encoding="UTF-8"?>`, `<products>`];
     for (const { item, msc } of merged) {
       const prices = itemPricesTRY(msc, item);
       parts.push("  <product>");
       for (const f of fields) {
         const tag = safeTag(f.tag);
-        const v = fieldValue(f, msc, prices, exp.currency, rate);
+        const v = fieldValue(f, msc, prices, exp.currency, rate, imgMap);
         if (Array.isArray(v)) {
           parts.push(`    <${tag}>`);
           for (const u of v) parts.push(`      <image>${escXml(String(u))}</image>`);

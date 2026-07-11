@@ -8,7 +8,7 @@ import type { ExportRules, ExportRuleCondition } from "./schema/export-feeds";
 
 export type { ExportRules, ExportRuleCondition } from "./schema/export-feeds";
 export type ExportCurrency = "TRY" | "USD" | "EUR" | "GBP";
-export interface ExportField { tag: string; source: string; discountPct?: number }
+export interface ExportField { tag: string; source: string; adjustType?: "discount" | "markup"; adjustPct?: number; discountPct?: number }
 
 export interface ExportFeedRow {
   id: string; tenantId: string; name: string; isActive: boolean;

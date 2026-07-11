@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import PageHeader from "@/components/layout/PageHeader";
 import { currentTenantId } from "@/lib/tenant";
 import { getExportFeed } from "@velocity/db";
-import { EXPORT_SOURCES, DEFAULT_EXPORT_FIELDS } from "@/lib/exportFeeds/generate";
+import { EXPORT_SOURCES } from "@/lib/exportFeeds/ruleCatalog";
 import { ExportDetail } from "./ExportDetail";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export default async function ExportDetailPage({ params }: { params: Promise<{ i
   return (
     <div>
       <PageHeader title={exp.name} parent="Dışa Aktar (XML)" parentHref="/tools/export" />
-      <ExportDetail exp={exp} sources={EXPORT_SOURCES} defaultFields={DEFAULT_EXPORT_FIELDS} />
+      <ExportDetail exp={exp} sources={EXPORT_SOURCES} />
     </div>
   );
 }
