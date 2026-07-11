@@ -248,6 +248,34 @@ export async function getExportXmlByToken(token: string, db: Database = getDb())
   return { xml: row.generatedXml, name: row.name, allowedIps: (row.allowedIps as string[] | null) ?? null };
 }
 
+/** Feed ürünlerinden çevrilmiş MSC id'lerini döndürür (sourceFeedProductId → mscId). */
+export async function listMscIdsBySourceProducts(tenantId: string, feedProductIds: string[]): Promise<string[]> {
+  if (!feedProductIds.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards;
+    const rows = await tx.select({ id: m.id }).from(m)
+      .where(and(inArray(m.sourceFeedProductId, feedProductIds), sql`${m.deletedAt} is null`));
+    return rows.map((r) => r.id);
+  });
+}
+
+/** Bir feed güncellenince yeniden üretilmesi gereken AKTİF exportlar:
+ *  (a) o feed'den beslenen bir MSC'yi kalem olarak içerenler, VEYA (b) kuralları açık olanlar
+ *  (kurallar dinamik eşleştiği için feed değişince kapsamı değişmiş olabilir). RLS'li. */
+export async function listExportsToRegenForFeed(tenantId: string, feedId: string): Promise<{ id: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const e = schema.exportFeeds, i = schema.exportFeedItems, m = schema.masterStockCards;
+    const rows = await tx.selectDistinct({ id: e.id }).from(e)
+      .leftJoin(i, eq(i.exportId, e.id))
+      .leftJoin(m, eq(m.id, i.mscId))
+      .where(and(
+        eq(e.isActive, true),
+        or(eq(m.feedId, feedId), sql`(${e.rules}->>'enabled')::boolean is true`)!,
+      ));
+    return rows;
+  });
+}
+
 /** Worker zamanlayıcısı: cron'lu aktif exportlar (tüm tenant'lar). */
 export async function listScheduledExportFeeds(db: Database = getDb()): Promise<{ id: string; tenantId: string; cronExpr: string; lastRunAt: Date | null }[]> {
   const rows = await db.select({

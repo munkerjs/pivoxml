@@ -18,7 +18,7 @@ import { copyToClipboard } from "@/lib/clipboard";
 import { GeneralForm, PriceFieldsForm, RulesForm, IpForm } from "./SettingsForms";
 import {
   fetchExportItems, addItemsAction, updateItemMarginAction, removeItemsAction,
-  generateNowAction, searchMscAction, type MscPickRow,
+  generateNowAction, searchMscAction, searchPoolAction, addPoolItemsAction,
 } from "../actions";
 
 const selCls = "h-8 rounded-md border border-input bg-transparent px-2 text-sm";
@@ -163,12 +163,16 @@ export function ExportDetail({ exp, sources }: {
   );
 }
 
-// ————— Ürün seçici: MSC ara + seç + marj belirle + ekle —————
+// ————— Ürün seçici: sekmeli (Ürün Kartları / Bekleme Havuzu) + marj + ekle —————
+type PickTab = "msc" | "pool";
+interface PickItem { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null; converted?: boolean }
+
 function ProductPicker({ open, onClose, exportId, onAdded }: {
   open: boolean; onClose: () => void; exportId: string; onAdded: () => void;
 }) {
+  const [tab, setTab] = React.useState<PickTab>("msc");
   const [search, setSearch] = React.useState("");
-  const [rows, setRows] = React.useState<MscPickRow[]>([]);
+  const [rows, setRows] = React.useState<PickItem[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -176,14 +180,18 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
   const [marginValue, setMarginValue] = React.useState("10");
   const [adding, setAdding] = React.useState(false);
 
+  // Sekme değişince seçimi ve aramayı sıfırla (id uzayları farklı: msc vs feed_product).
+  React.useEffect(() => { if (open) { setSelected(new Set()); setSearch(""); } }, [open, tab]);
+
   React.useEffect(() => {
     if (!open) return;
     setLoading(true);
     const t = setTimeout(() => {
-      searchMscAction(search).then((r) => { setRows(r.rows); setTotal(r.total); }).finally(() => setLoading(false));
+      const p = tab === "msc" ? searchMscAction(search) : searchPoolAction(search);
+      p.then((r) => { setRows(r.rows as PickItem[]); setTotal(r.total); }).finally(() => setLoading(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [open, search]);
+  }, [open, search, tab]);
 
   const toggle = (id: string) => setSelected((s) => {
     const n = new Set(s);
@@ -195,20 +203,37 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
     if (selected.size === 0) { toast.error("Ürün seçin."); return; }
     setAdding(true);
     const mv = parseFloat(marginValue) || 0;
-    const r = await addItemsAction(exportId, [...selected].map((mscId) => ({ mscId, marginType, marginValue: mv })));
+    const r = tab === "msc"
+      ? await addItemsAction(exportId, [...selected].map((mscId) => ({ mscId, marginType, marginValue: mv })))
+      : await addPoolItemsAction(exportId, [...selected], marginType, mv);
     setAdding(false);
     if (!r.ok) { toast.error(r.error); return; }
-    toast.success(`${r.added} ürün eklendi (marj: ${marginType === "percent" ? `%${mv}` : `₺${mv}`})`);
+    toast.success(`${r.added} ürün eklendi${tab === "pool" ? " (karta çevrildi)" : ""} — marj ${marginType === "percent" ? `%${mv}` : `₺${mv}`}`);
     setSelected(new Set());
     onAdded();
   };
 
+  const tabBtn = (t: PickTab, label: string) => (
+    <button type="button" onClick={() => setTab(t)}
+      className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${tab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}>
+      {label}
+    </button>
+  );
+
   return (
-    <Modal open={open} onClose={onClose} title="XML'e Ürün Ekle" className="max-w-3xl">
+    <Modal open={open} onClose={onClose} title="XML'e Ürün Ekle" className="max-w-4xl">
       <div className="space-y-3">
+        <div className="flex items-center gap-1 rounded-lg border bg-muted/30 p-1">
+          {tabBtn("msc", "Ürün Kartları")}
+          {tabBtn("pool", "Bekleme Havuzu")}
+          <span className="ml-auto pr-2 text-xs text-muted-foreground">
+            {tab === "msc" ? "Yayında olsun olmasın tüm ürün kartları" : "Feed'lerden gelen ham ürünler — eklendiğinde karta çevrilir"}
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-52 flex-1">
-            <Label className="mb-1 block text-xs">Ürün Ara (tüm kaynaklar)</Label>
+            <Label className="mb-1 block text-xs">Ürün Ara</Label>
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
               <Input className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ürün adı…" />
@@ -229,7 +254,7 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
           </Button>
         </div>
 
-        <div className="max-h-80 overflow-y-auto rounded-lg border">
+        <div className="max-h-[26rem] overflow-y-auto rounded-lg border">
           {loading ? (
             <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
           ) : rows.length === 0 ? (
@@ -240,13 +265,17 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
                 <label key={r.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent/40">
                   <input type="checkbox" className="size-4 accent-primary" checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.name ?? "—"}</span>
+                  {tab === "pool" && r.converted && <Badge variant="outline" className="shrink-0">kartta var</Badge>}
                   <span className="shrink-0 text-xs text-muted-foreground">{r.sku ?? "—"} · {r.brand ?? "—"} · stok {r.stock ?? 0}</span>
                 </label>
               ))}
             </div>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">{total} sonuç (ilk 20 gösterilir — daraltmak için arayın). Aynı ürünü tekrar eklerseniz marjı güncellenir.</p>
+        <p className="text-xs text-muted-foreground">
+          {total} sonuç (ilk 20 gösterilir — daraltmak için arayın). Aynı ürünü tekrar eklerseniz marjı güncellenir.
+          {tab === "pool" && " Stok bitince ürün XML'den otomatik düşer."}
+        </p>
       </div>
     </Modal>
   );

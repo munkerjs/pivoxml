@@ -161,6 +161,7 @@ export {
   createExportFeed, updateExportFeed, deleteExportFeeds, listExportFeeds, getExportFeed,
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems, listExportItemsWithMsc,
   listMscForExportRules, EXPORT_RULE_FIELDS, EXPORT_RULE_OPS,
+  listMscIdsBySourceProducts, listExportsToRegenForFeed,
   saveGeneratedXml, getExportXmlByToken, listScheduledExportFeeds,
   listSubscriptionsForMailCron, markSubscriptionMailSent,
 } from "./export-feeds";

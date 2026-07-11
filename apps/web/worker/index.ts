@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { sendTemplateMail } from "../src/lib/mail-send";
 import { runAutoProcurement } from "../src/lib/purchasing/autoRun";
@@ -42,6 +42,18 @@ async function withFeedLock<T>(feedId: string, fn: () => Promise<T>): Promise<T 
   try { return await fn(); } finally { await connection.del(key); }
 }
 
+/** Bir feed senkronundan etkilenen aktif XML feed'lerini yeniden üretir (fiyat/stok/görsel tazelenir). */
+async function regenerateExportsForFeed(tenantId: string, feedId: string): Promise<void> {
+  const affected = await listExportsToRegenForFeed(tenantId, feedId);
+  for (const { id } of affected) {
+    try {
+      const r = await generateExportXml(tenantId, id);
+      if (r.ok) console.log(`[export-regen] ${id} güncellendi (${r.count} ürün)`);
+      else console.error(`[export-regen] ${id} hata: ${r.error}`);
+    } catch (e) { console.error("[export-regen]", id, (e as Error).message); }
+  }
+}
+
 const worker = new Worker<FeedRunJob>(
   FEED_QUEUE,
   async (job) => {
@@ -55,6 +67,9 @@ const worker = new Worker<FeedRunJob>(
         return true;
       });
       if (ran === null) { await sleep(2000); throw new Error("feed kilitli (eşzamanlı çalıştırma) — yeniden denenecek"); }
+      // Feed senkronu bitti → bu feed'den beslenen ürünleri içeren AKTİF XML feed'lerini yeniden üret
+      // (fiyat/stok/görsel/kur tazelenir). Kural-tabanlı exportlar da kapsanır.
+      await regenerateExportsForFeed(tenantId, feedId).catch((e) => console.error("[export-regen]", (e as Error).message));
     } finally {
       releaseTenantSlot(tenantId);
     }

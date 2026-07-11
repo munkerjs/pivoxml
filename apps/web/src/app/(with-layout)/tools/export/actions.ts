@@ -5,6 +5,7 @@ import {
   createExportFeed, updateExportFeed, deleteExportFeeds, listExportFeeds, getExportFeed,
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems,
   listMasterStockCardsPage, listMscForExportRules,
+  listAllFeedProductsPage, bulkCreateMscFromProducts, listMscIdsBySourceProducts,
   type ExportFeedRow, type ExportFeedInput, type ExportItemRow, type ExportRules,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -132,12 +133,41 @@ export async function removeItemsAction(exportId: string, itemIds: string[]): Pr
 
 export interface MscPickRow { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null }
 
-/** Ürün seçici: MSC araması (kaynağı fark etmez — feed/manuel/dükkân hepsi kartta). */
+/** Ürün seçici — Ürün Kartları sekmesi: MSC araması (yayında olsun olmasın; feed/manuel/dükkân hepsi). */
 export async function searchMscAction(search: string, pageIndex = 0): Promise<{ rows: MscPickRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex, pageSize: 20, search: search || undefined });
   return { rows: rows.map((m) => ({ id: m.id, name: m.name, sku: m.sku, brand: m.brand, stock: m.stock })), total };
+}
+
+export interface PoolPickRow { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null; converted: boolean }
+
+/** Ürün seçici — Bekleme Havuzu sekmesi: tedarikçi feed'lerinden gelen ham ürünler. */
+export async function searchPoolAction(search: string, pageIndex = 0): Promise<{ rows: PoolPickRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  const { rows, total } = await listAllFeedProductsPage(tid, { pageIndex, pageSize: 20, search: search || undefined });
+  return {
+    rows: rows.map((p) => ({ id: p.id, name: p.name, sku: p.sku, brand: p.brand, stock: p.stock, converted: !!p.mscId })),
+    total,
+  };
+}
+
+/** Bekleme havuzundan seçilen ürünleri MSC'ye çevirir (yoksa) ve XML'e kalem olarak ekler. */
+export async function addPoolItemsAction(
+  exportId: string, poolIds: string[], marginType: "percent" | "fixed", marginValue: number,
+): Promise<R<{ added: number }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  if (!poolIds.length) return { ok: false, error: "Ürün seçilmedi." };
+  try {
+    await bulkCreateMscFromProducts(tid, poolIds); // idempotent — zaten çevrilmişleri atlar
+    const mscIds = await listMscIdsBySourceProducts(tid, poolIds);
+    if (!mscIds.length) return { ok: false, error: "Ürünler karta çevrilemedi." };
+    const added = await addExportItems(tid, exportId, mscIds.map((mscId) => ({ mscId, marginType, marginValue })));
+    return { ok: true, added };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 export async function getExportAction(id: string): Promise<ExportFeedRow | null> {
