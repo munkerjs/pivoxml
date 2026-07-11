@@ -6,7 +6,7 @@ import {
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems,
   listMasterStockCardsPage, listMscForExportRules,
   listAllFeedProductsPage, bulkCreateMscFromProducts, listMscIdsBySourceProducts,
-  listAllShopProducts, takeIntoCatalog,
+  listAllShopProducts, takeIntoCatalog, rotateExportToken, getExportGeneratedXml,
   type ExportFeedRow, type ExportFeedInput, type ExportItemRow, type ExportRules,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -206,4 +206,29 @@ export async function getExportAction(id: string): Promise<ExportFeedRow | null>
   const tid = await currentTenantId();
   if (!tid) return null;
   return (await getExportFeed(tid, id)) ?? null;
+}
+
+/** Bağlantıyı yenile: yeni token üretir → eski URL çalışmaz olur. Yeni token'ı döner. */
+export async function rotateTokenAction(id: string): Promise<R<{ token: string }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  try {
+    const token = await rotateExportToken(tid, id);
+    revalidatePath(`/tools/export/${id}`);
+    revalidatePath("/tools/export");
+    return { ok: true, token };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** XML önizleme: üretilmiş XML'in ilk N ürününü döndürür (alan eşlemesini dışarı açmadan görmek için). */
+export async function previewXmlAction(id: string, limit = 3): Promise<R<{ xml: string; total: number; shown: number }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  const full = (await getExportGeneratedXml(tid, id)) ?? "";
+  if (!full.trim()) return { ok: false, error: "Henüz XML üretilmedi. Önce \"Şimdi Üret\" ile üretin." };
+  const products = full.match(/ {2}<product>[\s\S]*?<\/product>/g) ?? [];
+  const head = full.split("<products>")[0]?.trim() ?? `<?xml version="1.0" encoding="UTF-8"?>`;
+  const shown = products.slice(0, limit);
+  const xml = `${head}\n<products>\n${shown.join("\n")}\n</products>`;
+  return { ok: true, xml, total: products.length, shown: shown.length };
 }

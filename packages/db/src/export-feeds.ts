@@ -267,20 +267,55 @@ export async function listMscIdsBySourceProducts(tenantId: string, feedProductId
 }
 
 /** Bir feed güncellenince yeniden üretilmesi gereken AKTİF exportlar:
- *  (a) o feed'den beslenen bir MSC'yi kalem olarak içerenler, VEYA (b) kuralları açık olanlar
- *  (kurallar dinamik eşleştiği için feed değişince kapsamı değişmiş olabilir). RLS'li. */
+ *  (a) o feed'den beslenen bir MSC'yi kalem olarak içerenler, VEYA
+ *  (b) kuralı açık olup kuralına o feed'den gelen EN AZ BİR ürün uyanlar.
+ *  (b) feed'e göre daraltılır: geniş kural + alâkasız feed senkronunda boşuna üretim olmaz.
+ *  Not: bir feed ürünü kalıcı silinip (deletedAt) eşleşme 0'a düşerse regen atlanır; o durumu
+ *  export'un kendi cron'u temizler (stok=0'a düşen ürün MSC olarak durduğundan burada yakalanır). RLS'li. */
 export async function listExportsToRegenForFeed(tenantId: string, feedId: string): Promise<{ id: string }[]> {
   return withTenant(tenantId, async (tx) => {
     const e = schema.exportFeeds, i = schema.exportFeedItems, m = schema.masterStockCards;
-    const rows = await tx.selectDistinct({ id: e.id }).from(e)
-      .leftJoin(i, eq(i.exportId, e.id))
-      .leftJoin(m, eq(m.id, i.mscId))
-      .where(and(
-        eq(e.isActive, true),
-        or(eq(m.feedId, feedId), sql`(${e.rules}->>'enabled')::boolean is true`)!,
-      ));
-    return rows;
+    // (a) bu feed'den beslenen kalemi olan exportlar → her zaman regen
+    const byItem = await tx.selectDistinct({ id: e.id }).from(e)
+      .innerJoin(i, eq(i.exportId, e.id))
+      .innerJoin(m, eq(m.id, i.mscId))
+      .where(and(eq(e.isActive, true), eq(m.feedId, feedId)));
+    const ids = new Set(byItem.map((r) => r.id));
+    // (b) kuralı açık exportlar → yalnız kuralına bu feed'den ürün uyanlar
+    const ruleExports = await tx.select({ id: e.id, rules: e.rules }).from(e)
+      .where(and(eq(e.isActive, true), sql`(${e.rules}->>'enabled')::boolean is true`));
+    for (const ex of ruleExports) {
+      if (ids.has(ex.id)) continue;
+      const rules = ex.rules as ExportRules | null;
+      const parts = (rules?.conditions ?? []).map(conditionSql).filter((x): x is SQL => x != null);
+      if (!parts.length) continue;
+      const combined = rules!.logic === "or" ? or(...parts) : and(...parts);
+      const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(m)
+        .where(and(sql`${m.deletedAt} is null`, eq(m.feedId, feedId), combined!));
+      if ((row?.n ?? 0) > 0) ids.add(ex.id);
+    }
+    return [...ids].map((id) => ({ id }));
   });
+}
+
+/** Üretilmiş XML'i (ağır kolon) tenant-scoped döndürür — önizleme için. RLS'li. */
+export async function getExportGeneratedXml(tenantId: string, exportId: string): Promise<string | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select({ xml: schema.exportFeeds.generatedXml })
+      .from(schema.exportFeeds).where(eq(schema.exportFeeds.id, exportId)).limit(1);
+    return row?.xml ?? null;
+  });
+}
+
+/** Bağlantıyı yenile: token'ı döndür → eski URL çalışmaz olur (sızıntı iptali). Yeni token'ı döner. RLS'li. */
+export async function rotateExportToken(tenantId: string, exportId: string): Promise<string> {
+  const token = randomBytes(18).toString("base64url");
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(schema.exportFeeds)
+      .set({ token, updatedAt: new Date() })
+      .where(eq(schema.exportFeeds.id, exportId));
+  });
+  return token;
 }
 
 /** Worker zamanlayıcısı: cron'lu aktif exportlar (tüm tenant'lar). */

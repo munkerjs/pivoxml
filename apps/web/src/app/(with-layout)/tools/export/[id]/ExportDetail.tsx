@@ -4,7 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Copy, RefreshCw, ExternalLink, Search, Loader2 } from "lucide-react";
+import { Plus, Copy, RefreshCw, ExternalLink, Search, Loader2, KeyRound, FileCode2 } from "lucide-react";
 import type { ExportFeedRow, ExportItemRow } from "@velocity/db";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,11 +15,12 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/Modal";
 import { DataGrid } from "@/components/common/DataGrid";
 import { copyToClipboard } from "@/lib/clipboard";
+import { confirmDialog } from "@/lib/confirm";
 import { GeneralForm, PriceFieldsForm, RulesForm, IpForm } from "./SettingsForms";
 import {
   fetchExportItems, addItemsAction, updateItemMarginAction, removeItemsAction,
   generateNowAction, searchMscAction, searchPoolAction, addPoolItemsAction,
-  searchShopProductsAction, addShopItemsAction,
+  searchShopProductsAction, addShopItemsAction, rotateTokenAction, previewXmlAction,
 } from "../actions";
 
 const selCls = "h-8 rounded-md border border-input bg-transparent px-2 text-sm";
@@ -53,6 +54,10 @@ export function ExportDetail({ exp, sources }: {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [genBusy, setGenBusy] = React.useState(false);
+  const [rotating, setRotating] = React.useState(false);
+  const [preview, setPreview] = React.useState<{ xml: string; total: number; shown: number } | null>(null);
+  const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [previewBusy, setPreviewBusy] = React.useState(false);
   // mount SONRASI: origin + yerel tarih formatı yalnız istemcide belirir → SSR/hydration uyuşmazlığı olmaz.
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => { setMounted(true); }, []);
@@ -73,6 +78,21 @@ export function ExportDetail({ exp, sources }: {
     if (!r.ok) { toast.error(r.error); return; }
     if (r.capped) toast.warning("Kural eşleşmesi üst sınıra dayandı — bazı ürünler XML dışında kaldı. Kuralı daraltın.");
     toast.success(`XML üretildi (${r.count} ürün)`); router.refresh();
+  };
+  const rotate = async () => {
+    if (!(await confirmDialog({ text: "Bağlantı yenilensin mi? Şu anda dağıttığınız URL çalışmaz olur; yeni URL'i tüketicilere iletmeniz gerekir.", danger: true, confirmText: "Yenile" }))) return;
+    setRotating(true);
+    const r = await rotateTokenAction(exp.id);
+    setRotating(false);
+    if (!r.ok) { toast.error(r.error); return; }
+    toast.success("Bağlantı yenilendi — eski URL artık geçersiz"); router.refresh();
+  };
+  const openPreview = async () => {
+    setPreviewOpen(true); setPreviewBusy(true); setPreview(null);
+    const r = await previewXmlAction(exp.id);
+    setPreviewBusy(false);
+    if (!r.ok) { toast.error(r.error); setPreviewOpen(false); return; }
+    setPreview({ xml: r.xml, total: r.total, shown: r.shown });
   };
 
   const fetcher = React.useCallback(
@@ -107,9 +127,11 @@ export function ExportDetail({ exp, sources }: {
             ? <p className="mt-1 text-xs text-amber-600">{exp.lastError}</p>
             : <p className="mt-1 text-xs text-destructive">Son üretim hatası: {exp.lastError}</p>)}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={copy}><Copy className="size-3.5" /> Kopyala</Button>
           <Button asChild variant="outline" size="sm"><a href={url} target="_blank" rel="noreferrer"><ExternalLink className="size-3.5" /> Aç</a></Button>
+          <Button variant="outline" size="sm" onClick={openPreview}><FileCode2 className="size-3.5" /> XML Önizle</Button>
+          <Button variant="outline" size="sm" disabled={rotating} onClick={rotate}><KeyRound className={`size-3.5 ${rotating ? "animate-pulse" : ""}`} /> Bağlantıyı Yenile</Button>
           <Button size="sm" disabled={genBusy} onClick={genNow}><RefreshCw className={`size-3.5 ${genBusy ? "animate-spin" : ""}`} /> Şimdi Üret</Button>
         </div>
       </div>
@@ -163,6 +185,19 @@ export function ExportDetail({ exp, sources }: {
 
       <ProductPicker open={pickerOpen} onClose={() => setPickerOpen(false)} exportId={exp.id}
         onAdded={() => { reload(); router.refresh(); }} />
+
+      <Modal open={previewOpen} onClose={() => setPreviewOpen(false)} title="XML Önizleme" className="max-w-3xl">
+        {previewBusy ? (
+          <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
+        ) : preview ? (
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              Üretilmiş XML&apos;in ilk <strong>{preview.shown}</strong> ürünü gösteriliyor (toplam {preview.total.toLocaleString("tr-TR")} ürün). Alan eşlemesini dışarı açmadan doğrulayın.
+            </p>
+            <pre className="max-h-[26rem] overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed">{preview.xml}</pre>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }
