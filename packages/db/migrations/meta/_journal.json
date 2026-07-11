@@ -708,6 +708,13 @@
       "when": 1783701049892,
       "tag": "0100_flippant_typhoid_mary",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1783752186364,
+      "tag": "0101_left_synch",
+      "breakpoints": true
     }
   ]
 }

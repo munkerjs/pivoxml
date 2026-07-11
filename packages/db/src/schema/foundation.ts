@@ -144,6 +144,8 @@ export const platformSettings = pgTable("platform_settings", {
   faviconUrl: text("favicon_url"),
   seoMetaTitle: text("seo_meta_title"),
   seoMetaDescription: text("seo_meta_description"),
+  // Özel paket birim fiyatları (TL): { enabled, baseFeeTry, yearlyDiscountPct, dims: [{key,label,blockSize,priceTry,min,max,step,def}] }
+  customPricing: jsonb("custom_pricing"),
   seoKeywords: text("seo_keywords"),
   ogTitle: text("og_title"),
   ogDescription: text("og_description"),

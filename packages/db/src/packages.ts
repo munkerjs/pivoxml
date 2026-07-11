@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
 import type { ModuleKey, PackageLimits } from "./catalog";
@@ -9,6 +9,7 @@ export interface PackageRow {
   slug: string;
   description: string | null;
   isActive: boolean;
+  isCustom: boolean;
   sortOrder: number;
   priceMonthlyUsd: string;
   priceYearlyUsd: string;
@@ -27,6 +28,7 @@ export interface PackageInput {
   slug: string;
   description?: string | null;
   isActive?: boolean;
+  isCustom?: boolean;
   sortOrder?: number;
   priceMonthlyUsd?: string;
   priceYearlyUsd?: string;
@@ -51,6 +53,7 @@ export async function createPackage(input: PackageInput, db: Database = getDb())
     slug: input.slug,
     description: input.description ?? null,
     isActive: input.isActive ?? true,
+    isCustom: input.isCustom ?? false,
     sortOrder: input.sortOrder ?? 0,
     priceMonthlyUsd: input.priceMonthlyUsd ?? "0",
     priceYearlyUsd: input.priceYearlyUsd ?? "0",
@@ -83,8 +86,9 @@ export async function deletePackages(ids: string[], db: Database = getDb()): Pro
 }
 
 export async function listActivePackages(db: Database = getDb()): Promise<PackageRow[]> {
+  // Özel (müşteriye özel üretilmiş) paketler kataloglarda listelenmez.
   const rows = await db.select().from(schema.packages)
-    .where(eq(schema.packages.isActive, true))
+    .where(and(eq(schema.packages.isActive, true), eq(schema.packages.isCustom, false)))
     .orderBy(asc(schema.packages.sortOrder), asc(schema.packages.priceMonthlyUsd));
   return rows as PackageRow[];
 }

@@ -113,6 +113,7 @@ export const adminNav: NavGroup[] = [
       { label: "Müşteriler", href: "/admin/tenants", icon: Building2 },
       { label: "Kullanıcılar", href: "/admin/users", icon: Users },
       { label: "Paketler", href: "/admin/packages", icon: Package },
+      { label: "Özel Paket Fiyatları", href: "/admin/packages/custom-pricing", icon: SlidersHorizontal },
       { label: "Provizyonlar", href: "/admin/provisions", icon: Receipt },
     ],
   },

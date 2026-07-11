@@ -5,7 +5,8 @@ import { auth } from "@/auth";
 import {
   getDb, schema, getPackage, getTryRate, convertUsdToTry, priceForCycle,
   createPendingSubscription, createOrder, updateOrderStatus, activateSubscription,
-  upsertCompanyProfile,
+  upsertCompanyProfile, getCustomPricing, computeCustomMonthlyTry, customQtyToLimits, createPackage,
+  MODULES, type LimitKey,
 } from "@velocity/db";
 import { getProvider } from "@/lib/payments";
 
@@ -22,6 +23,51 @@ export async function choosePackage(formData: FormData): Promise<void> {
   const packageId = String(formData.get("packageId") ?? "");
   const cycle = String(formData.get("cycle") ?? "monthly");
   redirect(`/onboarding/summary?pkg=${packageId}&cycle=${cycle}`);
+}
+
+/** Özel paket: müşteri seçimlerinden (birim fiyat kataloğuyla SUNUCUDA hesaplanan) paket üretir + ödemeye geçer.
+ *  Fiyat kaynağı TL'dir; abonelik kaydı için TCMB kuru ile USD karşılığı da yazılır. */
+export async function startCustomPayment(formData: FormData): Promise<void> {
+  const { tenantId, userId } = await currentCtx();
+  if (!tenantId) redirect("/login");
+  const cfg = await getCustomPricing();
+  if (!cfg.enabled) redirect("/onboarding/packages");
+  const cycle = (String(formData.get("cycle") ?? "monthly")) as "monthly" | "yearly";
+  let qty: Partial<Record<LimitKey, number>> = {};
+  try { qty = JSON.parse(String(formData.get("qty") ?? "{}")) as Partial<Record<LimitKey, number>>; } catch { /* boş kalır → varsayılanlar */ }
+
+  // Fiyat HER ZAMAN sunucuda, kayıtlı birim fiyatlarla hesaplanır (istemci değerine güvenilmez).
+  const { monthlyTry } = computeCustomMonthlyTry(cfg, qty);
+  const yearlyTry = monthlyTry * 12 * (1 - (cfg.yearlyDiscountPct || 0) / 100);
+  const totalTry = cycle === "yearly" ? yearlyTry : monthlyTry;
+  if (!(totalTry > 0)) redirect("/onboarding/packages");
+
+  let rate = 0;
+  try { rate = (await getTryRate()).rate; } catch { rate = 0; }
+  if (!rate) redirect(`/onboarding/packages?err=fx`);
+
+  const limits = customQtyToLimits(cfg, qty);
+  const pkg = await createPackage({
+    name: "Özel Paket",
+    slug: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    description: "Kendi Paketini Oluştur ile üretildi (birim fiyat bazlı).",
+    isActive: true, isCustom: true, sortOrder: 999,
+    priceMonthlyUsd: (monthlyTry / rate).toFixed(2),
+    priceYearlyUsd: (yearlyTry / rate).toFixed(2),
+    modules: MODULES.map((m) => m.key), // özel pakette tüm modüller açık; sınırlar seçimlerden gelir
+    limits,
+  }, getDb());
+
+  const sub = await createPendingSubscription({
+    tenantId, packageId: pkg.id, billingCycle: cycle,
+    priceUsd: (totalTry / rate).toFixed(2), priceTryLocked: totalTry.toFixed(2), fxRate: rate.toFixed(6), fxSource: "tcmb",
+  }, getDb());
+  const provider = await getProvider();
+  const order = await createOrder({
+    tenantId, userId, subscriptionId: sub.id, provider: provider.kind,
+    amountUsd: (totalTry / rate).toFixed(2), amountTry: totalTry.toFixed(2), fxRate: rate.toFixed(6),
+  }, getDb());
+  redirect(`/onboarding/payment?order=${order.id}&sub=${sub.id}`);
 }
 
 export async function startPayment(formData: FormData): Promise<void> {
