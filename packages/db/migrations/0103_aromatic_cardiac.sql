@@ -1,0 +1,1 @@
+ALTER TABLE "platform_settings" ADD COLUMN IF NOT EXISTS "grace_period_days" integer DEFAULT 7 NOT NULL;

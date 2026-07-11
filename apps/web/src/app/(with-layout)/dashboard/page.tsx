@@ -8,6 +8,8 @@ import {
   type AiDailyPoint, type AiCostByModel, type MscFinanceSummary, type ProductRegPoint, type ChannelDashboardStats,
 } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getTenantSubscriptionState } from "@/lib/subscription";
+import { SubscriptionCard } from "./SubscriptionCard";
 import { timeAgo } from "@/lib/feeds/format";
 import { ProductLogChart, PipelineDonut, ByModelBars } from "./DashboardCharts";
 import {
@@ -28,7 +30,7 @@ type Membership = { tenantSlug: string; role: string };
 const DOT: Record<string, string> = { info: "bg-sky-500", success: "bg-emerald-500", warning: "bg-amber-500", error: "bg-destructive" };
 
 export default async function DashboardPage() {
-  const [session, tid, uid] = await Promise.all([auth(), currentTenantId(), currentUserId()]);
+  const [session, tid, uid, subState] = await Promise.all([auth(), currentTenantId(), currentUserId(), getTenantSubscriptionState()]);
   const active = ((session?.user as { memberships?: Membership[] } | undefined)?.memberships ?? [])[0];
 
   let nSup = 0, nFeed = 0, nPool = 0, nPending = 0, nPublished = 0, nChan = 0;
@@ -108,6 +110,8 @@ export default async function DashboardPage() {
         <h2 className="text-2xl font-bold tracking-tight">Kontrol Paneli</h2>
         <p className="text-muted-foreground">{active?.tenantSlug ? `${active.tenantSlug} · ${active.role}` : "Velocity paneline hoş geldiniz."}</p>
       </div>
+
+      {subState && <SubscriptionCard state={subState} />}
 
       {/* Özet metrikler */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

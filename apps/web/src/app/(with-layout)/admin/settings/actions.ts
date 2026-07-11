@@ -40,6 +40,7 @@ export async function saveSettings(formData: FormData): Promise<void> {
     paymentSecretKey: str("paymentSecretKey"),
     paymentSalt: str("paymentSalt"),
     paymentTestMode: formData.get("paymentTestMode") === "on",
+    gracePeriodDays: Math.max(0, parseInt(String(formData.get("gracePeriodDays") ?? "7"), 10) || 7),
     themePrimary: str("themePrimary") || "#4f46e5",
     themeSecondary: str("themeSecondary") || "#64748b",
     whatsappNumber: str("whatsappNumber") || null,

@@ -245,7 +245,16 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
                 <DropdownMenuLabel className="truncate">{email}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href="/settings">Ayarlar</Link>
+                  <Link href="/settings">Hesap Bilgileri</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/settings?tab=abonelik">Abonelik & Yükseltme</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/settings?tab=satinalimlar">Satın Alımlar</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/settings?tab=iletisim">İletişim & Bildirim Tercihleri</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onClick={() => signOut({ callbackUrl: "/login" })}>
                   <LogOut className="size-4" /> Çıkış

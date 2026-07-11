@@ -176,6 +176,9 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
                     Açık (iyzico sandbox / PayTR test_mode=1)
                   </label>
                 </Field>
+                <Field label="Ödemesiz Ek Süre (gün)">
+                  <Input name="gracePeriodDays" type="number" min="0" max="60" defaultValue={String(s.gracePeriodDays)} />
+                </Field>
               </div>
               <p className="mt-3 rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">
                 <strong>PayTR:</strong> Mağaza panelindeki <em>Bildirim URL</em> alanına <code>https://ALAN-ADINIZ/api/payments/paytr</code> yazılmalıdır (ödeme onayı bu adrese gelir).

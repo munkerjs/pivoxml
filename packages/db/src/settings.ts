@@ -43,6 +43,7 @@ export interface PlatformSettingsView {
   paymentSecretSet: boolean;
   paymentSaltSet: boolean;
   paymentTestMode: boolean;
+  gracePeriodDays: number;
 }
 
 export interface PlatformSettingsPatch {
@@ -83,6 +84,7 @@ export interface PlatformSettingsPatch {
   paymentSecretKey?: string;
   paymentSalt?: string; // PayTR merchant_salt; boş/undefined mevcutu korur
   paymentTestMode?: boolean;
+  gracePeriodDays?: number;
 }
 
 export interface ActiveAiConfig { provider: "anthropic" | "openai" | "gemini"; modelId: string; apiKey: string; tenantId?: string | null; userId?: string | null }
@@ -154,6 +156,7 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     paymentSecretSet: !!r.paymentSecretKeyEnc,
     paymentSaltSet: !!r.paymentSaltEnc,
     paymentTestMode: r.paymentTestMode,
+    gracePeriodDays: r.gracePeriodDays,
   };
 }
 
@@ -168,7 +171,7 @@ export async function updatePlatformSettings(
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
-    "paymentProvider", "paymentPublicKey", "paymentTestMode", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
+    "paymentProvider", "paymentPublicKey", "paymentTestMode", "gracePeriodDays", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
     "seoMetaTitle", "seoMetaDescription", "seoKeywords", "ogTitle", "ogDescription", "ogImageUrl", "twitterSite",
     "activeAiModelId",
   ];

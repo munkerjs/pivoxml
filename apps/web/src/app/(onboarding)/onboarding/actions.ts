@@ -4,11 +4,14 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/auth";
 import {
   getDb, schema, getPackage, getTryRate, convertUsdToTry, priceForCycle,
-  createPendingSubscription, createOrder, updateOrderStatus, activateSubscription,
+  createPendingSubscription, createOrder,
   upsertCompanyProfile, getCustomPricing, computeCustomMonthlyTry, customQtyToLimits, customSelectionToModules, createPackage,
+  getPlatformSettings, getSubscriptionState, listActivePackages,
   type LimitKey, type ModuleKey,
 } from "@velocity/db";
 import { getProvider } from "@/lib/payments";
+import { finalizeOrder } from "@/lib/payments/finalize";
+import { postPaymentTarget } from "@/lib/subscription";
 
 interface Membership { tenantId: string; tenantSlug: string; role: string }
 
@@ -99,6 +102,7 @@ export async function startPayment(formData: FormData): Promise<void> {
 }
 
 export async function completePayment(formData: FormData): Promise<void> {
+  const { tenantId } = await currentCtx();
   const orderId = String(formData.get("orderId") ?? "");
   const subId = String(formData.get("subId") ?? "");
   const outcome = String(formData.get("outcome") ?? "failure");
@@ -106,13 +110,69 @@ export async function completePayment(formData: FormData): Promise<void> {
   // Güvenlik: elle "başarılı" işaretleme YALNIZ sandbox'ta; gerçek sağlayıcılar sunucu bildirimiyle onaylanır.
   if (provider.kind !== "sandbox") redirect(`/onboarding/payment?order=${orderId}&sub=${subId}`);
   const result = await provider.verify({ outcome });
-  if (result.status === "success") {
-    await updateOrderStatus(orderId, { status: "success", providerRef: result.providerRef }, getDb());
-    await activateSubscription(subId, getDb());
-    redirect("/onboarding/company");
-  }
-  await updateOrderStatus(orderId, { status: "failed", errorCode: result.errorCode, errorMessage: result.errorMessage }, getDb());
+  await finalizeOrder(orderId, result); // aktivasyon VEYA yükseltme — sipariş amacına göre
+  if (result.status === "success") redirect(await postPaymentTarget(tenantId));
   redirect(`/onboarding/payment?order=${orderId}&sub=${subId}&err=1`);
+}
+
+/** Mevcut (süresi dolan/dolmak üzere olan) paketi AYNI paketle yeniler: yeni dönem = ödeme anından itibaren. */
+export async function startRenewalPayment(): Promise<void> {
+  const { tenantId, userId } = await currentCtx();
+  if (!tenantId) redirect("/login");
+  const s = await getPlatformSettings();
+  const state = await getSubscriptionState(tenantId, s.gracePeriodDays ?? 7);
+  if (!state.sub) redirect("/onboarding/packages");
+  const pkg = await getPackage(state.sub.packageId);
+  if (!pkg) redirect("/onboarding/packages");
+  const cycle = state.sub.billingCycle;
+  const usd = priceForCycle(pkg, cycle).effectiveTotalUsd.toFixed(2);
+  let rate = 0;
+  try { rate = (await getTryRate()).rate; } catch { rate = 0; }
+  if (!rate) redirect(`/renew?err=fx`);
+  const tryAmount = convertUsdToTry(Number(usd), rate).toFixed(2);
+  const sub = await createPendingSubscription({
+    tenantId, packageId: pkg.id, billingCycle: cycle,
+    priceUsd: usd, priceTryLocked: tryAmount, fxRate: rate.toFixed(6), fxSource: "tcmb",
+  }, getDb());
+  const provider = await getProvider();
+  const order = await createOrder({
+    tenantId, userId, subscriptionId: sub.id, provider: provider.kind,
+    amountUsd: usd, amountTry: tryAmount, fxRate: rate.toFixed(6),
+  }, getDb());
+  redirect(`/onboarding/payment?order=${order.id}&sub=${sub.id}`);
+}
+
+/** Üst pakete geçiş: kalan döneme ORANLI fiyat FARKI ödenir; başarılı ödemede paket anında değişir,
+ *  dönem sonu AYNI kalır (finalizeOrder raw.type=upgrade'i işler). */
+export async function startUpgradePayment(formData: FormData): Promise<void> {
+  const { tenantId, userId } = await currentCtx();
+  if (!tenantId) redirect("/login");
+  const newPackageId = String(formData.get("packageId") ?? "");
+  const s = await getPlatformSettings();
+  const state = await getSubscriptionState(tenantId, s.gracePeriodDays ?? 7);
+  if (!state.sub || state.state !== "active") redirect("/renew"); // süresi dolmuşsa önce yenilesin
+  const cur = await getPackage(state.sub.packageId);
+  const next = await getPackage(newPackageId);
+  if (!cur || !next || next.isCustom) redirect("/settings?tab=abonelik&err=pkg");
+  const cycle = state.sub.billingCycle;
+  const curUsd = priceForCycle(cur, cycle).effectiveTotalUsd;
+  const nextUsd = priceForCycle(next, cycle).effectiveTotalUsd;
+  const periodDays = cycle === "yearly" ? 365 : 30;
+  const remaining = Math.min(Math.max(state.remainingDays, 0), periodDays);
+  const diffUsd = Math.max(0, (nextUsd - curUsd) * (remaining / periodDays));
+  if (!(diffUsd > 0)) redirect("/settings?tab=abonelik&err=diff");
+  let rate = 0;
+  try { rate = (await getTryRate()).rate; } catch { rate = 0; }
+  if (!rate) redirect(`/settings?tab=abonelik&err=fx`);
+  const usd = diffUsd.toFixed(2);
+  const tryAmount = convertUsdToTry(diffUsd, rate).toFixed(2);
+  const provider = await getProvider();
+  const order = await createOrder({
+    tenantId, userId, subscriptionId: null, provider: provider.kind,
+    amountUsd: usd, amountTry: tryAmount, fxRate: rate.toFixed(6),
+    raw: { type: "upgrade", subscriptionId: state.sub.id, newPackageId, fromPackage: cur.name, toPackage: next.name },
+  }, getDb());
+  redirect(`/onboarding/payment?order=${order.id}&sub=upgrade`);
 }
 
 export async function saveCompany(formData: FormData): Promise<void> {

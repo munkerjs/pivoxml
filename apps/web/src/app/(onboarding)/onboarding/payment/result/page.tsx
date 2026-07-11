@@ -6,6 +6,7 @@
 import { notFound, redirect } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { getDb, getOrder } from "@velocity/db";
+import { postPaymentTarget } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,10 @@ export default async function PaymentResultPage({ searchParams }: { searchParams
   }
 
   if (order.status === "success") {
+    const target = await postPaymentTarget(order.tenantId);
     return (
       <div className="mx-auto max-w-md text-center">
-        <meta httpEquiv="refresh" content="2;url=/onboarding/company" />
+        <meta httpEquiv="refresh" content={`2;url=${target}`} />
         <CheckCircle2 className="mx-auto mb-4 size-14 text-emerald-600" />
         <h1 className="text-2xl font-bold tracking-tight">Ödeme tamamlandı 🎉</h1>
         <p className="mt-2 text-sm text-muted-foreground">Aboneliğiniz aktifleştirildi — kurulumun son adımına yönlendiriliyorsunuz…</p>

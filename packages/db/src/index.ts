@@ -82,10 +82,13 @@ export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listL
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
 export type { MailTemplateRow, MailTemplateInput } from "./mail";
-export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit, getTenantPortalAccess, setTenantPortalAccess } from "./subscriptions";
+export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit, getTenantPortalAccess, setTenantPortalAccess, getSubscriptionState, upgradeSubscriptionPackage } from "./subscriptions";
+export type { SubscriptionState } from "./subscriptions";
+export { logAuditEvents, listAuditPage, getAuditActionFacets, deleteAuditLogs } from "./audit";
+export type { AuditRow, AuditChange, AuditEventInput, AuditPageQuery } from "./audit";
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
-export { createOrder, getOrder, updateOrderStatus, listOrdersPage } from "./orders";
-export type { OrderRow, CreateOrderInput, OrdersPageQuery } from "./orders";
+export { createOrder, getOrder, updateOrderStatus, listOrdersPage, listOrdersForTenant } from "./orders";
+export type { OrderRow, CreateOrderInput, OrdersPageQuery, TenantOrderRow } from "./orders";
 export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
 export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets, setScrapeTargetLastRun } from "./scrape-targets";

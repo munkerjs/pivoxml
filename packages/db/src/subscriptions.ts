@@ -63,6 +63,36 @@ export async function tenantHasModule(tenantId: string, moduleKey: ModuleKey, db
   return !!pkg?.modules.includes(moduleKey);
 }
 
+export interface SubscriptionState {
+  state: "none" | "active" | "grace" | "locked";
+  sub: (SubscriptionRow & { packageName: string; packageId: string }) | null;
+  /** active: dönem sonuna kalan gün (0=bugün bitiyor). */
+  remainingDays: number;
+  /** grace: kilitlenmeye kalan gün. */
+  graceDaysLeft: number;
+}
+
+/** Tenant'ın abonelik yaşam döngüsü durumu. Dönem bitince graceDays boyunca "grace" (panel açık,
+ *  uyarılı); sonrasında "locked" (yalnız ödeme ekranı). Admin paket atarsa yeni dönem → tekrar active. */
+export async function getSubscriptionState(tenantId: string, graceDays: number, db: Database = getDb()): Promise<SubscriptionState> {
+  const sub = await getActiveSubscription(tenantId, db);
+  if (!sub) return { state: "none", sub: null, remainingDays: 0, graceDaysLeft: 0 };
+  const pkg = await getPackage(sub.packageId, db);
+  const enriched = { ...sub, packageName: pkg?.name ?? "Paket", packageId: sub.packageId };
+  if (!sub.currentPeriodEnd) return { state: "active", sub: enriched, remainingDays: 9999, graceDaysLeft: 0 };
+  const msLeft = new Date(sub.currentPeriodEnd).getTime() - Date.now();
+  if (msLeft >= 0) return { state: "active", sub: enriched, remainingDays: Math.floor(msLeft / 86_400_000), graceDaysLeft: 0 };
+  const overdueDays = Math.floor(-msLeft / 86_400_000);
+  if (overdueDays < Math.max(0, graceDays)) return { state: "grace", sub: enriched, remainingDays: 0, graceDaysLeft: Math.max(0, graceDays) - overdueDays };
+  return { state: "locked", sub: enriched, remainingDays: 0, graceDaysLeft: 0 };
+}
+
+/** Yükseltme: mevcut aboneliğin paketini DEĞİŞTİRİR, dönem sonuna DOKUNMAZ (fark ödemesi sonrası). */
+export async function upgradeSubscriptionPackage(subscriptionId: string, newPackageId: string, db: Database = getDb()): Promise<void> {
+  await db.update(schema.subscriptions).set({ packageId: newPackageId, updatedAt: new Date() })
+    .where(eq(schema.subscriptions.id, subscriptionId));
+}
+
 /** Üyelik-bazlı özellik: Tedarikçi/Dükkân Portalı erişimi. Pakete DEĞİL, müşteriye özel açılır (tenants sütunları). */
 export async function getTenantPortalAccess(tenantId: string, db: Database = getDb()): Promise<{ enabled: boolean; shopLimit: number | null }> {
   const [row] = await db.select({ enabled: schema.tenants.supplierPortalEnabled, shopLimit: schema.tenants.supplierShopLimit })

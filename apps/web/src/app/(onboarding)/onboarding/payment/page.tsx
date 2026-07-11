@@ -14,13 +14,13 @@ const money = (n: string) => parseFloat(n).toLocaleString("tr-TR", { minimumFrac
 
 export default async function PaymentPage({ searchParams }: { searchParams: Promise<{ order?: string; sub?: string; err?: string }> }) {
   const { order: orderId, sub, err } = await searchParams;
-  if (!orderId || !sub) notFound();
+  if (!orderId) notFound();
 
   const session = await auth();
   const user = session?.user as { id?: string; email?: string; name?: string } | undefined;
   const order = await getOrder(orderId, getDb());
   if (!order || (user?.id && order.userId !== user.id)) notFound();
-  if (order.status === "success") redirect("/onboarding/company");
+  if (order.status === "success") redirect("/onboarding/payment/result?state=ok&order=" + orderId);
 
   const provider = await getProvider();
   const h = await headers();
@@ -84,13 +84,13 @@ export default async function PaymentPage({ searchParams }: { searchParams: Prom
             <div className="flex gap-2">
               <form action={completePayment} className="flex-1">
                 <input type="hidden" name="orderId" value={orderId} />
-                <input type="hidden" name="subId" value={sub} />
+                <input type="hidden" name="subId" value={sub ?? order.subscriptionId ?? ""} />
                 <input type="hidden" name="outcome" value="success" />
                 <Button type="submit" className="w-full">Başarılı Öde</Button>
               </form>
               <form action={completePayment} className="flex-1">
                 <input type="hidden" name="orderId" value={orderId} />
-                <input type="hidden" name="subId" value={sub} />
+                <input type="hidden" name="subId" value={sub ?? order.subscriptionId ?? ""} />
                 <input type="hidden" name="outcome" value="failure" />
                 <Button type="submit" variant="outline" className="w-full">Başarısız (test)</Button>
               </form>

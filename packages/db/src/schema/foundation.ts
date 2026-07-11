@@ -140,6 +140,7 @@ export const platformSettings = pgTable("platform_settings", {
   paymentSecretKeyEnc: text("payment_secret_key_enc"),
   paymentSaltEnc: text("payment_salt_enc"), // PayTR merchant_salt (şifreli)
   paymentTestMode: boolean("payment_test_mode").notNull().default(true),
+  gracePeriodDays: integer("grace_period_days").notNull().default(7), // dönem bitince panel kaç gün açık kalır
   themePrimary: text("theme_primary").notNull().default("#4f46e5"),
   themeSecondary: text("theme_secondary").notNull().default("#64748b"),
   whatsappNumber: text("whatsapp_number"),

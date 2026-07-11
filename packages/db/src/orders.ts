@@ -15,13 +15,15 @@ export interface CreateOrderInput {
   tenantId: string; userId: string; subscriptionId?: string | null;
   provider: "sandbox" | "iyzico" | "paytr";
   amountUsd: string; amountTry: string; fxRate: string;
+  /** Sipariş amacı meta'sı (örn. {type:"upgrade", subscriptionId, newPackageId}) — finalize bunu okur. */
+  raw?: unknown;
 }
 
 export async function createOrder(input: CreateOrderInput, db: Database = getDb()): Promise<OrderRow> {
   const [row] = await db.insert(schema.paymentOrders).values({
     tenantId: input.tenantId, userId: input.userId, subscriptionId: input.subscriptionId ?? null,
     provider: input.provider, amountUsd: input.amountUsd, amountTry: input.amountTry, fxRate: input.fxRate,
-    status: "initiated",
+    status: "initiated", raw: input.raw ?? null,
   }).returning();
   return row as OrderRow;
 }
@@ -42,6 +44,21 @@ export async function updateOrderStatus(id: string, patch: {
     raw: patch.raw ?? null,
     updatedAt: new Date(),
   }).where(eq(schema.paymentOrders.id, id));
+}
+
+/** Tenant'ın kendi ödemeleri (Satın Alımlar) — paket adıyla. */
+export interface TenantOrderRow extends OrderRow { packageName: string | null; billingCycle: string | null }
+export async function listOrdersForTenant(tenantId: string, db: Database = getDb()): Promise<TenantOrderRow[]> {
+  const rows = await db.select({
+    o: schema.paymentOrders,
+    packageName: schema.packages.name,
+    billingCycle: schema.subscriptions.billingCycle,
+  }).from(schema.paymentOrders)
+    .leftJoin(schema.subscriptions, eq(schema.subscriptions.id, schema.paymentOrders.subscriptionId))
+    .leftJoin(schema.packages, eq(schema.packages.id, schema.subscriptions.packageId))
+    .where(eq(schema.paymentOrders.tenantId, tenantId))
+    .orderBy(desc(schema.paymentOrders.createdAt)).limit(200);
+  return rows.map((r) => ({ ...(r.o as OrderRow), packageName: r.packageName ?? null, billingCycle: r.billingCycle ?? null }));
 }
 
 export interface OrdersPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string }
