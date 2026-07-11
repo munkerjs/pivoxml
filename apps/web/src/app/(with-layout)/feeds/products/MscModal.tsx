@@ -400,7 +400,13 @@ export function PnlCard({ pricing, vatRate }: { pricing: ReturnType<typeof compu
       <Row label="Satış fiyatı (KDV hariç)" value={fmtTRY(pricing.saleExVatTRY)} />
       <Row label={`KDV (%${parseFloat(vatRate) || 0})`} value={fmtTRY(pricing.vatAmountTRY)} muted />
       <Row label="Satış fiyatı (KDV dahil)" value={fmtTRY(pricing.saleIncVatTRY)} />
-      <Row label="Ek kargo ücreti" value={fmtTRY(pricing.extraShipping)} muted />
+      {pricing.extraShipping > 0 && (
+        <div className="flex items-center justify-between font-medium text-sky-600">
+          <span>Ek kargo ücreti (müşteriden)</span>
+          <span className="tabular-nums">+{fmtTRY(pricing.extraShipping)}</span>
+        </div>
+      )}
+      {pricing.extraShipping > 0 && <Row label="Tahsil edilen toplam" value={fmtTRY(pricing.saleIncVatTRY + pricing.extraShipping)} />}
       <div className="my-2 border-t" />
       <div className={`flex items-center justify-between ${profitPos ? "text-emerald-600" : "text-destructive"}`}>
         <span className="font-medium">Net Kâr</span>

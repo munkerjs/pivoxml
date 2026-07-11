@@ -15,9 +15,12 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 /** Değer özetleme: uzun metin/dizi kısaltılır, boş → "—". */
+const MARGIN_TYPE_TR: Record<string, string> = { fixed: "Sabit Tutar", percent: "Yüzde (%)", multiplier: "Çarpan" };
+
 function fmt(field: string, v: unknown): string | null {
   if (v == null || v === "") return null;
   if (field === "published") return v ? "Yayında" : "Taslak";
+  if (field === "marginType") return MARGIN_TYPE_TR[String(v)] ?? String(v);
   if (Array.isArray(v)) return field === "images" ? `${v.length} görsel` : v.join(", ").slice(0, 120) || null;
   if (typeof v === "object") return "güncellendi";
   const s = String(v);

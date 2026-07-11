@@ -30,6 +30,7 @@ import { MscImages } from "./MscImages";
 import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
 import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
+import { HistoryTab } from "./HistoryTab";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
@@ -307,6 +308,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
             <TabsTrigger className={vTab} value="sites">Aktif Siteler {publishedSiteCount > 0 && <Badge variant="success" className="ml-1">{publishedSiteCount}</Badge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {publishedMpCount > 0 && <Badge variant="success" className="ml-1">{publishedMpCount}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="gecmis">Değişiklik Geçmişi</TabsTrigger>
           </TabsList>
 
           <div className="min-w-0 flex-1">
@@ -478,10 +480,14 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz bağlı pazaryeri yok. <Link href="/marketplaces" className="text-primary hover:underline">Pazaryeri</Link> sayfasından ekleyin.</p>
               : <div className="divide-y rounded-lg border">{mpChannels.map(renderChannelRow)}</div>}
           </TabsContent>
+
+          <TabsContent value="gecmis" className="pt-4">
+            <HistoryTab mscId={msc.id} />
+          </TabsContent>
           </div>
         </Tabs>
 
-        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && !(tab === "iskonto" && !discountsEnabled) && (
+        {tab !== "analiz" && tab !== "kaynaklar" && tab !== "rakip" && tab !== "sites" && tab !== "pazaryeri" && tab !== "gecmis" && !(tab === "iskonto" && !discountsEnabled) && (
           <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/80 py-3 backdrop-blur">
             <Button type="submit" disabled={saving}>{saving ? "Kaydediliyor…" : "Değişiklikleri Kaydet"}</Button>
           </div>
@@ -534,7 +540,7 @@ function PriceRuleCard({ matched, ctx, base, netCost, extraShipping, vatRate, ch
   }
   const g = applyPricingRules(base, ctx, matched); // yalnız global (channelId=null) kurallar
   const gInc = g.finalExVat * (1 + vatRate / 100);
-  const gProfit = g.finalExVat - netCost - extraShipping;
+  const gProfit = g.finalExVat - netCost + extraShipping; // ek kargo müşteriden tahsil edilir (gelir)
   const hasGlobal = g.applied.length > 0;
   return (
     <div className="rounded-lg border p-4 text-sm">

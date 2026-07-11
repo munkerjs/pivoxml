@@ -36,6 +36,7 @@ export interface AuditPageQuery {
   search?: string;          // meta.name / action / entityId içinde arar
   action?: string;          // birebir
   entity?: string;
+  entityId?: string;        // tek varlık (ör. bir ürünün geçmişi)
   dateFrom?: Date; dateTo?: Date;
 }
 
@@ -49,6 +50,7 @@ export async function listAuditPage(tenantId: string, q: AuditPageQuery): Promis
     }
     if (q.action) conds.push(eq(a.action, q.action));
     if (q.entity) conds.push(eq(a.entity, q.entity));
+    if (q.entityId) conds.push(eq(a.entityId, q.entityId));
     if (q.dateFrom) conds.push(gte(a.createdAt, q.dateFrom));
     if (q.dateTo) conds.push(lte(a.createdAt, q.dateTo));
     const where = conds.length ? and(...conds) : undefined;

@@ -55,7 +55,8 @@ export function computeMscPricing(i: MscPricingInput): MscPricing {
   const saleIncVatTRY = saleExVatTRY + vatAmountTRY;
   const marginAmountTRY = saleExVatTRY - netCostTRY;
   const extra = i.extraShipping || 0;
-  const netProfitTRY = saleExVatTRY - netCostTRY - extra;
+  // Ek kargo ücreti MÜŞTERİDEN tahsil edilir (fiyatın üzerine eklenir) → kâra maliyet değil GELİR olarak girer.
+  const netProfitTRY = saleExVatTRY - netCostTRY + extra;
   const netProfitPct = netCostTRY > 0 ? (netProfitTRY / netCostTRY) * 100 : 0;
   return {
     listPrice: list, discountedCostForeign: discountedForeign, netCostTRY,

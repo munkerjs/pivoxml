@@ -18,6 +18,9 @@ const PUBLIC_PREFIXES = [
   "/register",
   "/forgot-password",
   "/api/auth",
+  // Ödeme sağlayıcı dönüşleri OTURUMSUZ gelir: iyzico tarayıcı POST'u (SameSite çerezsiz) ve
+  // PayTR sunucudan sunucuya bildirimi. Login'e yönlendirilirse ödeme asla işlenmez!
+  "/api/payments",
 ];
 
 export default auth((req) => {

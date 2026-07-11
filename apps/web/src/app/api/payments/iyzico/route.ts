@@ -1,7 +1,7 @@
 // iyzico callbackUrl: ödeme formu sonrası TARAYICI buraya POST eder (body: token).
 // Token retrieve ile doğrulanır, sipariş sonuçlandırılır. BAŞARILI → sonuç sayfası (yönlendirme ekranı);
 // BAŞARISIZ → ödeme ekranına geri (hata mesajı orada gösterilir) — PayTR ile aynı akış.
-import { redirect } from "next/navigation";
+// NOT: 303 şart — POST'a 307 dönersek tarayıcı hedef sayfaya yeniden POST atar.
 import { getDb, getOrder } from "@velocity/db";
 import { iyzicoProvider } from "@/lib/payments/iyzico";
 import { finalizeOrder } from "@/lib/payments/finalize";
@@ -21,6 +21,8 @@ export async function POST(req: Request): Promise<Response> {
       subId = (await getOrder(orderId, getDb()))?.subscriptionId ?? "";
     }
   } catch { ok = false; }
-  if (ok) redirect(`/onboarding/payment/result?state=ok&order=${orderId}`);
-  redirect(orderId ? `/onboarding/payment?order=${orderId}&sub=${subId}&err=1` : `/onboarding/packages?err=payment`);
+  const target = ok
+    ? `/onboarding/payment/result?state=ok&order=${orderId}`
+    : orderId ? `/onboarding/payment?order=${orderId}&sub=${subId}&err=1` : `/onboarding/packages?err=payment`;
+  return Response.redirect(new URL(target, req.url), 303);
 }
