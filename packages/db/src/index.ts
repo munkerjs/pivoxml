@@ -2,7 +2,7 @@ export * as schema from "./schema";
 export { getDb, withTenant, closeDb } from "./client";
 export type { Database } from "./client";
 export { encryptSecret, decryptSecret } from "./crypto";
-export { getPlatformSettings, updatePlatformSettings, getDecryptedSecret, getActiveAiConfig } from "./settings";
+export { getPlatformSettings, updatePlatformSettings, getDecryptedSecret, getActiveAiConfig, getGoogleAuthConfig } from "./settings";
 export type { PlatformSettingsView, PlatformSettingsPatch, ActiveAiConfig, CompanyInfo } from "./settings";
 export { listUsersPage, deleteUsers } from "./users";
 export type { UsersPageQuery, UserRow } from "./users";

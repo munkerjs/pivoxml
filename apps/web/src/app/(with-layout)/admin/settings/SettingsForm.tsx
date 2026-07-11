@@ -56,6 +56,7 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
 
   const tabs = [
     ["site", "Site Ayarları"],
+    ["membership", "Üyelik Ayarları"],
     ["google", "Google Ayarları"],
     ["mail", "Mail Ayarları"],
     ["ai", "Yapay Zeka Ayarları"],
@@ -86,14 +87,6 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
                   {s.faviconUrl && <img src={s.faviconUrl} alt="favicon" className="mt-2 size-8 rounded border bg-white object-contain p-1" />}
                 </Field>
               </div>
-              <div className="flex items-center gap-3">
-                <Switch id="registrationOpen" name="registrationOpen" defaultChecked={s.registrationOpen} />
-                <Label htmlFor="registrationOpen">Self-serve kayıt açık</Label>
-              </div>
-              <div className="flex items-center gap-3">
-                <Switch id="requireEmailVerification" name="requireEmailVerification" defaultChecked={s.requireEmailVerification} />
-                <Label htmlFor="requireEmailVerification">E-posta doğrulaması zorunlu</Label>
-              </div>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label="Dil"><Input name="defaultLocale" defaultValue={s.defaultLocale} /></Field>
                 <Field label="Para Birimi"><Input name="defaultCurrency" defaultValue={s.defaultCurrency} /></Field>
@@ -116,7 +109,30 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
               </div>
             </TabsContent>
 
+            <TabsContent value="membership" className="space-y-4">
+              <div className="flex items-center gap-3">
+                <Switch id="registrationOpen" name="registrationOpen" defaultChecked={s.registrationOpen} />
+                <Label htmlFor="registrationOpen">Üyelikler açık (self-serve kayıt)</Label>
+              </div>
+              <p className="ml-11 -mt-2 text-xs text-muted-foreground">Kapatıldığında kayıt sayfası &quot;Kayıt şu anda kapalı&quot; mesajı gösterir; mevcut üyeler girmeye devam eder.</p>
+              <div className="flex items-center gap-3">
+                <Switch id="requireEmailVerification" name="requireEmailVerification" defaultChecked={s.requireEmailVerification} />
+                <Label htmlFor="requireEmailVerification">E-posta doğrulaması zorunlu</Label>
+              </div>
+              <p className="ml-11 -mt-2 text-xs text-muted-foreground">Yeni üyeler e-postalarını doğrulamadan panele giremez (SMTP ayarlarının tanımlı olması gerekir).</p>
+            </TabsContent>
+
             <TabsContent value="google">
+              <h3 className="mb-3 font-medium">Google ile Giriş (OAuth)</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Google Client ID"><Input name="googleClientId" defaultValue={s.googleClientId ?? ""} placeholder="xxxx.apps.googleusercontent.com" /></Field>
+                <Field label="Google Client Secret" badge={secretBadge(s.googleClientSecretSet)}>
+                  <Input name="googleClientSecret" type="password" placeholder={s.googleClientSecretSet ? "Değiştirmek için yeni secret girin" : ""} />
+                </Field>
+              </div>
+              <p className="mt-2 mb-6 text-xs text-muted-foreground">İkisi de doluysa giriş sayfasında &quot;Google ile Giriş&quot; butonu görünür. Yönlendirme URI&apos;si: <code className="rounded bg-muted px-1">https://siteniz.com/api/auth/callback/google</code></p>
+
+              <h3 className="mb-3 font-medium">Analytics & reCAPTCHA</h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Google Analytics Ölçüm ID"><Input name="gaMeasurementId" placeholder="G-XXXXXXX" defaultValue={s.gaMeasurementId ?? ""} /></Field>
                 <Field label="reCAPTCHA Site Key"><Input name="recaptchaSiteKey" defaultValue={s.recaptchaSiteKey ?? ""} /></Field>

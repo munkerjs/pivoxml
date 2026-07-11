@@ -46,6 +46,8 @@ export interface PlatformSettingsView {
   geminiKeySet: boolean;
   smtpPassSet: boolean;
   recaptchaSecretSet: boolean;
+  googleClientId: string | null;
+  googleClientSecretSet: boolean;
   paymentSecretSet: boolean;
   paymentSaltSet: boolean;
   paymentTestMode: boolean;
@@ -88,6 +90,8 @@ export interface PlatformSettingsPatch {
   geminiApiKey?: string;
   smtpPass?: string;
   recaptchaSecretKey?: string;
+  googleClientId?: string | null;
+  googleClientSecret?: string;
   paymentSecretKey?: string;
   paymentSalt?: string; // PayTR merchant_salt; boş/undefined mevcutu korur
   paymentTestMode?: boolean;
@@ -161,11 +165,21 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     geminiKeySet: !!r.geminiApiKeyEnc,
     smtpPassSet: !!r.smtpPassEnc,
     recaptchaSecretSet: !!r.recaptchaSecretKeyEnc,
+    googleClientId: r.googleClientId ?? null,
+    googleClientSecretSet: !!r.googleClientSecretEnc,
     paymentSecretSet: !!r.paymentSecretKeyEnc,
     paymentSaltSet: !!r.paymentSaltEnc,
     paymentTestMode: r.paymentTestMode,
     gracePeriodDays: r.gracePeriodDays,
   };
+}
+
+/** Google ile Giriş konfigi (auth.ts lazy init'te okunur). Tanımlı değilse null. */
+export async function getGoogleAuthConfig(db: Database = getDb()): Promise<{ clientId: string; clientSecret: string } | null> {
+  const r = await db.query.platformSettings.findFirst();
+  if (!r?.googleClientId || !r?.googleClientSecretEnc) return null;
+  try { return { clientId: r.googleClientId, clientSecret: decryptSecret(r.googleClientSecretEnc) }; }
+  catch { return null; }
 }
 
 export async function updatePlatformSettings(
@@ -178,7 +192,7 @@ export async function updatePlatformSettings(
     "siteName", "companyInfo", "logoUrl", "contactEmail", "registrationOpen", "requireEmailVerification",
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
-    "anthropicModel", "gaMeasurementId", "recaptchaSiteKey",
+    "anthropicModel", "gaMeasurementId", "recaptchaSiteKey", "googleClientId",
     "paymentProvider", "paymentPublicKey", "paymentTestMode", "gracePeriodDays", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
     "seoMetaTitle", "seoMetaDescription", "seoKeywords", "ogTitle", "ogDescription", "ogImageUrl", "twitterSite",
     "activeAiModelId",
@@ -189,6 +203,7 @@ export async function updatePlatformSettings(
   if (patch.geminiApiKey) set.geminiApiKeyEnc = encryptSecret(patch.geminiApiKey);
   if (patch.smtpPass) set.smtpPassEnc = encryptSecret(patch.smtpPass);
   if (patch.recaptchaSecretKey) set.recaptchaSecretKeyEnc = encryptSecret(patch.recaptchaSecretKey);
+  if (patch.googleClientSecret) set.googleClientSecretEnc = encryptSecret(patch.googleClientSecret);
   if (patch.paymentSecretKey) set.paymentSecretKeyEnc = encryptSecret(patch.paymentSecretKey);
   if (patch.paymentSalt) set.paymentSaltEnc = encryptSecret(patch.paymentSalt);
   await db.update(schema.platformSettings).set(set).where(eq(schema.platformSettings.id, SINGLETON_ID));

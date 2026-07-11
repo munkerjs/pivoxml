@@ -41,6 +41,8 @@ export async function saveSettings(formData: FormData): Promise<void> {
     gaMeasurementId: str("gaMeasurementId") || null,
     recaptchaSiteKey: str("recaptchaSiteKey") || null,
     recaptchaSecretKey: str("recaptchaSecretKey"),
+    googleClientId: str("googleClientId") || null,
+    googleClientSecret: str("googleClientSecret"),
     paymentProvider: str("paymentProvider") || "none",
     paymentPublicKey: str("paymentPublicKey") || null,
     paymentSecretKey: str("paymentSecretKey"),

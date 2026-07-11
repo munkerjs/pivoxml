@@ -135,6 +135,8 @@ export const platformSettings = pgTable("platform_settings", {
   gaMeasurementId: text("ga_measurement_id"),
   recaptchaSiteKey: text("recaptcha_site_key"),
   recaptchaSecretKeyEnc: text("recaptcha_secret_key_enc"),
+  googleClientId: text("google_client_id"),          // Google ile Giriş (OAuth)
+  googleClientSecretEnc: text("google_client_secret_enc"),
   paymentProvider: text("payment_provider").notNull().default("none"),
   paymentPublicKey: text("payment_public_key"),
   paymentSecretKeyEnc: text("payment_secret_key_enc"),
