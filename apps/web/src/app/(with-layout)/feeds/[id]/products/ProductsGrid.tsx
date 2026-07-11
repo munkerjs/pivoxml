@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Info } from "lucide-react";
 import { toast } from "sonner";
@@ -18,17 +19,17 @@ import { bulkConvertToMsc } from "../../products/mscActions";
 import { ProductQuickView } from "./ProductQuickView";
 
 interface Draft {
-  name: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string;
+  name: string; brand: string; category: string; noImages: boolean; sku: string; gtin: string; mpn: string;
   priceMin: string; priceMax: string; vat: string; stockMin: string; stockMax: string;
   currency: string; minOrder: string; stockUnit: string; status: string; msc: string;
 }
-const EMPTY: Draft = { name: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "", msc: "" };
+const EMPTY: Draft = { name: "", brand: "", category: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "", msc: "" };
 
 function toFilters(d: Draft): FeedProductFilters {
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
   const str = (s: string) => (s.trim() === "" ? undefined : s.trim());
   return {
-    name: str(d.name), brand: str(d.brand), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
+    name: str(d.name), brand: str(d.brand), category: str(d.category), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
     priceMin: num(d.priceMin), priceMax: num(d.priceMax), vat: str(d.vat), stockMin: num(d.stockMin), stockMax: num(d.stockMax),
     currency: str(d.currency), minOrder: num(d.minOrder), stockUnit: str(d.stockUnit), status: (d.status as "active" | "passive") || undefined,
     msc: (d.msc as "converted" | "not") || undefined,
@@ -83,11 +84,25 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
   const hiddenDiscounts = { discount1: false, discount2: false, discount3: false, discount4: false, discount5: false };
 
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
+  // Fiyat/stok slider sınırları + mevcut seçim (boş = sınır) — Bekleme Havuzu ile aynı desen.
+  const pb = facets.priceBounds ?? { min: 0, max: 0 };
+  const pLo = draft.priceMin.trim() === "" ? pb.min : Number(draft.priceMin);
+  const pHi = draft.priceMax.trim() === "" ? pb.max : Number(draft.priceMax);
+  const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({
+    ...d, priceMin: lo <= pb.min ? "" : String(lo), priceMax: hi >= pb.max ? "" : String(hi),
+  }));
+  const sb = facets.stockBounds ?? { min: 0, max: 0 };
+  const sLo = draft.stockMin.trim() === "" ? sb.min : Number(draft.stockMin);
+  const sHi = draft.stockMax.trim() === "" ? sb.max : Number(draft.stockMax);
+  const onStockSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({
+    ...d, stockMin: lo <= sb.min ? "" : String(lo), stockMax: hi >= sb.max ? "" : String(hi),
+  }));
 
   const filtersSlot = (
         <div className="space-y-3">
           <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
           <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
+          <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} placeholder="kategori içinde ara (ör. Mutfak)" /></Field>
           <Field label="Resimsiz Ürünler">
             <SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} />
           </Field>
@@ -97,10 +112,18 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
           </div>
           <Field label="MPN"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
           <Field label="Fiyat Aralığı">
-            <div className="flex items-center gap-2">
-              <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
-              <span className="text-muted-foreground">–</span>
-              <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+            <div className="space-y-2">
+              {pb.max > pb.min && (
+                <>
+                  <RangeSlider min={pb.min} max={pb.max} value={[Math.max(pb.min, Math.min(pLo, pb.max)), Math.max(pb.min, Math.min(pHi, pb.max))]} onChange={onPriceSlide} />
+                  <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>{pLo.toLocaleString("tr-TR")}</span><span>{pHi.toLocaleString("tr-TR")}</span></div>
+                </>
+              )}
+              <div className="flex items-center gap-2">
+                <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
+                <span className="text-muted-foreground">–</span>
+                <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+              </div>
             </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -108,10 +131,18 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
             <Field label="Para Birimi"><SearchSelect value={draft.currency} onChange={(v) => set("currency", v)} options={facets.currencies.map((c) => ({ value: c, label: `${currencySymbol(c)} ${c}` }))} /></Field>
           </div>
           <Field label="Stok Sayısı">
-            <div className="flex items-center gap-2">
-              <Input type="number" placeholder="min" value={draft.stockMin} onChange={(e) => set("stockMin", e.target.value)} />
-              <span className="text-muted-foreground">–</span>
-              <Input type="number" placeholder="max" value={draft.stockMax} onChange={(e) => set("stockMax", e.target.value)} />
+            <div className="space-y-2">
+              {sb.max > sb.min && (
+                <>
+                  <RangeSlider min={sb.min} max={sb.max} value={[Math.max(sb.min, Math.min(sLo, sb.max)), Math.max(sb.min, Math.min(sHi, sb.max))]} onChange={onStockSlide} />
+                  <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>{sLo.toLocaleString("tr-TR")}</span><span>{sHi.toLocaleString("tr-TR")}</span></div>
+                </>
+              )}
+              <div className="flex items-center gap-2">
+                <Input type="number" placeholder="min" value={draft.stockMin} onChange={(e) => set("stockMin", e.target.value)} />
+                <span className="text-muted-foreground">–</span>
+                <Input type="number" placeholder="max" value={draft.stockMax} onChange={(e) => set("stockMax", e.target.value)} />
+              </div>
             </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">

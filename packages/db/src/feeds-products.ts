@@ -311,7 +311,7 @@ export async function getFeedProductTabCounts(tenantId: string, feedId: string, 
 }
 
 export interface FeedProductFilters {
-  name?: string; brand?: string; noImages?: boolean; sku?: string; gtin?: string; mpn?: string;
+  name?: string; brand?: string; category?: string; noImages?: boolean; sku?: string; gtin?: string; mpn?: string;
   priceMin?: number; priceMax?: number; vat?: string; stockMin?: number; stockMax?: number;
   currency?: string; minOrder?: number; stockUnit?: string; status?: "active" | "passive";
   msc?: "converted" | "not"; // MSC'ye çevrilmiş / çevrilmemiş
@@ -321,7 +321,11 @@ export interface FeedProductsPageQuery {
   view?: ProductView; newProductDays?: number;
 }
 
-export interface FeedProductFacets { brands: string[]; vats: string[]; currencies: string[]; minOrders: number[]; stockUnits: string[] }
+export interface FeedProductFacets {
+  brands: string[]; vats: string[]; currencies: string[]; minOrders: number[]; stockUnits: string[];
+  priceBounds: { min: number; max: number };
+  stockBounds: { min: number; max: number };
+}
 
 /** Bu feed'deki ürünlere göre dinamik filtre seçenekleri. */
 export async function getFeedProductFacets(tenantId: string, feedId: string): Promise<FeedProductFacets> {
@@ -334,7 +338,19 @@ export async function getFeedProductFacets(tenantId: string, feedId: string): Pr
     const minOrders = await tx.selectDistinct({ v: p.minOrder }).from(p).where(feed).orderBy(asc(p.minOrder));
     const stockUnits = await tx.selectDistinct({ v: p.stockUnit }).from(p).where(feed).orderBy(asc(p.stockUnit));
     const clean = <T,>(rows: { v: T | null }[]) => rows.map((r) => r.v).filter((v): v is T => v != null && v !== "");
-    return { brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits) };
+    // Slider sınırları: bu feed'deki ham fiyat ve stok min/max.
+    const bounds = await tx.execute(sql`
+      select coalesce(min(price),0) as plo, coalesce(max(price),0) as phi,
+             coalesce(min(stock),0) as slo, coalesce(max(stock),0) as shi
+      from feed_products where feed_id = ${feedId} and removed_at is null
+    `);
+    const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
+    const b = (bRows as Record<string, unknown>[])[0] ?? {};
+    return {
+      brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
+      priceBounds: { min: Math.floor(Number(b.plo ?? 0)), max: Math.ceil(Number(b.phi ?? 0)) },
+      stockBounds: { min: Math.floor(Number(b.slo ?? 0)), max: Math.ceil(Number(b.shi ?? 0)) },
+    };
   });
 }
 
@@ -357,6 +373,8 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     const f = q.filters ?? {};
     if (f.name) conds.push(ilike(p.name, `%${f.name}%`));
     if (f.brand) conds.push(eq(p.brand, f.brand));
+    // Kategoriler XML'den birleşik metin olarak gelir (ör. "Ev > Mutfak > Bardak") → içinde arama yeterli.
+    if (f.category) conds.push(ilike(p.category, `%${f.category}%`));
     if (f.noImages) conds.push(sql`jsonb_array_length(${p.images}) = 0`);
     if (f.sku) conds.push(ilike(p.sku, `%${f.sku}%`));
     if (f.gtin) conds.push(ilike(p.gtin, `%${f.gtin}%`));
@@ -477,7 +495,8 @@ export async function getAllFeedProductFacets(tenantId: string): Promise<PoolFac
     const feeds = await tx.select({ id: sf.id, name: sf.name, supplierId: sf.supplierId }).from(sf).orderBy(asc(sf.name));
     // Fiyat filtresi slider'ı için havuzdaki ham fiyat sınırları (price zaten numeric).
     const bounds = await tx.execute(sql`
-      select coalesce(min(price),0) as lo, coalesce(max(price),0) as hi
+      select coalesce(min(price),0) as lo, coalesce(max(price),0) as hi,
+             coalesce(min(stock),0) as slo, coalesce(max(stock),0) as shi
       from feed_products where removed_at is null and price is not null
     `);
     const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
@@ -487,6 +506,7 @@ export async function getAllFeedProductFacets(tenantId: string): Promise<PoolFac
       brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
       suppliers: suppliers as { id: string; name: string }[], feeds: feeds as { id: string; name: string; supplierId: string }[],
       priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) },
+      stockBounds: { min: Math.floor(Number(b.slo ?? 0)), max: Math.ceil(Number(b.shi ?? 0)) },
     };
   });
 }

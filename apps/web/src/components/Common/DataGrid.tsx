@@ -6,7 +6,7 @@ import {
   type SortingState, type PaginationState, type RowSelectionState, type VisibilityState, type ColumnSizingState,
 } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, SlidersHorizontal, Check } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, SlidersHorizontal, Check, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -140,6 +140,56 @@ export function DataGrid<T>({
     try { localStorage.setItem(sizeStorageKey, JSON.stringify(next)); } catch { /* yoksay */ }
   };
   const resetSizing = () => { setColumnSizing({}); try { localStorage.removeItem(sizeStorageKey); } catch { /* yoksay */ } };
+  const resetAllColumns = () => {
+    resetSizing();
+    setColumnVisibility(defaultColumnVisibility ?? {});
+    if (visStorageKey) { try { localStorage.removeItem(visStorageKey); } catch { /* yoksay */ } }
+  };
+
+  // Özel sütun resize: İLK sürüklemede tüm sütunların mevcut DOM genişlikleri tohumlanır —
+  // böylece sabit düzene geçişte yalnız sürüklenen sütun değişir (eskiden hepsi 150px'e zıplıyordu).
+  const tableWrapRef = React.useRef<HTMLDivElement>(null);
+  const [resizingCol, setResizingCol] = React.useState<string | null>(null);
+  const seedFromDom = React.useCallback((): ColumnSizingState => {
+    const seed: ColumnSizingState = { ...columnSizing };
+    tableWrapRef.current?.querySelectorAll("thead th[data-colid]").forEach((el) => {
+      const id = el.getAttribute("data-colid");
+      if (id && seed[id] == null) seed[id] = Math.round((el as HTMLElement).getBoundingClientRect().width);
+    });
+    return seed;
+  }, [columnSizing]);
+  const startResize = (e: React.MouseEvent | React.TouchEvent, colId: string) => {
+    e.preventDefault(); e.stopPropagation();
+    const seed = seedFromDom();
+    const startW = seed[colId] ?? 150;
+    const startX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    setColumnSizing(seed); persistSizing(seed); setResizingCol(colId);
+    const move = (ev: MouseEvent | TouchEvent) => {
+      const x = "touches" in ev ? (ev.touches[0]?.clientX ?? startX) : (ev as MouseEvent).clientX;
+      const w = Math.max(48, Math.round(startW + (x - startX)));
+      setColumnSizing((prev) => { const next = { ...prev, [colId]: w }; persistSizing(next); return next; });
+    };
+    const up = () => {
+      setResizingCol(null);
+      window.removeEventListener("mousemove", move); window.removeEventListener("mouseup", up);
+      window.removeEventListener("touchmove", move); window.removeEventListener("touchend", up);
+    };
+    window.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
+    window.addEventListener("touchmove", move); window.addEventListener("touchend", up);
+  };
+  // Ekrana göre ayarla: mevcut genişlikleri kapsayıcı genişliğine oranla ölçekle.
+  const fitToScreen = () => {
+    const wrap = tableWrapRef.current;
+    if (!wrap) return;
+    const seed = seedFromDom();
+    const totalW = Object.values(seed).reduce((a, b) => a + b, 0);
+    const target = wrap.clientWidth;
+    if (totalW <= 0) return;
+    const f = target / totalW;
+    const next: ColumnSizingState = {};
+    for (const [k, v] of Object.entries(seed)) next[k] = Math.max(48, Math.round(v * f));
+    setColumnSizing(next); persistSizing(next);
+  };
 
   const fetcherRef = React.useRef(fetcher);
   fetcherRef.current = fetcher;
@@ -300,7 +350,7 @@ export function DataGrid<T>({
         ) : null}
       </div>
 
-      <div className="overflow-x-auto rounded-md border">
+      <div ref={tableWrapRef} className="overflow-x-auto rounded-md border">
         <Table className={cn(hasSizing && "table-fixed")} style={hasSizing ? { width: table.getTotalSize() } : undefined}>
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
@@ -310,7 +360,7 @@ export function DataGrid<T>({
                   const sorted = h.column.getIsSorted();
                   const canResize = h.column.getCanResize();
                   return (
-                    <TableHead key={h.id} className={cn("relative", hasSizing && "overflow-hidden")} style={hasSizing ? { width: h.getSize() } : undefined}>
+                    <TableHead key={h.id} data-colid={h.column.id} className={cn("relative", hasSizing && "overflow-hidden")} style={hasSizing ? { width: h.getSize() } : undefined}>
                       {canSort ? (
                         <button className="inline-flex max-w-full items-center gap-1 truncate hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
                           {flexRender(h.column.columnDef.header, h.getContext())}
@@ -320,16 +370,16 @@ export function DataGrid<T>({
                         flexRender(h.column.columnDef.header, h.getContext())
                       )}
                       {canResize && (
-                        // Sütun genişletme tutamağı — geniş kavrama alanı + görünür çizgi. Sürükle: genişlik; çift tık: sıfırla.
+                        // Sütun genişletme tutamağı — sürükle: genişlik (yalnız BU sütun değişir); çift tık: sıfırla.
                         <span
-                          onMouseDown={h.getResizeHandler()}
-                          onTouchStart={h.getResizeHandler()}
+                          onMouseDown={(e) => startResize(e, h.column.id)}
+                          onTouchStart={(e) => startResize(e, h.column.id)}
                           onDoubleClick={() => h.column.resetSize()}
                           onClick={(e) => e.stopPropagation()}
                           title="Sürükle: sütun genişliği · Çift tık: sıfırla"
                           className="group/rz absolute top-0 right-0 z-10 flex h-full w-3 cursor-col-resize touch-none select-none items-stretch justify-end"
                         >
-                          <span className={cn("w-0.5 transition-colors", h.column.getIsResizing() ? "bg-primary" : "bg-border group-hover/rz:bg-primary")} />
+                          <span className={cn("w-0.5 transition-colors", resizingCol === h.column.id ? "bg-primary" : "bg-border group-hover/rz:bg-primary")} />
                         </span>
                       )}
                     </TableHead>
@@ -377,6 +427,16 @@ export function DataGrid<T>({
           </select>
         </div>
         <div className="flex gap-1">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm"><Settings2 className="size-4" /> Tablo Ayarları</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={fitToScreen}>Ekrana göre ayarla</DropdownMenuItem>
+              <DropdownMenuItem onClick={resetSizing} disabled={!hasSizing}>Sütun genişliklerini sıfırla</DropdownMenuItem>
+              <DropdownMenuItem onClick={resetAllColumns}>Sütunları sıfırla (görünürlük + genişlik)</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
             <ChevronLeft className="size-4" /> Önceki
           </Button>
