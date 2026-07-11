@@ -4,6 +4,8 @@ import {
   FileUp, GitMerge, LineChart, ShieldCheck, Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BenchmarkShowcase } from "@/components/marketing/BenchmarkShowcase";
+import { MarketplaceHero } from "@/components/marketing/MarketplaceHero";
 
 const features = [
   { icon: FileUp, title: "XML feed'leri içeri al", desc: "Tedarikçi XML'lerini dakikalar içinde bağlayın; yüz binlerce ürün akışta otomatik güncellensin." },
@@ -45,7 +47,7 @@ export default function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Button asChild size="lg" className="shadow-lg shadow-primary/25"><Link href="/register">Ücretsiz hesap aç <ArrowRight className="size-4" /></Link></Button>
-              <Button asChild size="lg" variant="outline"><Link href="/fiyatlandirma">Paketini kendin kur</Link></Button>
+              <Button asChild size="lg" variant="outline"><Link href="/fiyatlandirma">Fiyatları incele</Link></Button>
             </div>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5"><RefreshCw className="size-4 text-primary" /> Otomatik fiyat/stok</span>
@@ -117,6 +119,12 @@ export default function HomePage() {
           })}
         </div>
       </section>
+
+      {/* Benchmark */}
+      <BenchmarkShowcase />
+
+      {/* Pazaryeri entegrasyonu */}
+      <MarketplaceHero />
 
       {/* Nasıl çalışır */}
       <section className="border-y bg-muted/30">

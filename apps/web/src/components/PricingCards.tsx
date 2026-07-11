@@ -33,7 +33,6 @@ export function PricingCards({ packages, ctaHref, ctaLabel = "Başla", selectAct
                 <span className="text-3xl font-bold">${c.perMonthUsd}</span>
                 <span className="text-sm font-normal text-muted-foreground">/ay</span>
               </div>
-              {c.perMonthTry !== null && <div className="mb-1 text-sm text-muted-foreground">≈ ₺{c.perMonthTry.toLocaleString("tr-TR")}/ay</div>}
               {cycle === "yearly" && <div className="mb-2 text-xs text-muted-foreground">Yıllık faturalandırılır (${c.totalUsd}/yıl)</div>}
               {c.discountActive && <div className="mb-3"><span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">%{c.discountPct} indirim</span></div>}
               {p.description && <p className="mb-3 text-sm text-muted-foreground">{p.description}</p>}

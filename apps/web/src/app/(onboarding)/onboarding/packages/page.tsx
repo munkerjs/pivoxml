@@ -1,13 +1,14 @@
-import { listActivePackages, getTryRate, getCustomPricing } from "@velocity/db";
-import { buildPricedPackages, buildCustomModuleView } from "@/lib/pricing-view";
+import { listActivePackages, getTryRate } from "@velocity/db";
+import { buildPricedPackages } from "@/lib/pricing-view";
 import { PricingCards } from "@/components/PricingCards";
-import { CustomPackageBuilder } from "@/components/CustomPackageBuilder";
-import { choosePackage, startCustomPayment } from "../actions";
+import { choosePackage } from "../actions";
 
 export const dynamic = "force-dynamic";
 
+// "Kendi Paketini Oluştur" ŞİMDİLİK ASKIDA — geri açmak için CustomPackageBuilder bloğunu geri koy
+// (getCustomPricing + buildCustomModuleView + startCustomPayment ile, git geçmişinde mevcut).
 export default async function OnboardingPackagesPage() {
-  const [packages, custom] = await Promise.all([listActivePackages(), getCustomPricing()]);
+  const packages = await listActivePackages();
   let rate = 0;
   try { rate = (await getTryRate()).rate; } catch { rate = 0; }
   const priced = buildPricedPackages(packages, rate);
@@ -15,18 +16,11 @@ export default async function OnboardingPackagesPage() {
   return (
     <div>
       <h1 className="mb-1 text-2xl font-bold tracking-tight">Paketinizi seçin</h1>
-      <p className="mb-8 text-muted-foreground">Hazır paketlerden birini seçin ya da ihtiyacınıza göre kendi paketinizi oluşturun.</p>
-      {priced.length === 0 && !custom.enabled ? (
+      <p className="mb-8 text-muted-foreground">İşinize uyan paketi seçin; dilediğiniz zaman üst pakete geçebilirsiniz.</p>
+      {priced.length === 0 ? (
         <p className="text-muted-foreground">Henüz aktif paket yok. Lütfen yöneticinizle iletişime geçin.</p>
       ) : (
-        <>
-          {priced.length > 0 && <PricingCards packages={priced} selectAction={choosePackage} />}
-          {custom.enabled && (
-            <div className="mt-10">
-              <CustomPackageBuilder cfg={custom} modules={buildCustomModuleView(custom)} mode="buy" buyAction={startCustomPayment} />
-            </div>
-          )}
-        </>
+        <PricingCards packages={priced} selectAction={choosePackage} />
       )}
     </div>
   );

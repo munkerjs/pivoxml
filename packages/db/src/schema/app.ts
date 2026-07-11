@@ -15,6 +15,8 @@ export const suppliers = pgTable("suppliers", {
   companyType: companyType("company_type").notNull().default("kurumsal"),
   website: text("website"),
   companyAddress: text("company_address"),
+  city: text("city"),          // il (dükkân/tedarikçi adresi)
+  district: text("district"),  // ilçe
   returnWarehouseAddress: text("return_warehouse_address"),
   about: text("about"),
   phone1: text("phone1"),

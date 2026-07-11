@@ -757,6 +757,13 @@
       "when": 1783758251156,
       "tag": "0107_user_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1783758251157,
+      "tag": "0108_supplier_city_district",
+      "breakpoints": true
     }
   ]
 }

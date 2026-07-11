@@ -56,7 +56,7 @@ export async function createShopAction(
 
 export async function updateShopAction(
   supplierId: string,
-  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended"; address: string | null }>,
+  patch: Partial<{ productLimit: number; fulfillmentMode: "pickup" | "dropship"; safetyBuffer: number; status: "active" | "suspended"; address: string | null; city: string | null; district: string | null }>,
 ): Promise<{ ok: boolean; error?: string }> {
   const t = await tid();
   if (!t) return { ok: false, error: "Oturum bulunamadı." };
