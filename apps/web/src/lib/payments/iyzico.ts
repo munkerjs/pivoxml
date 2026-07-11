@@ -45,7 +45,8 @@ export const iyzicoProvider: PaymentProvider = {
     const [firstName, ...rest] = name ? name.split(/\s+/) : ["Müşteri"];
     const surname = rest.join(" ") || "Velocity";
     const address = { contactName: name || req.email, city: "Istanbul", country: "Turkey", address: "Dijital teslimat" };
-    const j = await iyziRequest("/payment/iyzipos/checkoutform/initialize/auth", {
+    // DİKKAT: resmi iyzipay-node yolu "/initialize/auth/ecom" — "/ecom"suz istek "geçersiz istek" döner.
+    const j = await iyziRequest("/payment/iyzipos/checkoutform/initialize/auth/ecom", {
       locale: "tr",
       conversationId: req.orderId,
       price, paidPrice: price,
