@@ -6,6 +6,7 @@ import {
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems,
   listMasterStockCardsPage, listMscForExportRules,
   listAllFeedProductsPage, bulkCreateMscFromProducts, listMscIdsBySourceProducts,
+  listAllShopProducts, takeIntoCatalog,
   type ExportFeedRow, type ExportFeedInput, type ExportItemRow, type ExportRules,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -132,12 +133,14 @@ export async function removeItemsAction(exportId: string, itemIds: string[]): Pr
 }
 
 export interface MscPickRow { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null }
+export type MscPickFilter = "all" | "sold" | "manual";
 
-/** Ürün seçici — Ürün Kartları sekmesi: MSC araması (yayında olsun olmasın; feed/manuel/dükkân hepsi). */
-export async function searchMscAction(search: string, pageIndex = 0): Promise<{ rows: MscPickRow[]; total: number }> {
+/** Ürün seçici — MSC araması. filter: 'sold' = yayında olanlar, 'manual' = manuel ürünler. */
+export async function searchMscAction(search: string, filter: MscPickFilter = "all", pageIndex = 0): Promise<{ rows: MscPickRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex, pageSize: 20, search: search || undefined });
+  const filters = filter === "sold" ? { sold: "yes" as const } : filter === "manual" ? { source: "manual" as const } : undefined;
+  const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex, pageSize: 20, search: search || undefined, filters });
   return { rows: rows.map((m) => ({ id: m.id, name: m.name, sku: m.sku, brand: m.brand, stock: m.stock })), total };
 }
 
@@ -165,6 +168,35 @@ export async function addPoolItemsAction(
     await bulkCreateMscFromProducts(tid, poolIds); // idempotent — zaten çevrilmişleri atlar
     const mscIds = await listMscIdsBySourceProducts(tid, poolIds);
     if (!mscIds.length) return { ok: false, error: "Ürünler karta çevrilemedi." };
+    const added = await addExportItems(tid, exportId, mscIds.map((mscId) => ({ mscId, marginType, marginValue })));
+    return { ok: true, added };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Ürün seçici — Dükkan Ürünleri sekmesi: dükkânların girdiği ürün havuzu. */
+export async function searchShopProductsAction(search: string): Promise<{ rows: PoolPickRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  const { rows, total } = await listAllShopProducts(tid, 0, 20, { search: search || undefined });
+  return {
+    rows: rows.map((p) => ({ id: p.id, name: p.name, sku: p.sku, brand: p.brand, stock: p.stock, converted: p.status === "linked" })),
+    total,
+  };
+}
+
+/** Dükkân ürünlerini kataloğa alır (MSC oluşturur/bağlar) ve XML'e kalem olarak ekler. */
+export async function addShopItemsAction(
+  exportId: string, shopIds: string[], marginType: "percent" | "fixed", marginValue: number,
+): Promise<R<{ added: number }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  if (!shopIds.length) return { ok: false, error: "Ürün seçilmedi." };
+  try {
+    const mscIds: string[] = [];
+    for (const id of shopIds) {
+      try { const r = await takeIntoCatalog(tid, id); mscIds.push(r.mscId); } catch { /* atla */ }
+    }
+    if (!mscIds.length) return { ok: false, error: "Ürünler kataloğa alınamadı." };
     const added = await addExportItems(tid, exportId, mscIds.map((mscId) => ({ mscId, marginType, marginValue })));
     return { ok: true, added };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
