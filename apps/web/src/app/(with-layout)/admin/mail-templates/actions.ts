@@ -25,12 +25,17 @@ export async function sendTestEmail(formData: FormData): Promise<{ ok: boolean; 
   const key = String(formData.get("key") ?? "");
   if (!to) return { ok: false, error: "Alıcı adresi gerekli." };
   const meta = mailMetaByKey(key);
-  const tpl = await getMailTemplate(key);
-  const subject = tpl?.subject || meta?.defaultSubject || "Velocity test";
-  const html = tpl?.bodyHtml || "<p>Velocity test e-postası.</p>";
   try {
-    const { sendMail } = await import("@/lib/mailer");
-    await sendMail({ to, subject: `[TEST] ${subject}`, html });
+    // Test gönderimi gerçek akışla AYNI yoldan geçer (şablon + örnek değişkenler + marka çerçevesi).
+    const { sendTemplateMail } = await import("@/lib/mail-send");
+    const sample: Record<string, string> = {
+      ad: "Örnek Kullanıcı", sirket: "Örnek Ticaret A.Ş.", paket: "Pro Paket", tutar: "1.499,00",
+      donemSonu: new Date(Date.now() + 30 * 86_400_000).toLocaleDateString("tr-TR"), kalanGun: "7",
+      ekSure: "7", hata: "Kart limiti yetersiz (örnek)", panelLink: "#", odemeLink: "#",
+      yenilemeLink: "#", onayLink: "#", sifirlamaLink: "#",
+    };
+    const r = await sendTemplateMail(key || (meta?.key ?? "welcome"), to, sample);
+    if (!r.ok) return { ok: false, error: r.error === "SMTP_NOT_CONFIGURED" ? "SMTP ayarlanmamış (Genel Ayarlar → Mail)." : (r.error ?? "Gönderim başarısız") };
     return { ok: true };
   } catch (e) {
     const msg = (e as Error).message;

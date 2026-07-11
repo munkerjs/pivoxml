@@ -39,6 +39,10 @@ export async function registerAction(formData: FormData): Promise<RegisterResult
       consents: { kvkk, privacy, commercialMessage },
       ip,
     });
+    // Hoş geldin maili — best-effort (SMTP yoksa/kapalıysa kayıt yine başarılıdır).
+    const { sendTemplateMail } = await import("@/lib/mail-send");
+    const base = process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "";
+    void sendTemplateMail("welcome", email, { ad: fullName, sirket: companyName, panelLink: `${base}/dashboard` });
     return { ok: true };
   } catch (e) {
     const msg = (e as Error).message;

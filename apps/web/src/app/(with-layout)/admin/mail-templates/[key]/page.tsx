@@ -15,7 +15,19 @@ export default async function EditMailTemplatePage({ params }: { params: Promise
   return (
     <div>
       <PageHeader title={meta.label} parent="Mail Şablonları" parentHref="/admin/mail-templates" />
-      <Card><CardContent><MailTemplateForm keyName={meta.key} defaultSubject={meta.defaultSubject} tpl={tpl} /></CardContent></Card>
+      <div className="mb-4 rounded-lg border bg-muted/30 p-4 text-sm">
+        <p className="mb-2 font-medium">Kullanılabilir değişkenler</p>
+        <div className="flex flex-wrap gap-2">
+          {meta.vars.map((v) => (
+            <span key={v.name} className="rounded-md border bg-background px-2 py-1 text-xs">
+              <code className="font-mono text-primary">{"{{" + v.name + "}}"}</code>
+              <span className="ml-1.5 text-muted-foreground">{v.desc}</span>
+            </span>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">Gönderimde değişkenler gerçek değerlerle doldurulur; içerik marka çerçevesine (başlık + alt bilgi) sarılır. İçerik boş bırakılırsa varsayılan şablon kullanılır.</p>
+      </div>
+      <Card><CardContent><MailTemplateForm keyName={meta.key} defaultSubject={meta.defaultSubject} defaultHtml={meta.defaultHtml} tpl={tpl} /></CardContent></Card>
     </div>
   );
 }
