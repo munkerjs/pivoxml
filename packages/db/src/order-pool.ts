@@ -1,0 +1,201 @@
+// Sipariş Havuzu (Faz 1) veri katmanı: senkron upsert + birleşik liste/detay/özet.
+// Kâr, senkron anında web katmanında hesaplanıp burada saklanır (donmuş maliyet).
+// NOT: "orders.ts" ödeme siparişleri modülü — bu havuz ayrı (order-pool).
+import { and, asc, desc, eq, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
+import { getDb, withTenant } from "./client";
+import * as schema from "./schema";
+
+export type OrderSourceKind = "woocommerce" | "smartstore" | "trendyol" | "hepsiburada" | "n11" | "shop";
+export type OrderStatusKind = "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "returned" | "refunded";
+/** Ciro/kâr toplamlarına girmeyen durumlar. */
+export const ORDER_DEAD_STATUSES: readonly OrderStatusKind[] = ["cancelled", "returned", "refunded"] as const;
+
+export interface OrderItemInput {
+  productName: string | null; sku: string | null; barcode: string | null;
+  quantity: number; unitPrice: number | null; mscId: string | null;
+  unitCost: number | null; lineProfit: number | null;
+}
+export interface OrderUpsertInput {
+  source: OrderSourceKind; channelId: string; externalOrderNo: string;
+  orderNumber: string | null; orderDate: Date | null;
+  status: string | null; normalizedStatus: OrderStatusKind;
+  customerName: string | null; customerEmail: string | null; customerPhone: string | null;
+  currency: string; totalAmount: number | null; costTotal: number | null; profitTotal: number | null;
+  shippingAddress: string | null; cargoProvider: string | null; cargoTrackingNumber: string | null;
+  note: string | null; raw: unknown; readOnly: boolean; items: OrderItemInput[];
+}
+
+export interface OrderPoolRow {
+  id: string; source: OrderSourceKind; channelId: string | null;
+  externalOrderNo: string; orderNumber: string | null; orderDate: Date | null;
+  status: string | null; normalizedStatus: OrderStatusKind;
+  customerName: string | null; customerEmail: string | null; customerPhone: string | null;
+  currency: string; totalAmount: string | null; costTotal: string | null; profitTotal: string | null;
+  cargoProvider: string | null; cargoTrackingNumber: string | null; readOnly: boolean;
+  syncedAt: Date; createdAt: Date;
+}
+export interface OrderPoolItemRow {
+  id: string; productName: string | null; sku: string | null; barcode: string | null;
+  quantity: number; unitPrice: string | null; mscId: string | null; unitCost: string | null; lineProfit: string | null;
+}
+export interface OrderPoolDetailRow extends OrderPoolRow { shippingAddress: string | null; note: string | null; items: OrderPoolItemRow[] }
+
+export interface OrderPoolFilters {
+  source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
+  from?: Date; to?: Date; minAmount?: number; maxAmount?: number; search?: string;
+}
+const str = (n: number | null): string | null => (n == null ? null : String(n));
+
+/** Senkron upsert: uniq (tenant,source,channel,externalOrderNo) anahtarıyla ekle/güncelle;
+ *  her siparişin kalemleri silinip yeniden yazılır (dış sistemde değişebilir). */
+export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): Promise<number> {
+  if (!rows.length) return 0;
+  const o = schema.orders, oi = schema.orderItems;
+  return withTenant(tenantId, async (tx) => {
+    let n = 0;
+    for (const r of rows) {
+      const [row] = await tx.insert(o).values({
+        tenantId, source: r.source, channelId: r.channelId, externalOrderNo: r.externalOrderNo,
+        orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
+        customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone,
+        currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal),
+        shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
+        note: r.note, raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
+      }).onConflictDoUpdate({
+        target: [o.tenantId, o.source, o.channelId, o.externalOrderNo],
+        set: {
+          orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
+          customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone,
+          currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal),
+          shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
+          raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
+        },
+      }).returning({ id: o.id });
+      await tx.delete(oi).where(eq(oi.orderId, row.id));
+      if (r.items.length) {
+        await tx.insert(oi).values(r.items.map((it) => ({
+          tenantId, orderId: row.id, productName: it.productName, sku: it.sku, barcode: it.barcode,
+          quantity: it.quantity, unitPrice: str(it.unitPrice), mscId: it.mscId,
+          unitCost: str(it.unitCost), lineProfit: str(it.lineProfit),
+        })));
+      }
+      n++;
+    }
+    return n;
+  });
+}
+
+function filterConds(o: typeof schema.orders, f: OrderPoolFilters): SQL[] {
+  const c: SQL[] = [];
+  if (f.source) c.push(eq(o.source, f.source));
+  if (f.normalizedStatus) c.push(eq(o.normalizedStatus, f.normalizedStatus));
+  if (f.channelId) c.push(eq(o.channelId, f.channelId));
+  if (f.from) c.push(gte(o.orderDate, f.from));
+  if (f.to) c.push(lte(o.orderDate, f.to));
+  if (f.minAmount != null) c.push(gte(o.totalAmount, String(f.minAmount)));
+  if (f.maxAmount != null) c.push(lte(o.totalAmount, String(f.maxAmount)));
+  const q = f.search?.trim();
+  if (q) {
+    const like = `%${q}%`;
+    c.push(or(ilike(o.customerName, like), ilike(o.customerEmail, like), ilike(o.orderNumber, like), ilike(o.externalOrderNo, like))!);
+  }
+  return c;
+}
+
+const LIST_COLS = {
+  id: schema.orders.id, source: schema.orders.source, channelId: schema.orders.channelId,
+  externalOrderNo: schema.orders.externalOrderNo, orderNumber: schema.orders.orderNumber, orderDate: schema.orders.orderDate,
+  status: schema.orders.status, normalizedStatus: schema.orders.normalizedStatus,
+  customerName: schema.orders.customerName, customerEmail: schema.orders.customerEmail, customerPhone: schema.orders.customerPhone,
+  currency: schema.orders.currency, totalAmount: schema.orders.totalAmount, costTotal: schema.orders.costTotal, profitTotal: schema.orders.profitTotal,
+  cargoProvider: schema.orders.cargoProvider, cargoTrackingNumber: schema.orders.cargoTrackingNumber, readOnly: schema.orders.readOnly,
+  syncedAt: schema.orders.syncedAt, createdAt: schema.orders.createdAt,
+} as const;
+
+const SORT_COLS = {
+  date: schema.orders.orderDate, total: schema.orders.totalAmount, profit: schema.orders.profitTotal,
+  status: schema.orders.normalizedStatus, customer: schema.orders.customerName,
+};
+
+/** Havuz liste — sunucu sayfalı + filtreli. Varsayılan sıralama: tarih azalan. */
+export async function listOrderPoolPage(
+  tenantId: string,
+  q: { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean } },
+  filters: OrderPoolFilters = {},
+): Promise<{ rows: OrderPoolRow[]; total: number }> {
+  const o = schema.orders;
+  return withTenant(tenantId, async (tx) => {
+    const conds = filterConds(o, filters);
+    const where = conds.length ? and(...conds) : undefined;
+    const sortCol = (q.sort && SORT_COLS[q.sort.id as keyof typeof SORT_COLS]) || o.orderDate;
+    const dir = q.sort ? (q.sort.desc ? desc : asc) : desc;
+    const rows = await tx.select(LIST_COLS).from(o).where(where)
+      .orderBy(dir(sortCol), desc(o.id))
+      .limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    const [cnt] = await tx.select({ c: sql<number>`count(*)::int` }).from(o).where(where);
+    return { rows: rows as OrderPoolRow[], total: cnt?.c ?? 0 };
+  });
+}
+
+/** Havuz özeti — adet + ciro/maliyet/kâr (iptal/iade hariç). */
+export async function orderAggregates(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ count: number; revenue: number; cost: number; profit: number }> {
+  const o = schema.orders;
+  return withTenant(tenantId, async (tx) => {
+    const conds = filterConds(o, filters);
+    const where = conds.length ? and(...conds) : undefined;
+    const live = sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+    const [row] = await tx.select({
+      count: sql<number>`count(*)::int`,
+      revenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${live}), 0)::float8`,
+      cost: sql<number>`coalesce(sum(${o.costTotal}) filter (where ${live}), 0)::float8`,
+      profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${live}), 0)::float8`,
+    }).from(o).where(where);
+    return { count: row?.count ?? 0, revenue: row?.revenue ?? 0, cost: row?.cost ?? 0, profit: row?.profit ?? 0 };
+  });
+}
+
+/** Günlük ciro serisi (iptal/iade hariç) — grafik için. */
+export async function orderDailySeries(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ day: string; revenue: number; orders: number }[]> {
+  const o = schema.orders;
+  return withTenant(tenantId, async (tx) => {
+    const conds = filterConds(o, filters);
+    conds.push(sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`);
+    conds.push(sql`${o.orderDate} is not null`);
+    const rows = await tx.select({
+      day: sql<string>`to_char(${o.orderDate}, 'YYYY-MM-DD')`,
+      revenue: sql<number>`coalesce(sum(${o.totalAmount}), 0)::float8`,
+      orders: sql<number>`count(*)::int`,
+    }).from(o).where(and(...conds)).groupBy(sql`to_char(${o.orderDate}, 'YYYY-MM-DD')`).orderBy(sql`1`);
+    return rows.map((r) => ({ day: r.day, revenue: r.revenue, orders: r.orders }));
+  });
+}
+
+export async function getOrderWithItems(tenantId: string, id: string): Promise<OrderPoolDetailRow | null> {
+  const o = schema.orders, oi = schema.orderItems;
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select({
+      ...LIST_COLS, shippingAddress: o.shippingAddress, note: o.note,
+    }).from(o).where(eq(o.id, id)).limit(1);
+    if (!row) return null;
+    const items = await tx.select({
+      id: oi.id, productName: oi.productName, sku: oi.sku, barcode: oi.barcode,
+      quantity: oi.quantity, unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit,
+    }).from(oi).where(eq(oi.orderId, id));
+    return { ...(row as OrderPoolRow), shippingAddress: row.shippingAddress, note: row.note, items: items as OrderPoolItemRow[] };
+  });
+}
+
+/** Senkron zamanlayıcısı için kanal listesi — aktif, SmartStore hariç tüm tenant kanalları. */
+export async function listChannelsForOrderSync(db = getDb()): Promise<{ id: string; tenantId: string; type: string }[]> {
+  const ch = schema.channels;
+  return db.select({ id: ch.id, tenantId: ch.tenantId, type: sql<string>`${ch.type}::text` })
+    .from(ch).where(and(eq(ch.status, true), sql`${ch.type} <> 'smartstore'`));
+}
+
+/** Tek tenant'ın senkronlanacak kanalları (aktif, SmartStore hariç). RLS'li. */
+export async function listOrderSyncChannels(tenantId: string): Promise<{ id: string; type: string; name: string }[]> {
+  const ch = schema.channels;
+  return withTenant(tenantId, (tx) =>
+    tx.select({ id: ch.id, type: sql<string>`${ch.type}::text`, name: ch.name })
+      .from(ch).where(and(eq(ch.status, true), sql`${ch.type} <> 'smartstore'`)));
+}

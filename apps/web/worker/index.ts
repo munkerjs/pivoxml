@@ -1,8 +1,9 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
+import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
 import { runAutoProcurement } from "../src/lib/purchasing/autoRun";
 import { connection, FEED_QUEUE, WORKER_HEARTBEAT_KEY, enqueueFeedRun, type FeedRunJob } from "../src/lib/feeds/queue";
@@ -129,6 +130,7 @@ function nextAfter(expr: string, from: Date): Date | null {
 
 let lastTrashPurge = 0; // çöp kutusu purge zaman damgası (günde bir)
 let lastSubMailCron = 0; // abonelik hatırlatma mailleri (6 saatte bir)
+let lastOrderSyncCron = 0; // sipariş havuzu senkronu (30 dakikada bir)
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
 setInterval(async () => {
   try {
@@ -203,6 +205,20 @@ setInterval(async () => {
           else console.log(`[export-xml] ${x.id} üretildi (${r.count} ürün)`);
         } catch (e) { console.error("[export-xml]", x.id, (e as Error).message); }
       }
+    }
+
+    // Sipariş havuzu senkronu (30 dakikada bir): tüm aktif kanalların (SmartStore hariç) siparişlerini çek → upsert.
+    if (now.getTime() - lastOrderSyncCron >= 30 * 60_000) {
+      lastOrderSyncCron = now.getTime();
+      try {
+        const channels = await listChannelsForOrderSync();
+        let total = 0;
+        for (const ch of channels) {
+          const r = await syncChannelOrders(ch.tenantId, { id: ch.id, type: ch.type }, 30);
+          if (r.ok) total += r.count; else console.error(`[order-sync] ${ch.id} hata: ${r.error}`);
+        }
+        if (channels.length) console.log(`[order-sync] ${channels.length} kanal, ${total} sipariş upsert`);
+      } catch (e) { console.error("[order-sync]", (e as Error).message); }
     }
 
     // Abonelik mailleri (6 saatte bir): son 7 günde yenileme hatırlatması + süre dolunca grace uyarısı.

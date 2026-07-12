@@ -20,3 +20,4 @@ export * from "./purchasing";
 export * from "./marketplace-commissions";
 export * from "./supplier-portal";
 export * from "./export-feeds";
+export * from "./orders";

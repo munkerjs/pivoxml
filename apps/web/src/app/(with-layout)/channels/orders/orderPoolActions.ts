@@ -1,0 +1,73 @@
+"use server";
+// Sipariş Havuzu server action'ları: DB-tabanlı liste/özet/detay + "Şimdi Senkronla".
+import { revalidatePath } from "next/cache";
+import {
+  listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listOrderSyncChannels,
+  type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind,
+} from "@velocity/db";
+import { currentTenantId } from "@/lib/tenant";
+import { syncTenantOrders } from "@/lib/orders/sync";
+
+/** UI'dan gelen filtre (tarihler ISO string). */
+export interface OrderGridFilters {
+  source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
+  from?: string; to?: string; minAmount?: string; maxAmount?: string;
+}
+function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
+  return {
+    source: f.source, normalizedStatus: f.normalizedStatus, channelId: f.channelId,
+    from: f.from ? new Date(f.from) : undefined,
+    to: f.to ? new Date(f.to + "T23:59:59") : undefined,
+    minAmount: f.minAmount ? parseFloat(f.minAmount) : undefined,
+    maxAmount: f.maxAmount ? parseFloat(f.maxAmount) : undefined,
+    search: search || undefined,
+  };
+}
+
+/** DataGrid fetcher — havuz sayfalı liste. */
+export async function listOrdersAction(
+  q: { pageIndex: number; pageSize: number; sorting: { id: string; desc: boolean }[]; globalFilter: string },
+  filters: OrderGridFilters = {},
+): Promise<{ rows: OrderPoolRow[]; total: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { rows: [], total: 0 };
+  return listOrderPoolPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0] }, toFilters(filters, q.globalFilter));
+}
+
+/** Özet kartları — adet + ciro/maliyet/kâr (iptal/iade hariç). */
+export async function orderStatsAction(filters: OrderGridFilters = {}, search = ""): Promise<{ count: number; revenue: number; cost: number; profit: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { count: 0, revenue: 0, cost: 0, profit: 0 };
+  return orderAggregates(tid, toFilters(filters, search));
+}
+
+/** Grafik: günlük ciro serisi (iptal/iade hariç). */
+export async function orderDailyAction(filters: OrderGridFilters = {}, search = ""): Promise<{ day: string; revenue: number; orders: number }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return orderDailySeries(tid, toFilters(filters, search));
+}
+
+export async function getOrderAction(id: string): Promise<OrderPoolDetailRow | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  return getOrderWithItems(tid, id);
+}
+
+/** Filtre için kanal listesi (aktif, SmartStore hariç). */
+export async function listOrderChannelsAction(): Promise<{ id: string; name: string; type: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return listOrderSyncChannels(tid);
+}
+
+/** "Şimdi Senkronla": tenant'ın tüm kanallarından siparişleri çekip havuza yazar. */
+export async function syncOrdersNowAction(days = 30): Promise<{ ok: boolean; total?: number; channels?: { name?: string; type: string; ok: boolean; count: number; error?: string }[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  try {
+    const r = await syncTenantOrders(tid, days);
+    revalidatePath("/channels/orders");
+    return { ok: true, total: r.total, channels: r.channels };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}

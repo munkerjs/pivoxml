@@ -1,235 +1,134 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+// Sipariş Havuzu (DB-tabanlı): worker'ın tüm kanallardan senkronladığı siparişler tek listede.
+// Sunucu-sayfalı + filtreli + özet/kâr kartları + grafik + tekil detay + "Dükkâna Gönder".
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown } from "lucide-react";
+import { toast } from "sonner";
+import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Offcanvas } from "@/components/ui/Offcanvas";
-import { fetchSiteOrders, fetchPoolCosts, fetchMscCostBasis, type WooOrder } from "../[id]/actions";
-import { fetchMpOrders } from "../../marketplaces/actions";
-import type { MpOrderLine } from "@/lib/marketplace/types";
+import { Modal } from "@/components/ui/Modal";
+import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind } from "@velocity/db";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
+import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, type OrderGridFilters } from "./orderPoolActions";
 
-interface Channel { id: string; name: string }
-interface Marketplace { id: string; name: string; type: string }
-interface Row extends WooOrder { channelId: string; channelName: string; kind: "site" | "marketplace"; mpLabel?: string; lines?: MpOrderLine[] }
+interface Channel { id: string; name: string; type: string }
 
-const MP_LABEL: Record<string, string> = { trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
-
-const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
-  completed: { label: "Tamamlandı", variant: "success" },
+const SRC: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
+const isMp = (s: string) => s === "trendyol" || s === "hepsiburada" || s === "n11";
+const STATUS: Record<OrderStatusKind, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
+  pending: { label: "Bekliyor", variant: "secondary" },
   processing: { label: "Hazırlanıyor", variant: "outline" },
-  "on-hold": { label: "Beklemede", variant: "secondary" },
-  pending: { label: "Ödeme bekliyor", variant: "secondary" },
+  shipped: { label: "Kargoda", variant: "secondary" },
+  delivered: { label: "Teslim/Tamamlandı", variant: "success" },
   cancelled: { label: "İptal", variant: "destructive" },
-  refunded: { label: "İade", variant: "destructive" },
-  failed: { label: "Başarısız", variant: "destructive" },
-  // Pazaryeri (Trendyol) durumları
-  Created: { label: "Yeni", variant: "outline" },
-  Picking: { label: "Hazırlanıyor", variant: "outline" },
-  Invoiced: { label: "Faturalandı", variant: "secondary" },
-  Shipped: { label: "Kargoda", variant: "secondary" },
-  AtCollectionPoint: { label: "Teslim Noktasında", variant: "secondary" },
-  Delivered: { label: "Teslim Edildi", variant: "success" },
-  Cancelled: { label: "İptal", variant: "destructive" },
-  UnDelivered: { label: "Teslim Edilemedi", variant: "destructive" },
-  Returned: { label: "İade", variant: "destructive" },
-  UnSupplied: { label: "Tedarik Edilemedi", variant: "destructive" },
+  returned: { label: "İade", variant: "destructive" },
+  refunded: { label: "İade/Ret", variant: "destructive" },
 };
-// Gerçekleşmemiş gelir: ciro + kâr toplamlarına GİRMEZ (Woo + pazaryeri iptal/iade/başarısız durumları).
-const DEAD_STATUS = new Set(["cancelled", "refunded", "failed", "trash", "Cancelled", "Returned", "UnDelivered", "UnSupplied"]);
-const fmtDate = (d: string) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
-const fmtMoney = (v: string, cur: string) => `${cur === "TRY" ? "₺" : cur + " "}${parseFloat(v || "0").toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const STATUS_KEYS = Object.keys(STATUS) as OrderStatusKind[];
+const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
+const fmtMoney = (v: number | string | null, cur = "TRY") => `${cur === "TRY" ? "₺" : cur + " "}${(typeof v === "string" ? parseFloat(v || "0") : v ?? 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 type RangePreset = "30" | "month" | "custom";
-/** Preset → {from,to}. "30" = son 30 gün (bugün dahil), "month" = ayın 1'i → bugün. */
 function presetRange(p: "30" | "month"): { from: string; to: string } {
-  const today = new Date();
-  const from = new Date();
+  const today = new Date(); const from = new Date();
   if (p === "30") from.setDate(from.getDate() - 29); else from.setDate(1);
   return { from: isoDay(from), to: isoDay(today) };
 }
+type SortKey = "customer" | "status" | "total" | "profit" | "date";
+const PAGE_SIZE = 25;
 
-type SortKey = "channel" | "number" | "customer" | "origin" | "status" | "total" | "profit" | "date";
+interface Filters { source: string; status: string; channelId: string; min: string; max: string; from: string; to: string; search: string }
+const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "" };
 
-interface Filters {
-  status: string; site: string; origin: string; customer: string; email: string; number: string;
-  min: string; max: string; from: string; to: string; kind: string;
-}
-const EMPTY: Filters = { status: "", site: "", origin: "", customer: "", email: "", number: "", min: "", max: "", from: "", to: "", kind: "" };
-
-export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]; marketplaces?: Marketplace[] }) {
-  const [rows, setRows] = useState<Row[]>([]);
+export function AllOrders({ channels }: { channels: Channel[] }) {
+  const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
+  const [rows, setRows] = useState<OrderPoolRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0 });
+  const [daily, setDaily] = useState<{ day: string; revenue: number; orders: number }[]>([]);
   const [loading, setLoading] = useState(true);
-  const [errors, setErrors] = useState<string[]>([]);
-  const [costs, setCosts] = useState<Record<string, { costTry: number | null }>>({}); // havuz yedeği (SKU→net maliyet)
-  const [mscCosts, setMscCosts] = useState<Record<string, { byWoo: Record<number, number>; bySku: Record<string, number> }>>({}); // kanal→MSC maliyeti
-  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("30") })); // varsayılan: son 30 gün
+  const [syncing, setSyncing] = useState(false);
+  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("30") }));
   const [rangePreset, setRangePreset] = useState<RangePreset>("30");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showChart, setShowChart] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: true });
-  const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false }));
-  const [sendOrder, setSendOrder] = useState<SendOrderInfo | null>(null); // "Dükkâna Gönder" modalı
-  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((p) => ({ ...p, [k]: v }));
-  const applyPreset = (p: "30" | "month") => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); };
-  const setDate = (k: "from" | "to", v: string) => { set(k, v); setRangePreset("custom"); };
-  // Filtreleri temizle ama tarih aralığını KORU (tarih artık ayrı bir kontrol, filtre chip'i değil).
-  const clearFilters = () => setF((p) => ({ ...EMPTY, from: p.from, to: p.to }));
-
-  const load = async () => {
-    setLoading(true); setErrors([]);
-    const [results, mpResults] = await Promise.all([
-      Promise.all(channels.map(async (c) => {
-        const r = await fetchSiteOrders(c.id, 1);
-        return { channel: c, orders: r.ok ? (r.orders ?? []) : [], error: r.ok ? undefined : r.error };
-      })),
-      Promise.all(marketplaces.map(async (m) => {
-        const r = await fetchMpOrders(m.id, { days: 30 });
-        return { mp: m, orders: r.ok ? (r.items ?? []) : [], error: r.ok ? undefined : r.error };
-      })),
-    ]);
-    const merged: Row[] = [];
-    const errs: string[] = [];
-    for (const res of results) {
-      if (res.error) errs.push(`${res.channel.name}: ${res.error}`);
-      for (const o of res.orders) merged.push({ ...o, channelId: res.channel.id, channelName: res.channel.name, kind: "site" });
-    }
-    for (const res of mpResults) {
-      if (res.error) errs.push(`${res.mp.name}: ${res.error}`);
-      for (const o of res.orders) merged.push({
-        id: 0, number: o.orderNumber, status: o.status,
-        total: String(o.totalPrice), currency: o.currency,
-        customer: o.customer, email: "", origin: MP_LABEL[res.mp.type] ?? res.mp.type,
-        date: o.orderDate ? new Date(o.orderDate).toISOString() : "",
-        channelId: res.mp.id, channelName: res.mp.name, kind: "marketplace", mpLabel: MP_LABEL[res.mp.type] ?? res.mp.type,
-        lines: o.lines,
-      });
-    }
-    merged.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    setRows(merged); setErrors(errs); setLoading(false);
-    // Kâr hesabı — maliyet ÖNCELİĞİ: ürün kartının (MSC) net maliyeti; yoksa havuz eşleşmesi (yedek).
-    const siteRows = merged.filter((r) => r.kind === "site");
-    const skus = [...new Set(siteRows.flatMap((r) => (r.items ?? []).map((it) => it.sku)).filter(Boolean))];
-    if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {}); // yedek
-    // Kanal bazında MSC maliyeti (Woo ürün-id → MSC; SKU yedek). Manuel ürünleri de kapsar.
-    const byChannel = new Map<string, Row[]>();
-    for (const r of siteRows) { const a = byChannel.get(r.channelId) ?? []; a.push(r); byChannel.set(r.channelId, a); }
-    for (const [cid, rows2] of byChannel) {
-      const pids = [...new Set(rows2.flatMap((r) => (r.items ?? []).map((it) => it.productId)).filter(Boolean))];
-      const csk = [...new Set(rows2.flatMap((r) => (r.items ?? []).map((it) => it.sku)).filter(Boolean))];
-      fetchMscCostBasis(cid, pids, csk).then((res) => setMscCosts((prev) => ({ ...prev, [cid]: res }))).catch(() => {});
-    }
-  };
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
-
-  const origins = useMemo(() => [...new Set(rows.map((r) => r.origin).filter(Boolean))].sort((a, b) => a.localeCompare(b, "tr")), [rows]);
-  const statusesInData = useMemo(() => [...new Set(rows.map((r) => r.status).filter(Boolean))], [rows]);
-
-  const shown = useMemo(() => rows.filter((r) => {
-    if (f.kind && r.kind !== f.kind) return false;
-    if (f.status && r.status !== f.status) return false;
-    if (f.site && r.channelId !== f.site) return false;
-    if (f.origin && r.origin !== f.origin) return false;
-    if (f.customer && !r.customer.toLocaleLowerCase("tr").includes(f.customer.toLocaleLowerCase("tr"))) return false;
-    if (f.email && !r.email.toLocaleLowerCase("tr").includes(f.email.toLocaleLowerCase("tr"))) return false;
-    if (f.number && !r.number.includes(f.number.trim())) return false;
-    const tot = parseFloat(r.total || "0");
-    if (f.min && tot < parseFloat(f.min)) return false;
-    if (f.max && tot > parseFloat(f.max)) return false;
-    const t = new Date(r.date).getTime();
-    if (f.from && t < new Date(f.from).getTime()) return false;
-    if (f.to && t > new Date(f.to).getTime() + 86399999) return false;
-    return true;
-    // Varsayılan sıralama: en yeni sipariş üstte.
-  }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()), [rows, f]);
-
-  // Tarih aralığı ayrı bir kontrol olduğundan filtre sayacına dahil edilmez.
-  const activeCount = (Object.keys(f) as (keyof Filters)[]).filter((k) => k !== "from" && k !== "to" && f[k] !== "").length;
-
-  // İptal/iade/başarısız siparişler ciroya + kâra GİRMEZ (gerçekleşmemiş gelir). Woo + pazaryeri durumları.
-  const isRevenue = (o: Row) => !DEAD_STATUS.has(o.status);
-
-  // Kâr = Σ (satır satış KDV hariç − net maliyet × adet), yalnız havuzda eşleşen kalemler. Site + TRY + gerçekleşen.
-  const orderProfit = (o: Row): { value: number; partial: boolean } | null => {
-    if (o.kind !== "site" || !isRevenue(o) || (o.currency && o.currency !== "TRY") || !o.items?.length) return null;
-    const mc = mscCosts[o.channelId];
-    let revenue = 0, cost = 0, matched = 0;
-    for (const it of o.items) {
-      // Öncelik: MSC (Woo id → sonra SKU); yoksa havuz yedeği.
-      const c = mc?.byWoo[it.productId] ?? (it.sku ? mc?.bySku[it.sku] : undefined) ?? (it.sku ? costs[it.sku]?.costTry ?? undefined : undefined);
-      if (c != null) { revenue += it.total; cost += c * it.qty; matched++; }
-    }
-    if (matched === 0) return null;
-    return { value: revenue - cost, partial: matched < o.items.length };
-  };
-  const totalProfit = useMemo(() => shown.reduce((s, o) => s + (orderProfit(o)?.value ?? 0), 0), [shown, costs, mscCosts]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hasProfit = useMemo(() => shown.some((o) => orderProfit(o) != null), [shown, costs, mscCosts]); // eslint-disable-line react-hooks/exhaustive-deps
-  const totalRevenue = useMemo(() => shown.reduce((s, o) => s + (isRevenue(o) ? (parseFloat(o.total || "0") || 0) : 0), 0), [shown]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Günlük ciro (gerçekleşen siparişler): tarih aralığındaki her gün için topla — boş günler 0.
-  const daily = useMemo(() => {
-    const map = new Map<string, { revenue: number; orders: number }>();
-    for (const o of shown) {
-      if (!isRevenue(o) || !o.date) continue;
-      const day = isoDay(new Date(o.date));
-      const cur = map.get(day) ?? { revenue: 0, orders: 0 };
-      cur.revenue += parseFloat(o.total || "0") || 0; cur.orders += 1; map.set(day, cur);
-    }
-    const times = shown.map((o) => new Date(o.date).getTime()).filter((t) => !isNaN(t));
-    const start = f.from ? new Date(f.from) : (times.length ? new Date(Math.min(...times)) : null);
-    const end = f.to ? new Date(f.to) : new Date();
-    const out: { date: string; revenue: number; orders: number }[] = [];
-    if (start) for (let d = new Date(start), i = 0; d <= end && i < 400; d.setDate(d.getDate() + 1), i++) {
-      const key = isoDay(d); const v = map.get(key) ?? { revenue: 0, orders: 0 };
-      out.push({ date: key, ...v });
-    }
-    return out;
-  }, [shown, f.from, f.to]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dayMax = Math.max(0, ...daily.map((d) => d.revenue));
-
-  // Sıralama (istemci tarafı — tüm veri elde). Kâr sıralaması hesaplanan değerle yapılır.
-  const sorted = useMemo(() => {
-    const dir = sort.desc ? -1 : 1;
-    const cmp = (a: Row, b: Row): number => {
-      switch (sort.key) {
-        case "channel": return a.channelName.localeCompare(b.channelName, "tr") * dir;
-        case "number": return a.number.localeCompare(b.number, "tr", { numeric: true }) * dir;
-        case "customer": return (a.customer || "").localeCompare(b.customer || "", "tr") * dir;
-        case "origin": return (a.origin || "").localeCompare(b.origin || "", "tr") * dir;
-        case "status": return (STATUS[a.status]?.label ?? a.status).localeCompare(STATUS[b.status]?.label ?? b.status, "tr") * dir;
-        case "total": return ((parseFloat(a.total || "0") || 0) - (parseFloat(b.total || "0") || 0)) * dir;
-        case "profit": return ((orderProfit(a)?.value ?? -Infinity) - (orderProfit(b)?.value ?? -Infinity)) * dir;
-        case "date": default: return (new Date(a.date).getTime() - new Date(b.date).getTime()) * dir;
-      }
-    };
-    return [...shown].sort(cmp);
-  }, [shown, sort, costs, mscCosts]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Sayfalama (istemci tarafı).
-  const PAGE_SIZE = 25;
   const [page, setPage] = useState(0);
-  useEffect(() => { setPage(0); }, [f, sort]);
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  const paged = sorted.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
+  const [sendOrder, setSendOrder] = useState<SendOrderInfo | null>(null);
+  const [detail, setDetail] = useState<OrderPoolDetailRow | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  const set = <K extends keyof Filters>(k: K, v: Filters[K]) => { setF((p) => ({ ...p, [k]: v })); setPage(0); };
+  const toggleSort = (key: SortKey) => { setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false })); setPage(0); };
+  const applyPreset = (p: "30" | "month") => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); setPage(0); };
+  const setDate = (k: "from" | "to", v: string) => { set(k, v); setRangePreset("custom"); };
+  const clearFilters = () => { setF((p) => ({ ...EMPTY, from: p.from, to: p.to })); setPage(0); };
+
+  const gridFilters: OrderGridFilters = useMemo(() => ({
+    source: (f.source || undefined) as OrderSourceKind | undefined,
+    normalizedStatus: (f.status || undefined) as OrderStatusKind | undefined,
+    channelId: f.channelId || undefined,
+    from: f.from || undefined, to: f.to || undefined,
+    minAmount: f.min || undefined, maxAmount: f.max || undefined,
+  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const q = { pageIndex: page, pageSize: PAGE_SIZE, sorting: [{ id: sort.key, desc: sort.desc }], globalFilter: f.search };
+    const [list, st, dy] = await Promise.all([
+      listOrdersAction(q, gridFilters),
+      orderStatsAction(gridFilters, f.search),
+      showChart ? orderDailyAction(gridFilters, f.search) : Promise.resolve([]),
+    ]);
+    setRows(list.rows); setTotal(list.total); setStats(st); if (showChart) setDaily(dy);
+    setLoading(false);
+  }, [page, sort, f.search, gridFilters, showChart]);
+
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
+
+  const syncNow = async () => {
+    setSyncing(true);
+    const r = await syncOrdersNowAction(30);
+    setSyncing(false);
+    if (!r.ok) { toast.error(r.error ?? "Senkron başarısız"); return; }
+    const failed = (r.channels ?? []).filter((c) => !c.ok);
+    toast.success(`${r.total ?? 0} sipariş güncellendi${failed.length ? ` · ${failed.length} kanal hata verdi` : ""}`);
+    if (failed.length) failed.forEach((c) => toast.error(`${SRC[c.type] ?? c.type}: ${c.error}`));
+    load();
+  };
+
+  const openDetail = async (id: string) => {
+    setDetailLoading(true); setDetail(null);
+    const d = await getOrderAction(id);
+    setDetailLoading(false);
+    if (d) setDetail(d); else toast.error("Sipariş bulunamadı");
+  };
+  const sendToShop = async (o: OrderPoolRow) => {
+    const d = await getOrderAction(o.id);
+    if (!d || !d.items.length) { toast.error("Sipariş kalemleri bulunamadı"); return; }
+    setSendOrder({
+      number: o.orderNumber ?? o.externalOrderNo, customer: o.customerName ?? "—", channelId: o.channelId ?? "",
+      lines: d.items.map((it) => ({ productName: it.productName ?? "—", barcode: it.barcode, quantity: it.quantity, price: parseFloat(it.unitPrice ?? "0") || 0 })),
+    });
+  };
+
+  const activeCount = (["source", "status", "channelId", "min", "max", "search"] as (keyof Filters)[]).filter((k) => f[k] !== "").length;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const dayMax = Math.max(0, ...daily.map((d) => d.revenue));
 
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-lg border bg-card px-4 py-3">
-          <div className="text-xs text-muted-foreground">Toplam Potansiyel Kâr</div>
-          <div className={`text-2xl font-bold tabular-nums ${!hasProfit ? "text-muted-foreground" : totalProfit < 0 ? "text-destructive" : "text-emerald-600"}`}>{hasProfit ? `${totalProfit > 0 ? "+" : ""}${fmtMoney(String(totalProfit), "TRY")}` : "—"}</div>
-        </div>
-        <div className="rounded-lg border bg-card px-4 py-3">
-          <div className="text-xs text-muted-foreground">Toplam Ciro</div>
-          <div className="text-2xl font-bold tabular-nums">{fmtMoney(String(totalRevenue), "TRY")}</div>
-        </div>
+        <Stat label="Toplam Kâr (eşleşen)" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
+        <Stat label="Toplam Ciro" value={stats.revenue} />
         <div className="rounded-lg border bg-card px-4 py-3">
           <div className="text-xs text-muted-foreground">Sipariş Sayısı</div>
-          <div className="text-2xl font-bold tabular-nums">{shown.length.toLocaleString("tr-TR")}</div>
+          <div className="text-2xl font-bold tabular-nums">{stats.count.toLocaleString("tr-TR")}</div>
         </div>
         <div className="rounded-lg border bg-card px-4 py-3">
           <div className="flex items-center justify-between gap-2">
@@ -250,13 +149,17 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-52 flex-1 sm:max-w-xs">
+          <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+          <Input className="h-9 pl-8" placeholder="Müşteri / e-posta / sipariş no…" value={f.search} onChange={(e) => set("search", e.target.value)} />
+        </div>
         <Button variant="outline" size="sm" onClick={() => setFiltersOpen(true)}>
           <SlidersHorizontal className="size-4" /> Filtreler {activeCount > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{activeCount}</span>}
         </Button>
         {activeCount > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}><X className="size-4" /> Temizle</Button>}
-        <Button variant="outline" size="sm" onClick={load} disabled={loading}>{loading ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
         <Button variant={showChart ? "secondary" : "outline"} size="sm" onClick={() => setShowChart((s) => !s)}><BarChart3 className="size-4" /> Grafikte Gör</Button>
-        <span className="ml-auto text-sm text-muted-foreground">{shown.length} / {rows.length} sipariş</span>
+        <Button size="sm" onClick={syncNow} disabled={syncing}>{syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Şimdi Senkronla</Button>
+        <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
       </div>
 
       {showChart && (
@@ -264,57 +167,44 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
           <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4 text-primary" /> Günlük Ciro <span className="text-xs font-normal text-muted-foreground">(iptal/iade hariç)</span></h3>
           {daily.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Seçili aralıkta veri yok.</p>
-          ) : (
-            <>
-              {(() => {
-                const n = daily.length;
-                const x = (i: number) => (n > 1 ? (i / (n - 1)) * 100 : 50);
-                const y = (v: number) => 100 - (dayMax > 0 ? (v / dayMax) * 92 : 0) - 4; // 4-96 arası, üst/alt pay
-                const line = daily.map((d, i) => `${x(i).toFixed(2)},${y(d.revenue).toFixed(2)}`).join(" ");
-                const area = `0,100 ${line} 100,100`;
-                return (
-                  <div className="relative h-40 w-full">
-                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
-                      <polygon points={area} fill="var(--primary)" opacity="0.12" />
-                      <polyline points={line} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-                      {daily.map((d, i) => (
-                        <circle key={d.date} cx={x(i)} cy={y(d.revenue)} r="1.6" fill="var(--primary)" vectorEffect="non-scaling-stroke">
-                          <title>{`${new Date(d.date).toLocaleDateString("tr-TR")} · ${fmtMoney(String(d.revenue), "TRY")} · ${d.orders} sipariş`}</title>
-                        </circle>
-                      ))}
-                    </svg>
-                  </div>
-                );
-              })()}
-              <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-                <span>{new Date(daily[0].date).toLocaleDateString("tr-TR")}</span>
-                <span>Toplam: {fmtMoney(String(totalRevenue), "TRY")}</span>
-                <span>{new Date(daily[daily.length - 1].date).toLocaleDateString("tr-TR")}</span>
-              </div>
-            </>
-          )}
+          ) : (() => {
+            const n = daily.length;
+            const x = (i: number) => (n > 1 ? (i / (n - 1)) * 100 : 50);
+            const y = (v: number) => 100 - (dayMax > 0 ? (v / dayMax) * 92 : 0) - 4;
+            const line = daily.map((d, i) => `${x(i).toFixed(2)},${y(d.revenue).toFixed(2)}`).join(" ");
+            return (
+              <>
+                <div className="relative h-40 w-full">
+                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+                    <polygon points={`0,100 ${line} 100,100`} fill="var(--primary)" opacity="0.12" />
+                    <polyline points={line} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+                    {daily.map((d, i) => (
+                      <circle key={d.day} cx={x(i)} cy={y(d.revenue)} r="1.6" fill="var(--primary)" vectorEffect="non-scaling-stroke">
+                        <title>{`${new Date(d.day).toLocaleDateString("tr-TR")} · ${fmtMoney(d.revenue)} · ${d.orders} sipariş`}</title>
+                      </circle>
+                    ))}
+                  </svg>
+                </div>
+                <div className="mt-2 flex justify-between text-xs text-muted-foreground">
+                  <span>{new Date(daily[0].day).toLocaleDateString("tr-TR")}</span>
+                  <span>Toplam: {fmtMoney(stats.revenue)}</span>
+                  <span>{new Date(daily[daily.length - 1].day).toLocaleDateString("tr-TR")}</span>
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
 
-      <Offcanvas
-        open={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        title="Sipariş Filtreleri"
-        footer={
-          <div className="flex justify-between gap-2">
-            <Button variant="ghost" size="sm" onClick={clearFilters} disabled={activeCount === 0}><X className="size-4" /> Temizle</Button>
-            <Button size="sm" onClick={() => setFiltersOpen(false)}>Uygula ({shown.length})</Button>
-          </div>
-        }
-      >
+      <Offcanvas open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Sipariş Filtreleri"
+        footer={<div className="flex justify-between gap-2">
+          <Button variant="ghost" size="sm" onClick={clearFilters} disabled={activeCount === 0}><X className="size-4" /> Temizle</Button>
+          <Button size="sm" onClick={() => setFiltersOpen(false)}>Kapat</Button>
+        </div>}>
         <div className="grid grid-cols-1 gap-3">
-          <Field label="Kanal Türü"><SearchSelect value={f.kind} onChange={(v) => set("kind", v)} options={[{ value: "site", label: "Site" }, { value: "marketplace", label: "Pazaryeri" }]} /></Field>
-          <Field label="Sipariş Durumu"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={statusesInData.map((s) => ({ value: s, label: STATUS[s]?.label ?? s }))} /></Field>
-          <Field label="Site / Pazaryeri"><SearchSelect value={f.site} onChange={(v) => set("site", v)} options={[...channels.map((c) => ({ value: c.id, label: c.name })), ...marketplaces.map((m) => ({ value: m.id, label: `${m.name} (Pazaryeri)` }))]} /></Field>
-          <Field label="Menşe Kaynağı"><SearchSelect value={f.origin} onChange={(v) => set("origin", v)} options={origins.map((o) => ({ value: o, label: o }))} /></Field>
-          <Field label="Sipariş No"><Input value={f.number} onChange={(e) => set("number", e.target.value)} /></Field>
-          <Field label="Müşteri Adı"><Input value={f.customer} onChange={(e) => set("customer", e.target.value)} /></Field>
-          <Field label="E-Posta"><Input value={f.email} onChange={(e) => set("email", e.target.value)} /></Field>
+          <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
+          <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
+          <Field label="Kanal"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>
           <Field label="Tutar Aralığı">
             <div className="flex items-center gap-2">
               <Input type="number" placeholder="min" value={f.min} onChange={(e) => set("min", e.target.value)} />
@@ -322,24 +212,17 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
               <Input type="number" placeholder="max" value={f.max} onChange={(e) => set("max", e.target.value)} />
             </div>
           </Field>
-          <p className="text-xs text-muted-foreground">Tarih aralığı üstteki kartta seçilir.</p>
+          <p className="text-xs text-muted-foreground">Tarih aralığı üstteki kartta, arama üstteki kutuda seçilir.</p>
         </div>
       </Offcanvas>
-
-      {errors.length > 0 && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400">
-          {errors.map((e, i) => <div key={i}>{e}</div>)}
-        </div>
-      )}
 
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
-              <Th k="channel" sort={sort} onSort={toggleSort}>Site</Th>
-              <Th k="number" sort={sort} onSort={toggleSort}>Sipariş</Th>
+              <th className="px-3 py-1.5 font-medium">Kanal</th>
+              <th className="px-3 py-1.5 font-medium">Sipariş</th>
               <Th k="customer" sort={sort} onSort={toggleSort}>Müşteri</Th>
-              <Th k="origin" sort={sort} onSort={toggleSort}>Menşe</Th>
               <Th k="status" sort={sort} onSort={toggleSort}>Durum</Th>
               <Th k="total" sort={sort} onSort={toggleSort} align="right">Tutar</Th>
               <Th k="profit" sort={sort} onSort={toggleSort} align="right">Kâr</Th>
@@ -348,47 +231,42 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
             </tr>
           </thead>
           <tbody>
-            {loading && rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
-            {!loading && shown.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı.</td></tr>}
-            {paged.map((o) => {
-              const st = STATUS[o.status] ?? { label: o.status, variant: "secondary" as const };
-              const readOnly = o.origin === "SmartStore" || o.kind === "marketplace"; // SmartStore + pazaryeri salt-okunur
+            {loading && rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı. &quot;Şimdi Senkronla&quot; ile kanallardan çekin.</td></tr>}
+            {rows.map((o) => {
+              const st = STATUS[o.normalizedStatus];
+              const ch = o.channelId ? chMap.get(o.channelId) : undefined;
+              const mp = isMp(o.source);
+              const profit = o.profitTotal != null ? parseFloat(o.profitTotal) : null;
               return (
-                <tr key={`${o.channelId}-${o.kind}-${o.number}`} className="border-t">
+                <tr key={o.id} className="border-t">
                   <td className="px-3 py-1.5">
                     <div className="flex items-center gap-1.5">
-                      {o.kind === "marketplace"
-                        ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{o.channelName}</Link>
-                        : o.channelName}
-                      {o.kind === "marketplace" && <><Badge variant="secondary">Pazaryeri</Badge><Badge variant="outline">{o.mpLabel}</Badge></>}
+                      {mp && o.channelId ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{ch?.name ?? SRC[o.source]}</Link> : (ch?.name ?? SRC[o.source])}
+                      <Badge variant={mp ? "secondary" : "outline"}>{SRC[o.source] ?? o.source}</Badge>
                     </div>
                   </td>
                   <td className="px-3 py-1.5">
-                    {readOnly
-                      ? <span className="font-medium">#{o.number}</span>
-                      : <Link href={`/channels/${o.channelId}/orders/${o.id}`} className="font-medium text-primary hover:underline">#{o.number}</Link>}
+                    {o.readOnly || o.source !== "woocommerce"
+                      ? <button type="button" onClick={() => openDetail(o.id)} className="font-medium text-primary hover:underline">#{o.orderNumber ?? o.externalOrderNo}</button>
+                      : <Link href={`/channels/${o.channelId}/orders/${o.externalOrderNo}`} className="font-medium text-primary hover:underline">#{o.orderNumber ?? o.externalOrderNo}</Link>}
                   </td>
                   <td className="px-3 py-1.5">
-                    <div>{o.customer || "—"}</div>
-                    {o.email && <div className="text-xs text-muted-foreground">{o.email}</div>}
+                    <div>{o.customerName || "—"}</div>
+                    {o.customerEmail && <div className="text-xs text-muted-foreground">{o.customerEmail}</div>}
                   </td>
-                  <td className="px-3 py-1.5 text-muted-foreground">{o.origin}</td>
                   <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge></td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(o.total, o.currency)}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(o.totalAmount, o.currency)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
-                    {(() => {
-                      const p = orderProfit(o);
-                      if (!p) return <span className="text-muted-foreground">—</span>;
-                      return <span className={`font-medium ${p.value < 0 ? "text-destructive" : "text-emerald-600"}`} title={p.partial ? "Bazı kalemler havuzda eşleşmedi — maliyet hariç, kâr eksik hesaplandı" : "Satış (KDV hariç) − net maliyet (havuz)"}>{p.value > 0 ? "+" : ""}{fmtMoney(String(p.value), "TRY")}{p.partial ? " *" : ""}</span>;
-                    })()}
+                    {profit == null ? <span className="text-muted-foreground">—</span>
+                      : <span className={`font-medium ${profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{profit > 0 ? "+" : ""}{fmtMoney(profit)}</span>}
                   </td>
-                  <td className="px-3 py-1.5 text-muted-foreground">{fmtDate(o.date)}</td>
+                  <td className="px-3 py-1.5 text-muted-foreground">{fmtDate(o.orderDate)}</td>
                   <td className="px-3 py-1.5 text-right">
-                    {o.kind === "marketplace" && (o.lines?.length ?? 0) > 0 && (
-                      <Button variant="ghost" size="sm" onClick={() => setSendOrder({ number: o.number, customer: o.customer, channelId: o.channelId, lines: o.lines ?? [] })}>
-                        <Store className="size-4" /> Dükkâna Gönder
-                      </Button>
-                    )}
+                    <div className="flex items-center justify-end gap-1">
+                      <Button variant="ghost" size="icon" className="size-8" title="Detay" onClick={() => openDetail(o.id)}><Eye className="size-4" /></Button>
+                      {mp && <Button variant="ghost" size="sm" onClick={() => sendToShop(o)}><Store className="size-4" /> Dükkâna Gönder</Button>}
+                    </div>
                   </td>
                 </tr>
               );
@@ -397,9 +275,9 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
         </table>
       </div>
 
-      {shown.length > PAGE_SIZE && (
+      {pageCount > 1 && (
         <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">Sayfa {page + 1}/{pageCount} · {shown.length} sipariş</p>
+          <p className="text-sm text-muted-foreground">Sayfa {page + 1}/{pageCount} · {total.toLocaleString("tr-TR")} sipariş</p>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}><ChevronLeft className="size-4" /> Önceki</Button>
             <Button variant="outline" size="sm" disabled={page + 1 >= pageCount} onClick={() => setPage((p) => p + 1)}>Sonraki <ChevronRight className="size-4" /></Button>
@@ -408,14 +286,74 @@ export function AllOrders({ channels, marketplaces = [] }: { channels: Channel[]
       )}
 
       <SendToShopModal order={sendOrder} onClose={() => setSendOrder(null)} />
+      <OrderDetailModal detail={detail} loading={detailLoading} chMap={chMap} onClose={() => setDetail(null)} />
     </div>
   );
 }
 
+function Stat({ label, value, tone, muted }: { label: string; value: number; tone?: "good" | "bad"; muted?: boolean }) {
+  const cls = muted ? "text-muted-foreground" : tone === "bad" ? "text-destructive" : tone === "good" ? "text-emerald-600" : "";
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className={`text-2xl font-bold tabular-nums ${cls}`}>{tone && !muted && value > 0 ? "+" : ""}{fmtMoney(value)}</div>
+    </div>
+  );
+}
+
+function OrderDetailModal({ detail, loading, chMap, onClose }: { detail: OrderPoolDetailRow | null; loading: boolean; chMap: Map<string, Channel>; onClose: () => void }) {
+  const open = loading || !!detail;
+  return (
+    <Modal open={open} onClose={onClose} title={detail ? `Sipariş #${detail.orderNumber ?? detail.externalOrderNo}` : "Sipariş"} className="max-w-2xl">
+      {loading || !detail ? (
+        <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+            <Info label="Kanal" value={`${(detail.channelId && chMap.get(detail.channelId)?.name) || SRC[detail.source]}`} />
+            <Info label="Kaynak" value={SRC[detail.source] ?? detail.source} />
+            <Info label="Durum" value={STATUS[detail.normalizedStatus].label} />
+            <Info label="Müşteri" value={detail.customerName ?? "—"} />
+            <Info label="E-posta" value={detail.customerEmail ?? "—"} />
+            <Info label="Telefon" value={detail.customerPhone ?? "—"} />
+            <Info label="Tarih" value={fmtDate(detail.orderDate)} />
+            <Info label="Tutar" value={fmtMoney(detail.totalAmount, detail.currency)} />
+            <Info label="Kâr" value={detail.profitTotal != null ? fmtMoney(detail.profitTotal) : "—"} />
+            {detail.cargoProvider && <Info label="Kargo" value={detail.cargoProvider} />}
+            {detail.cargoTrackingNumber && <Info label="Takip No" value={detail.cargoTrackingNumber} />}
+          </div>
+          {detail.shippingAddress && <div className="rounded-md border bg-muted/30 p-2.5 text-sm"><span className="text-xs text-muted-foreground">Teslimat: </span>{detail.shippingAddress}</div>}
+          <div className="overflow-hidden rounded-md border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
+                <tr><th className="px-3 py-1.5 font-medium">Ürün</th><th className="px-3 py-1.5 font-medium">SKU/Barkod</th><th className="px-3 py-1.5 text-right font-medium">Adet</th><th className="px-3 py-1.5 text-right font-medium">Birim</th><th className="px-3 py-1.5 text-right font-medium">Kâr</th></tr>
+              </thead>
+              <tbody>
+                {detail.items.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">Kalem yok.</td></tr>}
+                {detail.items.map((it) => (
+                  <tr key={it.id} className="border-t">
+                    <td className="px-3 py-1.5">{it.productName ?? "—"}</td>
+                    <td className="px-3 py-1.5 text-xs text-muted-foreground">{it.sku || it.barcode || "—"}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{it.quantity}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(it.unitPrice, detail.currency)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{it.lineProfit != null ? fmtMoney(it.lineProfit) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {detail.source !== "woocommerce" && <p className="text-xs text-muted-foreground">Pazaryeri siparişleri havuzda salt-okunur görüntülenir; durum/kargo yönetimi bir sonraki fazda.</p>}
+        </div>
+      )}
+    </Modal>
+  );
+}
+function Info({ label, value }: { label: string; value: string }) {
+  return <div><div className="text-xs text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>;
+}
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1"><Label className="text-xs">{label}</Label>{children}</div>;
 }
-
 function Th({ k, sort, onSort, align, children }: { k: SortKey; sort: { key: SortKey; desc: boolean }; onSort: (k: SortKey) => void; align?: "right"; children: React.ReactNode }) {
   const active = sort.key === k;
   return (
