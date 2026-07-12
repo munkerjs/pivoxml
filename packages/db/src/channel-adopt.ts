@@ -413,6 +413,46 @@ export async function undoAdoption(tenantId: string, channelId: string): Promise
   });
 }
 
+/** TÜM kanallardaki SİTE-devralınan MANUEL ürünleri (havuz eşleşmesiz + devralmada oluşturulan) toplu
+ *  geri alır — yanlış devralmayı (ör. KDV boş çekilen) telafi etmek için. Havuz-eşleşmeli devralmalar ve
+ *  ELLE oluşturulan manuel ürünler DOKUNULMAZ. Site (msc_publications) silinir, MSC + reconcile işareti
+ *  temizlenir. Geri aldıktan sonra site yeniden taranıp doğru KDV/kategoriyle yeniden devralınabilir. */
+/** TÜM kanallarda site-devralınan manuel ürün sayısı (geri-al butonu için). */
+export async function countSiteOnlyManualAdoptions(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const r = rowsOf(await tx.execute(sql`
+      select count(distinct adopted_msc_id)::int as n from channel_reconcile_items
+      where adopted_msc_id is not null and adopted_created and not matched
+    `))[0];
+    return Number(r?.n ?? 0);
+  });
+}
+
+export async function undoAllSiteOnlyManualAdoptions(tenantId: string): Promise<{ removedPublications: number; removedMscs: number; cleared: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = rowsOf(await tx.execute(sql`
+      select distinct adopted_msc_id as msc from channel_reconcile_items
+      where adopted_msc_id is not null and adopted_created and not matched
+    `));
+    if (rows.length === 0) return { removedPublications: 0, removedMscs: 0, cleared: 0 };
+    const ids = rows.map((r) => String(r.msc));
+    // Önce işaretleri temizle (FK set-null sonrası bayrak kalmasın), sonra site yayınlarını ve MSC'leri sil.
+    const cleared = rowsOf(await tx.execute(sql`
+      update channel_reconcile_items set adopted_msc_id = null, adopted_created = false
+      where adopted_msc_id = any(${uuidArr(ids)}) and adopted_created and not matched returning id
+    `)).length;
+    const delPubs = rowsOf(await tx.execute(sql`
+      delete from msc_publications where msc_id = any(${uuidArr(ids)}) returning id
+    `)).length;
+    const delMscs = rowsOf(await tx.execute(sql`
+      delete from master_stock_cards m where m.id = any(${uuidArr(ids)})
+        and not exists (select 1 from msc_publications p where p.msc_id = m.id)
+      returning m.id
+    `)).length;
+    return { removedPublications: delPubs, removedMscs: delMscs, cleared };
+  });
+}
+
 // ————————————————————————— FAZ 3: Kontrollü Fiyat/Stok Senkronu —————————————————————————
 
 export interface AdoptedSyncRow {

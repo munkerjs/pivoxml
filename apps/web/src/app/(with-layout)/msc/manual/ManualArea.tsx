@@ -6,6 +6,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { MscGrid } from "../MscGrid";
 import type { PrRule } from "@/lib/msc/pricingRules";
 import { NewManualButton } from "./NewManualButton";
+import { UndoManualAdoptionsButton } from "./UndoManualAdoptionsButton";
 import { CatalogManager } from "./CatalogManager";
 import { CategoryTree } from "./CategoryTree";
 import { ManualSyncSettings } from "./ManualSyncSettings";
@@ -28,6 +29,7 @@ export function ManualArea({ facets, catalog, manualSync, cronPresets, rules = [
         <div className="space-y-4">
           <div className="flex flex-wrap justify-end gap-2">
             <ManualSyncSettings initial={manualSync} cronPresets={cronPresets} />
+            <UndoManualAdoptionsButton onDone={() => setN((k) => k + 1)} />
             <NewManualButton catalog={catalog} onCreated={() => setN((k) => k + 1)} />
           </div>
           <Card><CardContent><MscGrid key={n} baseFilter={{ source: "manual" }} facets={facets} rules={rules} /></CardContent></Card>

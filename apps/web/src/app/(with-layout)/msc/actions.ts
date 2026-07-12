@@ -1,7 +1,7 @@
 "use server";
 import { logAuditEvents, getMasterStockCard as _getMscForAudit } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -331,4 +331,22 @@ export async function bulkUpdateFromSite(mscIds: string[]): Promise<{ ok: boolea
     catch { failed++; }
   }
   return { ok: true, updated, failed };
+}
+
+/** Site-devralınan manuel ürün sayısı (Manuel Ürünler > "Devralınanları Geri Al" butonu için). */
+export async function getManualAdoptCount(): Promise<number> {
+  const tid = await currentTenantId();
+  if (!tid) return 0;
+  try { return await countSiteOnlyManualAdoptions(tid); } catch { return 0; }
+}
+
+/** TÜM kanallardaki site-devralınan manuel ürünleri toplu geri al (yanlış KDV/kategoriyi telafi için).
+ *  Elle oluşturulan manuel ürünlere ve havuz-eşleşmeli devralmalara dokunmaz. */
+export async function undoAllManualAdoptions(): Promise<{ ok: boolean; removedMscs?: number; removedPublications?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    const r = await undoAllSiteOnlyManualAdoptions(tid);
+    return { ok: true, removedMscs: r.removedMscs, removedPublications: r.removedPublications };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
