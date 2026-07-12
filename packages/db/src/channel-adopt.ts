@@ -299,12 +299,12 @@ export async function adoptSiteOnlyAsManual(
     const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId}`))[0];
     if (!ch) throw new Error("Kanal bulunamadı.");
     const taxInc = !!ch.prices_tax_inclusive;
-    const vatNum = opts.vat != null && opts.vat !== "" ? (Number(opts.vat) || 0) : 0;
-    const vatVal = opts.vat != null && opts.vat !== "" ? vatNum : null;
+    // Batch-düzeyi (kullanıcının girdiği) fallback KDV — site ürününün kendi KDV'si yoksa kullanılır.
+    const optsVat = opts.vat != null && opts.vat !== "" ? (Number(opts.vat) || 0) : null;
     const base = sql`channel_id = ${channelId} and not matched and adopted_msc_id is null`;
     const where = opts.all ? base : sql`${base} and id = any(${uuidArr(ids)})`;
     const rows = rowsOf(await tx.execute(sql`
-      select id, sku, woo_id, woo_name, woo_price, woo_stock from channel_reconcile_items
+      select id, sku, woo_id, woo_name, woo_price, woo_stock, woo_vat, woo_category from channel_reconcile_items
       where ${where} order by id limit ${limit}
     `));
     for (const r of rows) {
@@ -314,13 +314,20 @@ export async function adoptSiteOnlyAsManual(
       const wooPrice = r.woo_price != null ? Number(r.woo_price) : null;
       const wooStock = r.woo_stock != null ? Number(r.woo_stock) : 0;
       const maxStock = wooStock > 0 ? wooStock : 1; // min stok = 1, max stok = mevcut stok (feed eşleşme kuralıyla aynı)
+      // KDV: önce site ürününün kendi oranı (Woo tax_class), yoksa batch fallback'i. KDV ZORUNLU olduğu
+      // için KDV-dahil site fiyatından ham liste fiyatı ancak doğru oranla ayrılabilir.
+      const rowVat = r.woo_vat != null && String(r.woo_vat) !== "" ? Number(r.woo_vat) : null;
+      const vatVal = rowVat != null ? rowVat : optsVat; // null ise vat_rate boş kalır (eski davranış)
+      const vatNum = vatVal ?? 0;
+      // Kategori: site ürününün birleşik kategorisi (","), yoksa batch seçimi.
+      const category = (r.woo_category != null && String(r.woo_category).trim()) ? String(r.woo_category).trim() : (opts.category ?? null);
       // list_price = mevcut satışı verecek şekilde (KDV dahilse KDV'yi ayır). margin_type=fixed, margin_value=0.
       const listPrice = wooPrice == null ? null : (taxInc ? wooPrice / (1 + vatNum / 100) : wooPrice);
       const ins = rowsOf(await tx.execute(sql`
         insert into master_stock_cards
           (tenant_id, name, sku, min_stock, max_stock, brand, category, unit, vat_rate, list_price, cost_currency, sale_currency, fx_rate,
            margin_type, margin_value, supplier_margin, stock, published)
-        values (${tenantId}::uuid, ${wooName}, ${sku}, 1, ${maxStock}, ${opts.brand ?? null}, ${opts.category ?? null}, ${opts.unit ?? null},
+        values (${tenantId}::uuid, ${wooName}, ${sku}, 1, ${maxStock}, ${opts.brand ?? null}, ${category}, ${opts.unit ?? null},
            ${vatVal}, ${listPrice == null ? null : listPrice.toFixed(4)}, 'TRY', 'TRY', 1,
            'fixed'::msc_margin_type, 0, 0, ${wooStock}, true)
         returning id

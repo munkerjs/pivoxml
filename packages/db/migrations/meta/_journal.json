@@ -827,6 +827,13 @@
       "when": 1783758251166,
       "tag": "0117_shipping_integration",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1783893724662,
+      "tag": "0118_reconcile_woo_vat_category",
+      "breakpoints": true
     }
   ]
 }

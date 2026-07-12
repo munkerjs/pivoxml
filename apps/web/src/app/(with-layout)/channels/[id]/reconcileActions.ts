@@ -38,13 +38,33 @@ export async function beginReconcileScan(channelId: string): Promise<{ ok: boole
 
 /** Bir parça (BATCH_PAGES sayfa) tara: oku → eşleştir → sakla → ilerlemeyi güncelle.
  * targetMargin = feed/tedarikçide varsayılan kâr marjı YOKSA önerilen fiyat için kullanılacak yedek marj (%). */
+type ScanProduct = { id: number; name: string; sku: string; price: number | null; stock: number | null; vat: number | null; category: string | null };
+
+/** WooCommerce vergi sınıfı → oran(%) haritası. Ürün API'si sayısal KDV vermez (yalnız tax_class),
+ *  oran /taxes'te durur. Sınıfsız (boş) ürünler "standard" sayılır. */
+async function wooTaxMap(c: Parameters<typeof wooRequest>[0]): Promise<Record<string, number>> {
+  const map: Record<string, number> = {};
+  try {
+    const res = await wooRequest(c, `/taxes?per_page=100`);
+    if (!res.ok) return map;
+    const arr = (await res.json()) as any[];
+    if (!Array.isArray(arr)) return map;
+    for (const t of arr) {
+      const cls = (String(t.class ?? "standard").trim()) || "standard";
+      const rate = parseFloat(String(t.rate));
+      if (!isNaN(rate) && !(cls in map)) map[cls] = rate; // sınıf başına ilk oran
+    }
+  } catch { /* vergi okunamadıysa vat null kalır (batch opts fallback devreye girer) */ }
+  return map;
+}
+
 export async function scanReconcileBatch(channelId: string, page: number, targetMargin?: number): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, nextPage: null, fetched: 0, error: "Oturum yok." };
   const c = await getChannelCredentials(tid, channelId);
   if (!c) return { ok: false, nextPage: null, fetched: 0, error: "Kimlik yok." };
 
-  const products: { id: number; name: string; sku: string; price: number | null; stock: number | null }[] = [];
+  const products: ScanProduct[] = [];
   let more = true;
   // PAZARYERİ (Trendyol vb.): adapter ile oku; eşleşme anahtarı BARKOD; fiyat KDV-HARİÇ nete çevrilir
   // (havuz maliyeti KDV hariç — marj ancak böyle doğru; adopt geri-hesabı da bu net fiyatı kullanır).
@@ -56,7 +76,7 @@ export async function scanReconcileBatch(channelId: string, page: number, target
         for (const x of r.items) {
           const vat = x.vatRate ?? 20;
           const net = x.salePrice != null ? x.salePrice / (1 + vat / 100) : null;
-          products.push({ id: x.id, name: x.title, sku: (x.barcode || x.stockCode || "").trim(), price: net, stock: x.quantity });
+          products.push({ id: x.id, name: x.title, sku: (x.barcode || x.stockCode || "").trim(), price: net, stock: x.quantity, vat, category: null });
         }
         if (r.items.length < 100 || p * 100 >= r.total) { more = false; break; }
       }
@@ -64,16 +84,28 @@ export async function scanReconcileBatch(channelId: string, page: number, target
     return finishScanBatch(tid, channelId, page, products, more, targetMargin);
   }
   try {
+    const taxMap = await wooTaxMap(c); // vergi sınıfı → oran(%)
     for (let p = page; p < page + BATCH_PAGES; p++) {
       const res = await wooRequest(c, `/products?per_page=100&page=${p}`);
       if (!res.ok) return { ok: false, nextPage: null, fetched: 0, error: `Woo ${res.status}: ${(await res.text().catch(() => "")).slice(0, 150)}` };
       const arr = (await res.json()) as any[];
       if (!Array.isArray(arr) || arr.length === 0) { more = false; break; }
-      for (const x of arr) products.push({
-        id: Number(x.id), name: String(x.name ?? ""), sku: String(x.sku ?? "").trim(),
-        price: x.price !== "" && x.price != null ? Number(x.price) : null,
-        stock: x.stock_quantity != null ? Number(x.stock_quantity) : null,
-      });
+      for (const x of arr) {
+        // KDV: vergiye tabi değilse 0; değilse tax_class oranı (sınıfsız → standard).
+        const taxable = String(x.tax_status ?? "taxable") === "taxable";
+        const cls = (String(x.tax_class ?? "").trim()) || "standard";
+        const vat = !taxable ? 0 : (taxMap[cls] ?? taxMap["standard"] ?? null);
+        // Kategori: tüm kategori adları "," ile birleştirilir.
+        const category = Array.isArray(x.categories)
+          ? (x.categories.map((k: any) => String(k?.name ?? "").trim()).filter(Boolean).join(", ") || null)
+          : null;
+        products.push({
+          id: Number(x.id), name: String(x.name ?? ""), sku: String(x.sku ?? "").trim(),
+          price: x.price !== "" && x.price != null ? Number(x.price) : null,
+          stock: x.stock_quantity != null ? Number(x.stock_quantity) : null,
+          vat, category,
+        });
+      }
       if (arr.length < 100) { more = false; break; }
     }
   } catch (e) { return { ok: false, nextPage: null, fetched: 0, error: "Woo'ya bağlanılamadı: " + (e as Error).message }; }
@@ -84,7 +116,7 @@ export async function scanReconcileBatch(channelId: string, page: number, target
 /** Ortak kuyruk: okunanları havuzla eşleştir + sakla + ilerlemeyi güncelle (Woo + pazaryeri). */
 async function finishScanBatch(
   tid: string, channelId: string, page: number,
-  products: { id: number; name: string; sku: string; price: number | null; stock: number | null }[],
+  products: ScanProduct[],
   more: boolean, targetMargin?: number,
 ): Promise<{ ok: boolean; nextPage: number | null; fetched: number; error?: string }> {
   const skus = [...new Set(products.map((p) => p.sku).filter(Boolean))];
@@ -98,7 +130,7 @@ async function finishScanBatch(
     // Devralınca uygulanacak fiyat (KDV hariç, kuru-çalışma önizlemesi).
     const feedMarginPct = m?.marginPct ?? (targetMargin != null && Number.isFinite(targetMargin) ? targetMargin : null);
     const proposedPrice = m && m.costTry != null && feedMarginPct != null ? m.costTry * (1 + feedMarginPct / 100) : null;
-    return { wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock, matched: !!m, feedName: m?.feedName ?? null, feedSku: m?.feedSku ?? null, costTry: m?.costTry ?? null, listTry: m?.listTry ?? null, marginPct, feedMarginPct, proposedPrice, supplierCount: m?.supplierCount ?? 0 };
+    return { wooId: p.id, wooName: p.name, sku: p.sku, wooPrice: p.price, wooStock: p.stock, wooVat: p.vat, wooCategory: p.category, matched: !!m, feedName: m?.feedName ?? null, feedSku: m?.feedSku ?? null, costTry: m?.costTry ?? null, listTry: m?.listTry ?? null, marginPct, feedMarginPct, proposedPrice, supplierCount: m?.supplierCount ?? 0 };
   });
   await insertReconcileItems(tid, channelId, rows);
 
@@ -211,7 +243,7 @@ function wooProductToContent(mscId: string, p: any, seoK: ReturnType<typeof seoM
     longDescription: typeof p.description === "string" ? p.description : null,
     shortDescription: typeof p.short_description === "string" ? p.short_description : null,
     images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
-    category: Array.isArray(p.categories) && p.categories[0]?.name ? String(p.categories[0].name) : null,
+    category: Array.isArray(p.categories) ? (p.categories.map((k: any) => String(k?.name ?? "").trim()).filter(Boolean).join(", ") || null) : null,
     brand: Array.isArray(p.brands) && p.brands[0]?.name ? String(p.brands[0].name) : null,
     barcode: (typeof p.global_unique_id === "string" && p.global_unique_id) || metaFirst(GTIN_KEYS),
     modelNo: metaFirst(MPN_KEYS),

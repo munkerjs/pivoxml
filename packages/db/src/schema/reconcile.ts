@@ -13,6 +13,9 @@ export const channelReconcileItems = pgTable("channel_reconcile_items", {
   sku: text("sku").notNull().default(""),
   wooPrice: numeric("woo_price", { precision: 14, scale: 4 }),
   wooStock: integer("woo_stock"),
+  // Site (Woo) ürününün KDV oranı (tax_class→tax rate) + birleşik kategorisi — devralmada per-ürün kullanılır.
+  wooVat: numeric("woo_vat", { precision: 6, scale: 2 }),
+  wooCategory: text("woo_category"),
   matched: boolean("matched").notNull().default(false),
   feedName: text("feed_name"),
   feedSku: text("feed_sku"),

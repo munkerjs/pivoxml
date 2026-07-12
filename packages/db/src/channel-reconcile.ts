@@ -13,6 +13,7 @@ const rowsOf = (r: unknown): Record<string, unknown>[] =>
 
 export interface ReconcileItemInput {
   wooId: number; wooName: string; sku: string; wooPrice: number | null; wooStock: number | null;
+  wooVat?: number | null; wooCategory?: string | null;
   matched: boolean; feedName: string | null; feedSku: string | null; costTry: number | null; listTry: number | null;
   marginPct: number | null; feedMarginPct: number | null; proposedPrice: number | null; supplierCount: number;
 }
@@ -148,6 +149,7 @@ export async function insertReconcileItems(tenantId: string, channelId: string, 
   await withTenant(tenantId, (tx) => tx.insert(schema.channelReconcileItems).values(rows.map((r) => ({
     tenantId, channelId, wooId: r.wooId, wooName: r.wooName, sku: r.sku,
     wooPrice: r.wooPrice != null ? String(r.wooPrice) : null, wooStock: r.wooStock,
+    wooVat: r.wooVat != null ? String(r.wooVat) : null, wooCategory: r.wooCategory ?? null,
     matched: r.matched, feedName: r.feedName, feedSku: r.feedSku,
     costTry: r.costTry != null ? String(r.costTry) : null, listTry: r.listTry != null ? String(r.listTry) : null,
     marginPct: r.marginPct != null ? r.marginPct.toFixed(2) : null,
