@@ -140,10 +140,11 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "wooPrice", header: "Site Fiyatı", cell: ({ row }) => <span className="tabular-nums">{tl(row.original.wooPrice)}</span> },
     { accessorKey: "costTry", header: "Net Maliyet", cell: ({ row }) => <span className="tabular-nums" title={row.original.adoptedMscId ? "Ürün kartının kendi net maliyeti" : row.original.listTry ? `Liste: ${tl(row.original.listTry)}` : undefined}>{tl(row.original.costTry)}</span> },
-    { id: "profit", accessorFn: (r) => (r.wooPrice != null && r.costTry != null ? Number(r.wooPrice) - Number(r.costTry) : null), header: "Elde Edilen Kâr", cell: ({ row }) => {
-      const p = row.original.wooPrice, c = row.original.costTry;
-      if (p == null || c == null) return <span className="text-muted-foreground">—</span>;
-      const k = Number(p) - Number(c);
+    // Net kâr = net maliyet × marj% (marj KDV-düzeltilmiş; KDV kâra dahil edilmez).
+    { id: "profit", accessorFn: (r) => (r.costTry != null && r.marginPct != null ? Number(r.costTry) * Number(r.marginPct) / 100 : null), header: "Elde Edilen Kâr", cell: ({ row }) => {
+      const c = row.original.costTry, m = row.original.marginPct;
+      if (c == null || m == null) return <span className="text-muted-foreground">—</span>;
+      const k = Number(c) * Number(m) / 100;
       return <span className={`tabular-nums font-semibold ${k < 0 ? "text-destructive" : k === 0 ? "text-amber-600" : "text-emerald-600"}`}>{k > 0 ? "+" : ""}{tl(k)}</span>;
     } },
     { accessorKey: "marginPct", header: "Marj", cell: ({ row }) => { const m = row.original.marginPct == null ? null : Number(row.original.marginPct); return <span className={`tabular-nums font-semibold ${m == null ? "text-muted-foreground" : m < 0 ? "text-destructive" : m < 10 ? "text-amber-600" : "text-emerald-600"}`} title={row.original.adoptedMscId ? "Ürün kartının kendi maliyetine göre mevcut marj" : "Havuzdaki en ucuz tedarikçiye göre projeksiyon marjı"}>{pct(row.original.marginPct)}</span>; } },
@@ -344,7 +345,8 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
       <Modal open={detail !== null} onClose={() => setDetail(null)} title="Ürün Detay Özeti" className="max-w-lg">
         {detail && (() => {
           const d = detail;
-          const profit = d.wooPrice != null && d.costTry != null ? Number(d.wooPrice) - Number(d.costTry) : null;
+          // Net kâr = net maliyet × marj% (marj KDV-düzeltilmiş; site fiyatı KDV dahilse KDV kâra sayılmaz).
+          const profit = d.costTry != null && d.marginPct != null ? Number(d.costTry) * Number(d.marginPct) / 100 : null;
           const Row = ({ k, v, tone }: { k: string; v: React.ReactNode; tone?: string }) => (
             <div className="flex items-center justify-between gap-3 border-b py-1.5 last:border-0"><span className="text-xs text-muted-foreground">{k}</span><span className={`text-sm font-medium tabular-nums ${tone ?? ""}`}>{v}</span></div>
           );

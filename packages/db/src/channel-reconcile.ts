@@ -77,6 +77,11 @@ export async function getReconcileAgg(tenantId: string, channelId: string): Prom
 export async function recomputeReconcileFromPool(tenantId: string, channelId: string, targetMargin?: number | null): Promise<void> {
   const tm = targetMargin != null && Number.isFinite(targetMargin) ? targetMargin : null;
   await withTenant(tenantId, async (tx) => {
+    // KDV dahil site fiyatı ise gerçek kâr/marj KDV'siz satıştan hesaplanır (yoksa KDV kâr sanılır).
+    // KDV'siz satış = woo_price / (1 + oran/100); oran eşleşen ürünün KDV oranıdır (bilinmezse ayrılmaz).
+    const chRow = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId}`))[0];
+    const taxInc = !!chRow?.prices_tax_inclusive;
+    const netWoo = taxInc ? sql`(c.woo_price / (1 + coalesce(fm.vat, 0) / 100))` : sql`c.woo_price`;
     // 1) Havuzda eşleşenler: en ucuz kaynağın net maliyeti + feed/tedarikçi marjı (bulkCreateMscFromProducts önceliği).
     await tx.execute(sql`
       with fm as (
@@ -86,7 +91,8 @@ export async function recomputeReconcileFromPool(tenantId: string, channelId: st
                count(distinct p.supplier_id)::int as sup_count,
                (array_agg(p.name order by nc.net_cost nulls last))[1] as feed_name,
                (array_agg(p.sku order by nc.net_cost nulls last))[1] as feed_sku,
-               (array_agg(coalesce(sf.default_profit_margin, sup.default_profit_margin) order by nc.net_cost nulls last))[1] as fmargin
+               (array_agg(coalesce(sf.default_profit_margin, sup.default_profit_margin) order by nc.net_cost nulls last))[1] as fmargin,
+               (array_agg(p.vat order by nc.net_cost nulls last))[1] as vat
         from feed_products p
         left join supplier_feeds sf on sf.id = p.feed_id
         left join suppliers sup on sup.id = p.supplier_id
@@ -105,7 +111,7 @@ export async function recomputeReconcileFromPool(tenantId: string, channelId: st
         cost_try = fm.cost,
         list_try = fm.list,
         supplier_count = fm.sup_count,
-        margin_pct = case when fm.cost > 0 and c.woo_price is not null then round(((c.woo_price - fm.cost) / fm.cost) * 100, 2) end,
+        margin_pct = case when fm.cost > 0 and c.woo_price is not null then round(((${netWoo} - fm.cost) / fm.cost) * 100, 2) end,
         feed_margin_pct = coalesce(fm.fmargin, ${tm}::numeric),
         proposed_price = case when fm.cost is not null and coalesce(fm.fmargin, ${tm}::numeric) is not null
                               then fm.cost * (1 + coalesce(fm.fmargin, ${tm}::numeric) / 100) end,
@@ -158,7 +164,8 @@ const SORT_COL: Record<string, any> = {
   costTry: schema.channelReconcileItems.costTry,
   proposedPrice: schema.channelReconcileItems.proposedPrice,
   wooName: schema.channelReconcileItems.wooName,
-  profit: sql`(${schema.channelReconcileItems.wooPrice} - ${schema.channelReconcileItems.costTry})`,
+  // Net kâr = maliyet × marj% (marj KDV-düzeltilmiş olduğu için KDV dahil değil).
+  profit: sql`(${schema.channelReconcileItems.costTry} * ${schema.channelReconcileItems.marginPct} / 100)`,
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -259,8 +266,11 @@ export async function listMatchCandidates(tenantId: string, itemId: string): Pro
       chosenFeedProductId: schema.channelReconcileItems.chosenFeedProductId,
     }).from(schema.channelReconcileItems).where(eq(schema.channelReconcileItems.id, itemId)).limit(1);
     if (!item || !item.sku) return null;
+    // KDV dahil site fiyatında aday marjı KDV'siz satıştan hesaplanır (adayın KDV oranıyla ayrılır).
+    const chRow = rowsOf(await tx.execute(sql`select ch.prices_tax_inclusive from channels ch join channel_reconcile_items ci on ci.channel_id = ch.id where ci.id = ${itemId}`))[0];
+    const taxInc = !!chRow?.prices_tax_inclusive;
     const rows = rowsOf(await tx.execute(sql`
-      select p.id, p.name, p.sku, sup.name as supplier_name, sf.name as feed_name,
+      select p.id, p.name, p.sku, p.vat as vat, sup.name as supplier_name, sf.name as feed_name,
         (p.price_converted
           * (1-coalesce(p.discount1,0)/100)*(1-coalesce(p.discount2,0)/100)*(1-coalesce(p.discount3,0)/100)
           * (1-coalesce(p.discount4,0)/100)*(1-coalesce(p.discount5,0)/100)) as net_cost,
@@ -277,7 +287,9 @@ export async function listMatchCandidates(tenantId: string, itemId: string): Pro
     const wooPrice = item.wooPrice != null ? Number(item.wooPrice) : null;
     const candidates: MatchCandidate[] = rows.map((r) => {
       const netCost = r.net_cost != null ? Number(r.net_cost) : null;
-      const marginPct = netCost != null && netCost > 0 && wooPrice != null ? ((wooPrice - netCost) / netCost) * 100 : null;
+      const vat = r.vat != null ? Number(r.vat) : 0;
+      const netWoo = wooPrice == null ? null : (taxInc ? wooPrice / (1 + vat / 100) : wooPrice);
+      const marginPct = netCost != null && netCost > 0 && netWoo != null ? ((netWoo - netCost) / netCost) * 100 : null;
       return {
         feedProductId: String(r.id), name: String(r.name ?? ""), sku: r.sku != null ? String(r.sku) : null,
         supplierName: r.supplier_name != null ? String(r.supplier_name) : null, feedName: r.feed_name != null ? String(r.feed_name) : null,
@@ -301,6 +313,13 @@ export async function resolveReconcileMatch(tenantId: string, itemId: string, ac
       await tx.update(c).set({ matchStatus: "confirmed" }).where(eq(c.id, itemId));
       return;
     }
+    // KDV dahil site fiyatında marj KDV'siz satıştan hesaplanır (eşleşen ürünün KDV oranıyla ayrılır).
+    const chRow = rowsOf(await tx.execute(sql`
+      select ch.prices_tax_inclusive from channel_reconcile_items ci join channels ch on ch.id = ci.channel_id where ci.id = ${itemId}
+    `))[0];
+    const taxInc = !!chRow?.prices_tax_inclusive;
+    const netWooP = taxInc ? sql`(c.woo_price / (1 + coalesce(p.vat, 0) / 100))` : sql`c.woo_price`;
+    const netWooFm = taxInc ? sql`(c.woo_price / (1 + coalesce(fm.vat, 0) / 100))` : sql`c.woo_price`;
     if (action.kind === "reject") {
       await tx.update(c).set({ matchStatus: "rejected" }).where(eq(c.id, itemId));
       return;
@@ -315,7 +334,7 @@ export async function resolveReconcileMatch(tenantId: string, itemId: string, ac
           feed_name = p.name, feed_sku = p.sku,
           cost_try = nc.net_cost, list_try = p.price_converted,
           supplier_count = (select count(distinct supplier_id) from feed_products where status = true and match_value = c.sku),
-          margin_pct = case when nc.net_cost > 0 and c.woo_price is not null then round(((c.woo_price - nc.net_cost)/nc.net_cost)*100, 2) end,
+          margin_pct = case when nc.net_cost > 0 and c.woo_price is not null then round(((${netWooP} - nc.net_cost)/nc.net_cost)*100, 2) end,
           feed_margin_pct = coalesce(sf.default_profit_margin, sup.default_profit_margin, c.feed_margin_pct),
           proposed_price = case when coalesce(sf.default_profit_margin, sup.default_profit_margin) is not null
                                 then nc.net_cost * (1 + coalesce(sf.default_profit_margin, sup.default_profit_margin)/100) end,
@@ -335,7 +354,7 @@ export async function resolveReconcileMatch(tenantId: string, itemId: string, ac
       update channel_reconcile_items c set
         chosen_feed_product_id = null, match_status = 'auto', matched = true,
         feed_name = fm.feed_name, feed_sku = fm.feed_sku, cost_try = fm.cost, list_try = fm.list, supplier_count = fm.sup_count,
-        margin_pct = case when fm.cost > 0 and c.woo_price is not null then round(((c.woo_price - fm.cost)/fm.cost)*100, 2) end,
+        margin_pct = case when fm.cost > 0 and c.woo_price is not null then round(((${netWooFm} - fm.cost)/fm.cost)*100, 2) end,
         feed_margin_pct = fm.fmargin,
         proposed_price = case when fm.cost is not null and fm.fmargin is not null then fm.cost*(1+fm.fmargin/100) end,
         name_sim = round(similarity(c.woo_name, coalesce(fm.feed_name,''))::numeric, 4)
@@ -344,7 +363,8 @@ export async function resolveReconcileMatch(tenantId: string, itemId: string, ac
           count(distinct p.supplier_id)::int as sup_count,
           (array_agg(p.name order by nc.net_cost nulls last))[1] as feed_name,
           (array_agg(p.sku order by nc.net_cost nulls last))[1] as feed_sku,
-          (array_agg(coalesce(sf.default_profit_margin, sup.default_profit_margin) order by nc.net_cost nulls last))[1] as fmargin
+          (array_agg(coalesce(sf.default_profit_margin, sup.default_profit_margin) order by nc.net_cost nulls last))[1] as fmargin,
+          (array_agg(p.vat order by nc.net_cost nulls last))[1] as vat
         from feed_products p
         left join supplier_feeds sf on sf.id = p.feed_id
         left join suppliers sup on sup.id = p.supplier_id
