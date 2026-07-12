@@ -37,6 +37,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const [adoptDone, setAdoptDone] = React.useState(0);
   const [selIds, setSelIds] = React.useState<string[]>([]);
   const [confirm, setConfirm] = React.useState<null | "all" | "selected" | "undo">(null);
+  const [zeroMargin, setZeroMargin] = React.useState(false);
   const adoptCancelRef = React.useRef(false);
   const [resolveId, setResolveId] = React.useState<string | null>(null);
   // Havuzda olmayanları manuel alana taşıma (taksonomi seçimi ile)
@@ -58,7 +59,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
     try {
       for (;;) {
         if (adoptCancelRef.current) { toast.info("Devralma durduruldu — yapılanlar geçerli"); break; }
-        const r = await adoptBatch(channelId, ids);
+        const r = await adoptBatch(channelId, ids, zeroMargin);
         if (!r.ok || !r.result) { toast.error(r.error ?? "Devralma hatası"); break; }
         total += r.result.processed;
         setAdoptDone(total);
@@ -231,6 +232,10 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
                 <Button variant="outline" onClick={() => { adoptCancelRef.current = true; }}><Square className="size-4" /> Durdur</Button>
               ) : (
                 <>
+                  <label className="mr-1 flex items-center gap-1.5 text-xs text-muted-foreground" title="Marka/fiyat kurallarını marj kaynağı yap: taban = ham XML maliyeti; site fiyatı gömülmez.">
+                    <input type="checkbox" checked={zeroMargin} onChange={(e) => setZeroMargin(e.target.checked)} className="size-3.5" />
+                    Kâr marjını sıfırla
+                  </label>
                   {selIds.length > 0 && <Button variant="outline" onClick={() => setConfirm("selected")}><Link2 className="size-4" /> Seçilenleri Devral ({selIds.length})</Button>}
                   <Button onClick={() => setConfirm("all")} disabled={!adopt || adopt.candidates === 0}><Link2 className="size-4" /> Tümünü Devral</Button>
                   {(adopt?.adopted ?? 0) > 0 && <Button variant="ghost" className="text-destructive" onClick={() => setConfirm("undo")}><Undo2 className="size-4" /> Geri Al</Button>}

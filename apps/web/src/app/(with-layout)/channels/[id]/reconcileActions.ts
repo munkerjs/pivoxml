@@ -163,11 +163,11 @@ export async function getReconcileStatus(channelId: string): Promise<ReconcileSu
 /* ============ FAZ 2 — DEVRALMA (siteye SIFIR yazım; yalnız bizim DB) ============ */
 
 /** Bir parti devral (istemci döngüsü çağırır). ids verilirse yalnız o satırlar (şüpheli filtresi uygulanmaz). */
-export async function adoptBatch(channelId: string, ids?: string[]): Promise<{ ok: boolean; result?: AdoptBatchResult; error?: string }> {
+export async function adoptBatch(channelId: string, ids?: string[], zeroMargin?: boolean): Promise<{ ok: boolean; result?: AdoptBatchResult; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
-    const result = await adoptReconcileBatch(tid, channelId, { ids, limit: 200 });
+    const result = await adoptReconcileBatch(tid, channelId, { ids, limit: 200, zeroMargin });
     // Devralınan YENİ MSC'lere sitedeki gerçek içeriği (açıklama/kısa açıklama/SEO/görsel/kategori) çek.
     // Best-effort: içerik çekimi başarısız olsa da devralma (fiyat/stok bağı) geçerli kalır.
     try { await pullAdoptedSiteContent(tid, channelId, result.adopted); } catch { /* içerik çekimi opsiyonel */ }

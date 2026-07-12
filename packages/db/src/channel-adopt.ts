@@ -48,7 +48,7 @@ const txtArr = (v: string[]) => sql`array[${sql.join(v.map((x) => sql`${x}`), sq
 export async function adoptReconcileBatch(
   tenantId: string,
   channelId: string,
-  opts: { ids?: string[]; limit?: number } = {},
+  opts: { ids?: string[]; limit?: number; zeroMargin?: boolean } = {},
 ): Promise<AdoptBatchResult> {
   const limit = opts.limit ?? 200;
   const res: AdoptBatchResult = { processed: 0, createdMsc: 0, linkedExisting: 0, skipped: 0, remaining: 0, adopted: [] };
@@ -133,7 +133,9 @@ export async function adoptReconcileBatch(
         update master_stock_cards m set
           supplier_margin = case when v.woo_price is not null then 0 else m.supplier_margin end,
           margin_type = case when v.woo_price is not null then 'fixed'::msc_margin_type else m.margin_type end,
-          margin_value = case when v.woo_price is not null and coalesce(m.fx_rate, 1) > 0 then
+          margin_value = ${opts.zeroMargin
+            ? sql`case when v.woo_price is not null then 0 else m.margin_value end`
+            : sql`case when v.woo_price is not null and coalesce(m.fx_rate, 1) > 0 then
             round((
               (v.woo_price / (case when ${taxInc} then (1 + coalesce(m.vat_rate, 0) / 100) else 1 end))
               - (coalesce(m.list_price, 0)
@@ -142,7 +144,7 @@ export async function adoptReconcileBatch(
                  * (1 - coalesce(m.discount5,0)/100)
                  * coalesce(m.fx_rate, 1))
             ) / coalesce(nullif(m.fx_rate, 0), 1), 4)
-            else m.margin_value end,
+            else m.margin_value end`},
           published = true,
           updated_at = now()
         from (values ${values}) as v(id, woo_price)

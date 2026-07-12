@@ -60,8 +60,10 @@ export {
 export type { NotificationRow, NewNotification, NotificationLevel, NotificationSource } from "./notifications";
 export {
   listPricingRules, listActivePricingRules, createPricingRule, updatePricingRule, deletePricingRules,
+  listDistinctBrands, getBrandMargins, saveBrandMargins,
 } from "./pricing-rules";
 export type {
+  BrandMargin,
   PricingRuleRow, PricingRuleInput, PricingCondition, PricingRuleField, PricingRuleOperator, PricingRuleLogic, PricingRuleEffect,
 } from "./pricing-rules";
 export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct, listAnalysesPage } from "./product-analyses";

@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import { FIELD_LABELS, OPERATOR_LABELS, type PrField, type PrOperator } from "@/lib/msc/pricingRules";
-import { fetchPricingRules, savePricingRule, removePricingRule, searchProductsForRule } from "./actions";
+import { fetchPricingRules, savePricingRule, removePricingRule, searchProductsForRule, fetchBrandMargins, saveBrandMarginsAction } from "./actions";
 
 const sel = "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const FIELDS: PrField[] = ["sku", "category", "brand", "name"];
@@ -35,6 +35,7 @@ const fmtEffect = (t: string, v: string) => {
 
 export function PricingRulesClient({ initialRules, channels, facets }: { initialRules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: BrandCategoryFacets }) {
   const [rules, setRules] = useState<PricingRuleRow[]>(initialRules);
+  const [tab, setTab] = useState<"rules" | "brands">("rules");
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -79,6 +80,14 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
 
   return (
     <div className="space-y-6">
+      <div className="flex gap-1 border-b">
+        <button className={`px-3 py-2 text-sm font-medium ${tab === "rules" ? "border-b-2 border-primary text-primary" : "text-muted-foreground"}`} onClick={() => setTab("rules")}>Kurallar</button>
+        <button className={`px-3 py-2 text-sm font-medium ${tab === "brands" ? "border-b-2 border-primary text-primary" : "text-muted-foreground"}`} onClick={() => setTab("brands")}>Markalar</button>
+      </div>
+
+      {tab === "brands" && <BrandMarginsPanel />}
+
+      <div className={tab === "rules" ? "space-y-6" : "hidden"}>
       <div className="flex items-center justify-between">
         <p className="max-w-3xl text-sm text-muted-foreground">Marka, kategori veya SKU'ya göre ürün gruplarına <strong>ekstra kâr</strong> ekleyen kurallar. Bir ürün kurala takıldığında, o ürünün <strong>satış fiyatı her güncellendiğinde</strong> (XML senkronu, fiyat kuralı değişikliği veya yeniden fiyatlandırma) kural otomatik uygulanır ve kanallara (site/pazaryeri) o fiyat gider — kural KDV hariç satış fiyatının üzerine işler, eşleşen tüm aktif kurallar öncelik sırasıyla kümülatif uygulanır.</p>
         <Button onClick={openNew}><Plus className="size-4" /> Yeni Kural</Button>
@@ -126,6 +135,7 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
             ))}
           </tbody>
         </table>
+      </div>
       </div>
 
       <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Kuralı Düzenle" : "Yeni Kural"} className="max-w-4xl">
@@ -296,6 +306,68 @@ function SkuPicker({ value, onChange, multi }: { value: string; onChange: (v: st
             </button>
           ))}
           {!loading && q.trim() && <button type="button" onClick={() => pick(q.trim())} className="w-full px-3 py-1.5 text-left text-sm text-primary hover:bg-accent/50">&quot;{q.trim()}&quot; olarak kullan</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Toplu marka-marj tablosu — sistemdeki markalar + her birine % (arka planda marka fiyat kuralı üretir). */
+function BrandMarginsPanel() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [brands, setBrands] = useState<string[]>([]);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState("");
+
+  React.useEffect(() => {
+    fetchBrandMargins().then(({ brands, margins }) => {
+      setBrands(brands);
+      setValues(Object.fromEntries(brands.map((b) => [b, margins[b] != null ? String(margins[b]) : ""])));
+      setLoading(false);
+    });
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    const entries = brands.map((b) => ({ brand: b, percent: parseFloat(values[b] ?? "") || 0 }));
+    const r = await saveBrandMarginsAction(entries);
+    setSaving(false);
+    if (!r.ok) { toast.error(r.error); return; }
+    toast.success(`Marka marjları kaydedildi${r.synced ? ` · ${r.synced} ürün fiyatı güncellendi` : ""}`);
+  };
+
+  if (loading) return <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
+  const shown = brands.filter((b) => !filter || b.toLocaleLowerCase("tr-TR").includes(filter.toLocaleLowerCase("tr-TR")));
+
+  return (
+    <div className="space-y-3">
+      <p className="max-w-3xl text-sm text-muted-foreground">Sistemdeki ürünlerin markaları. Her markaya bir <strong>kâr yüzdesi</strong> gir; KDV-hariç satış fiyatının üzerine uygulanır. Boş/0 bırakılan marka için kural silinir. (Arka planda &quot;Marka: X&quot; fiyat kuralı oluşur; Kurallar sekmesinde de görünür.)</p>
+      <div className="flex items-center justify-between gap-2">
+        <div className="relative"><Search className="absolute left-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Marka ara…" className="h-9 w-56 pl-8" /></div>
+        <Button onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button>
+      </div>
+      {brands.length === 0 ? (
+        <p className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">Ürünlerde marka bilgisi bulunamadı.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-md border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2 font-medium">Marka Adı</th><th className="px-3 py-2 font-medium">Kâr Oranı (%)</th></tr></thead>
+            <tbody className="divide-y">
+              {shown.map((b) => (
+                <tr key={b}>
+                  <td className="px-3 py-1.5 font-medium">{b}</td>
+                  <td className="px-3 py-1.5">
+                    <div className="flex items-center gap-1">
+                      <Input type="number" step="0.1" value={values[b] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [b]: e.target.value }))} placeholder="0" className="h-8 w-24" />
+                      <span className="text-xs text-muted-foreground">%</span>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
