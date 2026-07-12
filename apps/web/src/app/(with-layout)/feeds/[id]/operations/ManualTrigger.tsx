@@ -90,11 +90,26 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
             )}
           </div>
 
-          {active && (
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-              <div className="h-full w-2/3 animate-pulse rounded-full bg-primary" />
-            </div>
-          )}
+          {active && (() => {
+            const total = st?.estimatedTotal ?? 0;
+            // Yüzde tahmini son başarılı senkronun ürün sayısına göre (feed'ler tutarlı sayıda taşır).
+            // Geçmiş yoksa (ilk senkron) indeterminate bar + canlı sayaç gösteririz.
+            const pct = total > 0 && st ? Math.min(99, Math.round((st.processed / total) * 100)) : null;
+            return (
+              <div className="space-y-1.5">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+                  {pct != null
+                    ? <div className="h-full rounded-full bg-primary transition-all duration-500" style={{ width: `${pct}%` }} />
+                    : <div className="h-full w-2/3 animate-pulse rounded-full bg-primary" />}
+                </div>
+                {pct != null && (
+                  <p className="text-center text-xs text-muted-foreground tabular-nums">
+                    %{pct} · {st!.processed.toLocaleString("tr-TR")} / ~{total.toLocaleString("tr-TR")} ürün
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {failed && err && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{err}</p>}
 

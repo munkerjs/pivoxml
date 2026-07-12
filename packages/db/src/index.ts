@@ -38,7 +38,7 @@ export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProd
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot, DiagnoseResult, DiagnoseOutcome, MapFieldTrace, RuleTraceEntry } from "./feeds-pipeline";
 export {
   createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, getFeedRun, getRunEventFacets, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, getLatestFeedRun, listFeedRunEventsPage,
+  updateFeedRunProgress, getLatestFeedRun, getLastSuccessfulReadCount, listFeedRunEventsPage,
   requestCancelLatestRun, isRunCanceled, listFeedRunsPage, deleteFeedRuns,
 } from "./feeds-runs";
 export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery } from "./feeds-runs";

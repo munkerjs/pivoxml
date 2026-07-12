@@ -139,12 +139,19 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       fxAttrs ? (r) => { Object.assign(rates, r); } : undefined,
     ).catch((e) => { streamErr = e as Error; });
 
+    // İptal isteği normalde parti flush'ında yakalanır; ancak akış askıda kalırsa (hiç flush
+    // olmadan) yakalanmaz. Bu yoklama, hung indirmede bile shouldStop=() => canceled'ı tetikler
+    // (reader döngüsü tick'lerde kontrol eder → indirme iptal edilir).
+    const cancelPoll = setInterval(() => {
+      void isRunCanceled(tid, runId).then((c) => { if (c) canceled = true; }).catch(() => {});
+    }, 3000);
     // Akış ilerledikçe biriken progress olaylarını periyodik yield et.
     for (;;) {
       const finished = await Promise.race([consume.then(() => true), new Promise<false>((r) => setTimeout(() => r(false), 250))]);
       while (progressQueue.length) yield progressQueue.shift()!;
       if (finished) break;
     }
+    clearInterval(cancelPoll);
     if (streamErr) { const m = "XML ayrıştırılamadı: " + (streamErr as Error).message; await fail("parse_error", m); yield { type: "error", message: m }; return; }
 
     // İptal istendiyse (parti aralarında işaretlendi): kalan tampon yazılır, run iptal edilir.

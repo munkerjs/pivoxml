@@ -73,10 +73,35 @@ export async function streamProducts(
   // Decoder stateful; ilk chunk'tan sonra aynısını kullanırız (BOM ignoreBOM=false ile ayıklanır).
   let decoder: TextDecoder | null = null;
   let stopped = false;
+  // Akış boşta-kalma koruması: tedarikçi sunucusu bağlantıyı açık tutup veri göndermeyi
+  // kesebilir (büyük XML'lerde sık) — reader.read() o durumda sonsuza kadar askıda kalır ve
+  // worker kitlenir (100 binlik feed'de belli bir üründe "kilitlenme"nin sebebi budur).
+  // Bekleyen okumayı 1 sn'lik "tick"lerle yarıştırırız: bu hem iptali (shouldStop) duyarlı
+  // kılar hem de IDLE_TIMEOUT_MS boyunca hiç veri gelmezse indirmeyi güvenle iptal eder.
+  const IDLE_TIMEOUT_MS = 90_000;
+  let lastData = Date.now();
+  let pendingRead: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
   for (;;) {
     if (shouldStop?.()) { stopped = true; await reader.cancel().catch(() => {}); break; }
-    const { done, value } = await reader.read();
+    // Bekleyen okumayı KORU: tick kazandığında yeni read() açmayız (aksi halde chunk kaybı olur).
+    if (!pendingRead) pendingRead = reader.read();
+    let tick: ReturnType<typeof setTimeout> | null = null;
+    const wake = new Promise<null>((resolve) => { tick = setTimeout(() => resolve(null), 1000); });
+    const res = await Promise.race([pendingRead, wake]);
+    if (tick) clearTimeout(tick);
+    if (res === null) {
+      // Bu turda veri gelmedi: boşta-kalma süresi aşıldıysa akışı iptal et, yoksa döngü başına dön
+      // (orada shouldStop kontrol edilir ve pendingRead bir sonraki tura taşınır).
+      if (Date.now() - lastData > IDLE_TIMEOUT_MS) {
+        await reader.cancel().catch(() => {});
+        throw new Error(`Akış ${Math.round(IDLE_TIMEOUT_MS / 1000)} sn boyunca veri göndermedi — bağlantı takıldı, indirme iptal edildi.`);
+      }
+      continue;
+    }
+    pendingRead = null;
+    const { done, value } = res;
     if (done) break;
+    lastData = Date.now();
     onBytes?.(value.byteLength);
     if (!decoder) decoder = new TextDecoder(sniffXmlCharset(value));
     // XML'de yasak kontrol karakterlerini at (bazı feed'ler açıklamaya ham 0x00-0x1F gömer → "disallowed character").

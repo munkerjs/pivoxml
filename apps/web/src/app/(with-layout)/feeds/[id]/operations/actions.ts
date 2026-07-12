@@ -1,6 +1,6 @@
 "use server";
 import {
-  tenantHasModule, getLatestFeedRun, requestCancelLatestRun, type FeedRunRow,
+  tenantHasModule, getLatestFeedRun, getLastSuccessfulReadCount, requestCancelLatestRun, type FeedRunRow,
   getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTryRate, getSupplier,
   diagnoseProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
   getFeedProductTabCounts, listPublishedMscIdsByFeed,
@@ -37,6 +37,7 @@ export async function cancelRun(feedId: string): Promise<{ ok: boolean }> {
 export interface RunStatus {
   status: string; processed: number; totalBytes: number; lastRef: string | null; lastName: string | null; lastImage: string | null;
   inserted: number; updated: number; skipped: number; errorMessage: string | null; startedAt: string | null;
+  estimatedTotal: number | null; // son başarılı run'ın okuduğu ürün sayısı (yüzde tahmini için)
 }
 
 export interface InspectPricing {
@@ -145,12 +146,16 @@ export async function inspectProduct(feedId: string, matchValueInput: string): P
 export async function getRunStatus(feedId: string): Promise<RunStatus | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
-  const r: FeedRunRow | null = await getLatestFeedRun(tid, feedId);
+  const [r, estimatedTotal] = await Promise.all([
+    getLatestFeedRun(tid, feedId),
+    getLastSuccessfulReadCount(tid, feedId),
+  ]);
   if (!r) return null;
   return {
     status: r.status, processed: r.processedCount, totalBytes: r.totalBytes, lastRef: r.lastRef, lastName: r.lastName, lastImage: r.lastImage,
     inserted: r.insertedCount, updated: r.updatedCount, skipped: r.skippedCount, errorMessage: r.errorMessage,
     startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
+    estimatedTotal,
   };
 }
 

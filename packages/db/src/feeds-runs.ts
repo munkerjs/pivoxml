@@ -149,6 +149,17 @@ export async function getLatestFeedRun(tenantId: string, feedId: string): Promis
   });
 }
 
+/** En son BAŞARILI çalıştırmada okunan ürün sayısı — canlı ilerleme yüzdesi tahmini için (feed'ler
+ *  genelde tutarlı sayıda ürün taşır). İlk çalıştırmada geçmiş yoksa null döner. */
+export async function getLastSuccessfulReadCount(tenantId: string, feedId: string): Promise<number | null> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ readCount: schema.feedRuns.readCount }).from(schema.feedRuns)
+      .where(and(eq(schema.feedRuns.feedId, feedId), eq(schema.feedRuns.status, "success")))
+      .orderBy(desc(schema.feedRuns.startedAt)).limit(1);
+    return rows[0]?.readCount ?? null;
+  });
+}
+
 export interface RunEventFilters {
   type?: string; productName?: string; sku?: string; currency?: string; stockUnit?: string; vat?: string;
 }
