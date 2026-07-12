@@ -26,7 +26,17 @@ tahminleri "tahmin/eğilim" olarak ifade et. Yanıtı SADECE geçerli JSON olara
 
 Kurallar: TÜM alanları doldur; hiçbir dizi BOŞ kalmasın. Özellikle "seo", "geo" ve "humanizer" alanlarını mutlaka en az 5'er somut maddeyle doldur — bunları boş bırakmak veya "yok" yazmak yasak. Kod bloğu/markdown kullanma, yalnız ham JSON döndür.`;
 
-const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)).filter(Boolean) : []);
+// AI bazen dizi elemanlarını obje döndürür (ör. {baslik, aciklama}); String(obj) → "[object Object]".
+// Bunu önlemek için objeleri okunur metne çeviririz: string alanlar " — " ile birleşir.
+const toStr = (x: unknown): string => {
+  if (x == null) return "";
+  if (typeof x === "string") return x.trim();
+  if (typeof x === "number" || typeof x === "boolean") return String(x);
+  if (Array.isArray(x)) return x.map(toStr).filter(Boolean).join(" · ");
+  if (typeof x === "object") return Object.values(x as Record<string, unknown>).map(toStr).filter(Boolean).join(" — ");
+  return "";
+};
+const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(toStr).filter(Boolean) : []);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** Ürünü AI ile analiz eder ve yapılandırılmış sonucu döndürür. */

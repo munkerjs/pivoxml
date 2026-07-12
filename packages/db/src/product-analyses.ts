@@ -77,6 +77,37 @@ export interface AnalysisListQuery {
   pageIndex: number; pageSize: number;
 }
 
+/** Tek analiz kaydını ürün adıyla (MSC → feed) getirir — analiz detay sayfası için. */
+export async function getAnalysisDetailById(tenantId: string, id: string): Promise<AnalysisListRow | null> {
+  return withTenant(tenantId, async (tx) => {
+    const a = schema.productAnalyses;
+    const msc = schema.masterStockCards;
+    const feed = schema.feedProducts;
+    const nameExpr = sql<string | null>`coalesce(${msc.name}, ${feed.name})`;
+    const catExpr = sql<string | null>`coalesce(${msc.category}, ${feed.category})`;
+    const [r] = await tx.select({
+      id: a.id, mscId: a.mscId, feedProductId: a.feedProductId,
+      productName: nameExpr, category: catExpr, model: a.model, createdAt: a.createdAt, result: a.result,
+    })
+      .from(a)
+      .leftJoin(msc, eq(a.mscId, msc.id))
+      .leftJoin(feed, eq(a.feedProductId, feed.id))
+      .where(and(eq(a.tenantId, tenantId), eq(a.id, id)))
+      .limit(1);
+    if (!r) return null;
+    const res = r.result as AnalysisResult;
+    return {
+      id: r.id, mscId: r.mscId, feedProductId: r.feedProductId,
+      productName: r.productName, category: r.category, model: r.model,
+      createdAt: r.createdAt.toISOString(),
+      sector: res?.sector ? String(res.sector).slice(0, 120) : null,
+      summary: res?.summary ?? null,
+      keywordCount: Array.isArray(res?.keywords) ? res.keywords.length : 0,
+      result: res,
+    };
+  });
+}
+
 /** Tüm ürün analizlerini ürün adıyla (MSC → feed) birleştirip sayfalar (grid için). */
 export async function listAnalysesPage(tenantId: string, q: AnalysisListQuery): Promise<{ rows: AnalysisListRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {

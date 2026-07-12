@@ -64,7 +64,7 @@ export {
 export type {
   PricingRuleRow, PricingRuleInput, PricingCondition, PricingRuleField, PricingRuleOperator, PricingRuleLogic, PricingRuleEffect,
 } from "./pricing-rules";
-export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct, listAnalysesPage } from "./product-analyses";
+export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct, listAnalysesPage, getAnalysisDetailById } from "./product-analyses";
 export type { AnalysisRow, AnalysisResult, SaveAnalysisInput, AnalysisListRow, AnalysisListQuery } from "./product-analyses";
 export {
   listTenantsPage, getTenantAdminDetail, getTenantUsage, getPlatformStats, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus, getTenantNames,
