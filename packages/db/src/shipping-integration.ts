@@ -101,6 +101,15 @@ export async function getOrderShipment(tenantId: string, id: string): Promise<Or
     return (row as OrderShipmentRow) ?? null;
   });
 }
+/** Siparişe kargo firması + takip no yazar (gönderi oluşunca). */
+export async function setOrderCargoInfo(tenantId: string, orderId: string, provider: string, trackingNo: string | null): Promise<void> {
+  const o = schema.orders;
+  await withTenant(tenantId, async (tx) => {
+    await tx.update(o).set({ cargoProvider: provider, cargoTrackingNumber: trackingNo, updatedAt: new Date() })
+      .where(and(eq(o.tenantId, tenantId), eq(o.id, orderId)));
+  });
+}
+
 export async function listOrderShipments(tenantId: string, orderId: string): Promise<OrderShipmentRow[]> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.select().from(s).where(and(eq(s.tenantId, tenantId), eq(s.orderId, orderId))).orderBy(desc(s.createdAt));

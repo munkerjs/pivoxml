@@ -4,9 +4,12 @@ import { revalidatePath } from "next/cache";
 import {
   listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listOrderSyncChannels,
   getOrdersByIds, setOrderPoolStatus, getChannelCredentials, getTenantPortalAccess,
+  listShippingEnabledCarriers, listOrderShipments,
   type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind, type OrderDailyPoint,
+  type ShippingCarrierOption, type OrderShipmentRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { shipOrder } from "@/lib/shipping-carriers/ship";
 import { syncTenantOrders } from "@/lib/orders/sync";
 import { normalizeStatus } from "@/lib/orders/normalize";
 import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -139,4 +142,26 @@ export async function syncOrdersNowAction(days = 30): Promise<{ ok: boolean; tot
     revalidatePath("/channels/orders");
     return { ok: true, total: r.total, channels: r.channels };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+// ——— Sevkiyat / kargo ———
+/** Sevkiyatta kullanılabilir kargo firmaları (Barkod Oluştur seçimi). */
+export async function listShippingCarriersAction(): Promise<ShippingCarrierOption[]> {
+  const tid = await currentTenantId();
+  return tid ? listShippingEnabledCarriers(tid) : [];
+}
+
+/** Siparişi seçili firmaya kargolar → gönderi + takip no + etiket; durum shipped. */
+export async function shipOrderAction(orderId: string, carrierId: string, desi?: number, trackingNo?: string): Promise<{ ok: boolean; shipmentId?: string; trackingNo?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const r = await shipOrder(tid, orderId, carrierId, { desi, trackingNo });
+  if (r.ok) revalidatePath("/channels/orders");
+  return r;
+}
+
+/** Siparişin gönderileri (etiket yazdır bağlantıları için). */
+export async function listOrderShipmentsAction(orderId: string): Promise<OrderShipmentRow[]> {
+  const tid = await currentTenantId();
+  return tid ? listOrderShipments(tid, orderId) : [];
 }

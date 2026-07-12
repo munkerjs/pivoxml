@@ -109,7 +109,7 @@ export { logScrapeEvent, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents
 export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";
 export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estimateShipping, estimateCheapestExVat } from "./shipping";
 export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingExtraKind, ShippingEstimate } from "./shipping";
-export { saveCarrierIntegration, getCarrierIntegrationMasked, getCarrierForShipping, listShippingEnabledCarriers, createOrderShipment, getOrderShipment, listOrderShipments } from "./shipping-integration";
+export { saveCarrierIntegration, getCarrierIntegrationMasked, getCarrierForShipping, listShippingEnabledCarriers, createOrderShipment, getOrderShipment, listOrderShipments, setOrderCargoInfo } from "./shipping-integration";
 export type { CarrierIntegrationInput, CarrierIntegrationMasked, CarrierForShipping, ShippingCarrierOption, OrderShipmentInput, OrderShipmentRow } from "./shipping-integration";
 export { listCustomFields, createCustomField, updateCustomField, deleteCustomField } from "./custom-fields";
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
