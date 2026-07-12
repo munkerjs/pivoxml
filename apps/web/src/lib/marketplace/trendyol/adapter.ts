@@ -230,4 +230,26 @@ export const trendyolAdapter: MarketplaceAdapter = {
       errors,
     };
   },
+
+  // Satıcı-kaynaklı sipariş durumu geçişleri (kargo entegrasyonu Shipped'i kendi yürütür).
+  settableOrderStatuses: [{ value: "Picking", label: "Hazırlanıyor" }, { value: "Invoiced", label: "Faturalandı" }],
+
+  /** Paket durumunu günceller. Trendyol PUT gövdesi satır (lineId+adet) ister → paketi tazeleyip alırız.
+   *  DİKKAT: canlı siparişi değiştirir; kargo entegrasyonu olan hesaplarda Shipped otomatik ilerler. */
+  async updateOrderStatus(c, { packageId, status }) {
+    try {
+      // lineId'leri almak için paketi id ile tazele (Trendyol orders shipmentPackageIds filtresi).
+      const res0 = await tyRequest(c, `/order/sellers/${tySellerId(c)}/orders?shipmentPackageIds=${encodeURIComponent(packageId)}&size=1`);
+      if (!res0.ok) return { ok: false, error: await tyError(res0) };
+      const j0 = (await res0.json()) as { content?: { id?: number | string; lines?: { id?: number; quantity?: number }[] }[] };
+      const pkg = (j0.content ?? [])[0];
+      const lines = (pkg?.lines ?? []).map((l) => ({ lineId: Number(l.id), quantity: Number(l.quantity ?? 1) })).filter((l) => Number.isFinite(l.lineId));
+      if (!lines.length) return { ok: false, error: "Paket satırları bulunamadı (durum güncellenemez)." };
+      const put = await tyRequest(c, `/order/sellers/${tySellerId(c)}/shipment-packages/${encodeURIComponent(packageId)}`, {
+        method: "PUT", body: JSON.stringify({ lines, params: {}, status }),
+      });
+      if (!put.ok) return { ok: false, error: await tyError(put) };
+      return { ok: true };
+    } catch (e) { return { ok: false, error: (e as Error).message }; }
+  },
 };

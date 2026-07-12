@@ -3,12 +3,13 @@
 import { revalidatePath } from "next/cache";
 import {
   listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listOrderSyncChannels,
-  getOrdersByIds, setOrderPoolStatus,
+  getOrdersByIds, setOrderPoolStatus, getChannelCredentials,
   type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind, type OrderDailyPoint,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { syncTenantOrders } from "@/lib/orders/sync";
 import { normalizeStatus } from "@/lib/orders/normalize";
+import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import { bulkSetOrderStatus } from "../[id]/actions";
 
 /** UI'dan gelen filtre (tarihler ISO string). */
@@ -96,6 +97,34 @@ export async function setWooOrdersStatusAction(orderIds: string[], wooStatus: st
     if (okPoolIds.length) await setOrderPoolStatus(tid, okPoolIds, wooStatus, normalizeStatus(wooStatus));
     revalidatePath("/channels/orders");
     return { ok: okPoolIds.length > 0, updated: okPoolIds.length, skipped, errors: errors.length ? errors : undefined };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Pazaryeri durum seçenekleri (UI) — adaptör destekliyorsa döner (ör. Trendyol). */
+export async function mpSettableStatusesAction(source: OrderSourceKind): Promise<{ value: string; label: string }[]> {
+  try {
+    const a = getMarketplaceAdapter(source as never);
+    return a.updateOrderStatus && a.settableOrderStatuses ? a.settableOrderStatuses : [];
+  } catch { return []; }
+}
+
+/** Pazaryeri siparişinin durumunu günceller (Faz 2 — CANLI pazaryerine yazar).
+ *  Adaptör destekliyorsa (ör. Trendyol) sağlayıcıya PUT eder; başarılıysa havuzu günceller. */
+export async function setMpOrderStatusAction(orderId: string, status: string): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  try {
+    const [o] = await getOrdersByIds(tid, [orderId]);
+    if (!o || !o.channelId) return { ok: false, error: "Sipariş/kanal bulunamadı." };
+    const adapter = getMarketplaceAdapter(o.source as never);
+    if (!adapter.updateOrderStatus) return { ok: false, error: `${o.source} için durum güncelleme henüz desteklenmiyor.` };
+    const creds = await getChannelCredentials(tid, o.channelId);
+    if (!creds) return { ok: false, error: "Kanal kimliği bulunamadı." };
+    const r = await adapter.updateOrderStatus(creds, { packageId: o.externalOrderNo, status });
+    if (!r.ok) return { ok: false, error: r.error ?? "Pazaryeri güncellenemedi." };
+    await setOrderPoolStatus(tid, [orderId], status, normalizeStatus(status));
+    revalidatePath("/channels/orders");
+    return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

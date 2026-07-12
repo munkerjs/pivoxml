@@ -13,8 +13,9 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { Modal } from "@/components/ui/Modal";
 import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind, OrderDailyPoint } from "@velocity/db";
+import { confirmDialog } from "@/lib/confirm";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
-import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, type OrderGridFilters } from "./orderPoolActions";
+import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, type OrderGridFilters } from "./orderPoolActions";
 
 // Havuzdan yönetilebilen Woo hedef durumları (Faz 2). Pazaryeri yönetimi henüz panelinden.
 const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
@@ -337,7 +338,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
       )}
 
       <SendToShopModal order={sendOrder} onClose={() => setSendOrder(null)} />
-      <OrderDetailModal detail={detail} loading={detailLoading} chMap={chMap} onClose={() => setDetail(null)} />
+      <OrderDetailModal detail={detail} loading={detailLoading} chMap={chMap} onClose={() => setDetail(null)} onChanged={() => { setDetail(null); load(); }} />
     </div>
   );
 }
@@ -420,14 +421,43 @@ function Stat({ label, value, tone, muted }: { label: string; value: number; ton
   );
 }
 
-function OrderDetailModal({ detail, loading, chMap, onClose }: { detail: OrderPoolDetailRow | null; loading: boolean; chMap: Map<string, Channel>; onClose: () => void }) {
+function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { detail: OrderPoolDetailRow | null; loading: boolean; chMap: Map<string, Channel>; onClose: () => void; onChanged: () => void }) {
   const open = loading || !!detail;
+  const [mpStatuses, setMpStatuses] = React.useState<{ value: string; label: string }[]>([]);
+  const [mpTarget, setMpTarget] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
+  const isMpOrder = !!detail && isMp(detail.source);
+  React.useEffect(() => {
+    setMpStatuses([]); setMpTarget("");
+    if (detail && isMp(detail.source)) mpSettableStatusesAction(detail.source).then(setMpStatuses).catch(() => {});
+  }, [detail]);
+  const applyMpStatus = async () => {
+    if (!detail || !mpTarget) return;
+    const lbl = mpStatuses.find((s) => s.value === mpTarget)?.label ?? mpTarget;
+    if (!(await confirmDialog({ text: `Sipariş #${detail.orderNumber ?? detail.externalOrderNo} durumu "${lbl}" olarak ${SRC[detail.source]} üzerinde güncellensin mi? Bu işlem canlı pazaryerine yazar ve geri alınamaz.`, danger: true, confirmText: "Pazaryerine Yaz" }))) return;
+    setSaving(true);
+    const r = await setMpOrderStatusAction(detail.id, mpTarget);
+    setSaving(false);
+    if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); return; }
+    toast.success("Pazaryeri durumu güncellendi"); onChanged();
+  };
   return (
     <Modal open={open} onClose={onClose} title={detail ? `Sipariş #${detail.orderNumber ?? detail.externalOrderNo}` : "Sipariş"} className="max-w-2xl">
       {loading || !detail ? (
         <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
       ) : (
         <div className="space-y-4">
+          {isMpOrder && mpStatuses.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-sm">
+              <span className="font-medium">Durumu {SRC[detail.source]}&apos;da güncelle:</span>
+              <select className="h-8 rounded-md border border-input bg-transparent px-2 text-sm" value={mpTarget} onChange={(e) => setMpTarget(e.target.value)}>
+                <option value="">Seçin…</option>
+                {mpStatuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+              <Button size="sm" disabled={!mpTarget || saving} onClick={applyMpStatus}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Pazaryerine Yaz</Button>
+              <span className="w-full text-xs text-amber-700 dark:text-amber-500">Canlı pazaryerine yazar; kargo entegrasyonu olan hesaplarda sonraki adımlar otomatik ilerler.</span>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
             <Info label="Kanal" value={`${(detail.channelId && chMap.get(detail.channelId)?.name) || SRC[detail.source]}`} />
             <Info label="Kaynak" value={SRC[detail.source] ?? detail.source} />
@@ -461,7 +491,7 @@ function OrderDetailModal({ detail, loading, chMap, onClose }: { detail: OrderPo
               </tbody>
             </table>
           </div>
-          {detail.source !== "woocommerce" && <p className="text-xs text-muted-foreground">Pazaryeri siparişleri havuzda salt-okunur görüntülenir; durum/kargo yönetimi bir sonraki fazda.</p>}
+          {isMpOrder && mpStatuses.length === 0 && <p className="text-xs text-muted-foreground">Bu pazaryeri için havuzdan durum yönetimi henüz yok; siparişi pazaryeri panelinden yönetin.</p>}
         </div>
       )}
     </Modal>

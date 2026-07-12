@@ -64,4 +64,9 @@ export interface MarketplaceAdapter {
   /** Alanlar opsiyonel: yalnız gönderilen alan güncellenir (fiyat kapalıysa salePrice gönderme vb.). */
   updatePriceStock(c: ChannelCredentials, items: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number }[]): Promise<{ ok: boolean; batchId?: string; error?: string }>;
   getBatchStatus(c: ChannelCredentials, batchId: string): Promise<MpBatchResult>;
+  /** Sipariş paketinin durumunu satıcı olarak günceller (ör. Created→Picking→Invoiced).
+   *  OPSİYONEL — desteklemeyen sağlayıcıda tanımsız. CANLI sipariş durumunu değiştirir (geri alınamaz). */
+  updateOrderStatus?(c: ChannelCredentials, input: { packageId: string; status: string }): Promise<{ ok: boolean; error?: string }>;
+  /** Satıcının API ile ayarlayabileceği hedef durumlar (UI seçeneği). updateOrderStatus varsa dolu olmalı. */
+  settableOrderStatuses?: { value: string; label: string }[];
 }
