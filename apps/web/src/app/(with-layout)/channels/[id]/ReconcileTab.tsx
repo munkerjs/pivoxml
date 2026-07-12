@@ -223,10 +223,16 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
               <div className="flex items-center gap-2 font-semibold"><Link2 className="size-4 text-primary" /> Devralma</div>
               <p className="mt-1 text-sm text-muted-foreground">Eşleşen ürünleri mevcut fiyatıyla ürün kartına bağlar. Siteye yazmaz; istediğin an geri alabilirsin.</p>
               {adopt && (
-                <div className="mt-2 flex flex-wrap gap-4 text-sm tabular-nums">
-                  <span>Devralındı: <strong className="text-emerald-600">{adopt.adopted.toLocaleString("tr-TR")}</strong></span>
-                  <span>Devralınabilir: <strong>{adopt.candidates.toLocaleString("tr-TR")}</strong></span>
-                </div>
+                <>
+                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
+                    <span>Devralındı: <strong className="text-emerald-600">{adopt.adopted.toLocaleString("tr-TR")}</strong></span>
+                    <span>Devralınabilir: <strong>{adopt.candidates.toLocaleString("tr-TR")}</strong></span>
+                    {adopt.needsReview > 0 && <span className="text-amber-600" title="Düşük isim benzerliği veya birden çok tedarikçi — otomatik devralınmaz. Aşağıdaki 'İnceleme' filtresinden seçip 'Seçilenleri Devral' ile alabilirsin.">İnceleme gerekli: <strong>{adopt.needsReview.toLocaleString("tr-TR")}</strong></span>}
+                    {adopt.suspiciousExcluded > 0 && <span className="text-destructive" title="Şüpheli marj (>%500) veya maliyet ≈ 0 — otomatik devralınmaz; 'Şüpheli' filtresinden inceleyin.">Şüpheli: <strong>{adopt.suspiciousExcluded.toLocaleString("tr-TR")}</strong></span>}
+                    {adopt.rejected > 0 && <span className="text-muted-foreground">Reddedilen: <strong>{adopt.rejected.toLocaleString("tr-TR")}</strong></span>}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">&quot;Devralınabilir&quot; yalnız güvenli otomatik eşleşmeleri sayar. Riskli eşleşmeler (inceleme/şüpheli) elle seçilip devralınır. Havuzda karşılığı olmayan ürünler ise aşağıdaki <strong>Havuzda Yok</strong> filtresinden &quot;Manuel&apos;e Al&quot; ile alınır.</p>
+                </>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
