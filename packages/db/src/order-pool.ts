@@ -184,6 +184,68 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
   });
 }
 
+// ————— Kârlılık raporu agregasyonları (iptal/iade hariç, net kâr) —————
+export interface ProfitGroupRow { key: string; label: string; count: number; revenue: number; cost: number; commission: number; shipping: number; profit: number }
+const LIVE = (o: typeof schema.orders) => sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+
+/** Kanal bazında kârlılık (kanal adıyla). */
+export async function orderProfitByChannel(tenantId: string, filters: OrderPoolFilters = {}): Promise<ProfitGroupRow[]> {
+  const o = schema.orders, ch = schema.channels;
+  return withTenant(tenantId, async (tx) => {
+    const conds = filterConds(o, filters); conds.push(LIVE(o));
+    const rows = await tx.select({
+      key: sql<string>`coalesce(${o.channelId}::text, ${o.source}::text)`,
+      label: sql<string>`coalesce(max(${ch.name}), ${o.source}::text)`,
+      count: sql<number>`count(*)::int`,
+      revenue: sql<number>`coalesce(sum(${o.totalAmount}),0)::float8`,
+      cost: sql<number>`coalesce(sum(${o.costTotal}),0)::float8`,
+      commission: sql<number>`coalesce(sum(${o.commissionTotal}),0)::float8`,
+      shipping: sql<number>`coalesce(sum(${o.shippingCost}),0)::float8`,
+      profit: sql<number>`coalesce(sum(${o.profitTotal}),0)::float8`,
+    }).from(o).leftJoin(ch, eq(ch.id, o.channelId)).where(and(...conds))
+      .groupBy(sql`coalesce(${o.channelId}::text, ${o.source}::text)`, o.source).orderBy(sql`7 desc`);
+    return rows as ProfitGroupRow[];
+  });
+}
+
+/** Kaynak (woocommerce/trendyol/...) bazında kârlılık. */
+export async function orderProfitBySource(tenantId: string, filters: OrderPoolFilters = {}): Promise<ProfitGroupRow[]> {
+  const o = schema.orders;
+  return withTenant(tenantId, async (tx) => {
+    const conds = filterConds(o, filters); conds.push(LIVE(o));
+    const rows = await tx.select({
+      key: sql<string>`${o.source}::text`, label: sql<string>`${o.source}::text`,
+      count: sql<number>`count(*)::int`,
+      revenue: sql<number>`coalesce(sum(${o.totalAmount}),0)::float8`,
+      cost: sql<number>`coalesce(sum(${o.costTotal}),0)::float8`,
+      commission: sql<number>`coalesce(sum(${o.commissionTotal}),0)::float8`,
+      shipping: sql<number>`coalesce(sum(${o.shippingCost}),0)::float8`,
+      profit: sql<number>`coalesce(sum(${o.profitTotal}),0)::float8`,
+    }).from(o).where(and(...conds)).groupBy(o.source).orderBy(sql`7 desc`);
+    return rows as ProfitGroupRow[];
+  });
+}
+
+export interface TopProductRow { name: string; mscId: string | null; qty: number; revenue: number; profit: number; orders: number }
+/** En kârlı ürünler — sipariş kalemlerinden (iptal/iade hariç), kâra göre sıralı. */
+export async function topProductsByProfit(tenantId: string, filters: OrderPoolFilters = {}, limit = 20): Promise<TopProductRow[]> {
+  const o = schema.orders, i = schema.orderItems;
+  return withTenant(tenantId, async (tx) => {
+    const conds = filterConds(o, filters); conds.push(LIVE(o)); conds.push(sql`${i.lineProfit} is not null`);
+    const groupKey = sql`coalesce(${i.mscId}::text, ${i.productName}, ${i.sku}, ${i.barcode})`;
+    const rows = await tx.select({
+      name: sql<string>`coalesce(max(${i.productName}), max(${i.sku}), max(${i.barcode}), '—')`,
+      mscId: sql<string | null>`max(${i.mscId}::text)`,
+      qty: sql<number>`coalesce(sum(${i.quantity}),0)::int`,
+      revenue: sql<number>`coalesce(sum(${i.unitPrice} * ${i.quantity}),0)::float8`,
+      profit: sql<number>`coalesce(sum(${i.lineProfit}),0)::float8`,
+      orders: sql<number>`count(distinct ${o.id})::int`,
+    }).from(i).innerJoin(o, eq(o.id, i.orderId)).where(and(...conds))
+      .groupBy(groupKey).orderBy(sql`5 desc`).limit(limit);
+    return rows as TopProductRow[];
+  });
+}
+
 export interface OrderDailyPoint {
   day: string; revenue: number; profit: number; orders: number;
   delivered: number; cancelled: number; shipped: number; returned: number; processing: number; pending: number;
