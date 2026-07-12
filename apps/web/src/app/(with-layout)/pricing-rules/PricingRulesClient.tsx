@@ -291,7 +291,7 @@ function ConditionValue({ field, operator, value, onChange, facets }: { field: P
   if (field === "brand" || field === "category") {
     return isList
       ? <MultiSelectChips value={value} onChange={onChange} options={options} />
-      : <SearchSelect value={value} onChange={onChange} options={options.map((o) => ({ value: o, label: o }))} placeholder="Seç…" />;
+      : <SearchSelect value={value} onChange={onChange} options={options.map((o) => ({ value: o, label: o }))} placeholder="Seç veya yaz…" allowCustom />;
   }
   // name: serbest metin (anahtar kelime); listeli ise çoklu-etiket.
   if (isList) return <TagInput value={value} onChange={onChange} suggestions={[]} />;
@@ -311,7 +311,7 @@ function MultiSelectChips({ value, onChange, options }: { value: string; onChang
           {tags.map((t) => <span key={t} className="flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs">{t}<button type="button" onClick={() => remove(t)}><X className="size-3" /></button></span>)}
         </div>
       )}
-      <SearchSelect value="" onChange={add} options={available.map((o) => ({ value: o, label: o }))} placeholder={tags.length ? "Ekle…" : "Seç / ekle…"} />
+      <SearchSelect value="" onChange={add} options={available.map((o) => ({ value: o, label: o }))} placeholder={tags.length ? "Ekle…" : "Seç / yaz…"} allowCustom />
     </div>
   );
 }

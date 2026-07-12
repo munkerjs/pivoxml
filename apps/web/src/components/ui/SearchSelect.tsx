@@ -8,12 +8,14 @@ export interface SelectOption { value: string; label: string }
 
 /** Aranabilir tekli seçim (select2 benzeri). Açılır liste body'ye portal + fixed konumlanır —
  *  modal/popup içinde ne yüksekliği iter ne de overflow tarafından kırpılır. */
-export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", allLabel = "Hepsi" }: {
+export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", allLabel = "Hepsi", allowCustom = false }: {
   value: string;
   onChange: (v: string) => void;
   options: SelectOption[];
   placeholder?: string;
   allLabel?: string;
+  /** true ise: listede olmayan bir değer aranınca "…olarak kullan" ile serbest metin seçilebilir. */
+  allowCustom?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -21,7 +23,12 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   const popRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const selected = options.find((o) => o.value === value);
+  // allowCustom: seçili değer listede yoksa ham değeri göster (placeholder'a düşme).
+  const displayLabel = selected ? selected.label : (allowCustom && value ? value : placeholder);
+  const hasValue = !!selected || (allowCustom && !!value);
   const filtered = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
+  const qTrim = q.trim();
+  const showCustom = allowCustom && qTrim !== "" && !options.some((o) => o.label.toLowerCase() === qTrim.toLowerCase());
   const pick = (v: string) => { onChange(v); setOpen(false); setQ(""); };
 
   const place = () => {
@@ -62,7 +69,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
     <>
       <button ref={btnRef} type="button" onClick={() => setOpen((o) => !o)}
         className="flex h-9 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
-        <span className={cn("truncate", !selected && "text-muted-foreground")}>{selected ? selected.label : placeholder}</span>
+        <span className={cn("truncate", !hasValue && "text-muted-foreground")}>{displayLabel}</span>
         <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
       </button>
       {open && pos && typeof document !== "undefined" && createPortal(
@@ -81,7 +88,13 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
                 <span className="truncate">{o.label}</span>{o.value === value && <Check className="size-3.5 shrink-0" />}
               </button>
             ))}
-            {filtered.length === 0 && <p className="px-2 py-2 text-sm text-muted-foreground">Sonuç yok</p>}
+            {showCustom && (
+              <button type="button" onClick={() => pick(qTrim)}
+                className="block w-full rounded px-2 py-1.5 text-left text-sm text-primary hover:bg-accent">
+                &quot;{qTrim}&quot; olarak kullan
+              </button>
+            )}
+            {filtered.length === 0 && !showCustom && <p className="px-2 py-2 text-sm text-muted-foreground">Sonuç yok</p>}
           </div>
         </div>,
         document.body,
