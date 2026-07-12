@@ -26,7 +26,7 @@ export interface ReconcileItemRow {
   nameSim: string | null; matchStatus: string; chosenFeedProductId: string | null;
 }
 export interface ReconcileQuery { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }
-export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyRejected?: boolean; channelId?: string }
+export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyNeedsReview?: boolean; onlyRejected?: boolean; channelId?: string }
 
 /** Bir kanalın eski tarama satırlarını sil (yeni taramadan önce). */
 export async function clearReconcileItems(tenantId: string, channelId: string): Promise<void> {
@@ -203,6 +203,11 @@ function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: Reco
   if (filter?.onlyAdopted) conds.push(isNotNull(c.adoptedMscId));
   if (filter?.onlyNameMismatch) conds.push(sql`${c.matched} = true and ${c.matchStatus} <> 'rejected' and coalesce(${c.nameSim}, 1) < ${RECONCILE_NAME_SIM_MIN}`);
   if (filter?.onlyMultiSource) conds.push(sql`${c.matched} = true and ${c.supplierCount} > 1 and ${c.matchStatus} = 'auto'`);
+  // İnceleme gerekli = otomatik-devralınabilir değil (düşük isim benzerliği veya çok tedarikçi), şüpheli değil,
+  // henüz devralınmamış — devralma kartındaki "İnceleme gerekli" sayısıyla aynı küme.
+  if (filter?.onlyNeedsReview) conds.push(sql`${c.matched} = true and ${c.matchStatus} = 'auto' and ${c.adoptedMscId} is null
+    and not (coalesce(${c.marginPct},0) > ${RECONCILE_SUSPICIOUS_MARGIN} or coalesce(${c.costTry},0) <= 0.01)
+    and (coalesce(${c.nameSim}, 1) < ${RECONCILE_NAME_SIM_MIN} or ${c.supplierCount} > 1)`);
   if (filter?.onlyRejected) conds.push(eq(c.matchStatus, "rejected"));
   return conds.length ? and(...conds) : undefined;
 }

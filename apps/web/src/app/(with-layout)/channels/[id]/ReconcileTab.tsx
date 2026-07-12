@@ -18,7 +18,7 @@ import { MatchResolveModal } from "./MatchResolveModal";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
-type Filt = "all" | "matched" | "siteonly" | "lowmargin" | "loss" | "adopted";
+type Filt = "all" | "matched" | "siteonly" | "needsreview" | "suspicious" | "lowmargin" | "loss" | "adopted";
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return <div className="rounded-lg border bg-card px-4 py-3"><div className="text-xs text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${tone ?? ""}`}>{value}</div></div>;
@@ -132,6 +132,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
     onlyMatched: filt === "matched", onlySiteOnly: filt === "siteonly", onlyAdopted: filt === "adopted",
     onlyLowMargin: filt === "lowmargin", onlyLoss: filt === "loss",
+    onlyNeedsReview: filt === "needsreview", onlySuspicious: filt === "suspicious",
   }), [channelId, filt]);
 
   const columns = React.useMemo<ColumnDef<ReconcileItemRow, unknown>[]>(() => [
@@ -165,7 +166,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
       : <span className="text-xs text-muted-foreground">—</span> },
   ], []);
 
-  const filters = (["all", "matched", "siteonly", "lowmargin", "loss", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", lowmargin: "Kârsız / Düşük", loss: "Zararına", adopted: "Devralınan" }[k] }));
+  const filters = (["all", "matched", "siteonly", "needsreview", "suspicious", "lowmargin", "loss", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", needsreview: "İnceleme Gerekli", suspicious: "Şüpheli", lowmargin: "Kârsız / Düşük", loss: "Zararına", adopted: "Devralınan" }[k] }));
   const brandOpts: SelectOption[] = (catalog?.brands ?? []).map((i) => ({ value: i.value, label: i.value }));
   const unitOpts: SelectOption[] = (catalog?.units ?? []).map((i) => ({ value: i.value, label: i.value }));
   const vatOpts: SelectOption[] = (catalog?.vats ?? []).map((i) => ({ value: i.value, label: `%${i.value}` }));
