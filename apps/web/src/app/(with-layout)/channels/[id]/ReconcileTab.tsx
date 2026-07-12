@@ -38,6 +38,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const [selIds, setSelIds] = React.useState<string[]>([]);
   const [confirm, setConfirm] = React.useState<null | "all" | "selected" | "undo">(null);
   const [zeroMargin, setZeroMargin] = React.useState(false);
+  const [detail, setDetail] = React.useState<ReconcileItemRow | null>(null);
   const adoptCancelRef = React.useRef(false);
   const [resolveId, setResolveId] = React.useState<string | null>(null);
   // Havuzda olmayanları manuel alana taşıma (taksonomi seçimi ile)
@@ -134,7 +135,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   }), [channelId, filt]);
 
   const columns = React.useMemo<ColumnDef<ReconcileItemRow, unknown>[]>(() => [
-    { accessorKey: "wooName", header: "Site Ürünü", cell: ({ row }) => <span className="block max-w-[240px] truncate">{row.original.wooName}</span> },
+    { accessorKey: "wooName", header: "Site Ürünü", cell: ({ row }) => <button type="button" onClick={(e) => { e.stopPropagation(); setDetail(row.original); }} className="block max-w-[240px] truncate text-left hover:text-primary hover:underline" title="Detay özeti">{row.original.wooName}</button> },
     { accessorKey: "feedName", header: "Havuz Ürünü", enableSorting: false, cell: ({ row }) => row.original.matched ? <span className="block max-w-[220px] truncate text-muted-foreground">{row.original.feedName ?? "—"}</span> : <Badge variant="outline">havuzda yok</Badge> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="font-mono text-xs">{row.original.sku || "—"}</span> },
     { accessorKey: "wooPrice", header: "Site Fiyatı", cell: ({ row }) => <span className="tabular-nums">{tl(row.original.wooPrice)}</span> },
@@ -339,6 +340,37 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
       </Modal>
 
       <MatchResolveModal itemId={resolveId} onClose={() => setResolveId(null)} onResolved={() => { setReloadKey((k) => k + 1); loadAdopt(); getReconcileStatus(channelId).then(setSum); }} />
+
+      <Modal open={detail !== null} onClose={() => setDetail(null)} title="Ürün Detay Özeti" className="max-w-lg">
+        {detail && (() => {
+          const d = detail;
+          const profit = d.wooPrice != null && d.costTry != null ? Number(d.wooPrice) - Number(d.costTry) : null;
+          const Row = ({ k, v, tone }: { k: string; v: React.ReactNode; tone?: string }) => (
+            <div className="flex items-center justify-between gap-3 border-b py-1.5 last:border-0"><span className="text-xs text-muted-foreground">{k}</span><span className={`text-sm font-medium tabular-nums ${tone ?? ""}`}>{v}</span></div>
+          );
+          return (
+            <div className="space-y-3">
+              <div className="rounded-md bg-muted/40 p-2.5">
+                <div className="text-sm font-semibold">{d.wooName}</div>
+                <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"><span className="font-mono">{d.sku || "SKU yok"}</span> · Site ürün #{d.wooId}</div>
+              </div>
+              <div>
+                <Row k="Havuz Eşleşmesi" v={d.matched ? (d.feedName ?? "—") : <Badge variant="outline">havuzda yok</Badge>} />
+                {d.matched && <Row k="Tedarikçi Sayısı" v={d.supplierCount} />}
+                {d.matched && d.nameSim != null && <Row k="Ad Benzerliği" v={pct(Number(d.nameSim) * 100)} />}
+                <Row k="Site Fiyatı" v={tl(d.wooPrice)} />
+                <Row k="Net Maliyet" v={tl(d.costTry)} tone={d.costTry == null ? "text-muted-foreground" : ""} />
+                {d.listTry != null && <Row k="Liste (ham)" v={tl(d.listTry)} />}
+                <Row k="Elde Edilen Kâr" v={profit == null ? "—" : tl(profit)} tone={profit == null ? "text-muted-foreground" : profit < 0 ? "text-destructive" : "text-emerald-600"} />
+                <Row k="Marj" v={pct(d.marginPct)} tone={d.marginPct == null ? "text-muted-foreground" : Number(d.marginPct) < 0 ? "text-destructive" : Number(d.marginPct) < 10 ? "text-amber-600" : "text-emerald-600"} />
+                {d.proposedPrice != null && <Row k="Önerilen Fiyat" v={tl(d.proposedPrice)} />}
+                <Row k="Stok" v={d.wooStock ?? "—"} />
+                <Row k="Durum" v={d.adoptedMscId ? <Link href={`/msc/${d.adoptedMscId}`} className="text-primary hover:underline">Devralındı → kart</Link> : <Badge variant="secondary">devralınmadı</Badge>} />
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
     </div>
   );
 }

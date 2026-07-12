@@ -1,5 +1,5 @@
 "use server";
-import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, searchMscBySku, listDistinctBrands, getBrandMargins, saveBrandMargins, type PricingRuleInput, type PricingRuleRow, type MscSkuHit } from "@velocity/db";
+import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, searchMscBySku, type PricingRuleInput, type PricingRuleRow, type MscSkuHit } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { syncAllPublishedPrices } from "../msc/[id]/publishActions";
 
@@ -35,21 +35,4 @@ export async function removePricingRule(id: string): Promise<{ ok: boolean; sync
   await deletePricingRules(tid, [id]);
   const s = await syncAllPublishedPrices();
   return { ok: true, synced: s.updated, failed: s.failed };
-}
-
-// ——— Marka-bazlı marj (toplu) ———
-export async function fetchBrandMargins(): Promise<{ brands: string[]; margins: Record<string, number> }> {
-  const tid = await currentTenantId();
-  if (!tid) return { brands: [], margins: {} };
-  const [brands, margins] = await Promise.all([listDistinctBrands(tid), getBrandMargins(tid)]);
-  return { brands, margins: Object.fromEntries(margins.map((m) => [m.brand, m.percent])) };
-}
-export async function saveBrandMarginsAction(entries: { brand: string; percent: number }[]): Promise<{ ok: boolean; error?: string; synced?: number; failed?: number }> {
-  const tid = await currentTenantId();
-  if (!tid) return { ok: false, error: "Oturum yok." };
-  try {
-    await saveBrandMargins(tid, entries);
-    const s = await syncAllPublishedPrices();
-    return { ok: true, synced: s.updated, failed: s.failed };
-  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

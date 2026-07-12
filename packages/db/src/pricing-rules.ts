@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -81,59 +81,4 @@ export async function deletePricingRules(tenantId: string, ids: string[]): Promi
   await withTenant(tenantId, async (tx) => {
     await tx.delete(schema.pricingRules).where(and(inArray(schema.pricingRules.id, ids)));
   });
-}
-
-// ——— Marka-bazlı marj (toplu) ———
-// Marka-marj kuralı = tek koşullu (brand eq X) + percent fiyat kuralı. Ad kalıbı: "Marka: <X>".
-const BRAND_RULE_PRIORITY = 50;
-function isBrandMarginRule(r: PricingRuleRow): string | null {
-  if (r.effectType !== "percent" || r.conditions.length !== 1) return null;
-  const c = r.conditions[0];
-  return c.field === "brand" && c.operator === "eq" && c.value.trim() ? c.value.trim() : null;
-}
-
-/** Sistemdeki ürünlerin (MSC) markaları — boş olmayan, tekil, alfabetik. */
-export async function listDistinctBrands(tenantId: string): Promise<string[]> {
-  return withTenant(tenantId, async (tx) => {
-    const rows = await tx.execute(sql`
-      select distinct trim(brand) as brand from master_stock_cards
-      where tenant_id = ${tenantId} and brand is not null and trim(brand) <> ''
-      order by 1
-    `);
-    return (rows as unknown as { brand: string }[]).map((r) => r.brand);
-  });
-}
-
-export interface BrandMargin { brand: string; percent: number; ruleId: string | null }
-/** Mevcut marka-marj kurallarını {brand → percent} olarak döner. */
-export async function getBrandMargins(tenantId: string): Promise<BrandMargin[]> {
-  const rules = await listPricingRules(tenantId);
-  const out: BrandMargin[] = [];
-  for (const r of rules) {
-    const brand = isBrandMarginRule(r);
-    if (brand) out.push({ brand, percent: parseFloat(r.effectValue) || 0, ruleId: r.id });
-  }
-  return out;
-}
-
-/** Toplu marka-marj kaydı: percent>0 → kuralı upsert; boş/0 → varsa sil. Yalnız marka-marj kuralları yönetilir. */
-export async function saveBrandMargins(tenantId: string, entries: { brand: string; percent: number }[]): Promise<void> {
-  const existing = await getBrandMargins(tenantId);
-  const byBrand = new Map(existing.map((e) => [e.brand.toLocaleLowerCase("tr-TR"), e]));
-  for (const e of entries) {
-    const brand = e.brand.trim();
-    if (!brand) continue;
-    const cur = byBrand.get(brand.toLocaleLowerCase("tr-TR"));
-    if (!e.percent || e.percent === 0) {
-      if (cur?.ruleId) await deletePricingRules(tenantId, [cur.ruleId]);
-      continue;
-    }
-    const input: PricingRuleInput = {
-      name: `Marka: ${brand}`, channelId: null, conditionLogic: "and",
-      effectType: "percent", effectValue: String(e.percent), priority: BRAND_RULE_PRIORITY, isActive: true,
-      conditions: [{ field: "brand", operator: "eq", value: brand }],
-    };
-    if (cur?.ruleId) await updatePricingRule(tenantId, cur.ruleId, input);
-    else await createPricingRule(tenantId, input);
-  }
 }
