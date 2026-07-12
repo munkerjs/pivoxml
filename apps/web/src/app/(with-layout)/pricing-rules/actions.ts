@@ -1,7 +1,7 @@
 "use server";
 import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, searchMscBySku, type PricingRuleInput, type PricingRuleRow, type MscSkuHit } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { syncAllPublishedPrices } from "../msc/[id]/publishActions";
+import { enqueueManualSync } from "@/lib/manualSync/queue";
 
 export async function searchProductsForRule(query: string): Promise<MscSkuHit[]> {
   const tid = await currentTenantId();
@@ -15,7 +15,7 @@ export async function fetchPricingRules(): Promise<PricingRuleRow[]> {
   return listPricingRules(tid);
 }
 
-export async function savePricingRule(id: string | null, input: PricingRuleInput): Promise<{ ok: boolean; error?: string; synced?: number; failed?: number }> {
+export async function savePricingRule(id: string | null, input: PricingRuleInput): Promise<{ ok: boolean; error?: string; queued?: boolean }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!input.name.trim()) return { ok: false, error: "Kural adı gerekli." };
@@ -23,16 +23,17 @@ export async function savePricingRule(id: string | null, input: PricingRuleInput
   try {
     if (id) await updatePricingRule(tid, id, input);
     else await createPricingRule(tid, input);
-    // Kural değişti → yayında olan tüm ürünlerin site fiyatları yeniden hesaplanır.
-    const s = await syncAllPublishedPrices();
-    return { ok: true, synced: s.updated, failed: s.failed };
+    // Kural değişti → yayındaki tüm ürünlerin fiyatları ARKA PLANDA (worker) yeniden hesaplanıp
+    // kanallara basılır. Senkron kanal çağrıları uzun sürdüğü için isteği bloklamayız (modal donmaz).
+    const q = await enqueueManualSync({ tenantId: tid, trigger: "manual", scope: "all" });
+    return { ok: true, queued: q.queued };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-export async function removePricingRule(id: string): Promise<{ ok: boolean; synced?: number; failed?: number }> {
+export async function removePricingRule(id: string): Promise<{ ok: boolean; queued?: boolean }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false };
   await deletePricingRules(tid, [id]);
-  const s = await syncAllPublishedPrices();
-  return { ok: true, synced: s.updated, failed: s.failed };
+  const q = await enqueueManualSync({ tenantId: tid, trigger: "manual", scope: "all" });
+  return { ok: true, queued: q.queued };
 }

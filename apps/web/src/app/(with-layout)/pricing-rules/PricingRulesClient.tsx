@@ -1,13 +1,16 @@
 "use client";
 import React, { useState } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, X, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, X, Search, SlidersHorizontal, Columns3, Check } from "lucide-react";
 import type { PricingRuleRow, BrandCategoryFacets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
+import { Offcanvas } from "@/components/ui/Offcanvas";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import { FIELD_LABELS, OPERATOR_LABELS, type PrField, type PrOperator } from "@/lib/msc/pricingRules";
@@ -16,6 +19,12 @@ import { fetchPricingRules, savePricingRule, removePricingRule, searchProductsFo
 const sel = "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const FIELDS: PrField[] = ["sku", "category", "brand", "name"];
 const OPS: PrOperator[] = ["eq", "contains", "starts_with", "in_list", "not_in_list"];
+
+type ColKey = "priority" | "name" | "conditions" | "effect" | "scope" | "status";
+const COL_LABELS: Record<ColKey, string> = {
+  priority: "Öncelik", name: "Ad", conditions: "Koşullar", effect: "Etki", scope: "Kapsam", status: "Durum",
+};
+const COL_ORDER: ColKey[] = ["priority", "name", "conditions", "effect", "scope", "status"];
 
 interface Cond { field: PrField; operator: PrOperator; value: string }
 interface Draft {
@@ -39,6 +48,29 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [saving, setSaving] = useState(false);
+
+  // Filtreler (offcanvas) + sütun görünürlüğü.
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [fName, setFName] = useState("");
+  const [fField, setFField] = useState<"all" | PrField>("all");   // koşul türü (kural bu alanda koşul içeriyor mu)
+  const [fScope, setFScope] = useState<"all" | "site" | string>("all"); // kapsam: tümü / tüm siteler / belirli kanal
+  const [fStatus, setFStatus] = useState<"all" | "active" | "passive">("all");
+  const [colVis, setColVis] = useState<Record<ColKey, boolean>>(
+    { priority: true, name: true, conditions: true, effect: true, scope: true, status: true },
+  );
+
+  const activeFilters = (fName.trim() ? 1 : 0) + (fField !== "all" ? 1 : 0) + (fScope !== "all" ? 1 : 0) + (fStatus !== "all" ? 1 : 0);
+  const resetFilters = () => { setFName(""); setFField("all"); setFScope("all"); setFStatus("all"); };
+
+  const filtered = rules.filter((r) => {
+    if (fName.trim() && !r.name.toLowerCase().includes(fName.trim().toLowerCase())) return false;
+    if (fField !== "all" && !r.conditions.some((c) => c.field === fField)) return false;
+    if (fScope === "site" && r.channelId !== null) return false;
+    if (fScope !== "all" && fScope !== "site" && r.channelId !== fScope) return false;
+    if (fStatus === "active" && !r.isActive) return false;
+    if (fStatus === "passive" && r.isActive) return false;
+    return true;
+  });
 
   const channelName = (id: string | null) => (id ? channels.find((c) => c.id === id)?.name ?? "?" : "Tüm siteler");
   const reload = async () => setRules(await fetchPricingRules());
@@ -67,55 +99,79 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
         priority: parseInt(draft.priority) || 100, isActive: draft.isActive,
         conditions: draft.conditions.filter((c) => c.value.trim() !== "" || c.operator === "eq"),
       });
-      if (r.ok) { toast.success(r.synced ? `Kaydedildi · yayındaki ${r.synced} üründe fiyat güncellendi` : "Kaydedildi"); setOpen(false); reload(); }
+      if (r.ok) { toast.success(r.queued ? "Kaydedildi · yayındaki fiyatlar arka planda güncelleniyor" : "Kaydedildi"); setOpen(false); reload(); }
       else toast.error(r.error ?? "Kaydedilemedi");
     } finally { setSaving(false); }
   };
 
   const del = async (r: PricingRuleRow) => {
     if (!(await confirmDialog({ text: `"${r.name}" silinsin mi?`, danger: true, confirmText: "Sil" }))) return;
-    const res = await removePricingRule(r.id); toast.success(res.synced ? `Silindi · yayındaki ${res.synced} üründe fiyat güncellendi` : "Silindi"); reload();
+    const res = await removePricingRule(r.id); toast.success(res.queued ? "Silindi · yayındaki fiyatlar arka planda güncelleniyor" : "Silindi"); reload();
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-3">
         <p className="max-w-3xl text-sm text-muted-foreground">Marka, kategori veya SKU'ya göre ürün gruplarına <strong>ekstra kâr</strong> ekleyen kurallar. Bir ürün kurala takıldığında, o ürünün <strong>satış fiyatı her güncellendiğinde</strong> (XML senkronu, fiyat kuralı değişikliği veya yeniden fiyatlandırma) kural otomatik uygulanır ve kanallara (site/pazaryeri) o fiyat gider — kural KDV hariç satış fiyatının üzerine işler, eşleşen tüm aktif kurallar öncelik sırasıyla kümülatif uygulanır.</p>
-        <Button onClick={openNew}><Plus className="size-4" /> Yeni Kural</Button>
+        <Button onClick={openNew} className="shrink-0"><Plus className="size-4" /> Yeni Kural</Button>
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="outline" size="sm" onClick={() => setFilterOpen(true)}>
+          <SlidersHorizontal className="size-4" /> Filtreler
+          {activeFilters > 0 && <Badge variant="secondary" className="ml-1 px-1.5">{activeFilters}</Badge>}
+        </Button>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground tabular-nums">{filtered.length} / {rules.length} kural</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm"><Columns3 className="size-4" /> Sütunlar</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {COL_ORDER.map((k) => (
+                <DropdownMenuItem key={k} onSelect={(e) => e.preventDefault()} onClick={() => setColVis((v) => ({ ...v, [k]: !v[k] }))}>
+                  <Check className={cn("size-4", colVis[k] ? "opacity-100" : "opacity-0")} /> {COL_LABELS[k]}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2 font-medium">Öncelik</th>
-              <th className="px-3 py-2 font-medium">Ad</th>
-              <th className="px-3 py-2 font-medium">Koşullar</th>
-              <th className="px-3 py-2 font-medium">Etki</th>
-              <th className="px-3 py-2 font-medium">Kapsam</th>
-              <th className="px-3 py-2 font-medium">Durum</th>
+              {colVis.priority && <th className="px-3 py-2 font-medium">Öncelik</th>}
+              {colVis.name && <th className="px-3 py-2 font-medium">Ad</th>}
+              {colVis.conditions && <th className="px-3 py-2 font-medium">Koşullar</th>}
+              {colVis.effect && <th className="px-3 py-2 font-medium">Etki</th>}
+              {colVis.scope && <th className="px-3 py-2 font-medium">Kapsam</th>}
+              {colVis.status && <th className="px-3 py-2 font-medium">Durum</th>}
               <th className="px-3 py-2" />
             </tr>
           </thead>
           <tbody>
-            {rules.length === 0 && <tr><td colSpan={7} className="px-3 py-10 text-center text-muted-foreground">Henüz kural yok. &quot;Yeni Kural&quot; ile başlayın.</td></tr>}
-            {rules.map((r) => (
+            {filtered.length === 0 && <tr><td colSpan={COL_ORDER.length + 1} className="px-3 py-10 text-center text-muted-foreground">{rules.length === 0 ? <>Henüz kural yok. &quot;Yeni Kural&quot; ile başlayın.</> : "Filtreye uyan kural yok."}</td></tr>}
+            {filtered.map((r) => (
               <tr key={r.id} className="border-t">
-                <td className="px-3 py-2 tabular-nums text-muted-foreground">{r.priority}</td>
-                <td className="px-3 py-2 font-medium">{r.name}</td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-1">
-                    {r.conditions.map((c, i) => (
-                      <span key={i} className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
-                        {FIELD_LABELS[c.field as PrField]} <span className="text-muted-foreground">{OPERATOR_LABELS[c.operator as PrOperator]}</span> <b>{c.value}</b>
-                        {i < r.conditions.length - 1 && <span className="ml-1 text-primary">{r.conditionLogic === "or" ? "VEYA" : "VE"}</span>}
-                      </span>
-                    ))}
-                  </div>
-                </td>
-                <td className="px-3 py-2"><Badge variant={parseFloat(r.effectValue) >= 0 ? "success" : "destructive"}>{fmtEffect(r.effectType, r.effectValue)}</Badge></td>
-                <td className="px-3 py-2 text-muted-foreground">{channelName(r.channelId)}</td>
-                <td className="px-3 py-2">{r.isActive ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}</td>
+                {colVis.priority && <td className="px-3 py-2 tabular-nums text-muted-foreground">{r.priority}</td>}
+                {colVis.name && <td className="px-3 py-2 font-medium">{r.name}</td>}
+                {colVis.conditions && (
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-1">
+                      {r.conditions.map((c, i) => (
+                        <span key={i} className="rounded bg-muted px-1.5 py-0.5 text-[11px]">
+                          {FIELD_LABELS[c.field as PrField]} <span className="text-muted-foreground">{OPERATOR_LABELS[c.operator as PrOperator]}</span> <b>{c.value}</b>
+                          {i < r.conditions.length - 1 && <span className="ml-1 text-primary">{r.conditionLogic === "or" ? "VEYA" : "VE"}</span>}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                )}
+                {colVis.effect && <td className="px-3 py-2"><Badge variant={parseFloat(r.effectValue) >= 0 ? "success" : "destructive"}>{fmtEffect(r.effectType, r.effectValue)}</Badge></td>}
+                {colVis.scope && <td className="px-3 py-2 text-muted-foreground">{channelName(r.channelId)}</td>}
+                {colVis.status && <td className="px-3 py-2">{r.isActive ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}</td>}
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
                     <Button variant="ghost" size="icon" onClick={() => openEdit(r)}><Pencil className="size-4" /></Button>
@@ -127,6 +183,45 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
           </tbody>
         </table>
       </div>
+
+      <Offcanvas open={filterOpen} onClose={() => setFilterOpen(false)} title="Filtreler"
+        footer={
+          <div className="flex justify-between gap-2">
+            <Button variant="ghost" size="sm" onClick={resetFilters} disabled={activeFilters === 0}>Temizle</Button>
+            <Button size="sm" onClick={() => setFilterOpen(false)}>Uygula</Button>
+          </div>
+        }>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Ad</Label>
+            <Input value={fName} onChange={(e) => setFName(e.target.value)} placeholder="Kural adında ara…" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Koşul Türü</Label>
+            <select className={sel} value={fField} onChange={(e) => setFField(e.target.value as "all" | PrField)}>
+              <option value="all">Tümü</option>
+              {FIELDS.map((f) => <option key={f} value={f}>{FIELD_LABELS[f]}</option>)}
+            </select>
+            <p className="text-[11px] text-muted-foreground">Bu alanda koşul içeren kurallar.</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Kapsam</Label>
+            <select className={sel} value={fScope} onChange={(e) => setFScope(e.target.value)}>
+              <option value="all">Tümü</option>
+              <option value="site">Tüm siteler (kanalsız)</option>
+              {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Durum</Label>
+            <select className={sel} value={fStatus} onChange={(e) => setFStatus(e.target.value as "all" | "active" | "passive")}>
+              <option value="all">Tümü</option>
+              <option value="active">Aktif</option>
+              <option value="passive">Pasif</option>
+            </select>
+          </div>
+        </div>
+      </Offcanvas>
 
       <Modal open={open} onClose={() => setOpen(false)} title={editId ? "Kuralı Düzenle" : "Yeni Kural"} className="max-w-4xl">
         <div className="space-y-4">
