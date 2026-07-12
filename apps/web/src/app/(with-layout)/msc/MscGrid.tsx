@@ -15,7 +15,7 @@ import { RangeSlider } from "@/components/ui/RangeSlider";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2 } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
@@ -111,6 +111,21 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     const r = await deleteMscs(selIds);
     setBulkBusy(false);
     if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna taşındı`); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Silinemedi");
+  };
+  const runBulkRestore = async () => {
+    setBulkBusy(true);
+    const r = await restoreMscsAction(selIds);
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`${r.restored ?? selIds.length} ürün geri alındı`); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Geri alınamadı");
+  };
+  const runBulkPurge = async () => {
+    if (!(await confirmDialog({ title: "Kalıcı Sil", text: `Seçili ${selIds.length} ürün KALICI silinecek — geri alınamaz. Bağlı yayın kayıtları da silinir. Emin misiniz?`, danger: true, confirmText: "Kalıcı Sil" }))) return;
+    setBulkBusy(true);
+    const r = await purgeMscsAction(selIds);
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`${r.purged ?? selIds.length} ürün kalıcı silindi`); setSelIds([]); setReloadKey((k) => k + 1); }
     else toast.error(r.error ?? "Silinemedi");
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -248,6 +263,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         </div>
       </div>
     )}
+    {trash && selIds.length > 0 && (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
+        <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkRestore}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />} Toplu Geri Al ({selIds.length})</Button>
+          <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkPurge}><Trash2 className="size-4" /> Kalıcı Sil ({selIds.length})</Button>
+        </div>
+      </div>
+    )}
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff)}
@@ -260,8 +285,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
       initialData={reloadKey === 0 ? initialData : undefined}
-      enableSelection={manual}
-      onSelectionChange={manual ? setSelIds : undefined}
+      enableSelection={manual || trash}
+      onSelectionChange={manual || trash ? setSelIds : undefined}
       rowActions={(r): RowAction[] => trash
         ? [{ label: "Geri Al", onClick: () => restoreMsc(r) }, { label: "Kalıcı Sil", danger: true, onClick: () => purgeMsc(r) }]
         : [{ label: "Sil", danger: true, onClick: () => setDel(r) }]}
