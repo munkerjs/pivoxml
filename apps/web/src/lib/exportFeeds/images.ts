@@ -4,6 +4,7 @@
 import { mkdir, writeFile, readdir, rm, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { safeFetch } from "../safeFetch";
 
 const ROOT = path.join(process.cwd(), "public", "uploads", "export-images");
 const MAX_BYTES = 8 * 1024 * 1024; // görsel başına 8MB üst sınır
@@ -53,7 +54,7 @@ export async function mirrorExportImages(exportId: string, urls: string[], base:
       return;
     }
     try {
-      const res = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; VelocityBot/1.0)" }, signal: AbortSignal.timeout(15000) });
+      const res = await safeFetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; VelocityBot/1.0)" }, signal: AbortSignal.timeout(15000) });
       if (!res.ok) return; // başarısız → map'e girmez → XML'de atlanır
       const type = (res.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       const ext = EXT_BY_TYPE[type] || extFromUrl(url) || "jpg";

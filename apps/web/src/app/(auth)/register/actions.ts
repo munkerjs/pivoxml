@@ -23,7 +23,7 @@ export async function registerAction(formData: FormData): Promise<RegisterResult
   if (!settings.registrationOpen) return { ok: false, error: "Kayıt şu anda kapalı." };
 
   if (!fullName || !companyName || !email || !password) return { ok: false, error: "Zorunlu alanları doldurun." };
-  if (password.length < 6) return { ok: false, error: "Şifre en az 6 karakter olmalı." };
+  if (password.length < 8) return { ok: false, error: "Şifre en az 8 karakter olmalı." };
   if (password !== passwordConfirm) return { ok: false, error: "Şifreler eşleşmiyor." };
   if (!kvkk || !privacy)
     return { ok: false, error: "KVKK ve Gizlilik onayı zorunludur." };

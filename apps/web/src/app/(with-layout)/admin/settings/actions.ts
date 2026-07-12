@@ -7,6 +7,11 @@ import { saveUploadedImage } from "@/lib/uploads";
 export async function saveSettings(formData: FormData): Promise<void> {
   await requirePlatformAdmin();
   const str = (k: string) => String(formData.get(k) ?? "");
+  // Renk değerleri <style> içine enjekte edildiği için sunucuda hex doğrula (breakout XSS engeli).
+  const hex = (k: string, fallback: string) => {
+    const v = str(k).trim();
+    return /^#[0-9a-fA-F]{6}$/.test(v) ? v : fallback;
+  };
   const logoFile = formData.get("logoFile");
   const faviconFile = formData.get("faviconFile");
   const ogImageFile = formData.get("ogImageFile");
@@ -49,8 +54,8 @@ export async function saveSettings(formData: FormData): Promise<void> {
     paymentSalt: str("paymentSalt"),
     paymentTestMode: formData.get("paymentTestMode") === "on",
     gracePeriodDays: Math.max(0, parseInt(String(formData.get("gracePeriodDays") ?? "7"), 10) || 7),
-    themePrimary: str("themePrimary") || "#4f46e5",
-    themeSecondary: str("themeSecondary") || "#64748b",
+    themePrimary: hex("themePrimary", "#4f46e5"),
+    themeSecondary: hex("themeSecondary", "#64748b"),
     whatsappNumber: str("whatsappNumber") || null,
     seoMetaTitle: str("seoMetaTitle") || null,
     seoMetaDescription: str("seoMetaDescription") || null,

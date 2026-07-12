@@ -1,4 +1,5 @@
 import type { ChannelCredentials } from "@velocity/db";
+import { safeFetch } from "../safeFetch";
 
 /** WooCommerce REST kök: <mağaza>/wp-json/wc/v3 */
 function apiBase(storeUrl: string): string {
@@ -14,7 +15,7 @@ function authHeader(cred: ChannelCredentials): string {
 }
 
 export async function wooRequest(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
-  return fetch(apiBase(cred.storeUrl) + path, {
+  return safeFetch(apiBase(cred.storeUrl) + path, {
     ...init,
     headers: { Authorization: authHeader(cred), "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
@@ -23,7 +24,7 @@ export async function wooRequest(cred: ChannelCredentials, path: string, init?: 
 /** WordPress core REST (wp/v2) — medya silme vb. NOT: yalnız Application Password ile güvenilir çalışır. */
 export async function wpV2Request(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
   const base = cred.storeUrl.replace(/\/+$/, "") + "/wp-json/wp/v2";
-  return fetch(base + path, {
+  return safeFetch(base + path, {
     ...init,
     headers: { Authorization: authHeader(cred), "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });

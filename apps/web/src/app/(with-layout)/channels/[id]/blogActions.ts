@@ -2,6 +2,7 @@
 import { getChannelCredentials, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getChannel, setChannelSettings, listGeneratedTitles, listPublishedProductLinksForChannel, logAiUsage, type ChannelCredentials } from "@velocity/db";
 import { randomUUID } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
+import { safeFetch } from "@/lib/safeFetch";
 import { wpV2Request } from "@/lib/woo/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta, seoMetaKeys, type SeoPlugin } from "@/lib/msc/seoMeta";
@@ -287,7 +288,7 @@ export async function uploadImageToWp(channelId: string, imageUrl: string, alt: 
       const keys = tid ? await getImageProviderKeysForTenant(tid) : { unsplash: null };
       if (keys.unsplash) { try { await fetch(`${downloadTrigger}${downloadTrigger.includes("?") ? "&" : "?"}client_id=${keys.unsplash}`); } catch { /* tetikleme başarısız — kritik değil */ } }
     }
-    const img = await fetch(imageUrl);
+    const img = await safeFetch(imageUrl);
     if (!img.ok) return { ok: false, error: `Görsel indirilemedi (HTTP ${img.status}).` };
     const contentType = img.headers.get("content-type") || "image/jpeg";
     const buf = Buffer.from(await img.arrayBuffer());
@@ -326,7 +327,7 @@ export async function generateAiBlogImage(channelId: string, prompt: string, pos
     let promptText = prompt.trim();
     if (referenceImageUrl) {
       try {
-        const ri = await fetch(referenceImageUrl, { signal: AbortSignal.timeout(20_000) });
+        const ri = await safeFetch(referenceImageUrl, { signal: AbortSignal.timeout(20_000) });
         if (ri.ok) {
           const ct = ri.headers.get("content-type") || "image/jpeg";
           if (ct.startsWith("image/")) {

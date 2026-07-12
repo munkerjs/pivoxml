@@ -3,6 +3,7 @@ import { ArrowLeft, Store, Truck, Info } from "lucide-react";
 import { currentSupplier } from "@/lib/tenant";
 import { getDiscoverDetail } from "@velocity/db";
 import { Badge } from "@/components/ui/badge";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import { OrderBox } from "./OrderBox";
 
 const money = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -63,7 +64,7 @@ export default async function DiscoverDetailPage({ params }: { params: Promise<{
           {(detail.description || detail.longDescription) && (
             <div className="space-y-1">
               <h2 className="text-sm font-semibold">Açıklama</h2>
-              <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert" dangerouslySetInnerHTML={{ __html: detail.longDescription || detail.description || "" }} />
+              <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert" dangerouslySetInnerHTML={{ __html: sanitizeHtml(detail.longDescription || detail.description || "") }} />
             </div>
           )}
 

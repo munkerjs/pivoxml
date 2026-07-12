@@ -2,6 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import type { FeedProductRow, ProductHistoryRow } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -142,10 +143,10 @@ export function ProductView({ feedId, product, meta, history, allFields, back, s
               <CardHeader className="pb-2"><CardTitle className="text-sm">Açıklama</CardTitle></CardHeader>
               <CardContent className="space-y-2 text-sm">
                 {product.shortDescription && (/<[a-z][\s\S]*>/i.test(product.shortDescription)
-                  ? <div className="prose prose-sm max-w-none font-medium dark:prose-invert" dangerouslySetInnerHTML={{ __html: product.shortDescription }} />
+                  ? <div className="prose prose-sm max-w-none font-medium dark:prose-invert" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.shortDescription) }} />
                   : <p className="font-medium">{product.shortDescription}</p>)}
                 {product.description && (/<[a-z][\s\S]*>/i.test(product.description)
-                  ? <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert" dangerouslySetInnerHTML={{ __html: product.description }} />
+                  ? <div className="prose prose-sm max-w-none text-muted-foreground dark:prose-invert" dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.description) }} />
                   : <p className="whitespace-pre-wrap text-muted-foreground">{product.description}</p>)}
               </CardContent>
             </Card>

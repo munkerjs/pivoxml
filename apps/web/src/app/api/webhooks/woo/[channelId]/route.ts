@@ -22,11 +22,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
   if (!ch.active) return NextResponse.json({ ok: false, error: "inactive" }, { status: 200 });
 
   const rawBody = await req.text();
-  // Gizli anahtar tanımlıysa imza ZORUNLU (tanımsızsa kurulum aşaması — kabul et ama uyar).
-  if (ch.webhookSecret) {
-    if (!validSignature(rawBody, ch.webhookSecret, req.headers.get("x-wc-webhook-signature"))) {
-      return NextResponse.json({ ok: false, error: "signature" }, { status: 401 });
-    }
+  // İmza KOŞULSUZ ZORUNLU. Gizli anahtar tanımlı değilse webhook kabul edilmez (imzasız sipariş
+  // enjeksiyonu engellenir — kanal oluştururken/ilk kurulumda secret üretilir).
+  if (!ch.webhookSecret) {
+    return NextResponse.json({ ok: false, error: "webhook_not_configured" }, { status: 401 });
+  }
+  if (!validSignature(rawBody, ch.webhookSecret, req.headers.get("x-wc-webhook-signature"))) {
+    return NextResponse.json({ ok: false, error: "signature" }, { status: 401 });
   }
   // Woo webhook kurulum "ping"i: body "webhook_id=..." gibi olur veya boştur → 200 dön.
   let payload: Record<string, unknown>;

@@ -7,6 +7,7 @@ import {
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
 import { buildFeedFetchHeaders } from "./auth";
+import { safeFetch } from "../safeFetch";
 import { syncManyPublished, markRemovedOnSites } from "../msc/publishCore";
 
 export interface RunSummary { total: number; inserted: number; updated: number; skipped: number }
@@ -58,7 +59,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     let res: Response;
     try {
-      res = await fetch(feed.xmlUrl, { headers });
+      res = await safeFetch(feed.xmlUrl, { headers });
       if (!res.ok || !res.body) { await fail("http_error", `HTTP ${res.status}`); yield { type: "error", message: `HTTP ${res.status}` }; return; }
     } catch (e) { const m = (e as Error).message; await fail("http_error", m); yield { type: "error", message: m }; return; }
 
