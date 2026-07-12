@@ -64,9 +64,10 @@ const PAGE_SIZE = 25;
 
 interface Filters {
   source: string; status: string; channelId: string; min: string; max: string; from: string; to: string; search: string;
-  customer: string; email: string; phone: string; taxId: string; orderNo: string; onlyProfit: boolean;
+  customer: string; email: string; phone: string; taxId: string; orderNo: string; onlyProfit: boolean; poolProfit: boolean;
 }
-const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", onlyProfit: false };
+// poolProfit varsayılan AÇIK: bekleme havuzu eşleşmeleri de kâra sayılır.
+const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", onlyProfit: false, poolProfit: true };
 
 export function AllOrders({ channels }: { channels: Channel[] }) {
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
@@ -105,7 +106,8 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
     customerName: f.customer || undefined, customerEmail: f.email || undefined,
     customerPhone: f.phone || undefined, customerTaxId: f.taxId || undefined,
     orderNumber: f.orderNo || undefined, onlyProfit: f.onlyProfit || undefined,
-  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.onlyProfit]);
+    excludePoolProfit: f.poolProfit ? undefined : true,
+  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.onlyProfit, f.poolProfit]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -164,7 +166,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
     setBulkStatus(""); load();
   };
 
-  const activeCount = (["source", "status", "channelId", "min", "max", "customer", "email", "phone", "taxId", "orderNo", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length;
+  const activeCount = (["source", "status", "channelId", "min", "max", "customer", "email", "phone", "taxId", "orderNo", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -238,10 +240,19 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
               onChange={(lo, hi) => { set("min", lo > 0 ? String(lo) : ""); set("max", hi < Math.max(1000, Math.ceil(stats.maxOrder)) ? String(hi) : ""); }} />
           </div>
 
-          <label className="flex items-center gap-2 border-t pt-3 text-sm">
-            <input type="checkbox" className="size-4 accent-primary" checked={f.onlyProfit} onChange={(e) => set("onlyProfit", e.target.checked)} />
-            Yalnız kârı hesaplanmış siparişler
-          </label>
+          <div className="space-y-2 border-t pt-3">
+            <p className="text-xs font-medium text-muted-foreground">Kâr Hesabı</p>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={f.poolProfit} onChange={(e) => set("poolProfit", e.target.checked)} />
+              <span>Bekleme havuzu eşleşmelerini de kâra say
+                <span className="block text-xs text-muted-foreground">Kapatırsan yalnız satış kartı (MSC) eşleşmeleri kâra girer.</span>
+              </span>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4 accent-primary" checked={f.onlyProfit} onChange={(e) => set("onlyProfit", e.target.checked)} />
+              Yalnız kârı hesaplanmış siparişler
+            </label>
+          </div>
           <p className="text-xs text-muted-foreground">Tarih aralığı üstteki kartta, hızlı arama üstteki kutuda.</p>
         </div>
       </Offcanvas>
@@ -310,8 +321,16 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
                   <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge></td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(o.totalAmount, o.currency)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
-                    {profit == null ? <span className="text-muted-foreground">—</span>
-                      : <span className={`font-medium ${profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{profit > 0 ? "+" : ""}{fmtMoney(profit)}</span>}
+                    {(() => {
+                      const pool = o.profitSource === "pool";
+                      if (profit == null || (!f.poolProfit && pool)) return <span className="text-muted-foreground">—</span>;
+                      return (
+                        <span className="inline-flex items-center gap-1">
+                          {pool && <Badge variant="outline" className="px-1 py-0 text-[10px]" title="Maliyet bekleme havuzundan eşleşti">havuz</Badge>}
+                          <span className={`font-medium ${profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{profit > 0 ? "+" : ""}{fmtMoney(profit)}</span>
+                        </span>
+                      );
+                    })()}
                   </td>
                   <td className="px-3 py-1.5 text-muted-foreground">{fmtDate(o.orderDate)}</td>
                   <td className="px-3 py-1.5 text-right">

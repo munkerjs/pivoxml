@@ -4,7 +4,7 @@
 // DİKKAT: worker tsx "@/" alias'ını çözmez → yalnız relative + @velocity/db import kullan.
 import {
   getChannelCredentials, listOrderSyncChannels, upsertOrders,
-  listChannelWooToMsc, listMscsByIdsOrSkus, findMscBySkuOrBarcode,
+  listChannelWooToMsc, listMscsByIdsOrSkus, findMscBySkuOrBarcode, reconcileFeedMatch,
   type ChannelCredentials, type MscRow, type OrderUpsertInput, type OrderSourceKind,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
@@ -80,7 +80,7 @@ async function applyWooCosts(tenantId: string, channelId: string, orders: Normal
   for (const o of orders) {
     for (const it of o.items) {
       const hit = (it.externalProductId && byWoo.get(it.externalProductId)) || (it.sku && bySku.get(it.sku)) || null;
-      if (hit) { it.unitCost = hit.cost; it.mscId = hit.mscId; it.vatRate = hit.vat; }
+      if (hit) { it.unitCost = hit.cost; it.mscId = hit.mscId; it.vatRate = hit.vat; it.costSource = "msc"; }
     }
   }
 }
@@ -102,7 +102,25 @@ async function applyMpCosts(tenantId: string, orders: NormalizedOrder[]): Promis
     for (const it of o.items) {
       const mscId = it.barcode ? mscIdByBarcode.get(it.barcode) : undefined;
       const info = mscId ? infoByMscId.get(mscId) : undefined;
-      if (mscId && info) { it.unitCost = info.cost; it.mscId = mscId; it.vatRate = info.vat; }
+      if (mscId && info) { it.unitCost = info.cost; it.mscId = mscId; it.vatRate = info.vat; it.costSource = "msc"; }
+    }
+  }
+}
+
+/** Bekleme havuzu yedeği: MSC eşleşmemiş satırların maliyetini feed ürünleriyle (SKU/barkod) çözer.
+ *  reconcileFeedMatch net (KDV-hariç) maliyet döner. Woo satırı zaten KDV-hariç; pazaryeri satırında
+ *  KDV oranı bilinmediği için (havuzda vat yok) kâr toUpsert'te null bırakılır (dürüst). */
+async function applyPoolCosts(tenantId: string, orders: NormalizedOrder[]): Promise<void> {
+  const keys = [...new Set(orders.flatMap((o) => o.items
+    .filter((i) => i.unitCost == null)
+    .flatMap((i) => [i.sku, i.barcode].filter((x): x is string => !!x))))];
+  if (!keys.length) return;
+  const match = await reconcileFeedMatch(tenantId, keys);
+  for (const o of orders) {
+    for (const it of o.items) {
+      if (it.unitCost != null) continue;
+      const hit = (it.sku && match[it.sku]) || (it.barcode && match[it.barcode]) || null;
+      if (hit && hit.costTry != null) { it.unitCost = hit.costTry; it.costSource = "pool"; }
     }
   }
 }
@@ -114,13 +132,17 @@ async function applyMpCosts(tenantId: string, orders: NormalizedOrder[]): Promis
 function toUpsert(o: NormalizedOrder, channelId: string): OrderUpsertInput {
   const isMp = o.source !== "woocommerce"; // pazaryeri fiyatları KDV-dahil
   const isTry = (o.currency || "TRY") === "TRY";
-  let costTotal = 0; let profitTotal = 0; let allMatched = true;
+  let costTotal = 0; let profitTotal = 0; let allMatched = true; let usedPool = false;
   const items = o.items.map((it) => {
     // Pazaryeri: KDV-dahil → hariç (kartın vatRate'i). Woo: zaten hariç.
     const saleExVatUnit = isMp && it.vatRate != null ? it.unitPrice / (1 + it.vatRate / 100) : it.unitPrice;
-    const lineProfit = it.unitCost != null && isTry ? (saleExVatUnit - it.unitCost) * it.quantity : null;
+    // Pazaryeri satırında vatRate bilinmiyorsa KDV-hariç satış çıkarılamaz → kâr null (dürüst).
+    const canProfit = it.unitCost != null && isTry && (!isMp || it.vatRate != null);
+    const lineProfit = canProfit ? (saleExVatUnit - it.unitCost!) * it.quantity : null;
     if (it.unitCost != null) costTotal += it.unitCost * it.quantity; else allMatched = false;
+    if (lineProfit == null) allMatched = false;
     if (lineProfit != null) profitTotal += lineProfit;
+    if (it.costSource === "pool") usedPool = true;
     return {
       productName: it.productName, sku: it.sku, barcode: it.barcode, quantity: it.quantity,
       unitPrice: it.unitPrice, mscId: it.mscId, unitCost: it.unitCost, lineProfit,
@@ -128,12 +150,14 @@ function toUpsert(o: NormalizedOrder, channelId: string): OrderUpsertInput {
   });
   const cost = o.items.some((it) => it.unitCost != null) ? costTotal : null;
   // totalAmount KULLANILMAZ (KDV + müşteri kargosu içerir). Tam eşleşme + TRY değilse kâr belirsiz.
-  const profit = allMatched && isTry && o.items.length > 0 ? profitTotal : null;
+  const hasProfit = allMatched && isTry && o.items.length > 0;
+  const profit = hasProfit ? profitTotal : null;
+  const profitSource = hasProfit ? (usedPool ? "pool" : "msc") : null; // en az bir satır havuzdansa 'pool'
   return {
     source: o.source as OrderSourceKind, channelId, externalOrderNo: o.externalOrderNo,
     orderNumber: o.orderNumber, orderDate: o.orderDate, status: o.status, normalizedStatus: o.normalizedStatus,
     customerName: o.customerName, customerEmail: o.customerEmail, customerPhone: o.customerPhone, customerTaxId: o.customerTaxId,
-    currency: o.currency, totalAmount: o.totalAmount, costTotal: cost, profitTotal: profit,
+    currency: o.currency, totalAmount: o.totalAmount, costTotal: cost, profitTotal: profit, profitSource,
     shippingAddress: null, cargoProvider: o.cargoProvider, cargoTrackingNumber: o.cargoTrackingNumber,
     note: null, raw: o.raw, readOnly: o.readOnly, items,
   };
@@ -158,6 +182,7 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
       normalized = items.map((it) => mpToOrder(channel.type as OrderSourceKind, it));
       await applyMpCosts(tenantId, normalized);
     }
+    await applyPoolCosts(tenantId, normalized); // MSC eşleşmeyen satırlar için bekleme havuzu yedeği
     if (!normalized.length) return { ...base, ok: true, count: 0 };
     const count = await upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channel.id)));
     return { ...base, ok: true, count };

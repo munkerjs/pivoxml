@@ -29,6 +29,7 @@ export const orders = pgTable("orders", {
   totalAmount: numeric("total_amount", { precision: 14, scale: 2 }),
   costTotal: numeric("cost_total", { precision: 14, scale: 2 }),     // Σ (birim net maliyet × adet), KDV hariç
   profitTotal: numeric("profit_total", { precision: 14, scale: 2 }), // Σ satır kârı = Σ (KDV-hariç satış − net maliyet)×adet (donmuş)
+  profitSource: text("profit_source"),                              // 'msc' | 'pool' (bekleme havuzu) | null (eşleşmedi)
   shippingAddress: text("shipping_address"),
   cargoProvider: text("cargo_provider"),
   cargoTrackingNumber: text("cargo_tracking_number"),

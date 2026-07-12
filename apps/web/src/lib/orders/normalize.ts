@@ -47,6 +47,7 @@ export interface NormalizedItem {
   externalProductId: number | null; // Woo ürün id'si (maliyet çözümü için); yoksa null
   // Maliyet çözüm katmanı doldurur (senkron anı kart maliyeti + eşleşen MSC + kartın KDV oranı).
   unitCost: number | null; mscId: string | null; vatRate: number | null;
+  costSource: "msc" | "pool" | null; // maliyet MSC kartından mı bekleme havuzundan mı geldi
 }
 export interface NormalizedOrder {
   source: OrderSource; externalOrderNo: string; orderNumber: string | null; orderDate: Date | null;
@@ -73,7 +74,7 @@ export function wooToOrder(order: WooOrderInput): NormalizedOrder {
     return {
       productName: null, sku: it.sku || null, barcode: null,
       quantity: qty, unitPrice: num(it.total) / qty,
-      externalProductId: it.productId || null, unitCost: null, mscId: null, vatRate: null,
+      externalProductId: it.productId || null, unitCost: null, mscId: null, vatRate: null, costSource: null,
     };
   });
   return {
@@ -92,7 +93,7 @@ export function mpToOrder(source: OrderSource, order: MpOrder): NormalizedOrder 
   const items: NormalizedItem[] = (order.lines ?? []).map((l) => ({
     productName: l.productName || null, sku: null, barcode: l.barcode || null,
     quantity: l.quantity > 0 ? l.quantity : 1, unitPrice: num(l.price),
-    externalProductId: null, unitCost: null, mscId: null, vatRate: null,
+    externalProductId: null, unitCost: null, mscId: null, vatRate: null, costSource: null,
   }));
   return {
     source, externalOrderNo: String(order.id), orderNumber: order.orderNumber || String(order.id),

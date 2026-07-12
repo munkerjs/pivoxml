@@ -21,6 +21,7 @@ export interface OrderUpsertInput {
   status: string | null; normalizedStatus: OrderStatusKind;
   customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
   currency: string; totalAmount: number | null; costTotal: number | null; profitTotal: number | null;
+  profitSource: string | null;
   shippingAddress: string | null; cargoProvider: string | null; cargoTrackingNumber: string | null;
   note: string | null; raw: unknown; readOnly: boolean; items: OrderItemInput[];
 }
@@ -30,7 +31,7 @@ export interface OrderPoolRow {
   externalOrderNo: string; orderNumber: string | null; orderDate: Date | null;
   status: string | null; normalizedStatus: OrderStatusKind;
   customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
-  currency: string; totalAmount: string | null; costTotal: string | null; profitTotal: string | null;
+  currency: string; totalAmount: string | null; costTotal: string | null; profitTotal: string | null; profitSource: string | null;
   cargoProvider: string | null; cargoTrackingNumber: string | null; readOnly: boolean;
   syncedAt: Date; createdAt: Date;
 }
@@ -45,6 +46,8 @@ export interface OrderPoolFilters {
   from?: Date; to?: Date; minAmount?: number; maxAmount?: number; search?: string;
   customerName?: string; customerEmail?: string; customerPhone?: string; customerTaxId?: string;
   orderNumber?: string; minProfit?: number; hasProfit?: boolean;
+  /** true → bekleme-havuzu kaynaklı kâr sayılmaz (kâr toplamı + "kârlı" yalnız MSC eşleşmesi). */
+  excludePoolProfit?: boolean;
 }
 const str = (n: number | null): string | null => (n == null ? null : String(n));
 
@@ -60,15 +63,15 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
         tenantId, source: r.source, channelId: r.channelId, externalOrderNo: r.externalOrderNo,
         orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
         customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone, customerTaxId: r.customerTaxId,
-        currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal),
+        currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal), profitSource: r.profitSource ?? null,
         shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
         note: r.note, raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
       }).onConflictDoUpdate({
         target: [o.tenantId, o.source, o.channelId, o.externalOrderNo],
         set: {
           orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
-          customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone,
-          currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal),
+          customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone, customerTaxId: r.customerTaxId,
+          currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal), profitSource: r.profitSource ?? null,
           shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
           raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
         },
@@ -102,7 +105,9 @@ function filterConds(o: typeof schema.orders, f: OrderPoolFilters): SQL[] {
   if (f.customerTaxId?.trim()) c.push(ilike(o.customerTaxId, `%${f.customerTaxId.trim()}%`));
   if (f.orderNumber?.trim()) c.push(or(ilike(o.orderNumber, `%${f.orderNumber.trim()}%`), ilike(o.externalOrderNo, `%${f.orderNumber.trim()}%`))!);
   if (f.minProfit != null) c.push(gte(o.profitTotal, String(f.minProfit)));
-  if (f.hasProfit) c.push(sql`${o.profitTotal} is not null`);
+  // Havuz-dışı: yalnız MSC eşleşmesini kâr say (pool kaynaklı kârı yok say).
+  const profitOk = f.excludePoolProfit ? sql`${o.profitTotal} is not null and ${o.profitSource} <> 'pool'` : sql`${o.profitTotal} is not null`;
+  if (f.hasProfit) c.push(profitOk);
   const q = f.search?.trim();
   if (q) {
     const like = `%${q}%`;
@@ -116,7 +121,7 @@ const LIST_COLS = {
   externalOrderNo: schema.orders.externalOrderNo, orderNumber: schema.orders.orderNumber, orderDate: schema.orders.orderDate,
   status: schema.orders.status, normalizedStatus: schema.orders.normalizedStatus,
   customerName: schema.orders.customerName, customerEmail: schema.orders.customerEmail, customerPhone: schema.orders.customerPhone, customerTaxId: schema.orders.customerTaxId,
-  currency: schema.orders.currency, totalAmount: schema.orders.totalAmount, costTotal: schema.orders.costTotal, profitTotal: schema.orders.profitTotal,
+  currency: schema.orders.currency, totalAmount: schema.orders.totalAmount, costTotal: schema.orders.costTotal, profitTotal: schema.orders.profitTotal, profitSource: schema.orders.profitSource,
   cargoProvider: schema.orders.cargoProvider, cargoTrackingNumber: schema.orders.cargoTrackingNumber, readOnly: schema.orders.readOnly,
   syncedAt: schema.orders.syncedAt, createdAt: schema.orders.createdAt,
 } as const;
@@ -153,11 +158,13 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
     const conds = filterConds(o, filters);
     const where = conds.length ? and(...conds) : undefined;
     const live = sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+    // Havuz-dışı seçiliyse kâr toplamına pool kaynaklı kârı katma.
+    const profitLive = filters.excludePoolProfit ? sql`${live} and ${o.profitSource} <> 'pool'` : live;
     const [row] = await tx.select({
       count: sql<number>`count(*)::int`,
       revenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${live}), 0)::float8`,
       cost: sql<number>`coalesce(sum(${o.costTotal}) filter (where ${live}), 0)::float8`,
-      profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${live}), 0)::float8`,
+      profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${profitLive}), 0)::float8`,
       maxOrder: sql<number>`coalesce(max(${o.totalAmount}), 0)::float8`,
     }).from(o).where(where);
     return { count: row?.count ?? 0, revenue: row?.revenue ?? 0, cost: row?.cost ?? 0, profit: row?.profit ?? 0, maxOrder: row?.maxOrder ?? 0 };
