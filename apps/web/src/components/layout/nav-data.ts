@@ -45,6 +45,13 @@ export const appNav: NavGroup[] = [
   },
   { label: "Siparişler", icon: ClipboardList, href: "/channels/orders", items: [] },
   {
+    label: "Müşteriler",
+    icon: Users,
+    items: [
+      { label: "Tüm Müşteriler", href: "/customers", icon: Users },
+    ],
+  },
+  {
     label: "Siteler",
     icon: Store,
     items: [

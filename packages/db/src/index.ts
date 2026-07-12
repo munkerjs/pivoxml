@@ -93,6 +93,8 @@ export { upsertOrders, listOrderPoolPage, orderAggregates, orderDailySeries, get
 export type { OrderSourceKind, OrderStatusKind, OrderItemInput, OrderUpsertInput, OrderPoolRow, OrderPoolItemRow, OrderPoolDetailRow, OrderPoolFilters, OrderDailyPoint, ProfitGroupRow, TopProductRow, InsertedOrder, UpsertOrdersResult } from "./order-pool";
 export { listOrderAutomations, getOrderAutomation, createOrderAutomation, updateOrderAutomation, setOrderAutomationEnabled, deleteOrderAutomation, listActiveAutomations, markAutomationFired } from "./order-automations";
 export type { OrderAutomationRow, AutomationInput, AutomationCondition, AutomationAction } from "./order-automations";
+export { listCustomers, getCustomerDetail } from "./customers";
+export type { CustomerRow, CustomerListQuery, CustomerOrderRow } from "./customers";
 export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
 export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget, setTargetHealth, listScheduledTargets, setScrapeTargetLastRun } from "./scrape-targets";
