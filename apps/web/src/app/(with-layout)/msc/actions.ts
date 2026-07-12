@@ -1,7 +1,7 @@
 "use server";
 import { logAuditEvents, getMasterStockCard as _getMscForAudit } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -72,6 +72,15 @@ export async function purgeMscsAction(ids: string[]): Promise<{ ok: boolean; pur
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try { const r = await purgeMscs(tid, ids); return { ok: true, purged: r.purged }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Çöp kutusunu tamamen boşalt — TÜM çöp ürünlerini kalıcı sil. Devralınanların reconcile bağı
+ *  FK ile temizlenir → devralma sekmesinde yeniden aday olurlar. */
+export async function emptyTrashAction(): Promise<{ ok: boolean; purged?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { const r = await purgeAllTrash(tid); return { ok: true, purged: r.purged }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

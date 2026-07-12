@@ -314,6 +314,17 @@ export async function purgeMscs(tenantId: string, ids: string[]): Promise<{ purg
   });
 }
 
+/** Çöp kutusundaki TÜM ürünleri kalıcı sil (geri alınamaz). Bağlı yayınlar cascade silinir; devralma
+ *  bağı (reconcile.adopted_msc_id) FK ile null olur → o ürünler devralma sekmesinde yeniden aday olur. */
+export async function purgeAllTrash(tenantId: string): Promise<{ purged: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.delete(schema.masterStockCards)
+      .where(sql`${schema.masterStockCards.deletedAt} is not null`)
+      .returning({ id: schema.masterStockCards.id });
+    return { purged: r.length };
+  });
+}
+
 /** Seçili MSC'lerin kâr marjını topluca YÜZDE-tipe çevirip mevcut yüzdeye addPct ekler (zararı toparlamak için).
  *  Örn. marj %5 iken addPct=10 → %15. Uygulanan satış fiyatı bir sonraki senkronda kanallara gider. */
 export async function bulkBumpMscMargin(tenantId: string, ids: string[], addPct: number): Promise<{ updated: number }> {

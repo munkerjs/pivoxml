@@ -152,6 +152,7 @@ export async function linkExistingAdoptions(tenantId: string, channelId: string)
     const r = rowsOf(await tx.execute(sql`
       update channel_reconcile_items c set adopted_msc_id = p.msc_id
       from msc_publications p
+      join master_stock_cards m on m.id = p.msc_id and m.deleted_at is null
       where p.channel_id = ${channelId} and c.channel_id = ${channelId} and c.adopted_msc_id is null
         and ((p.woo_product_id is not null and p.woo_product_id = c.woo_id)
              or (p.external_sku is not null and p.external_sku <> '' and c.sku <> '' and p.external_sku = c.sku))

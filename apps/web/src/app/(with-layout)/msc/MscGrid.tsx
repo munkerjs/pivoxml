@@ -17,7 +17,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -127,6 +127,14 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     setBulkBusy(false);
     if (r.ok) { toast.success(`${r.purged ?? selIds.length} ürün kalıcı silindi`); setSelIds([]); setReloadKey((k) => k + 1); }
     else toast.error(r.error ?? "Silinemedi");
+  };
+  const runEmptyTrash = async () => {
+    if (!(await confirmDialog({ title: "Çöp Kutusunu Boşalt", text: "Çöp kutusundaki TÜM ürünler KALICI silinecek — geri alınamaz. Bağlı yayın kayıtları da silinir; devralınanlar devralma sekmesinde yeniden aday olur. Emin misiniz?", danger: true, confirmText: "Evet, Boşalt" }))) return;
+    setBulkBusy(true);
+    const r = await emptyTrashAction();
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`Çöp kutusu boşaltıldı — ${r.purged ?? 0} ürün kalıcı silindi`); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Boşaltılamadı");
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
@@ -252,6 +260,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
 
   return (
     <>
+    {trash && (
+      <div className="mb-3 flex justify-end">
+        <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runEmptyTrash}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />} Çöp Kutusunu Boşalt</Button>
+      </div>
+    )}
     {manual && selIds.length > 0 && (
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
         <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
