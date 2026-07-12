@@ -143,6 +143,24 @@ export async function applyNameSimilarity(tenantId: string, channelId: string): 
   `));
 }
 
+/** Yeniden taramada devralma kaybolmasın diye: bu kanalda ZATEN YAYINLANMIŞ (msc_publications) ürünlerin
+ *  devralma bağını (adopted_msc_id) reconcile satırlarına geri doldurur — woo_product_id (Woo) veya
+ *  external_sku (pazaryeri) eşleşmesiyle. Böylece zaten devralınanlar tekrar "aday" görünmez / duplice olmaz.
+ *  Döner: bağlanan satır sayısı. */
+export async function linkExistingAdoptions(tenantId: string, channelId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const r = rowsOf(await tx.execute(sql`
+      update channel_reconcile_items c set adopted_msc_id = p.msc_id
+      from msc_publications p
+      where p.channel_id = ${channelId} and c.channel_id = ${channelId} and c.adopted_msc_id is null
+        and ((p.woo_product_id is not null and p.woo_product_id = c.woo_id)
+             or (p.external_sku is not null and p.external_sku <> '' and c.sku <> '' and p.external_sku = c.sku))
+      returning c.id
+    `));
+    return r.length;
+  });
+}
+
 /** Tarama satırlarını topluca ekle (worker parça parça çağırır). */
 export async function insertReconcileItems(tenantId: string, channelId: string, rows: ReconcileItemInput[]): Promise<void> {
   if (rows.length === 0) return;

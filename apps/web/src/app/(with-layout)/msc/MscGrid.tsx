@@ -15,7 +15,7 @@ import { RangeSlider } from "@/components/ui/RangeSlider";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
@@ -98,12 +98,20 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     else toast.error(r.error ?? "Yayınlanamadı");
   };
   const runBulkUpdateFromSite = async () => {
-    if (!(await confirmDialog({ title: "Sitedeki bilgilerle güncellensin mi?", text: `Seçili ${selIds.length} ürün, bağlı oldukları sitedeki güncel bilgiyle (ad/açıklama/görsel/SEO) güncellenecek. Fiyat/stok korunur. Devam edilsin mi?`, confirmText: "Evet, güncelle" }))) return;
+    if (!(await confirmDialog({ title: "Sitedeki bilgilerle güncellensin mi?", text: `Seçili ${selIds.length} ürün, bağlı oldukları sitedeki güncel bilgiyle (ad/açıklama/görsel/SEO/KDV/kategori) güncellenecek. Fiyat/stok korunur. Kilitli alanlara dokunulmaz. Devam edilsin mi?`, confirmText: "Evet, güncelle" }))) return;
     setBulkBusy(true);
     const r = await bulkUpdateFromSite(selIds);
     setBulkBusy(false);
     if (r.ok) { toast.success(`${r.updated} ürün güncellendi${r.failed ? `, ${r.failed} atlandı (site bağı yok)` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
     else toast.error(r.error ?? "Güncellenemedi");
+  };
+  const runBulkDelete = async () => {
+    if (!(await confirmDialog({ title: "Seçili ürünler silinsin mi?", text: `Seçili ${selIds.length} manuel ürün çöp kutusuna taşınacak (yayında olsalar bile; listelerden ve senkrondan düşer, sitedeki ürüne dokunulmaz). 30 gün içinde geri alabilirsiniz. Devam edilsin mi?`, danger: true, confirmText: "Çöp Kutusuna Taşı" }))) return;
+    setBulkBusy(true);
+    const r = await deleteMscs(selIds);
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna taşındı`); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Silinemedi");
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
@@ -235,6 +243,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkUpdateFromSite}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle</Button>
+          <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkDelete}><Trash2 className="size-4" /> Toplu Sil ({selIds.length})</Button>
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Yayınla ({selIds.length})</Button>
         </div>
       </div>

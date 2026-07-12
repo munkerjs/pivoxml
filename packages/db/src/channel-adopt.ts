@@ -224,6 +224,7 @@ export interface AdoptedSiteContent {
   name?: string | null;
   brand?: string | null;
   category?: string | null;
+  vatRate?: string | null; // KDV oranı (Woo tax_class→oran) — "Siteden Güncelle"de doldurulur
   shortDescription?: string | null;
   longDescription?: string | null;
   images?: string[] | null;
@@ -266,6 +267,7 @@ export async function setAdoptedSiteContent(tenantId: string, items: AdoptedSite
       put("name", "name", it.name);
       put("brand", "brand", it.brand);
       put("category", "category", it.category);
+      put("vatRate", "vat_rate", it.vatRate);
       put("shortDescription", "short_description", it.shortDescription);
       put("longDescription", "long_description", it.longDescription);
       put("metaTitle", "meta_title", it.metaTitle);

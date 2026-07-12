@@ -3,7 +3,7 @@
 // Kaynak/site DEĞİŞMEZ. UI parça parça çağırır → canlı ilerleme, worker gerekmez.
 import {
   getChannel, getChannelCredentials, setChannelSettings, reconcileFeedMatch,
-  clearReconcileItems, insertReconcileItems, getReconcileAgg, listReconcileItemsPage,
+  clearReconcileItems, insertReconcileItems, linkExistingAdoptions, getReconcileAgg, listReconcileItemsPage,
   recomputeReconcileFromPool, adoptReconcileBatch, getAdoptStats, undoAdoption, setAdoptedSiteContent, adoptSiteOnlyAsManual,
   getMasterStockCard, updateMasterStockCard, listPublicationsForMsc,
   listAdoptedForSyncPage, getAdoptedGateStats, setAdoptedGates, listActivePricingRules, insertSyncLogs, setPublicationResult,
@@ -144,6 +144,10 @@ async function finishScanBatch(
 export async function finalizeReconcileScan(channelId: string): Promise<ReconcileSummary | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
+  // KRİTİK: taramada reconcile satırları sıfırlandığı için, bu kanalda zaten yayında (devralınmış) olan
+  // ürünlerin devralma bağını msc_publications'tan geri doldur — yoksa zaten devralınanlar tekrar "aday"
+  // görünür ve yeniden devralınırsa duplice olur.
+  await linkExistingAdoptions(tid, channelId);
   await applyNameSimilarity(tid, channelId); // isim benzerliği (yanlış eşleşme sezgisi) — agg'den ÖNCE
   const agg = await getReconcileAgg(tid, channelId);
   const summary: ReconcileSummary = {
@@ -227,11 +231,19 @@ export async function adoptSiteOnly(
 }
 
 // Woo ürününden içerik/SEO/kimlik çıkarımı — hem devralma hem "Siteden Güncelle" kullanır.
-const SITE_CONTENT_FIELDS = "id,name,sku,description,short_description,slug,images,categories,brands,meta_data,global_unique_id,stock_quantity";
+const SITE_CONTENT_FIELDS = "id,name,sku,description,short_description,slug,images,categories,brands,meta_data,global_unique_id,stock_quantity,tax_class,tax_status";
+
+/** Woo ürününün KDV oranı(%): vergiye tabi değilse 0; sınıfsız → standard; oran bilinmiyorsa null. */
+function wooVatOf(p: any, taxMap: Record<string, number>): number | null {
+  const taxable = String(p.tax_status ?? "taxable") === "taxable";
+  if (!taxable) return 0;
+  const cls = (String(p.tax_class ?? "").trim()) || "standard";
+  return taxMap[cls] ?? taxMap["standard"] ?? null;
+}
 // GTIN/barkod ve MPN farklı Woo sürüm/eklentilerinde farklı yerlerde durur → olası anahtarları tara.
 const GTIN_KEYS = ["_wc_gtin", "_global_unique_id", "hwp_var_gtin", "gtin", "barcode", "_barcode", "_gtin"];
 const MPN_KEYS = ["_mpn", "mpn", "_wpm_mpn", "_wc_mpn"];
-function wooProductToContent(mscId: string, p: any, seoK: ReturnType<typeof seoMetaKeys> | null): AdoptedSiteContent {
+function wooProductToContent(mscId: string, p: any, seoK: ReturnType<typeof seoMetaKeys> | null, vatRate?: string | null): AdoptedSiteContent {
   const metaArr: { key: string; value: unknown }[] = Array.isArray(p.meta_data) ? p.meta_data : [];
   const metaGet = (key: string): string | null => { const m = metaArr.find((x) => x.key === key); return m && m.value != null && m.value !== "" ? String(m.value) : null; };
   const metaFirst = (keys: string[]): string | null => { for (const k of keys) { const v = metaGet(k); if (v) return v; } return null; };
@@ -244,6 +256,7 @@ function wooProductToContent(mscId: string, p: any, seoK: ReturnType<typeof seoM
     shortDescription: typeof p.short_description === "string" ? p.short_description : null,
     images: Array.isArray(p.images) ? p.images.map((im: any) => String(im?.src ?? "")).filter(Boolean) : null,
     category: Array.isArray(p.categories) ? (p.categories.map((k: any) => String(k?.name ?? "").trim()).filter(Boolean).join(", ") || null) : null,
+    vatRate: vatRate ?? null,
     brand: Array.isArray(p.brands) && p.brands[0]?.name ? String(p.brands[0].name) : null,
     barcode: (typeof p.global_unique_id === "string" && p.global_unique_id) || metaFirst(GTIN_KEYS),
     modelNo: metaFirst(MPN_KEYS),
@@ -301,7 +314,9 @@ export async function updateMscFromSite(mscId: string): Promise<{ ok: boolean; e
       const p = await res.json();
       const ch = await getChannel(tid, pub.channelId);
       const plugin = ch ? channelSeoPlugin({ settings: ch.settings }) : null;
-      await setAdoptedSiteContent(tid, [wooProductToContent(mscId, p, plugin ? seoMetaKeys(plugin) : null)]);
+      // KDV oranını da siteden çek (tax_class→oran); kategori zaten birleşik geliyor.
+      const vat = wooVatOf(p, await wooTaxMap(c));
+      await setAdoptedSiteContent(tid, [wooProductToContent(mscId, p, plugin ? seoMetaKeys(plugin) : null, vat != null ? String(vat) : null)]);
       // Min/Max stok MSC'de boşsa makul varsayılanı doldur (min=1, max=site stoğu) — site min/max sunmaz.
       const patch: { minStock?: number; maxStock?: number } = {};
       if (msc.minStock == null) patch.minStock = 1;
