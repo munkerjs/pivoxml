@@ -5,8 +5,8 @@
 import {
   getChannelCredentials, listOrderSyncChannels, upsertOrders,
   listChannelWooToMsc, listMscsByIdsOrSkus, findMscBySkuOrBarcode, reconcileFeedMatch,
-  findCommissionRate, estimateCheapestExVat,
-  type ChannelCredentials, type MscRow, type OrderUpsertInput, type OrderSourceKind,
+  findCommissionRate, estimateCheapestExVat, createNotification,
+  type ChannelCredentials, type MscRow, type OrderUpsertInput, type OrderSourceKind, type InsertedOrder,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
 import { getMarketplaceAdapter } from "../marketplace/registry";
@@ -71,14 +71,38 @@ async function fetchWooOrders(c: ChannelCredentials, since: Date): Promise<WooOr
   return out;
 }
 
-/** Verilen Woo siparişlerini maliyetlendirip havuza upsert eder (webhook / manuel tek-sipariş). */
+const SRC_LABEL: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
+const money = (v: number | null) => `₺${(v ?? 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Yeni siparişler için bildirim: tek/az ise satır satır, çok ise özet (spam önleme). Best-effort. */
+async function notifyNewOrders(tenantId: string, inserted: InsertedOrder[]): Promise<void> {
+  if (!inserted.length) return;
+  try {
+    if (inserted.length <= 5) {
+      for (const o of inserted) await createNotification(tenantId, {
+        userId: null, level: "success", source: "system", link: "/channels/orders",
+        title: `Yeni sipariş — ${SRC_LABEL[o.source] ?? o.source}`,
+        body: `#${o.orderNumber ?? o.externalOrderNo} · ${money(o.totalAmount)}`,
+      });
+    } else {
+      await createNotification(tenantId, {
+        userId: null, level: "info", source: "system", link: "/channels/orders",
+        title: `${inserted.length} yeni sipariş`, body: `Havuza ${inserted.length} yeni sipariş düştü.`,
+      });
+    }
+  } catch { /* bildirim hatası senkronu bozmaz */ }
+}
+
+/** Verilen Woo siparişlerini maliyetlendirip havuza upsert eder + yeni siparişler için bildirim (webhook). */
 export async function ingestWooOrders(tenantId: string, channelId: string, wooOrders: WooOrderInput[]): Promise<number> {
   if (!wooOrders.length) return 0;
   const normalized = wooOrders.map(wooToOrder);
   await applyWooCosts(tenantId, channelId, normalized);
   await applyPoolCosts(tenantId, normalized);
   await applyShippingEstimate(tenantId, normalized);
-  return upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channelId)));
+  const r = await upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channelId)));
+  await notifyNewOrders(tenantId, r.inserted);
+  return r.count;
 }
 
 /** Woo siparişlerinin kalemlerine kart-tabanlı birim maliyet yazar (woo ürün-id → MSC; SKU yedek). */
@@ -223,8 +247,9 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
     await applyPoolCosts(tenantId, normalized); // MSC eşleşmeyen satırlar için bekleme havuzu yedeği
     await applyShippingEstimate(tenantId, normalized); // eşleşen kalemlerin desi'sinden tahmini kargo
     if (!normalized.length) return { ...base, ok: true, count: 0 };
-    const count = await upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channel.id)));
-    return { ...base, ok: true, count };
+    const r = await upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channel.id)));
+    await notifyNewOrders(tenantId, r.inserted); // cron/manuel: yeni siparişler için bildirim (çoksa özet)
+    return { ...base, ok: true, count: r.count };
   } catch (e) {
     return { ...base, ok: false, count: 0, error: (e as Error).message };
   }

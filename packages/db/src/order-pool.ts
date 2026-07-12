@@ -53,13 +53,16 @@ export interface OrderPoolFilters {
 }
 const str = (n: number | null): string | null => (n == null ? null : String(n));
 
+export interface InsertedOrder { id: string; source: OrderSourceKind; externalOrderNo: string; orderNumber: string | null; totalAmount: number | null; profitTotal: number | null; channelId: string | null }
+export interface UpsertOrdersResult { count: number; inserted: InsertedOrder[] }
 /** Senkron upsert: uniq (tenant,source,channel,externalOrderNo) anahtarıyla ekle/güncelle;
- *  her siparişin kalemleri silinip yeniden yazılır (dış sistemde değişebilir). */
-export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): Promise<number> {
-  if (!rows.length) return 0;
+ *  her siparişin kalemleri silinip yeniden yazılır (dış sistemde değişebilir).
+ *  inserted = YENİ eklenen siparişler (xmax=0) — gerçek-zamanlı bildirim/otomasyon için. */
+export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): Promise<UpsertOrdersResult> {
+  if (!rows.length) return { count: 0, inserted: [] };
   const o = schema.orders, oi = schema.orderItems;
   return withTenant(tenantId, async (tx) => {
-    let n = 0;
+    let n = 0; const inserted: InsertedOrder[] = [];
     for (const r of rows) {
       const [row] = await tx.insert(o).values({
         tenantId, source: r.source, channelId: r.channelId, externalOrderNo: r.externalOrderNo,
@@ -77,7 +80,8 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
           shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
           raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
         },
-      }).returning({ id: o.id });
+      }).returning({ id: o.id, isNew: sql<boolean>`(xmax = 0)` });
+      if (row.isNew) inserted.push({ id: row.id, source: r.source, externalOrderNo: r.externalOrderNo, orderNumber: r.orderNumber, totalAmount: r.totalAmount, profitTotal: r.profitTotal, channelId: r.channelId });
       await tx.delete(oi).where(eq(oi.orderId, row.id));
       if (r.items.length) {
         await tx.insert(oi).values(r.items.map((it) => ({
@@ -88,7 +92,7 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
       }
       n++;
     }
-    return n;
+    return { count: n, inserted };
   });
 }
 
