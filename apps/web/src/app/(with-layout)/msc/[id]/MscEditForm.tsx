@@ -121,6 +121,16 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
   React.useEffect(() => { getActivePriceRules().then(setPriceRules).catch(() => {}); }, []);
   const ruleCtx = { sku: msc.sku ?? "", category: msc.category ?? "", brand: msc.brand ?? "", name: msc.name ?? "" };
   const matchedRules = priceRules.filter((r) => r.isActive && ruleMatches(r, ruleCtx));
+  // "Tüm siteler" (global) kuralların kartın baz fiyatına net etkisi → Kâr/Zarar kartında da gösterilir
+  // (kartın kendi marjı 0 olsa bile kural kâr ekliyorsa net kâr artık %0 görünmez).
+  const ruleGlobal = applyPricingRules(pricing.saleExVatTRY, ruleCtx, matchedRules);
+  const ruleAdjusted = ruleGlobal.applied.length > 0
+    ? (() => {
+        const profitTRY = ruleGlobal.finalExVat - pricing.netCostTRY + pricing.extraShipping;
+        const profitPct = pricing.netCostTRY > 0 ? (profitTRY / pricing.netCostTRY) * 100 : 0;
+        return { profitTRY, profitPct, ruleCount: ruleGlobal.applied.length };
+      })()
+    : undefined;
   const rawPriceTRY = (parseFloat(f.listPrice) || 0) * (parseFloat(f.fxRate) || 1);
   const lossWarnings: string[] = [];
   if (pricing.netProfitTRY < 0) lossWarnings.push("Net kâr negatif — bu ürünü zararına satarsınız.");
@@ -353,7 +363,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                 </select>
               </Field>
             </div>
-            <PnlCard pricing={pricing} vatRate={f.vatRate} />
+            <PnlCard pricing={pricing} vatRate={f.vatRate} ruleAdjusted={ruleAdjusted} />
             <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} extraShipping={pricing.extraShipping} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
           </TabsContent>
 
@@ -376,7 +386,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                 {/* İskonto girildikçe canlı kâr/zarar analizi (kapsayan fiyat kuralı etkisi dahil). */}
                 <div className="grid gap-4 lg:grid-cols-2">
                   <CostCard {...{ foreign: !!foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
-                  <PnlCard pricing={pricing} vatRate={f.vatRate} />
+                  <PnlCard pricing={pricing} vatRate={f.vatRate} ruleAdjusted={ruleAdjusted} />
                 </div>
                 <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} extraShipping={pricing.extraShipping} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
               </>

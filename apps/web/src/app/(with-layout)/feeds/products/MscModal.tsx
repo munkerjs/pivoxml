@@ -390,7 +390,7 @@ export function CostCard({ foreign, curSym, anyDiscount, f, supplierMargin, pric
   );
 }
 
-export function PnlCard({ pricing, vatRate }: { pricing: ReturnType<typeof computeMscPricing>; vatRate: string }) {
+export function PnlCard({ pricing, vatRate, ruleAdjusted }: { pricing: ReturnType<typeof computeMscPricing>; vatRate: string; ruleAdjusted?: { profitTRY: number; profitPct: number; ruleCount: number } }) {
   const profitPos = pricing.netProfitTRY >= 0;
   return (
     <div className="rounded-lg border p-4 text-sm">
@@ -409,9 +409,15 @@ export function PnlCard({ pricing, vatRate }: { pricing: ReturnType<typeof compu
       {pricing.extraShipping > 0 && <Row label="Tahsil edilen toplam" value={fmtTRY(pricing.saleIncVatTRY + pricing.extraShipping)} />}
       <div className="my-2 border-t" />
       <div className={`flex items-center justify-between ${profitPos ? "text-emerald-600" : "text-destructive"}`}>
-        <span className="font-medium">Net Kâr</span>
+        <span className="font-medium">Net Kâr {ruleAdjusted && <span className="text-xs font-normal text-muted-foreground">(kartın kendi marjı)</span>}</span>
         <span className="text-lg font-bold tabular-nums">{fmtTRY(pricing.netProfitTRY)} <span className="text-xs font-normal">(%{pricing.netProfitPct.toFixed(1)})</span></span>
       </div>
+      {ruleAdjusted && (
+        <div className={`mt-1 flex items-center justify-between ${ruleAdjusted.profitTRY >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+          <span className="font-medium">Fiyat kuralı sonrası net kâr <span className="text-xs font-normal text-muted-foreground">({ruleAdjusted.ruleCount} kural)</span></span>
+          <span className="text-lg font-bold tabular-nums">{fmtTRY(ruleAdjusted.profitTRY)} <span className="text-xs font-normal">(%{ruleAdjusted.profitPct.toFixed(1)})</span></span>
+        </div>
+      )}
     </div>
   );
 }
