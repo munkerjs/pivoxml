@@ -129,46 +129,70 @@ function GroupTable({ title, icon, rows, labelFn }: { title: string; icon: React
   );
 }
 
-/** Günlük net kâr line chart'ı (SVG). Negatifleri sıfır çizgisiyle gösterir; tema-duyarlı. */
+/** Günlük net kâr line chart'ı. SVG çizgi genişliğe esner (non-scaling-stroke), noktalar HTML
+ *  (daire kalır), imleç takipli tooltip değer gösterir. Negatifleri sıfır çizgisiyle gösterir. */
 function ProfitLineChart({ points }: { points: { day: string; profit: number }[] }) {
-  const W = 760, H = 190, padL = 6, padR = 6, padT = 14, padB = 20;
-  const innerW = W - padL - padR, innerH = H - padT - padB;
+  const [hover, setHover] = React.useState<number | null>(null);
+  const ref = React.useRef<HTMLDivElement>(null);
   const n = points.length;
   const vals = points.map((p) => p.profit);
   const min = Math.min(0, ...vals);
   const maxRaw = Math.max(0, ...vals);
   const max = maxRaw === min ? min + 1 : maxRaw;
-  const x = (i: number) => padL + (n <= 1 ? innerW / 2 : (i * innerW) / (n - 1));
-  const y = (v: number) => padT + ((max - v) / (max - min)) * innerH;
-  const zeroY = y(0);
-  const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.profit).toFixed(1)}`).join(" ");
-  const area = `${line} L${x(n - 1).toFixed(1)},${zeroY.toFixed(1)} L${x(0).toFixed(1)},${zeroY.toFixed(1)} Z`;
+  // Yüzde-tabanlı koordinatlar (viewBox 0-100, preserveAspectRatio=none ile tam genişliğe esner).
+  const PADX = 1.5, PADT = 8, PADB = 16;
+  const xPct = (i: number) => (n <= 1 ? 50 : PADX + (i / (n - 1)) * (100 - 2 * PADX));
+  const yPct = (v: number) => PADT + ((max - v) / (max - min)) * (100 - PADT - PADB);
+  const zeroYP = yPct(0);
+  const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${xPct(i).toFixed(2)},${yPct(p.profit).toFixed(2)}`).join(" ");
+  const area = `${line} L${xPct(n - 1).toFixed(2)},${zeroYP.toFixed(2)} L${xPct(0).toFixed(2)},${zeroYP.toFixed(2)} Z`;
   const fmtDay = (sIso: string) => new Date(sIso).toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
   const tickIdx = [...new Set([0, Math.floor((n - 1) / 2), n - 1])].filter((i) => i >= 0);
 
+  const onMove = (e: React.MouseEvent) => {
+    const el = ref.current; if (!el || n === 0) return;
+    const rect = el.getBoundingClientRect();
+    const fx = (e.clientX - rect.left) / rect.width;
+    const rel = n <= 1 ? 0 : (fx * 100 - PADX) / (100 - 2 * PADX);
+    setHover(Math.max(0, Math.min(n - 1, Math.round(rel * (n - 1)))));
+  };
+
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full text-primary" style={{ maxHeight: "13rem" }} role="img" aria-label="Günlük net kâr">
-      {/* Sıfır çizgisi */}
-      <line x1={padL} y1={zeroY} x2={W - padR} y2={zeroY} className="stroke-border" strokeWidth={1} strokeDasharray="3 3" />
-      {/* Alan dolgusu */}
-      <path d={area} fill="currentColor" opacity={0.08} />
-      {/* Çizgi */}
-      <path d={line} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      {/* Noktalar + hover ipucu */}
+    <div ref={ref} className="relative w-full" style={{ height: "13rem" }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible text-primary" aria-label="Günlük net kâr">
+        <line x1="0" y1={zeroYP} x2="100" y2={zeroYP} className="stroke-border" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        <path d={area} fill="currentColor" opacity={0.08} />
+        <path d={line} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        {hover != null && (
+          <line x1={xPct(hover)} y1={PADT} x2={xPct(hover)} y2={100 - PADB} className="stroke-primary" strokeOpacity={0.4} strokeWidth={1} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
+        )}
+      </svg>
+
+      {/* Noktalar (HTML → daire kalır, esnemeden etkilenmez) */}
       {points.map((p, i) => (
-        <g key={p.day}>
-          <circle cx={x(i)} cy={y(p.profit)} r={2} fill="currentColor" />
-          <circle cx={x(i)} cy={y(p.profit)} r={7} fill="transparent">
-            <title>{`${new Date(p.day).toLocaleDateString("tr-TR")} · ${fmt(p.profit)}`}</title>
-          </circle>
-        </g>
+        <div key={p.day}
+          className={`pointer-events-none absolute rounded-full bg-primary transition-all ${hover === i ? "size-2.5 ring-4 ring-primary/20" : "size-1.5"}`}
+          style={{ left: `${xPct(i)}%`, top: `${yPct(p.profit)}%`, transform: "translate(-50%,-50%)" }}
+        />
       ))}
+
+      {/* Tooltip */}
+      {hover != null && (
+        <div
+          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs shadow-md"
+          style={{ left: `${Math.min(88, Math.max(12, xPct(hover)))}%`, top: `${Math.max(10, yPct(points[hover].profit) - 3)}%` }}
+        >
+          <div className="font-medium">{new Date(points[hover].day).toLocaleDateString("tr-TR")}</div>
+          <div className={points[hover].profit < 0 ? "text-destructive" : "text-primary"}>{fmt(points[hover].profit)}</div>
+        </div>
+      )}
+
       {/* X ekseni tarih etiketleri */}
       {tickIdx.map((i) => (
-        <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} className="fill-muted-foreground" fontSize={10}>
+        <div key={i} className={`absolute bottom-0 text-[10px] text-muted-foreground ${i === 0 ? "" : i === n - 1 ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: `${xPct(i)}%` }}>
           {fmtDay(points[i].day)}
-        </text>
+        </div>
       ))}
-    </svg>
+    </div>
   );
 }
