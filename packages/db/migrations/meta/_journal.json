@@ -813,6 +813,13 @@
       "when": 1783758251164,
       "tag": "0115_orders_net_profit",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1783758251165,
+      "tag": "0116_order_automations",
+      "breakpoints": true
     }
   ]
 }

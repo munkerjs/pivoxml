@@ -13,6 +13,7 @@ import { getMarketplaceAdapter } from "../marketplace/registry";
 import { computeMscPricing, type MarginType } from "../msc/pricing";
 import { computeDesi } from "../shipping/desi";
 import { wooToOrder, mpToOrder, type WooOrderInput, type NormalizedOrder } from "./normalize";
+import { runAutomationsForNewOrders, type AutomationEntry } from "./run-automations";
 
 const num = (v: string | null | undefined): number => parseFloat(v ?? "") || 0;
 /** MSC kartından KDV-hariç net TRY birim maliyet. */
@@ -93,6 +94,18 @@ async function notifyNewOrders(tenantId: string, inserted: InsertedOrder[]): Pro
   } catch { /* bildirim hatası senkronu bozmaz */ }
 }
 
+/** Eklenen siparişleri (externalOrderNo eşleşmesi) upsert girdileriyle otomasyon motoruna geçirir. */
+function automationEntries(inserted: InsertedOrder[], upserts: OrderUpsertInput[]): AutomationEntry[] {
+  if (!inserted.length) return [];
+  const byNo = new Map(upserts.map((u) => [u.externalOrderNo, u]));
+  const entries: AutomationEntry[] = [];
+  for (const ins of inserted) {
+    const u = byNo.get(ins.externalOrderNo);
+    if (u) entries.push({ orderId: ins.id, upsert: u });
+  }
+  return entries;
+}
+
 /** Verilen Woo siparişlerini maliyetlendirip havuza upsert eder + yeni siparişler için bildirim (webhook). */
 export async function ingestWooOrders(tenantId: string, channelId: string, wooOrders: WooOrderInput[]): Promise<number> {
   if (!wooOrders.length) return 0;
@@ -100,8 +113,10 @@ export async function ingestWooOrders(tenantId: string, channelId: string, wooOr
   await applyWooCosts(tenantId, channelId, normalized);
   await applyPoolCosts(tenantId, normalized);
   await applyShippingEstimate(tenantId, normalized);
-  const r = await upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channelId)));
+  const upserts = normalized.map((o) => toUpsert(o, channelId));
+  const r = await upsertOrders(tenantId, upserts);
   await notifyNewOrders(tenantId, r.inserted);
+  await runAutomationsForNewOrders(tenantId, automationEntries(r.inserted, upserts));
   return r.count;
 }
 
@@ -247,8 +262,10 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
     await applyPoolCosts(tenantId, normalized); // MSC eşleşmeyen satırlar için bekleme havuzu yedeği
     await applyShippingEstimate(tenantId, normalized); // eşleşen kalemlerin desi'sinden tahmini kargo
     if (!normalized.length) return { ...base, ok: true, count: 0 };
-    const r = await upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channel.id)));
+    const upserts = normalized.map((o) => toUpsert(o, channel.id));
+    const r = await upsertOrders(tenantId, upserts);
     await notifyNewOrders(tenantId, r.inserted); // cron/manuel: yeni siparişler için bildirim (çoksa özet)
+    await runAutomationsForNewOrders(tenantId, automationEntries(r.inserted, upserts));
     return { ...base, ok: true, count: r.count };
   } catch (e) {
     return { ...base, ok: false, count: 0, error: (e as Error).message };
