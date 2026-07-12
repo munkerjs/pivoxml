@@ -2,7 +2,7 @@
 // Kâr, senkron anında web katmanında hesaplanıp burada saklanır (donmuş maliyet).
 // NOT: "orders.ts" ödeme siparişleri modülü — bu havuz ayrı (order-pool).
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
-import { getDb, withTenant } from "./client";
+import { getDb, withTenant, type Database } from "./client";
 import * as schema from "./schema";
 
 export type OrderSourceKind = "woocommerce" | "smartstore" | "trendyol" | "hepsiburada" | "n11" | "shop";
@@ -231,71 +231,133 @@ export async function orderProfitBySource(tenantId: string, filters: OrderPoolFi
 }
 
 export interface TopProductRow { name: string; sku: string | null; image: string | null; mscId: string | null; qty: number; revenue: number; profit: number; orders: number }
+
+interface Enrichable { name: string; sku: string | null; barcode: string | null; image: string | null; mscId: string | null }
+
+/** MSC eşleşmeyen (havuz/bekleme) ürün satırlarına ad/SKU/görsel/mscId doldurur — AYRI sorgular (fan-out yok). */
+async function enrichProductRows(tx: Database, tenantId: string, rows: Enrichable[]): Promise<void> {
+  const m = schema.masterStockCards;
+  const need = rows.filter((r) => !r.image || !r.mscId);
+  const keys = [...new Set(need.flatMap((r) => [r.sku, r.barcode].filter((x): x is string => !!x)))];
+  if (!keys.length) return;
+
+  // 1) Aynı SKU/barkodlu MSC kartı varsa: mscId (→ ürün detay linki) + ad + görsel.
+  const mscHits = await tx.select({ id: m.id, name: m.name, sku: m.sku, barcode: m.barcode, image: sql<string | null>`${m.images} ->> 0` })
+    .from(m).where(and(eq(m.tenantId, tenantId), or(inArray(m.sku, keys), inArray(m.barcode, keys))));
+  const mBySku = new Map<string, { id: string; name: string | null; image: string | null }>();
+  const mByBc = new Map<string, { id: string; name: string | null; image: string | null }>();
+  for (const h of mscHits) {
+    const v = { id: h.id, name: h.name || null, image: h.image };
+    if (h.sku && !mBySku.has(h.sku)) mBySku.set(h.sku, v);
+    if (h.barcode && !mByBc.has(h.barcode)) mByBc.set(h.barcode, v);
+  }
+  for (const r of rows) {
+    if (r.mscId) continue;
+    const hit = (r.sku && mBySku.get(r.sku)) || (r.barcode && mByBc.get(r.barcode)) || null;
+    if (!hit) continue;
+    r.mscId = hit.id;
+    if (hit.name && (r.name === "—" || r.name === r.sku || r.name === r.barcode)) r.name = hit.name;
+    if (!r.image && hit.image) r.image = hit.image;
+  }
+
+  // 2) Hâlâ eksikse feed ürününden ad/görsel (link üretmez, yalnız görsel/ad).
+  const fp = schema.feedProducts;
+  const feeds = await tx.select({ sku: fp.sku, barcode: fp.gtin, name: fp.name, image: sql<string | null>`${fp.images} ->> 0` })
+    .from(fp).where(and(eq(fp.tenantId, tenantId), or(inArray(fp.sku, keys), inArray(fp.gtin, keys))));
+  const bySku = new Map<string, { name: string | null; image: string | null }>();
+  const byBc = new Map<string, { name: string | null; image: string | null }>();
+  for (const f of feeds) {
+    const v = { name: f.name, image: f.image };
+    if (f.sku && !bySku.has(f.sku)) bySku.set(f.sku, v);
+    if (f.barcode && !byBc.has(f.barcode)) byBc.set(f.barcode, v);
+  }
+  for (const r of rows) {
+    if (r.mscId && r.image) continue;
+    const hit = (r.sku && bySku.get(r.sku)) || (r.barcode && byBc.get(r.barcode)) || null;
+    if (!hit) continue;
+    if (!r.image && hit.image) r.image = hit.image;
+    if (hit.name && (r.name === "—" || r.name === r.sku || r.name === r.barcode)) r.name = hit.name;
+  }
+}
+
+/** Ürün-kâr satırı için ortak seçim ifadeleri (grup anahtarı + toplamlar). */
+function productSelect(o: typeof schema.orders, i: typeof schema.orderItems, m: typeof schema.masterStockCards) {
+  return {
+    name: sql<string>`coalesce(nullif(max(${m.name}), ''), max(${i.productName}), max(${i.sku}), max(${i.barcode}), '—')`,
+    sku: sql<string | null>`coalesce(max(${m.sku}), max(${i.sku}))`,
+    barcode: sql<string | null>`max(${i.barcode})`,
+    image: sql<string | null>`max(${m.images} ->> 0)`,
+    mscId: sql<string | null>`max(${i.mscId}::text)`,
+    sources: sql<string[]>`array_agg(distinct ${o.source}::text)`,
+    qty: sql<number>`coalesce(sum(${i.quantity}),0)::int`,
+    revenue: sql<number>`coalesce(sum(${i.unitPrice} * ${i.quantity}),0)::float8`,
+    profit: sql<number>`coalesce(sum(${i.lineProfit}),0)::float8`,
+    orders: sql<number>`count(distinct ${o.id})::int`,
+  };
+}
+
 /** En kârlı ürünler — sipariş kalemlerinden (iptal/iade hariç), kâra göre sıralı. */
 export async function topProductsByProfit(tenantId: string, filters: OrderPoolFilters = {}, limit = 20): Promise<TopProductRow[]> {
   const o = schema.orders, i = schema.orderItems, m = schema.masterStockCards;
   return withTenant(tenantId, async (tx) => {
     const conds = filterConds(o, filters); conds.push(LIVE(o)); conds.push(sql`${i.lineProfit} is not null`);
     const groupKey = sql`coalesce(${i.mscId}::text, ${i.productName}, ${i.sku}, ${i.barcode})`;
-    // MSC kartı (PK join, fan-out yok) → kanonik ad/SKU/görsel. barkod da toplanır (feed yedeği için).
-    const rows = await tx.select({
-      name: sql<string>`coalesce(nullif(max(${m.name}), ''), max(${i.productName}), max(${i.sku}), max(${i.barcode}), '—')`,
-      sku: sql<string | null>`coalesce(max(${m.sku}), max(${i.sku}))`,
-      barcode: sql<string | null>`max(${i.barcode})`,
-      image: sql<string | null>`max(${m.images} ->> 0)`,
-      mscId: sql<string | null>`max(${i.mscId}::text)`,
-      qty: sql<number>`coalesce(sum(${i.quantity}),0)::int`,
-      revenue: sql<number>`coalesce(sum(${i.unitPrice} * ${i.quantity}),0)::float8`,
-      profit: sql<number>`coalesce(sum(${i.lineProfit}),0)::float8`,
-      orders: sql<number>`count(distinct ${o.id})::int`,
-    }).from(i).innerJoin(o, eq(o.id, i.orderId)).leftJoin(m, eq(m.id, i.mscId)).where(and(...conds))
-      .groupBy(groupKey).orderBy(sql`8 desc`).limit(limit);
+    const rows = await tx.select(productSelect(o, i, m)).from(i)
+      .innerJoin(o, eq(o.id, i.orderId)).leftJoin(m, eq(m.id, i.mscId)).where(and(...conds))
+      .groupBy(groupKey).orderBy(sql`9 desc`).limit(limit); // 9 = profit (seçim sırası)
+    await enrichProductRows(tx, tenantId, rows);
+    return rows.map(({ barcode: _b, sources: _s, ...r }) => r) as TopProductRow[];
+  });
+}
 
-    // MSC eşleşmeyen (havuz/bekleme) satırlar için ad/SKU/görsel/mscId doldur — AYRI sorgular (fan-out yok).
-    const need = rows.filter((r) => !r.image || !r.mscId);
-    const keys = [...new Set(need.flatMap((r) => [r.sku, r.barcode].filter((x): x is string => !!x)))];
-    if (keys.length) {
-      // 1) Aynı SKU/barkodlu MSC kartı varsa: mscId (→ ürün detay linki) + ad + görsel.
-      const mscHits = await tx.select({ id: m.id, name: m.name, sku: m.sku, barcode: m.barcode, image: sql<string | null>`${m.images} ->> 0` })
-        .from(m).where(and(eq(m.tenantId, tenantId), or(inArray(m.sku, keys), inArray(m.barcode, keys))));
-      const mBySku = new Map<string, { id: string; name: string | null; image: string | null }>();
-      const mByBc = new Map<string, { id: string; name: string | null; image: string | null }>();
-      for (const h of mscHits) {
-        const v = { id: h.id, name: h.name || null, image: h.image };
-        if (h.sku && !mBySku.has(h.sku)) mBySku.set(h.sku, v);
-        if (h.barcode && !mByBc.has(h.barcode)) mByBc.set(h.barcode, v);
-      }
-      for (const r of rows) {
-        if (r.mscId) continue;
-        const hit = (r.sku && mBySku.get(r.sku)) || (r.barcode && mByBc.get(r.barcode)) || null;
-        if (!hit) continue;
-        r.mscId = hit.id;
-        if (hit.name && (r.name === "—" || r.name === r.sku || r.name === r.barcode)) r.name = hit.name;
-        if (!r.image && hit.image) r.image = hit.image;
-      }
+export interface ProductProfitRow { name: string; sku: string | null; image: string | null; mscId: string | null; sources: string[]; qty: number; revenue: number; profit: number; orders: number }
+export interface ProductProfitPage { rows: ProductProfitRow[]; total: number; maxRevenue: number; maxProfit: number; maxQty: number; maxOrders: number }
 
-      // 2) Hâlâ eksikse feed ürününden ad/görsel (link üretmez, yalnız görsel/ad).
-      const fp = schema.feedProducts;
-      const feeds = await tx.select({
-        sku: fp.sku, barcode: fp.gtin, name: fp.name, image: sql<string | null>`${fp.images} ->> 0`,
-      }).from(fp).where(and(eq(fp.tenantId, tenantId), or(inArray(fp.sku, keys), inArray(fp.gtin, keys))));
-      const bySku = new Map<string, { name: string | null; image: string | null }>();
-      const byBc = new Map<string, { name: string | null; image: string | null }>();
-      for (const f of feeds) {
-        const v = { name: f.name, image: f.image };
-        if (f.sku && !bySku.has(f.sku)) bySku.set(f.sku, v);
-        if (f.barcode && !byBc.has(f.barcode)) byBc.set(f.barcode, v);
-      }
-      for (const r of rows) {
-        if (r.mscId && r.image) continue;
-        const hit = (r.sku && bySku.get(r.sku)) || (r.barcode && byBc.get(r.barcode)) || null;
-        if (!hit) continue;
-        if (!r.image && hit.image) r.image = hit.image;
-        // Ad numeric kod ise (ör. SKU adı) feed'in gerçek adıyla değiştir.
-        if (hit.name && (r.name === "—" || r.name === r.sku || r.name === r.barcode)) r.name = hit.name;
-      }
-    }
-    return rows.map(({ barcode: _b, ...r }) => r) as TopProductRow[];
+// productSelect seçim sırası (1-tabanlı): name 1, qty 7, revenue 8, profit 9, orders 10.
+const PRODUCT_SORT: Record<string, string> = { name: "1", qty: "7", revenue: "8", profit: "9", orders: "10" };
+
+/** Ürün-kâr gridi: kanal/kaynak filtreli, aranabilir, sıralanabilir, sayfalı. maxRevenue/maxQty/maxOrders progress bar için. */
+export async function listProductProfitPage(
+  tenantId: string,
+  filters: OrderPoolFilters,
+  q: { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string },
+): Promise<ProductProfitPage> {
+  const o = schema.orders, i = schema.orderItems, m = schema.masterStockCards;
+  return withTenant(tenantId, async (tx) => {
+    const conds = filterConds(o, filters); conds.push(LIVE(o)); conds.push(sql`${i.lineProfit} is not null`);
+    const s = (q.search ?? "").trim();
+    if (s) { const like = `%${s}%`; conds.push(or(ilike(i.productName, like), ilike(i.sku, like), ilike(i.barcode, like), ilike(m.name, like))!); }
+    const groupKey = sql`coalesce(${i.mscId}::text, ${i.productName}, ${i.sku}, ${i.barcode})`;
+    const base = tx.select(productSelect(o, i, m)).from(i)
+      .innerJoin(o, eq(o.id, i.orderId)).leftJoin(m, eq(m.id, i.mscId)).where(and(...conds)).groupBy(groupKey);
+
+    const sortCol = (q.sort && PRODUCT_SORT[q.sort.id]) ? PRODUCT_SORT[q.sort.id] : "9";
+    const dir = q.sort?.desc === false ? "asc" : "desc";
+    const rows = await base.orderBy(sql.raw(`${sortCol} ${dir} nulls last`)).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    await enrichProductRows(tx, tenantId, rows);
+
+    // Toplam grup sayısı + progress bar için global maks (filtreye göre) — AYRI sorgu (sayfadan bağımsız).
+    const agg = await tx.execute(sql`
+      select count(*)::int as total,
+             coalesce(max(revenue),0)::float8 as max_revenue,
+             coalesce(max(profit),0)::float8 as max_profit,
+             coalesce(max(qty),0)::int as max_qty,
+             coalesce(max(orders),0)::int as max_orders
+      from (
+        select coalesce(sum(${i.unitPrice} * ${i.quantity}),0) as revenue,
+               coalesce(sum(${i.lineProfit}),0) as profit,
+               coalesce(sum(${i.quantity}),0) as qty,
+               count(distinct ${o.id}) as orders
+        from ${i} inner join ${o} on ${o.id} = ${i.orderId} left join ${m} on ${m.id} = ${i.mscId}
+        where ${and(...conds)} group by ${groupKey}
+      ) g
+    `);
+    const a = (agg as unknown as Record<string, unknown>[])[0] ?? {};
+    return {
+      rows: rows.map(({ barcode: _b, ...r }) => r) as ProductProfitRow[],
+      total: Number(a.total ?? 0), maxRevenue: Number(a.max_revenue ?? 0), maxProfit: Number(a.max_profit ?? 0),
+      maxQty: Number(a.max_qty ?? 0), maxOrders: Number(a.max_orders ?? 0),
+    };
   });
 }
 

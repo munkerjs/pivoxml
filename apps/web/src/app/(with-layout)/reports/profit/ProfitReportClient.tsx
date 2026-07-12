@@ -1,10 +1,11 @@
 "use client";
 // Kârlılık raporu: net kâr (komisyon+kargo düşülmüş) — özet + kanal/kaynak/ürün kırılımı + günlük trend.
 import React from "react";
-import { Loader2, TrendingUp, Package, Store, ExternalLink, ImageOff } from "lucide-react";
+import { Loader2, TrendingUp, Package, Store } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { profitReportAction, type ProfitReport } from "./actions";
+import { ProductProfitGrid } from "./ProductProfitGrid";
 
 const SRC: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
 const fmt = (v: number) => `₺${(v || 0).toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -82,53 +83,14 @@ export default function ProfitReportClient() {
             <GroupTable title="Kanala Göre" icon={<Store className="size-4 text-primary" />} rows={data?.byChannel ?? []} labelFn={(r) => r.label} />
           </div>
 
-          {/* En kârlı ürünler */}
+          {/* Ürün-kâr gridi (kanal filtresi + progress bar'lı) */}
           <Card>
-            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Package className="size-4 text-primary" /> En Kârlı Ürünler</CardTitle></CardHeader>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                    <tr><th className="px-3 py-1.5 font-medium">Ürün</th><th className="px-3 py-1.5 text-right font-medium">Adet</th><th className="px-3 py-1.5 text-right font-medium">Sipariş</th><th className="px-3 py-1.5 text-right font-medium">Ciro</th><th className="px-3 py-1.5 text-right font-medium">Net Kâr</th></tr>
-                  </thead>
-                  <tbody>
-                    {!data?.topProducts.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">Kârı hesaplanmış ürün yok.</td></tr>}
-                    {data?.topProducts.map((p, i) => (
-                      <tr key={i} className="border-t">
-                        <td className="px-3 py-1.5">
-                          <div className="flex items-center gap-2.5">
-                            {p.image ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={p.image} alt="" className="size-9 shrink-0 rounded border object-cover" loading="lazy" />
-                            ) : (
-                              <div className="flex size-9 shrink-0 items-center justify-center rounded border bg-muted text-muted-foreground"><ImageOff className="size-4" /></div>
-                            )}
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1">
-                                <span className="line-clamp-1 font-medium">{p.name}</span>
-                                {p.mscId && (
-                                  <a href={`/msc/${p.mscId}`} target="_blank" rel="noopener noreferrer" title="Ürünü yeni sekmede aç"
-                                     className="shrink-0 text-muted-foreground hover:text-primary">
-                                    <ExternalLink className="size-3.5" />
-                                  </a>
-                                )}
-                              </div>
-                              {p.sku && <div className="text-xs text-muted-foreground">SKU: {p.sku}</div>}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">{p.qty}</td>
-                        <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground">{p.orders}</td>
-                        <td className="px-3 py-1.5 text-right tabular-nums">{fmt(p.revenue)}</td>
-                        <td className="px-3 py-1.5 text-right font-medium tabular-nums text-emerald-600">{fmt(p.profit)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><Package className="size-4 text-primary" /> Ürün Kârlılığı</CardTitle></CardHeader>
+            <CardContent>
+              <ProductProfitGrid range={range} />
             </CardContent>
           </Card>
-          <p className="text-xs text-muted-foreground">Net kâr = KDV-hariç satış − maliyet − pazaryeri komisyonu − tahmini kargo. İptal/iade siparişler hariç. Yalnız kartı/havuzu eşleşen (kârı hesaplanan) satırlar dahildir.</p>
+          <p className="text-xs text-muted-foreground">Net kâr = KDV-hariç satış − maliyet − pazaryeri komisyonu − tahmini kargo. İptal/iade siparişler hariç. Yalnız kartı/havuzu eşleşen (kârı hesaplanan) satırlar dahildir. Bar'lar seçili tarih/kanal filtresindeki en yüksek değere göre orantılıdır.</p>
         </>
       )}
     </div>
