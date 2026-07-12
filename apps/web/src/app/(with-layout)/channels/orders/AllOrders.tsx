@@ -172,7 +172,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Toplam Kâr (eşleşen)" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
+        <Stat label="Toplam Net Kâr" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
         <Stat label="Toplam Ciro" value={stats.revenue} />
         <div className="rounded-lg border bg-card px-4 py-3">
           <div className="text-xs text-muted-foreground">Sipariş Sayısı</div>
@@ -491,7 +491,9 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
             <Info label="Telefon" value={detail.customerPhone ?? "—"} />
             <Info label="Tarih" value={fmtDate(detail.orderDate)} />
             <Info label="Tutar" value={fmtMoney(detail.totalAmount, detail.currency)} />
-            <Info label="Kâr" value={detail.profitTotal != null ? fmtMoney(detail.profitTotal) : "—"} />
+            <Info label="Net Kâr" value={detail.profitTotal != null ? fmtMoney(detail.profitTotal) : "—"} />
+            {detail.commissionTotal != null && Number(detail.commissionTotal) > 0 && <Info label="Komisyon" value={`− ${fmtMoney(detail.commissionTotal)}`} />}
+            {detail.shippingCost != null && Number(detail.shippingCost) > 0 && <Info label="Kargo (tahmini)" value={`− ${fmtMoney(detail.shippingCost)}`} />}
             {detail.cargoProvider && <Info label="Kargo" value={detail.cargoProvider} />}
             {detail.cargoTrackingNumber && <Info label="Takip No" value={detail.cargoTrackingNumber} />}
           </div>

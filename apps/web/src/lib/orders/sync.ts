@@ -5,11 +5,13 @@
 import {
   getChannelCredentials, listOrderSyncChannels, upsertOrders,
   listChannelWooToMsc, listMscsByIdsOrSkus, findMscBySkuOrBarcode, reconcileFeedMatch,
+  findCommissionRate, estimateCheapestExVat,
   type ChannelCredentials, type MscRow, type OrderUpsertInput, type OrderSourceKind,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
 import { getMarketplaceAdapter } from "../marketplace/registry";
 import { computeMscPricing, type MarginType } from "../msc/pricing";
+import { computeDesi } from "../shipping/desi";
 import { wooToOrder, mpToOrder, type WooOrderInput, type NormalizedOrder } from "./normalize";
 
 const num = (v: string | null | undefined): number => parseFloat(v ?? "") || 0;
@@ -21,6 +23,10 @@ function unitCostOf(m: MscRow): number {
     supplierMargin: num(m.supplierMargin), marginValue: num(m.marginValue),
     marginType: m.marginType as MarginType, vatRate: num(m.vatRate), extraShipping: num(m.extraShipping),
   }).netCostTRY;
+}
+/** MSC kartının ücretlendirilebilir desi'si (hacimsel vs ağırlık büyüğü). */
+function mscDesi(m: MscRow): number {
+  return computeDesi(num(m.en), num(m.boy), num(m.yukseklik), num(m.weight)).chargeable;
 }
 
 /** Woo meta_data'dan TCKN/VKN best-effort çıkarımı (TR e-fatura eklentileri farklı anahtar kullanır). */
@@ -72,21 +78,22 @@ async function applyWooCosts(tenantId: string, channelId: string, orders: Normal
   const wanted = new Set(productIds);
   const rel = wooToMsc.filter((m) => wanted.has(m.wooId));
   const mscs = await listMscsByIdsOrSkus(tenantId, rel.map((m) => m.mscId), skus);
-  const infoByMscId = new Map(mscs.map((m) => [m.id, { cost: unitCostOf(m), vat: num(m.vatRate), mscId: m.id }]));
-  const byWoo = new Map<number, { cost: number; vat: number; mscId: string }>();
+  const infoByMscId = new Map(mscs.map((m) => [m.id, { cost: unitCostOf(m), vat: num(m.vatRate), desi: mscDesi(m), mscId: m.id }]));
+  type Info = { cost: number; vat: number; desi: number; mscId: string };
+  const byWoo = new Map<number, Info>();
   for (const m of rel) { const info = infoByMscId.get(m.mscId); if (info) byWoo.set(m.wooId, info); }
-  const bySku = new Map<string, { cost: number; vat: number; mscId: string }>();
+  const bySku = new Map<string, Info>();
   for (const m of mscs) { if (m.sku) bySku.set(m.sku, infoByMscId.get(m.id)!); }
   for (const o of orders) {
     for (const it of o.items) {
       const hit = (it.externalProductId && byWoo.get(it.externalProductId)) || (it.sku && bySku.get(it.sku)) || null;
-      if (hit) { it.unitCost = hit.cost; it.mscId = hit.mscId; it.vatRate = hit.vat; it.costSource = "msc"; }
+      if (hit) { it.unitCost = hit.cost; it.mscId = hit.mscId; it.vatRate = hit.vat; it.desi = hit.desi; it.costSource = "msc"; }
     }
   }
 }
 
-/** Pazaryeri siparişlerinin kalemlerine barkod-tabanlı birim maliyet yazar. */
-async function applyMpCosts(tenantId: string, orders: NormalizedOrder[]): Promise<void> {
+/** Pazaryeri siparişlerinin kalemlerine barkod-tabanlı maliyet + KOMİSYON oranı + desi yazar. */
+async function applyMpCosts(tenantId: string, orders: NormalizedOrder[], channelType: string): Promise<void> {
   const barcodes = [...new Set(orders.flatMap((o) => o.items.map((i) => i.barcode).filter((x): x is string => !!x)))];
   if (!barcodes.length) return;
   const mscIdByBarcode = new Map<string, string>();
@@ -97,14 +104,26 @@ async function applyMpCosts(tenantId: string, orders: NormalizedOrder[]): Promis
   const ids = [...new Set([...mscIdByBarcode.values()])];
   if (!ids.length) return;
   const mscs = await listMscsByIdsOrSkus(tenantId, ids, []);
-  const infoByMscId = new Map(mscs.map((m) => [m.id, { cost: unitCostOf(m), vat: num(m.vatRate) }]));
+  // Komisyon oranını kategori bazında (kanal tipine göre) bir kez çöz.
+  const cats = [...new Set(mscs.map((m) => (m.category ?? "").trim()).filter(Boolean))];
+  const rateByCat = new Map<string, number | null>();
+  for (const c of cats) rateByCat.set(c, await findCommissionRate(tenantId, c, channelType));
+  const infoByMscId = new Map(mscs.map((m) => [m.id, { cost: unitCostOf(m), vat: num(m.vatRate), desi: mscDesi(m), rate: rateByCat.get((m.category ?? "").trim()) ?? null }]));
   for (const o of orders) {
     for (const it of o.items) {
       const mscId = it.barcode ? mscIdByBarcode.get(it.barcode) : undefined;
       const info = mscId ? infoByMscId.get(mscId) : undefined;
-      if (mscId && info) { it.unitCost = info.cost; it.mscId = mscId; it.vatRate = info.vat; it.costSource = "msc"; }
+      if (mscId && info) { it.unitCost = info.cost; it.mscId = mscId; it.vatRate = info.vat; it.desi = info.desi; it.commissionRate = info.rate; it.costSource = "msc"; }
     }
   }
+}
+
+/** Sipariş bazında tahmini kargo (bizim taşıdığımız): eşleşen kalemlerin desi'sini toplayıp en ucuz taşıyıcı. */
+async function applyShippingEstimate(tenantId: string, orders: NormalizedOrder[]): Promise<void> {
+  const desis = orders.map((o) => o.items.reduce((s, it) => s + (it.desi != null ? it.desi * it.quantity : 0), 0));
+  if (!desis.some((d) => d > 0)) return;
+  const costs = await estimateCheapestExVat(tenantId, desis);
+  orders.forEach((o, i) => { o.shippingCostEst = desis[i] > 0 ? costs[i] : null; });
 }
 
 /** Bekleme havuzu yedeği: MSC eşleşmemiş satırların maliyetini feed ürünleriyle (SKU/barkod) çözer.
@@ -148,16 +167,23 @@ function toUpsert(o: NormalizedOrder, channelId: string): OrderUpsertInput {
       unitPrice: it.unitPrice, mscId: it.mscId, unitCost: it.unitCost, lineProfit,
     };
   });
+  // Pazaryeri komisyonu: oran × KDV-DAHİL satır tutarı (pazaryeri fiyatı zaten KDV-dahil). Woo'da yok.
+  let commissionTotal = 0;
+  if (isMp) for (const it of o.items) { if (it.commissionRate) commissionTotal += (it.commissionRate / 100) * it.unitPrice * it.quantity; }
+  const shipping = o.shippingCostEst ?? 0; // sipariş bazında tahmini kargo (bizim taşıdığımız, KDV hariç)
+
   const cost = o.items.some((it) => it.unitCost != null) ? costTotal : null;
   // totalAmount KULLANILMAZ (KDV + müşteri kargosu içerir). Tam eşleşme + TRY değilse kâr belirsiz.
   const hasProfit = allMatched && isTry && o.items.length > 0;
-  const profit = hasProfit ? profitTotal : null;
+  // NET kâr = brüt marj − pazaryeri komisyonu − tahmini kargo.
+  const profit = hasProfit ? profitTotal - commissionTotal - shipping : null;
   const profitSource = hasProfit ? (usedPool ? "pool" : "msc") : null; // en az bir satır havuzdansa 'pool'
   return {
     source: o.source as OrderSourceKind, channelId, externalOrderNo: o.externalOrderNo,
     orderNumber: o.orderNumber, orderDate: o.orderDate, status: o.status, normalizedStatus: o.normalizedStatus,
     customerName: o.customerName, customerEmail: o.customerEmail, customerPhone: o.customerPhone, customerTaxId: o.customerTaxId,
-    currency: o.currency, totalAmount: o.totalAmount, costTotal: cost, profitTotal: profit, profitSource,
+    currency: o.currency, totalAmount: o.totalAmount, costTotal: cost, profitTotal: profit,
+    commissionTotal: hasProfit && isMp ? commissionTotal : null, shippingCost: hasProfit ? shipping : null, profitSource,
     shippingAddress: null, cargoProvider: o.cargoProvider, cargoTrackingNumber: o.cargoTrackingNumber,
     note: null, raw: o.raw, readOnly: o.readOnly, items,
   };
@@ -180,9 +206,10 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
       const adapter = getMarketplaceAdapter(channel.type as ChannelCredentials["type"]);
       const { items } = await adapter.fetchOrders(c, { startDate: since, endDate: new Date(), page: 0, size: 50 });
       normalized = items.map((it) => mpToOrder(channel.type as OrderSourceKind, it));
-      await applyMpCosts(tenantId, normalized);
+      await applyMpCosts(tenantId, normalized, channel.type);
     }
     await applyPoolCosts(tenantId, normalized); // MSC eşleşmeyen satırlar için bekleme havuzu yedeği
+    await applyShippingEstimate(tenantId, normalized); // eşleşen kalemlerin desi'sinden tahmini kargo
     if (!normalized.length) return { ...base, ok: true, count: 0 };
     const count = await upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channel.id)));
     return { ...base, ok: true, count };

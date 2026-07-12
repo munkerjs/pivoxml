@@ -48,6 +48,8 @@ export interface NormalizedItem {
   // Maliyet çözüm katmanı doldurur (senkron anı kart maliyeti + eşleşen MSC + kartın KDV oranı).
   unitCost: number | null; mscId: string | null; vatRate: number | null;
   costSource: "msc" | "pool" | null; // maliyet MSC kartından mı bekleme havuzundan mı geldi
+  commissionRate: number | null;     // pazaryeri komisyon oranı (%), yalnız MSC-eşleşen pazaryeri satırı
+  desi: number | null;               // ücretlendirilebilir desi (kargo tahmini için)
 }
 export interface NormalizedOrder {
   source: OrderSource; externalOrderNo: string; orderNumber: string | null; orderDate: Date | null;
@@ -55,6 +57,7 @@ export interface NormalizedOrder {
   customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
   currency: string; totalAmount: number;
   cargoProvider: string | null; cargoTrackingNumber: string | null;
+  shippingCostEst: number | null; // kargo çözüm katmanı doldurur (sipariş desi'sinden en ucuz taşıyıcı)
   readOnly: boolean; raw: unknown; items: NormalizedItem[];
 }
 
@@ -74,7 +77,7 @@ export function wooToOrder(order: WooOrderInput): NormalizedOrder {
     return {
       productName: null, sku: it.sku || null, barcode: null,
       quantity: qty, unitPrice: num(it.total) / qty,
-      externalProductId: it.productId || null, unitCost: null, mscId: null, vatRate: null, costSource: null,
+      externalProductId: it.productId || null, unitCost: null, mscId: null, vatRate: null, costSource: null, commissionRate: null, desi: null,
     };
   });
   return {
@@ -83,7 +86,7 @@ export function wooToOrder(order: WooOrderInput): NormalizedOrder {
     status: order.status, normalizedStatus: normalizeStatus(order.status),
     customerName: order.customer || null, customerEmail: order.email || null, customerPhone: order.phone || null, customerTaxId: order.taxId || null,
     currency: order.currency || "TRY", totalAmount: num(order.total),
-    cargoProvider: null, cargoTrackingNumber: null,
+    cargoProvider: null, cargoTrackingNumber: null, shippingCostEst: null,
     readOnly: false, raw: order, items,
   };
 }
@@ -93,7 +96,7 @@ export function mpToOrder(source: OrderSource, order: MpOrder): NormalizedOrder 
   const items: NormalizedItem[] = (order.lines ?? []).map((l) => ({
     productName: l.productName || null, sku: null, barcode: l.barcode || null,
     quantity: l.quantity > 0 ? l.quantity : 1, unitPrice: num(l.price),
-    externalProductId: null, unitCost: null, mscId: null, vatRate: null, costSource: null,
+    externalProductId: null, unitCost: null, mscId: null, vatRate: null, costSource: null, commissionRate: null, desi: null,
   }));
   return {
     source, externalOrderNo: String(order.id), orderNumber: order.orderNumber || String(order.id),
@@ -101,7 +104,7 @@ export function mpToOrder(source: OrderSource, order: MpOrder): NormalizedOrder 
     status: order.status, normalizedStatus: normalizeStatus(order.status),
     customerName: order.customer || null, customerEmail: null, customerPhone: null, customerTaxId: null,
     currency: order.currency || "TRY", totalAmount: num(order.totalPrice),
-    cargoProvider: order.cargoProvider || null, cargoTrackingNumber: order.cargoTrackingNumber || null,
+    cargoProvider: order.cargoProvider || null, cargoTrackingNumber: order.cargoTrackingNumber || null, shippingCostEst: null,
     readOnly: true, raw: order, items,
   };
 }

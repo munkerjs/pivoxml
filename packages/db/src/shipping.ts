@@ -74,3 +74,22 @@ export async function estimateShipping(tenantId: string, desi: number): Promise<
   }
   return out.sort((a, b) => a.total - b.total);
 }
+
+/** Toplu, KDV-HARİÇ en ucuz kargo maliyeti (base+extras). Taşıyıcıları BİR kez çeker → sipariş
+ *  senkronunda N desi değeri için tek sorgu. Tarife yoksa 0. (Kargo KDV'si indirilebilir → hariç.) */
+export async function estimateCheapestExVat(tenantId: string, desiValues: number[]): Promise<number[]> {
+  if (!desiValues.length) return [];
+  const carriers = (await listShippingCarriers(tenantId)).filter((c) => c.active);
+  const cheapest = (desi: number): number => {
+    let best = Infinity;
+    for (const c of carriers) {
+      const tier = c.tiers.find((t) => desi >= t.minDesi && desi <= t.maxDesi) ?? c.tiers.filter((t) => desi >= t.minDesi).sort((a, b) => b.maxDesi - a.maxDesi)[0];
+      if (!tier) continue;
+      const base = tier.price;
+      const extras = c.extras.reduce((s, e) => s + (e.kind === "percent" ? base * (e.amount / 100) : e.amount), 0);
+      if (base + extras < best) best = base + extras;
+    }
+    return best === Infinity ? 0 : best;
+  };
+  return desiValues.map((d) => (d > 0 ? cheapest(d) : 0));
+}

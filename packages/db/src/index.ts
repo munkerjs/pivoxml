@@ -103,7 +103,7 @@ export { listRepricingRules, listActiveRepricingRules, createRepricingRule, upda
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";
 export { logScrapeEvent, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents } from "./scrape-events";
 export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";
-export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estimateShipping } from "./shipping";
+export { listShippingCarriers, saveShippingCarrier, deleteShippingCarrier, estimateShipping, estimateCheapestExVat } from "./shipping";
 export type { ShippingCarrierRow, ShippingCarrierInput, ShippingTierInput, ShippingExtraInput, ShippingExtraKind, ShippingEstimate } from "./shipping";
 export { listCustomFields, createCustomField, updateCustomField, deleteCustomField } from "./custom-fields";
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";

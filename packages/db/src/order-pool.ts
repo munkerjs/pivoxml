@@ -21,7 +21,7 @@ export interface OrderUpsertInput {
   status: string | null; normalizedStatus: OrderStatusKind;
   customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
   currency: string; totalAmount: number | null; costTotal: number | null; profitTotal: number | null;
-  profitSource: string | null;
+  commissionTotal: number | null; shippingCost: number | null; profitSource: string | null;
   shippingAddress: string | null; cargoProvider: string | null; cargoTrackingNumber: string | null;
   note: string | null; raw: unknown; readOnly: boolean; items: OrderItemInput[];
 }
@@ -31,7 +31,8 @@ export interface OrderPoolRow {
   externalOrderNo: string; orderNumber: string | null; orderDate: Date | null;
   status: string | null; normalizedStatus: OrderStatusKind;
   customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
-  currency: string; totalAmount: string | null; costTotal: string | null; profitTotal: string | null; profitSource: string | null;
+  currency: string; totalAmount: string | null; costTotal: string | null; profitTotal: string | null;
+  commissionTotal: string | null; shippingCost: string | null; profitSource: string | null;
   cargoProvider: string | null; cargoTrackingNumber: string | null; readOnly: boolean;
   syncedAt: Date; createdAt: Date;
   shopMatch?: boolean; // kalemlerinden biri (barkod/sku) aktif bir dükkânın ürünüyle eşleşiyor mu (portal açıksa hesaplanır)
@@ -64,7 +65,7 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
         tenantId, source: r.source, channelId: r.channelId, externalOrderNo: r.externalOrderNo,
         orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
         customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone, customerTaxId: r.customerTaxId,
-        currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal), profitSource: r.profitSource ?? null,
+        currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal), commissionTotal: str(r.commissionTotal), shippingCost: str(r.shippingCost), profitSource: r.profitSource ?? null,
         shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
         note: r.note, raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
       }).onConflictDoUpdate({
@@ -72,7 +73,7 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
         set: {
           orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
           customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone, customerTaxId: r.customerTaxId,
-          currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal), profitSource: r.profitSource ?? null,
+          currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal), commissionTotal: str(r.commissionTotal), shippingCost: str(r.shippingCost), profitSource: r.profitSource ?? null,
           shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
           raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
         },
@@ -122,7 +123,8 @@ const LIST_COLS = {
   externalOrderNo: schema.orders.externalOrderNo, orderNumber: schema.orders.orderNumber, orderDate: schema.orders.orderDate,
   status: schema.orders.status, normalizedStatus: schema.orders.normalizedStatus,
   customerName: schema.orders.customerName, customerEmail: schema.orders.customerEmail, customerPhone: schema.orders.customerPhone, customerTaxId: schema.orders.customerTaxId,
-  currency: schema.orders.currency, totalAmount: schema.orders.totalAmount, costTotal: schema.orders.costTotal, profitTotal: schema.orders.profitTotal, profitSource: schema.orders.profitSource,
+  currency: schema.orders.currency, totalAmount: schema.orders.totalAmount, costTotal: schema.orders.costTotal, profitTotal: schema.orders.profitTotal,
+  commissionTotal: schema.orders.commissionTotal, shippingCost: schema.orders.shippingCost, profitSource: schema.orders.profitSource,
   cargoProvider: schema.orders.cargoProvider, cargoTrackingNumber: schema.orders.cargoTrackingNumber, readOnly: schema.orders.readOnly,
   syncedAt: schema.orders.syncedAt, createdAt: schema.orders.createdAt,
 } as const;

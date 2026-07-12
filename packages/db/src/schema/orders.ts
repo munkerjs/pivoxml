@@ -28,7 +28,9 @@ export const orders = pgTable("orders", {
   currency: text("currency").notNull().default("TRY"),
   totalAmount: numeric("total_amount", { precision: 14, scale: 2 }),
   costTotal: numeric("cost_total", { precision: 14, scale: 2 }),     // Σ (birim net maliyet × adet), KDV hariç
-  profitTotal: numeric("profit_total", { precision: 14, scale: 2 }), // Σ satır kârı = Σ (KDV-hariç satış − net maliyet)×adet (donmuş)
+  profitTotal: numeric("profit_total", { precision: 14, scale: 2 }), // NET kâr = brüt marj − komisyon − kargo (KDV hariç, donmuş)
+  commissionTotal: numeric("commission_total", { precision: 14, scale: 2 }), // pazaryeri komisyonu (KDV-dahil satış × oran)
+  shippingCost: numeric("shipping_cost", { precision: 14, scale: 2 }),        // tahmini kargo (desi → en ucuz taşıyıcı, KDV hariç)
   profitSource: text("profit_source"),                              // 'msc' | 'pool' (bekleme havuzu) | null (eşleşmedi)
   shippingAddress: text("shipping_address"),
   cargoProvider: text("cargo_provider"),
