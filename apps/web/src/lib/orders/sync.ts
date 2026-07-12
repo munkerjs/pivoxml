@@ -39,6 +39,23 @@ function wooTaxId(o: Record<string, unknown>): string | null {
 
 const WOO_PAGES = 3; // sayfa başına 100 → son penceredeki ≤300 sipariş (upsert güvenli)
 
+/** Woo REST sipariş nesnesi → havuz girdisi (fetchWooOrders + webhook ortak). */
+export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
+  const b = o.billing as { first_name?: string; last_name?: string; email?: string; phone?: string } | undefined;
+  const li = Array.isArray(o.line_items) ? (o.line_items as Record<string, unknown>[]) : [];
+  return {
+    id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""),
+    total: String(o.total ?? ""), currency: String(o.currency ?? "TRY"),
+    customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
+    email: String(b?.email ?? ""), date: String(o.date_created ?? ""),
+    phone: b?.phone ?? null, taxId: wooTaxId(o),
+    items: li.map((l) => ({
+      productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
+      qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,
+    })),
+  };
+}
+
 /** WooCommerce /orders — son N gün, satır kalemleriyle. */
 async function fetchWooOrders(c: ChannelCredentials, since: Date): Promise<WooOrderInput[]> {
   const out: WooOrderInput[] = [];
@@ -48,25 +65,20 @@ async function fetchWooOrders(c: ChannelCredentials, since: Date): Promise<WooOr
     if (!res.ok) break;
     const arr = (await res.json()) as Record<string, unknown>[];
     if (!arr.length) break;
-    for (const o of arr) {
-      const b = o.billing as { first_name?: string; last_name?: string; email?: string } | undefined;
-      const li = Array.isArray(o.line_items) ? (o.line_items as Record<string, unknown>[]) : [];
-      out.push({
-        id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""),
-        total: String(o.total ?? ""), currency: String(o.currency ?? "TRY"),
-        customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
-        email: String(b?.email ?? ""), date: String(o.date_created ?? ""),
-        phone: (b as { phone?: string } | undefined)?.phone ?? null,
-        taxId: wooTaxId(o), // TR e-fatura eklentileri TCKN/VKN'yi meta_data'da tutar (best-effort)
-        items: li.map((l) => ({
-          productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
-          qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,
-        })),
-      });
-    }
+    for (const o of arr) out.push(parseWooOrder(o));
     if (arr.length < 100) break;
   }
   return out;
+}
+
+/** Verilen Woo siparişlerini maliyetlendirip havuza upsert eder (webhook / manuel tek-sipariş). */
+export async function ingestWooOrders(tenantId: string, channelId: string, wooOrders: WooOrderInput[]): Promise<number> {
+  if (!wooOrders.length) return 0;
+  const normalized = wooOrders.map(wooToOrder);
+  await applyWooCosts(tenantId, channelId, normalized);
+  await applyPoolCosts(tenantId, normalized);
+  await applyShippingEstimate(tenantId, normalized);
+  return upsertOrders(tenantId, normalized.map((o) => toUpsert(o, channelId)));
 }
 
 /** Woo siparişlerinin kalemlerine kart-tabanlı birim maliyet yazar (woo ürün-id → MSC; SKU yedek). */

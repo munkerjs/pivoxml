@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, ilike, inArray, sql, type SQL } from "drizzle-orm";
-import { withTenant } from "./client";
+import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 
@@ -20,6 +20,8 @@ export interface ReconcileSummary {
 }
 export interface ChannelSettings {
   orders?: { enabled?: boolean };
+  /** Gerçek-zamanlı sipariş webhook'u için gizli anahtar (HMAC doğrulama). */
+  webhookSecret?: string;
   seo?: { plugin?: "rankmath" | "seopress" | "none" };
   indexnow?: { key?: string };
   // Ücretsiz kargo eşiği: sipariş/ürün tutarı bu değerin üstündeyse ücretsiz kargo (₺, KDV dahil). 0/boş = kapalı.
@@ -184,6 +186,16 @@ export async function getChannelCredentials(tenantId: string, id: string): Promi
       sellerId: row.sellerId, testMode: row.testMode,
     };
   });
+}
+
+/** Public webhook rotası için kanal → tenant/tür/sır çözümü (oturumsuz, RLS-dışı tek okuma). */
+export async function getChannelForWebhook(channelId: string): Promise<{ id: string; tenantId: string; type: string; webhookSecret: string | null; active: boolean } | null> {
+  const [row] = await getDb().select({
+    id: schema.channels.id, tenantId: schema.channels.tenantId, type: schema.channels.type,
+    settings: schema.channels.settings, status: schema.channels.status,
+  }).from(schema.channels).where(eq(schema.channels.id, channelId)).limit(1);
+  if (!row) return null;
+  return { id: row.id, tenantId: row.tenantId, type: String(row.type), webhookSecret: (row.settings as ChannelSettings)?.webhookSecret ?? null, active: row.status };
 }
 
 export async function setChannelConnected(tenantId: string, id: string): Promise<void> {

@@ -1,5 +1,6 @@
 "use server";
-import { getChannelCredentials, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest } from "@/lib/woo/client";
@@ -456,4 +457,25 @@ export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "
   if (!tid) return { ok: false, error: "Oturum yok." };
   await setChannelSettings(tid, channelId, { seo: { plugin } });
   return { ok: true };
+}
+
+/** Gerçek-zamanlı sipariş webhook'u: URL + gizli anahtar (yoksa üretir). Woo panelinde ayarlanır. */
+export async function getWebhookInfoAction(channelId: string): Promise<{ ok: true; url: string; secret: string } | { ok: false; error: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Kanal bulunamadı." };
+  let secret = ch.settings?.webhookSecret;
+  if (!secret) { secret = randomBytes(24).toString("base64url"); await setChannelSettings(tid, channelId, { webhookSecret: secret }); }
+  const base = process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || "";
+  return { ok: true, url: `${base}/api/webhooks/woo/${channelId}`, secret };
+}
+
+/** Gizli anahtarı yeniler (eski Woo webhook'u artık doğrulanamaz — kullanıcı Woo'da güncellemeli). */
+export async function regenWebhookSecretAction(channelId: string): Promise<{ ok: true; secret: string } | { ok: false; error: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const secret = randomBytes(24).toString("base64url");
+  await setChannelSettings(tid, channelId, { webhookSecret: secret });
+  return { ok: true, secret };
 }

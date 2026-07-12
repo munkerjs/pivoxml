@@ -25,6 +25,7 @@ import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateS
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
+import { WooWebhookCard } from "./WooWebhookCard";
 
 const marginFmt = (m?: { marginType: string; marginValue: string | null }) => {
   if (!m || m.marginValue == null) return "—";
@@ -274,6 +275,7 @@ function OrdersTab({ channelId, isWoo }: { channelId: string; isWoo: boolean }) 
 
   return (
     <div>
+      {isWoo && <WooWebhookCard channelId={channelId} />}
       {!isWoo && <p className="mb-3 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground">SmartStore siparişleri salt-okunurdur; toplu durum değiştirme yalnız WooCommerce&apos;de kullanılabilir.</p>}
       {isWoo && selIds.length > 0 && (
         <div className="mb-3 flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2">

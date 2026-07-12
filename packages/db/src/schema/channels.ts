@@ -31,7 +31,7 @@ export const channels = pgTable("channels", {
   // SmartStore ürün eşleştirme alanı: "sku" (varsayılan) veya "mpn" (ManufacturerPartNumber / Web Servis No).
   smartMatchField: smartMatchField("smart_match_field").notNull().default("sku"),
   // Per-kanal izin/ayar deposu. Örn. { orders: { enabled: true } }. İleride seo/acf da buraya.
-  settings: jsonb("settings").$type<{ orders?: { enabled?: boolean } }>().notNull().default({}),
+  settings: jsonb("settings").$type<{ orders?: { enabled?: boolean }; webhookSecret?: string }>().notNull().default({}),
   status: boolean("status").notNull().default(true),
   lastConnectedAt: timestamp("last_connected_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

@@ -23,6 +23,8 @@ const PUBLIC_PREFIXES = [
   "/api/payments",
   // Dışa Aktar XML feed'leri: alıcı sistemler (pazaryeri/başka site) oturumsuz çeker.
   "/api/export",
+  // Sipariş webhook'ları: WooCommerce sunucudan sunucuya POST eder (oturumsuz, HMAC ile doğrulanır).
+  "/api/webhooks",
 ];
 
 export default auth((req) => {
