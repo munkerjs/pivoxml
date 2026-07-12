@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listOrderSyncChannels,
   getOrdersByIds, setOrderPoolStatus,
-  type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind,
+  type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind, type OrderDailyPoint,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { syncTenantOrders } from "@/lib/orders/sync";
@@ -15,6 +15,8 @@ import { bulkSetOrderStatus } from "../[id]/actions";
 export interface OrderGridFilters {
   source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
   from?: string; to?: string; minAmount?: string; maxAmount?: string;
+  customerName?: string; customerEmail?: string; customerPhone?: string; customerTaxId?: string;
+  orderNumber?: string; onlyProfit?: boolean;
 }
 function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
   return {
@@ -23,6 +25,8 @@ function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
     to: f.to ? new Date(f.to + "T23:59:59") : undefined,
     minAmount: f.minAmount ? parseFloat(f.minAmount) : undefined,
     maxAmount: f.maxAmount ? parseFloat(f.maxAmount) : undefined,
+    customerName: f.customerName, customerEmail: f.customerEmail, customerPhone: f.customerPhone, customerTaxId: f.customerTaxId,
+    orderNumber: f.orderNumber, hasProfit: f.onlyProfit || undefined,
     search: search || undefined,
   };
 }
@@ -38,14 +42,14 @@ export async function listOrdersAction(
 }
 
 /** Özet kartları — adet + ciro/maliyet/kâr (iptal/iade hariç). */
-export async function orderStatsAction(filters: OrderGridFilters = {}, search = ""): Promise<{ count: number; revenue: number; cost: number; profit: number }> {
+export async function orderStatsAction(filters: OrderGridFilters = {}, search = ""): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number }> {
   const tid = await currentTenantId();
-  if (!tid) return { count: 0, revenue: 0, cost: 0, profit: 0 };
+  if (!tid) return { count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0 };
   return orderAggregates(tid, toFilters(filters, search));
 }
 
 /** Grafik: günlük ciro serisi (iptal/iade hariç). */
-export async function orderDailyAction(filters: OrderGridFilters = {}, search = ""): Promise<{ day: string; revenue: number; orders: number }[]> {
+export async function orderDailyAction(filters: OrderGridFilters = {}, search = ""): Promise<OrderDailyPoint[]> {
   const tid = await currentTenantId();
   if (!tid) return [];
   return orderDailySeries(tid, toFilters(filters, search));

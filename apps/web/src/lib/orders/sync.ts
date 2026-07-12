@@ -23,6 +23,14 @@ function unitCostOf(m: MscRow): number {
   }).netCostTRY;
 }
 
+/** Woo meta_data'dan TCKN/VKN best-effort çıkarımı (TR e-fatura eklentileri farklı anahtar kullanır). */
+function wooTaxId(o: Record<string, unknown>): string | null {
+  const meta = (o.meta_data as { key?: string; value?: unknown }[] | undefined) ?? [];
+  const hit = meta.find((m) => /tckn|vkn|tax_number|vergi|identity/i.test(m.key ?? ""));
+  const v = hit?.value;
+  return v == null || v === "" ? null : String(v).trim();
+}
+
 const WOO_PAGES = 3; // sayfa başına 100 → son penceredeki ≤300 sipariş (upsert güvenli)
 
 /** WooCommerce /orders — son N gün, satır kalemleriyle. */
@@ -42,6 +50,8 @@ async function fetchWooOrders(c: ChannelCredentials, since: Date): Promise<WooOr
         total: String(o.total ?? ""), currency: String(o.currency ?? "TRY"),
         customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
         email: String(b?.email ?? ""), date: String(o.date_created ?? ""),
+        phone: (b as { phone?: string } | undefined)?.phone ?? null,
+        taxId: wooTaxId(o), // TR e-fatura eklentileri TCKN/VKN'yi meta_data'da tutar (best-effort)
         items: li.map((l) => ({
           productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
           qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,
@@ -62,15 +72,15 @@ async function applyWooCosts(tenantId: string, channelId: string, orders: Normal
   const wanted = new Set(productIds);
   const rel = wooToMsc.filter((m) => wanted.has(m.wooId));
   const mscs = await listMscsByIdsOrSkus(tenantId, rel.map((m) => m.mscId), skus);
-  const costByMscId = new Map(mscs.map((m) => [m.id, unitCostOf(m)]));
-  const byWoo = new Map<number, { cost: number; mscId: string }>();
-  for (const m of rel) { const c = costByMscId.get(m.mscId); if (c != null) byWoo.set(m.wooId, { cost: c, mscId: m.mscId }); }
-  const bySku = new Map<string, { cost: number; mscId: string }>();
-  for (const m of mscs) { if (m.sku) bySku.set(m.sku, { cost: unitCostOf(m), mscId: m.id }); }
+  const infoByMscId = new Map(mscs.map((m) => [m.id, { cost: unitCostOf(m), vat: num(m.vatRate), mscId: m.id }]));
+  const byWoo = new Map<number, { cost: number; vat: number; mscId: string }>();
+  for (const m of rel) { const info = infoByMscId.get(m.mscId); if (info) byWoo.set(m.wooId, info); }
+  const bySku = new Map<string, { cost: number; vat: number; mscId: string }>();
+  for (const m of mscs) { if (m.sku) bySku.set(m.sku, infoByMscId.get(m.id)!); }
   for (const o of orders) {
     for (const it of o.items) {
       const hit = (it.externalProductId && byWoo.get(it.externalProductId)) || (it.sku && bySku.get(it.sku)) || null;
-      if (hit) { it.unitCost = hit.cost; it.mscId = hit.mscId; }
+      if (hit) { it.unitCost = hit.cost; it.mscId = hit.mscId; it.vatRate = hit.vat; }
     }
   }
 }
@@ -87,34 +97,42 @@ async function applyMpCosts(tenantId: string, orders: NormalizedOrder[]): Promis
   const ids = [...new Set([...mscIdByBarcode.values()])];
   if (!ids.length) return;
   const mscs = await listMscsByIdsOrSkus(tenantId, ids, []);
-  const costByMscId = new Map(mscs.map((m) => [m.id, unitCostOf(m)]));
+  const infoByMscId = new Map(mscs.map((m) => [m.id, { cost: unitCostOf(m), vat: num(m.vatRate) }]));
   for (const o of orders) {
     for (const it of o.items) {
       const mscId = it.barcode ? mscIdByBarcode.get(it.barcode) : undefined;
-      const cost = mscId ? costByMscId.get(mscId) : undefined;
-      if (mscId && cost != null) { it.unitCost = cost; it.mscId = mscId; }
+      const info = mscId ? infoByMscId.get(mscId) : undefined;
+      if (mscId && info) { it.unitCost = info.cost; it.mscId = mscId; it.vatRate = info.vat; }
     }
   }
 }
 
-/** Normalleştirilmiş siparişin kalem maliyetlerinden toplam maliyet/kâr'ı hesaplayıp upsert girdisine çevirir. */
+/** Normalleştirilmiş siparişi upsert girdisine çevirir + KDV-HARİÇ satır kârı hesaplar.
+ *  Kâr = Σ (KDV-hariç satış − net maliyet) × adet. Woo satır fiyatı zaten KDV-hariç;
+ *  pazaryeri fiyatı KDV-dahil → eşleşen kartın vatRate'iyle arındırılır. profitTotal yalnız
+ *  TÜM kalemler eşleştiğinde ve para birimi TRY iken güvenilir; aksi halde null (eksik/karışık). */
 function toUpsert(o: NormalizedOrder, channelId: string): OrderUpsertInput {
-  let costTotal = 0; let known = false;
+  const isMp = o.source !== "woocommerce"; // pazaryeri fiyatları KDV-dahil
+  const isTry = (o.currency || "TRY") === "TRY";
+  let costTotal = 0; let profitTotal = 0; let allMatched = true;
   const items = o.items.map((it) => {
-    const unitCost = it.unitCost;
-    const lineProfit = unitCost != null ? (it.unitPrice - unitCost) * it.quantity : null;
-    if (unitCost != null) { costTotal += unitCost * it.quantity; known = true; }
+    // Pazaryeri: KDV-dahil → hariç (kartın vatRate'i). Woo: zaten hariç.
+    const saleExVatUnit = isMp && it.vatRate != null ? it.unitPrice / (1 + it.vatRate / 100) : it.unitPrice;
+    const lineProfit = it.unitCost != null && isTry ? (saleExVatUnit - it.unitCost) * it.quantity : null;
+    if (it.unitCost != null) costTotal += it.unitCost * it.quantity; else allMatched = false;
+    if (lineProfit != null) profitTotal += lineProfit;
     return {
       productName: it.productName, sku: it.sku, barcode: it.barcode, quantity: it.quantity,
-      unitPrice: it.unitPrice, mscId: it.mscId, unitCost, lineProfit,
+      unitPrice: it.unitPrice, mscId: it.mscId, unitCost: it.unitCost, lineProfit,
     };
   });
-  const cost = known ? costTotal : null;
-  const profit = cost != null ? o.totalAmount - cost : null;
+  const cost = o.items.some((it) => it.unitCost != null) ? costTotal : null;
+  // totalAmount KULLANILMAZ (KDV + müşteri kargosu içerir). Tam eşleşme + TRY değilse kâr belirsiz.
+  const profit = allMatched && isTry && o.items.length > 0 ? profitTotal : null;
   return {
     source: o.source as OrderSourceKind, channelId, externalOrderNo: o.externalOrderNo,
     orderNumber: o.orderNumber, orderDate: o.orderDate, status: o.status, normalizedStatus: o.normalizedStatus,
-    customerName: o.customerName, customerEmail: o.customerEmail, customerPhone: o.customerPhone,
+    customerName: o.customerName, customerEmail: o.customerEmail, customerPhone: o.customerPhone, customerTaxId: o.customerTaxId,
     currency: o.currency, totalAmount: o.totalAmount, costTotal: cost, profitTotal: profit,
     shippingAddress: null, cargoProvider: o.cargoProvider, cargoTrackingNumber: o.cargoTrackingNumber,
     note: null, raw: o.raw, readOnly: o.readOnly, items,

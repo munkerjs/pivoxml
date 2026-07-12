@@ -19,7 +19,7 @@ export interface OrderUpsertInput {
   source: OrderSourceKind; channelId: string; externalOrderNo: string;
   orderNumber: string | null; orderDate: Date | null;
   status: string | null; normalizedStatus: OrderStatusKind;
-  customerName: string | null; customerEmail: string | null; customerPhone: string | null;
+  customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
   currency: string; totalAmount: number | null; costTotal: number | null; profitTotal: number | null;
   shippingAddress: string | null; cargoProvider: string | null; cargoTrackingNumber: string | null;
   note: string | null; raw: unknown; readOnly: boolean; items: OrderItemInput[];
@@ -29,7 +29,7 @@ export interface OrderPoolRow {
   id: string; source: OrderSourceKind; channelId: string | null;
   externalOrderNo: string; orderNumber: string | null; orderDate: Date | null;
   status: string | null; normalizedStatus: OrderStatusKind;
-  customerName: string | null; customerEmail: string | null; customerPhone: string | null;
+  customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
   currency: string; totalAmount: string | null; costTotal: string | null; profitTotal: string | null;
   cargoProvider: string | null; cargoTrackingNumber: string | null; readOnly: boolean;
   syncedAt: Date; createdAt: Date;
@@ -43,6 +43,8 @@ export interface OrderPoolDetailRow extends OrderPoolRow { shippingAddress: stri
 export interface OrderPoolFilters {
   source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
   from?: Date; to?: Date; minAmount?: number; maxAmount?: number; search?: string;
+  customerName?: string; customerEmail?: string; customerPhone?: string; customerTaxId?: string;
+  orderNumber?: string; minProfit?: number; hasProfit?: boolean;
 }
 const str = (n: number | null): string | null => (n == null ? null : String(n));
 
@@ -57,7 +59,7 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
       const [row] = await tx.insert(o).values({
         tenantId, source: r.source, channelId: r.channelId, externalOrderNo: r.externalOrderNo,
         orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
-        customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone,
+        customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone, customerTaxId: r.customerTaxId,
         currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal),
         shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
         note: r.note, raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
@@ -94,10 +96,17 @@ function filterConds(o: typeof schema.orders, f: OrderPoolFilters): SQL[] {
   if (f.to) c.push(lte(o.orderDate, f.to));
   if (f.minAmount != null) c.push(gte(o.totalAmount, String(f.minAmount)));
   if (f.maxAmount != null) c.push(lte(o.totalAmount, String(f.maxAmount)));
+  if (f.customerName?.trim()) c.push(ilike(o.customerName, `%${f.customerName.trim()}%`));
+  if (f.customerEmail?.trim()) c.push(ilike(o.customerEmail, `%${f.customerEmail.trim()}%`));
+  if (f.customerPhone?.trim()) c.push(ilike(o.customerPhone, `%${f.customerPhone.trim()}%`));
+  if (f.customerTaxId?.trim()) c.push(ilike(o.customerTaxId, `%${f.customerTaxId.trim()}%`));
+  if (f.orderNumber?.trim()) c.push(or(ilike(o.orderNumber, `%${f.orderNumber.trim()}%`), ilike(o.externalOrderNo, `%${f.orderNumber.trim()}%`))!);
+  if (f.minProfit != null) c.push(gte(o.profitTotal, String(f.minProfit)));
+  if (f.hasProfit) c.push(sql`${o.profitTotal} is not null`);
   const q = f.search?.trim();
   if (q) {
     const like = `%${q}%`;
-    c.push(or(ilike(o.customerName, like), ilike(o.customerEmail, like), ilike(o.orderNumber, like), ilike(o.externalOrderNo, like))!);
+    c.push(or(ilike(o.customerName, like), ilike(o.customerEmail, like), ilike(o.customerPhone, like), ilike(o.orderNumber, like), ilike(o.externalOrderNo, like))!);
   }
   return c;
 }
@@ -106,7 +115,7 @@ const LIST_COLS = {
   id: schema.orders.id, source: schema.orders.source, channelId: schema.orders.channelId,
   externalOrderNo: schema.orders.externalOrderNo, orderNumber: schema.orders.orderNumber, orderDate: schema.orders.orderDate,
   status: schema.orders.status, normalizedStatus: schema.orders.normalizedStatus,
-  customerName: schema.orders.customerName, customerEmail: schema.orders.customerEmail, customerPhone: schema.orders.customerPhone,
+  customerName: schema.orders.customerName, customerEmail: schema.orders.customerEmail, customerPhone: schema.orders.customerPhone, customerTaxId: schema.orders.customerTaxId,
   currency: schema.orders.currency, totalAmount: schema.orders.totalAmount, costTotal: schema.orders.costTotal, profitTotal: schema.orders.profitTotal,
   cargoProvider: schema.orders.cargoProvider, cargoTrackingNumber: schema.orders.cargoTrackingNumber, readOnly: schema.orders.readOnly,
   syncedAt: schema.orders.syncedAt, createdAt: schema.orders.createdAt,
@@ -138,7 +147,7 @@ export async function listOrderPoolPage(
 }
 
 /** Havuz özeti — adet + ciro/maliyet/kâr (iptal/iade hariç). */
-export async function orderAggregates(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ count: number; revenue: number; cost: number; profit: number }> {
+export async function orderAggregates(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number }> {
   const o = schema.orders;
   return withTenant(tenantId, async (tx) => {
     const conds = filterConds(o, filters);
@@ -149,24 +158,34 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
       revenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${live}), 0)::float8`,
       cost: sql<number>`coalesce(sum(${o.costTotal}) filter (where ${live}), 0)::float8`,
       profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${live}), 0)::float8`,
+      maxOrder: sql<number>`coalesce(max(${o.totalAmount}), 0)::float8`,
     }).from(o).where(where);
-    return { count: row?.count ?? 0, revenue: row?.revenue ?? 0, cost: row?.cost ?? 0, profit: row?.profit ?? 0 };
+    return { count: row?.count ?? 0, revenue: row?.revenue ?? 0, cost: row?.cost ?? 0, profit: row?.profit ?? 0, maxOrder: row?.maxOrder ?? 0 };
   });
 }
 
-/** Günlük ciro serisi (iptal/iade hariç) — grafik için. */
-export async function orderDailySeries(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ day: string; revenue: number; orders: number }[]> {
+export interface OrderDailyPoint {
+  day: string; revenue: number; profit: number; orders: number;
+  delivered: number; cancelled: number; shipped: number; returned: number; processing: number; pending: number;
+}
+/** Günlük seri — grafik metriklerini besler (ciro/kâr iptal-iade hariç; adet + durum kırılımı tüm siparişler). */
+export async function orderDailySeries(tenantId: string, filters: OrderPoolFilters = {}): Promise<OrderDailyPoint[]> {
   const o = schema.orders;
   return withTenant(tenantId, async (tx) => {
     const conds = filterConds(o, filters);
-    conds.push(sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`);
     conds.push(sql`${o.orderDate} is not null`);
+    const live = sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+    const cnt = (s: string) => sql<number>`count(*) filter (where ${o.normalizedStatus} = ${s})::int`;
     const rows = await tx.select({
       day: sql<string>`to_char(${o.orderDate}, 'YYYY-MM-DD')`,
-      revenue: sql<number>`coalesce(sum(${o.totalAmount}), 0)::float8`,
+      revenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${live}), 0)::float8`,
+      profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${live}), 0)::float8`,
       orders: sql<number>`count(*)::int`,
+      delivered: cnt("delivered"), cancelled: cnt("cancelled"), shipped: cnt("shipped"),
+      returned: sql<number>`count(*) filter (where ${o.normalizedStatus} in ('returned','refunded'))::int`,
+      processing: cnt("processing"), pending: cnt("pending"),
     }).from(o).where(and(...conds)).groupBy(sql`to_char(${o.orderDate}, 'YYYY-MM-DD')`).orderBy(sql`1`);
-    return rows.map((r) => ({ day: r.day, revenue: r.revenue, orders: r.orders }));
+    return rows as OrderDailyPoint[];
   });
 }
 

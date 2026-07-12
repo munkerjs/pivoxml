@@ -24,10 +24,11 @@ export const orders = pgTable("orders", {
   customerName: text("customer_name"),
   customerEmail: text("customer_email"),
   customerPhone: text("customer_phone"),
+  customerTaxId: text("customer_tax_id"), // TCKN/VKN (best-effort; filtre + fatura)
   currency: text("currency").notNull().default("TRY"),
   totalAmount: numeric("total_amount", { precision: 14, scale: 2 }),
-  costTotal: numeric("cost_total", { precision: 14, scale: 2 }),     // senkron anı maliyet toplamı
-  profitTotal: numeric("profit_total", { precision: 14, scale: 2 }), // totalAmount - costTotal (donmuş)
+  costTotal: numeric("cost_total", { precision: 14, scale: 2 }),     // Σ (birim net maliyet × adet), KDV hariç
+  profitTotal: numeric("profit_total", { precision: 14, scale: 2 }), // Σ satır kârı = Σ (KDV-hariç satış − net maliyet)×adet (donmuş)
   shippingAddress: text("shipping_address"),
   cargoProvider: text("cargo_provider"),
   cargoTrackingNumber: text("cargo_tracking_number"),

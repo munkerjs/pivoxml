@@ -41,9 +41,9 @@ export const appNav: NavGroup[] = [
       { label: "Manuel Ürünler", href: "/msc/manual", icon: PackagePlus },
       { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
       { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
-      { label: "Siparişler", href: "/channels/orders", icon: ClipboardList },
     ],
   },
+  { label: "Siparişler", icon: ClipboardList, href: "/channels/orders", items: [] },
   {
     label: "Siteler",
     icon: Store,

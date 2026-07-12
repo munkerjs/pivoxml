@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { Modal } from "@/components/ui/Modal";
-import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind } from "@velocity/db";
+import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind, OrderDailyPoint } from "@velocity/db";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
 import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, type OrderGridFilters } from "./orderPoolActions";
 
@@ -37,6 +37,18 @@ const STATUS: Record<OrderStatusKind, { label: string; variant: "success" | "sec
   refunded: { label: "İade/Ret", variant: "destructive" },
 };
 const STATUS_KEYS = Object.keys(STATUS) as OrderStatusKind[];
+
+// Grafik metrikleri: her biri günlük noktadan bir değer + renk üretir.
+type MetricKey = "revenue" | "profit" | "orders" | "delivered" | "cancelled" | "shipped" | "returned";
+const METRICS: { key: MetricKey; label: string; money?: boolean; color: string; val: (d: OrderDailyPoint) => number }[] = [
+  { key: "revenue", label: "Ciro", money: true, color: "var(--primary)", val: (d) => d.revenue },
+  { key: "profit", label: "Kâr", money: true, color: "#10b981", val: (d) => d.profit },
+  { key: "orders", label: "Sipariş", color: "var(--primary)", val: (d) => d.orders },
+  { key: "delivered", label: "Tamamlanan", color: "#10b981", val: (d) => d.delivered },
+  { key: "shipped", label: "Kargoda", color: "#0ea5e9", val: (d) => d.shipped },
+  { key: "cancelled", label: "İptal", color: "#ef4444", val: (d) => d.cancelled },
+  { key: "returned", label: "İade", color: "#f59e0b", val: (d) => d.returned },
+];
 const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const fmtMoney = (v: number | string | null, cur = "TRY") => `${cur === "TRY" ? "₺" : cur + " "}${(typeof v === "string" ? parseFloat(v || "0") : v ?? 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -49,15 +61,19 @@ function presetRange(p: "30" | "month"): { from: string; to: string } {
 type SortKey = "customer" | "status" | "total" | "profit" | "date";
 const PAGE_SIZE = 25;
 
-interface Filters { source: string; status: string; channelId: string; min: string; max: string; from: string; to: string; search: string }
-const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "" };
+interface Filters {
+  source: string; status: string; channelId: string; min: string; max: string; from: string; to: string; search: string;
+  customer: string; email: string; phone: string; taxId: string; orderNo: string; onlyProfit: boolean;
+}
+const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", onlyProfit: false };
 
 export function AllOrders({ channels }: { channels: Channel[] }) {
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const [rows, setRows] = useState<OrderPoolRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0 });
-  const [daily, setDaily] = useState<{ day: string; revenue: number; orders: number }[]>([]);
+  const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0 });
+  const [daily, setDaily] = useState<OrderDailyPoint[]>([]);
+  const [chartMetric, setChartMetric] = useState<MetricKey>("revenue");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("30") }));
@@ -85,7 +101,10 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
     channelId: f.channelId || undefined,
     from: f.from || undefined, to: f.to || undefined,
     minAmount: f.min || undefined, maxAmount: f.max || undefined,
-  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max]);
+    customerName: f.customer || undefined, customerEmail: f.email || undefined,
+    customerPhone: f.phone || undefined, customerTaxId: f.taxId || undefined,
+    orderNumber: f.orderNo || undefined, onlyProfit: f.onlyProfit || undefined,
+  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.onlyProfit]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,9 +163,8 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
     setBulkStatus(""); load();
   };
 
-  const activeCount = (["source", "status", "channelId", "min", "max", "search"] as (keyof Filters)[]).filter((k) => f[k] !== "").length;
+  const activeCount = (["source", "status", "channelId", "min", "max", "customer", "email", "phone", "taxId", "orderNo", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const dayMax = Math.max(0, ...daily.map((d) => d.revenue));
 
   return (
     <div className="space-y-3">
@@ -189,39 +207,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
         <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
       </div>
 
-      {showChart && (
-        <div className="rounded-md border bg-card p-4">
-          <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4 text-primary" /> Günlük Ciro <span className="text-xs font-normal text-muted-foreground">(iptal/iade hariç)</span></h3>
-          {daily.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Seçili aralıkta veri yok.</p>
-          ) : (() => {
-            const n = daily.length;
-            const x = (i: number) => (n > 1 ? (i / (n - 1)) * 100 : 50);
-            const y = (v: number) => 100 - (dayMax > 0 ? (v / dayMax) * 92 : 0) - 4;
-            const line = daily.map((d, i) => `${x(i).toFixed(2)},${y(d.revenue).toFixed(2)}`).join(" ");
-            return (
-              <>
-                <div className="relative h-40 w-full">
-                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full overflow-visible">
-                    <polygon points={`0,100 ${line} 100,100`} fill="var(--primary)" opacity="0.12" />
-                    <polyline points={line} fill="none" stroke="var(--primary)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-                    {daily.map((d, i) => (
-                      <circle key={d.day} cx={x(i)} cy={y(d.revenue)} r="1.6" fill="var(--primary)" vectorEffect="non-scaling-stroke">
-                        <title>{`${new Date(d.day).toLocaleDateString("tr-TR")} · ${fmtMoney(d.revenue)} · ${d.orders} sipariş`}</title>
-                      </circle>
-                    ))}
-                  </svg>
-                </div>
-                <div className="mt-2 flex justify-between text-xs text-muted-foreground">
-                  <span>{new Date(daily[0].day).toLocaleDateString("tr-TR")}</span>
-                  <span>Toplam: {fmtMoney(stats.revenue)}</span>
-                  <span>{new Date(daily[daily.length - 1].day).toLocaleDateString("tr-TR")}</span>
-                </div>
-              </>
-            );
-          })()}
-        </div>
-      )}
+      {showChart && <OrdersChart daily={daily} metric={chartMetric} onMetric={setChartMetric} />}
 
       <Offcanvas open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Sipariş Filtreleri"
         footer={<div className="flex justify-between gap-2">
@@ -229,17 +215,33 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
           <Button size="sm" onClick={() => setFiltersOpen(false)}>Kapat</Button>
         </div>}>
         <div className="grid grid-cols-1 gap-3">
-          <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
-          <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
-          <Field label="Kanal"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>
-          <Field label="Tutar Aralığı">
-            <div className="flex items-center gap-2">
-              <Input type="number" placeholder="min" value={f.min} onChange={(e) => set("min", e.target.value)} />
-              <span className="text-muted-foreground">–</span>
-              <Input type="number" placeholder="max" value={f.max} onChange={(e) => set("max", e.target.value)} />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
+            <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
+          </div>
+          <Field label="Kanal (Site / Pazaryeri)"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>
+
+          <div className="border-t pt-3"><p className="mb-2 text-xs font-medium text-muted-foreground">Müşteri Bilgileri</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Müşteri Adı"><Input value={f.customer} onChange={(e) => set("customer", e.target.value)} placeholder="ad soyad" /></Field>
+              <Field label="Sipariş No"><Input value={f.orderNo} onChange={(e) => set("orderNo", e.target.value)} placeholder="#" /></Field>
+              <Field label="E-Posta"><Input value={f.email} onChange={(e) => set("email", e.target.value)} placeholder="ornek@mail.com" /></Field>
+              <Field label="Telefon"><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} placeholder="05xx…" /></Field>
+              <Field label="Vergi / TCKN"><Input value={f.taxId} onChange={(e) => set("taxId", e.target.value)} placeholder="TCKN/VKN" /></Field>
             </div>
-          </Field>
-          <p className="text-xs text-muted-foreground">Tarih aralığı üstteki kartta, arama üstteki kutuda seçilir.</p>
+          </div>
+
+          <div className="border-t pt-3">
+            <RangeSlider label="Sipariş Tutarı (₺)" max={Math.max(1000, Math.ceil(stats.maxOrder))}
+              min={f.min ? Number(f.min) : 0} maxV={f.max ? Number(f.max) : Math.max(1000, Math.ceil(stats.maxOrder))}
+              onChange={(lo, hi) => { set("min", lo > 0 ? String(lo) : ""); set("max", hi < Math.max(1000, Math.ceil(stats.maxOrder)) ? String(hi) : ""); }} />
+          </div>
+
+          <label className="flex items-center gap-2 border-t pt-3 text-sm">
+            <input type="checkbox" className="size-4 accent-primary" checked={f.onlyProfit} onChange={(e) => set("onlyProfit", e.target.checked)} />
+            Yalnız kârı hesaplanmış siparişler
+          </label>
+          <p className="text-xs text-muted-foreground">Tarih aralığı üstteki kartta, hızlı arama üstteki kutuda.</p>
         </div>
       </Offcanvas>
 
@@ -340,6 +342,74 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
   );
 }
 
+// Modern günlük seri grafiği: metrik seçici + gradyan alan + gerçek daireli noktalar (HTML → ellips bozulması yok).
+function OrdersChart({ daily, metric, onMetric }: { daily: OrderDailyPoint[]; metric: MetricKey; onMetric: (m: MetricKey) => void }) {
+  const m = METRICS.find((x) => x.key === metric)!;
+  const vals = daily.map(m.val);
+  const max = Math.max(1, ...vals);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const n = daily.length;
+  const gid = `og-${metric}`;
+  const fmt = (v: number) => (m.money ? fmtMoney(v) : v.toLocaleString("tr-TR"));
+  const x = (i: number) => (n > 1 ? (i / (n - 1)) * 100 : 50);
+  const y = (v: number) => 6 + (1 - v / max) * 82; // %6 üst pay, çizim alanı %82
+  const linePts = daily.map((d, i) => `${x(i).toFixed(2)},${y(m.val(d)).toFixed(2)}`).join(" ");
+
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4" style={{ color: m.color }} /> Günlük {m.label}
+          {(metric === "revenue" || metric === "profit" || metric === "orders") && <span className="text-xs font-normal text-muted-foreground">(iptal/iade hariç)</span>}
+        </h3>
+        <div className="flex flex-wrap gap-1">
+          {METRICS.map((opt) => (
+            <button key={opt.key} type="button" onClick={() => onMetric(opt.key)}
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${metric === opt.key ? "text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+              style={metric === opt.key ? { backgroundColor: opt.color } : undefined}>{opt.label}</button>
+          ))}
+        </div>
+      </div>
+      {n === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">Seçili aralıkta veri yok.</p>
+      ) : (
+        <>
+          <div className="relative h-56 w-full">
+            {/* Yatay ızgara + alan + çizgi (yatay/dolgu esnemesi sorun değil) */}
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
+              <defs>
+                <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={m.color} stopOpacity="0.28" />
+                  <stop offset="100%" stopColor={m.color} stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+              {[0, 25, 50, 75, 100].map((gy) => <line key={gy} x1="0" y1={gy} x2="100" y2={gy} stroke="var(--border)" strokeWidth="0.4" vectorEffect="non-scaling-stroke" />)}
+              <polygon points={`0,100 ${linePts} 100,100`} fill={`url(#${gid})`} />
+              <polyline points={linePts} fill="none" stroke={m.color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+            </svg>
+            {/* Noktalar HTML olarak → daireler bozulmaz; hover'da tooltip */}
+            {daily.map((d, i) => (
+              <div key={d.day} className="group absolute" style={{ left: `${x(i)}%`, top: `${y(m.val(d))}%`, transform: "translate(-50%,-50%)" }}>
+                <div className="size-2.5 rounded-full border-2 border-background shadow-sm transition-transform group-hover:scale-150" style={{ backgroundColor: m.color }} />
+                <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs opacity-0 shadow-md transition-opacity group-hover:opacity-100">
+                  <div className="font-medium">{fmt(m.val(d))}</div>
+                  <div className="text-muted-foreground">{new Date(d.day).toLocaleDateString("tr-TR")} · {d.orders} sipariş</div>
+                </div>
+              </div>
+            ))}
+            {/* Y-ekseni üst değeri */}
+            <span className="absolute left-1 top-0 text-[10px] text-muted-foreground">{fmt(max)}</span>
+          </div>
+          <div className="mt-2 flex justify-between text-xs text-muted-foreground">
+            <span>{new Date(daily[0].day).toLocaleDateString("tr-TR")}</span>
+            <span className="font-medium text-foreground">Toplam: {fmt(total)}</span>
+            <span>{new Date(daily[n - 1].day).toLocaleDateString("tr-TR")}</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Stat({ label, value, tone, muted }: { label: string; value: number; tone?: "good" | "bad"; muted?: boolean }) {
   const cls = muted ? "text-muted-foreground" : tone === "bad" ? "text-destructive" : tone === "good" ? "text-emerald-600" : "";
   return (
@@ -402,6 +472,28 @@ function Info({ label, value }: { label: string; value: string }) {
 }
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1"><Label className="text-xs">{label}</Label>{children}</div>;
+}
+
+// İki-tutamaçlı tutar aralığı (progressbar): dolu bar + iki range girişi üst üste.
+function RangeSlider({ label, min, maxV, max, onChange }: { label: string; min: number; maxV: number; max: number; onChange: (lo: number, hi: number) => void }) {
+  const step = Math.max(1, Math.round(max / 200));
+  const lo = Math.min(min, maxV), hi = Math.max(min, maxV);
+  const pct = (v: number) => (max > 0 ? (v / max) * 100 : 0);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between"><Label className="text-xs">{label}</Label>
+        <span className="text-xs tabular-nums text-muted-foreground">₺{lo.toLocaleString("tr-TR")} – ₺{hi.toLocaleString("tr-TR")}</span>
+      </div>
+      <div className="relative h-5">
+        <div className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded-full bg-muted" />
+        <div className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary" style={{ left: `${pct(lo)}%`, right: `${100 - pct(hi)}%` }} />
+        <input type="range" min={0} max={max} step={step} value={lo} onChange={(e) => onChange(Math.min(Number(e.target.value), hi), hi)}
+          className="pointer-events-none absolute inset-0 h-5 w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-primary [&::-webkit-slider-thumb]:bg-background" />
+        <input type="range" min={0} max={max} step={step} value={hi} onChange={(e) => onChange(lo, Math.max(Number(e.target.value), lo))}
+          className="pointer-events-none absolute inset-0 h-5 w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-primary [&::-webkit-slider-thumb]:bg-background" />
+      </div>
+    </div>
+  );
 }
 function Th({ k, sort, onSort, align, children }: { k: SortKey; sort: { key: SortKey; desc: boolean }; onSort: (k: SortKey) => void; align?: "right"; children: React.ReactNode }) {
   const active = sort.key === k;
