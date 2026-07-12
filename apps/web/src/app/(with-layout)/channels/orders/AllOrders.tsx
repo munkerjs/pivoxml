@@ -69,7 +69,7 @@ interface Filters {
 // poolProfit varsayılan AÇIK: bekleme havuzu eşleşmeleri de kâra sayılır.
 const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", onlyProfit: false, poolProfit: true };
 
-export function AllOrders({ channels }: { channels: Channel[] }) {
+export function AllOrders({ channels, portalEnabled = false }: { channels: Channel[]; portalEnabled?: boolean }) {
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const [rows, setRows] = useState<OrderPoolRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -146,7 +146,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
     if (!d || !d.items.length) { toast.error("Sipariş kalemleri bulunamadı"); return; }
     setSendOrder({
       number: o.orderNumber ?? o.externalOrderNo, customer: o.customerName ?? "—", channelId: o.channelId ?? "",
-      lines: d.items.map((it) => ({ productName: it.productName ?? "—", barcode: it.barcode, quantity: it.quantity, price: parseFloat(it.unitPrice ?? "0") || 0 })),
+      lines: d.items.map((it) => ({ productName: it.productName ?? "—", barcode: it.barcode, sku: it.sku, quantity: it.quantity, price: parseFloat(it.unitPrice ?? "0") || 0 })),
     });
   };
 
@@ -336,7 +336,12 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
                   <td className="px-3 py-1.5 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <Button variant="ghost" size="icon" className="size-8" title="Detay" onClick={() => openDetail(o.id)}><Eye className="size-4" /></Button>
-                      {mp && <Button variant="ghost" size="sm" onClick={() => sendToShop(o)}><Store className="size-4" /> Dükkâna Gönder</Button>}
+                      {portalEnabled && o.shopMatch && (
+                        <Button variant="ghost" size="sm" onClick={() => sendToShop(o)}
+                          title="Bu siparişi, ürünü elinde bulunduran anlaşmalı dükkâna hazırlayıp kargolaması için ilet (barkod/SKU eşleşmesi)">
+                          <Store className="size-4" /> Dükkâna Gönder
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>

@@ -2,14 +2,14 @@
 import React from "react";
 import { toast } from "sonner";
 import { Loader2, Send } from "lucide-react";
-import type { MpOrderLine } from "@/lib/marketplace/types";
 import type { ShopForBarcode } from "@velocity/db";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/button";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { matchLineShops, sendLineToShop } from "./sendToShopActions";
 
-export interface SendOrderInfo { number: string; customer: string; channelId: string; lines: MpOrderLine[] }
+export interface SendLine { productName: string; barcode: string | null; sku: string | null; quantity: number; price: number }
+export interface SendOrderInfo { number: string; customer: string; channelId: string; lines: SendLine[] }
 
 export function SendToShopModal({ order, onClose }: { order: SendOrderInfo | null; onClose: () => void }) {
   const [matches, setMatches] = React.useState<Record<number, ShopForBarcode[]>>({});
@@ -21,14 +21,14 @@ export function SendToShopModal({ order, onClose }: { order: SendOrderInfo | nul
     if (!order) return;
     setMatches({}); setPicked({}); setSent({});
     order.lines.forEach(async (l, i) => {
-      if (!l.barcode) return;
-      const s = await matchLineShops(l.barcode);
+      if (!l.barcode && !l.sku) return;
+      const s = await matchLineShops(l.barcode ?? "", l.sku ?? "");
       setMatches((m) => ({ ...m, [i]: s }));
       if (s[0]) setPicked((p) => ({ ...p, [i]: s[0].supplierId }));
     });
   }, [order]);
 
-  const send = async (l: MpOrderLine, i: number) => {
+  const send = async (l: SendLine, i: number) => {
     if (!order) return;
     const supplierId = picked[i];
     if (!supplierId) { toast.error("Dükkân seçin"); return; }
@@ -36,7 +36,7 @@ export function SendToShopModal({ order, onClose }: { order: SendOrderInfo | nul
     setBusy(i);
     const r = await sendLineToShop({
       supplierId, channelId: order.channelId, externalOrderNo: order.number, customerName: order.customer,
-      productName: l.productName, barcode: l.barcode, quantity: l.quantity, unitPrice: String(l.price),
+      productName: l.productName, barcode: l.barcode, sku: l.sku, quantity: l.quantity, unitPrice: String(l.price),
       fulfillmentMode: shop?.fulfillmentMode ?? "pickup",
     });
     setBusy(null);
@@ -48,7 +48,7 @@ export function SendToShopModal({ order, onClose }: { order: SendOrderInfo | nul
     <Modal open={!!order} onClose={onClose} title={order ? `Sipariş #${order.number} — Dükkâna Gönder` : ""} className="max-w-2xl">
       {order && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Barkodu bir dükkânın ürünüyle eşleşen kalemler için dükkânı seçip gönderin. Dükkân panelinden onaylar.</p>
+          <p className="text-sm text-muted-foreground">Barkodu veya SKU'su bir dükkânın ürünüyle eşleşen kalemler için dükkânı seçip gönderin. Dükkân panelinden onaylar.</p>
           {order.lines.length === 0 && <p className="text-sm text-muted-foreground">Bu siparişte kalem bilgisi yok.</p>}
           {order.lines.map((l, i) => {
             const shops = matches[i] ?? [];
@@ -56,12 +56,12 @@ export function SendToShopModal({ order, onClose }: { order: SendOrderInfo | nul
               <div key={i} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{l.quantity}× {l.productName}</div>
-                  <div className="font-mono text-xs text-muted-foreground">{l.barcode ?? "barkod yok"}</div>
+                  <div className="font-mono text-xs text-muted-foreground">{l.barcode ?? l.sku ?? "eşleşme anahtarı yok"}</div>
                 </div>
                 {sent[i] ? (
                   <span className="text-sm font-medium text-emerald-600">Gönderildi ✓</span>
                 ) : shops.length === 0 ? (
-                  <span className="text-xs text-muted-foreground">{l.barcode ? "Eşleşen dükkân yok" : "Barkod yok"}</span>
+                  <span className="text-xs text-muted-foreground">{l.barcode || l.sku ? "Eşleşen dükkân yok" : "Barkod/SKU yok"}</span>
                 ) : (
                   <>
                     <div className="w-56">

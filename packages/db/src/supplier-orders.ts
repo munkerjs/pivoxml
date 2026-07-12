@@ -1,5 +1,5 @@
 // Faz 2: dükkâna iletilen sipariş kalemleri (snapshot). Tetik manuel; durum geçişleri burada.
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 import { getDiscoverProductForOrder, getDiscoverCatalogForOrder, decrementDiscoverListingStock } from "./supplier-products";
@@ -22,17 +22,20 @@ export interface SupplierOrderRow {
 }
 
 /** Barkodu satan (linked) aktif dükkânlar — tetik modalı bunu kullanır. */
-export async function findShopsForBarcode(tenantId: string, barcode: string): Promise<ShopForBarcode[]> {
+export async function findShopsForBarcode(tenantId: string, barcode: string, sku?: string): Promise<ShopForBarcode[]> {
   const b = (barcode ?? "").trim();
-  if (!b) return [];
+  const k = (sku ?? "").trim();
+  if (!b && !k) return [];
   return withTenant(tenantId, async (tx) => {
     const sp = schema.supplierProducts, po = schema.supplierPortal, s = schema.suppliers;
+    // Ürün eşleşmesi: barkod VEYA SKU (biri tutan dükkân karşılayabilir).
+    const keyMatch = b && k ? or(eq(sp.barcode, b), eq(sp.sku, k))! : b ? eq(sp.barcode, b) : eq(sp.sku, k);
     const rows = await tx.select({
       supplierId: sp.supplierId, shopName: s.name, fulfillmentMode: po.fulfillmentMode, productPrice: sp.price,
     }).from(sp)
       .innerJoin(po, eq(po.supplierId, sp.supplierId))
       .innerJoin(s, eq(s.id, sp.supplierId))
-      .where(and(eq(sp.barcode, b), ne(sp.status, "rejected"), eq(po.status, "active")));
+      .where(and(keyMatch, ne(sp.status, "rejected"), eq(po.status, "active")));
     return rows as ShopForBarcode[];
   });
 }

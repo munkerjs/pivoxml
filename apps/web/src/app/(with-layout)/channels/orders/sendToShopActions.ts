@@ -4,10 +4,10 @@ import { currentTenantId } from "@/lib/tenant";
 import { findShopsForBarcode, createSupplierOrder, getSupplierUserId, createNotification, type ShopForBarcode, type SupplierOrderInput } from "@velocity/db";
 import { mailShopOrder } from "@/lib/portalMail";
 
-export async function matchLineShops(barcode: string): Promise<ShopForBarcode[]> {
+export async function matchLineShops(barcode: string, sku?: string): Promise<ShopForBarcode[]> {
   const t = await currentTenantId();
-  if (!t || !barcode?.trim()) return [];
-  return findShopsForBarcode(t, barcode.trim());
+  if (!t || (!barcode?.trim() && !sku?.trim())) return [];
+  return findShopsForBarcode(t, (barcode ?? "").trim(), (sku ?? "").trim() || undefined);
 }
 
 export async function sendLineToShop(input: SupplierOrderInput): Promise<{ ok: boolean; error?: string }> {

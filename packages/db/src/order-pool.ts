@@ -34,6 +34,7 @@ export interface OrderPoolRow {
   currency: string; totalAmount: string | null; costTotal: string | null; profitTotal: string | null; profitSource: string | null;
   cargoProvider: string | null; cargoTrackingNumber: string | null; readOnly: boolean;
   syncedAt: Date; createdAt: Date;
+  shopMatch?: boolean; // kalemlerinden biri (barkod/sku) aktif bir dükkânın ürünüyle eşleşiyor mu (portal açıksa hesaplanır)
 }
 export interface OrderPoolItemRow {
   id: string; productName: string | null; sku: string | null; barcode: string | null;
@@ -132,10 +133,19 @@ const SORT_COLS = {
 };
 
 /** Havuz liste — sunucu sayfalı + filtreli. Varsayılan sıralama: tarih azalan. */
+// Dükkân eşleşmesi: siparişin kalemlerinden biri (barkod VEYA sku) aktif bir dükkânın ürününe uyuyor mu.
+const shopMatchExpr = sql<boolean>`exists (
+  select 1 from order_items i
+  join supplier_products sp on (sp.barcode = i.barcode or sp.sku = i.sku)
+  join supplier_portal po on po.supplier_id = sp.supplier_id
+  where i.order_id = "orders"."id" and po.status = 'active' and sp.status <> 'rejected'
+)`;
+
 export async function listOrderPoolPage(
   tenantId: string,
   q: { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean } },
   filters: OrderPoolFilters = {},
+  opts: { withShopMatch?: boolean } = {},
 ): Promise<{ rows: OrderPoolRow[]; total: number }> {
   const o = schema.orders;
   return withTenant(tenantId, async (tx) => {
@@ -143,7 +153,8 @@ export async function listOrderPoolPage(
     const where = conds.length ? and(...conds) : undefined;
     const sortCol = (q.sort && SORT_COLS[q.sort.id as keyof typeof SORT_COLS]) || o.orderDate;
     const dir = q.sort ? (q.sort.desc ? desc : asc) : desc;
-    const rows = await tx.select(LIST_COLS).from(o).where(where)
+    const cols = opts.withShopMatch ? { ...LIST_COLS, shopMatch: shopMatchExpr } : LIST_COLS;
+    const rows = await tx.select(cols).from(o).where(where)
       .orderBy(dir(sortCol), desc(o.id))
       .limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     const [cnt] = await tx.select({ c: sql<number>`count(*)::int` }).from(o).where(where);

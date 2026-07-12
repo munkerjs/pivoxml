@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listOrderSyncChannels,
-  getOrdersByIds, setOrderPoolStatus, getChannelCredentials,
+  getOrdersByIds, setOrderPoolStatus, getChannelCredentials, getTenantPortalAccess,
   type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind, type OrderDailyPoint,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -39,7 +39,9 @@ export async function listOrdersAction(
 ): Promise<{ rows: OrderPoolRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listOrderPoolPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0] }, toFilters(filters, q.globalFilter));
+  // Dükkân eşleşmesini yalnız Dükkân Portalı açık müşterilerde hesapla (aksi halde gereksiz sorgu).
+  const portal = await getTenantPortalAccess(tid).catch(() => ({ enabled: false }));
+  return listOrderPoolPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0] }, toFilters(filters, q.globalFilter), { withShopMatch: portal.enabled });
 }
 
 /** Özet kartları — adet + ciro/maliyet/kâr (iptal/iade hariç). */
