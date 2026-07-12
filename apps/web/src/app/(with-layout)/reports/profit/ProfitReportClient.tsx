@@ -33,7 +33,6 @@ export default function ProfitReportClient() {
   const setDate = (k: "from" | "to", v: string) => { setRange((r) => ({ ...r, [k]: v })); setPreset("custom"); };
 
   const s = data?.summary;
-  const dayMax = Math.max(1, ...(data?.daily ?? []).map((d) => d.profit));
 
   return (
     <div className="space-y-4">
@@ -67,13 +66,7 @@ export default function ProfitReportClient() {
             <CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><TrendingUp className="size-4 text-primary" /> Günlük Net Kâr</CardTitle></CardHeader>
             <CardContent>
               {!data?.daily.length ? <p className="py-6 text-center text-sm text-muted-foreground">Seçili aralıkta veri yok.</p> : (
-                <div className="flex h-40 items-end gap-0.5">
-                  {data.daily.map((d) => (
-                    <div key={d.day} className="group relative flex-1" title={`${new Date(d.day).toLocaleDateString("tr-TR")} · ${fmt(d.profit)}`}>
-                      <div className="mx-auto w-full rounded-t bg-primary/70 transition-colors group-hover:bg-primary" style={{ height: `${Math.max(2, (d.profit / dayMax) * 100)}%` }} />
-                    </div>
-                  ))}
-                </div>
+                <ProfitLineChart points={data.daily.map((d) => ({ day: d.day, profit: d.profit }))} />
               )}
             </CardContent>
           </Card>
@@ -133,5 +126,49 @@ function GroupTable({ title, icon, rows, labelFn }: { title: string; icon: React
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** Günlük net kâr line chart'ı (SVG). Negatifleri sıfır çizgisiyle gösterir; tema-duyarlı. */
+function ProfitLineChart({ points }: { points: { day: string; profit: number }[] }) {
+  const W = 760, H = 190, padL = 6, padR = 6, padT = 14, padB = 20;
+  const innerW = W - padL - padR, innerH = H - padT - padB;
+  const n = points.length;
+  const vals = points.map((p) => p.profit);
+  const min = Math.min(0, ...vals);
+  const maxRaw = Math.max(0, ...vals);
+  const max = maxRaw === min ? min + 1 : maxRaw;
+  const x = (i: number) => padL + (n <= 1 ? innerW / 2 : (i * innerW) / (n - 1));
+  const y = (v: number) => padT + ((max - v) / (max - min)) * innerH;
+  const zeroY = y(0);
+  const line = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.profit).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(n - 1).toFixed(1)},${zeroY.toFixed(1)} L${x(0).toFixed(1)},${zeroY.toFixed(1)} Z`;
+  const fmtDay = (sIso: string) => new Date(sIso).toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit" });
+  const tickIdx = [...new Set([0, Math.floor((n - 1) / 2), n - 1])].filter((i) => i >= 0);
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full text-primary" style={{ maxHeight: "13rem" }} role="img" aria-label="Günlük net kâr">
+      {/* Sıfır çizgisi */}
+      <line x1={padL} y1={zeroY} x2={W - padR} y2={zeroY} className="stroke-border" strokeWidth={1} strokeDasharray="3 3" />
+      {/* Alan dolgusu */}
+      <path d={area} fill="currentColor" opacity={0.08} />
+      {/* Çizgi */}
+      <path d={line} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {/* Noktalar + hover ipucu */}
+      {points.map((p, i) => (
+        <g key={p.day}>
+          <circle cx={x(i)} cy={y(p.profit)} r={2} fill="currentColor" />
+          <circle cx={x(i)} cy={y(p.profit)} r={7} fill="transparent">
+            <title>{`${new Date(p.day).toLocaleDateString("tr-TR")} · ${fmt(p.profit)}`}</title>
+          </circle>
+        </g>
+      ))}
+      {/* X ekseni tarih etiketleri */}
+      {tickIdx.map((i) => (
+        <text key={i} x={x(i)} y={H - 6} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} className="fill-muted-foreground" fontSize={10}>
+          {fmtDay(points[i].day)}
+        </text>
+      ))}
+    </svg>
   );
 }
