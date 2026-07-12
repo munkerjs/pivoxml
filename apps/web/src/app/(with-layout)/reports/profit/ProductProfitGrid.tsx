@@ -30,7 +30,8 @@ function Bar({ value, max, label, tone }: { value: number; max: number; label: s
 }
 
 export function ProductProfitGrid({ range }: { range: { from?: string; to?: string } }) {
-  const [source, setSource] = React.useState<string>("");
+  const [source, setSource] = React.useState<string>("");       // uygulanan kanal filtresi
+  const [draftSource, setDraftSource] = React.useState<string>(""); // offcanvas taslağı
   const [reloadKey, setReloadKey] = React.useState(0);
   const maxRef = React.useRef({ revenue: 0, profit: 0, qty: 0, orders: 0 });
   const [, force] = React.useState(0);
@@ -86,28 +87,33 @@ export function ProductProfitGrid({ range }: { range: { from?: string; to?: stri
     { accessorKey: "profit", header: "Net Kâr", enableSorting: true, cell: ({ row }) => <Bar value={row.original.profit} max={maxRef.current.profit} label={money(row.original.profit)} tone="profit" /> },
   ], []);
 
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-muted-foreground">Kanal:</span>
-        <select
-          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-          value={source} onChange={(e) => setSource(e.target.value)}
-        >
-          <option value="">Tümü</option>
-          {SOURCE_OPTS.map((s) => <option key={s} value={s}>{SRC_LABEL[s]}</option>)}
-        </select>
-      </div>
-      <DataGrid<ProductProfitRow>
-        columns={columns}
-        fetcher={fetcher}
-        getRowId={(p) => `${p.mscId ?? ""}|${p.sku ?? ""}|${p.name}`}
-        enableColumnToggle
-        enableSortMenu
-        defaultSort={[{ id: "profit", desc: true }]}
-        reloadKey={reloadKey}
-        searchPlaceholder="Ürün adı / SKU ara…"
-      />
+  const filtersSlot = (
+    <div className="space-y-1.5">
+      <label className="text-sm font-medium">Kanal</label>
+      <select
+        className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+        value={draftSource} onChange={(e) => setDraftSource(e.target.value)}
+      >
+        <option value="">Tümü</option>
+        {SOURCE_OPTS.map((s) => <option key={s} value={s}>{SRC_LABEL[s]}</option>)}
+      </select>
     </div>
+  );
+
+  return (
+    <DataGrid<ProductProfitRow>
+      columns={columns}
+      fetcher={fetcher}
+      getRowId={(p) => `${p.mscId ?? ""}|${p.sku ?? ""}|${p.name}`}
+      enableColumnToggle
+      enableSortMenu
+      defaultSort={[{ id: "profit", desc: true }]}
+      reloadKey={reloadKey}
+      searchPlaceholder="Ürün adı / SKU ara…"
+      filtersSlot={filtersSlot}
+      activeFilterCount={source ? 1 : 0}
+      onApplyFilters={() => setSource(draftSource)}
+      onClearFilters={() => { setDraftSource(""); setSource(""); }}
+    />
   );
 }
