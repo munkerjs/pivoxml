@@ -1,7 +1,7 @@
-import { pgTable, uuid, text, boolean, numeric, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, boolean, numeric, jsonb, timestamp, index } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 
-/** Kargo firması — desi aralıklarına göre tarifelenir + isteğe bağlı ekstra ücretler. */
+/** Kargo firması — desi aralıklarına göre tarifelenir + isteğe bağlı ekstra ücretler + gönderi entegrasyonu. */
 export const shippingCarriers = pgTable("shipping_carriers", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -9,6 +9,12 @@ export const shippingCarriers = pgTable("shipping_carriers", {
   active: boolean("active").notNull().default(true),
   // Tarife/ekstra tutarları KDV HARİÇ girilir; bu oran hesapta üzerine eklenir.
   vatRate: numeric("vat_rate", { precision: 5, scale: 2 }).notNull().default("0"),
+  // ——— Sevkiyat entegrasyonu ———
+  providerType: text("provider_type").notNull().default("manual"), // manual|mng|aras|yurtici|hepsijet
+  credentialsEnc: text("credentials_enc"),                          // encryptSecret(JSON.stringify(creds))
+  senderInfo: jsonb("sender_info").$type<Record<string, string>>().notNull().default({}),
+  testMode: boolean("test_mode").notNull().default(true),
+  shippingEnabled: boolean("shipping_enabled").notNull().default(false), // "Sevkiyatta kullanılabilir"
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("shipping_carriers_tenant_idx").on(t.tenantId) }));

@@ -22,3 +22,4 @@ export * from "./supplier-portal";
 export * from "./export-feeds";
 export * from "./orders";
 export * from "./order-automations";
+export * from "./order-shipments";
