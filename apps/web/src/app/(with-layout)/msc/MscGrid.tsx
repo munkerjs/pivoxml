@@ -144,23 +144,28 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         </span>
       );
     } },
-    ...(sold ? [{ id: "profit", header: "Kâr", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
-      const p = rowPricing(row.original);
-      const good = p.netProfitTRY >= 0;
+    { id: "profit", header: "Kâr", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
+      const r = row.original;
+      const p = rowPricing(r);
+      // Fiyat kuralları (global) uygulandıktan SONRAKİ net kâr — satış fiyatı kolonuyla tutarlı.
+      const exVat = applyPricingRules(p.saleExVatTRY, prCtx(r), rules).finalExVat;
+      const profit = exVat - p.netCostTRY + p.extraShipping;
+      const pct = p.netCostTRY > 0 ? (profit / p.netCostTRY) * 100 : 0;
+      const good = profit >= 0;
       return (
-        <div className="whitespace-nowrap text-right">
-          <div className={good ? "font-medium text-emerald-600" : "font-medium text-destructive"}>{fmtTRY(p.netProfitTRY)}</div>
-          <div className="text-xs text-muted-foreground">%{p.netProfitPct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</div>
+        <div className="whitespace-nowrap text-right" title="Fiyat kuralları uygulandıktan sonraki net kâr (KDV hariç satış − net maliyet + ek kargo)">
+          <div className={good ? "font-medium text-emerald-600" : "font-medium text-destructive"}>{fmtTRY(profit)}</div>
+          <div className="text-xs text-muted-foreground">%{pct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</div>
         </div>
       );
-    } }] as ColumnDef<MscRow, unknown>[] : []),
+    } },
     { id: "vat", header: "KDV", enableSorting: false, cell: ({ row }) => fmtVat(row.original.vatRate) },
-    ...(sold ? [{ id: "salePrice", header: "Satış Fiyatı", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
+    { id: "salePrice", header: "Satış Fiyatı", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
       const r = row.original;
       const exVat = applyPricingRules(rowPricing(r).saleExVatTRY, prCtx(r), rules).finalExVat;
       const inc = exVat * (1 + num(r.vatRate) / 100);
       return <span className="whitespace-nowrap font-semibold" title="Kâr + fiyat kuralları + KDV sonrası, sitedeki satış fiyatı">{fmtTRY(inc)}</span>;
-    } }] as ColumnDef<MscRow, unknown>[] : []),
+    } },
     { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
     { id: "channels", header: "Kanal Sayısı", enableSorting: false, cell: ({ row }) => {
       const n = row.original.publishedCount ?? 0;

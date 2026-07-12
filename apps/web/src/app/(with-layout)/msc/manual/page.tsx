@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getMscFacets, listAllCatalog, getManualSyncSettings, CRON_PRESETS } from "@velocity/db";
+import { getMscFacets, listAllCatalog, getManualSyncSettings, listActivePricingRules, CRON_PRESETS } from "@velocity/db";
+import type { PrRule } from "@/lib/msc/pricingRules";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { ManualArea } from "./ManualArea";
@@ -9,7 +10,12 @@ export const dynamic = "force-dynamic";
 export default async function ManualProductsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
-  const [facets, catalog, manualSync] = await Promise.all([getMscFacets(tid), listAllCatalog(tid), getManualSyncSettings(tid)]);
+  const [facets, catalog, manualSync, ruleRows] = await Promise.all([getMscFacets(tid), listAllCatalog(tid), getManualSyncSettings(tid), listActivePricingRules(tid)]);
+  const rules: PrRule[] = ruleRows.map((r) => ({
+    id: r.id, name: r.name, channelId: r.channelId, conditionLogic: r.conditionLogic,
+    effectType: r.effectType, effectValue: r.effectValue, priority: r.priority, isActive: r.isActive,
+    conditions: r.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
+  }));
 
   return (
     <div>
@@ -19,7 +25,7 @@ export default async function ManualProductsPage() {
         buradaki sekmelerden yönetir; yeni ürün formunda bu listelerden seçersiniz. Feed senkronları bu kartlara
         <strong> dokunmaz</strong> — fiyatı ve stoğu siz yönetirsiniz.
       </p>
-      <ManualArea facets={facets} catalog={catalog} manualSync={manualSync} cronPresets={CRON_PRESETS} />
+      <ManualArea facets={facets} catalog={catalog} manualSync={manualSync} cronPresets={CRON_PRESETS} rules={rules} />
     </div>
   );
 }

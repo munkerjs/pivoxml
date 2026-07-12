@@ -4,13 +4,14 @@ import type { MscFacets, CatalogSets, ManualSyncSettings as MsSettings } from "@
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { MscGrid } from "../MscGrid";
+import type { PrRule } from "@/lib/msc/pricingRules";
 import { NewManualButton } from "./NewManualButton";
 import { CatalogManager } from "./CatalogManager";
 import { CategoryTree } from "./CategoryTree";
 import { ManualSyncSettings } from "./ManualSyncSettings";
 
 /** Manuel ürünler alanı: Ürünler sekmesi (grid + oluşturma + otomatik senkron) + katalog sekmeleri. */
-export function ManualArea({ facets, catalog, manualSync, cronPresets }: { facets: MscFacets; catalog: CatalogSets; manualSync: MsSettings; cronPresets: readonly { key: string; label: string }[] }) {
+export function ManualArea({ facets, catalog, manualSync, cronPresets, rules = [] }: { facets: MscFacets; catalog: CatalogSets; manualSync: MsSettings; cronPresets: readonly { key: string; label: string }[]; rules?: PrRule[] }) {
   const [n, setN] = React.useState(0);
   return (
     <Tabs defaultValue="products">
@@ -29,7 +30,7 @@ export function ManualArea({ facets, catalog, manualSync, cronPresets }: { facet
             <ManualSyncSettings initial={manualSync} cronPresets={cronPresets} />
             <NewManualButton catalog={catalog} onCreated={() => setN((k) => k + 1)} />
           </div>
-          <Card><CardContent><MscGrid key={n} baseFilter={{ source: "manual" }} facets={facets} /></CardContent></Card>
+          <Card><CardContent><MscGrid key={n} baseFilter={{ source: "manual" }} facets={facets} rules={rules} /></CardContent></Card>
         </div>
       </TabsContent>
 
@@ -47,7 +48,7 @@ export function ManualArea({ facets, catalog, manualSync, cronPresets }: { facet
       </TabsContent>
       <TabsContent value="trash" className="pt-4">
         <p className="mb-3 text-sm text-muted-foreground">Silinen ürünler burada 30 gün tutulur; süre dolunca otomatik kalıcı silinir. Geri alabilir veya hemen kalıcı silebilirsiniz.</p>
-        <Card><CardContent><MscGrid baseFilter={{ source: "manual", trashed: "yes" }} facets={facets} /></CardContent></Card>
+        <Card><CardContent><MscGrid baseFilter={{ source: "manual", trashed: "yes" }} facets={facets} rules={rules} /></CardContent></Card>
       </TabsContent>
     </Tabs>
   );
