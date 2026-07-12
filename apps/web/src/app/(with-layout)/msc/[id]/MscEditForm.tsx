@@ -552,6 +552,13 @@ function PriceRuleCard({ matched, ctx, base, netCost, extraShipping, vatRate, ch
   const gInc = g.finalExVat * (1 + vatRate / 100);
   const gProfit = g.finalExVat - netCost + extraShipping; // ek kargo müşteriden tahsil edilir (gelir)
   const hasGlobal = g.applied.length > 0;
+  // Siteye özel kuralı olan her site için: o sitedeki gerçek net kâr (global + siteye özel kurallar birlikte).
+  const siteIds = Array.from(new Set(matched.filter((r) => r.channelId).map((r) => r.channelId as string)));
+  const siteResults = siteIds.map((cid) => {
+    const finalExVat = applyPricingRules(base, ctx, matched, cid).finalExVat;
+    const profit = finalExVat - netCost + extraShipping;
+    return { channelId: cid, name: chName(cid), profit, inc: finalExVat * (1 + vatRate / 100) };
+  });
   return (
     <div className="rounded-lg border p-4 text-sm">
       <p className="mb-2 font-medium">Fiyat Kuralı Etkisi <span className="text-xs font-normal text-muted-foreground">({matched.length} kural kapsıyor)</span></p>
@@ -563,19 +570,32 @@ function PriceRuleCard({ matched, ctx, base, netCost, extraShipping, vatRate, ch
           </div>
         ))}
       </div>
-      {hasGlobal ? (
+      {hasGlobal && (
         <>
           <div className="my-2 border-t" />
           <div className="flex items-center justify-between"><span className="text-muted-foreground">Kural sonrası satış (KDV hariç)</span><span className="tabular-nums">{fmtTRY(g.finalExVat)}</span></div>
           <div className="flex items-center justify-between"><span className="text-muted-foreground">Kural sonrası satış (KDV dahil)</span><span className="tabular-nums font-medium">{fmtTRY(gInc)}</span></div>
           <div className={`mt-1 flex items-center justify-between font-medium ${gProfit >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-            <span>Kural sonrası net kâr</span>
+            <span>Kural sonrası net kâr <span className="text-xs font-normal text-muted-foreground">(Tüm siteler)</span></span>
             <span className="tabular-nums">{fmtTRY(gProfit)}{netCost > 0 && <span className="text-xs font-normal"> (%{((gProfit / netCost) * 100).toFixed(1)})</span>}</span>
           </div>
-          <p className="mt-1 text-[11px] text-muted-foreground">&quot;Tüm siteler&quot; kurallarının net etkisi. Siteye özel kurallar yalnız ilgili sitede uygulanır.</p>
         </>
-      ) : (
-        <p className="mt-2 text-[11px] text-muted-foreground">Kapsayan kurallar siteye özel — etkileri ilgili sitede uygulanır (kartın baz fiyatı değişmez).</p>
+      )}
+      {siteResults.length > 0 && (
+        <>
+          <div className="my-2 border-t" />
+          <p className="mb-1 text-[11px] font-medium text-muted-foreground">Siteye özel kural sonrası net kâr (yalnız ilgili sitede geçerli):</p>
+          {siteResults.map((s) => (
+            <div key={s.channelId} className={`flex items-center justify-between gap-2 ${s.profit >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+              <span className="min-w-0 truncate font-medium">{s.name} <span className="text-xs font-normal text-muted-foreground">→ {fmtTRY(s.inc)} KDV dahil</span></span>
+              <span className="shrink-0 tabular-nums font-medium">{fmtTRY(s.profit)}{netCost > 0 && <span className="text-xs font-normal"> (%{((s.profit / netCost) * 100).toFixed(1)})</span>}</span>
+            </div>
+          ))}
+          <p className="mt-1 text-[11px] text-muted-foreground">Bu kurallar kartın baz fiyatını değiştirmez; yukarıdaki &quot;Net Kâr&quot; kartın kendi marjıdır.</p>
+        </>
+      )}
+      {!hasGlobal && siteResults.length === 0 && (
+        <p className="mt-2 text-[11px] text-muted-foreground">Kapsayan kurallar etkisiz görünüyor.</p>
       )}
     </div>
   );
