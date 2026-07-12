@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Plus, Trash2, Loader2, Truck, Calculator, Pencil } from "lucide-react";
+import { Plus, Trash2, Loader2, Truck, Calculator, Pencil, Zap } from "lucide-react";
 import type { ShippingCarrierRow, ShippingEstimate, ShippingExtraKind } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,14 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
-import { getCarriers, saveCarrier, removeCarrier, estimateForDesi } from "./actions";
+import { SHIPPING_PROVIDERS, providerMeta } from "@/lib/shipping-carriers/registry";
+import { getCarriers, saveCarrier, removeCarrier, estimateForDesi, getCarrierIntegration, saveCarrierIntegrationAction } from "./actions";
+
+const SENDER_FIELDS: { key: string; label: string }[] = [
+  { key: "name", label: "Gönderici Adı" }, { key: "phone", label: "Telefon" },
+  { key: "address", label: "Adres" }, { key: "city", label: "İl" }, { key: "district", label: "İlçe" },
+];
+const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 
 type Tier = { minDesi: string; maxDesi: string; price: string };
 type Extra = { label: string; amount: string; kind: ShippingExtraKind };
@@ -27,6 +34,7 @@ const fmt = (x: number) => x.toLocaleString("tr-TR", { minimumFractionDigits: 2,
 export function ShippingManager({ initial }: { initial: ShippingCarrierRow[] }) {
   const [carriers, setCarriers] = React.useState<ShippingCarrierRow[]>(initial);
   const [edit, setEdit] = React.useState<Draft | null>(null);
+  const [integ, setInteg] = React.useState<{ id: string; name: string } | null>(null);
   const [testDesi, setTestDesi] = React.useState("");
   const [estimates, setEstimates] = React.useState<ShippingEstimate[] | null>(null);
 
@@ -70,7 +78,10 @@ export function ShippingManager({ initial }: { initial: ShippingCarrierRow[] }) 
                     <td className="px-3 py-2">{c.active ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}</td>
                     <td className="px-3 py-2 text-muted-foreground">{c.tiers.length} aralık{prices.length > 0 && ` · ${fmt(Math.min(...prices))}–${fmt(Math.max(...prices))} ₺`}</td>
                     <td className="px-3 py-2 text-muted-foreground">{c.extras.length ? `${c.extras.length} kalem · ${fmt(extraTot)} ₺` : "—"}</td>
-                    <td className="px-3 py-2 text-right"><Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEdit(toDraft(c)); }}><Pencil className="size-4" /></Button></td>
+                    <td className="px-3 py-2 text-right">
+                      <Button size="sm" variant="ghost" title="Kargo entegrasyonu" onClick={(e) => { e.stopPropagation(); setInteg({ id: c.id, name: c.name }); }}><Zap className="size-4 text-amber-500" /></Button>
+                      <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setEdit(toDraft(c)); }}><Pencil className="size-4" /></Button>
+                    </td>
                   </tr>
                 );
               })}
@@ -82,6 +93,81 @@ export function ShippingManager({ initial }: { initial: ShippingCarrierRow[] }) 
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit?.id ? "Kargo Firması Düzenle" : "Kargo Firması Ekle"} className="max-w-2xl">
         {edit && <CarrierForm draft={edit} onDone={() => { setEdit(null); refresh(); }} onCancel={() => setEdit(null)} />}
       </Modal>
+
+      <Modal open={integ !== null} onClose={() => setInteg(null)} title={`Kargo Entegrasyonu — ${integ?.name ?? ""}`} className="max-w-xl">
+        {integ && <IntegrationForm carrierId={integ.id} onDone={() => setInteg(null)} onCancel={() => setInteg(null)} />}
+      </Modal>
+    </div>
+  );
+}
+
+function IntegrationForm({ carrierId, onDone, onCancel }: { carrierId: string; onDone: () => void; onCancel: () => void }) {
+  const [loading, setLoading] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
+  const [providerType, setProviderType] = React.useState("manual");
+  const [creds, setCreds] = React.useState<Record<string, string>>({});
+  const [filled, setFilled] = React.useState<string[]>([]);
+  const [sender, setSender] = React.useState<Record<string, string>>({});
+  const [testMode, setTestMode] = React.useState(true);
+  const [enabled, setEnabled] = React.useState(false);
+
+  React.useEffect(() => {
+    getCarrierIntegration(carrierId).then((c) => {
+      if (c) { setProviderType(c.providerType); setSender(c.senderInfo ?? {}); setTestMode(c.testMode); setEnabled(c.shippingEnabled); setFilled(c.filledCredKeys); }
+      setLoading(false);
+    });
+  }, [carrierId]);
+
+  const meta = providerMeta(providerType);
+  const save = async () => {
+    setSaving(true);
+    const r = await saveCarrierIntegrationAction(carrierId, { providerType, credentials: creds, senderInfo: sender, testMode, shippingEnabled: enabled });
+    setSaving(false);
+    if (!r.ok) { toast.error(r.error); return; }
+    toast.success("Entegrasyon kaydedildi"); onDone();
+  };
+  if (loading) return <div className="flex justify-center py-8"><Loader2 className="size-5 animate-spin" /></div>;
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1"><Label>Sağlayıcı</Label>
+        <select className={sel} value={providerType} onChange={(e) => { setProviderType(e.target.value); setCreds({}); }}>
+          {SHIPPING_PROVIDERS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+        </select>
+        {meta && <p className="text-xs text-muted-foreground">{meta.description}</p>}
+      </div>
+
+      {meta && meta.credFields.length > 0 && (
+        <div className="space-y-2 rounded-lg border p-3">
+          <div className="text-xs font-medium text-muted-foreground">Kimlik Bilgileri (şifreli saklanır)</div>
+          {meta.credFields.map((f) => (
+            <div key={f.key} className="space-y-1"><Label className="text-xs">{f.label}{filled.includes(f.key) && <span className="ml-1 text-emerald-600">• dolu</span>}</Label>
+              <Input type={f.secret ? "password" : "text"} value={creds[f.key] ?? ""} onChange={(e) => setCreds((c) => ({ ...c, [f.key]: e.target.value }))} placeholder={filled.includes(f.key) ? "•••• değiştirmek için yaz" : ""} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="space-y-2 rounded-lg border p-3">
+        <div className="text-xs font-medium text-muted-foreground">Gönderici Bilgisi (etiket için)</div>
+        <div className="grid grid-cols-2 gap-2">
+          {SENDER_FIELDS.map((f) => (
+            <div key={f.key} className="space-y-1"><Label className="text-xs">{f.label}</Label>
+              <Input value={sender[f.key] ?? ""} onChange={(e) => setSender((s) => ({ ...s, [f.key]: e.target.value }))} className="h-8" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4">
+        <label className="flex items-center gap-2 text-sm"><Switch checked={testMode} onCheckedChange={setTestMode} /> Test modu</label>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={enabled} onCheckedChange={setEnabled} /> Sevkiyatta kullanılabilir</label>
+      </div>
+
+      <div className="flex justify-end gap-2 border-t pt-3">
+        <Button variant="outline" onClick={onCancel}>İptal</Button>
+        <Button onClick={save} disabled={saving}>{saving ? "Kaydediliyor…" : "Kaydet"}</Button>
+      </div>
     </div>
   );
 }

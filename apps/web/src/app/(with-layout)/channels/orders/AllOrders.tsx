@@ -15,7 +15,7 @@ import { Modal } from "@/components/ui/Modal";
 import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind, OrderDailyPoint } from "@velocity/db";
 import { confirmDialog } from "@/lib/confirm";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
-import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, type OrderGridFilters } from "./orderPoolActions";
+import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, type OrderGridFilters } from "./orderPoolActions";
 
 // Havuzdan yönetilebilen Woo hedef durumları (Faz 2). Pazaryeri yönetimi henüz panelinden.
 const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
@@ -451,10 +451,31 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
   const [mpTarget, setMpTarget] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const isMpOrder = !!detail && isMp(detail.source);
+  // Sevkiyat / kargo
+  const [carriers, setCarriers] = React.useState<{ id: string; name: string; providerType: string }[]>([]);
+  const [carrierId, setCarrierId] = React.useState("");
+  const [shipDesi, setShipDesi] = React.useState("");
+  const [shipments, setShipments] = React.useState<{ id: string; trackingNo: string | null; providerType: string }[]>([]);
+  const [shipping, setShipping] = React.useState(false);
   React.useEffect(() => {
-    setMpStatuses([]); setMpTarget("");
+    setMpStatuses([]); setMpTarget(""); setCarrierId(""); setShipDesi(""); setShipments([]);
     if (detail && isMp(detail.source)) mpSettableStatusesAction(detail.source).then(setMpStatuses).catch(() => {});
+    if (detail) {
+      listShippingCarriersAction().then(setCarriers).catch(() => {});
+      listOrderShipmentsAction(detail.id).then((s) => setShipments(s.map((x) => ({ id: x.id, trackingNo: x.trackingNo, providerType: x.providerType })))).catch(() => {});
+    }
   }, [detail]);
+  const doShip = async () => {
+    if (!detail || !carrierId) return;
+    setShipping(true);
+    const r = await shipOrderAction(detail.id, carrierId, shipDesi ? parseFloat(shipDesi) : undefined);
+    setShipping(false);
+    if (!r.ok) { toast.error(r.error ?? "Barkod oluşturulamadı"); return; }
+    toast.success(`Gönderi oluşturuldu · Takip: ${r.trackingNo}`);
+    if (r.shipmentId) window.open(`/channels/orders/label/${r.shipmentId}`, "_blank");
+    listOrderShipmentsAction(detail.id).then((s) => setShipments(s.map((x) => ({ id: x.id, trackingNo: x.trackingNo, providerType: x.providerType })))).catch(() => {});
+    onChanged();
+  };
   const applyMpStatus = async () => {
     if (!detail || !mpTarget) return;
     const lbl = mpStatuses.find((s) => s.value === mpTarget)?.label ?? mpTarget;
@@ -482,6 +503,36 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
               <span className="w-full text-xs text-amber-700 dark:text-amber-500">Canlı pazaryerine yazar; kargo entegrasyonu olan hesaplarda sonraki adımlar otomatik ilerler.</span>
             </div>
           )}
+
+          {/* Kargo / Sevkiyat */}
+          <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-medium">Kargoya Ver:</span>
+              {carriers.length === 0 ? (
+                <span className="text-xs text-muted-foreground">Sevkiyata açık kargo firması yok — Araçlar › Kargolar &gt; Entegrasyon&apos;dan açın.</span>
+              ) : (
+                <>
+                  <select className="h-8 rounded-md border border-input bg-transparent px-2 text-sm" value={carrierId} onChange={(e) => setCarrierId(e.target.value)}>
+                    <option value="">Firma seçin…</option>
+                    {carriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <input type="number" step="0.1" value={shipDesi} onChange={(e) => setShipDesi(e.target.value)} placeholder="desi" className="h-8 w-20 rounded-md border border-input bg-transparent px-2 text-sm" />
+                  <Button size="sm" disabled={!carrierId || shipping} onClick={doShip}>{shipping ? <Loader2 className="size-4 animate-spin" /> : null} Barkod Oluştur</Button>
+                </>
+              )}
+            </div>
+            {shipments.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {shipments.map((s) => (
+                  <a key={s.id} href={`/channels/orders/label/${s.id}`} target="_blank" rel="noopener noreferrer"
+                     className="inline-flex items-center gap-1 rounded border bg-background px-2 py-0.5 text-xs hover:bg-muted">
+                    🖨️ Etiket Yazdır {s.trackingNo ? `· ${s.trackingNo}` : ""}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
             <Info label="Kanal" value={`${(detail.channelId && chMap.get(detail.channelId)?.name) || SRC[detail.source]}`} />
             <Info label="Kaynak" value={SRC[detail.source] ?? detail.source} />
