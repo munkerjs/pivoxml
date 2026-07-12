@@ -3,10 +3,13 @@
 import { revalidatePath } from "next/cache";
 import {
   listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listOrderSyncChannels,
+  getOrdersByIds, setOrderPoolStatus,
   type OrderPoolRow, type OrderPoolDetailRow, type OrderPoolFilters, type OrderSourceKind, type OrderStatusKind,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { syncTenantOrders } from "@/lib/orders/sync";
+import { normalizeStatus } from "@/lib/orders/normalize";
+import { bulkSetOrderStatus } from "../[id]/actions";
 
 /** UI'dan gelen filtre (tarihler ISO string). */
 export interface OrderGridFilters {
@@ -59,6 +62,37 @@ export async function listOrderChannelsAction(): Promise<{ id: string; name: str
   const tid = await currentTenantId();
   if (!tid) return [];
   return listOrderSyncChannels(tid);
+}
+
+/** Havuzdan toplu durum güncelleme — Faz 2. Şimdilik yalnız WooCommerce (kanala yazıp havuzu günceller);
+ *  pazaryeri siparişleri atlanır (yönetim henüz pazaryeri panelinden). Dış yazım BAŞARILI olursa havuz güncellenir. */
+export async function setWooOrdersStatusAction(orderIds: string[], wooStatus: string): Promise<{ ok: boolean; updated?: number; skipped?: number; errors?: string[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  if (!orderIds.length) return { ok: false, error: "Sipariş seçilmedi." };
+  try {
+    const orders = await getOrdersByIds(tid, orderIds);
+    const woo = orders.filter((o) => o.source === "woocommerce" && o.channelId);
+    const skipped = orders.length - woo.length;
+    if (!woo.length) return { ok: false, error: "Seçili siparişler WooCommerce değil — pazaryeri yönetimi henüz desteklenmiyor.", skipped };
+    // Kanal başına grupla → Woo /orders/batch. externalOrderNo = Woo sipariş id'si.
+    const byChannel = new Map<string, { poolId: string; wooId: number }[]>();
+    for (const o of woo) {
+      const wooId = Number(o.externalOrderNo);
+      if (!Number.isFinite(wooId)) continue;
+      const a = byChannel.get(o.channelId!) ?? []; a.push({ poolId: o.id, wooId }); byChannel.set(o.channelId!, a);
+    }
+    const errors: string[] = [];
+    const okPoolIds: string[] = [];
+    for (const [channelId, items] of byChannel) {
+      const r = await bulkSetOrderStatus(channelId, items.map((i) => i.wooId), wooStatus);
+      if (r.ok) okPoolIds.push(...items.map((i) => i.poolId));
+      else errors.push(r.error ?? "Kanal güncellenemedi");
+    }
+    if (okPoolIds.length) await setOrderPoolStatus(tid, okPoolIds, wooStatus, normalizeStatus(wooStatus));
+    revalidatePath("/channels/orders");
+    return { ok: okPoolIds.length > 0, updated: okPoolIds.length, skipped, errors: errors.length ? errors : undefined };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** "Şimdi Senkronla": tenant'ın tüm kanallarından siparişleri çekip havuza yazar. */

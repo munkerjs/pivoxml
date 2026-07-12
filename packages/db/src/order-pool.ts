@@ -1,7 +1,7 @@
 // Sipariş Havuzu (Faz 1) veri katmanı: senkron upsert + birleşik liste/detay/özet.
 // Kâr, senkron anında web katmanında hesaplanıp burada saklanır (donmuş maliyet).
 // NOT: "orders.ts" ödeme siparişleri modülü — bu havuz ayrı (order-pool).
-import { and, asc, desc, eq, gte, ilike, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -182,6 +182,26 @@ export async function getOrderWithItems(tenantId: string, id: string): Promise<O
       quantity: oi.quantity, unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit,
     }).from(oi).where(eq(oi.orderId, id));
     return { ...(row as OrderPoolRow), shippingAddress: row.shippingAddress, note: row.note, items: items as OrderPoolItemRow[] };
+  });
+}
+
+/** Verilen id'lerin kaynak/kanal/dış-no bilgisi — toplu durum güncellemesini kanala yönlendirmek için. */
+export async function getOrdersByIds(tenantId: string, ids: string[]): Promise<{ id: string; source: OrderSourceKind; channelId: string | null; externalOrderNo: string }[]> {
+  if (!ids.length) return [];
+  const o = schema.orders;
+  return withTenant(tenantId, (tx) =>
+    tx.select({ id: o.id, source: o.source, channelId: o.channelId, externalOrderNo: o.externalOrderNo })
+      .from(o).where(inArray(o.id, ids))) as Promise<{ id: string; source: OrderSourceKind; channelId: string | null; externalOrderNo: string }[]>;
+}
+
+/** Havuz satırlarının durumunu günceller (dış sisteme yazım BAŞARILI olduktan sonra çağrılır). */
+export async function setOrderPoolStatus(tenantId: string, ids: string[], status: string, normalizedStatus: OrderStatusKind): Promise<number> {
+  if (!ids.length) return 0;
+  const o = schema.orders;
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.update(o).set({ status, normalizedStatus, updatedAt: new Date() })
+      .where(inArray(o.id, ids)).returning({ id: o.id });
+    return rows.length;
   });
 }
 

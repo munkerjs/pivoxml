@@ -14,7 +14,14 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { Modal } from "@/components/ui/Modal";
 import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind } from "@velocity/db";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
-import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, type OrderGridFilters } from "./orderPoolActions";
+import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, type OrderGridFilters } from "./orderPoolActions";
+
+// Havuzdan yönetilebilen Woo hedef durumları (Faz 2). Pazaryeri yönetimi henüz panelinden.
+const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
+  { v: "processing", label: "Hazırlanıyor" }, { v: "completed", label: "Tamamlandı" },
+  { v: "on-hold", label: "Beklemede" }, { v: "pending", label: "Ödeme bekliyor" },
+  { v: "cancelled", label: "İptal" }, { v: "refunded", label: "İade" },
+];
 
 interface Channel { id: string; name: string; type: string }
 
@@ -62,6 +69,9 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
   const [sendOrder, setSendOrder] = useState<SendOrderInfo | null>(null);
   const [detail, setDetail] = useState<OrderPoolDetailRow | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState("");
+  const [applying, setApplying] = useState(false);
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => { setF((p) => ({ ...p, [k]: v })); setPage(0); };
   const toggleSort = (key: SortKey) => { setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false })); setPage(0); };
@@ -86,6 +96,7 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
       showChart ? orderDailyAction(gridFilters, f.search) : Promise.resolve([]),
     ]);
     setRows(list.rows); setTotal(list.total); setStats(st); if (showChart) setDaily(dy);
+    setSelected(new Set());
     setLoading(false);
   }, [page, sort, f.search, gridFilters, showChart]);
 
@@ -115,6 +126,22 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
       number: o.orderNumber ?? o.externalOrderNo, customer: o.customerName ?? "—", channelId: o.channelId ?? "",
       lines: d.items.map((it) => ({ productName: it.productName ?? "—", barcode: it.barcode, quantity: it.quantity, price: parseFloat(it.unitPrice ?? "0") || 0 })),
     });
+  };
+
+  // Toplu yönetim: yalnız WooCommerce satırları seçilebilir (pazaryeri yönetimi Faz 2'nin sonrası).
+  const wooIds = useMemo(() => rows.filter((r) => r.source === "woocommerce").map((r) => r.id), [rows]);
+  const allWooSelected = wooIds.length > 0 && wooIds.every((id) => selected.has(id));
+  const toggleOne = (id: string) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggleAll = () => setSelected((s) => (allWooSelected ? new Set() : new Set(wooIds)));
+  const applyBulk = async () => {
+    if (!bulkStatus || selected.size === 0) return;
+    setApplying(true);
+    const r = await setWooOrdersStatusAction([...selected], bulkStatus);
+    setApplying(false);
+    if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); (r.errors ?? []).forEach((e) => toast.error(e)); return; }
+    toast.success(`${r.updated} sipariş "${WOO_STATUS_OPTIONS.find((o) => o.v === bulkStatus)?.label}" olarak güncellendi${r.skipped ? ` · ${r.skipped} pazaryeri atlandı` : ""}`);
+    (r.errors ?? []).forEach((e) => toast.error(e));
+    setBulkStatus(""); load();
   };
 
   const activeCount = (["source", "status", "channelId", "min", "max", "search"] as (keyof Filters)[]).filter((k) => f[k] !== "").length;
@@ -216,10 +243,28 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
         </div>
       </Offcanvas>
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-primary/5 px-3 py-2 text-sm">
+          <span className="font-medium">{selected.size} sipariş seçili</span>
+          <span className="text-muted-foreground">·</span>
+          <span className="text-muted-foreground">Durumu:</span>
+          <select className="h-8 rounded-md border border-input bg-transparent px-2 text-sm" value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
+            <option value="">Seçin…</option>
+            {WOO_STATUS_OPTIONS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+          </select>
+          <Button size="sm" disabled={!bulkStatus || applying} onClick={applyBulk}>{applying ? <Loader2 className="size-4 animate-spin" /> : null} Uygula</Button>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}><X className="size-4" /> Seçimi bırak</Button>
+          <span className="ml-auto text-xs text-muted-foreground">Yalnız WooCommerce siparişleri toplu yönetilebilir.</span>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
+              <th className="w-9 px-3 py-1.5">
+                <input type="checkbox" className="size-4 accent-primary align-middle" checked={allWooSelected} disabled={wooIds.length === 0} onChange={toggleAll} title="Woo siparişlerini seç" />
+              </th>
               <th className="px-3 py-1.5 font-medium">Kanal</th>
               <th className="px-3 py-1.5 font-medium">Sipariş</th>
               <Th k="customer" sort={sort} onSort={toggleSort}>Müşteri</Th>
@@ -231,15 +276,19 @@ export function AllOrders({ channels }: { channels: Channel[] }) {
             </tr>
           </thead>
           <tbody>
-            {loading && rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
-            {!loading && rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı. &quot;Şimdi Senkronla&quot; ile kanallardan çekin.</td></tr>}
+            {loading && rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı. &quot;Şimdi Senkronla&quot; ile kanallardan çekin.</td></tr>}
             {rows.map((o) => {
               const st = STATUS[o.normalizedStatus];
               const ch = o.channelId ? chMap.get(o.channelId) : undefined;
               const mp = isMp(o.source);
+              const woo = o.source === "woocommerce";
               const profit = o.profitTotal != null ? parseFloat(o.profitTotal) : null;
               return (
-                <tr key={o.id} className="border-t">
+                <tr key={o.id} className={`border-t ${selected.has(o.id) ? "bg-primary/5" : ""}`}>
+                  <td className="px-3 py-1.5">
+                    {woo && <input type="checkbox" className="size-4 accent-primary align-middle" checked={selected.has(o.id)} onChange={() => toggleOne(o.id)} />}
+                  </td>
                   <td className="px-3 py-1.5">
                     <div className="flex items-center gap-1.5">
                       {mp && o.channelId ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{ch?.name ?? SRC[o.source]}</Link> : (ch?.name ?? SRC[o.source])}

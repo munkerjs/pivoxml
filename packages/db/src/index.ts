@@ -89,7 +89,7 @@ export type { AuditRow, AuditChange, AuditEventInput, AuditPageQuery } from "./a
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
 export { createOrder, getOrder, updateOrderStatus, listOrdersPage, listOrdersForTenant } from "./orders";
 export type { OrderRow, CreateOrderInput, OrdersPageQuery, TenantOrderRow } from "./orders";
-export { upsertOrders, listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, listChannelsForOrderSync, listOrderSyncChannels, ORDER_DEAD_STATUSES } from "./order-pool";
+export { upsertOrders, listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, getOrdersByIds, setOrderPoolStatus, listChannelsForOrderSync, listOrderSyncChannels, ORDER_DEAD_STATUSES } from "./order-pool";
 export type { OrderSourceKind, OrderStatusKind, OrderItemInput, OrderUpsertInput, OrderPoolRow, OrderPoolItemRow, OrderPoolDetailRow, OrderPoolFilters } from "./order-pool";
 export { upsertCompanyProfile, getCompanyProfile } from "./company";
 export type { CompanyProfileRow, CompanyProfileInput } from "./company";
