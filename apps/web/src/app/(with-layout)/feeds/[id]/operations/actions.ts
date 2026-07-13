@@ -3,7 +3,7 @@ import {
   tenantHasModule, getLatestFeedRun, getLastSuccessfulReadCount, requestCancelLatestRun, type FeedRunRow,
   getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTryRate, getSupplier,
   diagnoseProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
-  getFeedProductTabCounts, listPublishedMscIdsByFeed,
+  getFeedProductTabCounts, listPublishedMscIdsByFeed, convertFeedFixedZeroToPercent,
 } from "@velocity/db";
 import { syncManyPublished } from "@/lib/msc/publishCore";
 import { buildFeedFetchHeaders } from "@/lib/feeds/auth";
@@ -194,5 +194,16 @@ export async function resyncFeedPublished(feedId: string): Promise<{ ok: boolean
     if (ids.length === 0) return { ok: true, products: 0, updated: 0, failed: 0 };
     const r = await syncManyPublished(tid, ids, "manual");
     return { ok: true, ...r };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Bu feed'in "maliyet fiyatına devralınmış" (Sabit Tutar + değer 0) ürünlerini YÜZDE marja çevirir
+ *  ve feed varsayılan marjını uygular. Fiyatı-korunan (dolu değerli) sabit ürünlere dokunmaz. */
+export async function convertAdoptedToPercent(feedId: string): Promise<{ ok: boolean; count?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    const count = await convertFeedFixedZeroToPercent(tid, feedId);
+    return { ok: true, count };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

@@ -9,7 +9,7 @@ import { FeedTabs } from "../../FeedTabs";
 import { ManualTrigger } from "./ManualTrigger";
 import { ProductInspector } from "./ProductInspector";
 import { getFeedOpsSummary } from "./actions";
-import { FeedResyncButton } from "./FeedQuickOps";
+import { FeedResyncButton, FeedConvertAdoptedButton } from "./FeedQuickOps";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +47,7 @@ export default async function FeedOperationsPage({ params }: { params: Promise<{
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-muted-foreground">Son çalışma: {summary.lastRun ? `${summary.lastRun.status}${summary.lastRun.finishedAt ? " · " + new Date(summary.lastRun.finishedAt).toLocaleString("tr-TR") : ""}` : "henüz yok"}</span>
               <FeedResyncButton feedId={id} publishedCount={summary.published} />
+              <FeedConvertAdoptedButton feedId={id} />
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {shortcut(`/feeds/${id}/products`, "Ürün Havuzu (bu feed)", PackageSearch)}

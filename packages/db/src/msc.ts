@@ -225,28 +225,49 @@ export async function applyFeedDiscountSetting(tenantId: string, feedId: string,
   });
 }
 
-/** Feed'in "Varsayılan Kâr Marjı"nı bu feed'in MEVCUT ürünlerine uygular. Hedef: **korunan fiyatı
- *  olmayan** ürünler — margin_value=0 (saf feed ürünleri + zeroMargin ile devralınanlar). Bunlara
- *  supplier_margin=marj yazar ve margin_type='percent' yapar. Gerçekten site-fiyatı-korunan
- *  (margin_value≠0) devralınan MSC'lere DOKUNMAZ (fiyatları bozulmasın). Feed'in marjı yoksa
- *  tedarikçinin varsayılan marjı kullanılır. Böylece feed'e sonradan marj girildiğinde, önceden
- *  oluşmuş/devralınmış ürünler de marjı alır. */
-export async function applyFeedDefaultMarginToMscs(tenantId: string, feedId: string): Promise<number> {
+/** Yardımcı: feed'in etkin kâr marjı (kendi marjı, yoksa tedarikçinin). Yoksa null. */
+async function resolveFeedMargin(tenantId: string, feedId: string): Promise<string | null> {
   return withTenant(tenantId, async (tx) => {
     const [feed] = await tx.select({ margin: schema.supplierFeeds.defaultProfitMargin, supplierId: schema.supplierFeeds.supplierId })
       .from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
-    if (!feed) return 0;
-    let margin = feed.margin;
-    if (margin == null && feed.supplierId) {
+    if (!feed) return null;
+    if (feed.margin != null) return feed.margin;
+    if (feed.supplierId) {
       const [s] = await tx.select({ m: schema.suppliers.defaultProfitMargin }).from(schema.suppliers).where(eq(schema.suppliers.id, feed.supplierId)).limit(1);
-      margin = s?.m ?? null;
+      return s?.m ?? null;
     }
-    if (margin == null) return 0; // marj tanımlı değil → dokunma
+    return null;
+  });
+}
+
+/** Feed'in "Varsayılan Kâr Marjı"nı bu feed'in MEVCUT ürünlerine uygular — YALNIZ margin_type='percent'
+ *  (yüzde marjlı) ürünlere. SABİT (fixed) marjlı ürünlere DOKUNMAZ; onlar korunur. Feed'e sonradan
+ *  marj girildiğinde önceden oluşmuş yüzde-marjlı ürünler de marjı alır. (Sabit→yüzde çevirmek için
+ *  ayrı, açık bir işlem gerekir: convertFeedFixedZeroToPercent.) */
+export async function applyFeedDefaultMarginToMscs(tenantId: string, feedId: string): Promise<number> {
+  const margin = await resolveFeedMargin(tenantId, feedId);
+  if (margin == null) return 0;
+  return withTenant(tenantId, async (tx) => {
     const res = await tx.execute(sql`
-      UPDATE master_stock_cards SET supplier_margin = ${margin}, margin_type = 'percent', updated_at = now()
+      UPDATE master_stock_cards SET supplier_margin = ${margin}, updated_at = now()
       WHERE feed_id = ${feedId} AND source_feed_product_id IS NOT NULL
-        AND coalesce(margin_value, '0')::numeric = 0
-        AND (coalesce(supplier_margin, '-999999')::numeric <> ${margin}::numeric OR margin_type <> 'percent')`);
+        AND margin_type = 'percent'
+        AND coalesce(supplier_margin, '-999999')::numeric <> ${margin}::numeric`);
+    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+  });
+}
+
+/** AÇIK işlem: bu feed'in "maliyet fiyatına devralınmış" (margin_type='fixed', margin_value=0)
+ *  ürünlerini YÜZDE marja çevirir ve feed varsayılan marjını uygular. Gerçekten fiyatı-korunan
+ *  (margin_value≠0) sabit ürünlere DOKUNMAZ. Kullanıcının açık isteğiyle çalıştırılır. */
+export async function convertFeedFixedZeroToPercent(tenantId: string, feedId: string): Promise<number> {
+  const margin = await resolveFeedMargin(tenantId, feedId);
+  if (margin == null) return 0;
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute(sql`
+      UPDATE master_stock_cards SET margin_type = 'percent', supplier_margin = ${margin}, updated_at = now()
+      WHERE feed_id = ${feedId} AND source_feed_product_id IS NOT NULL
+        AND margin_type = 'fixed' AND coalesce(margin_value, '0')::numeric = 0`);
     return (res as unknown as { rowCount?: number }).rowCount ?? 0;
   });
 }
