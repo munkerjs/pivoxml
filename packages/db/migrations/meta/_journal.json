@@ -834,6 +834,13 @@
       "when": 1783893724662,
       "tag": "0118_reconcile_woo_vat_category",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1783893724663,
+      "tag": "0119_publication_last_synced",
+      "breakpoints": true
     }
   ]
 }

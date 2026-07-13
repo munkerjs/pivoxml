@@ -250,6 +250,7 @@ export interface PublicationRow {
   mpBatchId: string | null; cargoCompanyId: number | null; mpShipmentTemplate: string | null; mpMaxStock: number | null; mpMarkupPct: string | null;
   manualStock: number; featured: boolean; saleEnabled: boolean; salePercent: string | null;
   saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[];
+  lastSyncedPrice: string | null; lastSyncedStock: number | null;
   lastPublishedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 
@@ -310,6 +311,18 @@ export async function listPublicationsForMsc(tenantId: string, mscId: string): P
 export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; mediaIds?: number[]; status?: PublicationStatus; lastPublishedAt?: Date | null }): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.update(schema.mscPublications).set({ ...r, updatedAt: new Date() }).where(eq(schema.mscPublications.id, id));
+  });
+}
+
+/** Siteye başarıyla gönderilen fiyat/stoğu kaydeder (sonraki senkronda değişmediyse atlamak için).
+ *  Yalnız gönderilen alanı günceller (price/stock null ise o alana dokunmaz). */
+export async function setPublicationSynced(tenantId: string, id: string, price: number | null, stock: number | null): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    const set: Record<string, unknown> = {};
+    if (price != null) set.lastSyncedPrice = price.toFixed(2);
+    if (stock != null) set.lastSyncedStock = stock;
+    if (Object.keys(set).length === 0) return;
+    await tx.update(schema.mscPublications).set(set).where(eq(schema.mscPublications.id, id));
   });
 }
 

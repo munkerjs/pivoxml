@@ -2,9 +2,19 @@
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
 import {
-  getChannelCredentials, getMasterStockCard, listPublicationsForMsc, listActivePricingRules, setPublicationResult,
-  type PricingRuleRow, type ChannelCredentials, type MscRow,
+  getChannelCredentials, getMasterStockCard, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
+  type PricingRuleRow, type ChannelCredentials, type MscRow, type PublicationRow,
 } from "@velocity/db";
+
+/** Otomatik senkronda: gönderilecek fiyat/stok, siteye SON gönderilenle aynı mı? Aynıysa push edilmez. */
+function alreadySynced(pub: PublicationRow, price: number | null, stock: number | null): boolean {
+  if (price != null) {
+    const lp = pub.lastSyncedPrice == null ? null : parseFloat(pub.lastSyncedPrice);
+    if (lp == null || Math.abs(lp - price) >= 0.005) return false;
+  }
+  if (stock != null && pub.lastSyncedStock !== stock) return false;
+  return true;
+}
 // NOT: worker (tsx) `@/` alias'ını çözmüyor → bu zincirde relative import kullan.
 import { wooRequest } from "../woo/client";
 import { smartRequest } from "../smartstore/client";
@@ -122,6 +132,8 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
   if (pubs.length === 0) return { ok: true, updated: 0, failed: 0, checked: 0 };
   const rules = toPrRules(await listActivePricingRules(tid));
   let updated = 0, failed = 0;
+  // Manuel ("Yayındakileri Senkronla") HEPSİNİ zorlar; otomatik feed senkronu yalnız DEĞİŞENİ push eder.
+  const force = source === "manual";
   for (const pub of pubs) {
     if (pub.status === "removed") continue; // XML'den kaldırılan ürünün stoğunu geri yazma
     const c = await getChannelCredentials(tid, pub.channelId);
@@ -138,10 +150,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
       if (wantStock) item.quantity = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);
+      if (!force && alreadySynced(pub, item.salePrice ?? null, item.quantity ?? null)) continue; // değişmedi → atla
       try {
         const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
         if (r.ok) {
           updated++;
+          await setPublicationSynced(tid, pub.id, item.salePrice ?? null, item.quantity ?? null).catch(() => {});
           // "En ufak değişiklikte kayıt": pazaryerine giden her fiyat/stok pushu loglanır (best-effort).
           await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {});
         } else failed++;
@@ -161,10 +175,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       const smartPrice = Number(price.toFixed(2));
       if (wantPrice) body.Price = smartPrice;
       if (wantStock) body.StockQuantity = smartQty;
+      if (!force && alreadySynced(pub, wantPrice ? smartPrice : null, wantStock ? smartQty : null)) continue; // değişmedi → atla
       try {
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
         if (r.ok || r.status === 204) {
           updated++;
+          await setPublicationSynced(tid, pub.id, wantPrice ? smartPrice : null, wantStock ? smartQty : null).catch(() => {});
           await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {});
         } else if (r.status === 404) await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore");
         else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
@@ -184,11 +200,14 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     }
     const wooQty = channelStock(msc, pub.manualStock);
     if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; }
+    const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
+    if (!force && alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null)) continue; // değişmedi → atla
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) {
         updated++;
-        await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wantPrice ? Number(regular.toFixed(2)) : null, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+        await setPublicationSynced(tid, pub.id, wooPriceToSync, wantStock ? wooQty : null).catch(() => {});
+        await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
       } else if (r.status === 404) await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce");
       else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
     } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }

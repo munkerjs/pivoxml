@@ -75,6 +75,9 @@ export const mscPublications = pgTable("msc_publications", {
   mpMarkupPct: numeric("mp_markup_pct", { precision: 6, scale: 2 }), // pazaryerine özel kâr marjı %: satış fiyatı = kart fiyatı × (1+%)
   status: publicationStatus("status").notNull().default("draft"),
   mediaIds: jsonb("media_ids").$type<number[]>().notNull().default([]),
+  // Siteye SON gönderilen fiyat/stok. Otomatik senkron aynıysa push ETMEZ (siteyi dövmez, cap'e takılmaz).
+  lastSyncedPrice: numeric("last_synced_price", { precision: 12, scale: 2 }),
+  lastSyncedStock: integer("last_synced_stock"),
   lastPublishedAt: timestamp("last_published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
