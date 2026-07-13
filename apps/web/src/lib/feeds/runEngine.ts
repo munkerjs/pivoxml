@@ -30,6 +30,15 @@ function changeMessage(c: FeedProductChange): string {
   return c.diffs.map((d) => d.long ? `${d.label} değişti` : `${d.label}: ${d.old ?? "—"} → ${d.new ?? "—"}`).join(" · ");
 }
 
+/** fn'i ms üst sınırıyla çalıştırır; süre aşımında reddeder. Sitelere yazma (Woo/pazaryeri HTTP)
+ *  yavaş/erişilemez kanal yüzünden feed'i saatlerce kilitlemesin diye kullanılır. */
+function withTimeout<T>(ms: number, fn: () => Promise<T>): Promise<T> {
+  return Promise.race([
+    fn(),
+    new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`süre aşımı (${Math.round(ms / 1000)} sn)`)), ms)),
+  ]);
+}
+
 /** XML'i akış halinde okuyup pipeline'ı çalıştırır; parti başına ilerleme yield eder, sonucu loglar. */
 export async function* runFeedPipeline(tid: string, feedId: string, trigger: RunTrigger = "manual"): AsyncGenerator<RunProgress> {
   await purgeFeedRunsOlderThan(tid, 14);
@@ -169,42 +178,41 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     await flush();
     while (progressQueue.length) yield progressQueue.shift()!;
 
-    // Tam senkron tamamlandı: bu run'da görülmeyen ürünleri "kaldırıldı" işaretle.
+    // Havuz senkronu (asıl "senkron"): görülmeyenleri "kaldırıldı" işaretle + MSC'lere yay + son çalışma.
     await markRemovedProducts(tid, feedId, runId);
-    // MSC'lere yay: kilitsiz alanlar XML'den güncellensin (kilitliler + fiyat/stok kuralı korunur).
     await propagateFeedToMscs(tid, feedId);
     await setFeedLastRun(tid, feedId);
-    // XML'den kaldırılan ama sitede yayında olan ürünler: sitelerde SİLME, stoğu sıfırla, "Yayından Kaldırıldı" işaretle + bildir.
-    let removedNote = "";
-    try {
-      const removed = await listPublishedMscsRemovedFromFeed(tid, feedId);
-      let removedSites = 0;
-      for (const m of removed) {
-        const r = await markRemovedOnSites(tid, m.id);
-        if (r.count > 0) {
-          removedSites += r.count;
-          await notify("warning", `Ürün XML'den kaldırıldı — ${feed.name}`,
-            `"${m.name}" ürünü tedarikçi beslemesinden kaldırıldı. ${r.count} sitede stok sıfırlandı; ürün silinmedi, "Yayından Kaldırıldı" olarak işaretlendi.`);
-        }
-      }
-      if (removedSites) removedNote = ` ${removed.length} kaldırılan ürün, ${removedSites} sitede stok sıfırlandı.`;
-    } catch (e) {
-      removedNote = ` Kaldırma işlemi kısmen başarısız: ${(e as Error).message}`;
-    }
-    // Canlı senkron: bu feed'in yayında olan ürünlerinde site fiyat/stoğunu güncelle (404 → yayından düşür; removed atlanır).
-    let syncNote = "";
-    try {
-      const publishedIds = await listPublishedMscIdsByFeed(tid, feedId);
-      if (publishedIds.length) {
-        const s = await syncManyPublished(tid, publishedIds);
-        syncNote = ` ${s.products} yayınlı ürün sitelere güncellendi (${s.updated} başarılı${s.failed ? `, ${s.failed} hata` : ""}).`;
-      }
-    } catch (e) {
-      syncNote = ` Site senkronu kısmen başarısız: ${(e as Error).message}`;
-    }
+
+    // Havuz tamam → run'ı BURADA başarılı işaretle ve UI'yı serbest bırak (99%'da takılma biter).
+    // Sitelere yazma (Woo/pazaryeri HTTP) AYRI + ÜST-SINIRLI yapılır; yavaş/erişilemez bir kanal
+    // feed'i saatlerce "çalışıyor" kilitleyip manuel tetiği bloklamasın.
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
-    await notify("success", `${trg} tamamlandı — ${feed.name}`, `${inserted} eklendi, ${updated} güncellendi, ${skipped} atlandı.${syncNote}`);
+    await notify("success", `${trg} tamamlandı — ${feed.name}`, `${inserted} eklendi, ${updated} güncellendi, ${skipped} atlandı. Site senkronu arka planda yapılıyor.`);
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
+
+    // ——— Sitelere yazma: best-effort + toplam süre sınırı (feed kilidini uzun tutmaz) ———
+    const SITE_SYNC_CAP_MS = Number(process.env.FEED_SITE_SYNC_CAP_MS ?? 5 * 60_000);
+    try {
+      await withTimeout(SITE_SYNC_CAP_MS, async () => {
+        // XML'den kaldırılan ama yayında olanlar: sitede stok sıfırla + "Yayından Kaldırıldı" işaretle.
+        try {
+          const removed = await listPublishedMscsRemovedFromFeed(tid, feedId);
+          for (const m of removed) {
+            const r = await markRemovedOnSites(tid, m.id);
+            if (r.count > 0) await notify("warning", `Ürün XML'den kaldırıldı — ${feed.name}`,
+              `"${m.name}" ürünü tedarikçi beslemesinden kaldırıldı. ${r.count} sitede stok sıfırlandı; ürün silinmedi.`);
+          }
+        } catch (e) { console.error(`[feed-sync] markRemovedOnSites ${feed.name}: ${(e as Error).message}`); }
+        // Yayındaki ürünlerin fiyat/stoğunu sitelere gönder.
+        try {
+          const publishedIds = await listPublishedMscIdsByFeed(tid, feedId);
+          if (publishedIds.length) await syncManyPublished(tid, publishedIds);
+        } catch (e) { console.error(`[feed-sync] syncManyPublished ${feed.name}: ${(e as Error).message}`); }
+      });
+    } catch (e) {
+      console.error(`[feed-sync] ${feed.name} site senkronu süre aşımı/hata: ${(e as Error).message} — kalanı sonraki turda tamamlanır.`);
+    }
+    return;
   } catch (e) {
     const m = (e as Error).message;
     await finishFeedRun(tid, runId, { status: "error", readCount: 0, insertedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 1, errorMessage: m });

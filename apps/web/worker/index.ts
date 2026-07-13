@@ -70,7 +70,11 @@ const worker = new Worker<FeedRunJob>(
       if (ran === null) { await sleep(2000); throw new Error("feed kilitli (eşzamanlı çalıştırma) — yeniden denenecek"); }
       // Feed senkronu bitti → bu feed'den beslenen ürünleri içeren AKTİF XML feed'lerini yeniden üret
       // (fiyat/stok/görsel/kur tazelenir). Kural-tabanlı exportlar da kapsanır.
-      await regenerateExportsForFeed(tenantId, feedId).catch((e) => console.error("[export-regen]", (e as Error).message));
+      // Süre sınırlı: yavaş bir export/görsel indirmesi feed job'unu (ve tenant slotunu) uzun tutmasın.
+      await Promise.race([
+        regenerateExportsForFeed(tenantId, feedId),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("export-regen süre aşımı (5 dk)")), 5 * 60_000)),
+      ]).catch((e) => console.error("[export-regen]", (e as Error).message));
     } finally {
       releaseTenantSlot(tenantId);
     }
