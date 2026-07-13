@@ -841,6 +841,13 @@
       "when": 1783893724663,
       "tag": "0119_publication_last_synced",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1784000000000,
+      "tag": "0120_msc_deleted_from_site",
+      "breakpoints": true
     }
   ]
 }

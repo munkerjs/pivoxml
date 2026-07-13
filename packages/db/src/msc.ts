@@ -339,11 +339,32 @@ export async function softDeleteMscs(tenantId: string, ids: string[]): Promise<{
   });
 }
 
-/** Çöp kutusundan geri al. */
+/** "Siteden Direkt Sil": çöpe at + deletedFromSite işaretle (geri alınca sitede yeniden yayınlanır). */
+export async function siteDeleteMscs(tenantId: string, ids: string[]): Promise<{ deleted: number }> {
+  if (ids.length === 0) return { deleted: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.update(schema.masterStockCards).set({ deletedAt: new Date(), deletedFromSite: true, updatedAt: new Date() })
+      .where(and(inArray(schema.masterStockCards.id, ids), sql`${schema.masterStockCards.deletedAt} is null`))
+      .returning({ id: schema.masterStockCards.id });
+    return { deleted: r.length };
+  });
+}
+
+/** Verilen id'ler içinden "Siteden Direkt Sil" ile çöpe atılmış (deletedFromSite) olanlar — geri alırken sitede yeniden yayınlamak için. */
+export async function listSiteDeletedMscIds(tenantId: string, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.select({ id: schema.masterStockCards.id }).from(schema.masterStockCards)
+      .where(and(inArray(schema.masterStockCards.id, ids), sql`${schema.masterStockCards.deletedFromSite} = true`));
+    return r.map((x) => x.id);
+  });
+}
+
+/** Çöp kutusundan geri al (deletedFromSite bayrağı da temizlenir). */
 export async function restoreMscs(tenantId: string, ids: string[]): Promise<{ restored: number }> {
   if (ids.length === 0) return { restored: 0 };
   return withTenant(tenantId, async (tx) => {
-    const r = await tx.update(schema.masterStockCards).set({ deletedAt: null, updatedAt: new Date() })
+    const r = await tx.update(schema.masterStockCards).set({ deletedAt: null, deletedFromSite: false, updatedAt: new Date() })
       .where(and(inArray(schema.masterStockCards.id, ids), sql`${schema.masterStockCards.deletedAt} is not null`))
       .returning({ id: schema.masterStockCards.id });
     return { restored: r.length };

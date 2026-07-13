@@ -1,14 +1,14 @@
 "use server";
 import { logAuditEvents, getMasterStockCard as _getMscForAudit } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
-import { resyncPublishedFull, publishToChannel, type PublishSettings } from "./[id]/publishActions";
+import { resyncPublishedFull, publishToChannel, siteTrashMscPublications, siteRestoreMscPublications, type PublishSettings } from "./[id]/publishActions";
 import { updateMscFromSite } from "../channels/[id]/reconcileActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
@@ -59,12 +59,29 @@ export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Çöp kutusundan geri al. */
-export async function restoreMscsAction(ids: string[]): Promise<{ ok: boolean; restored?: number; error?: string }> {
+/** "Siteden Direkt Sil": önce site yayınlarını sitede çöpe atar (Woo trash vb.), sonra ürünü yerel çöpe alır +
+ *  deletedFromSite işaretler. Geri alınırsa sitede yeniden yayınlanır. */
+export async function siteDeleteMscsAction(ids: string[]): Promise<{ ok: boolean; deleted?: number; siteRemoved?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  try { const r = await restoreMscs(tid, ids); return { ok: true, restored: r.restored }; }
-  catch (e) { return { ok: false, error: (e as Error).message }; }
+  try {
+    const site = await siteTrashMscPublications(ids); // best-effort: sitede çöpe at
+    const r = await siteDeleteMscs(tid, ids);          // yerel çöp + deletedFromSite=true
+    return { ok: true, deleted: r.deleted, siteRemoved: site.removed };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Çöp kutusundan geri al. "Siteden Direkt Sil" ile atılanlar sitede de yeniden yayınlanır. */
+export async function restoreMscsAction(ids: string[]): Promise<{ ok: boolean; restored?: number; siteRestored?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    const siteIds = await listSiteDeletedMscIds(tid, ids); // sitede de silinmiş olanlar (geri almadan ÖNCE oku)
+    let siteRestored = 0;
+    if (siteIds.length) { const s = await siteRestoreMscPublications(siteIds); siteRestored = s.restored; }
+    const r = await restoreMscs(tid, ids);                 // yerel geri al + deletedFromSite temizle
+    return { ok: true, restored: r.restored, siteRestored };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** İşlem Bekleyenler'den "İşleme Al"ı geri al → Bekleme Havuzu'na döndür (feed-kaynaklı + yayınlanmamış). */

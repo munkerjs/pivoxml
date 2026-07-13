@@ -17,7 +17,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -135,8 +135,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     setBulkBusy(true);
     const r = await restoreMscsAction(selIds);
     setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.restored ?? selIds.length} ürün geri alındı`); setSelIds([]); setReloadKey((k) => k + 1); }
+    if (r.ok) { toast.success(`${r.restored ?? selIds.length} ürün geri alındı${r.siteRestored ? ` · ${r.siteRestored} site yayını yeniden yayınlandı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
     else toast.error(r.error ?? "Geri alınamadı");
+  };
+  const runBulkSiteDelete = async () => {
+    if (!(await confirmDialog({ title: "Siteden Direkt Sil", text: `Seçili ${selIds.length} ürün, YAYINDA OLDUĞU SİTELERDEN de silinecek (WooCommerce'de çöp kutusuna taşınır) ve çöp kutusuna alınacak. Geri Al'a basarsanız sitelerde yeniden yayınlanır. Devam edilsin mi?`, danger: true, confirmText: "Siteden Sil + Çöpe At" }))) return;
+    setBulkBusy(true);
+    const r = await siteDeleteMscsAction(selIds);
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna alındı${r.siteRemoved ? ` · ${r.siteRemoved} site yayını sitede çöpe taşındı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Silinemedi");
   };
   const runBulkPurge = async () => {
     if (!(await confirmDialog({ title: "Kalıcı Sil", text: `Seçili ${selIds.length} ürün KALICI silinecek — geri alınamaz. Bağlı yayın kayıtları da silinir. Emin misiniz?`, danger: true, confirmText: "Kalıcı Sil" }))) return;
@@ -290,6 +298,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkUpdateFromSite}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle</Button>
           <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkDelete}><Trash2 className="size-4" /> Toplu Sil ({selIds.length})</Button>
+          <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkSiteDelete}><Trash2 className="size-4" /> Siteden Direkt Sil ({selIds.length})</Button>
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Yayınla ({selIds.length})</Button>
         </div>
       </div>

@@ -739,3 +739,57 @@ export async function linkMarketplaceProduct(mscId: string, channelId: string, b
   await insertSyncLogs(tid, [{ channelId, mscId, sku: b, action: "link", source: "manual", note: `Mevcut ürüne bağlandı: ${hit.title.slice(0, 80)}` }]).catch(() => {});
   return { ok: true, title: hit.title };
 }
+
+/** "Siteden Direkt Sil": seçili MSC'lerin site yayınlarını SİTEDE çöpe atar (WooCommerce trash / SmartStore
+ *  Published=false / pazaryeri stok 0), yayın kaydını "removed" yapar ama wooProductId'yi KORUR ki geri alınca
+ *  sitede yeniden yayınlanabilsin. Best-effort — erişilemeyen site atlanır, yerel silme yine yapılır. */
+export async function siteTrashMscPublications(ids: string[]): Promise<{ removed: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { removed: 0 };
+  let removed = 0;
+  for (const mscId of ids) {
+    const pubs = await listPublicationsForMsc(tid, mscId);
+    for (const pub of pubs) {
+      try {
+        const c = await getChannelCredentials(tid, pub.channelId);
+        if (!c) continue;
+        if (isMarketplace(c.type)) {
+          if (pub.externalSku) await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+        } else if (c.type === "smartstore") {
+          if (pub.wooProductId) await smartRequest(c, `/Products(${pub.wooProductId})`, { method: "PATCH", body: JSON.stringify({ Published: false }) });
+        } else if (pub.wooProductId) {
+          await wooRequest(c, `/products/${pub.wooProductId}?force=false`, { method: "DELETE" }); // WooCommerce çöp kutusu (kalıcı değil)
+        }
+        await setPublicationResult(tid, pub.id, { status: "removed" });
+        await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(pub.wooProductId ?? ""), action: "unpublish", source: "manual", note: "Siteden Direkt Sil — sitede çöp kutusuna alındı" }]).catch(() => {});
+        removed++;
+      } catch { /* site erişilemezse atla */ }
+    }
+  }
+  return { removed };
+}
+
+/** "Siteden Direkt Sil" geri alma: sitedeki çöpten ürünleri yeniden yayınlar (Woo status=publish / SmartStore
+ *  Published=true; pazaryeri stoğu sonraki senkronda geri gider), yayın kaydını "published" yapar. Best-effort. */
+export async function siteRestoreMscPublications(ids: string[]): Promise<{ restored: number }> {
+  const tid = await currentTenantId();
+  if (!tid) return { restored: 0 };
+  let restored = 0;
+  for (const mscId of ids) {
+    const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.status === "removed");
+    for (const pub of pubs) {
+      try {
+        const c = await getChannelCredentials(tid, pub.channelId);
+        if (!c) continue;
+        if (c.type === "smartstore") {
+          if (pub.wooProductId) await smartRequest(c, `/Products(${pub.wooProductId})`, { method: "PATCH", body: JSON.stringify({ Published: true }) });
+        } else if (!isMarketplace(c.type) && pub.wooProductId) {
+          await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify({ status: "publish" }) }); // WooCommerce çöpten geri getir
+        }
+        await setPublicationResult(tid, pub.id, { status: "published", lastPublishedAt: new Date() });
+        restored++;
+      } catch { /* atla */ }
+    }
+  }
+  return { restored };
+}

@@ -271,6 +271,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
   // Çöp kutusu: doluysa ürün silinmiş sayılır (listelerden ve senkrondan hariç). 30 gün sonra worker kalıcı siler.
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  // "Siteden Direkt Sil" ile çöpe atıldıysa true → geri alınca sitede (WooCommerce) de yeniden yayınlanır.
+  deletedFromSite: boolean("deleted_from_site").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
