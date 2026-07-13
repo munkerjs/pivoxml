@@ -4,10 +4,23 @@ import { listFeedsPage, deleteFeeds as dbDelete, listFeedsForCalendar, CRON_PRES
 import { currentTenantId } from "@/lib/tenant";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
 
-export async function fetchFeedsPage(q: DataGridQuery): Promise<{ rows: FeedListRow[]; total: number }> {
+export interface FeedListRowX extends FeedListRow { nextRunAt: string | null }
+
+export async function fetchFeedsPage(q: DataGridQuery): Promise<{ rows: FeedListRowX[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listFeedsPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined });
+  const r = await listFeedsPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined });
+  const now = new Date();
+  const rows: FeedListRowX[] = r.rows.map((f) => {
+    let nextRunAt: string | null = null;
+    if (f.scheduleStatus && f.status && f.cronExpr && f.cronExpr !== "manual") {
+      const base = f.lastRunAt && f.lastRunAt.getTime() > now.getTime() ? f.lastRunAt : now;
+      const it = makeCronIter(f.cronExpr, base);
+      if (it) { try { nextRunAt = it.next().toISOString(); } catch { /* geçersiz cron */ } }
+    }
+    return { ...f, nextRunAt };
+  });
+  return { rows, total: r.total };
 }
 
 export async function deleteFeeds(ids: string[]): Promise<void> {
