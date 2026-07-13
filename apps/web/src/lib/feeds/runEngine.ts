@@ -59,7 +59,9 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     let res: Response;
     try {
-      res = await safeFetch(feed.xmlUrl, { headers });
+      // Büyük feed'ler indirme+akış olarak dakikalar sürebilir; yine de asılı kalan bir kaynak
+      // feed kilidini (lock TTL 30 dk) ve tenant slotunu süresiz tutmasın diye 8 dk üst sınır.
+      res = await safeFetch(feed.xmlUrl, { headers, signal: AbortSignal.timeout(8 * 60_000) });
       if (!res.ok || !res.body) { await fail("http_error", `HTTP ${res.status}`); yield { type: "error", message: `HTTP ${res.status}` }; return; }
     } catch (e) { const m = (e as Error).message; await fail("http_error", m); yield { type: "error", message: m }; return; }
 

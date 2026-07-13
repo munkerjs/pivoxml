@@ -21,7 +21,10 @@ export async function enqueueRun(feedId: string): Promise<{ ok: boolean; error?:
     const supplier = await getSupplier(tid, feed.supplierId);
     if (supplier && !supplier.xmlIntegrationActive) return { ok: false, error: "Tedarikçinin XML entegrasyonu kapalı. Tedarikçi ayarlarından açın." };
   }
-  await enqueueFeedRun({ tenantId: tid, feedId, trigger: "manual" });
+  // Manuel tetik önceliklidir (zamanlanmış feed'lerin önüne geçer). Feed GERÇEKTEN çalışıyorsa
+  // (queued:false) yeni iş eklenmez — kullanıcıya net mesaj döneriz (eskiden "worker çalışmıyor" derdi).
+  const { queued } = await enqueueFeedRun({ tenantId: tid, feedId, trigger: "manual" }, { priority: 1 });
+  if (!queued) return { ok: false, error: "Bu feed için bir senkron zaten çalışıyor. Bitmesini bekleyip tekrar deneyin." };
   return { ok: true };
 }
 

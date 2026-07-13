@@ -33,8 +33,9 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
       // Yalnız BİTMİŞ eski run'ı atla; aktif/çalışan run her zaman gösterilir (zaten çalışan job'da modal takılmasın).
       const staleTerminal = terminal && !!s?.startedAt && new Date(s.startedAt).getTime() < enqueuedAt - 5000;
       if (!s || staleTerminal) {
-        // Worker yanıt vermiyor / yeni run başlamıyorsa ~30 sn sonra vazgeç ve bilgilendir (sonsuz dönme olmasın).
-        if (ticks > 20) { stopPolling(); const m = "İşlem başlatılamadı — worker çalışmıyor olabilir. Birazdan tekrar deneyin."; setErr(m); toast.error(m); }
+        // Yeni run ~60 sn'de başlamadıysa vazgeç (sonsuz dönme olmasın). Genelde kuyrukta sıra
+        // bekliyordur (aynı anda başka feed işleniyor) — bu yüzden mesaj worker'ı suçlamaz.
+        if (ticks > 40) { stopPolling(); const m = "Senkron kuyruğa alındı ama henüz başlamadı — büyük ihtimalle sırada bekliyor. Birazdan otomatik başlayacak; sayfayı kapatabilirsiniz."; setErr(m); toast.message(m); }
         return;
       }
       setSt(s);

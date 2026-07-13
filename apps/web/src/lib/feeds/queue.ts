@@ -18,22 +18,24 @@ export const WORKER_HEARTBEAT_KEY = "feed-worker:heartbeat";
  * için (removeOnComplete>0), tekrar tetiklemede eski iş temizlenmezse yeni iş HİÇ eklenmez.
  * Bu yüzden eklemeden önce: bitmiş (completed/failed/unknown) kalıntıyı sil; sırada/işleniyorsa atla.
  */
-export async function enqueueFeedRun(job: FeedRunJob): Promise<{ queued: boolean }> {
+export async function enqueueFeedRun(job: FeedRunJob, opts: { priority?: number } = {}): Promise<{ queued: boolean; state?: string }> {
   const jobId = `feed-${job.feedId}`;
   const existing = await feedQueue.getJob(jobId);
   if (existing) {
     const state = await existing.getState();
-    // Zaten sırada/işleniyor → çift çalıştırma yapma.
-    if (state === "waiting" || state === "active" || state === "delayed" || state === "paused" || state === "waiting-children") {
-      return { queued: false };
-    }
-    // completed / failed / unknown → kalıntıyı temizle ki aynı jobId yeniden eklenebilsin.
-    try { await existing.remove(); } catch { /* aktif/kilitliyse remove atar; yukarıda ele alındı */ }
+    // GERÇEKTEN çalışıyor → çift çalıştırma yapma (kullanıcıya "zaten çalışıyor" denir).
+    if (state === "active") return { queued: false, state };
+    // waiting/delayed/paused/completed/failed/unknown → kalıntıyı KALDIR ve yeniden ekle.
+    // Böylece (a) manuel tetik öncelik alabilir, (b) worker restart'ından orphan kalmış
+    // (aktif-olmayan ama silinmeyen) job kendiliğinden temizlenir — "worker çalışmıyor" hatası biter.
+    try { await existing.remove(); }
+    catch { return { queued: false, state }; } // remove edilemiyorsa (kilitli) çalışıyor kabul et
   }
   await feedQueue.add("run", job, {
     jobId,
     removeOnComplete: 200, removeOnFail: 100,
     attempts: 1,
+    ...(opts.priority != null ? { priority: opts.priority } : {}),
   });
   return { queued: true };
 }

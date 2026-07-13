@@ -50,14 +50,22 @@ export async function assertPublicUrl(urlStr: string): Promise<void> {
   for (const a of addrs) if (isPrivateIp(a.address)) throw new Error("Özel/dahili adreslere erişim engellendi");
 }
 
-/** fetch drop-in'i: URL'i (ve her redirect hedefini) doğrular. */
+/** Varsayılan fetch timeout (ms). Çağıran init.signal verirse o kullanılır (bu aşılır).
+ *  Amaç: yavaş/asılı kalan bir kaynak sunucunun fetch'i (ve worker'da feed kilidini/slotu)
+ *  süresiz tutmasını engellemek. Büyük XML feed'leri için çağıran daha uzun bir signal geçebilir. */
+const DEFAULT_TIMEOUT_MS = 120_000;
+
+/** fetch drop-in'i: URL'i (ve her redirect hedefini) doğrular + timeout uygular.
+ *  timeout: init.signal yoksa DEFAULT_TIMEOUT_MS'lik bir AbortSignal.timeout kullanılır; verilen
+ *  signal (varsa) redirect zinciri boyunca korunur ki toplam süre tek bütçeden sayılsın. */
 export async function safeFetch(urlStr: string, init: RequestInit = {}, depth = 0): Promise<Response> {
   await assertPublicUrl(urlStr);
-  const res = await fetch(urlStr, { ...init, redirect: "manual" });
+  const signal = init.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+  const res = await fetch(urlStr, { ...init, signal, redirect: "manual" });
   const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
   if (loc && depth < 4) {
     const next = new URL(loc, urlStr).toString();
-    return safeFetch(next, init, depth + 1);
+    return safeFetch(next, { ...init, signal }, depth + 1);
   }
   return res;
 }
