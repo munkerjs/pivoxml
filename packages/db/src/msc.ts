@@ -225,10 +225,12 @@ export async function applyFeedDiscountSetting(tenantId: string, feedId: string,
   });
 }
 
-/** Feed'in "Varsayılan Kâr Marjı"nı bu feed'in MEVCUT ürünlerine uygular. Yalnız saf feed ürünleri
- *  (margin_type='percent'); devralınan / site-fiyatı-korunan (margin_type='fixed') MSC'lere DOKUNMAZ.
- *  Feed'in marjı yoksa tedarikçinin varsayılan marjı kullanılır (oluşturmadaki öncelik ile aynı).
- *  Böylece feed'e sonradan marj girildiğinde, önceden oluşmuş ürünler de marjı alır. */
+/** Feed'in "Varsayılan Kâr Marjı"nı bu feed'in MEVCUT ürünlerine uygular. Hedef: **korunan fiyatı
+ *  olmayan** ürünler — margin_value=0 (saf feed ürünleri + zeroMargin ile devralınanlar). Bunlara
+ *  supplier_margin=marj yazar ve margin_type='percent' yapar. Gerçekten site-fiyatı-korunan
+ *  (margin_value≠0) devralınan MSC'lere DOKUNMAZ (fiyatları bozulmasın). Feed'in marjı yoksa
+ *  tedarikçinin varsayılan marjı kullanılır. Böylece feed'e sonradan marj girildiğinde, önceden
+ *  oluşmuş/devralınmış ürünler de marjı alır. */
 export async function applyFeedDefaultMarginToMscs(tenantId: string, feedId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const [feed] = await tx.select({ margin: schema.supplierFeeds.defaultProfitMargin, supplierId: schema.supplierFeeds.supplierId })
@@ -241,10 +243,10 @@ export async function applyFeedDefaultMarginToMscs(tenantId: string, feedId: str
     }
     if (margin == null) return 0; // marj tanımlı değil → dokunma
     const res = await tx.execute(sql`
-      UPDATE master_stock_cards SET supplier_margin = ${margin}, updated_at = now()
+      UPDATE master_stock_cards SET supplier_margin = ${margin}, margin_type = 'percent', updated_at = now()
       WHERE feed_id = ${feedId} AND source_feed_product_id IS NOT NULL
-        AND margin_type = 'percent'
-        AND coalesce(supplier_margin, '-999999')::numeric <> ${margin}::numeric`);
+        AND coalesce(margin_value, '0')::numeric = 0
+        AND (coalesce(supplier_margin, '-999999')::numeric <> ${margin}::numeric OR margin_type <> 'percent')`);
     return (res as unknown as { rowCount?: number }).rowCount ?? 0;
   });
 }
