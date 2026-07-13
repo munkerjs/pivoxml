@@ -5,7 +5,7 @@ import { listReconcileItemsForTenant, listChannelsPage, bulkBumpMscMargin, getRe
 import { currentTenantId } from "@/lib/tenant";
 import { adoptSiteOnly } from "../channels/[id]/reconcileActions";
 import { syncManyPublished } from "@/lib/msc/publishCore";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 /** Devralma taramasından türetilen raporlar: sitede-var-havuzda-yok / zararına-satılan (tüm siteler). */
 export async function fetchReconcileReport(q: DataGridQuery, kind: "siteonly" | "loss", channelId?: string): Promise<{ rows: ReconcileItemRow[]; total: number }> {

@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { confirmDialog } from "@/lib/confirm";
 import { listWpPosts, deleteWpPost, listWpCategories, type WpPost, type WpTerm } from "../blogActions";
 

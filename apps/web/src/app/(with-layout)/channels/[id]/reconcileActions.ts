@@ -17,7 +17,7 @@ import { seoMetaKeys } from "@/lib/msc/seoMeta";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
 import { toPrRules, channelExVatPrice, channelStock, mscPricingOf } from "@/lib/msc/publishCore";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 

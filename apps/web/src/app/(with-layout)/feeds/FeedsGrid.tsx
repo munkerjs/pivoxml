@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import type { FeedListRow } from "@velocity/db";
-import { DataGrid, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type RowAction } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchFeedsPage, deleteFeeds } from "./actions";

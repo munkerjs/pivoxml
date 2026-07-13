@@ -1,7 +1,7 @@
 "use server";
 import { listSuppliersPage, deleteSuppliers as dbDelete, type SupplierRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchSuppliersPage(q: DataGridQuery): Promise<{ rows: SupplierRow[]; total: number }> {
   const tenantId = await currentTenantId();

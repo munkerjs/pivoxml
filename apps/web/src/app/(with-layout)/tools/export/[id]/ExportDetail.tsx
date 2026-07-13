@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Modal } from "@/components/ui/Modal";
-import { DataGrid } from "@/components/common/DataGrid";
+import { DataGrid } from "@/components/Common/DataGrid";
 import { copyToClipboard } from "@/lib/clipboard";
 import { confirmDialog } from "@/lib/confirm";
 import { GeneralForm, PriceFieldsForm, RulesForm, IpForm } from "./SettingsForms";

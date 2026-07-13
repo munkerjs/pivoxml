@@ -2,7 +2,7 @@
 import React, { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { OrderRow } from "@velocity/db";
-import { DataGrid } from "@/components/common/DataGrid";
+import { DataGrid } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { fetchProvisionsPage } from "./actions";
 

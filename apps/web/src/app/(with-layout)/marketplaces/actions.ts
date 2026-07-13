@@ -15,7 +15,7 @@ import { pdfToText } from "@/lib/pdf";
 import { extractCommissionsFromText, type ParsedCommission } from "@/lib/marketplace/commissionImport";
 import { getMarketplaceAdapter, isMarketplace, getProviderMeta } from "@/lib/marketplace/registry";
 import type { MpCategory, MpAttribute, MpBrand, MpProduct, MpOrder } from "@/lib/marketplace/types";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export interface MarketplaceInput {
   name: string; type: ChannelType;

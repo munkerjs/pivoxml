@@ -5,7 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Plus, Store, PackageSearch, ArrowLeft } from "lucide-react";
 import type { ChannelRow } from "@velocity/db";
-import { DataGrid, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type RowAction } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";

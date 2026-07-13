@@ -2,7 +2,7 @@
 import { listFeedRunEventsPage, listFeedRunsPage, deleteFeedRuns, requestCancelLatestRun, getRunEventFacets, type FeedRunEventRow, type FeedRunRow, type RunEventFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { feedQueue } from "@/lib/feeds/queue";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchRunEventsPage(runId: string, q: DataGridQuery, filters?: RunEventFilters): Promise<{ rows: FeedRunEventRow[]; total: number }> {
   const tid = await currentTenantId();

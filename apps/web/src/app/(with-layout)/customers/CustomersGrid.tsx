@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { CustomerRow } from "@velocity/db";
-import { DataGrid, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type RowAction } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { fetchCustomersPage } from "./actions";
 

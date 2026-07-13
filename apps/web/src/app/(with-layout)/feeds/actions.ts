@@ -2,7 +2,7 @@
 import * as cron from "cron-parser";
 import { listFeedsPage, deleteFeeds as dbDelete, listFeedsForCalendar, CRON_PRESETS, type FeedListRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchFeedsPage(q: DataGridQuery): Promise<{ rows: FeedListRow[]; total: number }> {
   const tid = await currentTenantId();

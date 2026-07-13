@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect, type SelectOption } from "@/components/ui/SearchSelect";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { beginReconcileScan, scanReconcileBatch, finalizeReconcileScan, failReconcileScan, getReconcileStatus, fetchReconcileGrid, refreshReconcileFromPool, adoptBatch, getAdoptInfo, undoAdopt, adoptSiteOnly } from "./reconcileActions";
 import { fetchAllCatalog, addCatalog } from "../../msc/manual/catalogActions";
 import { MatchResolveModal } from "./MatchResolveModal";

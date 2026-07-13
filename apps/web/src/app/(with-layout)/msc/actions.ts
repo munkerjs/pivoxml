@@ -11,7 +11,7 @@ import { runProductAnalysis } from "@/lib/ai/productAnalysis";
 import { resyncPublishedFull, publishToChannel, type PublishSettings } from "./[id]/publishActions";
 import { updateMscFromSite } from "../channels/[id]/reconcileActions";
 import { saveUploadedImage } from "@/lib/uploads";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export interface ManualMscInput {
   name: string; sku?: string; barcode?: string; brand?: string; category?: string; unit?: string;

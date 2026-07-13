@@ -3,7 +3,7 @@ import React, { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { FeedRunEventRow, RunEventFilters } from "@velocity/db";
 import { FileSpreadsheet } from "lucide-react";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

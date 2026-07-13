@@ -2,7 +2,7 @@
 // Müşteriler — sipariş havuzundan türetilmiş birleşik müşteri görünümü (ayrı tablo yok).
 import { listCustomers, getCustomerDetail, type CustomerRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchCustomersPage(q: DataGridQuery): Promise<{ rows: CustomerRow[]; total: number }> {
   const t = await currentTenantId();

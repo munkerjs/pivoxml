@@ -4,7 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { Plus, Loader2, Save, ImagePlus, X, ScanLine } from "lucide-react";
 import type { SupplierProductRow, SupplierProductInput, SupplierProductFilter } from "@velocity/db";
-import { DataGrid, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type RowAction } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";

@@ -4,7 +4,7 @@ import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ExternalLink, ImageOff } from "lucide-react";
 import type { ProductProfitRow } from "@velocity/db";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { fetchProductProfitPage } from "./actions";
 

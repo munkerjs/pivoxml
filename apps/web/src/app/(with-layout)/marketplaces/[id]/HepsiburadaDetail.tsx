@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { PublicationRow, ChannelPublicationRow } from "@velocity/db";
 import { updateMarketplace, testMarketplace, deleteMarketplaces, saveCommissionAction, getMpPublicationForEdit, listChannelPubSkus, fetchMpOrders } from "../actions";

@@ -5,7 +5,7 @@ import {
   type ProfitGroupRow, type OrderDailyPoint, type OrderPoolFilters, type ProductProfitPage, type OrderSourceKind,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export interface ProfitReport {
   summary: { count: number; revenue: number; cost: number; profit: number };

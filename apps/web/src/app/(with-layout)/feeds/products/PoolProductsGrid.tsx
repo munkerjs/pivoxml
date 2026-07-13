@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Info } from "lucide-react";
 import type { PoolProductRow, PoolProductFilters, PoolFacets, FeedProductTabCounts, ProductView } from "@velocity/db";
-import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

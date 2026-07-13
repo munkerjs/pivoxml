@@ -10,7 +10,7 @@ import {
 import { currentTenantId } from "@/lib/tenant";
 import { sendTenantMail } from "@/lib/mailer";
 import { buildPoEmailHtml, aiPoIntro } from "@/lib/purchasing/email";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 async function tid() { const t = await currentTenantId(); if (!t) throw new Error("Oturum yok."); return t; }
 

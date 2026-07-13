@@ -1,7 +1,7 @@
 "use server";
 import { listFeedProductsPage, getFeedProduct, type FeedProductRow, type FeedProductFilters, type ProductView } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchProductsPage(
   feedId: string, q: DataGridQuery, filters?: FeedProductFilters, view?: ProductView, newProductDays?: number,

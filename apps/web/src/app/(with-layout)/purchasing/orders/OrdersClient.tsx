@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import type { PurchaseOrderRow, PurchaseOrderStatus, PaymentStatus, PoFilter, SupplierBalance } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { fetchPurchaseOrders } from "../actions";
 import { PO_LABEL, PO_TONE } from "../poStatus";
 

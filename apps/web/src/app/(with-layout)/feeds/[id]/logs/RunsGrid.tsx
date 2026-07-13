@@ -3,7 +3,7 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { FeedRunRow } from "@velocity/db";
-import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchRunsPage, deleteRuns, cancelRunFromLogs } from "./actions";

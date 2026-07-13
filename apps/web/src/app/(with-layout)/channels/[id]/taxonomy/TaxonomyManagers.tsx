@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RichEditor } from "@/components/ui/RichEditor";
-import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { confirmDialog } from "@/lib/confirm";
 import {

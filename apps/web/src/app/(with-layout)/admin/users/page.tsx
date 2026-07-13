@@ -4,7 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
 import type { UserRow } from "@velocity/db";
 import PageHeader from "@/components/layout/PageHeader";
-import { DataGrid, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type RowAction } from "@/components/Common/DataGrid";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { confirmDialog } from "@/lib/confirm";

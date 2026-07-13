@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { DataGrid, type DataGridQuery, type RowAction } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChannelForm } from "../ChannelForm";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";

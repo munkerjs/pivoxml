@@ -5,7 +5,7 @@ import type { AiUsageRow } from "@velocity/db";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { fetchAiUsage } from "./actions";
 
 const FEATURE_LABEL: Record<string, string> = {

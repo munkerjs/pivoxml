@@ -1,7 +1,7 @@
 "use server";
 import { listOrdersPage, type OrderRow } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchProvisionsPage(q: DataGridQuery): Promise<{ rows: OrderRow[]; total: number }> {
   await requirePlatformAdmin();

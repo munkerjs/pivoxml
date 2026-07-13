@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ReconcileItemRow } from "@velocity/db";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { fetchReconcileReport, listReportSiteChannels, bulkAdoptReportSiteOnly, bulkIncreaseMargin } from "./reconcileReportActions";
 
 const tl = (v: string | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };

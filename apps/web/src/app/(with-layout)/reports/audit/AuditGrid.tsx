@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import { History } from "lucide-react";
 import type { AuditRow } from "@velocity/db";
-import { DataGrid } from "@/components/common/DataGrid";
+import { DataGrid } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

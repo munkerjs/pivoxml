@@ -7,7 +7,7 @@ import {
 import { currentTenantId } from "@/lib/tenant";
 import { testWooConnection, type WooTestResult } from "@/lib/woo/client";
 import { testSmartConnection } from "@/lib/smartstore/client";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchChannelsPage(q: DataGridQuery): Promise<{ rows: ChannelRow[]; total: number }> {
   const tid = await currentTenantId();

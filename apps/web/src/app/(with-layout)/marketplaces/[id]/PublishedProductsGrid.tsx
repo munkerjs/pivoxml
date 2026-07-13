@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { confirmDialog } from "@/lib/confirm";
 import { listChannelPubGrid, getChannelPubFacets, bulkUnpublishMp } from "../actions";
 import { BulkMargin } from "./BulkMargin";

@@ -2,7 +2,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema, listUsersPage, deleteUsers, type UserRow } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchUsersPage(q: DataGridQuery): Promise<{ rows: UserRow[]; total: number }> {
   await requirePlatformAdmin();

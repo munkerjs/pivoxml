@@ -7,7 +7,7 @@ import {
   LIMIT_ERROR, type SupplierProductRow, type SupplierProductInput, type SupplierProductFilter, type BarcodeLookup,
 } from "@velocity/db";
 import { saveUploadedImage } from "@/lib/uploads";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function myProducts(q: DataGridQuery, filter?: SupplierProductFilter): Promise<{ rows: SupplierProductRow[]; total: number }> {
   const s = await currentSupplier();

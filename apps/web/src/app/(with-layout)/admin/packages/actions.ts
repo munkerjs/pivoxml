@@ -1,7 +1,7 @@
 "use server";
 import { listPackagesPage, deletePackages as dbDelete, type PackageRow } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchPackagesPage(q: DataGridQuery): Promise<{ rows: PackageRow[]; total: number }> {
   await requirePlatformAdmin();

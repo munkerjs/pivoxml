@@ -21,7 +21,7 @@ import { PublishedProductsGrid } from "./PublishedProductsGrid";
 import type { SyncLogRow, SyncLogFilter, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, CommissionRow, PublicationRow, ChannelPublicationRow } from "@velocity/db";
 import { confirmDialog } from "@/lib/confirm";
 import type { ParsedCommission } from "@/lib/marketplace/commissionImport";
-import { DataGrid, type DataGridQuery } from "@/components/common/DataGrid";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ReconcileTab } from "../../channels/[id]/ReconcileTab";
 import { TrendyolPublish } from "../../msc/[id]/TrendyolPublish";

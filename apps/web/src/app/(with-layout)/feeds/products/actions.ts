@@ -1,7 +1,7 @@
 "use server";
 import { listAllFeedProductsPage, type PoolProductRow, type PoolProductFilters, type ProductView } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import type { DataGridQuery } from "@/components/common/DataGrid";
+import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 export async function fetchPoolProductsPage(
   q: DataGridQuery, filters?: PoolProductFilters, view?: ProductView,
