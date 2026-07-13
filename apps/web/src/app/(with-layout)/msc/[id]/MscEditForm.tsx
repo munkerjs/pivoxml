@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock } from "lucide-react";
 import { computeDesi } from "@/lib/shipping/desi";
 import { estimateForDesi } from "../../tools/shipping/actions";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
@@ -37,7 +37,7 @@ const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", sma
 // Pazaryeri kanallarında ürün kimliği wooProductId değil barkod (externalSku); detay sayfası da /marketplaces altında.
 const MP_TYPES = ["trendyol", "hepsiburada", "n11"];
 
-export function MscEditForm({ msc, channels, customFields = [], discountsEnabled = true, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; customFields?: { id: string; label: string }[]; discountsEnabled?: boolean; backHref?: string; backLabel?: string }) {
+export function MscEditForm({ msc, channels, customFields = [], discountsEnabled = true, mappedFields = [], nextUpdateAt = null, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; customFields?: { id: string; label: string }[]; discountsEnabled?: boolean; mappedFields?: string[]; nextUpdateAt?: string | null; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
     name: msc.name ?? "", sku: msc.sku ?? "", barcode: msc.barcode ?? "", modelNo: msc.modelNo ?? "",
     brand: msc.brand ?? "", category: msc.category ?? "", published: msc.published,
@@ -476,6 +476,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               <p className="text-sm text-muted-foreground">Bu ürünü birden çok siteye yayınlayabilirsiniz. Yayınlamadan önce değişiklikleri kaydetmeniz önerilir.</p>
               {siteChannels.length > 0 && <Button type="button" variant="outline" size="sm" disabled={verifying} onClick={onVerify}>{verifying ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Durumu Yenile</Button>}
             </div>
+            <NextUpdateBadge at={nextUpdateAt} />
             {siteChannels.length === 0
               ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz tanımlı site yok. <Link href="/channels" className="text-primary hover:underline">Siteler</Link> sayfasından ekleyin.</p>
               : <div className="divide-y rounded-lg border">{siteChannels.map(renderChannelRow)}</div>}
@@ -510,7 +511,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         const label = PLATFORM_LABEL[pubType ?? ""] ?? (isMp ? "Pazaryeri" : "Site");
         return (
           <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title={`${isMp ? "Pazaryerine" : "Siteye"} Yayınla (${label})`} className={isMp ? "max-w-4xl" : "max-w-2xl"}>
-            {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={pubType ?? "woocommerce"} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
+            {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={pubType ?? "woocommerce"} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} mappedFields={mappedFields} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
           </Modal>
         );
       })()}
@@ -539,6 +540,37 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
 /** Fiyat Kuralı Etkisi — bu ürünü kapsayan aktif fiyat kurallarını ve kural sonrası satış/kârı gösterir.
  *  Kurallar KDV-hariç satış üzerine kümülatif uygulanır; "Tüm siteler" (global) kuralların net etkisi hesaplanır,
  *  siteye özel kurallar ayrıca listelenir (ilgili sitede uygulanır). */
+/** Aktif Siteler: ürünün bir sonraki otomatik güncellemesine (feed cron) canlı geri sayım. */
+function NextUpdateBadge({ at }: { at: string | null }) {
+  const [now, setNow] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    if (!at) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [at]);
+  if (!at) return null;
+  const clock = new Date(at).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  let rel = "";
+  if (now != null) {
+    const diff = new Date(at).getTime() - now;
+    if (diff <= 0) rel = "birazdan";
+    else {
+      const m = Math.round(diff / 60_000);
+      if (m < 60) rel = `${m} dk sonra`;
+      else { const h = Math.floor(m / 60), mm = m % 60; rel = h < 24 ? `${h} sa ${mm} dk sonra` : `${Math.round(h / 24)} gün sonra`; }
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
+      <Clock className="size-4 text-primary" />
+      <span className="text-muted-foreground">Sonraki otomatik güncelleme:</span>
+      {rel && <span className="font-medium tabular-nums">{rel}</span>}
+      <span className="text-xs text-muted-foreground">({clock})</span>
+    </div>
+  );
+}
+
 function PriceRuleCard({ matched, ctx, base, netCost, extraShipping, vatRate, channels }: {
   matched: PrRule[]; ctx: { sku: string; category: string; brand: string; name: string };
   base: number; netCost: number; extraShipping: number; vatRate: number; channels: Ch[];

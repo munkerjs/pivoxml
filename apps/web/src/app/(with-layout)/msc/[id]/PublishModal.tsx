@@ -51,6 +51,8 @@ function defaultTax(vat: string, classes: WooTaxClass[]): string {
 interface CommonProps {
   mscId: string; channelId: string; channelType: ChannelType;
   mscVat: string; mscStock: number; mscUnit: string; mscSku: string;
+  /** Feed'de eşleştirilen alanlar → yeni yayında "Güncellenecek Alanlar"da otomatik seçili gelir. */
+  mappedFields?: string[];
   existing?: PublicationRow; onDone: () => void;
 }
 
@@ -80,9 +82,12 @@ const SMART_FIELDS = [
 
 /** Var olan ayardan seçili alan kümesini kurar. Seçim yoksa (null) `defaults` (verilmişse) işaretlenir —
  *  ör. Woo'da "Ağırlık" varsayılan pasif kalsın diye WOO_DEFAULT_FIELDS geçilir. */
-function initFields(fields: string[], existing?: string[] | null, defaults?: string[]): Set<string> {
-  if (!existing) return new Set(defaults ?? fields);
-  return new Set(fields.filter((f) => existing.includes(f)));
+function initFields(fields: string[], existing?: string[] | null, defaults?: string[], mapped?: string[]): Set<string> {
+  if (existing) return new Set(fields.filter((f) => existing.includes(f)));
+  // Yeni yayın: varsayılanlar + feed'de eşleştirilen alanlar (yalnız bu kanalın desteklediği alanlar).
+  const base = new Set(defaults ?? fields);
+  if (mapped) for (const m of mapped) if (fields.includes(m)) base.add(m);
+  return base;
 }
 
 function UpdateFieldsSection({ fields, value, onChange }: { fields: string[]; value: Set<string>; onChange: (s: Set<string>) => void }) {
@@ -120,7 +125,7 @@ export function PublishModal(props: CommonProps) {
 }
 
 // ————————————————————————————————— SmartStore —————————————————————————————————
-function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, existing, onDone }: CommonProps) {
+function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, mappedFields, existing, onDone }: CommonProps) {
   const [loading, setLoading] = React.useState(true);
   const [cats, setCats] = React.useState<SmartTerm[]>([]);
   const [brands, setBrands] = React.useState<SmartTerm[]>([]);
@@ -132,7 +137,7 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
   const [unitId, setUnitId] = React.useState(existing?.quantityUnitId ? String(existing.quantityUnitId) : "");
   const [taxId, setTaxId] = React.useState(existing?.taxCategoryId ? String(existing.taxCategoryId) : "");
   const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
-  const [updateFields, setUpdateFields] = React.useState(() => initFields(SMART_FIELDS, existing?.updateFields));
+  const [updateFields, setUpdateFields] = React.useState(() => initFields(SMART_FIELDS, existing?.updateFields, undefined, mappedFields));
   const [publishing, setPublishing] = React.useState(false);
   const [sku, setSku] = React.useState<{ status: "idle" | "checking" | "found" | "missing"; name?: string }>({ status: "idle" });
 
@@ -229,7 +234,7 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
 }
 
 // ————————————————————————————————— WooCommerce —————————————————————————————————
-function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: CommonProps) {
+function WooPublish({ mscId, channelId, mscVat, mscStock, mappedFields, existing, onDone }: CommonProps) {
   const [loading, setLoading] = React.useState(true);
   const [brands, setBrands] = React.useState<WooTerm[]>([]);
   const [categories, setCategories] = React.useState<WooCategory[]>([]);
@@ -248,7 +253,7 @@ function WooPublish({ mscId, channelId, mscVat, mscStock, existing, onDone }: Co
   const [salePercent, setSalePercent] = React.useState(existing?.salePercent ?? "");
   const [saleFrom, setSaleFrom] = React.useState(asLocal(existing?.saleFrom));
   const [saleTo, setSaleTo] = React.useState(asLocal(existing?.saleTo));
-  const [updateFields, setUpdateFields] = React.useState(() => initFields(WOO_FIELDS, existing?.updateFields, WOO_DEFAULT_FIELDS));
+  const [updateFields, setUpdateFields] = React.useState(() => initFields(WOO_FIELDS, existing?.updateFields, WOO_DEFAULT_FIELDS, mappedFields));
   const [publishing, setPublishing] = React.useState(false);
 
   React.useEffect(() => {

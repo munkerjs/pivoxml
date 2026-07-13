@@ -1,9 +1,24 @@
 import { notFound, redirect } from "next/navigation";
-import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields } from "@velocity/db";
+import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields, listMappings } from "@velocity/db";
+import * as cron from "cron-parser";
 import { currentTenantId } from "@/lib/tenant";
 import { MscEditForm } from "./MscEditForm";
 
 export const dynamic = "force-dynamic";
+
+/** cron-parser v4/v5 uyumlu sonraki çalışma zamanı. */
+function nextCron(expr: string, from: Date): Date | null {
+  try {
+    const anyCron = cron as unknown as {
+      CronExpressionParser?: { parse: (e: string, o: object) => { next: () => { toDate: () => Date } } };
+      default?: { parseExpression: (e: string, o: object) => { next: () => { toDate: () => Date } } };
+      parseExpression?: (e: string, o: object) => { next: () => { toDate: () => Date } };
+    };
+    if (anyCron.CronExpressionParser) return anyCron.CronExpressionParser.parse(expr, { currentDate: from }).next().toDate();
+    const p = anyCron.default ?? anyCron;
+    return p.parseExpression!(expr, { currentDate: from }).next().toDate();
+  } catch { return null; }
+}
 
 export default async function MscDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
   const tid = await currentTenantId();
@@ -17,6 +32,13 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
   // Feed'de "İskonto Kullan" kapalıysa kademeli iskonto tabı bilgilendirme kartıyla pasifleşir.
   const feed = msc.feedId ? await getFeed(tid, msc.feedId) : undefined;
   const discountsEnabled = feed?.discountsEnabled ?? true;
+  // Eşleştirilen alanlar → Yayınla popup'ında "Güncellenecek Alanlar"da otomatik seçili gelir.
+  const mappings = msc.feedId ? await listMappings(tid, msc.feedId).catch(() => []) : [];
+  const mappedFields = [...new Set(mappings.map((m) => m.targetField).filter(Boolean))];
+  // Sonraki otomatik güncelleme (feed cron zamanı) — Aktif Siteler'de geri sayım.
+  const nextUpdateAt = feed?.scheduleStatus && feed?.status && feed?.cronExpr
+    ? (nextCron(feed.cronExpr, new Date())?.toISOString() ?? null)
+    : null;
 
   return (
     <MscEditForm
@@ -24,6 +46,8 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
       channels={channels.map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl, status: c.status, type: c.type }))}
       customFields={customFields.map((d) => ({ id: d.id, label: d.label }))}
       discountsEnabled={discountsEnabled}
+      mappedFields={mappedFields}
+      nextUpdateAt={nextUpdateAt}
       backHref={from === "sold" ? "/msc/sold" : from === "manual" ? "/msc/manual" : "/msc"}
       backLabel={from === "sold" ? "Yayınlanan Ürünler" : from === "manual" ? "Manuel Ürünler" : "İşlem Bekleyenler"}
     />
