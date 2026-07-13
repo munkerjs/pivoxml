@@ -62,7 +62,29 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           script: |
             set -e
+            mkdir -p ~/velocity
             cd ~/velocity
+            # .env'i GitHub secret'larından yaz (600). Sırlar dosyada; ENCRYPTION_KEY/DB şifresi
+            # ASLA değiştirilmemeli (değişirse şifreli kayıtlar/DB bağlantısı bozulur).
+            umask 077
+            cat > .env <<'EOF'
+            DATABASE_URL=postgres://velocity:${{ secrets.POSTGRES_PASSWORD }}@postgres:5432/velocity
+            REDIS_URL=redis://redis:6379
+            POSTGRES_USER=velocity
+            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+            POSTGRES_DB=velocity
+            ENCRYPTION_KEY=${{ secrets.ENCRYPTION_KEY }}
+            AUTH_SECRET=${{ secrets.AUTH_SECRET }}
+            AUTH_TRUST_HOST=true
+            APP_URL=https://pivoxml.com
+            BASE_URL=https://pivoxml.com
+            PUBLIC_APP_URL=https://pivoxml.com
+            NEXT_PUBLIC_APP_URL=https://pivoxml.com
+            AUTH_URL=https://pivoxml.com
+            FEED_WORKER_CONCURRENCY=2
+            FEED_WORKER_PER_TENANT=1
+            IMAGE=${{ steps.img.outputs.name }}:${{ github.sha }}
+            EOF
             echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             export IMAGE="${{ steps.img.outputs.name }}:${{ github.sha }}"
             docker compose -f docker-compose.prod.yml pull
