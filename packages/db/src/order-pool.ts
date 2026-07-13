@@ -40,6 +40,7 @@ export interface OrderPoolRow {
 export interface OrderPoolItemRow {
   id: string; productName: string | null; sku: string | null; barcode: string | null;
   quantity: number; unitPrice: string | null; mscId: string | null; unitCost: string | null; lineProfit: string | null;
+  mscName: string | null; // eşleşen ürün kartı adı (productName boşsa gösterim + detay linki için)
 }
 export interface OrderPoolDetailRow extends OrderPoolRow { shippingAddress: string | null; note: string | null; items: OrderPoolItemRow[] }
 
@@ -387,7 +388,7 @@ export async function orderDailySeries(tenantId: string, filters: OrderPoolFilte
 }
 
 export async function getOrderWithItems(tenantId: string, id: string): Promise<OrderPoolDetailRow | null> {
-  const o = schema.orders, oi = schema.orderItems;
+  const o = schema.orders, oi = schema.orderItems, m = schema.masterStockCards;
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.select({
       ...LIST_COLS, shippingAddress: o.shippingAddress, note: o.note,
@@ -396,7 +397,8 @@ export async function getOrderWithItems(tenantId: string, id: string): Promise<O
     const items = await tx.select({
       id: oi.id, productName: oi.productName, sku: oi.sku, barcode: oi.barcode,
       quantity: oi.quantity, unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit,
-    }).from(oi).where(eq(oi.orderId, id));
+      mscName: m.name,
+    }).from(oi).leftJoin(m, eq(m.id, oi.mscId)).where(eq(oi.orderId, id));
     return { ...(row as OrderPoolRow), shippingAddress: row.shippingAddress, note: row.note, items: items as OrderPoolItemRow[] };
   });
 }

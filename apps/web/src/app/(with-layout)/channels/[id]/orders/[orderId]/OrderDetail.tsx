@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -36,6 +36,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const [tracking, setTracking] = React.useState("");
   const [costs, setCosts] = React.useState<Record<string, { costTry: number | null }>>({}); // havuz yedeği
   const [mscCost, setMscCost] = React.useState<{ byWoo: Record<number, number>; bySku: Record<string, number> }>({ byWoo: {}, bySku: {} });
+  const [mscIds, setMscIds] = React.useState<{ byWoo: Record<number, string>; bySku: Record<string, string> }>({ byWoo: {}, bySku: {} }); // ürün kartı detay linki
 
   const load = React.useCallback(async (initial = false) => {
     if (initial) setLoading(true);
@@ -53,8 +54,14 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
     const skus = [...new Set(items.map((li) => li.sku).filter(Boolean))];
     const pids = [...new Set(items.map((li) => li.productId).filter(Boolean))];
     if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {}); // yedek
-    if (pids.length || skus.length) fetchMscCostBasis(channelId, pids, skus).then(setMscCost).catch(() => {});
+    if (pids.length || skus.length) {
+      fetchMscCostBasis(channelId, pids, skus).then(setMscCost).catch(() => {});
+      fetchMscIdsForOrder(channelId, pids, skus).then(setMscIds).catch(() => {}); // ürün → detay linki
+    }
   }, [order, channelId]);
+
+  const mscIdFor = React.useCallback((productId: number, sku: string | null | undefined): string | undefined =>
+    mscIds.byWoo[productId] ?? (sku ? mscIds.bySku[sku] : undefined), [mscIds]);
 
   const refreshNotes = React.useCallback(async () => {
     const n = await getOrderNotes(channelId, orderId);
@@ -132,7 +139,14 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
                 const p = lineProfit(li);
                 return (
                 <tr key={li.id}>
-                  <td className="max-w-[260px] truncate px-3 py-2 font-medium">{li.name}</td>
+                  <td className="max-w-[260px] truncate px-3 py-2 font-medium">
+                    {(() => {
+                      const mid = mscIdFor(li.productId, li.sku);
+                      return mid
+                        ? <a href={`/msc/${mid}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" title="Ürün kartını yeni sekmede aç">{li.name}</a>
+                        : li.name;
+                    })()}
+                  </td>
                   <td className="px-3 py-2 font-mono text-xs">{li.sku || "—"}</td>
                   <td className="px-3 py-2">
                     <QtyInput value={li.quantity} disabled={busy} onCommit={(q) => act(() => setOrderLineQty(channelId, orderId, li.id, q), "Adet güncellendi")} />

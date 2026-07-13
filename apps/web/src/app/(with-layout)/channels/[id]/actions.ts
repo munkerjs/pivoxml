@@ -130,6 +130,24 @@ export async function fetchMscCostBasis(channelId: string, productIds: number[],
   } catch { return { byWoo: {}, bySku: {} }; }
 }
 
+/** Sipariş kalemlerini ürün kartına (MSC) çözer → detay linki için. Woo ürün id (kanal yayını) → mscId, ayrıca SKU → mscId. */
+export async function fetchMscIdsForOrder(channelId: string, productIds: number[], skus: string[]): Promise<{ byWoo: Record<number, string>; bySku: Record<string, string> }> {
+  const tid = await currentTenantId();
+  if (!tid) return { byWoo: {}, bySku: {} };
+  try {
+    const wooToMsc = await listChannelWooToMsc(tid, channelId); // [{wooId, mscId}]
+    const wanted = new Set(productIds.filter(Boolean));
+    const rel = wooToMsc.filter((m) => wanted.has(m.wooId));
+    const mscs = await listMscsByIdsOrSkus(tid, rel.map((m) => m.mscId), skus);
+    const validIds = new Set(mscs.map((m) => m.id));
+    const byWoo: Record<number, string> = {};
+    for (const m of rel) { if (validIds.has(m.mscId)) byWoo[m.wooId] = m.mscId; }
+    const bySku: Record<string, string> = {};
+    for (const m of mscs) { if (m.sku) bySku[m.sku] = m.id; }
+    return { byWoo, bySku };
+  } catch { return { byWoo: {}, bySku: {} }; }
+}
+
 /** Mağaza para birimi (kod + sembol) — Woo /data/currencies/current. */
 export async function getStoreCurrency(channelId: string): Promise<{ code: string; symbol: string }> {
   const c = await cred(channelId);

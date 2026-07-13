@@ -558,7 +558,11 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
                 {detail.items.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">Kalem yok.</td></tr>}
                 {detail.items.map((it) => (
                   <tr key={it.id} className="border-t">
-                    <td className="px-3 py-1.5">{it.productName ?? "—"}</td>
+                    <td className="px-3 py-1.5">
+                      {it.mscId
+                        ? <a href={`/msc/${it.mscId}`} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">{it.productName || it.mscName || it.sku || it.barcode || "—"}</a>
+                        : <span>{it.productName || it.mscName || it.sku || it.barcode || "—"}</span>}
+                    </td>
                     <td className="px-3 py-1.5 text-xs text-muted-foreground">{it.sku || it.barcode || "—"}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{it.quantity}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(it.unitPrice, detail.currency)}</td>
