@@ -7,7 +7,9 @@ const nextConfig = {
     unoptimized: true,
   },
   transpilePackages: ["@velocity/db", "@velocity/auth"],
-  serverExternalPackages: ["postgres"],
+  // jsdom (isomorphic-dompurify + scraper) bundle'a gömülürse default-stylesheet.css'i bulamaz → build patlar.
+  // Harici bırakınca node_modules'tan normal require edilir.
+  serverExternalPackages: ["postgres", "jsdom", "isomorphic-dompurify"],
   experimental: {
     serverActions: { bodySizeLimit: "5mb" },
   },
