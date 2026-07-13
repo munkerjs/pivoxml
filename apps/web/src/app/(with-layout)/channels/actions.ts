@@ -64,6 +64,7 @@ export async function testConnection(payload: TestPayload): Promise<WooTestResul
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const cred: ChannelCredentials = {
     type: payload.type, authMethod: payload.authMethod, storeUrl: payload.storeUrl, pricesTaxInclusive: false,
+    smartMatchField: "sku", sellerId: null, testMode: false, status: true,
     consumerKey: payload.consumerKey || null, consumerSecret: payload.consumerSecret || null,
     username: payload.username || null, appPassword: payload.appPassword || null,
   };

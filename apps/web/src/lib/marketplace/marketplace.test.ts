@@ -5,7 +5,7 @@ import { isMarketplace, getMarketplaceAdapter, MARKETPLACE_PROVIDERS } from "./r
 
 const creds = (over: Partial<ChannelCredentials> = {}): ChannelCredentials => ({
   type: "trendyol", authMethod: "rest_api", storeUrl: "", pricesTaxInclusive: true, smartMatchField: "sku",
-  consumerKey: "k", consumerSecret: "s", username: null, appPassword: null, sellerId: "2738", testMode: false, ...over,
+  consumerKey: "k", consumerSecret: "s", username: null, appPassword: null, sellerId: "2738", testMode: false, status: true, ...over,
 });
 
 test("tyBase: stage/prod ayrımı", () => {

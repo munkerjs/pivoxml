@@ -138,6 +138,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     if (pub.status === "removed") continue; // XML'den kaldırılan ürünün stoğunu geri yazma
     const c = await getChannelCredentials(tid, pub.channelId);
     if (!c) { failed++; continue; }
+    if (!c.status) continue; // Pasif (kapatılmış) kanala fiyat/stok GÖNDERME — silinmiş sayılır, sayaca da girmez
     // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
     const uf = pub.updateFields;
     const wantPrice = !Array.isArray(uf) || uf.includes("price");

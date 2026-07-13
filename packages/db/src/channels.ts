@@ -47,7 +47,7 @@ export interface ChannelInput {
 export interface ChannelCredentials {
   type: ChannelType; authMethod: ChannelAuthMethod; storeUrl: string; pricesTaxInclusive: boolean; smartMatchField: SmartMatchField;
   consumerKey: string | null; consumerSecret: string | null; username: string | null; appPassword: string | null;
-  sellerId: string | null; testMode: boolean;
+  sellerId: string | null; testMode: boolean; status: boolean;
 }
 
 const ASSIGNABLE = ["name", "type", "storeUrl", "authMethod", "consumerKey", "username", "pricesTaxInclusive", "smartMatchField", "status", "sellerId", "testMode"] as const;
@@ -183,7 +183,7 @@ export async function getChannelCredentials(tenantId: string, id: string): Promi
       pricesTaxInclusive: row.pricesTaxInclusive, smartMatchField: row.smartMatchField as SmartMatchField,
       consumerKey: row.consumerKey, consumerSecret: row.consumerSecretEnc ? decryptSecret(row.consumerSecretEnc) : null,
       username: row.username, appPassword: row.appPasswordEnc ? decryptSecret(row.appPasswordEnc) : null,
-      sellerId: row.sellerId, testMode: row.testMode,
+      sellerId: row.sellerId, testMode: row.testMode, status: row.status,
     };
   });
 }
