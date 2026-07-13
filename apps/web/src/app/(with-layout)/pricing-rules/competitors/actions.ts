@@ -2,14 +2,14 @@
 import * as cron from "cron-parser";
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
-  listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
+  listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
   listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
   getTenantLimit, countTrackedProducts, isMscTracked,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets, type MscSkuHit,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
-import { mscPricingOf } from "@/lib/msc/publishCore";
+import { mscPricingOf, syncManyPublished } from "@/lib/msc/publishCore";
 
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
@@ -53,7 +53,21 @@ export async function saveRule(id: string | null, input: RepricingRuleInput & { 
   const t = await currentTenantId(); if (!t) return { ok: false };
   if (id) await updateRepricingRule(t, id, input); else await createRepricingRule(t, input); return { ok: true };
 }
-export async function removeRule(id: string): Promise<{ ok: boolean }> { const t = await currentTenantId(); if (!t) return { ok: false }; await deleteRepricingRule(t, id); return { ok: true }; }
+export async function removeRule(id: string): Promise<{ ok: boolean; reverted?: number }> {
+  const t = await currentTenantId(); if (!t) return { ok: false };
+  const { affectedMscIds } = await deleteRepricingRule(t, id); // kuralı sil + reprice override'larını temizle
+  // Etkilenen ürünler baz fiyata döndü → güncel fiyatı kanallara gönder (aksi halde site eski repriced fiyatta kalır).
+  if (affectedMscIds.length) { try { await syncManyPublished(t, affectedMscIds, "manual"); } catch { /* senkron sonraki turda toparlar */ } }
+  return { ok: true, reverted: affectedMscIds.length };
+}
+
+/** Eski silmelerden kalan "yetim" reprice override'larını temizler (kuralı silinmiş ürünler baz fiyata döner + kanallara gönderilir). */
+export async function fixOrphanReprices(): Promise<{ ok: boolean; reverted?: number }> {
+  const t = await currentTenantId(); if (!t) return { ok: false };
+  const { affectedMscIds } = await clearOrphanReprices(t);
+  if (affectedMscIds.length) { try { await syncManyPublished(t, affectedMscIds, "manual"); } catch { /* sonraki turda toparlar */ } }
+  return { ok: true, reverted: affectedMscIds.length };
+}
 export async function getScopeFacets(): Promise<BrandCategoryFacets> { const t = await currentTenantId(); return t ? getBrandCategoryFacets(t) : { brands: [], categories: [] }; }
 
 /** Takip ekranından ürün arama (isim/SKU) — rakip link eklerken ürün seçmek için. */

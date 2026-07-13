@@ -103,7 +103,7 @@ export { normalizeBlogTitle, listBlogPlans, getBlogPlan, createBlogPlan, updateB
 export type { BlogPlanRow, BlogPlanInput, BlogPlanAdminRow } from "./blog-plans";
 export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked } from "./competitor-links";
 export type { CompetitorLinkRow, CompetitorCompareLink } from "./competitor-links";
-export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, setMscReprice } from "./repricing-rules";
+export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, setMscReprice } from "./repricing-rules";
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";
 export { logScrapeEvent, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents } from "./scrape-events";
 export type { ScrapeEventRow, ScrapeEventKind, ScrapeEventInput } from "./scrape-events";

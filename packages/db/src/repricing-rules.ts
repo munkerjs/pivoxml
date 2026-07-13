@@ -1,4 +1,4 @@
-import { and, eq, asc } from "drizzle-orm";
+import { and, eq, asc, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -20,8 +20,32 @@ export async function createRepricingRule(tenantId: string, input: RepricingRule
 export async function updateRepricingRule(tenantId: string, id: string, patch: RepricingRuleInput): Promise<void> {
   await withTenant(tenantId, (tx) => tx.update(schema.repricingRules).set({ ...patch, updatedAt: new Date() }).where(eq(schema.repricingRules.id, id)));
 }
-export async function deleteRepricingRule(tenantId: string, id: string): Promise<void> {
-  await withTenant(tenantId, (tx) => tx.delete(schema.repricingRules).where(eq(schema.repricingRules.id, id)));
+/** Kuralı siler VE bu kuralın yazdığı reprice override'larını temizler (fiyat baz hesaba döner).
+ *  Etkilenen MSC id'lerini döndürür → çağıran kanallara güncel fiyatı gönderebilsin. */
+export async function deleteRepricingRule(tenantId: string, id: string): Promise<{ affectedMscIds: string[] }> {
+  return withTenant(tenantId, async (tx) => {
+    const affected = await tx.update(schema.masterStockCards)
+      .set({ repricePrice: null, repriceRuleId: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
+      .where(eq(schema.masterStockCards.repriceRuleId, id))
+      .returning({ id: schema.masterStockCards.id });
+    await tx.delete(schema.repricingRules).where(eq(schema.repricingRules.id, id));
+    return { affectedMscIds: affected.map((a) => a.id) };
+  });
+}
+
+/** Yetim reprice override'ları temizler: kuralı SİLİNMİŞ (artık repricing_rules'da olmayan) ürünler baz fiyata döner.
+ *  Eski silmelerden kalan takılı fiyatları toparlamak için. Etkilenen MSC id'lerini döndürür. */
+export async function clearOrphanReprices(tenantId: string): Promise<{ affectedMscIds: string[] }> {
+  return withTenant(tenantId, async (tx) => {
+    const affected = await tx.update(schema.masterStockCards)
+      .set({ repricePrice: null, repriceRuleId: null, repriceUpdatedAt: new Date(), updatedAt: new Date() })
+      .where(and(
+        sql`${schema.masterStockCards.repricePrice} is not null`,
+        sql`(${schema.masterStockCards.repriceRuleId} is null or not exists (select 1 from repricing_rules r where r.id = ${schema.masterStockCards.repriceRuleId}))`,
+      ))
+      .returning({ id: schema.masterStockCards.id });
+    return { affectedMscIds: affected.map((a) => a.id) };
+  });
 }
 export async function setMscReprice(tenantId: string, mscId: string, price: number | null, ruleId: string | null): Promise<void> {
   await withTenant(tenantId, (tx) => tx.update(schema.masterStockCards).set({

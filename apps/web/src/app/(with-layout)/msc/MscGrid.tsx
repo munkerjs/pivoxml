@@ -55,9 +55,18 @@ const prCtx = (r: MscRow) => ({ sku: r.sku ?? "", category: r.category ?? "", br
 const MP_TYPE_TAG: Record<string, string> = { woocommerce: "Site", smartstore: "Site", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
 export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets; rules?: PrRule[] }) {
-  const [draft, setDraft] = useState<Draft>(EMPTY);
-  const [filters, setFilters] = useState<MscFilters>({});
+  // Filtre hafızası: görünüm başına sessionStorage'da tut (ürün detayına girip geri gelince filtre unutulmasın).
+  const viewKey = baseFilter?.trashed === "yes" ? "trash" : baseFilter?.source === "manual" ? "manual" : baseFilter?.sold === "yes" ? "sold" : "pending";
+  const STORE_KEY = `mscgrid:filters:${viewKey}`;
+  const readStored = (): Draft => {
+    if (typeof window === "undefined") return EMPTY;
+    try { const s = sessionStorage.getItem(STORE_KEY); if (s) return { ...EMPTY, ...(JSON.parse(s) as Partial<Draft>) }; } catch { /* yok say */ }
+    return EMPTY;
+  };
+  const [draft, setDraft] = useState<Draft>(readStored);
+  const [filters, setFilters] = useState<MscFilters>(() => toFilters(readStored()));
   const [reloadKey, setReloadKey] = useState(0);
+  const hasStoredFilters = Object.keys(filters).some((k) => (filters as Record<string, unknown>)[k] !== undefined);
   const trash = baseFilter?.trashed === "yes"; // Çöp Kutusu görünümü
   const [del, setDel] = useState<MscRow | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -169,8 +178,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   const pLo = draft.priceMin.trim() === "" ? pb.min : Number(draft.priceMin);
   const pHi = draft.priceMax.trim() === "" ? pb.max : Number(draft.priceMax);
   const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({ ...d, priceMin: lo <= pb.min ? "" : String(lo), priceMax: hi >= pb.max ? "" : String(hi) }));
-  const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
-  const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
+  const apply = () => {
+    setFilters(toFilters(draft));
+    try { sessionStorage.setItem(STORE_KEY, JSON.stringify(draft)); } catch { /* yok say */ }
+    setReloadKey((k) => k + 1);
+  };
+  const clear = () => {
+    setDraft(EMPTY); setFilters({});
+    try { sessionStorage.removeItem(STORE_KEY); } catch { /* yok say */ }
+    setReloadKey((k) => k + 1);
+  };
   const sold = baseFilter?.sold === "yes";
   // Detay linkine hangi listeden gelindiği (?from) → menü aktifliği + "Geri" hedefi buna göre.
   const detailSuffix = sold ? "?from=sold" : baseFilter?.source === "manual" ? "?from=manual" : "";
@@ -333,7 +350,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       onClearFilters={clear}
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
-      initialData={reloadKey === 0 ? initialData : undefined}
+      initialData={reloadKey === 0 && !hasStoredFilters ? initialData : undefined}
       enableSelection={manual || trash || pending}
       onSelectionChange={manual || trash || pending ? setSelIds : undefined}
       rowActions={(r): RowAction[] => trash
