@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
-import { getRules, saveRule, removeRule, getScopeFacets } from "./actions";
+import { getRules, saveRule, removeRule, fixOrphanReprices, getScopeFacets } from "./actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 
@@ -22,19 +22,33 @@ function effectLabel(type: string, value: string): string {
 export function Rules() {
   const [rows, setRows] = React.useState<RepricingRuleRow[] | null>(null);
   const [edit, setEdit] = React.useState<RepricingRuleRow | null | "new">(null);
+  const [fixing, setFixing] = React.useState(false);
   const load = React.useCallback(async () => setRows(await getRules()), []);
   React.useEffect(() => { load(); }, [load]);
+  const runFixOrphans = async () => {
+    setFixing(true);
+    const r = await fixOrphanReprices();
+    setFixing(false);
+    if (r.ok) toast.success(r.reverted ? `${r.reverted} üründe takılı fiyat temizlendi, baz fiyata dönüldü ve sitelere gönderildi.` : "Takılı (yetim) fiyat bulunamadı.");
+    else toast.error("İşlem başarısız");
+  };
   if (rows === null) return <div className="flex justify-center py-8"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Repricing Kuralları</h3><Button size="sm" variant="outline" onClick={() => setEdit("new")}><Plus className="size-4" /> Kural</Button></div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Repricing Kuralları</h3>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={fixing} onClick={runFixOrphans} title="Kuralı silinmiş ürünlerde takılı kalan repriced fiyatları temizler; baz fiyata döner ve sitelere gönderir.">{fixing ? <Loader2 className="size-4 animate-spin" /> : null} Yetim Fiyatları Temizle</Button>
+          <Button size="sm" variant="outline" onClick={() => setEdit("new")}><Plus className="size-4" /> Kural</Button>
+        </div>
+      </div>
       <Handbook />
       {rows.length === 0 ? <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">Kural yok.</p> : (
         <div className="divide-y rounded-lg border">
           {rows.map((r) => (
             <div key={r.id} className="flex items-center justify-between p-3 text-sm">
               <div><span className="font-medium">{r.name}</span> <span className="text-muted-foreground">— {r.scope === "all" ? "tüm ürünler" : r.scope === "product" ? "ürün bazlı" : `${r.scope === "brand" ? "marka" : "kategori"}: ${r.scopeValue}`} · {effectLabel(r.effectType, r.effectValue)}{r.effectType !== "close_on_removal" && ` · min marj %${r.minMarginPct}`}</span></div>
-              <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}>Düzenle</Button><Button size="sm" variant="ghost" onClick={async () => { await removeRule(r.id); load(); }}><Trash2 className="size-4" /></Button></div>
+              <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}>Düzenle</Button><Button size="sm" variant="ghost" onClick={async () => { const res = await removeRule(r.id); if (res.reverted) toast.success(`Kural silindi — ${res.reverted} ürün baz fiyata döndü.`); load(); }}><Trash2 className="size-4" /></Button></div>
             </div>
           ))}
         </div>
