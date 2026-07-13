@@ -24,6 +24,7 @@ export default async function PublicLayout({ children }: { children: ReactNode }
             <span className="text-lg tracking-tight">{brand.name}</span>
           </Link>
           <nav className="flex items-center gap-1 sm:gap-3">
+            <Link href="/nasil-calisir" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">Nasıl Çalışır</Link>
             <Link href="/hakkimizda" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">Hakkımızda</Link>
             <Link href="/fiyatlandirma" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">Fiyatlandırma</Link>
             <Link href="/iletisim" className="hidden px-2 text-sm text-muted-foreground hover:text-foreground sm:inline">İletişim</Link>
@@ -46,8 +47,9 @@ export default async function PublicLayout({ children }: { children: ReactNode }
           <div>
             <p className="mb-3 text-sm font-semibold">Ürün</p>
             <ul className="space-y-2 text-sm text-muted-foreground">
+              <li><Link href="/nasil-calisir" className="hover:text-foreground">Nasıl Çalışır</Link></li>
               <li><Link href="/fiyatlandirma" className="hover:text-foreground">Fiyatlandırma</Link></li>
-              <li><Link href="/register" className="hover:text-foreground">Ücretsiz Başla</Link></li>
+              <li><Link href="/register" className="hover:text-foreground">Hemen Başla</Link></li>
               <li><Link href="/login" className="hover:text-foreground">Giriş Yap</Link></li>
             </ul>
           </div>

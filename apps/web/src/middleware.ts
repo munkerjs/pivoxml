@@ -7,6 +7,7 @@ const { auth } = NextAuth(authConfig);
 
 const PUBLIC_EXACT = ["/"];
 const PUBLIC_PREFIXES = [
+  "/nasil-calisir",
   "/hakkimizda",
   "/fiyatlandirma",
   "/iletisim",

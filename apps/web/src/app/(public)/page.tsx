@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import {
   ArrowRight, Boxes, RefreshCw, Share2, Store, Radar, Sparkles, ShoppingBag,
   FileUp, GitMerge, LineChart, ShieldCheck, Truck,
@@ -6,6 +7,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { BenchmarkShowcase } from "@/components/marketing/BenchmarkShowcase";
 import { MarketplaceHero } from "@/components/marketing/MarketplaceHero";
+import { Faq, type FaqItem } from "@/components/marketing/Faq";
+import { getSiteBrand } from "@/lib/brand";
 
 const features = [
   { icon: FileUp, title: "XML feed'leri içeri al", desc: "Tedarikçi XML'lerini dakikalar içinde bağlayın; yüz binlerce ürün akışta otomatik güncellensin." },
@@ -25,9 +28,41 @@ const steps = [
   { no: "4", title: "Arkanıza yaslanın", desc: "Fiyat ve stok her feed turunda otomatik güncellenir; siz sadece satışı izleyin." },
 ];
 
-export default function HomePage() {
+const faq: FaqItem[] = [
+  { q: "Bu platform tam olarak ne işe yarar?", a: "Tedarikçi XML kataloglarını bağlarsınız; ürünler tek bir master katalogda toplanır ve WooCommerce sitelerinize + Trendyol, Hepsiburada, N11 gibi pazaryerlerine tek yerden yayınlanır. Fiyat ve stok her tedarikçi turunda otomatik güncellenir." },
+  { q: "Tedarikçi XML feed'ini nasıl bağlarım?", a: "XML adresini ve (gerekiyorsa) erişim bilgilerini girmeniz yeterli. Alan eşleştirmesini bir kez yaparsınız; on binlerce ürün akışa girer ve zamanlanmış turlarla kendiliğinden tazelenir." },
+  { q: "Trendyol, Hepsiburada ve N11'e aynı anda ürün gönderebilir miyim?", a: "Evet. Bir ürün kartını seçip birden çok kanala tek tıkla açarsınız; her kanalın kendi kâr marjı, kargo ve stok kuralını ayrı ayrı belirleyebilirsiniz." },
+  { q: "Fiyat ve stok otomatik güncelleniyor mu?", a: "Evet, 7/24. Tedarikçi fiyatı veya stoğu değiştiğinde sistem yalnızca değişen ürünleri ilgili kanallara gönderir; siteyi gereksiz yere dövmez, hızlı ve tutarlı kalır." },
+  { q: "Mevcut sitemdeki ürünleri fiyatlarını bozmadan bağlayabilir miyim?", a: "Evet. Mağaza devralma ile mevcut WooCommerce ürünlerinizi olduğu gibi içeri aktarır, tedarikçi kaynaklarıyla eşleştirir ve satış fiyatlarınızı koruyarak yönetime alırsınız." },
+  { q: "Rakip fiyat takibi ve otomatik fiyatlandırma var mı?", a: "Evet. Rakip ürün sayfalarını izler, marj tabanlı kurallarla fiyatınızı otomatik ayarlar ve her değişikliği geçmişe kaydeder." },
+  { q: "Ücretsiz sürüm var mı?", a: "Ücretsiz üyelik bulunmuyor. İhtiyacınıza göre paketler sunuyoruz; mevcut kataloğunuzu bağlayıp değeri hızlıca görebilmeniz için kurulum dakikalar sürer. Ayrıntılar için Fiyatlandırma sayfasına bakabilir ya da bizimle iletişime geçebilirsiniz." },
+];
+
+export default async function HomePage() {
+  const [brand, h] = await Promise.all([getSiteBrand(), headers()]);
+  const host = h.get("host") ?? "pivoxml.com";
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const base = `${proto}://${host}`;
+  const orgLd = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: brand.name,
+    url: base,
+    ...(brand.logoUrl ? { logo: brand.logoUrl.startsWith("http") ? brand.logoUrl : `${base}${brand.logoUrl}` } : {}),
+  };
+  const appLd = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: brand.name,
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    url: base,
+    description: "Tedarikçi XML kataloglarını WooCommerce sitelerine ve Trendyol, Hepsiburada, N11 pazaryerlerine tek panelden yayınlayan, fiyat ve stoğu 7/24 otomatik senkronlayan çok kanallı satış otomasyonu.",
+  };
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appLd) }} />
       {/* Hero — sol: mesaj, sağ: canlı panel önizlemesi (saf CSS, tema uyumlu) */}
       <section className="relative overflow-hidden border-b">
         <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom_right,theme(colors.primary/10%),transparent_45%)]" />
@@ -46,8 +81,8 @@ export default function HomePage() {
               N11'e açsın. Fiyat ve stok 7/24 kendiliğinden güncel kalsın.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="shadow-lg shadow-primary/25"><Link href="/register">Ücretsiz hesap aç <ArrowRight className="size-4" /></Link></Button>
-              <Button asChild size="lg" variant="outline"><Link href="/fiyatlandirma">Fiyatları incele</Link></Button>
+              <Button asChild size="lg" className="shadow-lg shadow-primary/25"><Link href="/register">Hemen başla <ArrowRight className="size-4" /></Link></Button>
+              <Button asChild size="lg" variant="outline"><Link href="/nasil-calisir">Nasıl çalışır?</Link></Button>
             </div>
             <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5"><RefreshCw className="size-4 text-primary" /> Otomatik fiyat/stok</span>
@@ -161,13 +196,19 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* SSS — SEO/GEO hedefli */}
+      <Faq
+        subtitle="Çok kanallı satış, XML tedarikçi entegrasyonu ve otomasyon hakkında en sık sorulanlar."
+        items={faq}
+      />
+
       {/* CTA */}
       <section className="mx-auto max-w-4xl px-4 pb-24 text-center">
         <div className="rounded-2xl border bg-gradient-to-b from-primary/10 to-transparent p-10">
           <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Kataloğunuzu bugün otomatikleştirin</h2>
           <p className="mx-auto mt-3 max-w-xl text-muted-foreground">Mevcut sitenizdeki ürünleri fiyatlarını bozmadan içeri aktarın (mağaza devralma) ya da sıfırdan kurun — ikisi de dakikalar sürer.</p>
           <div className="mt-6 flex justify-center gap-3">
-            <Button asChild size="lg"><Link href="/register">Ücretsiz kayıt ol <ArrowRight className="size-4" /></Link></Button>
+            <Button asChild size="lg"><Link href="/register">Hemen başla <ArrowRight className="size-4" /></Link></Button>
             <Button asChild size="lg" variant="outline"><Link href="/iletisim">Bize ulaşın</Link></Button>
           </div>
         </div>
