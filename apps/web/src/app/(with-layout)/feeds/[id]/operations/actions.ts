@@ -197,6 +197,23 @@ export async function resyncFeedPublished(feedId: string): Promise<{ ok: boolean
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+/** Feed'in yayındaki tüm MSC id'leri — elle senkronu parça parça çalıştırıp ilerleme göstermek için. */
+export async function getFeedPublishedIds(feedId: string): Promise<{ ok: boolean; ids?: string[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { return { ok: true, ids: await listPublishedMscIdsByFeed(tid, feedId) }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Verilen MSC id kümesini elle (manual → değişmese de) sitelere senkronlar. İlerleme çubuğu bunu batch'ler halinde çağırır. */
+export async function resyncFeedPublishedBatch(ids: string[]): Promise<{ ok: boolean; products?: number; updated?: number; failed?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!ids.length) return { ok: true, products: 0, updated: 0, failed: 0 };
+  try { const r = await syncManyPublished(tid, ids, "manual"); return { ok: true, ...r }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 /** Bu feed'in "maliyet fiyatına devralınmış" (Sabit Tutar + değer 0) ürünlerini YÜZDE marja çevirir
  *  ve feed varsayılan marjını uygular. Fiyatı-korunan (dolu değerli) sabit ürünlere dokunmaz. */
 export async function convertAdoptedToPercent(feedId: string): Promise<{ ok: boolean; count?: number; error?: string }> {
