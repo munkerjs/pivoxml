@@ -17,7 +17,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -83,6 +83,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
 
   // Toplu işlemler — yalnız Manuel Ürünler görünümünde (çöp kutusunda değil).
   const manual = baseFilter?.source === "manual" && !trash;
+  // İşlem Bekleyenler ana görünümü (satılmayan, manuel değil, çöp değil) → "Havuza Geri Gönder" seçimi.
+  const pending = !manual && !trash && baseFilter?.sold !== "yes";
   const [selIds, setSelIds] = useState<string[]>([]);
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
@@ -112,6 +114,22 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     setBulkBusy(false);
     if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna taşındı`); setSelIds([]); setReloadKey((k) => k + 1); }
     else toast.error(r.error ?? "Silinemedi");
+  };
+  const revertOne = async (r: MscRow) => {
+    if (!(await confirmDialog({ title: "Havuza Geri Gönder", text: `"${r.name}" İşlem Bekleyenler'den kaldırılıp Bekleme Havuzu'na dönecek (İşleme Al geri alınır). Kart üzerindeki düzenlemeler silinir; kaynak ürün havuzda yeniden görünür. Devam edilsin mi?`, danger: true, confirmText: "Havuza Geri Gönder" }))) return;
+    const res = await revertMscsToPoolAction([r.id]);
+    if (res.ok) {
+      if ((res.reverted ?? 0) > 0) { toast.success("Ürün havuza geri gönderildi"); setReloadKey((k) => k + 1); }
+      else toast.error("Geri gönderilemedi (yayında ya da feed kaynaklı değil)");
+    } else toast.error(res.error ?? "Geri gönderilemedi");
+  };
+  const runBulkRevert = async () => {
+    if (!(await confirmDialog({ title: "Havuza Geri Gönder", text: `Seçili ${selIds.length} ürün kartı İşlem Bekleyenler'den kaldırılıp Bekleme Havuzu'na dönecek (İşleme Al geri alınır). Kart düzenlemeleri silinir; kaynak ürünler havuzda yeniden görünür. Yayında olan/manuel kartlar atlanır. Devam edilsin mi?`, danger: true, confirmText: "Havuza Geri Gönder" }))) return;
+    setBulkBusy(true);
+    const r = await revertMscsToPoolAction(selIds);
+    setBulkBusy(false);
+    if (r.ok) { toast.success(`${r.reverted ?? 0} ürün havuza geri gönderildi${(r.reverted ?? 0) < selIds.length ? ` (${selIds.length - (r.reverted ?? 0)} atlandı)` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
+    else toast.error(r.error ?? "Geri gönderilemedi");
   };
   const runBulkRestore = async () => {
     setBulkBusy(true);
@@ -286,6 +304,15 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         </div>
       </div>
     )}
+    {pending && selIds.length > 0 && (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
+        <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkRevert}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />} Havuza Geri Gönder ({selIds.length})</Button>
+        </div>
+      </div>
+    )}
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff)}
@@ -298,10 +325,12 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
       initialData={reloadKey === 0 ? initialData : undefined}
-      enableSelection={manual || trash}
-      onSelectionChange={manual || trash ? setSelIds : undefined}
+      enableSelection={manual || trash || pending}
+      onSelectionChange={manual || trash || pending ? setSelIds : undefined}
       rowActions={(r): RowAction[] => trash
         ? [{ label: "Geri Al", onClick: () => restoreMsc(r) }, { label: "Kalıcı Sil", danger: true, onClick: () => purgeMsc(r) }]
+        : pending
+        ? [{ label: "Havuza Geri Gönder", onClick: () => revertOne(r) }, { label: "Sil", danger: true, onClick: () => setDel(r) }]
         : [{ label: "Sil", danger: true, onClick: () => setDel(r) }]}
     />
 

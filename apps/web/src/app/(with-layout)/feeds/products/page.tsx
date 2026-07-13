@@ -11,7 +11,7 @@ export default async function FeedProductPoolPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [first, facets, counts] = await Promise.all([
-    listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: 10, view: "all", filters: { msc: "not" } }),
+    listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: 10, view: "all", filters: { msc: "not" }, sort: { id: "stock", desc: true } }),
     getAllFeedProductFacets(tid),
     getAllFeedProductTabCounts(tid),
   ]);

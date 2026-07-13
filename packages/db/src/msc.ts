@@ -361,6 +361,24 @@ export async function purgeMscs(tenantId: string, ids: string[]): Promise<{ purg
   });
 }
 
+/** İşlem Bekleyenler'den "İşleme Al"ı geri alır: feed-kaynaklı + YAYINLANMAMIŞ + çöpte-olmayan kartı
+ *  KALICI kaldırır → kaynak feed ürünü Bekleme Havuzu'nda yeniden görünür (havuz join'i source_feed_product_id
+ *  üzerinden, silinen kart unique slot'u da boşaltır → yeniden çevrilebilir). Yayında/manuel kartlar atlanır. */
+export async function revertMscsToPool(tenantId: string, ids: string[]): Promise<{ reverted: number }> {
+  if (ids.length === 0) return { reverted: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.delete(schema.masterStockCards)
+      .where(and(
+        inArray(schema.masterStockCards.id, ids),
+        sql`${schema.masterStockCards.deletedAt} is null`,
+        sql`${schema.masterStockCards.sourceFeedProductId} is not null`,
+        sql`not exists (select 1 from msc_publications p where p.msc_id = ${schema.masterStockCards.id})`,
+      ))
+      .returning({ id: schema.masterStockCards.id });
+    return { reverted: r.length };
+  });
+}
+
 /** Çöp kutusundaki TÜM ürünleri kalıcı sil (geri alınamaz). Bağlı yayınlar cascade silinir; devralma
  *  bağı (reconcile.adopted_msc_id) FK ile null olur → o ürünler devralma sekmesinde yeniden aday olur. */
 export async function purgeAllTrash(tenantId: string): Promise<{ purged: number }> {

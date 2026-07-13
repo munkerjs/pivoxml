@@ -183,6 +183,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         getRowId={(p) => p.id}
         hideSearch
         enableColumnToggle
+        defaultSort={[{ id: "stock", desc: true }]}
         defaultColumnVisibility={hiddenDiscounts}
         enableSelection={activeView !== "removed"}
         bulkActions={activeView === "removed" ? undefined : [{

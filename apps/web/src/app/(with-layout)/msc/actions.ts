@@ -1,7 +1,7 @@
 "use server";
 import { logAuditEvents, getMasterStockCard as _getMscForAudit } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -64,6 +64,14 @@ export async function restoreMscsAction(ids: string[]): Promise<{ ok: boolean; r
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try { const r = await restoreMscs(tid, ids); return { ok: true, restored: r.restored }; }
+  catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** İşlem Bekleyenler'den "İşleme Al"ı geri al → Bekleme Havuzu'na döndür (feed-kaynaklı + yayınlanmamış). */
+export async function revertMscsToPoolAction(ids: string[]): Promise<{ ok: boolean; reverted?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try { const r = await revertMscsToPool(tid, ids); return { ok: true, reverted: r.reverted }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
