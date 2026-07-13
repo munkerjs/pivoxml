@@ -1,13 +1,13 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Activity, Pause, Play, RotateCcw, RefreshCw, CalendarClock, FileClock, ListTree, Trash2, ArrowUpToLine } from "lucide-react";
+import { Activity, Pause, Play, RotateCcw, RefreshCw, CalendarClock, FileClock, ListTree, Trash2, ArrowUpToLine, Ban } from "lucide-react";
 import type { BlogPlanAdminRow } from "@velocity/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { getMobeseOverview, pauseQueue, retryQueueFailed, getContentPlans, getLiveJobs, jobAction, type MobeseOverview, type LiveJobRow } from "./actions";
+import { getMobeseOverview, pauseQueue, retryQueueFailed, getContentPlans, getLiveJobs, jobAction, forceCancelJob, type MobeseOverview, type LiveJobRow } from "./actions";
 
 const ago = (ms: number | null) => {
   if (ms == null) return "—";
@@ -78,6 +78,13 @@ export function MobeseBoard() {
   const doRetry = async (key: string) => {
     setBusy(key); const r = await retryQueueFailed(key); await refresh(); setBusy(null);
     toast.success(`${r.count} başarısız iş yeniden kuyruğa alındı`);
+  };
+  const doForceCancel = async (queueKey: string, id: string) => {
+    if (!window.confirm("Bu çalışan işi ZORLA iptal etmek istediğinize emin misiniz? Feed kilidi açılır ve iş kuyruktan kaldırılır.")) return;
+    const r = await forceCancelJob(queueKey, id);
+    if (!r.ok) { toast.error(r.error ?? "İptal başarısız"); return; }
+    toast.success("İş zorla iptal edildi");
+    refresh();
   };
 
   const worker = ov?.worker;
@@ -177,7 +184,9 @@ export function MobeseBoard() {
                           <div className="flex justify-end gap-1">
                             {j.state === "failed" && <Button variant="ghost" size="icon" className="size-7" title="Yeniden dene" onClick={() => doJob(j.queueKey, j.id, "retry")}><RotateCcw className="size-3.5" /></Button>}
                             {j.state === "delayed" && <Button variant="ghost" size="icon" className="size-7" title="Şimdi çalıştır" onClick={() => doJob(j.queueKey, j.id, "promote")}><ArrowUpToLine className="size-3.5" /></Button>}
-                            {j.state !== "active" && <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" title="Sil" onClick={() => doJob(j.queueKey, j.id, "remove")}><Trash2 className="size-3.5" /></Button>}
+                            {j.state === "active"
+                              ? <Button variant="ghost" size="icon" className="size-7 text-destructive hover:bg-destructive/10" title="Zorla iptal et (takılan işi durdur)" onClick={() => doForceCancel(j.queueKey, j.id)}><Ban className="size-3.5" /></Button>
+                              : <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" title="Sil" onClick={() => doJob(j.queueKey, j.id, "remove")}><Trash2 className="size-3.5" /></Button>}
                           </div>
                         </TableCell>
                       </TableRow>

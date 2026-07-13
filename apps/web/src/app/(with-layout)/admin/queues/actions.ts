@@ -1,6 +1,6 @@
 "use server";
 import * as cron from "cron-parser";
-import { listScheduledFeedsAdmin, setFeedScheduleStatus, getFeedTenant, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, listBlogPlansAdmin, getTenantNames, type BlogPlanAdminRow } from "@velocity/db";
+import { listScheduledFeedsAdmin, setFeedScheduleStatus, getFeedTenant, listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, listBlogPlansAdmin, getTenantNames, requestCancelLatestRun, type BlogPlanAdminRow } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import { feedQueue, connection, WORKER_HEARTBEAT_KEY, enqueueFeedRun } from "@/lib/feeds/queue";
 import { scrapeQueue } from "@/lib/scraper/queue";
@@ -262,6 +262,33 @@ export async function getLiveJobs(states: JobState[] = ["active", "waiting", "de
   const rank: Record<string, number> = { active: 0, waiting: 1, delayed: 2, failed: 3, completed: 4 };
   out.sort((a, b) => (rank[a.state] - rank[b.state]) || ((b.enqueuedAt ?? 0) - (a.enqueuedAt ?? 0)));
   return out;
+}
+
+/** ZORLA İPTAL: "active"/kilitli takılı işleri de kaldırır. Normal remove() kilitli işte hata atar;
+ *  bu yüzden (a) feed ise çalışan pipeline'a iptal işareti + uygulama feed kilidini siler,
+ *  (b) BullMQ job kilidini siler → sonra işi kaldırır. Takılı işi temizlemenin tek güvenilir yolu. */
+export async function forceCancelJob(queueKey: string, id: string): Promise<{ ok: boolean; error?: string }> {
+  await requirePlatformAdmin();
+  const q = byKey(queueKey);
+  if (!q) return { ok: false, error: "Kuyruk yok" };
+  const job = await q.getJob(id);
+  if (!job) return { ok: false, error: "İş bulunamadı (zaten temizlenmiş olabilir)." };
+
+  // 1) Feed işi: çalışan pipeline'a iptal işareti (parti aralarında durur) + uygulama feed kilidini sil.
+  if (queueKey === "feed") {
+    const feedId = (job.data as { feedId?: string })?.feedId;
+    const tenantId = (job.data as { tenantId?: string })?.tenantId;
+    if (tenantId && feedId) { try { await requestCancelLatestRun(tenantId, feedId); } catch { /* akışı bozma */ } }
+    if (feedId) { try { await connection.del(`lock:feed:${feedId}`); } catch { /* redis yok */ } }
+  }
+  // 2) BullMQ job kilidini sil → "active/kilitli" iş de kaldırılabilsin.
+  try {
+    const prefix = (q.opts as { prefix?: string })?.prefix ?? "bull";
+    await connection.del(`${prefix}:${q.name}:${id}:lock`);
+  } catch { /* redis yok */ }
+  // 3) İşi kaldır.
+  try { await job.remove(); return { ok: true }; }
+  catch (e) { return { ok: false, error: "İş hâlâ kilitli: " + (e as Error).message + " — birkaç saniye sonra tekrar deneyin." }; }
 }
 
 /** Herhangi bir kuyruktan tek işi yeniden dener / siler / öne alır. */
