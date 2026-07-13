@@ -191,7 +191,10 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
 
     // ——— Sitelere yazma: best-effort + toplam süre sınırı (feed kilidini uzun tutmaz) ———
-    const SITE_SYNC_CAP_MS = Number(process.env.FEED_SITE_SYNC_CAP_MS ?? 5 * 60_000);
+    // Feed zaten "tamamlandı" işaretlendi ve UI serbest; bu tail arka planda. İlk priming'de
+    // (last_synced hepsi NULL → hepsi "değişmiş") tek turda çok ürün gitmesi için 15 dk veriyoruz;
+    // 30 dk'lık feed kilidinin altında. Priming bitince tur başına yalnız DEĞİŞENler gider (saniyeler).
+    const SITE_SYNC_CAP_MS = Number(process.env.FEED_SITE_SYNC_CAP_MS ?? 15 * 60_000);
     try {
       await withTimeout(SITE_SYNC_CAP_MS, async () => {
         // XML'den kaldırılan ama yayında olanlar: sitede stok sıfırla + "Yayından Kaldırıldı" işaretle.
