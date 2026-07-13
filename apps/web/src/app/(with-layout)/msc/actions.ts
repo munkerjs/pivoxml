@@ -1,7 +1,7 @@
 "use server";
 import { logAuditEvents, getMasterStockCard as _getMscForAudit } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -296,6 +296,15 @@ export async function updateMsc(id: string, patch: Partial<MscInput>): Promise<{
     }
   } catch { /* loglama hatası kaydı engellemesin */ }
   return { ok: true };
+}
+
+/** Yayınlanan Ürünler gridinde çift-tık ile hızlı marj düzenleme: marj tipi+değerini güncelle + yayındaki
+ *  sitelere yeni fiyatı gönder. Detay sayfasına girmeden kâr yönetimi. */
+export async function updateMscMargin(id: string, marginType: MscMarginType, marginValue: number): Promise<{ ok: boolean; updated?: number; error?: string }> {
+  const r = await updateMsc(id, { marginType, marginValue: String(Number.isFinite(marginValue) ? marginValue : 0) });
+  if (!r.ok) return r;
+  try { const s = await resyncPublishedFull(id); return { ok: true, updated: s.updated }; }
+  catch { return { ok: true }; }
 }
 
 // ————————————— Feed'siz (manuel + devralınan) ürünler için otomatik senkron ayarı —————————————

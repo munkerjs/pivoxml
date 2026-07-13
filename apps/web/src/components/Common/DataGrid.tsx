@@ -69,6 +69,8 @@ export interface DataGridProps<T> {
   activeFilterCount?: number;
   /** Seçim değiştikçe seçili satır id'lerini üst bileşene bildirir (özel toplu işlem çubuğu için). */
   onSelectionChange?: (ids: string[]) => void;
+  /** Satıra çift tıklanınca (ör. hızlı marj düzenleme). Metin seçimi/checkbox/link üstündeyken tetiklenmez. */
+  onRowDoubleClick?: (row: T) => void;
 }
 
 function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -85,7 +87,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
   enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft,
-  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange,
+  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onRowDoubleClick,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
@@ -401,7 +403,14 @@ export function DataGrid<T>({
             ) : total === 0 ? (
               <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Kayıt yok</TableCell></TableRow>
             ) : table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}>
+              <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}
+                onDoubleClick={onRowDoubleClick ? (e) => {
+                  // Link/checkbox/buton üstünde ya da metin seçiliyken tetikleme.
+                  if ((e.target as HTMLElement).closest("a,button,input,select,textarea")) return;
+                  if ((window.getSelection()?.toString() ?? "").length > 0) return;
+                  onRowDoubleClick(row.original);
+                } : undefined}
+                className={onRowDoubleClick ? "cursor-pointer" : undefined}>
                 {row.getVisibleCells().map((cell) => (
                   // Sabit-genişlik modunda hücre içindeki sabit `max-w-[Npx]` kısıtlarını kaldır ki
                   // sütun genişletilince metnin devamı görünsün (truncate hücre genişliğine göre çalışır).

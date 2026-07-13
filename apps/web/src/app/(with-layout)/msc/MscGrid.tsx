@@ -17,7 +17,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -70,6 +70,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
   const trash = baseFilter?.trashed === "yes"; // Çöp Kutusu görünümü
   const [del, setDel] = useState<MscRow | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [marginEdit, setMarginEdit] = useState<MscRow | null>(null); // çift-tık hızlı marj düzenleme (Yayınlanan)
   const removeMsc = async () => {
     if (!del) return;
     setDeleting(true);
@@ -353,6 +354,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       initialData={reloadKey === 0 && !hasStoredFilters ? initialData : undefined}
       enableSelection={manual || trash || pending}
       onSelectionChange={manual || trash || pending ? setSelIds : undefined}
+      onRowDoubleClick={sold ? (r) => setMarginEdit(r) : undefined}
       rowActions={(r): RowAction[] => trash
         ? [{ label: "Geri Al", onClick: () => restoreMsc(r) }, { label: "Kalıcı Sil", danger: true, onClick: () => purgeMsc(r) }]
         : pending
@@ -370,6 +372,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         </div>
       </div>
     </Modal>
+    <Modal open={!!marginEdit} onClose={() => setMarginEdit(null)} title="Hızlı Kâr Marjı" className="max-w-md">
+      {marginEdit && <MarginEditModal msc={marginEdit} rules={rules} onClose={() => setMarginEdit(null)} onSaved={() => { setMarginEdit(null); setReloadKey((k) => k + 1); }} />}
+    </Modal>
     <Modal open={!!del} onClose={() => !deleting && setDel(null)} title="Ürün Kartını Sil">
       <div className="space-y-3">
         <p className="text-sm"><strong>{del?.name || "—"}</strong> kartı <strong>çöp kutusuna</strong> taşınacak. Yayında olsa bile taşınır; listelerden ve senkrondan düşer. <strong>30 gün içinde</strong> Çöp Kutusu&apos;ndan geri alabilirsiniz, sonra otomatik kalıcı silinir. (Sitedeki ürüne dokunulmaz.)</p>
@@ -385,4 +390,57 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+}
+
+/** Çift-tık hızlı marj düzenleme: tip + değer değiştir, canlı satış fiyatı önizle, kaydet + sitelere gönder. */
+function MarginEditModal({ msc, rules, onClose, onSaved }: { msc: MscRow; rules: PrRule[]; onClose: () => void; onSaved: () => void }) {
+  const [type, setType] = useState<MarginType>((msc.marginType as MarginType) || "percent");
+  const [val, setVal] = useState(msc.marginValue ?? "");
+  const [busy, setBusy] = useState(false);
+  const foreign = (msc.costCurrency ?? "TRY") !== "TRY";
+  const preview = computeMscPricing({
+    listPrice: num(msc.listPrice), fxRate: num(msc.fxRate) || 1,
+    discounts: [msc.discount1, msc.discount2, msc.discount3, msc.discount4, msc.discount5].map(num),
+    supplierMargin: num(msc.supplierMargin), marginValue: parseFloat(val) || 0, marginType: type,
+    vatRate: num(msc.vatRate), extraShipping: num(msc.extraShipping),
+  });
+  const exVat = applyPricingRules(preview.saleExVatTRY, prCtx(msc), rules).finalExVat;
+  const inc = exVat * (1 + num(msc.vatRate) / 100);
+  const profit = exVat - preview.netCostTRY + preview.extraShipping;
+  const save = async () => {
+    setBusy(true);
+    const r = await updateMscMargin(msc.id, type, parseFloat(val) || 0);
+    setBusy(false);
+    if (r.ok) { toast.success(`Marj güncellendi${r.updated ? ` · ${r.updated} sitede fiyat güncellendi` : ""}`); onSaved(); }
+    else toast.error(r.error ?? "Güncellenemedi");
+  };
+  return (
+    <div className="space-y-3">
+      <p className="truncate text-sm font-medium" title={msc.name}>{msc.name}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Marj Tipi">
+          <SearchSelect value={type} onChange={(v) => setType(v as MarginType)} options={[
+            { value: "percent", label: "Yüzde kâr (%)" },
+            ...(foreign ? [] : [{ value: "fixed", label: "Sabit tutar (₺)" }]),
+            { value: "multiplier", label: "Katına çıkar (×)" },
+          ]} />
+        </Field>
+        <Field label={type === "percent" ? "Kâr (%)" : type === "fixed" ? "Tutar (₺)" : "Çarpan (×)"}>
+          <Input type="number" step="0.01" value={val} onChange={(e) => setVal(e.target.value)} autoFocus />
+        </Field>
+      </div>
+      <div className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+        <span className="text-muted-foreground">Yeni satış fiyatı (KDV dahil)</span>
+        <span className="tabular-nums font-bold">{fmtTRY(inc)}</span>
+      </div>
+      <div className="flex items-center justify-between px-1 text-xs">
+        <span className="text-muted-foreground">Net kâr</span>
+        <span className={`tabular-nums font-medium ${profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{profit > 0 ? "+" : ""}{fmtTRY(profit)}</span>
+      </div>
+      <div className="flex justify-end gap-2 border-t pt-3">
+        <Button variant="outline" onClick={onClose} disabled={busy}>Vazgeç</Button>
+        <Button onClick={save} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Kaydet ve Gönder</Button>
+      </div>
+    </div>
+  );
 }
