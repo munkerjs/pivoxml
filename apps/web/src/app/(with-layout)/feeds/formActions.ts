@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { createFeed, updateFeed, applyFeedDiscountSetting, type MatchMethod, type FeedCurrency } from "@velocity/db";
+import { createFeed, updateFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, type MatchMethod, type FeedCurrency } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 
 export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: string }> {
@@ -49,6 +49,9 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     await updateFeed(tid, id, data);
     // "İskonto Kullan" ayarını mevcut MSC'lere de uygula (kapalı→temizle, açık→kaynaktan geri getir).
     await applyFeedDiscountSetting(tid, id, data.discountsEnabled ?? true);
+    // "Varsayılan Kâr Marjı"nı bu feed'in MEVCUT saf ürünlerine de uygula (yeni girilen marj
+    // önceden oluşmuş ürünlere de yansısın; devralınan 'fixed' MSC'lere dokunmaz).
+    await applyFeedDefaultMarginToMscs(tid, id);
     return { ok: true, id };
   }
   const created = await createFeed(tid, data);

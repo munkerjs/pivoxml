@@ -225,6 +225,30 @@ export async function applyFeedDiscountSetting(tenantId: string, feedId: string,
   });
 }
 
+/** Feed'in "Varsayılan Kâr Marjı"nı bu feed'in MEVCUT ürünlerine uygular. Yalnız saf feed ürünleri
+ *  (margin_type='percent'); devralınan / site-fiyatı-korunan (margin_type='fixed') MSC'lere DOKUNMAZ.
+ *  Feed'in marjı yoksa tedarikçinin varsayılan marjı kullanılır (oluşturmadaki öncelik ile aynı).
+ *  Böylece feed'e sonradan marj girildiğinde, önceden oluşmuş ürünler de marjı alır. */
+export async function applyFeedDefaultMarginToMscs(tenantId: string, feedId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const [feed] = await tx.select({ margin: schema.supplierFeeds.defaultProfitMargin, supplierId: schema.supplierFeeds.supplierId })
+      .from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
+    if (!feed) return 0;
+    let margin = feed.margin;
+    if (margin == null && feed.supplierId) {
+      const [s] = await tx.select({ m: schema.suppliers.defaultProfitMargin }).from(schema.suppliers).where(eq(schema.suppliers.id, feed.supplierId)).limit(1);
+      margin = s?.m ?? null;
+    }
+    if (margin == null) return 0; // marj tanımlı değil → dokunma
+    const res = await tx.execute(sql`
+      UPDATE master_stock_cards SET supplier_margin = ${margin}, updated_at = now()
+      WHERE feed_id = ${feedId} AND source_feed_product_id IS NOT NULL
+        AND margin_type = 'percent'
+        AND coalesce(supplier_margin, '-999999')::numeric <> ${margin}::numeric`);
+    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+  });
+}
+
 export type MscMarginType = "percent" | "fixed" | "multiplier";
 
 export interface MscInput {
