@@ -533,6 +533,8 @@ export interface MscFilters {
   name?: string; brand?: string; sku?: string; barcode?: string; modelNo?: string; category?: string;
   currency?: string; unit?: string; vat?: string; supplierId?: string;
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
+  /** Şüpheli ürünler raporu: KDV oranı yok/0 · kategori boş · barkod boş. */
+  noVat?: boolean; noCategory?: boolean; noBarcode?: boolean;
   published?: "yes" | "no"; sold?: "yes" | "no";
   /** Belirli bir kanalda (site/pazaryeri) canlı yayında olanlar. */
   channelId?: string;
@@ -542,6 +544,21 @@ export interface MscFilters {
   trashed?: "yes";
 }
 export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; channels: { id: string; name: string; type: string }[]; priceBounds: { min: number; max: number } }
+
+export interface SuspiciousMscCounts { noVat: number; noImages: number; noCategory: number; noBarcode: number }
+/** Şüpheli Ürünler raporu sekme sayaçları — çöptekiler hariç, tek sorgu. */
+export async function suspiciousMscCounts(tenantId: string): Promise<SuspiciousMscCounts> {
+  const c = schema.masterStockCards;
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select({
+      noVat: sql<number>`count(*) filter (where coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0)::int`,
+      noImages: sql<number>`count(*) filter (where jsonb_array_length(${c.images}) = 0)::int`,
+      noCategory: sql<number>`count(*) filter (where coalesce(trim(${c.category}), '') = '')::int`,
+      noBarcode: sql<number>`count(*) filter (where coalesce(trim(${c.barcode}), '') = '')::int`,
+    }).from(c).where(sql`${c.deletedAt} is null`);
+    return { noVat: Number(row?.noVat ?? 0), noImages: Number(row?.noImages ?? 0), noCategory: Number(row?.noCategory ?? 0), noBarcode: Number(row?.noBarcode ?? 0) };
+  });
+}
 
 /** İşlem Bekleyenler / Yayınlanan liste filtreleri için seçenek listeleri (bu tenant'ın MSC'lerinden). */
 export async function getMscFacets(tenantId: string): Promise<MscFacets> {
@@ -592,6 +609,9 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.stockMin != null) conds.push(sql`${c.stock} >= ${f.stockMin}`);
     if (f.stockMax != null) conds.push(sql`${c.stock} <= ${f.stockMax}`);
     if (f.noImages) conds.push(sql`jsonb_array_length(${c.images}) = 0`);
+    if (f.noVat) conds.push(sql`coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0`);
+    if (f.noCategory) conds.push(sql`coalesce(trim(${c.category}), '') = ''`);
+    if (f.noBarcode) conds.push(sql`coalesce(trim(${c.barcode}), '') = ''`);
     if (f.published === "yes") conds.push(eq(c.published, true));
     if (f.published === "no") conds.push(eq(c.published, false));
     if (f.sold === "yes") conds.push(soldExists);
