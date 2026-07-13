@@ -643,6 +643,14 @@ function DesiCard({ en, boy, yukseklik, weight, extraShipping, onAddExtra }: { e
   const [est, setEst] = React.useState<{ carrierId: string; name: string; total: number; base: number; extras: number; vat: number }[] | null>(null);
   const [estBusy, setEstBusy] = React.useState(false);
   const calcEst = async () => { setEstBusy(true); try { setEst(await estimateForDesi(chargeable)); } finally { setEstBusy(false); } };
+  // Boyut girildiyse tahmini kargoyu OTOMATİK hesaplayıp ÖNERİ olarak göster (ek kargoya kendiliğinden YAZMAZ;
+  // kullanıcı "Ek kargoya ekle" ile ekler). chargeable değişince yeniden önerir.
+  React.useEffect(() => {
+    let alive = true;
+    if (chargeable > 0) { setEstBusy(true); estimateForDesi(chargeable).then((r) => { if (alive) setEst(r); }).catch(() => {}).finally(() => { if (alive) setEstBusy(false); }); }
+    else setEst(null);
+    return () => { alive = false; };
+  }, [chargeable]);
   return (
     <div className="rounded-xl border bg-muted/20 p-4">
       <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><Truck className="size-4 text-primary" /> Hesaplanan Desi</div>

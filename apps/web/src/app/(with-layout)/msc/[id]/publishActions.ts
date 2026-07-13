@@ -59,14 +59,22 @@ export async function fetchWooTaxonomy(channelId: string): Promise<{ ok: boolean
   if (!c) return { ok: false, brands: [], categories: [], taxClasses: [], error: "Site bulunamadı." };
   const out = { ok: true, brands: [] as WooTerm[], categories: [] as WooCategory[], taxClasses: [] as WooTaxClass[] };
   try {
-    // Kategoriler sayfalı olabilir (>100) — hepsini çek.
+    // Kategoriler sayfalı olabilir (>100). Çok kategorili mağazalarda SIRALI çekmek çok yavaş —
+    // önce 1. sayfayı çekip X-WP-TotalPages başlığından toplam sayfayı okuruz, kalanları PARALEL çekeriz.
+    const mapCat = (t: Record<string, unknown>): WooCategory => ({ id: Number(t.id), name: String(t.name), parent: Number(t.parent ?? 0) });
     const catsAll: WooCategory[] = [];
-    for (let page = 1; page <= 10; page++) {
-      const r = await wooRequest(c, `/products/categories?per_page=100&page=${page}&orderby=name&order=asc`);
-      if (!r.ok) break;
-      const arr = (await r.json()) as Record<string, unknown>[];
-      catsAll.push(...arr.map((t) => ({ id: Number(t.id), name: String(t.name), parent: Number(t.parent ?? 0) })));
-      if (arr.length < 100) break;
+    const CAT_URL = (page: number) => `/products/categories?per_page=100&page=${page}&orderby=name&order=asc`;
+    const first = await wooRequest(c, CAT_URL(1));
+    if (first.ok) {
+      catsAll.push(...((await first.json()) as Record<string, unknown>[]).map(mapCat));
+      const totalPages = Math.min(Number(first.headers.get("x-wp-totalpages") ?? "1") || 1, 50); // güvenlik: en fazla 5000 kategori
+      if (totalPages > 1) {
+        const rest = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            wooRequest(c, CAT_URL(i + 2)).then((r) => (r.ok ? r.json() : [])).catch(() => [])),
+        );
+        for (const arr of rest) catsAll.push(...(arr as Record<string, unknown>[]).map(mapCat));
+      }
     }
     out.categories = catsAll;
     const [tax, brands] = await Promise.all([

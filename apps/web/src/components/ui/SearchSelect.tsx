@@ -27,6 +27,11 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   const displayLabel = selected ? selected.label : (allowCustom && value ? value : placeholder);
   const hasValue = !!selected || (allowCustom && !!value);
   const filtered = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
+  // Çok uzun listelerde (ör. binlerce WooCommerce kategorisi) tümünü render etmek açılışı kilitler.
+  // Arama TÜM sette çalışır; yalnızca gösterim ilk N ile sınırlanır (daraltınca hepsi bulunur).
+  const RENDER_CAP = 300;
+  const shown = filtered.slice(0, RENDER_CAP);
+  const moreCount = filtered.length - shown.length;
   const qTrim = q.trim();
   const showCustom = allowCustom && qTrim !== "" && !options.some((o) => o.label.toLowerCase() === qTrim.toLowerCase());
   const pick = (v: string) => { onChange(v); setOpen(false); setQ(""); };
@@ -82,12 +87,13 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
           <div className="max-h-56 overflow-auto overscroll-contain p-1">
             <button type="button" onClick={() => pick("")}
               className="block w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent">{allLabel}</button>
-            {filtered.map((o) => (
+            {shown.map((o) => (
               <button key={o.value} type="button" onClick={() => pick(o.value)}
                 className={cn("flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-accent", o.value === value && "bg-accent")}>
                 <span className="truncate">{o.label}</span>{o.value === value && <Check className="size-3.5 shrink-0" />}
               </button>
             ))}
+            {moreCount > 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">…ve {moreCount.toLocaleString("tr-TR")} sonuç daha. Aramayı daraltın.</p>}
             {showCustom && (
               <button type="button" onClick={() => pick(qTrim)}
                 className="block w-full rounded px-2 py-1.5 text-left text-sm text-primary hover:bg-accent">
