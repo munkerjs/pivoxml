@@ -15,7 +15,7 @@ import { RangeSlider } from "@/components/ui/RangeSlider";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
@@ -31,11 +31,11 @@ const rowPricing = (r: MscRow) => computeMscPricing({
 interface Draft {
   name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
   priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
-  published: string; sold: string; channelId: string;
+  published: string; sold: string; channelId: string; priceDrop: string;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
-  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
+  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "", priceDrop: "",
 };
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
@@ -46,7 +46,7 @@ function toFilters(d: Draft): MscFilters {
     priceMin: n(d.priceMin), priceMax: n(d.priceMax), vat: s(d.vat), currency: s(d.currency),
     stockMin: n(d.stockMin), stockMax: n(d.stockMax), unit: s(d.unit),
     published: (d.published as "yes" | "no") || undefined, sold: (d.sold as "yes" | "no") || undefined,
-    channelId: s(d.channelId),
+    channelId: s(d.channelId), priceDrop: d.priceDrop === "1" || undefined,
   };
 }
 
@@ -210,10 +210,12 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     { accessorKey: "listPrice", header: "Liste Fiyatı", cell: ({ row }) => {
       const r = row.original;
       const dts = [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num).filter((d) => d > 0);
-      if (dts.length === 0) return fmtPrice(r.listPrice, r.costCurrency);
+      const trend = <PriceTrend cur={num(r.listPrice)} prev={r.prevListPrice != null ? num(r.prevListPrice) : null} currency={r.costCurrency} />;
+      if (dts.length === 0) return <span className="inline-flex items-center whitespace-nowrap">{trend}{fmtPrice(r.listPrice, r.costCurrency)}</span>;
       const after = applyDiscounts(num(r.listPrice), dts);
       return (
-        <span className="whitespace-nowrap" title={`İskonto sonrası fiyat. Liste: ${fmtPrice(r.listPrice, r.costCurrency)} · Uygulanan iskonto: ${dts.map((d) => `%${d}`).join(" + ")}`}>
+        <span className="inline-flex items-center whitespace-nowrap" title={`İskonto sonrası fiyat. Liste: ${fmtPrice(r.listPrice, r.costCurrency)} · Uygulanan iskonto: ${dts.map((d) => `%${d}`).join(" + ")}`}>
+          {trend}
           <span className="mr-1 text-muted-foreground line-through">{fmtPrice(r.listPrice, r.costCurrency)}</span>
           <span className="font-medium">{fmtPrice(after.toFixed(2), r.costCurrency)}</span>
         </span>
@@ -293,6 +295,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
       </div>
       {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
+      <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceDrop} onChange={(v) => set("priceDrop", v)} options={[{ value: "1", label: "Fiyatı düşenler" }]} allLabel="Tümü" /></Field>
       {sold && (
         <Field label="Kanal (Site / Pazaryeri)">
           <SearchSelect value={draft.channelId} onChange={(v) => set("channelId", v)} allLabel="Tüm kanallar"
@@ -390,6 +393,20 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><Label>{label}</Label>{children}</div>;
+}
+
+/** Tedarikçi fiyatının bir önceki okumaya göre yönü: düştü (yeşil ▼) / arttı (kırmızı ▲). prev yoksa/eşitse gösterme. */
+function PriceTrend({ cur, prev, currency }: { cur: number; prev: number | null; currency: string | null }) {
+  if (prev == null || !(prev > 0) || !(cur > 0) || cur === prev) return null;
+  const down = cur < prev;
+  const pct = Math.abs((cur - prev) / prev) * 100;
+  return (
+    <span
+      title={`Tedarikçi fiyatı ${down ? "düştü" : "arttı"} — Önceki: ${fmtPrice(String(prev), currency)} → Şimdi: ${fmtPrice(String(cur), currency)} (${down ? "−" : "+"}%${pct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })})`}
+      className={`mr-1 inline-flex items-center gap-0.5 rounded px-1 py-px text-[10px] font-bold tabular-nums ${down ? "bg-emerald-500/15 text-emerald-600" : "bg-rose-500/15 text-rose-600"}`}>
+      {down ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />}%{pct.toLocaleString("tr-TR", { maximumFractionDigits: 0 })}
+    </span>
+  );
 }
 
 /** Çift-tık hızlı marj düzenleme: tip + değer değiştir, canlı satış fiyatı önizle, kaydet + sitelere gönder. */

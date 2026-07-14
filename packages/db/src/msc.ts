@@ -292,6 +292,7 @@ export interface MscInput {
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
+  prevListPrice?: string | null; // kaynak feed ürününün bir önceki okunan fiyatı (fiyat düştü/arttı göstergesi için)
   priceStrategy: "cheapest" | "primary" | "manual"; stockStrategy: "sum" | "price_source" | "max"; // çoklu tedarikçi kaynak stratejisi
   repricePrice: string | null; // scraper motorunun hesapladığı repriced KDV-hariç satış fiyatı (min marj ile taban sınırlı)
 }
@@ -556,6 +557,8 @@ export interface MscFilters {
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
   /** Şüpheli ürünler raporu: KDV oranı yok/0 · kategori boş · barkod boş. */
   noVat?: boolean; noCategory?: boolean; noBarcode?: boolean;
+  /** Yalnız son okumada tedarikçi fiyatı DÜŞEN ürünler (feed geçmişine göre). */
+  priceDrop?: boolean;
   published?: "yes" | "no"; sold?: "yes" | "no";
   /** Belirli bir kanalda (site/pazaryeri) canlı yayında olanlar. */
   channelId?: string;
@@ -633,6 +636,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.noVat) conds.push(sql`coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0`);
     if (f.noCategory) conds.push(sql`coalesce(trim(${c.category}), '') = ''`);
     if (f.noBarcode) conds.push(sql`coalesce(trim(${c.barcode}), '') = ''`);
+    // Fiyatı düşenler: kaynak feed ürününün son okunan fiyatı (list_price) bir önceki geçmiş kaydından küçük.
+    if (f.priceDrop) conds.push(sql`${c.listPrice} < (select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id order by h.recorded_at desc offset 1 limit 1)`);
     if (f.published === "yes") conds.push(eq(c.published, true));
     if (f.published === "no") conds.push(eq(c.published, false));
     if (f.sold === "yes") conds.push(soldExists);
@@ -651,6 +656,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const rows = await tx.select({
       ...getTableColumns(c),
       publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`,
+      // Kaynak feed ürününün BİR ÖNCEKİ okunan fiyatı (fiyat geçmişi 2. en yeni kayıt) → grid'de düştü/arttı göstergesi.
+      prevListPrice: sql<string | null>`(select h.price::text from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id order by h.recorded_at desc offset 1 limit 1)`,
     }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as unknown as MscRow[], total };
   });
