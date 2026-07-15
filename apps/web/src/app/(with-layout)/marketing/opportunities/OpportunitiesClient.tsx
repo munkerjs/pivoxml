@@ -64,6 +64,11 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
           <Button variant="outline" onClick={loadCats}>Uygula</Button>
         </div>
         <ScoreWeightsPanel initial={weights} onSaved={setWeights} />
+        <div className="flex items-start gap-1.5 text-xs text-muted-foreground"
+          title={`Potansiyel kâr = bu kategorideki her ürünün (₺ fiyatı × hedef marj oranı) toplamı.\nÖr. hedef marj %${mType === "percent" ? mValue : "…"} ise: Σ (dönüştürülmüş ₺ fiyat × marj).\nBu birim-başı potansiyel kârdır — garanti satış/ciro değildir.`}>
+          <HelpCircle className="mt-0.5 size-3.5 shrink-0" />
+          <span><strong>Potansiyel kâr nasıl hesaplanır?</strong> Kategorideki her ürünün (₺ fiyatı × hedef marj oranı) toplamıdır — birim-başı potansiyel kâr, garanti satış/ciro değildir.</span>
+        </div>
       </CardContent></Card>
 
       {!selectedCat ? (
@@ -74,10 +79,6 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
               <div className="flex items-center justify-between"><span className="font-medium">{c.category}</span><Badge variant="secondary">skor {c.avgScore}</Badge></div>
               <div className="mt-2 text-sm text-muted-foreground">{c.productCount.toLocaleString("tr-TR")} ürün · veri %{c.avgDataQuality}</div>
               <div className="mt-1 text-sm font-medium text-emerald-600">Potansiyel kâr: {fmtTRY(c.potentialProfit)}</div>
-              <div className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground"
-                title={`Potansiyel kâr = bu kategorideki her ürünün (₺ fiyatı × hedef marj oranı) toplamı.\nÖr. hedef marj %${mType === "percent" ? mValue : "…"} ise: Σ (dönüştürülmüş ₺ fiyat × marj).\nBu birim-başı potansiyel kârdır — garanti satış/ciro değildir.`}>
-                <HelpCircle className="size-3" /> Potansiyel kâr nasıl hesaplanır?
-              </div>
             </button>
           ))}
           {shownCats && shownCats.length === 0 && <p className="text-sm text-muted-foreground">{cats && cats.length > 0 ? "Bu minimum ürün sayısını karşılayan kategori yok." : "Havuzda işleme alınabilir ürün bulunamadı."}</p>}
