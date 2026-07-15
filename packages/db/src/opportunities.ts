@@ -125,24 +125,50 @@ export interface OpportunityCategory {
   opportunityScore: number;
 }
 
-export async function getOpportunityCategories(tenantId: string, opts: { targetMarginType: OppMarginType; targetMarginValue: number; weights: OpportunityWeights }): Promise<OpportunityCategory[]> {
+export interface OpportunityCategoriesQuery {
+  targetMarginType: OppMarginType; targetMarginValue: number; weights: OpportunityWeights;
+  pageIndex: number; pageSize: number;
+  sort?: { id: string; desc: boolean };
+  minCount?: number;
+  search?: string;
+}
+
+export async function getOpportunityCategories(tenantId: string, q: OpportunityCategoriesQuery): Promise<{ rows: OpportunityCategory[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.feedProducts;
-    const score = sellabilityScoreSql(opts.weights, opts.targetMarginType, opts.targetMarginValue, true);
-    const mp = marginPct(opts.targetMarginType, opts.targetMarginValue);
+    const score = sellabilityScoreSql(q.weights, q.targetMarginType, q.targetMarginValue, true);
+    const mp = marginPct(q.targetMarginType, q.targetMarginValue);
     const dq = sql`((jsonb_array_length(${p.images}) > 0)::int + (coalesce(${p.gtin},'') <> '')::int + (coalesce(${p.category},'') <> '')::int + (coalesce(${p.brand},'') <> '')::int + (coalesce(${p.description},'') <> '')::int) / 5.0`;
     const catExpr = sql<string>`coalesce(NULLIF(${p.category},''), 'Kategorisiz')`;
-    const where = and(
+    const conds: SQL[] = [
       sql`${p.removedAt} IS NULL`,
       sql`NOT EXISTS (select 1 from master_stock_cards mm where mm.source_feed_product_id = ${p.id})`,
-    );
+    ];
+    if (q.search) conds.push(sql`coalesce(${p.category},'') ILIKE ${"%" + q.search + "%"}`);
+    const where = and(...conds);
+    const minC = q.minCount && q.minCount > 0 ? q.minCount : 1;
+    const having = sql`count(*) >= ${minC}`;
+
+    // Toplam kategori (grup) sayısı — HAVING filtresi dâhil.
+    const sub = tx.select({ c: catExpr }).from(p).where(where).groupBy(catExpr).having(having).as("sub");
+    const [{ value: total }] = await tx.select({ value: sql<number>`count(*)::int` }).from(sub);
+
+    // Sıralama: sütun + yön (varsayılan skor azalan).
+    const orderExpr = q.sort?.id === "category" ? catExpr
+      : q.sort?.id === "productCount" ? sql`count(*)`
+      : q.sort?.id === "avgDataQuality" ? sql`avg(${dq})`
+      : q.sort?.id === "potentialProfit" ? sql`sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0)`
+      : sql`avg(${score})`;
+    const orderBy = q.sort && !q.sort.desc ? sql`${orderExpr} asc` : sql`${orderExpr} desc`;
+
     const rows = await tx.select({
       category: catExpr,
       productCount: sql<number>`count(*)::int`,
       avgScore: sql<number>`round(avg(${score}))::int`,
       avgDataQuality: sql<number>`round(avg(${dq}) * 100)::int`,
       potentialProfit: sql<string>`round(sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0), 2)::text`,
-    }).from(p).where(where).groupBy(catExpr).orderBy(sql`avg(${score}) desc`);
-    return rows.map((r) => ({ ...r, opportunityScore: r.avgScore })) as OpportunityCategory[];
+    }).from(p).where(where).groupBy(catExpr).having(having).orderBy(orderBy).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+
+    return { rows: rows.map((r) => ({ ...r, opportunityScore: r.avgScore })) as OpportunityCategory[], total };
   });
 }

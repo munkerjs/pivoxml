@@ -58,11 +58,27 @@ test("categories aggregate product count + potential profit, opportunity-sorted"
   await upsertFeedProduct(tenantId, { feedId, matchValue: "K2", name: "Defter", category: "Kırtasiye", price: "20", priceConverted: "20", currency: "TRY", vat: "20", stock: 5, gtin: "8690000000011", brand: "X", description: "d", images: ["d.jpg"], dataHash: "k2" });
 
   const { getOpportunityCategories, DEFAULT_OPPORTUNITY_WEIGHTS } = await import("../src/opportunities");
-  const cats = await getOpportunityCategories(tenantId, { targetMarginType: "percent", targetMarginValue: 40, weights: DEFAULT_OPPORTUNITY_WEIGHTS });
+  const { rows: cats, total } = await getOpportunityCategories(tenantId, { targetMarginType: "percent", targetMarginValue: 40, weights: DEFAULT_OPPORTUNITY_WEIGHTS, pageIndex: 0, pageSize: 50 });
   const oto = cats.find((c) => c.category === "Oto");
   const kirtasiye = cats.find((c) => c.category === "Kırtasiye");
   expect(oto?.productCount).toBe(1);
   expect(kirtasiye?.productCount).toBe(2);
   expect(Number(oto?.potentialProfit)).toBeGreaterThan(0);
-  for (let i = 1; i < cats.length; i++) expect(cats[i - 1].opportunityScore).toBeGreaterThanOrEqual(cats[i].opportunityScore);
+  expect(total).toBe(cats.length); // toplam = tüm kategoriler (min sayı yok)
+  // Varsayılan sıralama skor azalan
+  for (let i = 1; i < cats.length; i++) expect(cats[i - 1].avgScore).toBeGreaterThanOrEqual(cats[i].avgScore);
+});
+
+test("categories: minCount filters out small categories + sort by productCount asc", async () => {
+  const { getOpportunityCategories, DEFAULT_OPPORTUNITY_WEIGHTS } = await import("../src/opportunities");
+  // minCount=2 → yalnız Kırtasiye (2 ürün) kalır; Oto(1)/Kategorisiz(1) düşer.
+  const min2 = await getOpportunityCategories(tenantId, { targetMarginType: "percent", targetMarginValue: 40, weights: DEFAULT_OPPORTUNITY_WEIGHTS, pageIndex: 0, pageSize: 50, minCount: 2 });
+  expect(min2.rows.every((c) => c.productCount >= 2)).toBe(true);
+  expect(min2.rows.some((c) => c.category === "Kırtasiye")).toBe(true);
+  expect(min2.rows.some((c) => c.category === "Oto")).toBe(false);
+  expect(min2.total).toBe(min2.rows.length);
+
+  // productCount artan sıralama
+  const asc = await getOpportunityCategories(tenantId, { targetMarginType: "percent", targetMarginValue: 40, weights: DEFAULT_OPPORTUNITY_WEIGHTS, pageIndex: 0, pageSize: 50, sort: { id: "productCount", desc: false } });
+  for (let i = 1; i < asc.rows.length; i++) expect(asc.rows[i - 1].productCount).toBeLessThanOrEqual(asc.rows[i].productCount);
 });

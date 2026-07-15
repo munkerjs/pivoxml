@@ -16,6 +16,10 @@ import { BuildStoreModal } from "./BuildStoreModal";
 import { fetchOpportunityCategories, fetchPotentialProducts, type Margin } from "./actions";
 
 const fmtTRY = (v: number | string) => `₺ ${Number(v).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
+const scoreBadge = (s: number) => {
+  const v: "success" | "secondary" | "outline" = s >= 70 ? "success" : s >= 40 ? "secondary" : "outline";
+  return <Badge variant={v}>{s}</Badge>;
+};
 
 export function OpportunitiesClient({ initialWeights }: { initialWeights: OpportunityWeights }) {
   const [mType, setMType] = React.useState<Margin["type"]>("percent");
@@ -23,19 +27,26 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
   const [minCount, setMinCount] = React.useState("");
   const margin: Margin = React.useMemo(() => ({ type: mType, value: Number(mValue) || 0 }), [mType, mValue]);
   const [weights, setWeights] = React.useState(initialWeights);
-  const [cats, setCats] = React.useState<OpportunityCategory[] | null>(null);
   const [selectedCat, setSelectedCat] = React.useState<string | null>(null);
   const [selIds, setSelIds] = React.useState<string[]>([]);
-  const [reloadKey, setReloadKey] = React.useState(0);
+  const [reloadKey, setReloadKey] = React.useState(0);       // ürün grid'i (Layer 2)
+  const [catReloadKey, setCatReloadKey] = React.useState(0); // kategori grid'i (Layer 1)
   const [buildOpen, setBuildOpen] = React.useState(false);
 
-  const loadCats = React.useCallback(() => { fetchOpportunityCategories(margin).then(setCats); }, [margin]);
-  React.useEffect(() => { loadCats(); }, [loadCats, weights]);
+  const drill = (cat: string) => { setSelectedCat(cat); setSelIds([]); setReloadKey((k) => k + 1); };
+  const onWeightsSaved = (w: OpportunityWeights) => { setWeights(w); setCatReloadKey((k) => k + 1); };
 
-  // Minimum ürün sayısı: az ürünlü kategorileri gizle (mağaza kurmaya değmez).
-  const shownCats = React.useMemo(() => cats?.filter((c) => c.productCount >= (Number(minCount) || 0)), [cats, minCount]);
+  const catColumns = React.useMemo<ColumnDef<OpportunityCategory, unknown>[]>(() => [
+    { accessorKey: "category", header: "Kategori", cell: ({ row }) => (
+      <button type="button" onClick={() => drill(row.original.category)} className="block max-w-[280px] truncate text-left font-medium text-primary hover:underline">{row.original.category}</button>
+    ) },
+    { accessorKey: "productCount", header: "Ürün Sayısı", cell: ({ getValue }) => (getValue() as number).toLocaleString("tr-TR") },
+    { accessorKey: "avgScore", header: "Skor", cell: ({ getValue }) => scoreBadge(getValue() as number) },
+    { accessorKey: "avgDataQuality", header: "Veri Kalitesi", cell: ({ getValue }) => `%${getValue() as number}` },
+    { accessorKey: "potentialProfit", header: "Potansiyel Kâr", cell: ({ row }) => <span className="font-medium text-emerald-600">{fmtTRY(row.original.potentialProfit)}</span> },
+  ], []);
 
-  const columns = React.useMemo<ColumnDef<PotentialProductRow, unknown>[]>(() => [
+  const prodColumns = React.useMemo<ColumnDef<PotentialProductRow, unknown>[]>(() => [
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
       const img = row.original.images?.[0];
       // eslint-disable-next-line @next/next/no-img-element
@@ -45,11 +56,7 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
     { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "priceConverted", header: "Fiyat (₺)", cell: ({ row }) => row.original.priceConverted ? fmtTRY(row.original.priceConverted) : "—" },
     { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
-    { accessorKey: "score", header: "Skor", cell: ({ getValue }) => {
-      const s = getValue() as number;
-      const v: "success" | "secondary" | "outline" = s >= 70 ? "success" : s >= 40 ? "secondary" : "outline";
-      return <Badge variant={v}>{s}</Badge>;
-    } },
+    { accessorKey: "score", header: "Skor", cell: ({ getValue }) => scoreBadge(getValue() as number) },
   ], []);
 
   return (
@@ -61,9 +68,9 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
           </div>
           <div className="space-y-1"><Label>Değer</Label><Input type="number" value={mValue} onChange={(e) => setMValue(e.target.value)} className="w-28" /></div>
           <div className="space-y-1"><Label>Minimum Ürün Sayısı</Label><Input type="number" min={0} value={minCount} onChange={(e) => setMinCount(e.target.value)} className="w-36" placeholder="hepsi" /></div>
-          <Button variant="outline" onClick={loadCats}>Uygula</Button>
+          <Button variant="outline" onClick={() => setCatReloadKey((k) => k + 1)}>Uygula</Button>
         </div>
-        <ScoreWeightsPanel initial={weights} onSaved={setWeights} />
+        <ScoreWeightsPanel initial={weights} onSaved={onWeightsSaved} />
         <div className="flex items-start gap-1.5 text-xs text-muted-foreground"
           title={`Potansiyel kâr = bu kategorideki her ürünün (₺ fiyatı × hedef marj oranı) toplamı.\nÖr. hedef marj %${mType === "percent" ? mValue : "…"} ise: Σ (dönüştürülmüş ₺ fiyat × marj).\nBu birim-başı potansiyel kârdır — garanti satış/ciro değildir.`}>
           <HelpCircle className="mt-0.5 size-3.5 shrink-0" />
@@ -72,18 +79,17 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
       </CardContent></Card>
 
       {!selectedCat ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {shownCats?.map((c) => (
-            <button key={c.category} type="button" onClick={() => { setSelectedCat(c.category); setSelIds([]); setReloadKey((k) => k + 1); }}
-              className="rounded-xl border p-4 text-left transition-colors hover:border-primary/50">
-              <div className="flex items-center justify-between"><span className="font-medium">{c.category}</span><Badge variant="secondary">skor {c.avgScore}</Badge></div>
-              <div className="mt-2 text-sm text-muted-foreground">{c.productCount.toLocaleString("tr-TR")} ürün · veri %{c.avgDataQuality}</div>
-              <div className="mt-1 text-sm font-medium text-emerald-600">Potansiyel kâr: {fmtTRY(c.potentialProfit)}</div>
-            </button>
-          ))}
-          {shownCats && shownCats.length === 0 && <p className="text-sm text-muted-foreground">{cats && cats.length > 0 ? "Bu minimum ürün sayısını karşılayan kategori yok." : "Havuzda işleme alınabilir ürün bulunamadı."}</p>}
-          {cats === null && <p className="text-sm text-muted-foreground">Yükleniyor…</p>}
-        </div>
+        <Card><CardContent>
+          <DataGrid<OpportunityCategory>
+            columns={catColumns}
+            fetcher={(q: DataGridQuery) => fetchOpportunityCategories({ pageIndex: q.pageIndex, pageSize: q.pageSize, margin, minCount: Number(minCount) || 0, sort: q.sorting[0], search: q.globalFilter || undefined })}
+            getRowId={(r) => r.category}
+            reloadKey={catReloadKey}
+            defaultSort={[{ id: "avgScore", desc: true }]}
+            searchPlaceholder="Kategori ara"
+            onRowDoubleClick={(r) => drill(r.category)}
+          />
+        </CardContent></Card>
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -101,7 +107,7 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
           )}
           <Card><CardContent>
             <DataGrid<PotentialProductRow>
-              columns={columns}
+              columns={prodColumns}
               fetcher={(q: DataGridQuery) => fetchPotentialProducts({ pageIndex: q.pageIndex, pageSize: q.pageSize, margin, category: selectedCat!, search: q.globalFilter || undefined })}
               getRowId={(r) => r.id}
               enableSelection

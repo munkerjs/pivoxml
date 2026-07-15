@@ -7,11 +7,14 @@ import { currentTenantId } from "@/lib/tenant";
 
 export interface Margin { type: OppMarginType; value: number }
 
-export async function fetchOpportunityCategories(margin: Margin): Promise<OpportunityCategory[]> {
+export async function fetchOpportunityCategories(args: { pageIndex: number; pageSize: number; margin: Margin; sort?: { id: string; desc: boolean }; minCount?: number; search?: string }): Promise<{ rows: OpportunityCategory[]; total: number }> {
   const tid = await currentTenantId();
-  if (!tid) return [];
+  if (!tid) return { rows: [], total: 0 };
   const weights = await getOpportunityWeights(tid);
-  return getOpportunityCategories(tid, { targetMarginType: margin.type, targetMarginValue: margin.value, weights });
+  return getOpportunityCategories(tid, {
+    targetMarginType: args.margin.type, targetMarginValue: args.margin.value, weights,
+    pageIndex: args.pageIndex, pageSize: args.pageSize, sort: args.sort, minCount: args.minCount, search: args.search,
+  });
 }
 
 export async function fetchPotentialProducts(args: { pageIndex: number; pageSize: number; margin: Margin; category?: string; search?: string }): Promise<{ rows: PotentialProductRow[]; total: number }> {
