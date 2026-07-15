@@ -174,3 +174,5 @@ export {
   listSubscriptionsForMailCron, markSubscriptionMailSent,
 } from "./export-feeds";
 export type { ExportFeedRow, ExportFeedInput, ExportField, ExportCurrency, ExportItemRow, SubscriptionMailRow, ExportRules, ExportRuleCondition } from "./export-feeds";
+export { getOpportunityWeights, updateOpportunityWeights, DEFAULT_OPPORTUNITY_WEIGHTS, getOpportunityCategories, listPotentialProductsPage, sellabilityScoreSql } from "./opportunities";
+export type { OpportunityWeights, OpportunityCategory, PotentialProductRow, PotentialProductsQuery, OppMarginType } from "./opportunities";
