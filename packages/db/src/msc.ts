@@ -680,12 +680,12 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
  * Seçili havuz ürünlerini toplu MSC'ye çevirir (soru sormadan, mirasla).
  * Zaten MSC'si olanlar atlanır. Fiyat/stok kural bazlı canlı güncellenecek; taslak olarak published=true.
  */
-export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[]): Promise<{ created: number; skipped: number }> {
-  if (productIds.length === 0) return { created: 0, skipped: 0 };
+export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[], targetMargin?: { type: MscMarginType; value: number }): Promise<{ created: number; skipped: number; mscIds: string[] }> {
+  if (productIds.length === 0) return { created: 0, skipped: 0, mscIds: [] };
   return withTenant(tenantId, async (tx) => {
     const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers, msc = schema.masterStockCards;
     const products = await tx.select().from(fp).where(inArray(fp.id, productIds));
-    if (products.length === 0) return { created: 0, skipped: 0 };
+    if (products.length === 0) return { created: 0, skipped: 0, mscIds: [] };
     const existing = await tx.select({ src: msc.sourceFeedProductId }).from(msc).where(inArray(msc.sourceFeedProductId, productIds));
     const done = new Set(existing.map((e) => e.src));
     // Feed → supplier eşlemesi + feed/tedarikçi varsayılan marjı + iskonto ayarı
@@ -713,7 +713,9 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
         listPrice: p.price, costCurrency: p.currency || "TRY", fxRate,
         discount1: useDiscounts ? p.discount1 : null, discount2: useDiscounts ? p.discount2 : null, discount3: useDiscounts ? p.discount3 : null, discount4: useDiscounts ? p.discount4 : null, discount5: useDiscounts ? p.discount5 : null,
         supplierMargin: margin,
-        marginType: "percent" as const, vatRate: p.vat, saleCurrency: "TRY",
+        // Hedef marj verildiyse kullanıcının kendi kâr değeri (marginValue) olarak set edilir; verilmezse boş kalır.
+        marginType: (targetMargin?.type ?? "percent") as MscMarginType, marginValue: targetMargin ? String(targetMargin.value) : null,
+        vatRate: p.vat, saleCurrency: "TRY",
         // Min. Sipariş Adedi → Adet Artış Miktarı (orderIncrement); min stok her zaman 1; max stok = stok kadar.
         stock: p.stock ?? 0, minStock: 1, maxStock: p.stock ?? 1, orderIncrement: p.minOrder ?? 1, unit: p.stockUnit,
         weight: p.weight, en: p.en, boy: p.boy, yukseklik: p.yukseklik, extraShipping: p.extraShipping,
@@ -722,7 +724,11 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
         lockedFields: [] as string[],
       };
     });
-    if (values.length) await tx.insert(msc).values(values as (typeof schema.masterStockCards.$inferInsert)[]);
-    return { created: values.length, skipped: products.length - values.length };
+    let mscIds: string[] = [];
+    if (values.length) {
+      const inserted = await tx.insert(msc).values(values as (typeof schema.masterStockCards.$inferInsert)[]).returning({ id: msc.id });
+      mscIds = inserted.map((r) => r.id);
+    }
+    return { created: values.length, skipped: products.length - values.length, mscIds };
   });
 }
