@@ -82,3 +82,22 @@ test("categories: minCount filters out small categories + sort by productCount a
   const asc = await getOpportunityCategories(tenantId, { targetMarginType: "percent", targetMarginValue: 40, weights: DEFAULT_OPPORTUNITY_WEIGHTS, pageIndex: 0, pageSize: 50, sort: { id: "productCount", desc: false } });
   for (let i = 1; i < asc.rows.length; i++) expect(asc.rows[i - 1].productCount).toBeLessThanOrEqual(asc.rows[i].productCount);
 });
+
+test("product filters: brand + price range + facets + category bounds", async () => {
+  const { listPotentialProductsPage, getPotentialProductFacets, getOpportunityCategoryBounds, DEFAULT_OPPORTUNITY_WEIGHTS } = await import("../src/opportunities");
+  const base = { pageIndex: 0, pageSize: 50, targetMarginType: "percent" as const, targetMarginValue: 40, weights: DEFAULT_OPPORTUNITY_WEIGHTS, category: "Kırtasiye" };
+
+  // Kırtasiye'de 2 ürün (K1=10₺, K2=20₺), ikisi de marka "X".
+  const brandX = await listPotentialProductsPage(tenantId, { ...base, brand: "X" });
+  expect(brandX.total).toBe(2);
+
+  const cheap = await listPotentialProductsPage(tenantId, { ...base, priceMax: 15 });
+  expect(cheap.rows.map((r) => r.matchValue)).toEqual(["K1"]);
+
+  const facets = await getPotentialProductFacets(tenantId, { category: "Kırtasiye" });
+  expect(facets.brands).toContain("X");
+  expect(facets.priceBounds.max).toBeGreaterThanOrEqual(20);
+
+  const bounds = await getOpportunityCategoryBounds(tenantId, { targetMarginType: "percent", targetMarginValue: 40 });
+  expect(bounds.productCountMax).toBeGreaterThanOrEqual(2);
+});

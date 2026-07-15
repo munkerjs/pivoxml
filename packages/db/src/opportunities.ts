@@ -82,6 +82,12 @@ export interface PotentialProductsQuery {
   weights: OpportunityWeights;
   category?: string;
   search?: string;
+  /** İç filtreler */
+  imageFilter?: "with" | "without"; brand?: string;
+  priceMin?: number; priceMax?: number;
+  stockMin?: number; stockMax?: number;
+  scoreMin?: number; scoreMax?: number;
+  sort?: { id: string; desc: boolean };
 }
 export interface PotentialProductRow {
   id: string; feedId: string; matchValue: string; name: string | null; sku: string | null;
@@ -89,7 +95,7 @@ export interface PotentialProductRow {
   currency: string | null; vat: string | null; stock: number | null; images: string[]; score: number;
 }
 
-/** İşleme alınmamış (MSC'si yok), kaldırılmamış havuz ürünleri; satılabilirlik skoruna göre azalan sayfa. */
+/** İşleme alınmamış (MSC'si yok), kaldırılmamış havuz ürünleri; satılabilirlik skoruna göre (varsayılan) sıralı sayfa. */
 export async function listPotentialProductsPage(tenantId: string, q: PotentialProductsQuery): Promise<{ rows: PotentialProductRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.feedProducts;
@@ -100,15 +106,53 @@ export async function listPotentialProductsPage(tenantId: string, q: PotentialPr
     ];
     if (q.category) conds.push(sql`coalesce(${p.category},'') = ${q.category}`);
     if (q.search) conds.push(sql`${p.name} ILIKE ${"%" + q.search + "%"}`);
+    if (q.imageFilter === "with") conds.push(sql`jsonb_array_length(${p.images}) > 0`);
+    if (q.imageFilter === "without") conds.push(sql`jsonb_array_length(${p.images}) = 0`);
+    if (q.brand) conds.push(sql`${p.brand} = ${q.brand}`);
+    if (q.priceMin != null) conds.push(sql`${p.priceConverted} >= ${q.priceMin}`);
+    if (q.priceMax != null) conds.push(sql`${p.priceConverted} <= ${q.priceMax}`);
+    if (q.stockMin != null) conds.push(sql`${p.stock} >= ${q.stockMin}`);
+    if (q.stockMax != null) conds.push(sql`${p.stock} <= ${q.stockMax}`);
+    if (q.scoreMin != null) conds.push(sql`${scoreExpr} >= ${q.scoreMin}`);
+    if (q.scoreMax != null) conds.push(sql`${scoreExpr} <= ${q.scoreMax}`);
     const where = and(...conds);
     const [{ value: total }] = await tx.select({ value: sql<number>`count(*)::int` }).from(p).where(where);
+    const orderExpr = q.sort?.id === "name" ? sql`${p.name}`
+      : q.sort?.id === "brand" ? sql`${p.brand}`
+      : q.sort?.id === "priceConverted" ? sql`${p.priceConverted}`
+      : q.sort?.id === "stock" ? sql`${p.stock}`
+      : scoreExpr;
+    const orderBy = q.sort && !q.sort.desc ? sql`${orderExpr} asc` : sql`${orderExpr} desc`;
     const rows = await tx.select({
       id: p.id, feedId: p.feedId, matchValue: p.matchValue, name: p.name, sku: p.sku,
       brand: p.brand, category: p.category, price: p.price, priceConverted: p.priceConverted,
       currency: p.currency, vat: p.vat, stock: p.stock, images: p.images,
       score: scoreExpr,
-    }).from(p).where(where).orderBy(desc(scoreExpr)).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    }).from(p).where(where).orderBy(orderBy).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as PotentialProductRow[], total };
+  });
+}
+
+/** İç filtre paneli için: seçili kategorideki markalar + fiyat/stok sınırları (işleme alınmamış havuz). */
+export async function getPotentialProductFacets(tenantId: string, opts: { category?: string }): Promise<{ brands: string[]; priceBounds: { min: number; max: number }; stockBounds: { min: number; max: number } }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts;
+    const conds: SQL[] = [
+      sql`${p.removedAt} IS NULL`,
+      sql`NOT EXISTS (select 1 from master_stock_cards mm where mm.source_feed_product_id = ${p.id})`,
+    ];
+    if (opts.category) conds.push(sql`coalesce(${p.category},'') = ${opts.category}`);
+    const where = and(...conds);
+    const brandRows = await tx.select({ b: p.brand }).from(p).where(and(where, sql`coalesce(${p.brand},'') <> ''`)).groupBy(p.brand).orderBy(sql`${p.brand} asc`);
+    const [b] = await tx.select({
+      lo: sql<number>`coalesce(floor(min(${p.priceConverted})),0)`, hi: sql<number>`coalesce(ceil(max(${p.priceConverted})),0)`,
+      slo: sql<number>`coalesce(min(${p.stock}),0)`, shi: sql<number>`coalesce(max(${p.stock}),0)`,
+    }).from(p).where(where);
+    return {
+      brands: brandRows.map((r) => r.b).filter((x): x is string => !!x),
+      priceBounds: { min: Number(b?.lo ?? 0), max: Number(b?.hi ?? 0) },
+      stockBounds: { min: Number(b?.slo ?? 0), max: Number(b?.shi ?? 0) },
+    };
   });
 }
 
@@ -131,6 +175,11 @@ export interface OpportunityCategoriesQuery {
   sort?: { id: string; desc: boolean };
   minCount?: number;
   search?: string;
+  /** Aralık filtreleri (grup metrikleri üzerinde — HAVING). */
+  productCountMin?: number; productCountMax?: number;
+  scoreMin?: number; scoreMax?: number;
+  dataQualityMin?: number; dataQualityMax?: number;
+  profitMin?: number; profitMax?: number;
 }
 
 export async function getOpportunityCategories(tenantId: string, q: OpportunityCategoriesQuery): Promise<{ rows: OpportunityCategory[]; total: number }> {
@@ -146,8 +195,18 @@ export async function getOpportunityCategories(tenantId: string, q: OpportunityC
     ];
     if (q.search) conds.push(sql`coalesce(${p.category},'') ILIKE ${"%" + q.search + "%"}`);
     const where = and(...conds);
-    const minC = q.minCount && q.minCount > 0 ? q.minCount : 1;
-    const having = sql`count(*) >= ${minC}`;
+    const profitExpr = sql`sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0)`;
+    const havingConds: SQL[] = [sql`count(*) >= 1`];
+    const minC = q.productCountMin ?? (q.minCount && q.minCount > 0 ? q.minCount : undefined);
+    if (minC != null) havingConds.push(sql`count(*) >= ${minC}`);
+    if (q.productCountMax != null) havingConds.push(sql`count(*) <= ${q.productCountMax}`);
+    if (q.scoreMin != null) havingConds.push(sql`round(avg(${score})) >= ${q.scoreMin}`);
+    if (q.scoreMax != null) havingConds.push(sql`round(avg(${score})) <= ${q.scoreMax}`);
+    if (q.dataQualityMin != null) havingConds.push(sql`round(avg(${dq}) * 100) >= ${q.dataQualityMin}`);
+    if (q.dataQualityMax != null) havingConds.push(sql`round(avg(${dq}) * 100) <= ${q.dataQualityMax}`);
+    if (q.profitMin != null) havingConds.push(sql`${profitExpr} >= ${q.profitMin}`);
+    if (q.profitMax != null) havingConds.push(sql`${profitExpr} <= ${q.profitMax}`);
+    const having = and(...havingConds) as SQL;
 
     // Toplam kategori (grup) sayısı — HAVING filtresi dâhil.
     const sub = tx.select({ c: catExpr }).from(p).where(where).groupBy(catExpr).having(having).as("sub");
@@ -170,5 +229,27 @@ export async function getOpportunityCategories(tenantId: string, q: OpportunityC
     }).from(p).where(where).groupBy(catExpr).having(having).orderBy(orderBy).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
 
     return { rows: rows.map((r) => ({ ...r, opportunityScore: r.avgScore })) as OpportunityCategory[], total };
+  });
+}
+
+/** Kategori filtre slider'ları için sınırlar: ürün sayısı ve potansiyel kâr üst değerleri (skor/veri kalitesi 0–100 sabit). */
+export async function getOpportunityCategoryBounds(tenantId: string, opts: { targetMarginType: OppMarginType; targetMarginValue: number }): Promise<{ productCountMax: number; profitMax: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts;
+    const mp = marginPct(opts.targetMarginType, opts.targetMarginValue);
+    const catExpr = sql<string>`coalesce(NULLIF(${p.category},''), 'Kategorisiz')`;
+    const where = and(
+      sql`${p.removedAt} IS NULL`,
+      sql`NOT EXISTS (select 1 from master_stock_cards mm where mm.source_feed_product_id = ${p.id})`,
+    );
+    const sub = tx.select({
+      cnt: sql<number>`count(*)`.as("cnt"),
+      profit: sql<number>`sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0)`.as("profit"),
+    }).from(p).where(where).groupBy(catExpr).as("sub");
+    const [b] = await tx.select({
+      cmax: sql<number>`coalesce(max(${sub.cnt}), 0)::int`,
+      pmax: sql<number>`coalesce(ceil(max(${sub.profit})), 0)::int`,
+    }).from(sub);
+    return { productCountMax: Number(b?.cmax ?? 0), profitMax: Number(b?.pmax ?? 0) };
   });
 }
