@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock, LineChart } from "lucide-react";
 import { computeDesi } from "@/lib/shipping/desi";
 import { estimateForDesi } from "../../tools/shipping/actions";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
@@ -31,6 +31,7 @@ import { ProductAnalysisTab } from "@/components/msc/ProductAnalysisTab";
 import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
 import { HistoryTab } from "./HistoryTab";
+import { PriceStockHistory } from "./PriceStockHistory";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
@@ -492,7 +493,11 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               : <div className="divide-y rounded-lg border">{mpChannels.map(renderChannelRow)}</div>}
           </TabsContent>
 
-          <TabsContent value="gecmis" className="pt-4">
+          <TabsContent value="gecmis" className="space-y-4 pt-4">
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-sm font-medium"><LineChart className="size-4 text-muted-foreground" /> Fiyat &amp; Stok Değişim Geçmişi</p>
+              <PriceStockHistory mscId={msc.id} />
+            </div>
             <HistoryTab mscId={msc.id} />
           </TabsContent>
           </div>
