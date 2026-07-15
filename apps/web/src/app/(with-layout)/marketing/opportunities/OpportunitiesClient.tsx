@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Store, Info, ChevronLeft } from "lucide-react";
+import { Store, Info, ChevronLeft, HelpCircle } from "lucide-react";
 import { ScoreWeightsPanel } from "./ScoreWeightsPanel";
 import { BuildStoreModal } from "./BuildStoreModal";
 import { fetchOpportunityCategories, fetchPotentialProducts, type Margin } from "./actions";
@@ -20,6 +20,7 @@ const fmtTRY = (v: number | string) => `₺ ${Number(v).toLocaleString("tr-TR", 
 export function OpportunitiesClient({ initialWeights }: { initialWeights: OpportunityWeights }) {
   const [mType, setMType] = React.useState<Margin["type"]>("percent");
   const [mValue, setMValue] = React.useState("40");
+  const [minCount, setMinCount] = React.useState("");
   const margin: Margin = React.useMemo(() => ({ type: mType, value: Number(mValue) || 0 }), [mType, mValue]);
   const [weights, setWeights] = React.useState(initialWeights);
   const [cats, setCats] = React.useState<OpportunityCategory[] | null>(null);
@@ -30,6 +31,9 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
 
   const loadCats = React.useCallback(() => { fetchOpportunityCategories(margin).then(setCats); }, [margin]);
   React.useEffect(() => { loadCats(); }, [loadCats, weights]);
+
+  // Minimum ürün sayısı: az ürünlü kategorileri gizle (mağaza kurmaya değmez).
+  const shownCats = React.useMemo(() => cats?.filter((c) => c.productCount >= (Number(minCount) || 0)), [cats, minCount]);
 
   const columns = React.useMemo<ColumnDef<PotentialProductRow, unknown>[]>(() => [
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
@@ -56,6 +60,7 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
             <SearchSelect value={mType} onChange={(v) => setMType(v as Margin["type"])} options={[{ value: "percent", label: "Yüzde (%)" }, { value: "multiplier", label: "Katına (×)" }, { value: "fixed", label: "Sabit (₺)" }]} />
           </div>
           <div className="space-y-1"><Label>Değer</Label><Input type="number" value={mValue} onChange={(e) => setMValue(e.target.value)} className="w-28" /></div>
+          <div className="space-y-1"><Label>Minimum Ürün Sayısı</Label><Input type="number" min={0} value={minCount} onChange={(e) => setMinCount(e.target.value)} className="w-36" placeholder="hepsi" /></div>
           <Button variant="outline" onClick={loadCats}>Uygula</Button>
         </div>
         <ScoreWeightsPanel initial={weights} onSaved={setWeights} />
@@ -63,15 +68,19 @@ export function OpportunitiesClient({ initialWeights }: { initialWeights: Opport
 
       {!selectedCat ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {cats?.map((c) => (
+          {shownCats?.map((c) => (
             <button key={c.category} type="button" onClick={() => { setSelectedCat(c.category); setSelIds([]); setReloadKey((k) => k + 1); }}
               className="rounded-xl border p-4 text-left transition-colors hover:border-primary/50">
               <div className="flex items-center justify-between"><span className="font-medium">{c.category}</span><Badge variant="secondary">skor {c.avgScore}</Badge></div>
               <div className="mt-2 text-sm text-muted-foreground">{c.productCount.toLocaleString("tr-TR")} ürün · veri %{c.avgDataQuality}</div>
               <div className="mt-1 text-sm font-medium text-emerald-600">Potansiyel kâr: {fmtTRY(c.potentialProfit)}</div>
+              <div className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground"
+                title={`Potansiyel kâr = bu kategorideki her ürünün (₺ fiyatı × hedef marj oranı) toplamı.\nÖr. hedef marj %${mType === "percent" ? mValue : "…"} ise: Σ (dönüştürülmüş ₺ fiyat × marj).\nBu birim-başı potansiyel kârdır — garanti satış/ciro değildir.`}>
+                <HelpCircle className="size-3" /> Potansiyel kâr nasıl hesaplanır?
+              </div>
             </button>
           ))}
-          {cats && cats.length === 0 && <p className="text-sm text-muted-foreground">Havuzda işleme alınabilir ürün bulunamadı.</p>}
+          {shownCats && shownCats.length === 0 && <p className="text-sm text-muted-foreground">{cats && cats.length > 0 ? "Bu minimum ürün sayısını karşılayan kategori yok." : "Havuzda işleme alınabilir ürün bulunamadı."}</p>}
           {cats === null && <p className="text-sm text-muted-foreground">Yükleniyor…</p>}
         </div>
       ) : (
