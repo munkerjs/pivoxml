@@ -23,10 +23,12 @@ interface Draft {
   name: string; supplierId: string; feedId: string; sourceType: string; brand: string; noImages: boolean;
   sku: string; gtin: string; mpn: string; priceMin: string; priceMax: string; vat: string;
   stockMin: string; stockMax: string; currency: string; minOrder: string; stockUnit: string; status: string;
+  removedFrom: string; removedTo: string; createdFrom: string; createdTo: string;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", feedId: "", sourceType: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "",
   priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "",
+  removedFrom: "", removedTo: "", createdFrom: "", createdTo: "",
 };
 
 function toFilters(d: Draft): PoolProductFilters {
@@ -38,6 +40,7 @@ function toFilters(d: Draft): PoolProductFilters {
     brand: str(d.brand), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
     priceMin: num(d.priceMin), priceMax: num(d.priceMax), vat: str(d.vat), stockMin: num(d.stockMin), stockMax: num(d.stockMax),
     currency: str(d.currency), minOrder: num(d.minOrder), stockUnit: str(d.stockUnit), status: (d.status as "active" | "passive") || undefined,
+    removedFrom: str(d.removedFrom), removedTo: str(d.removedTo), createdFrom: str(d.createdFrom), createdTo: str(d.createdTo),
   };
 }
 
@@ -157,6 +160,24 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         <Field label="Min. Sipariş"><SearchSelect value={draft.minOrder} onChange={(v) => set("minOrder", v)} options={facets.minOrders.map((m) => ({ value: String(m), label: String(m) }))} /></Field>
       </div>
       <Field label="Durum"><SearchSelect value={draft.status} onChange={(v) => set("status", v)} options={[{ value: "active", label: "Aktif" }, { value: "passive", label: "Pasif" }]} /></Field>
+      {activeView === "removed" && (
+        <>
+          <Field label="Kaldırılma Tarihi">
+            <div className="flex items-center gap-2">
+              <Input type="date" value={draft.removedFrom} onChange={(e) => set("removedFrom", e.target.value)} />
+              <span className="text-muted-foreground">–</span>
+              <Input type="date" value={draft.removedTo} onChange={(e) => set("removedTo", e.target.value)} />
+            </div>
+          </Field>
+          <Field label="Eklenme Tarihi">
+            <div className="flex items-center gap-2">
+              <Input type="date" value={draft.createdFrom} onChange={(e) => set("createdFrom", e.target.value)} />
+              <span className="text-muted-foreground">–</span>
+              <Input type="date" value={draft.createdTo} onChange={(e) => set("createdTo", e.target.value)} />
+            </div>
+          </Field>
+        </>
+      )}
     </div>
   );
 

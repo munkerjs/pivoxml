@@ -32,7 +32,7 @@ export default async function ReportsOverviewPage() {
     getCompetitorComparison(),
   ]);
 
-  const nPool = pool.all, nNew = pool.new, nFeedRemoved = pool.removed;
+  const nPool = pool.all, nNew = pool.new, nFeedRemoved = pool.removed, nRestock = pool.restock ?? 0;
   const nPending = pending.total, nPublished = published.total;
   const nSup = sup.total, nFeed = feed.total, nChan = chan.total;
   const n404 = removed404.length;
@@ -146,6 +146,7 @@ export default async function ReportsOverviewPage() {
             <h3 className="mb-3 text-sm font-semibold">Ürün Hareketleri</h3>
             <div className="space-y-2">
               <MoveRow icon={<PackagePlus className="size-4 text-emerald-600" />} label="Yeni Ürünler" desc="Havuza yeni düşen ürünler" value={nNew} href="/reports/new" />
+              <MoveRow icon={<PackageCheck className="size-4 text-sky-600" />} label="Stoğa Gelenler" desc="Stoğu tükenmişken yeniden stoğa girenler" value={nRestock} href="/reports/restock" />
               <MoveRow icon={<Truck className="size-4 text-amber-600" />} label="Feed'den Kaldırılan" desc="Tedarikçiden düşen ham ürünler" value={nFeedRemoved} href="/reports/removed" />
               <MoveRow icon={<Unlink className="size-4 text-red-600" />} label="404 / Sitede Kapatılan" desc="Yayınken XML'den kaldırılıp stoğu sıfırlanan" value={n404} href="/reports/404" accent={n404 > 0} />
             </div>

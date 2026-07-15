@@ -557,8 +557,13 @@ export interface MscFilters {
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
   /** Şüpheli ürünler raporu: KDV oranı yok/0 · kategori boş · barkod boş. */
   noVat?: boolean; noCategory?: boolean; noBarcode?: boolean;
-  /** Yalnız son okumada tedarikçi fiyatı DÜŞEN ürünler (feed geçmişine göre). */
+  /** Yalnız son okumada tedarikçi fiyatı DÜŞEN ürünler (feed geçmişine göre). @deprecated priceChange kullan */
   priceDrop?: boolean;
+  /** Tedarikçi fiyat değişim yönü (feed geçmişine göre): drop=düşen, rise=artan, any=değişen. */
+  priceChange?: "drop" | "rise" | "any";
+  /** Fiyat değişiminin en son kaydedildiği tarih aralığı (YYYY-MM-DD). Değişmiş ürünlerle sınırlar. */
+  priceChangedFrom?: string;
+  priceChangedTo?: string;
   published?: "yes" | "no"; sold?: "yes" | "no";
   /** Belirli bir kanalda (site/pazaryeri) canlı yayında olanlar. */
   channelId?: string;
@@ -636,8 +641,16 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.noVat) conds.push(sql`coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0`);
     if (f.noCategory) conds.push(sql`coalesce(trim(${c.category}), '') = ''`);
     if (f.noBarcode) conds.push(sql`coalesce(trim(${c.barcode}), '') = ''`);
-    // Fiyatı düşenler: kaynak feed ürününün son okunan fiyatı (list_price) bir önceki geçmiş kaydından küçük.
-    if (f.priceDrop) conds.push(sql`${c.listPrice} < (select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id order by h.recorded_at desc offset 1 limit 1)`);
+    // Tedarikçi fiyat değişimi: kaynak feed ürününün son okunan fiyatı (list_price) ile bir önceki geçmiş kaydı karşılaştırılır.
+    const prevPrice = sql`(select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id order by h.recorded_at desc offset 1 limit 1)`;
+    const lastChangeAt = sql`(select max(h.recorded_at) from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id)`;
+    if (f.priceDrop) conds.push(sql`${c.listPrice} < ${prevPrice}`);
+    if (f.priceChange === "drop") conds.push(sql`${c.listPrice} < ${prevPrice}`);
+    if (f.priceChange === "rise") conds.push(sql`${c.listPrice} > ${prevPrice}`);
+    if (f.priceChange === "any") conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice}`);
+    // Fiyat değişim tarihi: değişim yalnız son okumada gerçekleştiyse anlamlı → değişmiş olma koşuluyla birlikte.
+    if (f.priceChangedFrom) conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice} and ${lastChangeAt} >= ${f.priceChangedFrom}::date`);
+    if (f.priceChangedTo) conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice} and ${lastChangeAt} < (${f.priceChangedTo}::date + 1)`);
     if (f.published === "yes") conds.push(eq(c.published, true));
     if (f.published === "no") conds.push(eq(c.published, false));
     if (f.sold === "yes") conds.push(soldExists);

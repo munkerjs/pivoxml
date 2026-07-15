@@ -290,8 +290,8 @@ export async function markRemovedProducts(tenantId: string, feedId: string, runI
   });
 }
 
-export type ProductView = "all" | "new" | "removed";
-export interface FeedProductTabCounts { all: number; new: number; removed: number }
+export type ProductView = "all" | "new" | "removed" | "restock";
+export interface FeedProductTabCounts { all: number; new: number; removed: number; restock?: number }
 
 /** Ürün havuzu tab sayıları. new: removedAt boş + son newProductDays gün içinde eklenen. */
 export async function getFeedProductTabCounts(tenantId: string, feedId: string, newProductDays: number): Promise<FeedProductTabCounts> {
@@ -413,6 +413,8 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
 
 export interface PoolProductFilters extends FeedProductFilters {
   supplierId?: string; feedId?: string; sourceType?: "xml" | "scraper";
+  /** Kaldırılan Ürünler raporu: kaldırılma (removed_at) ve eklenme (created_at) tarih aralıkları (YYYY-MM-DD). */
+  removedFrom?: string; removedTo?: string; createdFrom?: string; createdTo?: string;
 }
 export interface PoolProductRow extends FeedProductRow {
   supplierName: string | null; feedName: string | null; sourceType: string;
@@ -436,7 +438,14 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
     conds.push(sql`${p.removedAt} IS NULL`);
     // "new": her ürün KENDİ feed'inin new_product_days ayarına göre değerlendirilir.
     if (view === "new") conds.push(sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`);
+    // "restock" (Stoğa Gelenler): şu an stokta (>0), fiyat/stok geçmişindeki bir önceki okumada stok ≤ 0 idi.
+    if (view === "restock") conds.push(sql`${p.stock} > 0 AND (select h.stock from feed_product_history h where h.product_id = ${p.id} order by h.recorded_at desc offset 1 limit 1) <= 0`);
   }
+  // Tarih aralığı filtreleri (Kaldırılan Ürünler raporunda kullanılır; "to" gün sonu dâhil).
+  if (f.removedFrom) conds.push(sql`${p.removedAt} >= ${f.removedFrom}::date`);
+  if (f.removedTo) conds.push(sql`${p.removedAt} < (${f.removedTo}::date + 1)`);
+  if (f.createdFrom) conds.push(sql`${p.createdAt} >= ${f.createdFrom}::date`);
+  if (f.createdTo) conds.push(sql`${p.createdAt} < (${f.createdTo}::date + 1)`);
   if (search) conds.push(ilike(p.name, `%${search}%`));
   if (f.name) conds.push(ilike(p.name, `%${f.name}%`));
   if (f.brand) conds.push(eq(p.brand, f.brand));
@@ -520,7 +529,10 @@ export async function getAllFeedProductTabCounts(tenantId: string): Promise<Feed
     const [removed] = await tx.select({ v: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id)).where(and(sql`${p.removedAt} IS NOT NULL`, notConverted));
     const [nw] = await tx.select({ v: count() }).from(p).leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(m, eq(m.sourceFeedProductId, p.id))
       .where(and(sql`${p.removedAt} IS NULL`, notConverted, sql`${sf.newProductDays} > 0 AND ${p.createdAt} >= now() - make_interval(days => ${sf.newProductDays})`));
-    return { all: all.v, new: nw.v, removed: removed.v };
+    // Stoğa Gelenler: şu an stokta, önceki okumada stok ≤ 0 idi.
+    const [restock] = await tx.select({ v: count() }).from(p).leftJoin(m, eq(m.sourceFeedProductId, p.id))
+      .where(and(sql`${p.removedAt} IS NULL`, notConverted, sql`${p.stock} > 0`, sql`(select h.stock from feed_product_history h where h.product_id = ${p.id} order by h.recorded_at desc offset 1 limit 1) <= 0`));
+    return { all: all.v, new: nw.v, removed: removed.v, restock: restock.v };
   });
 }
 

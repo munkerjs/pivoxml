@@ -1,5 +1,5 @@
 "use client";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
@@ -31,11 +31,12 @@ const rowPricing = (r: MscRow) => computeMscPricing({
 interface Draft {
   name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
   priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
-  published: string; sold: string; channelId: string; priceDrop: string;
+  published: string; sold: string; channelId: string; priceChange: string; priceChangedFrom: string; priceChangedTo: string;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
-  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "", priceDrop: "",
+  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
+  priceChange: "", priceChangedFrom: "", priceChangedTo: "",
 };
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
@@ -46,7 +47,9 @@ function toFilters(d: Draft): MscFilters {
     priceMin: n(d.priceMin), priceMax: n(d.priceMax), vat: s(d.vat), currency: s(d.currency),
     stockMin: n(d.stockMin), stockMax: n(d.stockMax), unit: s(d.unit),
     published: (d.published as "yes" | "no") || undefined, sold: (d.sold as "yes" | "no") || undefined,
-    channelId: s(d.channelId), priceDrop: d.priceDrop === "1" || undefined,
+    channelId: s(d.channelId),
+    priceChange: (d.priceChange as "drop" | "rise" | "any") || undefined,
+    priceChangedFrom: s(d.priceChangedFrom), priceChangedTo: s(d.priceChangedTo),
   };
 }
 
@@ -63,9 +66,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     try { const s = sessionStorage.getItem(STORE_KEY); if (s) return { ...EMPTY, ...(JSON.parse(s) as Partial<Draft>) }; } catch { /* yok say */ }
     return EMPTY;
   };
-  const [draft, setDraft] = useState<Draft>(readStored);
-  const [filters, setFilters] = useState<MscFilters>(() => toFilters(readStored()));
+  // SSR-güvenli: ilk render EMPTY (sunucu ile birebir eşleşsin), kayıtlı filtreler mount sonrası yüklenir → hydration mismatch olmaz.
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [filters, setFilters] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
+  useEffect(() => {
+    const stored = readStored();
+    const f = toFilters(stored);
+    if (Object.values(f).some((v) => v !== undefined)) { setDraft(stored); setFilters(f); setReloadKey((k) => k + 1); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const hasStoredFilters = Object.keys(filters).some((k) => (filters as Record<string, unknown>)[k] !== undefined);
   const trash = baseFilter?.trashed === "yes"; // Çöp Kutusu görünümü
   const [del, setDel] = useState<MscRow | null>(null);
@@ -209,16 +219,26 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => { const v = (getValue() as string) || "—"; return <span title={v} className="block max-w-[200px] truncate">{v}</span>; } },
     { accessorKey: "listPrice", header: "Liste Fiyatı", cell: ({ row }) => {
       const r = row.original;
+      const cur = num(r.listPrice);
+      const prev = r.prevListPrice != null ? num(r.prevListPrice) : null;
+      const changed = prev != null && prev > 0 && cur > 0 && prev !== cur;
       const dts = [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num).filter((d) => d > 0);
-      const trend = <PriceTrend cur={num(r.listPrice)} prev={r.prevListPrice != null ? num(r.prevListPrice) : null} currency={r.costCurrency} />;
-      if (dts.length === 0) return <span className="inline-flex items-center whitespace-nowrap">{trend}{fmtPrice(r.listPrice, r.costCurrency)}</span>;
-      const after = applyDiscounts(num(r.listPrice), dts);
+      const trend = <PriceTrend cur={cur} prev={prev} currency={r.costCurrency} />;
+      const after = dts.length ? applyDiscounts(cur, dts) : null;
+      const main = after == null
+        ? <span className="inline-flex items-center whitespace-nowrap">{trend}{fmtPrice(r.listPrice, r.costCurrency)}</span>
+        : (
+          <span className="inline-flex items-center whitespace-nowrap" title={`İskonto sonrası fiyat. Liste: ${fmtPrice(r.listPrice, r.costCurrency)} · Uygulanan iskonto: ${dts.map((d) => `%${d}`).join(" + ")}`}>
+            {trend}
+            <span className="mr-1 text-muted-foreground line-through">{fmtPrice(r.listPrice, r.costCurrency)}</span>
+            <span className="font-medium">{fmtPrice(after.toFixed(2), r.costCurrency)}</span>
+          </span>
+        );
       return (
-        <span className="inline-flex items-center whitespace-nowrap" title={`İskonto sonrası fiyat. Liste: ${fmtPrice(r.listPrice, r.costCurrency)} · Uygulanan iskonto: ${dts.map((d) => `%${d}`).join(" + ")}`}>
-          {trend}
-          <span className="mr-1 text-muted-foreground line-through">{fmtPrice(r.listPrice, r.costCurrency)}</span>
-          <span className="font-medium">{fmtPrice(after.toFixed(2), r.costCurrency)}</span>
-        </span>
+        <div className="whitespace-nowrap">
+          {main}
+          {changed && <div className="text-[11px] text-muted-foreground">Önceki: <span className="line-through">{fmtPrice(String(prev), r.costCurrency)}</span></div>}
+        </div>
       );
     } },
     { id: "profit", header: "Kâr", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
@@ -295,7 +315,14 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
         <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
       </div>
       {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
-      <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceDrop} onChange={(v) => set("priceDrop", v)} options={[{ value: "1", label: "Fiyatı düşenler" }]} allLabel="Tümü" /></Field>
+      <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceChange} onChange={(v) => set("priceChange", v)} options={[{ value: "drop", label: "Fiyatı düşenler" }, { value: "rise", label: "Fiyatı artanlar" }, { value: "any", label: "Fiyatı değişenler" }]} allLabel="Tümü" /></Field>
+      <Field label="Fiyat Değişim Tarihi">
+        <div className="flex items-center gap-2">
+          <Input type="date" value={draft.priceChangedFrom} onChange={(e) => set("priceChangedFrom", e.target.value)} />
+          <span className="text-muted-foreground">–</span>
+          <Input type="date" value={draft.priceChangedTo} onChange={(e) => set("priceChangedTo", e.target.value)} />
+        </div>
+      </Field>
       {sold && (
         <Field label="Kanal (Site / Pazaryeri)">
           <SearchSelect value={draft.channelId} onChange={(v) => set("channelId", v)} allLabel="Tüm kanallar"
