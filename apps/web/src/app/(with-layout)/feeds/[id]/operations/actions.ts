@@ -2,11 +2,12 @@
 import {
   tenantHasModule, getLatestFeedRun, getLastSuccessfulReadCount, requestCancelLatestRun, type FeedRunRow,
   getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTryRate, getSupplier,
-  diagnoseProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
+  diagnoseProduct, mapProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
   getFeedProductTabCounts, listPublishedMscIdsByFeed, convertFeedFixedZeroToPercent,
 } from "@velocity/db";
 import { syncManyPublished } from "@/lib/msc/publishCore";
 import { buildFeedFetchHeaders } from "@/lib/feeds/auth";
+import { safeFetch } from "@/lib/safeFetch";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueFeedRun, feedQueue } from "@/lib/feeds/queue";
 import { flatten, serializeNode } from "@/lib/feeds/xml";
@@ -90,9 +91,16 @@ export async function inspectProduct(feedId: string, matchValueInput: string): P
   const password = (await getFeedAuthPassword(tid, feedId)) ?? undefined;
   const headers = buildFeedFetchHeaders(feed, password);
 
+  // Aramada YALNIZ matchValue gerekir → tek eşleştirme uygulanır. (Eskiden her üründe TAM teşhis
+  // -tüm eşleştirmeler + kurallar + iz- kuruluyordu; büyük feed'de dakikalar sürüp sunucu zaman
+  // aşımına düşüyordu: "An unexpected response was received from the server".)
+  const mvMappings = mappings.filter((m) => m.targetField === "matchValue");
+  if (mvMappings.length === 0) return { ...empty, productTag, error: "Eşleştirmelerde \"Eşleştirme Değeri (MatchValue)\" tanımlı değil — önce onu eşleyin." };
+
   let res: Response;
   try {
-    res = await fetch(feed.xmlUrl, { headers });
+    // safeFetch: xmlUrl kullanıcı girdisi → SSRF koruması (runEngine ile aynı davranış).
+    res = await safeFetch(feed.xmlUrl, { headers, signal: AbortSignal.timeout(60_000) });
     if (!res.ok || !res.body) return { ...empty, productTag, error: `XML alınamadı (HTTP ${res.status}).` };
   } catch (e) { return { ...empty, productTag, error: "XML alınamadı: " + (e as Error).message }; }
 
@@ -101,6 +109,9 @@ export async function inspectProduct(feedId: string, matchValueInput: string): P
   let foundObj: Record<string, unknown> | null = null;
   let scanned = 0;
   const MAX_SCAN = 500_000; // güvenlik sınırı
+  const startedAt = Date.now();
+  const TIME_BUDGET_MS = 45_000; // proxy zaman aşımından ÖNCE nazikçe pes et (asılı kalıp hata sayfası verme)
+  let timedOut = false;
 
   try {
     await streamProducts(
@@ -108,17 +119,23 @@ export async function inspectProduct(feedId: string, matchValueInput: string): P
       (obj) => {
         if (foundObj) return;
         scanned++;
-        const d = diagnoseProduct(flatten(obj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, rates });
-        if (d.matchValue && norm(d.matchValue) === wanted) foundObj = obj;
+        const mv = mapProduct(flatten(obj) as never, mvMappings).product.matchValue ?? "";
+        if (mv && norm(mv) === wanted) foundObj = obj;
       },
       undefined,
-      () => !!foundObj || scanned >= MAX_SCAN,
+      () => {
+        if (!foundObj && Date.now() - startedAt > TIME_BUDGET_MS) timedOut = true;
+        return !!foundObj || scanned >= MAX_SCAN || timedOut;
+      },
       fxAttrs,
       fxAttrs ? (r) => { Object.assign(rates, r); } : undefined,
     );
   } catch (e) { return { ...empty, productTag, error: "XML ayrıştırılamadı: " + (e as Error).message }; }
 
-  if (!foundObj) return { ...empty, productTag, error: `"${target}" matchValue'suna sahip ürün bulunamadı (${scanned} ürün tarandı).` };
+  if (!foundObj && timedOut) {
+    return { ...empty, productTag, error: `Süre aşıldı — ${scanned.toLocaleString("tr-TR")} ürün tarandı, "${target}" bulunamadı. Değerin XML'deki eşleştirme alanıyla BİREBİR aynı olduğundan emin olun.` };
+  }
+  if (!foundObj) return { ...empty, productTag, error: `"${target}" matchValue'suna sahip ürün bulunamadı (${scanned.toLocaleString("tr-TR")} ürün tarandı).` };
 
   // Kesin sonuç: nihai kurlarla yeniden değerlendir + ham bloğu serileştir.
   const diagnose = diagnoseProduct(flatten(foundObj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, rates });
