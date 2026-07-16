@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { Plus, Pencil } from "lucide-react";
-import { discountTargetConflict, type MappingRow } from "@velocity/db";
+import type { MappingRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
@@ -9,7 +9,7 @@ import { DeleteButton } from "@/components/Common/DeleteButton";
 import { MappingForm } from "./MappingForm";
 import { removeMapping } from "./actions";
 
-export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, strategies, transforms, combineModes, fieldLabels }: {
+export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, strategies, transforms, combineModes, fieldLabels, discountSlots, combinedDiscount }: {
   feedId: string;
   mappings: MappingRow[];
   targetFields: readonly { key: string; label: string }[];
@@ -18,17 +18,25 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
   transforms: readonly { key: string; label: string }[];
   combineModes: readonly { key: string; label: string }[];
   fieldLabels: Record<string, string>;
+  /** İskonto kademe anahtarları + birleşik iskonto anahtarı (sunucudan gelir — client'ta @velocity/db değeri import edilemez). */
+  discountSlots: readonly string[];
+  combinedDiscount: string;
 }) {
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState<MappingRow | null>(null);
   const labelOf = (k: string) => fieldLabels[k] ?? k;
-  const usedKeys = new Set(mappings.map((m) => m.targetField));
   // "İskonto (Birleşik)" eşliyse tek tek İskonto 1..5 listeden düşer (ve tersi) — birleşik zaten 5 kademeyi doldurur.
-  const availableFields = targetFields.filter((f) => !usedKeys.has(f.key) && !discountTargetConflict(f.key, usedKeys));
+  const conflict = (key: string, used: Set<string>) => {
+    if (key === combinedDiscount) return discountSlots.some((k) => used.has(k));
+    if (discountSlots.includes(key)) return used.has(combinedDiscount);
+    return false;
+  };
+  const usedKeys = new Set(mappings.map((m) => m.targetField));
+  const availableFields = targetFields.filter((f) => !usedKeys.has(f.key) && !conflict(f.key, usedKeys));
   // Düzenlemede mevcut hedef alan seçilebilir kalmalı; çakışma DİĞER eşleştirmelere göre değerlendirilir.
   const editUsed = edit ? new Set(mappings.filter((m) => m.id !== edit.id).map((m) => m.targetField)) : usedKeys;
   const editFields = edit
-    ? targetFields.filter((f) => (!editUsed.has(f.key) && !discountTargetConflict(f.key, editUsed)) || f.key === edit.targetField)
+    ? targetFields.filter((f) => (!editUsed.has(f.key) && !conflict(f.key, editUsed)) || f.key === edit.targetField)
     : [];
 
   const columns: SimpleColumn<MappingRow>[] = [
