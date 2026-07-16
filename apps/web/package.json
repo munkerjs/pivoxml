@@ -3,8 +3,9 @@
   "version": "4.4.3",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n web,worker -c cyan,magenta \"pnpm run dev:web\" \"pnpm run worker:watch\"",
+    "dev": "next dev --webpack -p 3100",
     "dev:web": "next dev --webpack -p 3100",
+    "dev:all": "concurrently -n web,worker -c cyan,magenta \"pnpm run dev:web\" \"pnpm run worker:watch\"",
     "build": "next build --webpack",
     "start": "next start -p 3100",
     "lint": "next lint",
