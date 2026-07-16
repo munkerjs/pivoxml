@@ -1,7 +1,12 @@
 "use server";
 import { getFeed, getFeedAuthPassword, getFeedSampleCache, setFeedSampleCache } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { safeFetch } from "@/lib/safeFetch";
 import { parseProducts, decodeXml, type ParsedProduct } from "@/lib/feeds/xml";
+
+/** Örnek önbelleği ömrü. Örnek çekmek TÜM XML'i indirdiği için pahalı (bu yüzden önbellek var);
+ *  ama süresiz olması bayat veri gösteriyordu → 30 dk denge. "Yenile" her zaman canlı çeker. */
+const SAMPLE_TTL_MS = 30 * 60 * 1000;
 
 export interface FetchSampleInput {
   xmlUrl: string;
@@ -18,7 +23,8 @@ export async function fetchFeedSample(input: FetchSampleInput): Promise<{ ok: bo
     const headers: Record<string, string> = { ...(input.headers ?? {}) };
     if (input.userAgent) headers["User-Agent"] = input.userAgent;
     if (input.username) headers["Authorization"] = "Basic " + Buffer.from(`${input.username}:${input.password ?? ""}`).toString("base64");
-    const res = await fetch(input.xmlUrl, { headers });
+    // safeFetch: xmlUrl kullanıcı girdisi → SSRF koruması (runEngine/inspectProduct ile aynı).
+    const res = await safeFetch(input.xmlUrl, { headers, signal: AbortSignal.timeout(60_000) });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     // res.text() charset yoksa UTF-8 varsayar; UTF-16 feed'lerde bozulur → baytları sezerek çöz.
     const xml = decodeXml(new Uint8Array(await res.arrayBuffer()));
@@ -42,8 +48,11 @@ export async function fetchFeedSampleForFeed(feedId: string, force = false): Pro
 
   if (!force) {
     const { cache, cachedAt } = await getFeedSampleCache(tid, feedId);
-    if (cache && cache.products.length) {
-      return { ok: true, products: cache.products, detectedPath: cache.detectedPath, cachedAt: cachedAt?.toISOString() };
+    // TTL: önbellek eskiden SÜRESİZ dönüyordu → ekranda haftalar öncesinin stok/fiyatı görünüp
+    // "XML eski" sanılmasına yol açıyordu. Artık bayatsa canlı XML'den tazelenir.
+    const fresh = !!cachedAt && Date.now() - cachedAt.getTime() < SAMPLE_TTL_MS;
+    if (cache && cache.products.length && fresh) {
+      return { ok: true, products: cache.products, detectedPath: cache.detectedPath, cachedAt: cachedAt.toISOString() };
     }
   }
 
