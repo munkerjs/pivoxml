@@ -610,7 +610,18 @@ export async function getMscFacets(tenantId: string): Promise<MscFacets> {
     return { brands, currencies, units, vats, suppliers, channels: channels as { id: string; name: string; type: string }[], priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
   });
 }
-export interface MscPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: MscFilters }
+export interface MscPageQuery {
+  pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: MscFilters;
+  /**
+   * Doluysa "vitrin sıralaması" devreye girer (Yayınlanan Ürünler): stoksuzlar hep sonda,
+   * stok+marka+makul fiyatlı olanlar en üstte ve KENDİ İÇLERİNDE karışık.
+   * Değer bir seed'dir: karışıklık ona bağlı olduğu için sayfalar arası TUTARLI kalır.
+   * `ORDER BY random()` olsaydı her sayfa isteği yeniden karılır, 2. sayfada bazı ürünler
+   * tekrarlanır bazıları hiç görünmezdi (LIMIT/OFFSET ile klasik tuzak).
+   * Kullanıcı bir sütuna tıklayıp sıralarsa (q.sort) o kazanır — vitrin yalnız VARSAYILANDIR.
+   */
+  shuffleSeed?: string;
+}
 export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery): Promise<{ rows: MscRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
@@ -664,8 +675,32 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const SORT = { name: c.name, sku: c.sku, brand: c.brand, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt } as const;
-    const col = (q.sort && q.sort.id in SORT) ? SORT[q.sort.id as keyof typeof SORT] : c.createdAt;
-    const order = q.sort?.desc ?? true ? desc(col) : asc(col);
+    const explicitSort = !!(q.sort && q.sort.id in SORT);
+    let order: SQL;
+    if (q.shuffleSeed && !explicitSort) {
+      // "Kabul edilebilir fiyat" istatistikten türetilir: en ucuz %10 ile en pahalı %10 dışarıda,
+      // ortadaki %80 makul sayılır. Bant, EKRANDAKİ süzgeçlerle aynı kümeden hesaplanır — yani
+      // "şu an baktığın listeye göre makul". Sayılar burada bir kez okunup ORDER BY'a gömülüyor;
+      // alt sorgu olarak yazılsa tablo her sorguda bir kez daha taranırdı.
+      const [band] = await tx.select({
+        lo: sql<string | null>`percentile_cont(0.10) within group (order by ${c.listPrice})`,
+        hi: sql<string | null>`percentile_cont(0.90) within group (order by ${c.listPrice})`,
+      }).from(c).where(and(where, sql`${c.listPrice} > 0`));
+      const lo = band?.lo != null ? Number(band.lo) : null;
+      const hi = band?.hi != null ? Number(band.hi) : null;
+      // Fiyatı hiç olmayan katalogda bant kurulamaz → fiyat şartını düşür, marka+stok yine işler.
+      const priceOk = lo != null && hi != null
+        ? sql`(${c.listPrice} >= ${String(lo)} and ${c.listPrice} <= ${String(hi)})`
+        : sql`(${c.listPrice} > 0)`;
+      const inStock = sql`(coalesce(${c.stock}, 0) > 0)`;
+      const brandOk = sql`(coalesce(trim(${c.brand}), '') <> '')`;
+      // 3 kademe: (1) stoklu+marka+makul fiyat → karışık, (2) stoklu ama eksik, (3) stoksuz.
+      // Stoklu bir ürün hiçbir zaman stoksuzun altına düşmez.
+      order = sql`${inStock} desc, (${brandOk} and ${priceOk}) desc, md5(${c.id}::text || ${q.shuffleSeed})`;
+    } else {
+      const col = explicitSort ? SORT[q.sort!.id as keyof typeof SORT] : c.createdAt;
+      order = (q.sort?.desc ?? true ? desc(col) : asc(col)) as SQL;
+    }
     const rows = await tx.select({
       ...getTableColumns(c),
       publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`,

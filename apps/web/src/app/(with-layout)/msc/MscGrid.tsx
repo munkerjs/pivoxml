@@ -57,7 +57,7 @@ const prCtx = (r: MscRow) => ({ sku: r.sku ?? "", category: r.category ?? "", br
 // Kanal tipi rozet metni (filtre listesinde site/pazaryeri ayrımı görünsün diye).
 const MP_TYPE_TAG: Record<string, string> = { woocommerce: "Site", smartstore: "Site", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
-export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets; rules?: PrRule[] }) {
+export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSeed }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets; rules?: PrRule[]; shuffleSeed?: string }) {
   // Filtre hafızası: görünüm başına sessionStorage'da tut (ürün detayına girip geri gelince filtre unutulmasın).
   const viewKey = baseFilter?.trashed === "yes" ? "trash" : baseFilter?.source === "manual" ? "manual" : baseFilter?.sold === "yes" ? "sold" : "pending";
   const STORE_KEY = `mscgrid:filters:${viewKey}`;
@@ -372,7 +372,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
     )}
     <DataGrid<MscRow>
       columns={columns}
-      fetcher={(q: DataGridQuery) => fetchMscPage(q, eff)}
+      fetcher={(q: DataGridQuery) => fetchMscPage(q, eff, shuffleSeed)}
       getRowId={(r) => r.id}
       hideSearch
       enableColumnToggle

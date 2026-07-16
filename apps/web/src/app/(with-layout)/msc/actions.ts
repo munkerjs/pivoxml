@@ -272,11 +272,13 @@ export async function listLinkableProducts(excludeId?: string): Promise<{ id: st
   return excludeId ? all.filter((p) => p.id !== excludeId) : all;
 }
 
-export async function fetchMscPage(q: DataGridQuery, filters?: MscFilters): Promise<{ rows: MscRow[]; total: number }> {
+/** shuffleSeed: "vitrin sıralaması" seed'i (Yayınlanan Ürünler). Sayfa açılışında sunucuda üretilir;
+ *  sayfalar arası aynı kalsın diye grid her istekte AYNI seed'i geri gönderir. Bkz. MscPageQuery. */
+export async function fetchMscPage(q: DataGridQuery, filters?: MscFilters, shuffleSeed?: string): Promise<{ rows: MscRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listMasterStockCardsPage(tid, {
-    pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, filters,
+    pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, filters, shuffleSeed,
   });
 }
 
