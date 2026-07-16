@@ -53,7 +53,13 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
 
   return (
     <form
-      action={async (fd) => {
+      // action= DEĞİL, onSubmit: React 19 form action'ı bitince formu otomatik reset() eder.
+      // Reset, kontrollü select'leri (Çalışma Aralığı/User-Agent/Kur Kaynağı) DOM'da ilk
+      // seçeneğe düşürür; state değişmediği için React yeniden render edip düzeltmez →
+      // kayıt sonrası "— Seçiniz —" görünür, F5'te doğru gelir (veri doğru, ekran bozuk).
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget); // await'ten ÖNCE: sonrasında currentTarget null olur
         setSaving(true);
         try {
           const res = await saveFeed(fd);
