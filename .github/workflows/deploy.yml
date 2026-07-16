@@ -90,4 +90,18 @@ jobs:
             docker compose -f docker-compose.prod.yml pull
             docker compose -f docker-compose.prod.yml run --rm migrate
             docker compose -f docker-compose.prod.yml up -d postgres redis web worker
-            docker image prune -f
+            # ─── Disk temizliği ───────────────────────────────────────────────────────────
+            # ⚠️  ASLA `--volumes` veya `docker volume prune` EKLEME. Postgres verisi `pgdata`
+            #     volume'ünde ve SUNUCUNUN YEDEĞİ YOK (2026-07-17 kararı). Tek satırlık bir
+            #     hata tüm müşteri verisini KALICI olarak siler. "docker disk full" aramasında
+            #     çıkan `docker system prune -a --volumes` tavsiyesi bu sunucuda felakettir.
+            #
+            # Önce durmuş container'lar: imajlarını rehin tutuyorlar, silinmeden imaj prune'u
+            # o imajlara dokunamaz (2026-07-17: %19'da takılmamızın sebebi buydu, ~20GB).
+            docker container prune -f
+            # -a ŞART: her deploy :<sha> ETİKETLİ yeni imaj çeker, eskisi etiketli kaldığı için
+            # "dangling" olmaz ve sade `prune -f` ona dokunmaz → imajlar sonsuza dek birikir.
+            # (2026-07-17: 37 imaj / 79.5GB'ın 75.8GB'ı çöpmüş.) -a çalışan container'ların
+            # imajlarına dokunmaz; geri dönmek gerekirse imaj GHCR'da duruyor, tekrar çekilir.
+            docker image prune -af
+            df -h / | tail -1   # deploy logunda disk durumu görünsün
