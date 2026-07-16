@@ -18,6 +18,7 @@ import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchPoolProductsPage } from "./actions";
 import { bulkConvertToMsc } from "./mscActions";
 import { MscModal } from "./MscModal";
+import { ChannelSyncFeed } from "./ChannelSyncFeed";
 
 interface Draft {
   name: string; supplierId: string; feedId: string; sourceType: string; brand: string; noImages: boolean;
@@ -54,15 +55,17 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [filters, setFilters] = useState<PoolProductFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
-  const [view, setView] = useState<ProductView>(lockedView ?? "all");
+  // "sync" ürün görünümü değil, kanal gönderim akışıdır → ProductView'e sığmaz, ayrı tutulur.
+  const [tab, setTab] = useState<ProductView | "sync">(lockedView ?? "all");
   const [mscRow, setMscRow] = useState<PoolProductRow | null>(null);
+  const view: ProductView = tab === "sync" ? "all" : tab;
   const activeView = lockedView ?? view;
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
-  const changeView = (v: string) => { setView(v as ProductView); setReloadKey((k) => k + 1); };
+  const changeView = (v: string) => { setTab(v as ProductView | "sync"); setReloadKey((k) => k + 1); };
 
   const columns = useMemo<ColumnDef<PoolProductRow, unknown>[]>(() => [
     {
@@ -184,20 +187,23 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   return (
     <>
       {!lockedView && (
-      <Tabs value={view} onValueChange={changeView} className="mb-4">
+      <Tabs value={tab} onValueChange={changeView} className="mb-4">
         <TabsList>
           <TabsTrigger value="all">Tüm Ürünler <Badge variant="secondary" className="ml-1.5">{counts.all}</Badge></TabsTrigger>
           <TabsTrigger value="new">Yeni Gelenler <Badge variant="secondary" className="ml-1.5">{counts.new}</Badge></TabsTrigger>
           <TabsTrigger value="removed">Kaldırılanlar <Badge variant="secondary" className="ml-1.5">{counts.removed}</Badge></TabsTrigger>
+          <TabsTrigger value="sync">Güncelleme Sırası</TabsTrigger>
         </TabsList>
       </Tabs>
       )}
-      {!lockedView && view === "all" && counts.removed > 0 && (
+      {tab === "sync" && !lockedView && <ChannelSyncFeed />}
+      {tab !== "sync" && !lockedView && view === "all" && counts.removed > 0 && (
         <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>Kaldırılan <strong>{counts.removed}</strong> ürün bu listede gösterilmiyor. <button type="button" onClick={() => changeView("removed")} className="font-medium underline underline-offset-2">Kaldırılanlar</button> sekmesinden görebilirsiniz.</span>
         </div>
       )}
+      {tab !== "sync" && (
       <DataGrid<PoolProductRow>
         columns={columns}
         fetcher={(q: DataGridQuery) => fetchPoolProductsPage(q, lockedView ? filters : { ...filters, msc: "not" }, activeView)}
@@ -220,6 +226,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         reloadKey={reloadKey}
         initialData={reloadKey === 0 && !lockedView && view === "all" ? initialData : undefined}
       />
+      )}
       <Modal open={!!mscRow} onClose={() => setMscRow(null)} title="Ürünü İşleme Al" className="max-w-6xl">
         {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} onCreated={() => { setReloadKey((k) => k + 1); notifyPendingChanged(); }} />}
       </Modal>

@@ -121,8 +121,8 @@ export { adoptReconcileBatch, getAdoptStats, undoAdoption, listAdoptedForSyncPag
 export type { AdoptBatchResult, AdoptStats, AdoptedSyncRow, AdoptedGateStats, AdoptedSiteContent, SiteOnlyManualOpts } from "./channel-adopt";
 export { listCatalog, listCategoryTree, listAllCatalog, addCatalogItem, saveCategoryOrder, deleteCatalogItem, deleteCategorySubtree } from "./product-catalog";
 export type { ProductCatalogKind, CatalogItem, CatalogNode, CatalogOption, CatalogSets } from "./product-catalog";
-export { insertSyncLogs, listSyncLogsPage, deleteSyncLogs, clearSyncLogs } from "./sync-logs";
-export type { SyncLogInput, SyncLogRow, SyncLogAction, SyncLogSource, SyncLogFilter } from "./sync-logs";
+export { insertSyncLogs, listSyncLogsPage, listChannelSyncFeed, deleteSyncLogs, clearSyncLogs } from "./sync-logs";
+export type { SyncLogInput, SyncLogRow, SyncLogAction, SyncLogSource, SyncLogFilter, ChannelSyncFeedRow } from "./sync-logs";
 export {
   listSupplierActivities, addSupplierActivity, toggleSupplierActivityDone, deleteSupplierActivity, countOpenSupplierTasks,
   ACTIVITY_TYPES, ACTIVITY_LABEL,

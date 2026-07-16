@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -44,6 +44,43 @@ export async function listSyncLogsPage(tenantId: string, channelId: string, page
     }).from(c).where(where).orderBy(desc(c.createdAt))
       .limit(pageSize).offset(pageIndex * pageSize);
     return { rows: rows as SyncLogRow[], total: Number(total) };
+  });
+}
+
+export interface ChannelSyncFeedRow {
+  id: string; createdAt: Date; action: string; source: string; sku: string;
+  salePrice: string | null; quantity: number | null; note: string | null;
+  channelId: string; channelName: string | null; channelType: string | null;
+  mscId: string | null; mscName: string | null; mscImage: string | null;
+}
+
+/**
+ * "Güncelleme Sırası": TÜM kanallardaki son gönderimler (en yeni önce) — ürün adı/görseli ve kanal adıyla.
+ * Kanal-bazlı listSyncLogsPage'den farkı: tenant geneli + join'li (canlı akış ekranı için).
+ * NOT: fiyat/stok değişmeyen ürün siteye hiç gönderilmez (alreadySynced) → burada da görünmez; bu doğru davranıştır.
+ */
+export async function listChannelSyncFeed(tenantId: string, q: { pageIndex: number; pageSize: number; filter?: SyncLogFilter }): Promise<{ rows: ChannelSyncFeedRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.channelSyncLogs, ch = schema.channels, m = schema.masterStockCards;
+    const f = q.filter;
+    const conds = [];
+    if (f?.action) conds.push(eq(c.action, f.action));
+    if (f?.source) conds.push(eq(c.source, f.source));
+    if (f?.search) conds.push(or(ilike(c.sku, `%${f.search}%`), ilike(m.name, `%${f.search}%`))!);
+    const where = conds.length ? and(...conds) : undefined;
+    const [{ value: total }] = await tx.select({ value: count() })
+      .from(c).leftJoin(m, eq(m.id, c.mscId)).where(where);
+    const rows = await tx.select({
+      id: c.id, createdAt: c.createdAt, action: c.action, source: c.source, sku: c.sku,
+      salePrice: c.salePrice, quantity: c.quantity, note: c.note,
+      channelId: c.channelId, channelName: ch.name, channelType: ch.type,
+      mscId: c.mscId, mscName: m.name, mscImage: sql<string | null>`${m.images}->>0`,
+    }).from(c)
+      .leftJoin(ch, eq(ch.id, c.channelId))
+      .leftJoin(m, eq(m.id, c.mscId))
+      .where(where).orderBy(desc(c.createdAt))
+      .limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+    return { rows: rows as ChannelSyncFeedRow[], total: Number(total) };
   });
 }
 
