@@ -59,6 +59,14 @@ export interface DataGridProps<T> {
   hideSearch?: boolean;
   /** Sol araç çubuğuna ek bileşen. */
   toolbarLeft?: React.ReactNode;
+  /**
+   * Filtreler/Sütunlar butonlarının YANINA eklenen hızlı filtre düğmeleri.
+   * resetPage veriliyor çünkü dışarıdan uygulanan bir filtre grid'i daraltır: 4. sayfadayken
+   * basılırsa eski sayfada boş grid kalırdı (offcanvas'taki "Uygula" bunu kendisi yapıyor).
+   * reloadKey'e bağlanamaz — onu toplu silme/geri alma gibi 15+ yer bumpluyor ve o durumlarda
+   * kullanıcıyı 1. sayfaya fırlatmak istemiyoruz.
+   */
+  toolbarExtra?: (api: { resetPage: () => void }) => React.ReactNode;
   /** Filtreler offcanvas'ına arama kutusunun altına eklenecek ek filtre alanları. */
   filtersSlot?: React.ReactNode;
   /** "Uygula" tıklanınca (üst bileşen kendi filtre state'ini uygular). */
@@ -86,7 +94,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
-  enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft,
+  enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft, toolbarExtra,
   filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onRowDoubleClick,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
@@ -359,6 +367,7 @@ export function DataGrid<T>({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          {toolbarExtra?.({ resetPage })}
         </div>
         {enableSelection && selectedIds.length > 0 && bulkActions?.length ? (
           <div className="flex items-center gap-2">

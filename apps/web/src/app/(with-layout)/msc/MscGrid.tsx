@@ -15,7 +15,7 @@ import { RangeSlider } from "@/components/ui/RangeSlider";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
@@ -32,11 +32,12 @@ interface Draft {
   name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
   priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
   published: string; sold: string; channelId: string; priceChange: string; priceChangedFrom: string; priceChangedTo: string;
+  hasDiscount: boolean;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
-  priceChange: "", priceChangedFrom: "", priceChangedTo: "",
+  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false,
 };
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
@@ -50,6 +51,7 @@ function toFilters(d: Draft): MscFilters {
     channelId: s(d.channelId),
     priceChange: (d.priceChange as "drop" | "rise" | "any") || undefined,
     priceChangedFrom: s(d.priceChangedFrom), priceChangedTo: s(d.priceChangedTo),
+    hasDiscount: d.hasDiscount || undefined,
   };
 }
 
@@ -189,10 +191,22 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const pLo = draft.priceMin.trim() === "" ? pb.min : Number(draft.priceMin);
   const pHi = draft.priceMax.trim() === "" ? pb.max : Number(draft.priceMax);
   const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({ ...d, priceMin: lo <= pb.min ? "" : String(lo), priceMax: hi >= pb.max ? "" : String(hi) }));
-  const apply = () => {
-    setFilters(toFilters(draft));
-    try { sessionStorage.setItem(STORE_KEY, JSON.stringify(draft)); } catch { /* yok say */ }
+  /** Verilen draft'ı uygular. Hızlı filtre butonları da buradan geçer → offcanvas, sessionStorage
+   *  ve filtre rozeti tek kaynaktan beslenir, birbirinden kopmaz. setDraft asenkron olduğu için
+   *  yeni draft parametre olarak alınır (apply() içinde okunsa eski değer kullanılırdı). */
+  const applyDraft = (d: Draft) => {
+    setDraft(d);
+    setFilters(toFilters(d));
+    try { sessionStorage.setItem(STORE_KEY, JSON.stringify(d)); } catch { /* yok say */ }
     setReloadKey((k) => k + 1);
+  };
+  const apply = () => applyDraft(draft);
+  /** Aynı butona tekrar basmak filtreyi kaldırır (aç/kapa). */
+  const quickPriceChange = (v: "rise" | "drop" | "any", resetPage: () => void) => {
+    resetPage(); applyDraft({ ...draft, priceChange: draft.priceChange === v ? "" : v });
+  };
+  const quickDiscount = (resetPage: () => void) => {
+    resetPage(); applyDraft({ ...draft, hasDiscount: !draft.hasDiscount });
   };
   const clear = () => {
     setDraft(EMPTY); setFilters({});
@@ -379,6 +393,25 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       filtersSlot={filtersSlot}
       onApplyFilters={apply}
       onClearFilters={clear}
+      toolbarExtra={sold ? ({ resetPage }) => (
+        <>
+          <Button size="sm" variant={draft.priceChange === "rise" ? "default" : "outline"} onClick={() => quickPriceChange("rise", resetPage)}>
+            <TrendingUp className="size-4" /> Fiyatı Artanlar
+          </Button>
+          <Button size="sm" variant={draft.priceChange === "drop" ? "default" : "outline"} onClick={() => quickPriceChange("drop", resetPage)}>
+            <TrendingDown className="size-4" /> Fiyatı Azalanlar
+          </Button>
+          <Button size="sm" variant={draft.priceChange === "any" ? "default" : "outline"} onClick={() => quickPriceChange("any", resetPage)}>
+            <ArrowUpDown className="size-4" /> Fiyatı Değişenler
+          </Button>
+          <Button
+            size="sm" variant={draft.hasDiscount ? "default" : "outline"} onClick={() => quickDiscount(resetPage)}
+            title="İskonto tanımlı (discount1..5'ten en az biri > 0) ürünler"
+          >
+            <Percent className="size-4" /> İskonto Tanımlı
+          </Button>
+        </>
+      ) : undefined}
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
       initialData={reloadKey === 0 && !hasStoredFilters ? initialData : undefined}

@@ -571,6 +571,12 @@ export interface MscFilters {
   source?: "manual" | "feed";
   /** "yes" → yalnız çöp kutusundakiler; verilmezse çöptekiler HARİÇ (varsayılan). */
   trashed?: "yes";
+  /**
+   * İskonto TANIMLI ürünler (discount1..5'ten en az biri > 0).
+   * NOT: "iskonto oranı DEĞİŞENLER" değildir — feed_product_history yalnız fiyat ve stok
+   * tutuyor, iskonto geçmişi yok; değişim bugünkü veriyle hesaplanamaz.
+   */
+  hasDiscount?: boolean;
 }
 export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; channels: { id: string; name: string; type: string }[]; priceBounds: { min: number; max: number } }
 
@@ -649,6 +655,7 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.stockMin != null) conds.push(sql`${c.stock} >= ${f.stockMin}`);
     if (f.stockMax != null) conds.push(sql`${c.stock} <= ${f.stockMax}`);
     if (f.noImages) conds.push(sql`jsonb_array_length(${c.images}) = 0`);
+    if (f.hasDiscount) conds.push(sql`(coalesce(${c.discount1},0) > 0 or coalesce(${c.discount2},0) > 0 or coalesce(${c.discount3},0) > 0 or coalesce(${c.discount4},0) > 0 or coalesce(${c.discount5},0) > 0)`);
     if (f.noVat) conds.push(sql`coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0`);
     if (f.noCategory) conds.push(sql`coalesce(trim(${c.category}), '') = ''`);
     if (f.noBarcode) conds.push(sql`coalesce(trim(${c.barcode}), '') = ''`);

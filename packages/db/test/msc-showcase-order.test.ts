@@ -97,3 +97,23 @@ test("kullanıcı bir sütuna göre sıralarsa vitrin devre dışı kalır (kull
   const prices = rows.map((r) => Number(r.listPrice));
   expect(prices).toEqual([...prices].sort((x, y) => x - y)); // artan fiyat — karışık değil
 });
+
+test("hasDiscount: iskonto TANIMLI ürünleri süzer (discount1..5'ten en az biri > 0)", async () => {
+  const { schema } = await import("../src/index");
+  const { listMasterStockCardsPage } = await import("../src/msc");
+
+  await h.db.insert(schema.masterStockCards).values([
+    // 5 slotun her biri tek başına yeterli olmalı → hepsi ayrı ayrı sınanıyor.
+    { tenantId, name: "Isk1", sku: "D1", listPrice: "10", stock: 1, discount1: "5" },
+    { tenantId, name: "Isk5", sku: "D5", listPrice: "10", stock: 1, discount5: "9" },
+    // Sıfır iskonto "tanımlı" DEĞİLDİR — aksi halde tüm katalog eşleşirdi.
+    { tenantId, name: "IskSifir", sku: "D0", listPrice: "10", stock: 1, discount1: "0" },
+  ] as never);
+
+  const { rows } = await listMasterStockCardsPage(tenantId, {
+    pageIndex: 0, pageSize: 100, filters: { hasDiscount: true },
+  });
+  const names = rows.map((r) => r.name).sort();
+  expect(names).toEqual(["Isk1", "Isk5"]);
+  expect(names).not.toContain("IskSifir");
+});
