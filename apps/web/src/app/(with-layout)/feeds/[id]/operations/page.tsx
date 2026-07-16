@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { Lock, PackageSearch, PackagePlus, ShoppingCart, PackageX, SlidersHorizontal, GitBranch, ScrollText } from "lucide-react";
+import { Lock, PackageSearch, PackagePlus, ShoppingCart, PackageX, SlidersHorizontal, GitBranch, ScrollText, Download, Info } from "lucide-react";
 import { getFeed, tenantHasModule } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
@@ -48,7 +48,24 @@ export default async function FeedOperationsPage({ params }: { params: Promise<{
               <span className="text-xs text-muted-foreground">Son çalışma: {summary.lastRun ? `${summary.lastRun.status}${summary.lastRun.finishedAt ? " · " + new Date(summary.lastRun.finishedAt).toLocaleString("tr-TR") : ""}` : "henüz yok"}</span>
               <FeedResyncButton feedId={id} publishedCount={summary.published} />
               <FeedConvertAdoptedButton feedId={id} />
+              {feed.xmlUrl && (
+                <a href={`/feeds/${id}/operations/xml`}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm transition-colors hover:bg-accent/50">
+                  <Download className="size-4 text-muted-foreground" /> XML&apos;i İndir
+                </a>
+              )}
             </div>
+            {feed.xmlUrl && (
+              <div className="flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-700 dark:text-sky-400">
+                <Info className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  <strong>XML&apos;i İndir</strong>, dosyayı tedarikçiden <strong>şu an</strong> indirir — senkronun okuduğu kopyayı arşivlemiyoruz
+                  (büyük feed&apos;lerde yüzlerce MB olur). Senkronla birebir aynı adres, aynı kimlik bilgileri ve
+                  <strong> önbelleksiz</strong> çekilir; yani bir sonraki senkronun okuyacağı içeriktir.
+                  {summary.lastRun?.startedAt && <> Son senkron bu adresi <strong>{new Date(summary.lastRun.startedAt).toLocaleString("tr-TR")}</strong> tarihinde okumuştu — tedarikçi o tarihten sonra güncellediyse dosya farklı olabilir.</>}
+                </span>
+              </div>
+            )}
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {shortcut(`/feeds/${id}/products`, "Ürün Havuzu (bu feed)", PackageSearch)}
               {shortcut(`/feeds/${id}/mappings`, "Alan Eşleştirmeleri", GitBranch)}

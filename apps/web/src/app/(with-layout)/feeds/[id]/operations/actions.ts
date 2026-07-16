@@ -185,7 +185,8 @@ export async function getRunStatus(feedId: string): Promise<RunStatus | null> {
 export interface FeedOpsSummary {
   pool: { all: number; new: number; removed: number };
   published: number;                    // bu feed'in yayında olan (site+pazaryeri) ürün sayısı
-  lastRun: { status: string; finishedAt: string | null } | null;
+  /** startedAt = XML'in kaynaktan çekildiği an (fetch, run oluşturulduktan hemen sonra başlar). */
+  lastRun: { status: string; startedAt: string | null; finishedAt: string | null } | null;
 }
 /** İşlemler sekmesi durum kartı: havuz/yeni/kaldırılan + yayındaki ürün + son çalışma. */
 export async function getFeedOpsSummary(feedId: string): Promise<FeedOpsSummary | null> {
@@ -201,7 +202,7 @@ export async function getFeedOpsSummary(feedId: string): Promise<FeedOpsSummary 
   return {
     pool,
     published: pubIds.length,
-    lastRun: last ? { status: last.status, finishedAt: last.finishedAt ? new Date(last.finishedAt).toISOString() : null } : null,
+    lastRun: last ? { status: last.status, startedAt: last.startedAt ? new Date(last.startedAt).toISOString() : null, finishedAt: last.finishedAt ? new Date(last.finishedAt).toISOString() : null } : null,
   };
 }
 
