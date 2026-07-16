@@ -422,6 +422,42 @@ export function PnlCard({ pricing, vatRate, ruleAdjusted }: { pricing: ReturnTyp
   );
 }
 
+/**
+ * Adet Artış Miktarı > 1 ise ürün tek seferde 1 adet DEĞİL, o adet kadar satılır.
+ * Bu kutu sipariş başına gerçek tutarları özetler (birim analizinin yanına, onu ezmeden).
+ * qty <= 1 iken çağıran taraf hiç render etmez.
+ */
+export function BulkSaleCard({ pricing, vatRate, qty, ruleAdjusted }: {
+  pricing: ReturnType<typeof computeMscPricing>; vatRate: string; qty: number;
+  ruleAdjusted?: { profitTRY: number; profitPct: number; ruleCount: number };
+}) {
+  const unitProfit = ruleAdjusted ? ruleAdjusted.profitTRY : pricing.netProfitTRY;
+  const totalProfit = unitProfit * qty;
+  const pos = totalProfit >= 0;
+  return (
+    <div className="rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm">
+      <p className="mb-1 font-medium">Toplu Satış Analizi</p>
+      <p className="mb-3 text-xs text-muted-foreground">
+        Adet artış miktarı <strong>{qty}</strong> olduğu için müşteri bu üründen tek seferde <strong>{qty} adet</strong> alır.
+        Aşağıdakiler <strong>bir siparişin</strong> gerçek karşılığıdır (yukarıdaki analiz tek adet içindir).
+      </p>
+      <Row label={`Tedarikçi maliyeti (${qty} adet)`} value={fmtTRY(pricing.netCostTRY * qty)} />
+      <Row label={`Satış fiyatı (KDV hariç, ${qty} adet)`} value={fmtTRY(pricing.saleExVatTRY * qty)} />
+      <Row label={`KDV (%${parseFloat(vatRate) || 0})`} value={fmtTRY(pricing.vatAmountTRY * qty)} muted />
+      <Row label="Müşteri tek seferde öder (KDV dahil)" value={fmtTRY(pricing.saleIncVatTRY * qty)} />
+      <div className="my-2 border-t" />
+      <div className={`flex items-center justify-between ${pos ? "text-emerald-600" : "text-destructive"}`}>
+        <span className="font-medium">
+          Sipariş başına net kâr {ruleAdjusted && <span className="text-xs font-normal text-muted-foreground">(fiyat kuralı sonrası)</span>}
+        </span>
+        <span className="text-lg font-bold tabular-nums">
+          {fmtTRY(totalProfit)} <span className="text-xs font-normal">({fmtTRY(unitProfit)} × {qty})</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export interface Seo { score: number; checks: { ok: boolean; label: string }[] }
 export function seoAnalyze(title: string, desc: string, keywords: string[], sef: string): Seo {
   const checks = [

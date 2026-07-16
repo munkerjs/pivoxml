@@ -18,7 +18,7 @@ import { RichEditor } from "@/components/ui/RichEditor";
 import { confirmDialog } from "@/lib/confirm";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import {
-  sel, num, LOCKABLE, Field, CostCard, PnlCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
+  sel, num, LOCKABLE, Field, CostCard, PnlCard, BulkSaleCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { useRouter } from "next/navigation";
 import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, type AiFillOptions } from "../actions";
@@ -132,6 +132,8 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         return { profitTRY, profitPct, ruleCount: ruleGlobal.applied.length };
       })()
     : undefined;
+  // Adet Artış Miktarı: >1 ise ürün tek seferde bu adetle satılır → Toplu Satış Analizi kutusu açılır.
+  const orderQty = Math.max(1, parseInt(f.orderIncrement) || 1);
   const rawPriceTRY = (parseFloat(f.listPrice) || 0) * (parseFloat(f.fxRate) || 1);
   const lossWarnings: string[] = [];
   if (pricing.netProfitTRY < 0) lossWarnings.push("Net kâr negatif — bu ürünü zararına satarsınız.");
@@ -365,6 +367,8 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               </Field>
             </div>
             <PnlCard pricing={pricing} vatRate={f.vatRate} ruleAdjusted={ruleAdjusted} />
+            {/* Adet artış miktarı 1'den büyükse ürün tek seferde o adetle satılır → sipariş başına gerçek tutarlar. */}
+            {orderQty > 1 && <BulkSaleCard pricing={pricing} vatRate={f.vatRate} qty={orderQty} ruleAdjusted={ruleAdjusted} />}
             <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
           </TabsContent>
 
