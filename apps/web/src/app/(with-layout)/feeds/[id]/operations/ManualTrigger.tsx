@@ -12,6 +12,8 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
   const [running, setRunning] = useState(false);
   const [st, setSt] = useState<RunStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** "Kuyrukta bekliyor" bilgisi — HATA DEĞİL (err'e yazılırsa modal "Başarısız" gösterir). */
+  const [queuedNote, setQueuedNote] = useState<string | null>(null);
   const [canceling, setCanceling] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -21,7 +23,7 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
   const start = async () => {
     // Zaten çalışıyorsa buton popup'ı tekrar açar (yeni iş başlatmaz).
     if (running) { setOpen(true); return; }
-    setOpen(true); setRunning(true); setErr(null); setSt(null); setCanceling(false);
+    setOpen(true); setRunning(true); setErr(null); setQueuedNote(null); setSt(null); setCanceling(false);
     // Kendi run'ımızı KİMLİKLE ayırt ederiz: tetiklemeden önceki son run'ın id'sini not al.
     // (Eskiden sunucudaki startedAt ile tarayıcının Date.now()'ı karşılaştırılıyordu; iki farklı
     //  saat olduğu için kendi run'ımız "eski" sanılıp tamamlanma hiç gösterilmiyordu.)
@@ -34,11 +36,18 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
       // Hâlâ önceki run'ı görüyorsak bizimki kuyrukta sıra bekliyor demektir.
       if (!s || s.id === prevRunId) {
         waitTicks++;
-        // ~60 sn'de başlamadıysa vazgeç (sonsuz dönme olmasın). Genelde kuyrukta sıra
-        // bekliyordur (aynı anda başka feed işleniyor) — bu yüzden mesaj worker'ı suçlamaz.
-        if (waitTicks > 40) { stopPolling(); const m = "Senkron kuyruğa alındı ama henüz başlamadı — büyük ihtimalle sırada bekliyor. Birazdan otomatik başlayacak; sayfayı kapatabilirsiniz."; setErr(m); toast.message(m); }
+        // Kuyrukta beklemek HATA DEĞİLDİR (worker hesap başına aynı anda 1 feed işler; başka bir
+        // feed sürüyorsa sıra bekleriz). Eskiden setErr çağrılıp modal "Başarısız" gösteriyor ve
+        // yoklama tamamen duruyordu → başlayınca görülemiyordu. Artık bilgilendirip BEKLEMEYE DEVAM.
+        if (waitTicks === 40) setQueuedNote("Kuyrukta sıra bekliyor — bu hesapta şu an başka bir feed işleniyor olabilir. Sırası gelince burada otomatik görünecek. Pencereyi kapatsanız da senkron arka planda çalışır.");
+        if (waitTicks > 600) { // ~15 dk
+          stopPolling(); setQueuedNote(null);
+          const m = "Senkron 15 dakikadır başlamadı. Arka planda hâlâ sırada olabilir; Loglar'dan takip edebilirsiniz.";
+          setErr(m); toast.message(m);
+        }
         return;
       }
+      setQueuedNote(null);
       setSt(s);
       const terminal = s.status === "success" || s.status === "error" || s.status === "canceled";
       if (terminal) {
@@ -78,7 +87,7 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
             {failed && <XCircle className="size-10 text-destructive" />}
             {canceled && <Ban className="size-10 text-muted-foreground" />}
             <div className="text-sm font-medium">
-              {done ? "Tamamlandı" : failed ? "Başarısız" : canceled ? "İptal edildi" : (status === "running" ? "Ürünler okunuyor…" : "Başlatılıyor…")}
+              {done ? "Tamamlandı" : failed ? "Başarısız" : canceled ? "İptal edildi" : (status === "running" ? "Ürünler okunuyor…" : queuedNote ? "Kuyrukta bekliyor…" : "Başlatılıyor…")}
             </div>
             {active && <p className="text-2xl font-bold tabular-nums">{st?.processed ?? 0} <span className="text-sm font-normal text-muted-foreground">ürün işlendi</span></p>}
             {active && (st?.lastName || st?.lastRef) && (
@@ -114,6 +123,9 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
             );
           })()}
 
+          {queuedNote && !failed && (
+            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">{queuedNote}</p>
+          )}
           {failed && err && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{err}</p>}
 
           {(done || canceled) && st && (
