@@ -3,6 +3,33 @@ import { redirect } from "next/navigation";
 import { createFeed, updateFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, type MatchMethod, type FeedCurrency } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 
+/** Çıkış IP'si önbelleği — tespit dış servise gider, her açılışta çağrılmasın. */
+let ipCache: { ip: string; at: number } | null = null;
+const IP_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Sunucunun XML çekerken kullandığı ÇIKIŞ IP'si (bazı tedarikçiler IP yetkisi ister).
+ * Önce SERVER_PUBLIC_IP env'i (ops set eder, dış çağrı yok); yoksa tespit edilip 1 saat önbelleklenir.
+ */
+export async function getServerOutboundIp(): Promise<{ ip: string | null; source: "env" | "detected" | null; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ip: null, source: null, error: "Oturum yok." };
+  const env = process.env.SERVER_PUBLIC_IP?.trim();
+  if (env) return { ip: env, source: "env" };
+  if (ipCache && Date.now() - ipCache.at < IP_TTL_MS) return { ip: ipCache.ip, source: "detected" };
+  try {
+    // Sabit, güvendiğimiz uç nokta (kullanıcı girdisi değil) → safeFetch gerekmez.
+    const r = await fetch("https://api.ipify.org?format=json", { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return { ip: null, source: null, error: `IP servisi HTTP ${r.status}` };
+    const j = (await r.json()) as { ip?: string };
+    if (!j.ip) return { ip: null, source: null, error: "IP alınamadı." };
+    ipCache = { ip: j.ip, at: Date.now() };
+    return { ip: j.ip, source: "detected" };
+  } catch (e) {
+    return { ip: null, source: null, error: (e as Error).message };
+  }
+}
+
 export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: string }> {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

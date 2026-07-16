@@ -9,8 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { Accordion } from "@/components/ui/Accordion";
+import { Network } from "lucide-react";
 import { saveFeed } from "./formActions";
 import { XmlExplorer } from "./XmlExplorer";
+import { ServerIpInfo } from "./ServerIpInfo";
 
 export interface FeedCatalogs {
   matchMethods: readonly { key: string; label: string }[];
@@ -82,6 +85,15 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
               </NativeSelect>
             </Field>
             <div className="sm:col-span-2"><Field label="XML Kaynağı (URL)"><Input name="xmlUrl" defaultValue={feed?.xmlUrl} placeholder="https://tedarikci.com/feed.xml" /></Field></div>
+            {/* Bazı tedarikçiler IP yetkisi ister → sunucunun çıkış IP'si (tıklayınca tembel yüklenir). */}
+            <div className="sm:col-span-2">
+              <Accordion defaultOpen="" items={[{
+                key: "ip",
+                icon: <Network className="size-4 text-muted-foreground" />,
+                title: "IP Adresi Bilgilendirmesi",
+                content: <ServerIpInfo />,
+              }]} />
+            </div>
             <Field label="Parti Boyutu" tip="XML'deki TÜM ürünler işlenir; bu değer kaçar ürünlük gruplar halinde işleneceğini belirler (sisteme yükü dağıtmak için). Ürün sayısını SINIRLAMAZ."><Input name="productBatchSize" type="number" min="1" defaultValue={feed?.productBatchSize ?? 500} /></Field>
             <div className="flex items-center gap-3 pt-6"><Switch name="status" defaultChecked={feed?.status ?? true} /><Label>Feed Durumu (Aktif)</Label></div>
             <Field label="Varsayılan Kâr Marjı (%)" tip="Bu feed'in ürünlerinin fiyat hesabına eklenir. Boş bırakılırsa tedarikçinin marjı kullanılır. KAYDEDİNCE bu feed'in mevcut ürünlerine de uygulanır (yüzde marja çevrilir). İSTİSNA: site fiyatı korunarak (Ekstra Kâr Tipi = Sabit Tutar, özel/dolu değer) devralınan ürünlere UYGULANMAZ — onların fiyatı korunur. Feed bazlıdır; her feed'e farklı oran verebilirsiniz."><Input name="defaultProfitMargin" type="number" step="0.01" defaultValue={feed?.defaultProfitMargin ?? ""} placeholder="ör. 15" /></Field>
