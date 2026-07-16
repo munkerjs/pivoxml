@@ -55,8 +55,9 @@ export function computeMscPricing(i: MscPricingInput): MscPricing {
   const saleIncVatTRY = saleExVatTRY + vatAmountTRY;
   const marginAmountTRY = saleExVatTRY - netCostTRY;
   const extra = i.extraShipping || 0;
-  // Ek kargo ücreti MÜŞTERİDEN tahsil edilir (fiyatın üzerine eklenir) → kâra maliyet değil GELİR olarak girer.
-  const netProfitTRY = saleExVatTRY - netCostTRY + extra;
+  // Kargo kâra KARIŞTIRILMAZ: Türkiye'de kargo ücretleri çok değişken (aynı desi bugün 50₺, yarın 100₺)
+  // → tahmini kargo kârı gerçekçi kılmıyor. Net kâr = satış (KDV hariç) − maliyet (KDV hariç).
+  const netProfitTRY = saleExVatTRY - netCostTRY;
   const netProfitPct = netCostTRY > 0 ? (netProfitTRY / netCostTRY) * 100 : 0;
   return {
     listPrice: list, discountedCostForeign: discountedForeign, netCostTRY,

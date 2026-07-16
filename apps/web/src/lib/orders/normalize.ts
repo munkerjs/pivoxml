@@ -57,7 +57,6 @@ export interface NormalizedOrder {
   customerName: string | null; customerEmail: string | null; customerPhone: string | null; customerTaxId: string | null;
   currency: string; totalAmount: number;
   cargoProvider: string | null; cargoTrackingNumber: string | null;
-  shippingCostEst: number | null; // kargo çözüm katmanı doldurur (sipariş desi'sinden en ucuz taşıyıcı)
   readOnly: boolean; raw: unknown; items: NormalizedItem[];
 }
 
@@ -86,7 +85,7 @@ export function wooToOrder(order: WooOrderInput): NormalizedOrder {
     status: order.status, normalizedStatus: normalizeStatus(order.status),
     customerName: order.customer || null, customerEmail: order.email || null, customerPhone: order.phone || null, customerTaxId: order.taxId || null,
     currency: order.currency || "TRY", totalAmount: num(order.total),
-    cargoProvider: null, cargoTrackingNumber: null, shippingCostEst: null,
+    cargoProvider: null, cargoTrackingNumber: null,
     readOnly: false, raw: order, items,
   };
 }
@@ -104,7 +103,7 @@ export function mpToOrder(source: OrderSource, order: MpOrder): NormalizedOrder 
     status: order.status, normalizedStatus: normalizeStatus(order.status),
     customerName: order.customer || null, customerEmail: null, customerPhone: null, customerTaxId: null,
     currency: order.currency || "TRY", totalAmount: num(order.totalPrice),
-    cargoProvider: order.cargoProvider || null, cargoTrackingNumber: order.cargoTrackingNumber || null, shippingCostEst: null,
+    cargoProvider: order.cargoProvider || null, cargoTrackingNumber: order.cargoTrackingNumber || null,
     readOnly: true, raw: order, items,
   };
 }

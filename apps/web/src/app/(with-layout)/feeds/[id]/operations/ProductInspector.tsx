@@ -209,7 +209,7 @@ function PricingPanel({ res }: { res: InspectResult }) {
         <Line label="MÜŞTERİ TOPLAM ÖDER" value={fmtTRY(pr.saleIncVatTRY)} big />
 
         {p.extraShipping > 0 && (
-          <Line label="Senin nakliye giderin" sign="minus" tone="bad" value={fmtTRY(p.extraShipping)} note="kârdan düşülür" />
+          <Line label="Ek nakliye ücreti" value={fmtTRY(p.extraShipping)} note="kâra dahil edilmez (bilgi)" />
         )}
       </div>
 

@@ -5,7 +5,7 @@
 import {
   getChannelCredentials, listOrderSyncChannels, upsertOrders,
   listChannelWooToMsc, listMscsByIdsOrSkus, findMscBySkuOrBarcode, reconcileFeedMatch,
-  findCommissionRate, estimateCheapestExVat, createNotification,
+  findCommissionRate, createNotification,
   type ChannelCredentials, type MscRow, type OrderUpsertInput, type OrderSourceKind, type InsertedOrder,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
@@ -112,7 +112,6 @@ export async function ingestWooOrders(tenantId: string, channelId: string, wooOr
   const normalized = wooOrders.map(wooToOrder);
   await applyWooCosts(tenantId, channelId, normalized);
   await applyPoolCosts(tenantId, normalized);
-  await applyShippingEstimate(tenantId, normalized);
   const upserts = normalized.map((o) => toUpsert(o, channelId));
   const r = await upsertOrders(tenantId, upserts);
   await notifyNewOrders(tenantId, r.inserted);
@@ -169,14 +168,6 @@ async function applyMpCosts(tenantId: string, orders: NormalizedOrder[], channel
   }
 }
 
-/** Sipariş bazında tahmini kargo (bizim taşıdığımız): eşleşen kalemlerin desi'sini toplayıp en ucuz taşıyıcı. */
-async function applyShippingEstimate(tenantId: string, orders: NormalizedOrder[]): Promise<void> {
-  const desis = orders.map((o) => o.items.reduce((s, it) => s + (it.desi != null ? it.desi * it.quantity : 0), 0));
-  if (!desis.some((d) => d > 0)) return;
-  const costs = await estimateCheapestExVat(tenantId, desis);
-  orders.forEach((o, i) => { o.shippingCostEst = desis[i] > 0 ? costs[i] : null; });
-}
-
 /** Bekleme havuzu yedeği: MSC eşleşmemiş satırların maliyetini feed ürünleriyle (SKU/barkod) çözer.
  *  reconcileFeedMatch net (KDV-hariç) maliyet döner. Woo satırı zaten KDV-hariç; pazaryeri satırında
  *  KDV oranı bilinmediği için (havuzda vat yok) kâr toUpsert'te null bırakılır (dürüst). */
@@ -221,20 +212,18 @@ function toUpsert(o: NormalizedOrder, channelId: string): OrderUpsertInput {
   // Pazaryeri komisyonu: oran × KDV-DAHİL satır tutarı (pazaryeri fiyatı zaten KDV-dahil). Woo'da yok.
   let commissionTotal = 0;
   if (isMp) for (const it of o.items) { if (it.commissionRate) commissionTotal += (it.commissionRate / 100) * it.unitPrice * it.quantity; }
-  const shipping = o.shippingCostEst ?? 0; // sipariş bazında tahmini kargo (bizim taşıdığımız, KDV hariç)
-
   const cost = o.items.some((it) => it.unitCost != null) ? costTotal : null;
   // totalAmount KULLANILMAZ (KDV + müşteri kargosu içerir). Tam eşleşme + TRY değilse kâr belirsiz.
   const hasProfit = allMatched && isTry && o.items.length > 0;
-  // NET kâr = brüt marj − pazaryeri komisyonu − tahmini kargo.
-  const profit = hasProfit ? profitTotal - commissionTotal - shipping : null;
+  // NET kâr = brüt marj − pazaryeri komisyonu. Kargo KARIŞTIRILMAZ (TR'de ücretler çok değişken → tahmin gerçekçi değil).
+  const profit = hasProfit ? profitTotal - commissionTotal : null;
   const profitSource = hasProfit ? (usedPool ? "pool" : "msc") : null; // en az bir satır havuzdansa 'pool'
   return {
     source: o.source as OrderSourceKind, channelId, externalOrderNo: o.externalOrderNo,
     orderNumber: o.orderNumber, orderDate: o.orderDate, status: o.status, normalizedStatus: o.normalizedStatus,
     customerName: o.customerName, customerEmail: o.customerEmail, customerPhone: o.customerPhone, customerTaxId: o.customerTaxId,
     currency: o.currency, totalAmount: o.totalAmount, costTotal: cost, profitTotal: profit,
-    commissionTotal: hasProfit && isMp ? commissionTotal : null, shippingCost: hasProfit ? shipping : null, profitSource,
+    commissionTotal: hasProfit && isMp ? commissionTotal : null, shippingCost: null, profitSource,
     shippingAddress: null, cargoProvider: o.cargoProvider, cargoTrackingNumber: o.cargoTrackingNumber,
     note: null, raw: o.raw, readOnly: o.readOnly, items,
   };
@@ -260,7 +249,6 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
       await applyMpCosts(tenantId, normalized, channel.type);
     }
     await applyPoolCosts(tenantId, normalized); // MSC eşleşmeyen satırlar için bekleme havuzu yedeği
-    await applyShippingEstimate(tenantId, normalized); // eşleşen kalemlerin desi'sinden tahmini kargo
     if (!normalized.length) return { ...base, ok: true, count: 0 };
     const upserts = normalized.map((o) => toUpsert(o, channel.id));
     const r = await upsertOrders(tenantId, upserts);

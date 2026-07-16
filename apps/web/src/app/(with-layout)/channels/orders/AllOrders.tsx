@@ -544,7 +544,6 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
             <Info label="Tutar" value={fmtMoney(detail.totalAmount, detail.currency)} />
             <Info label="Net Kâr" value={detail.profitTotal != null ? fmtMoney(detail.profitTotal) : "—"} />
             {detail.commissionTotal != null && Number(detail.commissionTotal) > 0 && <Info label="Komisyon" value={`− ${fmtMoney(detail.commissionTotal)}`} />}
-            {detail.shippingCost != null && Number(detail.shippingCost) > 0 && <Info label="Kargo (tahmini)" value={`− ${fmtMoney(detail.shippingCost)}`} />}
             {detail.cargoProvider && <Info label="Kargo" value={detail.cargoProvider} />}
             {detail.cargoTrackingNumber && <Info label="Takip No" value={detail.cargoTrackingNumber} />}
           </div>

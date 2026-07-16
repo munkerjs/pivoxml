@@ -246,7 +246,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [] }: { initi
       const p = rowPricing(r);
       // Fiyat kuralları (global) uygulandıktan SONRAKİ net kâr — satış fiyatı kolonuyla tutarlı.
       const exVat = applyPricingRules(p.saleExVatTRY, prCtx(r), rules).finalExVat;
-      const profit = exVat - p.netCostTRY + p.extraShipping;
+      const profit = exVat - p.netCostTRY;
       const pct = p.netCostTRY > 0 ? (profit / p.netCostTRY) * 100 : 0;
       const good = profit >= 0;
       return (
@@ -450,7 +450,7 @@ function MarginEditModal({ msc, rules, onClose, onSaved }: { msc: MscRow; rules:
   });
   const exVat = applyPricingRules(preview.saleExVatTRY, prCtx(msc), rules).finalExVat;
   const inc = exVat * (1 + num(msc.vatRate) / 100);
-  const profit = exVat - preview.netCostTRY + preview.extraShipping;
+  const profit = exVat - preview.netCostTRY;
   const save = async () => {
     setBusy(true);
     const r = await updateMscMargin(msc.id, type, parseFloat(val) || 0);

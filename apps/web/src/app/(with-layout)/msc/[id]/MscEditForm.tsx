@@ -127,7 +127,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
   const ruleGlobal = applyPricingRules(pricing.saleExVatTRY, ruleCtx, matchedRules);
   const ruleAdjusted = ruleGlobal.applied.length > 0
     ? (() => {
-        const profitTRY = ruleGlobal.finalExVat - pricing.netCostTRY + pricing.extraShipping;
+        const profitTRY = ruleGlobal.finalExVat - pricing.netCostTRY;
         const profitPct = pricing.netCostTRY > 0 ? (profitTRY / pricing.netCostTRY) * 100 : 0;
         return { profitTRY, profitPct, ruleCount: ruleGlobal.applied.length };
       })()
@@ -365,7 +365,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               </Field>
             </div>
             <PnlCard pricing={pricing} vatRate={f.vatRate} ruleAdjusted={ruleAdjusted} />
-            <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} extraShipping={pricing.extraShipping} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
+            <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
           </TabsContent>
 
           <TabsContent value="iskonto" className="space-y-4 pt-4">
@@ -389,7 +389,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                   <CostCard {...{ foreign: !!foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
                   <PnlCard pricing={pricing} vatRate={f.vatRate} ruleAdjusted={ruleAdjusted} />
                 </div>
-                <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} extraShipping={pricing.extraShipping} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
+                <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
               </>
             )}
           </TabsContent>
@@ -576,9 +576,9 @@ function NextUpdateBadge({ at }: { at: string | null }) {
   );
 }
 
-function PriceRuleCard({ matched, ctx, base, netCost, extraShipping, vatRate, channels }: {
+function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels }: {
   matched: PrRule[]; ctx: { sku: string; category: string; brand: string; name: string };
-  base: number; netCost: number; extraShipping: number; vatRate: number; channels: Ch[];
+  base: number; netCost: number; vatRate: number; channels: Ch[];
 }) {
   const chName = (id: string | null) => id == null ? "Tüm siteler" : (channels.find((c) => c.id === id)?.name ?? "Bir site");
   const effVal = (r: PrRule) => r.effectType === "percent" ? `+%${Number(r.effectValue)}` : `+${fmtTRY(Number(r.effectValue))}`;
@@ -587,13 +587,13 @@ function PriceRuleCard({ matched, ctx, base, netCost, extraShipping, vatRate, ch
   }
   const g = applyPricingRules(base, ctx, matched); // yalnız global (channelId=null) kurallar
   const gInc = g.finalExVat * (1 + vatRate / 100);
-  const gProfit = g.finalExVat - netCost + extraShipping; // ek kargo müşteriden tahsil edilir (gelir)
+  const gProfit = g.finalExVat - netCost; // kargo kâra karıştırılmaz (çok değişken)
   const hasGlobal = g.applied.length > 0;
   // Siteye özel kuralı olan her site için: o sitedeki gerçek net kâr (global + siteye özel kurallar birlikte).
   const siteIds = Array.from(new Set(matched.filter((r) => r.channelId).map((r) => r.channelId as string)));
   const siteResults = siteIds.map((cid) => {
     const finalExVat = applyPricingRules(base, ctx, matched, cid).finalExVat;
-    const profit = finalExVat - netCost + extraShipping;
+    const profit = finalExVat - netCost;
     return { channelId: cid, name: chName(cid), profit, inc: finalExVat * (1 + vatRate / 100) };
   });
   return (
