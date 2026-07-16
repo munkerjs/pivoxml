@@ -61,7 +61,9 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 export async function safeFetch(urlStr: string, init: RequestInit = {}, depth = 0): Promise<Response> {
   await assertPublicUrl(urlStr);
   const signal = init.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
-  const res = await fetch(urlStr, { ...init, signal, redirect: "manual" });
+  // Dış kaynaklar (feed XML'i, görsel…) HER ZAMAN taze çekilir — Next'in fetch sarmalayıcısı
+  // bunları önbelleğe almasın (çağıran isterse init.cache ile ezebilir).
+  const res = await fetch(urlStr, { cache: "no-store", ...init, signal, redirect: "manual" });
   const loc = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
   if (loc && depth < 4) {
     const next = new URL(loc, urlStr).toString();
