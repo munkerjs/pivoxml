@@ -38,6 +38,8 @@ export async function cancelRun(feedId: string): Promise<{ ok: boolean }> {
 }
 
 export interface RunStatus {
+  /** Run kimliği — "bu run benim mi?" sorusu SAATLE değil bununla yanıtlanır (istemci/sunucu saatleri farklı olabilir). */
+  id: string;
   status: string; processed: number; totalBytes: number; lastRef: string | null; lastName: string | null; lastImage: string | null;
   inserted: number; updated: number; skipped: number; errorMessage: string | null; startedAt: string | null;
   estimatedTotal: number | null; // son başarılı run'ın okuduğu ürün sayısı (yüzde tahmini için)
@@ -155,6 +157,7 @@ export async function getRunStatus(feedId: string): Promise<RunStatus | null> {
   ]);
   if (!r) return null;
   return {
+    id: r.id,
     status: r.status, processed: r.processedCount, totalBytes: r.totalBytes, lastRef: r.lastRef, lastName: r.lastName, lastImage: r.lastImage,
     inserted: r.insertedCount, updated: r.updatedCount, skipped: r.skippedCount, errorMessage: r.errorMessage,
     startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,

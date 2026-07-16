@@ -22,23 +22,25 @@ export function ManualTrigger({ feedId, locked }: { feedId: string; locked: bool
     // Zaten çalışıyorsa buton popup'ı tekrar açar (yeni iş başlatmaz).
     if (running) { setOpen(true); return; }
     setOpen(true); setRunning(true); setErr(null); setSt(null); setCanceling(false);
+    // Kendi run'ımızı KİMLİKLE ayırt ederiz: tetiklemeden önceki son run'ın id'sini not al.
+    // (Eskiden sunucudaki startedAt ile tarayıcının Date.now()'ı karşılaştırılıyordu; iki farklı
+    //  saat olduğu için kendi run'ımız "eski" sanılıp tamamlanma hiç gösterilmiyordu.)
+    const prevRunId = (await getRunStatus(feedId))?.id ?? null;
     const res = await enqueueRun(feedId);
     if (!res.ok) { setErr(res.error ?? "Hata"); setRunning(false); return; }
-    const enqueuedAt = Date.now();
-    let ticks = 0;
+    let waitTicks = 0; // YALNIZ kendi run'ımız görünene kadar sayar
     timer.current = setInterval(async () => {
-      ticks++;
       const s = await getRunStatus(feedId);
-      const terminal = !!s && (s.status === "success" || s.status === "error" || s.status === "canceled");
-      // Yalnız BİTMİŞ eski run'ı atla; aktif/çalışan run her zaman gösterilir (zaten çalışan job'da modal takılmasın).
-      const staleTerminal = terminal && !!s?.startedAt && new Date(s.startedAt).getTime() < enqueuedAt - 5000;
-      if (!s || staleTerminal) {
-        // Yeni run ~60 sn'de başlamadıysa vazgeç (sonsuz dönme olmasın). Genelde kuyrukta sıra
+      // Hâlâ önceki run'ı görüyorsak bizimki kuyrukta sıra bekliyor demektir.
+      if (!s || s.id === prevRunId) {
+        waitTicks++;
+        // ~60 sn'de başlamadıysa vazgeç (sonsuz dönme olmasın). Genelde kuyrukta sıra
         // bekliyordur (aynı anda başka feed işleniyor) — bu yüzden mesaj worker'ı suçlamaz.
-        if (ticks > 40) { stopPolling(); const m = "Senkron kuyruğa alındı ama henüz başlamadı — büyük ihtimalle sırada bekliyor. Birazdan otomatik başlayacak; sayfayı kapatabilirsiniz."; setErr(m); toast.message(m); }
+        if (waitTicks > 40) { stopPolling(); const m = "Senkron kuyruğa alındı ama henüz başlamadı — büyük ihtimalle sırada bekliyor. Birazdan otomatik başlayacak; sayfayı kapatabilirsiniz."; setErr(m); toast.message(m); }
         return;
       }
       setSt(s);
+      const terminal = s.status === "success" || s.status === "error" || s.status === "canceled";
       if (terminal) {
         stopPolling();
         if (s.status === "success") toast.success(`Senkron tamamlandı — ${s.inserted} eklendi, ${s.updated} güncellendi, ${s.skipped} atlandı`);

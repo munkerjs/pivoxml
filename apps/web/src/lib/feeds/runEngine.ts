@@ -94,6 +94,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     let buffer: FeedProductInput[] = [];
     const progressQueue: RunProgress[] = [];
 
+    // İlerleme yazımı ZAMANA bağlıdır (partiye değil): parti 1000 ürün olduğu için eskiden
+    // yüzde 1000'er ürünlük sıçramalarla ilerliyordu (%2 → %80). Saniyede bir yazınca akıcı olur.
+    let lastProgressAt = 0;
+    const PROGRESS_WRITE_MS = 1000;
+    const writeProgress = async () => {
+      lastProgressAt = Date.now();
+      await updateFeedRunProgress(tid, runId, { processedCount: processed, totalBytes, lastRef, lastName, lastImage });
+    };
+
     const flush = async () => {
       if (buffer.length === 0) return;
       const r = await bulkUpsertFeedProducts(tid, buffer, runId, updateBudget > 0 ? { captureChanges: updateBudget } : undefined);
@@ -109,7 +118,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
         if (evs.length) { await addFeedRunEvents(tid, evs); updateBudget -= evs.length; }
       }
       buffer = [];
-      await updateFeedRunProgress(tid, runId, { processedCount: processed, totalBytes, lastRef, lastName, lastImage });
+      await writeProgress();
       if (await isRunCanceled(tid, runId)) canceled = true;
       const bytesPct = totalBytes > 0 ? Math.min(99, Math.round((bytesRead / totalBytes) * 100)) : null;
       progressQueue.push({ type: "progress", processed, bytesPct, currentRef: lastRef });
@@ -143,6 +152,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
           buffer.push(out.input);
           if (buffer.length >= batchSize) await flush();
         }
+        // Parti dolmasa da ilerlemeyi saniyede bir yaz → modal'daki bar/sayaç akıcı ilerlesin.
+        if (Date.now() - lastProgressAt >= PROGRESS_WRITE_MS) await writeProgress();
       },
       (delta) => { bytesRead += delta; },
       () => canceled,
