@@ -1,7 +1,7 @@
 "use server";
 import {
   listMyNotifications, listMyNotificationsPage, unreadNotificationCount, markNotificationRead, markAllNotificationsRead,
-  type NotificationRow,
+  dismissAllNotifications, type NotificationRow,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 
@@ -55,4 +55,12 @@ export async function markAllRead(): Promise<{ ok: boolean }> {
   if (!c) return { ok: false };
   await markAllNotificationsRead(c.tid, c.uid);
   return { ok: true };
+}
+
+/** Tüm bildirimleri YALNIZ bu kullanıcı için siler; aynı üyelikteki diğer kullanıcılarınki durur. */
+export async function deleteAllMyNotifications(): Promise<{ ok: boolean; count: number }> {
+  const c = await ctx();
+  if (!c) return { ok: false, count: 0 };
+  const count = await dismissAllNotifications(c.tid, c.uid);
+  return { ok: true, count };
 }

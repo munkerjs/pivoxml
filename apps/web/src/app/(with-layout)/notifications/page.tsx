@@ -1,11 +1,13 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCheck, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Bell, CheckCheck, Loader2, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { timeAgo } from "@/lib/feeds/format";
-import { getMyNotificationsPage, markRead, markAllRead, type NotificationDto } from "@/lib/notifications-actions";
+import { confirmDialog } from "@/lib/confirm";
+import { getMyNotificationsPage, markRead, markAllRead, deleteAllMyNotifications, type NotificationDto } from "@/lib/notifications-actions";
 
 const DOT: Record<string, string> = {
   info: "bg-sky-500", success: "bg-emerald-500", warning: "bg-amber-500", error: "bg-destructive",
@@ -18,6 +20,7 @@ export default function NotificationsPage() {
   const [loading, setLoading] = React.useState(true);
   const [page, setPage] = React.useState(0);
   const [total, setTotal] = React.useState(0);
+  const [deleting, setDeleting] = React.useState(false);
 
   React.useEffect(() => {
     setLoading(true);
@@ -39,15 +42,47 @@ export default function NotificationsPage() {
     await markAllRead();
   };
 
+  const onDeleteAll = async () => {
+    const ok = await confirmDialog({
+      title: "Tüm bildirimler silinsin mi?",
+      text: "Bildirimleriniz listeden kalıcı olarak kalkar. Bu işlem geri alınamaz.",
+      confirmText: "Evet, hepsini sil",
+      cancelText: "Vazgeç",
+      danger: true,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      const res = await deleteAllMyNotifications();
+      if (!res.ok) { toast.error("Bildirimler silinemedi"); return; }
+      setItems([]); setTotal(0); setPage(0);
+      toast.success(res.count > 0 ? `${res.count} bildirim silindi` : "Silinecek bildirim yoktu");
+      router.refresh(); // zildeki okunmamış rozeti de tazelensin
+    } catch { toast.error("Bildirimler silinemedi"); }
+    finally { setDeleting(false); }
+  };
+
   const anyUnread = items.some((i) => !i.read);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="flex items-center gap-2 text-xl font-semibold"><Bell className="size-5" /> Tüm Bildirimler</h1>
-        {anyUnread && (
-          <Button variant="outline" size="sm" onClick={onMarkAll}><CheckCheck className="size-4" /> Tümünü okundu işaretle</Button>
-        )}
+        <div className="flex items-center gap-2">
+          {anyUnread && (
+            <Button variant="outline" size="sm" onClick={onMarkAll}><CheckCheck className="size-4" /> Tümünü okundu işaretle</Button>
+          )}
+          {total > 0 && (
+            <Button
+              variant="outline" size="sm" onClick={onDeleteAll} disabled={deleting}
+              title="Tüm bildirimleri sil"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              <span className="sr-only">Tüm bildirimleri sil</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="divide-y rounded-lg border">

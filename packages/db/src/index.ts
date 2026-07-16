@@ -57,6 +57,7 @@ export type { PublicationRow, PublicationInput, PublicationStatus, MscPublishTar
 export {
   createNotification, createNotificationsForTenants, listMyNotifications, listMyNotificationsPage,
   unreadNotificationCount, listUserNotifications, countUserUnread, markNotificationRead, markAllNotificationsRead,
+  dismissAllNotifications,
 } from "./notifications";
 export type { NotificationRow, NewNotification, NotificationLevel, NotificationSource } from "./notifications";
 export {

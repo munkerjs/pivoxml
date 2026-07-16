@@ -42,6 +42,19 @@ export async function createNotificationsForTenants(
 const visibleFor = (userId: string) =>
   or(isNull(schema.notifications.userId), eq(schema.notifications.userId, userId))!;
 
+/**
+ * Kullanıcının "sildiği" (gizlediği) bildirimleri listelerin dışında bırakır.
+ * leftJoin'li ve join'siz (count) sorguların ikisinde de çalışsın diye NOT EXISTS.
+ * Okunmamış SAYAÇLARINA eklemeye gerek yok: gizlemek bir notification_reads satırı yazar,
+ * o sayaçlar da zaten "reads satırı yoksa okunmamış" mantığıyla çalışıyor.
+ */
+const notDismissed = (userId: string) => sql`not exists (
+  select 1 from notification_reads nr
+  where nr.notification_id = ${schema.notifications.id}
+    and nr.user_id = ${userId}::uuid
+    and nr.dismissed_at is not null
+)`;
+
 /** Kullanıcının gördüğü bildirimler (tenant geneli + kişisel), okundu bilgisiyle. */
 export async function listMyNotifications(tenantId: string, userId: string, limit = 20): Promise<NotificationRow[]> {
   return withTenant(tenantId, async (tx) => {
@@ -54,7 +67,7 @@ export async function listMyNotifications(tenantId: string, userId: string, limi
       })
       .from(n)
       .leftJoin(r, and(eq(r.notificationId, n.id), eq(r.userId, userId)))
-      .where(visibleFor(userId))
+      .where(and(visibleFor(userId), notDismissed(userId)))
       .orderBy(desc(n.createdAt))
       .limit(limit);
     return rows as NotificationRow[];
@@ -73,10 +86,10 @@ export async function listMyNotificationsPage(tenantId: string, userId: string, 
       })
       .from(n)
       .leftJoin(r, and(eq(r.notificationId, n.id), eq(r.userId, userId)))
-      .where(visibleFor(userId))
+      .where(and(visibleFor(userId), notDismissed(userId)))
       .orderBy(desc(n.createdAt))
       .limit(pageSize).offset(pageIndex * pageSize);
-    const [{ value }] = await tx.select({ value: sql<number>`count(*)::int` }).from(n).where(visibleFor(userId));
+    const [{ value }] = await tx.select({ value: sql<number>`count(*)::int` }).from(n).where(and(visibleFor(userId), notDismissed(userId)));
     return { rows: rows as NotificationRow[], total: value };
   });
 }
@@ -106,7 +119,7 @@ export async function listUserNotifications(tenantId: string, userId: string, li
       })
       .from(n)
       .leftJoin(r, and(eq(r.notificationId, n.id), eq(r.userId, userId)))
-      .where(eq(n.userId, userId))
+      .where(and(eq(n.userId, userId), notDismissed(userId)))
       .orderBy(desc(n.createdAt))
       .limit(limit);
     return rows as NotificationRow[];
@@ -144,5 +157,31 @@ export async function markAllNotificationsRead(tenantId: string, userId: string)
       where (n.user_id is null or n.user_id = ${userId}::uuid)
         and not exists (select 1 from notification_reads r where r.notification_id = n.id and r.user_id = ${userId}::uuid)
     `);
+  });
+}
+
+/**
+ * Kullanıcının gördüğü TÜM bildirimleri onun için siler (gizler) ve silinen sayısını döndürür.
+ * notifications satırına DOKUNMAZ: user_id null olan bildirimler tenant genelidir; satırı silmek
+ * aynı üyelikteki DİĞER kullanıcıların bildirimlerini de yok ederdi. Bunun yerine bu kullanıcı
+ * için "gizlendi" damgası basılır → yalnız o kişinin listesinden düşer.
+ * Gizlemek aynı zamanda okundu kaydıdır (aynı satır), o yüzden okunmamış rozeti de sıfırlanır.
+ */
+export async function dismissAllNotifications(tenantId: string, userId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    // Sayıyı RETURNING ile alıyoruz: postgres-js sürücüsünde `rowCount` YOK (o `pg` API'si),
+    // okunmaya çalışılırsa sessizce undefined → 0 döner. Test bunu yakaladı.
+    const res = await tx.execute(sql`
+      insert into notification_reads (tenant_id, notification_id, user_id, dismissed_at)
+      select ${tenantId}::uuid, n.id, ${userId}::uuid, now()
+      from notifications n
+      where (n.user_id is null or n.user_id = ${userId}::uuid)
+      on conflict (notification_id, user_id)
+        do update set dismissed_at = now()
+        where notification_reads.dismissed_at is null
+      returning notification_reads.id
+    `);
+    const list = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
+    return (list as unknown[]).length;
   });
 }
