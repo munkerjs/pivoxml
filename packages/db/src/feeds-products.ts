@@ -280,6 +280,43 @@ export async function bulkUpsertFeedProducts(
 }
 
 /** Başarılı tam senkron sonrası: bu run'da görülmeyen (lastSeenRunId ≠ runId) ürünleri kaldırıldı işaretle. */
+const rowsOf = (r: unknown): Record<string, unknown>[] =>
+  ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Record<string, unknown>[];
+
+/**
+ * Zorunlu alanı eksik ama kayıtlarda VAR olan ürünlerin yalnız fiyat/stoğunu günceller.
+ * - Var OLMAYAN ürün INSERT EDİLMEZ (eksik veriyle kart açılmaz) → dönüşte güncellenen matchValue'lar
+ *   bildirilir; kalanlar çağıran tarafından "atlandı" sayılır.
+ * - COALESCE: boş gelen alan mevcut değeri SİLMEZ (ör. eksik alan price'ın kendisiyse yalnız stok yazılır).
+ * - lastSeenRunId yazılır + removedAt temizlenir → ürün feed'de durduğu için "Kaldırıldı" sayılmaz.
+ * - dataHash'e DOKUNULMAZ: eksik alan geri geldiğinde normal tam güncelleme kendiliğinden devreye girer.
+ */
+export async function bulkUpdateVolatileIfExists(
+  tenantId: string, feedId: string,
+  rows: { matchValue: string; price: string | null; priceConverted: string | null; stock: number | null }[],
+  runId: string,
+): Promise<string[]> {
+  if (rows.length === 0) return [];
+  return withTenant(tenantId, async (tx) => {
+    const byMv = new Map(rows.map((r) => [r.matchValue, r])); // parti-içi dedupe (son kazanır)
+    const values = sql.join([...byMv.values()].map((r) =>
+      sql`(${r.matchValue}::text, ${r.price}::numeric, ${r.priceConverted}::numeric, ${r.stock}::int)`), sql`, `);
+    const res = await tx.execute(sql`
+      update feed_products p set
+        price = coalesce(v.price, p.price),
+        price_converted = coalesce(v.price_converted, p.price_converted),
+        stock = coalesce(v.stock, p.stock),
+        last_seen_run_id = ${runId}::uuid,
+        removed_at = null,
+        updated_at = now()
+      from (values ${values}) as v(match_value, price, price_converted, stock)
+      where p.feed_id = ${feedId}::uuid and p.match_value = v.match_value
+      returning p.match_value
+    `);
+    return rowsOf(res).map((r) => String(r.match_value));
+  });
+}
+
 export async function markRemovedProducts(tenantId: string, feedId: string, runId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.feedProducts;

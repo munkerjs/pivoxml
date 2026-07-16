@@ -15,12 +15,17 @@ export function getValues(fields: PField[], sourcePath: string): string[] {
   return fields.filter((f) => f.path.startsWith(`${sourcePath}[`) || f.path.startsWith(`${sourcePath}.`)).map((f) => f.value);
 }
 
-export type MapResult = { product: Record<string, string>; images: string[] } | { missingField: string };
+export type MapResult = { product: Record<string, string>; images: string[]; missingField: string | null };
 
-/** Alan eşlemelerini uygular. Zorunlu bir alan boşsa { missingField } döner (ürün atlanır). */
+/**
+ * Alan eşlemelerini uygular. Zorunlu bir alan boşsa ERKEN ÇIKMAZ: haritalamayı tamamlar ve ilk
+ * eksik zorunlu alanı `missingField` olarak bildirir. Böylece matchValue elde kalır ve çağıran,
+ * "ürün kayıtlarda varsa fiyat/stoğunu yine de güncelle" kararını verebilir (bkz. evaluateProduct).
+ */
 export function mapProduct(fields: PField[], mappings: MappingRow[]): MapResult {
   const product: Record<string, string> = {};
   let images: string[] = [];
+  let missingField: string | null = null;
   for (const m of mappings) {
     const paths = m.sourcePaths && m.sourcePaths.length ? m.sourcePaths : (m.sourcePath ? [m.sourcePath] : []);
     if (m.targetField === "images") {
@@ -42,10 +47,10 @@ export function mapProduct(fields: PField[], mappings: MappingRow[]): MapResult 
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     // Ek Değer: dolu değere ön/son ek (WordPress prefix/suffix mantığı).
     if (v !== "" && m.affixValue) v = m.affixSide === "left" ? m.affixValue + v : v + m.affixValue;
-    if (m.required && v === "") return { missingField: m.targetField };
+    if (m.required && v === "" && !missingField) missingField = m.targetField;
     product[m.targetField] = v;
   }
-  return { product, images };
+  return { product, images, missingField };
 }
 
 /** Filtre kurallarını öncelik sırasıyla uygular (koşullar ham XML alanlarına bakar; aksiyonlar eşlenmiş alanları değiştirir). */
@@ -100,6 +105,11 @@ export type SkipReason = "mapping_failed" | "skipped_rule" | "skipped_no_value";
 export interface ProductSnapshot { name: string | null; sku: string | null; price: string | null; stock: string | null; currency: string | null; stockUnit: string | null; vat: string | null }
 export type EvalOutcome =
   | { kind: "ready"; input: FeedProductInput }
+  /** Zorunlu alan eksik AMA matchValue var: ürün kayıtlarda VARSA yalnız fiyat/stoğu güncellenir
+   *  (yeni ürünse çağıran atlar — eksik veriyle kart açılmaz). Ürün feed'de durduğu için
+   *  "görüldü" işaretlenir → yanlışlıkla "Kaldırıldı" sayılmaz. */
+  | { kind: "partial"; matchValue: string; ref: string; snapshot: ProductSnapshot; missingField: string;
+      price: string | null; priceConverted: string | null; stock: number | null }
   | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot; missingField?: string };
 
 const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
@@ -137,13 +147,19 @@ export function evaluateProduct(
   opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; customTemplates?: Record<string, string | null> },
 ): EvalOutcome {
   const mapped = mapProduct(fields, mappings);
-  if ("missingField" in mapped) return { kind: "skip", reason: "mapping_failed", ref: "", snapshot: EMPTY_SNAP, missingField: mapped.missingField };
   const ruled = applyRules(fields, mapped.product, rules);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
   if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };
   const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates);
   const matchValue = (fin.matchValue ?? "").trim();
   if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref, snapshot: snap(fin) };
+  // Zorunlu alan eksik: kart AÇILAMAZ ama mevcut kart ÖLDÜRÜLMEZ → fiyat/stok kısmi güncellenir.
+  if (mapped.missingField) {
+    return {
+      kind: "partial", matchValue, ref, snapshot: snap(fin), missingField: mapped.missingField,
+      price: numStrOrNull(fin.price), priceConverted: numStrOrNull(fin.priceConverted), stock: iOrNull(fin.stock),
+    };
+  }
   // Değişiklik tespiti (dataHash) yalnızca KAYNAK veriye bakar; priceConverted (döviz kuruna
   // bağlı türetilmiş TRY değeri) hariç tutulur — böylece kur oynasa da veri değişmeyen ürün
   // "güncellendi" sayılmaz (son güncelleme tarihi korunur).

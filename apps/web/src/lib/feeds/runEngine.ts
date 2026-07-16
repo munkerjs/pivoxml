@@ -1,8 +1,8 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
-  bulkUpsertFeedProducts, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
+  bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listCustomFields,
-  type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel,
+  type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
@@ -92,6 +92,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 1000;
     let bytesRead = 0, processed = 0, inserted = 0, updated = 0, skipped = 0, eventCount = 0, updateBudget = MAX_UPDATE_EVENTS, lastRef = "", lastName = "", lastImage = "", canceled = false;
     let buffer: FeedProductInput[] = [];
+    // Zorunlu alanı eksik ama matchValue'su olan ürünler (mevcutsa fiyat/stok güncellenir).
+    let partialBuffer: Extract<EvalOutcome, { kind: "partial" }>[] = [];
     const progressQueue: RunProgress[] = [];
 
     // İlerleme yazımı ZAMANA bağlıdır (partiye değil): parti 1000 ürün olduğu için eskiden
@@ -103,7 +105,31 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       await updateFeedRunProgress(tid, runId, { processedCount: processed, totalBytes, lastRef, lastName, lastImage });
     };
 
+    /** Zorunlu alanı eksik ürünler: mevcutsa fiyat/stok güncellenir, yeniyse atlanır (ikisi de loglanır). */
+    const flushPartial = async () => {
+      if (partialBuffer.length === 0) return;
+      const rows = partialBuffer; partialBuffer = [];
+      const okMvs = new Set(await bulkUpdateVolatileIfExists(tid, feedId, rows.map((p) => ({
+        matchValue: p.matchValue, price: p.price, priceConverted: p.priceConverted, stock: p.stock,
+      })), runId));
+      for (const p of rows) {
+        const existed = okMvs.has(p.matchValue);
+        if (existed) updated++; else skipped++;
+        if (eventCount >= MAX_EVENTS) continue;
+        eventCount++;
+        await addFeedRunEvent(tid, {
+          runId, feedId, level: "warn", type: "mapping_failed", productRef: p.ref || p.matchValue,
+          productName: p.snapshot.name, productSku: p.snapshot.sku, productPrice: p.snapshot.price, productStock: p.snapshot.stock,
+          productCurrency: p.snapshot.currency, productStockUnit: p.snapshot.stockUnit, productVat: p.snapshot.vat,
+          message: existed
+            ? `Zorunlu alan boş: ${productFieldLabel(p.missingField)} — yalnız fiyat/stok güncellendi`
+            : `Zorunlu alan boş: ${productFieldLabel(p.missingField)} — yeni ürün olduğu için kart açılmadı`,
+        });
+      }
+    };
+
     const flush = async () => {
+      await flushPartial();
       if (buffer.length === 0) return;
       const r = await bulkUpsertFeedProducts(tid, buffer, runId, updateBudget > 0 ? { captureChanges: updateBudget } : undefined);
       inserted += r.inserted; updated += r.updated; skipped += r.skipped;
@@ -145,6 +171,12 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
               message,
             });
           }
+        } else if (out.kind === "partial") {
+          // Zorunlu alan eksik: kart açılamaz ama ürün feed'de duruyor → mevcutsa fiyat/stok güncellenir.
+          lastRef = out.ref || out.matchValue;
+          lastName = out.snapshot.name ?? "";
+          partialBuffer.push(out);
+          if (partialBuffer.length >= batchSize) await flush();
         } else {
           lastRef = out.input.matchValue;
           lastName = out.input.name ?? "";

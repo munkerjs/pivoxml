@@ -39,8 +39,11 @@ test("mapProduct with transforms, default, images, required-skip", () => {
   expect(r.product.currency).toBe("USD");
   expect(r.images).toEqual(["a.jpg", "b.jpg"]);
 
+  // Zorunlu alan boş: artık ERKEN ÇIKILMAZ — haritalama tamamlanır, eksik alan bildirilir.
+  // (Çağıran, ürün kayıtlarda varsa fiyat/stoğunu yine de güncelleyebilsin diye.)
   const req = mapProduct(fields, [map({ targetField: "matchValue", sourcePath: "Product.Missing", required: true })]);
-  expect(req).toEqual({ missingField: "matchValue" });
+  expect(req.missingField).toBe("matchValue");
+  expect(req.product.matchValue).toBe("");
 });
 
 test("mapProduct birden çok kaynak yolunu birleştirir (depo stokları)", () => {
@@ -144,4 +147,48 @@ test("applyFinance: birleşik iskonto kademelere dağılır, elle eşlenen korun
   // Birleşik yoksa hiçbir şey değişmez
   const c = applyFinance({ price: "100", currency: "TRY" }, "TRY", {});
   expect(c.discount1).toBeUndefined();
+});
+
+test("mapProduct: zorunlu alan boşsa erken çıkmaz, matchValue korunur", async () => {
+  const { mapProduct } = await import("../src/feeds-pipeline");
+  const mappings = [
+    { targetField: "matchValue", sourcePath: "sku", required: false, transforms: [], multiValueStrategy: "direct" },
+    { targetField: "name", sourcePath: "baslik", required: true, transforms: [], multiValueStrategy: "direct" },
+    { targetField: "stock", sourcePath: "stok", required: false, transforms: [], multiValueStrategy: "direct" },
+  ] as never;
+  const fields = [{ path: "sku", value: "SKU9" }, { path: "baslik", value: "" }, { path: "stok", value: "7" }];
+  const r = mapProduct(fields, mappings);
+  expect(r.missingField).toBe("name");        // eksik bildirilir
+  expect(r.product.matchValue).toBe("SKU9");  // ama haritalama tamamlanır
+  expect(r.product.stock).toBe("7");
+});
+
+test("evaluateProduct: zorunlu alan eksik + matchValue var → partial (fiyat/stok taşınır)", async () => {
+  const { evaluateProduct } = await import("../src/feeds-pipeline");
+  const mappings = [
+    { targetField: "matchValue", sourcePath: "sku", required: false, transforms: [], multiValueStrategy: "direct" },
+    { targetField: "name", sourcePath: "baslik", required: true, transforms: [], multiValueStrategy: "direct" },
+    { targetField: "price", sourcePath: "fiyat", required: false, transforms: [], multiValueStrategy: "direct" },
+    { targetField: "stock", sourcePath: "stok", required: false, transforms: [], multiValueStrategy: "direct" },
+  ] as never;
+  const fields = [{ path: "sku", value: "SKU9" }, { path: "baslik", value: "" }, { path: "fiyat", value: "150,50" }, { path: "stok", value: "7" }];
+  const out = evaluateProduct(fields, mappings, [], { feedId: "f", supplierId: null, fallbackCurrency: "TRY", rates: {} });
+  expect(out.kind).toBe("partial");
+  if (out.kind !== "partial") throw new Error("partial bekleniyordu");
+  expect(out.matchValue).toBe("SKU9");
+  expect(out.missingField).toBe("name");
+  expect(out.price).toBe("150.5");
+  expect(out.stock).toBe(7);
+});
+
+test("evaluateProduct: matchValue de yoksa → yine atlanır", async () => {
+  const { evaluateProduct } = await import("../src/feeds-pipeline");
+  const mappings = [
+    { targetField: "matchValue", sourcePath: "sku", required: false, transforms: [], multiValueStrategy: "direct" },
+    { targetField: "name", sourcePath: "baslik", required: true, transforms: [], multiValueStrategy: "direct" },
+  ] as never;
+  const out = evaluateProduct([{ path: "sku", value: "" }, { path: "baslik", value: "" }], mappings, [], { feedId: "f", supplierId: null, fallbackCurrency: "TRY", rates: {} });
+  expect(out.kind).toBe("skip");
+  if (out.kind !== "skip") throw new Error("skip bekleniyordu");
+  expect(out.reason).toBe("skipped_no_value");
 });
