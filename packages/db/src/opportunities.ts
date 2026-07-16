@@ -49,6 +49,16 @@ export async function updateOpportunityWeights(tenantId: string, patch: Partial<
 export type OppMarginType = "percent" | "fixed" | "multiplier";
 
 /** Birim kâr yaklaşıklaması için marj yüzdesi. fixed → 0 (fiyat-bağımsız, skorda nötr), multiplier → (x-1)*100. */
+/**
+ * Kategori potansiyel kârı: Σ (fiyat × hedef marj), YALNIZ STOKTA OLAN ürünler.
+ * Stoksuz ürün bugün satılamaz; kâra sayılması gerçekleşmeyecek bir geliri vaat eder.
+ * `filter` eşleşen satır yoksa NULL döndürür → coalesce ile 0.
+ * TEK KAYNAK: select, ORDER BY, HAVING ve bounds aynı ifadeyi kullanır — yoksa zamanla ayrışırlar.
+ */
+function profitSumSql(p: typeof schema.feedProducts, mp: number): SQL {
+  return sql`coalesce(sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0) filter (where coalesce(${p.stock},0) > 0), 0)`;
+}
+
 function marginPct(type: OppMarginType, value: number): number {
   if (type === "percent") return value;
   if (type === "multiplier") return (value - 1) * 100;
@@ -195,7 +205,7 @@ export async function getOpportunityCategories(tenantId: string, q: OpportunityC
     ];
     if (q.search) conds.push(sql`coalesce(${p.category},'') ILIKE ${"%" + q.search + "%"}`);
     const where = and(...conds);
-    const profitExpr = sql`sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0)`;
+    const profitExpr = profitSumSql(p, mp);
     const havingConds: SQL[] = [sql`count(*) >= 1`];
     const minC = q.productCountMin ?? (q.minCount && q.minCount > 0 ? q.minCount : undefined);
     if (minC != null) havingConds.push(sql`count(*) >= ${minC}`);
@@ -216,7 +226,7 @@ export async function getOpportunityCategories(tenantId: string, q: OpportunityC
     const orderExpr = q.sort?.id === "category" ? catExpr
       : q.sort?.id === "productCount" ? sql`count(*)`
       : q.sort?.id === "avgDataQuality" ? sql`avg(${dq})`
-      : q.sort?.id === "potentialProfit" ? sql`sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0)`
+      : q.sort?.id === "potentialProfit" ? profitExpr
       : sql`avg(${score})`;
     const orderBy = q.sort && !q.sort.desc ? sql`${orderExpr} asc` : sql`${orderExpr} desc`;
 
@@ -225,7 +235,7 @@ export async function getOpportunityCategories(tenantId: string, q: OpportunityC
       productCount: sql<number>`count(*)::int`,
       avgScore: sql<number>`round(avg(${score}))::int`,
       avgDataQuality: sql<number>`round(avg(${dq}) * 100)::int`,
-      potentialProfit: sql<string>`round(sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0), 2)::text`,
+      potentialProfit: sql<string>`round(${profitExpr}, 2)::text`,
     }).from(p).where(where).groupBy(catExpr).having(having).orderBy(orderBy).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
 
     return { rows: rows.map((r) => ({ ...r, opportunityScore: r.avgScore })) as OpportunityCategory[], total };
@@ -244,7 +254,7 @@ export async function getOpportunityCategoryBounds(tenantId: string, opts: { tar
     );
     const sub = tx.select({
       cnt: sql<number>`count(*)`.as("cnt"),
-      profit: sql<number>`sum(coalesce(${p.priceConverted},0) * ${mp} / 100.0)`.as("profit"),
+      profit: sql<number>`${profitSumSql(p, mp)}`.as("profit"),
     }).from(p).where(where).groupBy(catExpr).as("sub");
     const [b] = await tx.select({
       cmax: sql<number>`coalesce(max(${sub.cnt}), 0)::int`,
