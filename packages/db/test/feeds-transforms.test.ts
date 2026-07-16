@@ -51,3 +51,18 @@ test("normalizeVatRate — farklı formatlar otomatik", () => {
   expect(normalizeVatRate(null)).toBeNull();
   expect(normalizeVatRate("abc")).toBeNull();
 });
+
+test("parseCombinedDiscounts: zincirleme iskontoyu ayırır", async () => {
+  const { parseCombinedDiscounts } = await import("../src/feeds-transforms");
+  expect(parseCombinedDiscounts("%5+%9")).toEqual(["5", "9"]);
+  expect(parseCombinedDiscounts("5+9")).toEqual(["5", "9"]);
+  expect(parseCombinedDiscounts("%20 + %5 + %3")).toEqual(["20", "5", "3"]);
+  expect(parseCombinedDiscounts("%5/%9")).toEqual(["5", "9"]);
+  // Virgül AYRAÇ DEĞİL → ondalık: %5,5 tek kademedir
+  expect(parseCombinedDiscounts("%5,5+%9")).toEqual(["5.5", "9"]);
+  // 0/negatif/çöp atılır, en fazla 5 kademe
+  expect(parseCombinedDiscounts("%0+%9")).toEqual(["9"]);
+  expect(parseCombinedDiscounts("1+2+3+4+5+6")).toEqual(["1", "2", "3", "4", "5"]);
+  expect(parseCombinedDiscounts("")).toEqual([]);
+  expect(parseCombinedDiscounts(null)).toEqual([]);
+});

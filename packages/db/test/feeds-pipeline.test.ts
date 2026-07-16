@@ -128,3 +128,20 @@ test("evaluateProduct custom:<defId> hedefi — şablon uygulanır, boş atlanı
   const empty = evaluateProduct(emptyF, ms, [], base);
   if (empty.kind === "ready") expect(empty.input.customValues).toBeUndefined();
 });
+
+test("applyFinance: birleşik iskonto kademelere dağılır, elle eşlenen korunur", async () => {
+  const { applyFinance } = await import("../src/feeds-pipeline");
+  // Sadece birleşik → 1 ve 2. kademeye sırayla
+  const a = applyFinance({ price: "100", currency: "TRY", discountsCombined: "%5+%9" }, "TRY", {});
+  expect(a.discount1).toBe("5");
+  expect(a.discount2).toBe("9");
+  expect(a.discount3).toBeUndefined();
+  // Elle eşlenmiş İskonto1 varsa o korunur; birleşik boş slotlara akar
+  const b = applyFinance({ price: "100", currency: "TRY", discount1: "3", discountsCombined: "%5+%9" }, "TRY", {});
+  expect(b.discount1).toBe("3");
+  expect(b.discount2).toBe("5");
+  expect(b.discount3).toBe("9");
+  // Birleşik yoksa hiçbir şey değişmez
+  const c = applyFinance({ price: "100", currency: "TRY" }, "TRY", {});
+  expect(c.discount1).toBeUndefined();
+});

@@ -74,10 +74,26 @@ export const PRODUCT_FIELDS = [
   { key: "discount3", label: "İskonto 3 (%)" },
   { key: "discount4", label: "İskonto 4 (%)" },
   { key: "discount5", label: "İskonto 5 (%)" },
+  { key: "discountsCombined", label: "İskonto (Birleşik) — ör. %5+%9" },
 ] as const;
 
 export function productFieldLabel(key: string): string {
   return PRODUCT_FIELDS.find((f) => f.key === key)?.label ?? key;
+}
+
+/**
+ * Tedarikçinin tek alanda gönderdiği birleşik iskontoyu ("%5+%9") ZİNCİRLEME yüzdelere ayırır → ["5","9"].
+ * Ayraçlar: + / ; | ve boşluk. VİRGÜL AYRAÇ DEĞİLDİR — TR'de ondalık ayracıdır ("5,5" = %5,5).
+ * % ve boşluklar temizlenir; 0/negatif/geçersiz parçalar atılır; en fazla 5 kademe alınır.
+ */
+export function parseCombinedDiscounts(raw: string | null | undefined): string[] {
+  const s = String(raw ?? "").trim();
+  if (!s) return [];
+  return s.split(/[+/;|\s]+/)
+    .map((p) => p.replace(/%/g, "").replace(",", ".").trim())
+    .filter((p) => p !== "" && Number.isFinite(Number(p)) && Number(p) > 0)
+    .map((p) => String(Number(p)))
+    .slice(0, 5);
 }
 
 /** Sistemin sağlıklı çalışması için bir ürünün mutlaka taşıması gereken hedef alanlar. */

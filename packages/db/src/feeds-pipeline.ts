@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { applyMultiValue, applyStripText, applyTransforms, applyTemplate, combineValues, normalizeVatRate, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
+import { applyMultiValue, applyStripText, applyTransforms, applyTemplate, combineValues, normalizeVatRate, parseCombinedDiscounts, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
 import { ruleMatches, applyRuleAction, type ActionType } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
@@ -71,7 +71,23 @@ export function applyFinance(product: Record<string, string>, fallbackCurrency: 
   const price = parseFloat((p.price ?? "").replace(",", ".")) || 0;
   const rate = cur === "TRY" ? 1 : (rates[cur] ?? 0);
   p.priceConverted = cur === "TRY" ? String(price) : (rate ? String(Math.round(price * rate * 100) / 100) : "");
+  expandCombinedDiscounts(p);
   return p;
+}
+
+const DISCOUNT_SLOTS = ["discount1", "discount2", "discount3", "discount4", "discount5"] as const;
+
+/** "İskonto (Birleşik)" hedefi ("%5+%9") → boş İskonto 1..5 kademelerine sırayla dağıtır (zincirleme).
+ *  Tek tek eşlenmiş bir iskonto varsa o slot korunur (özel geneli ezer). */
+function expandCombinedDiscounts(p: Record<string, string>): void {
+  const parts = parseCombinedDiscounts(p.discountsCombined);
+  if (!parts.length) return;
+  let i = 0;
+  for (const slot of DISCOUNT_SLOTS) {
+    if (i >= parts.length) break;
+    if ((p[slot] ?? "").trim() !== "") continue; // elle eşlenmiş kademeye dokunma
+    p[slot] = parts[i++];
+  }
 }
 
 /** Ürün alanlarından kararlı sha256 hash (değişiklik tespiti için). */
