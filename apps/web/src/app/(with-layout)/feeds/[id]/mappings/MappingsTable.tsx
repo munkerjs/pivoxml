@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { Plus, Pencil } from "lucide-react";
-import type { MappingRow } from "@velocity/db";
+import { discountTargetConflict, type MappingRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { SimpleGrid, type SimpleColumn } from "@/components/Common/SimpleGrid";
@@ -23,9 +23,13 @@ export function MappingsTable({ feedId, mappings, targetFields, requiredKeys, st
   const [edit, setEdit] = useState<MappingRow | null>(null);
   const labelOf = (k: string) => fieldLabels[k] ?? k;
   const usedKeys = new Set(mappings.map((m) => m.targetField));
-  const availableFields = targetFields.filter((f) => !usedKeys.has(f.key));
-  // Düzenlemede mevcut hedef alan da seçilebilir kalmalı.
-  const editFields = edit ? targetFields.filter((f) => !usedKeys.has(f.key) || f.key === edit.targetField) : [];
+  // "İskonto (Birleşik)" eşliyse tek tek İskonto 1..5 listeden düşer (ve tersi) — birleşik zaten 5 kademeyi doldurur.
+  const availableFields = targetFields.filter((f) => !usedKeys.has(f.key) && !discountTargetConflict(f.key, usedKeys));
+  // Düzenlemede mevcut hedef alan seçilebilir kalmalı; çakışma DİĞER eşleştirmelere göre değerlendirilir.
+  const editUsed = edit ? new Set(mappings.filter((m) => m.id !== edit.id).map((m) => m.targetField)) : usedKeys;
+  const editFields = edit
+    ? targetFields.filter((f) => (!editUsed.has(f.key) && !discountTargetConflict(f.key, editUsed)) || f.key === edit.targetField)
+    : [];
 
   const columns: SimpleColumn<MappingRow>[] = [
     { id: "target", header: "Hedef Alan", sortValue: (m) => labelOf(m.targetField), cell: (m) => <span className="font-medium">{labelOf(m.targetField)}</span> },

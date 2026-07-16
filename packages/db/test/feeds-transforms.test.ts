@@ -66,3 +66,17 @@ test("parseCombinedDiscounts: zincirleme iskontoyu ayırır", async () => {
   expect(parseCombinedDiscounts("")).toEqual([]);
   expect(parseCombinedDiscounts(null)).toEqual([]);
 });
+
+test("discountTargetConflict: birleşik ile tek tek iskonto birlikte eşlenemez", async () => {
+  const { discountTargetConflict } = await import("../src/feeds-transforms");
+  // Birleşik eşliyse → İskonto 1..5 engellenir
+  expect(discountTargetConflict("discount1", ["discountsCombined"])).toBe(true);
+  expect(discountTargetConflict("discount5", ["discountsCombined"])).toBe(true);
+  // Tek tek iskonto varsa → Birleşik engellenir
+  expect(discountTargetConflict("discountsCombined", ["discount3"])).toBe(true);
+  // Çakışma yoksa serbest
+  expect(discountTargetConflict("discount1", ["name", "price"])).toBe(false);
+  expect(discountTargetConflict("discountsCombined", ["name", "price"])).toBe(false);
+  // İskonto dışı alanlar hiç etkilenmez
+  expect(discountTargetConflict("price", ["discountsCombined"])).toBe(false);
+});

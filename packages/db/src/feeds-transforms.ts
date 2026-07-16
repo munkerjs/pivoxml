@@ -81,6 +81,22 @@ export function productFieldLabel(key: string): string {
   return PRODUCT_FIELDS.find((f) => f.key === key)?.label ?? key;
 }
 
+/** İskonto kademeleri ve birleşik iskonto hedef alanı. */
+export const DISCOUNT_SLOT_FIELDS: readonly string[] = ["discount1", "discount2", "discount3", "discount4", "discount5"];
+export const COMBINED_DISCOUNT_FIELD = "discountsCombined";
+
+/**
+ * "İskonto (Birleşik)" ile tek tek "İskonto 1..5" AYNI ANDA eşlenemez — birleşik alan zaten
+ * 5 kademeyi doldurur, ikisi birlikte olursa hangi değerin geçerli olduğu belirsizleşir.
+ * Verilen hedef alan, hâlihazırda eşlenmiş alanlarla çakışıyorsa true döner.
+ */
+export function discountTargetConflict(key: string, usedKeys: Iterable<string>): boolean {
+  const used = new Set(usedKeys);
+  if (key === COMBINED_DISCOUNT_FIELD) return DISCOUNT_SLOT_FIELDS.some((k) => used.has(k));
+  if (DISCOUNT_SLOT_FIELDS.includes(key)) return used.has(COMBINED_DISCOUNT_FIELD);
+  return false;
+}
+
 /**
  * Tedarikçinin tek alanda gönderdiği birleşik iskontoyu ("%5+%9") ZİNCİRLEME yüzdelere ayırır → ["5","9"].
  * Ayraçlar: + / ; | ve boşluk. VİRGÜL AYRAÇ DEĞİLDİR — TR'de ondalık ayracıdır ("5,5" = %5,5).
