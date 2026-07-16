@@ -103,6 +103,19 @@ export function DataGrid<T>({
 
   // Filtreler offcanvas'ı açıkken herhangi bir metin girişinde Enter → uygula. Belge düzeyinde
   // dinlenir çünkü SearchSelect açılır listesi body'ye portal edilir (offcanvas alt ağacında değil).
+  /** 1. sayfaya dön. Zaten 0'daysa AYNI referansı döndürür → gereksiz render/fetch olmaz. */
+  const resetPage = React.useCallback(() => {
+    setPagination((p) => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 }));
+  }, []);
+  /** Filtre değişince 1. sayfaya dönülmeli: 4. sayfadayken filtre uygulanırsa eski offset
+   *  (ör. 30) daralan sonucu aşar ve grid BOŞ görünürdü. */
+  const applyFilters = React.useCallback(() => {
+    resetPage(); onApplyFilters?.(); setFiltersOpen(false);
+  }, [resetPage, onApplyFilters]);
+  const clearFilters = React.useCallback(() => {
+    resetPage(); setSearch(""); onClearFilters?.(); setFiltersOpen(false);
+  }, [resetPage, onClearFilters]);
+
   React.useEffect(() => {
     if (!filtersOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -110,12 +123,11 @@ export function DataGrid<T>({
       const el = e.target as HTMLElement | null;
       if (!el || el.tagName !== "INPUT") return;
       e.preventDefault();
-      onApplyFilters?.();
-      setFiltersOpen(false);
+      applyFilters();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [filtersOpen, onApplyFilters]);
+  }, [filtersOpen, applyFilters]);
   const [search, setSearch] = React.useState("");
 
   // Sütun görünürlüğünü grid'e özgü bir anahtarla localStorage'da sakla (yenilemede korunur).
@@ -199,10 +211,10 @@ export function DataGrid<T>({
   React.useEffect(() => {
     const t = setTimeout(() => {
       setGlobalFilter(search);
-      setPagination((p) => ({ ...p, pageIndex: 0 }));
+      resetPage(); // arama daraltınca da eski sayfada boş kalmasın
     }, 300);
     return () => clearTimeout(t);
-  }, [search]);
+  }, [search, resetPage]);
 
   const selectionColumn: ColumnDef<T, unknown>[] = enableSelection
     ? [{
@@ -277,10 +289,16 @@ export function DataGrid<T>({
   const load = React.useCallback(() => {
     setLoading(true);
     fetcherRef.current({ pageIndex: pagination.pageIndex, pageSize: pagination.pageSize, sorting, globalFilter })
-      .then((res) => { setRows(res.rows); setTotal(res.total); })
+      .then((res) => {
+        // Emniyet ağı: sayfa aralık DIŞINDA kaldıysa (veri var ama bu sayfada yok — ör. filtre
+        // DataGrid dışından daraltıldı ya da satırlar silindi) 1. sayfaya dön. pageIndex>0 şartı
+        // döngüyü engeller.
+        if (res.rows.length === 0 && res.total > 0 && pagination.pageIndex > 0) { resetPage(); return; }
+        setRows(res.rows); setTotal(res.total);
+      })
       .catch(() => toast.error("Veri yüklenemedi"))
       .finally(() => setLoading(false));
-  }, [pagination.pageIndex, pagination.pageSize, sorting, globalFilter]);
+  }, [pagination.pageIndex, pagination.pageSize, sorting, globalFilter, resetPage]);
 
   React.useEffect(() => {
     if (skipFirstLoad.current) { skipFirstLoad.current = false; return; }
@@ -459,8 +477,8 @@ export function DataGrid<T>({
         <Offcanvas open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filtreler"
           footer={
             <div className="flex justify-between gap-2">
-              <Button variant="outline" size="sm" onClick={() => { setSearch(""); onClearFilters?.(); setFiltersOpen(false); }}>Temizle</Button>
-              <Button size="sm" onClick={() => { onApplyFilters?.(); setFiltersOpen(false); }}>Uygula</Button>
+              <Button variant="outline" size="sm" onClick={clearFilters}>Temizle</Button>
+              <Button size="sm" onClick={applyFilters}>Uygula</Button>
             </div>
           }>
           <div className="space-y-4">
