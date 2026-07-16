@@ -51,3 +51,45 @@ test("progress yaz + getLatestFeedRun", async () => {
   expect(latest?.processedCount).toBe(42);
   expect(latest?.lastRef).toBe("SKU42");
 });
+
+test("kaynak tüketimi: müşteri ve feed bazlı süre/ürün/bayt toplamları", async () => {
+  const { createFeedRun, finishFeedRun, feedResourceUsageByTenant, feedResourceUsageByFeed } = await import("../src/feeds-runs");
+  const { schema } = await import("../src/index");
+  const { eq } = await import("drizzle-orm");
+
+  // İki bitmiş run: süreleri elle set edilir (30 sn + 90 sn = 120 sn)
+  const mk = async (sec: number, read: number, bytes: number, status: "success" | "error") => {
+    const id = await createFeedRun(tenantId, feedId, "manual");
+    await finishFeedRun(tenantId, id, { status, readCount: read, insertedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 0 });
+    const started = new Date(Date.now() - sec * 1000);
+    await h.db.update(schema.feedRuns)
+      .set({ startedAt: started, finishedAt: new Date(), totalBytes: bytes })
+      .where(eq(schema.feedRuns.id, id));
+    return id;
+  };
+  await mk(30, 100, 1_000_000, "success");
+  await mk(90, 400, 3_000_000, "error");
+
+  const from = new Date(Date.now() - 864e5), to = new Date(Date.now() + 60_000);
+
+  const byTenant = await feedResourceUsageByTenant({ from, to });
+  const t = byTenant.find((r) => r.key === tenantId)!;
+  expect(t).toBeTruthy();
+  expect(t.runs).toBeGreaterThanOrEqual(2);
+  expect(Math.round(t.totalSec)).toBeGreaterThanOrEqual(120); // 30 + 90
+  expect(t.products).toBeGreaterThanOrEqual(500);             // 100 + 400
+  expect(t.bytes).toBeGreaterThanOrEqual(4_000_000);
+  expect(t.errorRuns).toBeGreaterThanOrEqual(1);
+  expect(t.lastRunAt).toBeTruthy();
+
+  const byFeed = await feedResourceUsageByFeed({ from, to });
+  const f = byFeed.find((r) => r.key === feedId)!;
+  expect(f).toBeTruthy();
+  expect(f.label).toBe("Feed");
+  expect(f.tenantName).toBe("Acme"); // feed satırında müşteri adı görünür
+  expect(Math.round(f.totalSec)).toBeGreaterThanOrEqual(120);
+
+  // Aralık dışı → boş
+  const old = await feedResourceUsageByTenant({ from: new Date(Date.now() - 40 * 864e5), to: new Date(Date.now() - 30 * 864e5) });
+  expect(old.find((r) => r.key === tenantId)).toBeUndefined();
+});

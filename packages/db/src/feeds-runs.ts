@@ -1,5 +1,5 @@
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lt, or } from "drizzle-orm";
-import { withTenant } from "./client";
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 
 export type RunTrigger = "manual" | "scheduled";
@@ -202,6 +202,69 @@ export async function getRunEventFacets(tenantId: string, runId: string): Promis
     const clean = (rows: { v: string | null }[]) => [...new Set(rows.map((r) => r.v).filter((x): x is string => !!x && x.trim() !== ""))].sort();
     return { currencies: clean(cur), stockUnits: clean(unit) };
   });
+}
+
+/**
+ * Kaynak tüketimi (ADMIN, tüm tenant'lar). Feed başına CPU/RAM ÖLÇÜLEMEZ — worker tek Node süreci,
+ * 4 işi aynı heap/event loop'ta çalıştırır; async göreve bellek/CPU atfetmek uydurma olurdu.
+ * Bunun yerine GERÇEKTEN ölçülen maliyet göstergeleri: süre, okunan ürün, indirilen bayt.
+ * NOT: feed_runs 14 gün sonra silinir (purgeFeedRunsOlderThan) → rapor en fazla son 14 günü görür.
+ */
+export interface ResourceUsageRow {
+  key: string; label: string; tenantName: string | null;
+  runs: number; errorRuns: number; totalSec: number; products: number; bytes: number; lastRunAt: Date | null;
+}
+
+/** Bitmiş run'ların toplam süresi (sn). Devam edenler süreye katılmaz (şişirmesin). */
+const TOTAL_SEC = sql<number>`coalesce(sum(extract(epoch from (${schema.feedRuns.finishedAt} - ${schema.feedRuns.startedAt}))) filter (where ${schema.feedRuns.finishedAt} is not null), 0)::float8`;
+const RUNS = sql<number>`count(*)::int`;
+const ERR_RUNS = sql<number>`count(*) filter (where ${schema.feedRuns.status} = 'error')::int`;
+const PRODUCTS = sql<number>`coalesce(sum(${schema.feedRuns.readCount}), 0)::int`;
+const BYTES = sql<number>`coalesce(sum(${schema.feedRuns.totalBytes}), 0)::float8`;
+
+function rangeConds(from?: Date, to?: Date): SQL[] {
+  const c: SQL[] = [];
+  // Ham sql`` şablonuna Date geçmek sürücüde patlar (tip çıkarılamaz); drizzle operatörleri
+  // kolon tipini bildiği için timestamptz'i doğru kodlar.
+  if (from) c.push(gte(schema.feedRuns.startedAt, from));
+  if (to) c.push(lt(schema.feedRuns.startedAt, to));
+  return c;
+}
+
+/** Müşteri (üyelik) bazlı tüketim — "kim sunucuyu yoruyor". */
+export async function feedResourceUsageByTenant(opts: { from?: Date; to?: Date } = {}): Promise<ResourceUsageRow[]> {
+  const db = getDb();
+  const conds = rangeConds(opts.from, opts.to);
+  const rows = await db.select({
+    key: schema.tenants.id,
+    label: sql<string>`coalesce(${schema.tenants.name}, '—')`,
+    runs: RUNS, errorRuns: ERR_RUNS, totalSec: TOTAL_SEC, products: PRODUCTS, bytes: BYTES,
+    lastRunAt: sql<Date | null>`max(${schema.feedRuns.startedAt})`,
+  }).from(schema.feedRuns)
+    .innerJoin(schema.tenants, eq(schema.tenants.id, schema.feedRuns.tenantId))
+    .where(conds.length ? and(...conds) : undefined)
+    .groupBy(schema.tenants.id, schema.tenants.name)
+    .orderBy(desc(TOTAL_SEC));
+  return rows.map((r) => ({ ...r, tenantName: null })) as ResourceUsageRow[];
+}
+
+/** Feed bazlı tüketim (müşteri adıyla) — "hangi feed pahalı". */
+export async function feedResourceUsageByFeed(opts: { from?: Date; to?: Date } = {}): Promise<ResourceUsageRow[]> {
+  const db = getDb();
+  const conds = rangeConds(opts.from, opts.to);
+  const rows = await db.select({
+    key: schema.supplierFeeds.id,
+    label: sql<string>`coalesce(${schema.supplierFeeds.name}, '—')`,
+    tenantName: sql<string | null>`${schema.tenants.name}`,
+    runs: RUNS, errorRuns: ERR_RUNS, totalSec: TOTAL_SEC, products: PRODUCTS, bytes: BYTES,
+    lastRunAt: sql<Date | null>`max(${schema.feedRuns.startedAt})`,
+  }).from(schema.feedRuns)
+    .innerJoin(schema.supplierFeeds, eq(schema.supplierFeeds.id, schema.feedRuns.feedId))
+    .leftJoin(schema.tenants, eq(schema.tenants.id, schema.feedRuns.tenantId))
+    .where(conds.length ? and(...conds) : undefined)
+    .groupBy(schema.supplierFeeds.id, schema.supplierFeeds.name, schema.tenants.name)
+    .orderBy(desc(TOTAL_SEC));
+  return rows as ResourceUsageRow[];
 }
 
 export async function purgeFeedRunsOlderThan(tenantId: string, days = 14): Promise<void> {

@@ -159,6 +159,7 @@ export const adminNav: NavGroup[] = [
     icon: Timer,
     items: [
       { label: "Sunucu Durumu", href: "/admin/server", icon: Gauge },
+      { label: "Kaynak Tüketimi", href: "/admin/resources", icon: BarChart3 },
       { label: "Cron & Kuyruk", href: "/admin/queues", icon: Timer },
       { label: "AI Modelleri", href: "/admin/ai", icon: Sparkles },
       { label: "AI Raporu", href: "/admin/ai-report", icon: BarChart3 },

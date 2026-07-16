@@ -40,8 +40,9 @@ export {
   createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, getFeedRun, getRunEventFacets, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, getLatestFeedRun, getLastSuccessfulReadCount, listFeedRunEventsPage,
   requestCancelLatestRun, isRunCanceled, listFeedRunsPage, deleteFeedRuns,
+  feedResourceUsageByTenant, feedResourceUsageByFeed,
 } from "./feeds-runs";
-export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery } from "./feeds-runs";
+export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery, ResourceUsageRow } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
 export { createMasterStockCard, updateMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, purgeExpiredMscTrash, bulkBumpMscMargin, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, convertFeedFixedZeroToPercent, getMscFacets, suspiciousMscCounts, getBrandCategoryFacets, searchMscBySku, searchMscForDiscover, findMscBySkuOrBarcode, listMscsByIdsOrSkus, listPublishedProductLinks, listPublishedProductLinksForChannel, listMscMarginsForChannel, listChannelWooToMsc, listRemovedPublications, mscFinanceSummary, mscCountBySupplier } from "./msc";
