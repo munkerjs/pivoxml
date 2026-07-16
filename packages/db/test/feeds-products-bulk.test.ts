@@ -25,9 +25,11 @@ test("bulkUpsert insert/update/skip + parti-içi dedupe", async () => {
   expect(r1.inserted).toBe(2);
   expect(r1.skipped).toBe(1); // parti-içi dedupe
 
-  // İkinci parti: SKU1 hash aynı → atlanır; SKU2 hash değişti → güncellenir; SKU3 yeni
+  // İkinci parti: SKU1 hash aynı → DEĞİŞMEDİ (atlanmadı!); SKU2 hash değişti → güncellenir; SKU3 yeni
   const r2 = await bulkUpsertFeedProducts(tenantId, [mk("SKU1", "A2", "h1b"), mk("SKU2", "B2", "h2new"), mk("SKU3", "C", "h3")]);
   expect(r2.inserted).toBe(1);
   expect(r2.updated).toBe(1);
-  expect(r2.skipped).toBe(1);
+  // "değişmedi" artık "atlandı"dan AYRI sayılır (özet yanıltmasın diye).
+  expect(r2.unchanged).toBe(1);
+  expect(r2.skipped).toBe(0); // gerçek atlama yok (parti-içi dup da yok)
 });

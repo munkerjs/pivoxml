@@ -90,7 +90,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const totalBytes = Number(res.headers.get("content-length") || 0);
     const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 1000;
-    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, skipped = 0, eventCount = 0, updateBudget = MAX_UPDATE_EVENTS, lastRef = "", lastName = "", lastImage = "", canceled = false;
+    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, unchanged = 0, skipped = 0, eventCount = 0, updateBudget = MAX_UPDATE_EVENTS, lastRef = "", lastName = "", lastImage = "", canceled = false;
     let buffer: FeedProductInput[] = [];
     // Zorunlu alanı eksik ama matchValue'su olan ürünler (mevcutsa fiyat/stok güncellenir).
     let partialBuffer: Extract<EvalOutcome, { kind: "partial" }>[] = [];
@@ -132,7 +132,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       await flushPartial();
       if (buffer.length === 0) return;
       const r = await bulkUpsertFeedProducts(tid, buffer, runId, updateBudget > 0 ? { captureChanges: updateBudget } : undefined);
-      inserted += r.inserted; updated += r.updated; skipped += r.skipped;
+      inserted += r.inserted; updated += r.updated; unchanged += r.unchanged; skipped += r.skipped;
       if (r.changes?.length) {
         const evs: FeedRunEventInput[] = r.changes.slice(0, updateBudget).map((c) => ({
           runId, feedId, level: "info", type: "updated" as const, productRef: c.matchValue,
@@ -220,6 +220,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     await flush();
     while (progressQueue.length) yield progressQueue.shift()!;
+
+    // ÖZET olayı: "atlandı" ile "değişmedi" ayrı görünsün (eskiden ikisi tek sayıda birleşiyor ve
+    // "binlerce ürün atlandı" gibi yanıltıyordu). Tek satırda çalıştırmanın gerçek dağılımı.
+    const nf = (n: number) => n.toLocaleString("tr-TR");
+    await addFeedRunEvent(tid, {
+      runId, feedId, level: "info", type: "updated",
+      message: `Özet — ${nf(processed)} okundu · ${nf(inserted)} eklendi · ${nf(updated)} güncellendi · ${nf(unchanged)} değişmedi (veri aynı) · ${nf(skipped)} atlandı`
+        + (updated === 0 && unchanged > 0 ? " · NOT: hiçbir üründe değişiklik yok — XML'den okunan değerler kayıtlıyla birebir aynı." : ""),
+    }).catch(() => {});
 
     // Havuz senkronu (asıl "senkron"): görülmeyenleri "kaldırıldı" işaretle + MSC'lere yay + son çalışma.
     await markRemovedProducts(tid, feedId, runId);

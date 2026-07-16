@@ -125,7 +125,9 @@ export interface FeedProductChange {
   price: string | null; stock: number | null; // yeni değerler (olay anlık görüntü kolonları)
   diffs: FieldDiff[];
 }
-export interface BulkUpsertResult { inserted: number; updated: number; skipped: number; changes?: FeedProductChange[] }
+/** unchanged: okundu ama dataHash aynı → yazılmadı. "atlandı" DEĞİLDİR (eskiden skipped'a katılıyordu ve
+ *  özet yanıltıcı oluyordu: "4.997 atlandı" gibi görünüyordu; oysa o ürünlerde değişiklik yoktu). */
+export interface BulkUpsertResult { inserted: number; updated: number; unchanged: number; skipped: number; changes?: FeedProductChange[] }
 
 /** Diff'te izlenen alanlar. long: değeri uzun/dizi (metni gösterme, yalnız "değişti" de). */
 const DIFF_FIELDS: { key: keyof FeedProductInput; label: string; numeric?: boolean; long?: boolean }[] = [
@@ -179,7 +181,7 @@ const diffVal = (v: unknown): string | null => { const s = v == null ? "" : Stri
 export async function bulkUpsertFeedProducts(
   tenantId: string, inputs: FeedProductInput[], runId?: string, opts?: { captureChanges?: number },
 ): Promise<BulkUpsertResult> {
-  if (inputs.length === 0) return { inserted: 0, updated: 0, skipped: 0 };
+  if (inputs.length === 0) return { inserted: 0, updated: 0, unchanged: 0, skipped: 0 };
   // Parti-içi dedupe (aynı matchValue ON CONFLICT'te iki kez satır etkileyemez) — son kazanır.
   const byMv = new Map<string, FeedProductInput>();
   for (const i of inputs) byMv.set(i.matchValue, i);
@@ -274,8 +276,9 @@ export async function bulkUpsertFeedProducts(
 
     const inserted = ret.filter((r) => r.inserted).length;
     const updated = ret.length - inserted;
-    const skipped = rows.length - ret.length + dupSkipped;
-    return { inserted, updated, skipped, changes };
+    // dataHash aynı → yazılmadı. Bu "atlandı" değil "değişmedi"dir (ayrı sayılır ki özet yanıltmasın).
+    const unchanged = rows.length - ret.length;
+    return { inserted, updated, unchanged, skipped: dupSkipped, changes };
   });
 }
 
