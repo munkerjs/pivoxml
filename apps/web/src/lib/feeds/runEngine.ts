@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listCustomFields,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -232,12 +232,14 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     // Havuz senkronu (asıl "senkron"): görülmeyenleri "kaldırıldı" işaretle + MSC'lere yay + son çalışma.
     await markRemovedProducts(tid, feedId, runId);
-    await propagateFeedToMscs(tid, feedId);
+    // propagate SİTE FİYAT/STOĞU değişen MSC id'lerini döndürür → aşağıda yalnız onları siteleriz.
+    const changedMscIds = await propagateFeedToMscs(tid, feedId);
     // Yetim/pasif repricing override'larını temizle: kuralı silinmiş/pasifleşmiş ürünler baz fiyata
     // (Ekstra Kâr dahil) döner. channelExVatPrice repricePrice'ı geçerlilik kontrolsüz kullandığı için
     // bu temizlik olmadan eski repriced fiyat üründe takılı kalıp Ekstra Kâr'ı sessizce eziyordu.
-    // Tenant geneli hafif bir UPDATE; aşağıdaki site yazma turu düzelen fiyatları zaten gönderir.
-    try { await clearOrphanReprices(tid); } catch (e) { console.error(`[feed-sync] clearOrphanReprices ${feed.name}: ${(e as Error).message}`); }
+    // affectedMscIds → fiyatı değişti → site senkronuna dahil edilir.
+    let repriceCleared: string[] = [];
+    try { repriceCleared = (await clearOrphanReprices(tid)).affectedMscIds; } catch (e) { console.error(`[feed-sync] clearOrphanReprices ${feed.name}: ${(e as Error).message}`); }
     await setFeedLastRun(tid, feedId);
 
     // Havuz tamam → run'ı BURADA başarılı işaretle ve UI'yı serbest bırak (99%'da takılma biter).
@@ -263,10 +265,13 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
               `"${m.name}" ürünü tedarikçi beslemesinden kaldırıldı. ${r.count} sitede stok sıfırlandı; ürün silinmedi.`);
           }
         } catch (e) { console.error(`[feed-sync] markRemovedOnSites ${feed.name}: ${(e as Error).message}`); }
-        // Yayındaki ürünlerin fiyat/stoğunu sitelere gönder.
+        // Yayındaki ürünlerin fiyat/stoğunu sitelere gönder — HEDEFLİ: yalnız (a) bu turda fiyat/stok
+        // DEĞİŞEN, (b) yetim repricing temizlenip fiyatı düzelen, (c) ilk kez yayınlanıp henüz siteye
+        // hiç gitmemiş (priming) ürünler. Tüm yayında ürünü (5000+) tek tek gezmek yerine ~değişen kadar.
         try {
-          const publishedIds = await listPublishedMscIdsByFeed(tid, feedId);
-          if (publishedIds.length) await syncManyPublished(tid, publishedIds);
+          const primingIds = await listUnsyncedPublishedMscIdsByFeed(tid, feedId);
+          const targetIds = [...new Set([...changedMscIds, ...repriceCleared, ...primingIds])];
+          if (targetIds.length) await syncManyPublished(tid, targetIds);
         } catch (e) { console.error(`[feed-sync] syncManyPublished ${feed.name}: ${(e as Error).message}`); }
       });
     } catch (e) {

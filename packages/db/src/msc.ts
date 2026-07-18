@@ -169,41 +169,69 @@ export async function listRemovedPublications(tenantId: string): Promise<Removed
   });
 }
 
-export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<number> {
+/**
+ * XML senkronu sonrası MSC'leri kaynak feed ürününden günceller.
+ * Dönüş: SİTE FİYAT/STOĞUNU etkileyen bir alanı (list_price, stock, discount1..5, fx_rate,
+ * cost_currency) GERÇEKTEN değişen MSC id'leri. runEngine site yazmayı yalnız bunlarla sınırlar
+ * (tüm yayında ürünleri tek tek gezmek yerine) → 5000 yerine ~50 ürün, saniyeler.
+ * name/brand/açıklama gibi vitrin alanları da güncellenir ama fiyat/stok senkronunu tetiklemez
+ * (o alanlar syncPublishedPricesFor kapsamında değil; tam yayın ayrı akış).
+ */
+export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<string[]> {
   return withTenant(tenantId, async (tx) => {
     const [feed] = await tx.select({ d: schema.supplierFeeds.discountsEnabled }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
     // İskonto kapalıysa MSC iskonto alanları temizlenir (fiyat hesabına girmesin).
     const discountSet = (feed?.d ?? true)
       ? sql`discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5,`
       : sql`discount1 = NULL, discount2 = NULL, discount3 = NULL, discount4 = NULL, discount5 = NULL,`;
+    // before: güncelleme öncesi fiyat/stok değerleri (RETURNING yalnız YENİ satırı verir; değişimi
+    // tespit için eski değerleri ayrı CTE'de tutuyoruz). upd: asıl UPDATE. Son SELECT ikisini
+    // karşılaştırıp yalnız fiyat/stok/iskonto/kur değişen id'leri döndürür.
     const res = await tx.execute(sql`
-      UPDATE master_stock_cards m SET
-        list_price = p.price,
-        cost_currency = COALESCE(p.currency, 'TRY'),
-        fx_rate = CASE WHEN p.currency IS NOT NULL AND p.currency <> 'TRY' AND p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
-                       THEN round((p.price_converted::numeric / p.price::numeric), 6) ELSE 1 END,
-        stock = COALESCE(p.stock, 0),
-        ${discountSet}
-        name             = CASE WHEN m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
-        sku              = CASE WHEN m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,
-        barcode          = CASE WHEN m.locked_fields ? 'barcode'          THEN m.barcode          ELSE COALESCE(p.gtin, m.barcode) END,
-        model_no         = CASE WHEN m.locked_fields ? 'modelNo'          THEN m.model_no         ELSE COALESCE(p.mpn, m.model_no) END,
-        brand            = CASE WHEN m.locked_fields ? 'brand'            THEN m.brand            ELSE COALESCE(p.brand, m.brand) END,
-        category         = CASE WHEN m.locked_fields ? 'category'         THEN m.category         ELSE COALESCE(p.category, m.category) END,
-        short_description= CASE WHEN m.locked_fields ? 'shortDescription' THEN m.short_description ELSE COALESCE(p.short_description, m.short_description) END,
-        long_description = CASE WHEN m.locked_fields ? 'longDescription'  THEN m.long_description  ELSE COALESCE(p.description, m.long_description) END,
-        meta_title       = CASE WHEN m.locked_fields ? 'metaTitle'        THEN m.meta_title       ELSE COALESCE(p.meta_title, m.meta_title) END,
-        meta_description = CASE WHEN m.locked_fields ? 'metaDescription'  THEN m.meta_description ELSE COALESCE(p.meta_description, m.meta_description) END,
-        sef_url          = CASE WHEN m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
-        weight           = CASE WHEN m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
-        unit             = CASE WHEN m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
-        images           = CASE WHEN m.locked_fields ? 'images'           THEN m.images           ELSE p.images END,
-        custom_values = COALESCE(m.custom_values, '{}'::jsonb) || COALESCE(p.custom_values, '{}'::jsonb),
-        updated_at = now()
-      FROM feed_products p
-      WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}
+      WITH before AS (
+        SELECT id, list_price, stock, discount1, discount2, discount3, discount4, discount5, fx_rate, cost_currency
+        FROM master_stock_cards WHERE feed_id = ${feedId}
+      ), upd AS (
+        UPDATE master_stock_cards m SET
+          list_price = p.price,
+          cost_currency = COALESCE(p.currency, 'TRY'),
+          fx_rate = CASE WHEN p.currency IS NOT NULL AND p.currency <> 'TRY' AND p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
+                         THEN round((p.price_converted::numeric / p.price::numeric), 6) ELSE 1 END,
+          stock = COALESCE(p.stock, 0),
+          ${discountSet}
+          name             = CASE WHEN m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
+          sku              = CASE WHEN m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,
+          barcode          = CASE WHEN m.locked_fields ? 'barcode'          THEN m.barcode          ELSE COALESCE(p.gtin, m.barcode) END,
+          model_no         = CASE WHEN m.locked_fields ? 'modelNo'          THEN m.model_no         ELSE COALESCE(p.mpn, m.model_no) END,
+          brand            = CASE WHEN m.locked_fields ? 'brand'            THEN m.brand            ELSE COALESCE(p.brand, m.brand) END,
+          category         = CASE WHEN m.locked_fields ? 'category'         THEN m.category         ELSE COALESCE(p.category, m.category) END,
+          short_description= CASE WHEN m.locked_fields ? 'shortDescription' THEN m.short_description ELSE COALESCE(p.short_description, m.short_description) END,
+          long_description = CASE WHEN m.locked_fields ? 'longDescription'  THEN m.long_description  ELSE COALESCE(p.description, m.long_description) END,
+          meta_title       = CASE WHEN m.locked_fields ? 'metaTitle'        THEN m.meta_title       ELSE COALESCE(p.meta_title, m.meta_title) END,
+          meta_description = CASE WHEN m.locked_fields ? 'metaDescription'  THEN m.meta_description ELSE COALESCE(p.meta_description, m.meta_description) END,
+          sef_url          = CASE WHEN m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
+          weight           = CASE WHEN m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
+          unit             = CASE WHEN m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
+          images           = CASE WHEN m.locked_fields ? 'images'           THEN m.images           ELSE p.images END,
+          custom_values = COALESCE(m.custom_values, '{}'::jsonb) || COALESCE(p.custom_values, '{}'::jsonb),
+          updated_at = now()
+        FROM feed_products p
+        WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}
+        RETURNING m.id, m.list_price, m.stock, m.discount1, m.discount2, m.discount3, m.discount4, m.discount5, m.fx_rate, m.cost_currency
+      )
+      SELECT upd.id FROM upd JOIN before b ON b.id = upd.id
+      WHERE upd.list_price IS DISTINCT FROM b.list_price
+         OR upd.stock      IS DISTINCT FROM b.stock
+         OR upd.discount1  IS DISTINCT FROM b.discount1
+         OR upd.discount2  IS DISTINCT FROM b.discount2
+         OR upd.discount3  IS DISTINCT FROM b.discount3
+         OR upd.discount4  IS DISTINCT FROM b.discount4
+         OR upd.discount5  IS DISTINCT FROM b.discount5
+         OR upd.fx_rate    IS DISTINCT FROM b.fx_rate
+         OR upd.cost_currency IS DISTINCT FROM b.cost_currency
     `);
-    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+    const list = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
+    return (list as { id: string }[]).map((r) => r.id);
   });
 }
 

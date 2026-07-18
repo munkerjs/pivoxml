@@ -241,6 +241,26 @@ export async function listPublishedMscIdsByFeed(tenantId: string, feedId: string
   });
 }
 
+/**
+ * Bu feed'in yayında olan AMA henüz hiç siteye YAZILMAMIŞ (last_synced_price/stock NULL) ürünleri.
+ * Hedefli site senkronunda "priming" için: fiyatı bu turda değişmese bile ilk kez yayınlanan
+ * ürün siteye gitmeli. Değişen ürünler ayrıca propagateFeedToMscs'ten gelir. */
+export async function listUnsyncedPublishedMscIdsByFeed(tenantId: string, feedId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.selectDistinct({ mscId: schema.mscPublications.mscId })
+      .from(schema.mscPublications)
+      .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.mscPublications.mscId))
+      .where(and(
+        or(isNotNull(schema.mscPublications.wooProductId), ne(schema.mscPublications.externalSku, "")),
+        eq(schema.masterStockCards.feedId, feedId),
+        ne(schema.mscPublications.status, "removed"),
+        isNull(schema.masterStockCards.deletedAt),
+        or(isNull(schema.mscPublications.lastSyncedPrice), isNull(schema.mscPublications.lastSyncedStock)),
+      ));
+    return rows.map((r) => r.mscId);
+  });
+}
+
 export interface PublicationRow {
   id: string; tenantId: string; mscId: string; channelId: string;
   wooProductId: number | null; taxClass: string | null;
