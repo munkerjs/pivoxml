@@ -77,8 +77,11 @@ export function mscPricingOf(msc: MscRow) {
 /** Bir kanala giden KDV-hariç fiyat: reprice override (varsa) veya baz fiyat + kurallar. */
 export function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
   const reprice = parseFloat(msc.repricePrice ?? "") || 0;
-  const base = reprice > 0 ? reprice : mscPricingOf(msc).saleExVatTRY;
-  return applyPricingRules(base, prCtx(msc), rules, channelId).finalExVat;
+  // Repricing devredeyse repricePrice ZATEN nihai hedef: rakibe göre konumlanmış + min marj korumalı.
+  // Üstüne fiyat kuralı (marka/kategori marjı) eklemek rakip hedefini kaydırıp repricing'i bozardı,
+  // o yüzden fiyat kuralları da ATLANIR (kullanıcı kararı). Ek Kargo bu fonksiyonun dışında eklenir.
+  if (reprice > 0) return reprice;
+  return applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
 }
 
 /** SmartStore KDV-hariç fiyatı: kanal fiyatı + Ek Kargo Ücreti (Smart'ta ayrı gönderilmez, fiyata dahil edilir). */

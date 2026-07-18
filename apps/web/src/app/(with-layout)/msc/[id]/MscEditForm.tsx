@@ -355,12 +355,14 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <div>
-                  <p className="font-medium">Rakip repricing aktif — Ekstra Kâr Değeri devre dışı.</p>
+                  <p className="font-medium">Rakip repricing aktif — site fiyatını repricing belirliyor.</p>
                   <p className="mt-0.5">
                     Bu ürünün site fiyatı rakip repricing kuralından geliyor:{" "}
-                    <strong>{fmtTRY(Number(msc.repricePrice))} (KDV hariç)</strong>. Aşağıdaki Ekstra Kâr Değeri
-                    bu üründe hesaba KATILMAZ; fiyat kuralları (marka/kategori) yine repriced fiyatın üzerine uygulanır.
-                    Ekstra Kâr&apos;ın geçerli olmasını istiyorsan Araçlar → Repricing&apos;den bu ürünün kuralını kaldır.
+                    <strong>{fmtTRY(Number(msc.repricePrice))} KDV hariç → {fmtTRY(Number(msc.repricePrice) * (1 + (parseFloat(f.vatRate) || 0) / 100))} KDV dahil</strong>.
+                    Bu üründe <strong>Ekstra Kâr Değeri ve fiyat kuralları (marka/kategori) devre dışıdır</strong> —
+                    repricing fiyatı zaten rakibe göre ve min. kâr marjı korumalıdır. Aşağıdaki Kâr/Zarar analizi ve
+                    fiyat kuralı önizlemesi repricing&apos;i YOK SAYAR, yalnız referans içindir. Ekstra Kâr&apos;ın
+                    geçerli olmasını istiyorsan Araçlar → Repricing&apos;den bu ürünün kuralını kaldır.
                   </p>
                 </div>
               </div>
