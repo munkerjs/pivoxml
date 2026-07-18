@@ -117,6 +117,11 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     marginType: f.marginType as MarginType, vatRate: parseFloat(f.vatRate) || 0, extraShipping: parseFloat(f.extraShipping) || 0,
   };
   const pricing = computeMscPricing(priceArgs);
+  // Rakip repricing bu üründe fiyatı belirliyorsa (repricePrice dolu), Ekstra Kâr hesaba katılmaz —
+  // channelExVatPrice repricePrice'ı taban alır. Kullanıcı formda 90.78 görüp sitede 128.96 ile
+  // şaşırmasın diye açıkça uyarıyoruz. (Yetim/pasif override'lar senkronda temizlendiği için bu
+  // yalnızca GERÇEKTEN aktif repricing olan üründe dolu kalır.)
+  const repriceActive = (parseFloat(msc.repricePrice ?? "") || 0) > 0;
   // Bu ürünü kapsayan aktif fiyat kuralları (marka/kategori/sku/ad) → kâr-zarar analizine dahil.
   const [priceRules, setPriceRules] = React.useState<PrRule[]>([]);
   React.useEffect(() => { getActivePriceRules().then(setPriceRules).catch(() => {}); }, []);
@@ -346,6 +351,20 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
 
           <TabsContent value="fiyat" className="space-y-4 pt-4">
             <CostCard {...{ foreign: !!foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
+            {repriceActive && (
+              <div className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <p className="font-medium">Rakip repricing aktif — Ekstra Kâr Değeri devre dışı.</p>
+                  <p className="mt-0.5">
+                    Bu ürünün site fiyatı rakip repricing kuralından geliyor:{" "}
+                    <strong>{fmtTRY(Number(msc.repricePrice))} (KDV hariç)</strong>. Aşağıdaki Ekstra Kâr Değeri
+                    bu üründe hesaba KATILMAZ; fiyat kuralları (marka/kategori) yine repriced fiyatın üzerine uygulanır.
+                    Ekstra Kâr&apos;ın geçerli olmasını istiyorsan Araçlar → Repricing&apos;den bu ürünün kuralını kaldır.
+                  </p>
+                </div>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled /></Field>
               <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>

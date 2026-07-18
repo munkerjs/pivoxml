@@ -51,7 +51,13 @@ export async function clearAllLogs(): Promise<{ ok: boolean }> { const t = await
 export async function getRules(): Promise<RepricingRuleRow[]> { const t = await currentTenantId(); return t ? listRepricingRules(t) : []; }
 export async function saveRule(id: string | null, input: RepricingRuleInput & { name: string }): Promise<{ ok: boolean }> {
   const t = await currentTenantId(); if (!t) return { ok: false };
-  if (id) await updateRepricingRule(t, id, input); else await createRepricingRule(t, input); return { ok: true };
+  if (id) {
+    const { affectedMscIds } = await updateRepricingRule(t, id, input);
+    // Kural pasifleştiyse reprice override'ları temizlendi → ürünler baz fiyata döndü; güncel
+    // fiyatı kanallara gönder (yoksa site eski repriced fiyatta kalır).
+    if (affectedMscIds.length) { try { await syncManyPublished(t, affectedMscIds, "manual"); } catch { /* sonraki turda toparlar */ } }
+  } else await createRepricingRule(t, input);
+  return { ok: true };
 }
 export async function removeRule(id: string): Promise<{ ok: boolean; reverted?: number }> {
   const t = await currentTenantId(); if (!t) return { ok: false };

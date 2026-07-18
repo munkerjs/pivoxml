@@ -1,6 +1,6 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
-  bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
+  bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
@@ -233,6 +233,11 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     // Havuz senkronu (asıl "senkron"): görülmeyenleri "kaldırıldı" işaretle + MSC'lere yay + son çalışma.
     await markRemovedProducts(tid, feedId, runId);
     await propagateFeedToMscs(tid, feedId);
+    // Yetim/pasif repricing override'larını temizle: kuralı silinmiş/pasifleşmiş ürünler baz fiyata
+    // (Ekstra Kâr dahil) döner. channelExVatPrice repricePrice'ı geçerlilik kontrolsüz kullandığı için
+    // bu temizlik olmadan eski repriced fiyat üründe takılı kalıp Ekstra Kâr'ı sessizce eziyordu.
+    // Tenant geneli hafif bir UPDATE; aşağıdaki site yazma turu düzelen fiyatları zaten gönderir.
+    try { await clearOrphanReprices(tid); } catch (e) { console.error(`[feed-sync] clearOrphanReprices ${feed.name}: ${(e as Error).message}`); }
     await setFeedLastRun(tid, feedId);
 
     // Havuz tamam → run'ı BURADA başarılı işaretle ve UI'yı serbest bırak (99%'da takılma biter).
