@@ -67,7 +67,10 @@ const worker = new Worker<FeedRunJob>(
         }
         return true;
       });
-      if (ran === null) { await sleep(2000); throw new Error("feed kilitli (eşzamanlı çalıştırma) — yeniden denenecek"); }
+      // Kilit alınamadı = feed ŞU AN gerçekten çalışıyor (başka bir job'da). Eskiden burada throw
+      // ediliyordu ama attempts:1 olduğundan yeniden DENENMİYOR, yalnız "başarısız (yeniden denenecek)"
+      // gösteriyordu — yanıltıcı. Eşzamanlı tetik zararsız (feed zaten işleniyor) → sessizce atla.
+      if (ran === null) { console.log(`[feed-worker] ${feedId} zaten çalışıyor — eşzamanlı tetik atlandı`); return; }
       // Feed senkronu bitti → bu feed'den beslenen ürünleri içeren AKTİF XML feed'lerini yeniden üret
       // (fiyat/stok/görsel/kur tazelenir). Kural-tabanlı exportlar da kapsanır.
       // Süre sınırlı: yavaş bir export/görsel indirmesi feed job'unu (ve tenant slotunu) uzun tutmasın.
@@ -116,6 +119,18 @@ const manualSyncWorker = new Worker<ManualSyncJob>(MANUAL_SYNC_QUEUE, async (job
 manualSyncWorker.on("error", (e) => console.error("[manual-sync-worker] error", e.message));
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
+
+// Restart/crash sonrası önceki worker'dan kalmış "stale" feed kilitlerini temizle. withFeedLock
+// finally'de kilidi siler ama worker deploy/çökme ile finally çalışmadan giderse kilit 30 dk TTL
+// boyunca takılı kalır → feed "eşzamanlı çalıştırma" hatasıyla çalışamaz. Worker YENİ başladı →
+// hiçbir feed job'u çalışmıyor → tüm lock:feed:* güvenle silinir. (Tek worker instance; yatay
+// ölçeklemede bu satır gözden geçirilmeli.)
+(async () => {
+  try {
+    const stale = await connection.keys("lock:feed:*");
+    if (stale.length) { await connection.del(...stale); console.log(`[feed-worker] ${stale.length} stale feed kilidi temizlendi (restart)`); }
+  } catch (e) { console.error("[feed-worker] stale lock temizlik:", (e as Error).message); }
+})();
 
 // Canlılık sinyali: admin Cron paneli worker'ın ayakta olup olmadığını buradan anlar.
 const beat = () => { connection.set(WORKER_HEARTBEAT_KEY, String(Date.now()), "PX", 30_000).catch(() => {}); };
