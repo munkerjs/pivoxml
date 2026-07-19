@@ -1,6 +1,6 @@
 // Ödeme sonucunu siparişe işler + başarılıysa aboneliği aktive eder. İDEMPOTENT:
 // aynı sipariş için ikinci kez gelen bildirim (PayTR tekrar denemesi vb.) durumu bozamaz.
-import { getDb, getOrder, updateOrderStatus, activateSubscription, upgradeSubscriptionPackage, schema } from "@velocity/db";
+import { getDb, getOrder, updateOrderStatus, activateSubscription, upgradeSubscriptionPackage, getPackage, priceForCycle, convertUsdToTry, schema } from "@velocity/db";
 import { eq } from "drizzle-orm";
 import type { VerifyResult } from "./types";
 import { sendTemplateMail } from "@/lib/mail-send";
@@ -42,7 +42,17 @@ export async function finalizeOrder(orderId: string, v: VerifyResult): Promise<{
       // Yükseltme siparişi: mevcut aboneliğin paketi değişir, dönem sonu AYNI kalır.
       const meta = order.raw as { type?: string; subscriptionId?: string; newPackageId?: string } | null;
       if (meta?.type === "upgrade" && meta.subscriptionId && meta.newPackageId) {
-        await upgradeSubscriptionPackage(meta.subscriptionId, meta.newPackageId, getDb());
+        // Sipariş tutarı FARK ödemesidir (yeni tam fiyat DEĞİL); aboneliğe yeni paketin TAM döngü fiyatını
+        // yaz — yoksa MRR + admin detayı eski paketin fiyatını göstermeye devam eder (L64).
+        const upSub = await getDb().query.subscriptions.findFirst({ where: eq(schema.subscriptions.id, meta.subscriptionId) });
+        const next = await getPackage(meta.newPackageId, getDb());
+        let newUsd: string | undefined, newTry: string | undefined;
+        if (upSub && next) {
+          const usd = priceForCycle(next, upSub.billingCycle).effectiveTotalUsd;
+          newUsd = usd.toFixed(2);
+          newTry = convertUsdToTry(usd, Number(order.fxRate)).toFixed(2);
+        }
+        await upgradeSubscriptionPackage(meta.subscriptionId, meta.newPackageId, getDb(), newUsd, newTry);
       }
     }
     void notifyPaymentSuccess(order as unknown as { userId: string; subscriptionId: string | null; amountTry?: unknown });

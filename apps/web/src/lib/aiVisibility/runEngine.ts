@@ -25,6 +25,7 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
 
   const results: Omit<VisibilityResultRow, "id">[] = [];
   const agg: Record<string, { m: number; c: number; n: number }> = {};
+  let okCount = 0; // başarılı (hata atmayan) engine yanıtı sayısı (L22)
   for (const p of prompts) {
     for (const engine of engines) {
       const g = (agg[engine] ??= { m: 0, c: 0, n: 0 });
@@ -35,6 +36,7 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
         const a = analyzeResponse(res, target.brandAliases, target.domain);
         if (a.mentioned) g.m++;
         if (a.cited) g.c++;
+        okCount++;
         results.push({ promptId: p.id, engine, mentioned: a.mentioned, cited: a.cited, citations: a.matchedCitations.length ? a.matchedCitations : res.citations, excerpt: res.text.slice(0, 500) });
       } catch (e) {
         results.push({ promptId: p.id, engine, mentioned: false, cited: false, citations: [], excerpt: "HATA: " + (e as Error).message });
@@ -48,6 +50,11 @@ export async function runVisibilityTarget(tenantId: string, targetId: string, tr
   const citation = (results.filter((r) => r.cited).length / totN) * 100;
   const perEngine: Record<string, { presence: number; citation: number }> = {};
   for (const [e, g] of Object.entries(agg)) perEngine[e] = { presence: g.n ? (g.m / g.n) * 100 : 0, citation: g.n ? (g.c / g.n) * 100 : 0 };
+  if (okCount === 0) {
+    // Tüm sağlayıcı çağrıları hata aldıysa koşuyu 'success + %0' saymak yanıltıcı — 'error' işaretle (L22).
+    await finishVisibilityRun(tenantId, runId, { status: "error", errorMessage: "tüm sağlayıcı çağrıları başarısız", presenceRate: presence, citationRate: citation, perEngine });
+    return { ok: false, error: "tüm sağlayıcı çağrıları başarısız", runId };
+  }
   await finishVisibilityRun(tenantId, runId, { status: "success", presenceRate: presence, citationRate: citation, perEngine });
   return { ok: true, runId, presence, citation };
 }

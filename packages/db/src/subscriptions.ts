@@ -97,10 +97,14 @@ export async function getSubscriptionState(tenantId: string, graceDays: number, 
   return { state: "locked", sub: enriched, remainingDays: 0, graceDaysLeft: 0 };
 }
 
-/** Yükseltme: mevcut aboneliğin paketini DEĞİŞTİRİR, dönem sonuna DOKUNMAZ (fark ödemesi sonrası). */
-export async function upgradeSubscriptionPackage(subscriptionId: string, newPackageId: string, db: Database = getDb()): Promise<void> {
-  await db.update(schema.subscriptions).set({ packageId: newPackageId, updatedAt: new Date() })
-    .where(eq(schema.subscriptions.id, subscriptionId));
+/** Yükseltme: mevcut aboneliğin paketini DEĞİŞTİRİR, dönem sonuna DOKUNMAZ (fark ödemesi sonrası).
+ *  priceUsd/priceTryLocked verilirse abonelik fiyatını da YENİ pakete günceller — yoksa MRR + admin
+ *  detayı eski paketin fiyatını gösterir (sipariş tutarı yalnızca kalan döneme oranlı FARK ödemesidir, L64). */
+export async function upgradeSubscriptionPackage(subscriptionId: string, newPackageId: string, db: Database = getDb(), priceUsd?: string, priceTryLocked?: string): Promise<void> {
+  const set: Record<string, unknown> = { packageId: newPackageId, updatedAt: new Date() };
+  if (priceUsd !== undefined) set.priceUsd = priceUsd;
+  if (priceTryLocked !== undefined) set.priceTryLocked = priceTryLocked;
+  await db.update(schema.subscriptions).set(set).where(eq(schema.subscriptions.id, subscriptionId));
 }
 
 /** Üyelik-bazlı özellik: Tedarikçi/Dükkân Portalı erişimi. Pakete DEĞİL, müşteriye özel açılır (tenants sütunları). */

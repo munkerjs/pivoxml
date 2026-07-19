@@ -30,6 +30,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
   if (!validSignature(rawBody, ch.webhookSecret, req.headers.get("x-wc-webhook-signature"))) {
     return NextResponse.json({ ok: false, error: "signature" }, { status: 401 });
   }
+  // Topic guard (L69): yalnız sipariş oluşturma/güncelleme işlenir. İmza doğru olsa bile product.updated
+  // gibi topic'ler sipariş akışını TETİKLEMEMELİ → 200 ile sessizce yok say. Başlık hiç yoksa (proxy
+  // stripleyebilir) mevcut meşru akış bozulmasın diye yalnız DOLU + izin-dışı topic engellenir.
+  const wooTopic = req.headers.get("x-wc-webhook-topic");
+  if (wooTopic && wooTopic !== "order.created" && wooTopic !== "order.updated") {
+    return NextResponse.json({ ok: true, ignored: wooTopic });
+  }
   // Woo webhook kurulum "ping"i: body "webhook_id=..." gibi olur veya boştur → 200 dön.
   let payload: Record<string, unknown>;
   try { payload = JSON.parse(rawBody) as Record<string, unknown>; } catch { return NextResponse.json({ ok: true, ping: true }); }

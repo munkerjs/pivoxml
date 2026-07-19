@@ -95,6 +95,8 @@ export const aiUsageLogs = pgTable("ai_usage_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   createdIdx: index("ai_usage_created_idx").on(t.createdAt),
+  // Müşteri-bazlı maliyet + aylık kota sorguları (where tenant_id = X and created_at >= ...) taramasın (L40, 0127).
+  tenantCreatedIdx: index("ai_usage_tenant_created_idx").on(t.tenantId, t.createdAt),
 }));
 
 // Aktif oturum izleme: her sayfa geçişinde upsert edilir (JWT oturumlarında sunucu-yanı kayıt yoktur).

@@ -19,7 +19,7 @@ export async function profitReportAction(range: { from?: string; to?: string }):
   const empty: ProfitReport = { summary: { count: 0, revenue: 0, cost: 0, profit: 0 }, byChannel: [], bySource: [], daily: [] };
   if (!tid) return empty;
   const filters: OrderPoolFilters = {
-    from: range.from ? new Date(range.from) : undefined,
+    from: range.from ? new Date(range.from + "T00:00:00") : undefined,
     to: range.to ? new Date(range.to + "T23:59:59") : undefined,
   };
   const [summary, byChannel, bySource, daily] = await Promise.all([
@@ -39,7 +39,7 @@ export async function fetchProductProfitPage(
   const empty: ProductProfitPage = { rows: [], total: 0, maxRevenue: 0, maxProfit: 0, maxQty: 0, maxOrders: 0 };
   if (!tid) return empty;
   const filters: OrderPoolFilters = {
-    from: range.from ? new Date(range.from) : undefined,
+    from: range.from ? new Date(range.from + "T00:00:00") : undefined,
     to: range.to ? new Date(range.to + "T23:59:59") : undefined,
     source: source ? (source as OrderSourceKind) : undefined,
   };

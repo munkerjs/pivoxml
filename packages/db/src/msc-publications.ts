@@ -439,7 +439,19 @@ export async function listPendingSitePublications(limit = 400): Promise<{ tenant
     // sıralama kolonları da seçiliyor (Postgres şartı); dönüşte kullanılmıyorlar.
     .orderBy(sql`${schema.mscPublications.lastSyncAttemptAt} asc nulls first`, sql`${schema.mscPublications.pendingAt} asc nulls last`)
     .limit(limit);
-  return rows.map((r) => ({ tenantId: r.tenantId, mscId: r.mscId }));
+  // selectDistinct sıralama kolonlarını (lastSyncAttemptAt/pendingAt) da içerdiğinden distinct anahtarı
+  // (tenant, msc, sync-zamanları) oluyor → aynı mscId farklı zaman damgalarıyla birden çok satır dönebilir.
+  // Drain aynı MSC için syncPublishedPricesFor'u tekrar tekrar çağırıp slotları bölmesin diye tenant+msc
+  // bazında tekilleştir (ilk görüleni tut → orderBy sıralaması korunur) (L84/L27).
+  const seen = new Set<string>();
+  const out: { tenantId: string; mscId: string }[] = [];
+  for (const r of rows) {
+    const key = `${r.tenantId}:${r.mscId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ tenantId: r.tenantId, mscId: r.mscId });
+  }
+  return out;
 }
 
 export interface PublicationRow {

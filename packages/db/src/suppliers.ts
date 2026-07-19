@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -146,6 +146,10 @@ export async function updateSupplier(tenantId: string, id: string, patch: Partia
 export async function deleteSuppliers(tenantId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   await withTenant(tenantId, async (tx) => {
+    // Yetim portal erişimini önle: silinen supplier'lara bağlı membership'leri de temizle (L38).
+    // memberships.supplierId FK'sız olduğu için elle silinir; tenant kapsamı RLS + açık tenantId ile.
+    await tx.delete(schema.memberships)
+      .where(and(eq(schema.memberships.tenantId, tenantId), inArray(schema.memberships.supplierId, ids)));
     await tx.delete(schema.suppliers).where(inArray(schema.suppliers.id, ids));
   });
 }

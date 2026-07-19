@@ -62,6 +62,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     await notify("error", `${trg} başarısız — ${feed.name}`, message);
   };
 
+  // Sayaçları try DIŞINDA tut ki genel catch, hata anındaki KISMİ ilerlemeyi (0 değil) özete geçirebilsin (L46).
+  let processed = 0, inserted = 0, updated = 0, skipped = 0;
   try {
     const password = (await getFeedAuthPassword(tid, feedId)) ?? undefined;
     const headers = buildFeedFetchHeaders(feed, password);
@@ -90,7 +92,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     const totalBytes = Number(res.headers.get("content-length") || 0);
     const batchSize = feed.productBatchSize && feed.productBatchSize > 0 ? feed.productBatchSize : 1000;
-    let bytesRead = 0, processed = 0, inserted = 0, updated = 0, unchanged = 0, skipped = 0, eventCount = 0, updateBudget = MAX_UPDATE_EVENTS, lastRef = "", lastName = "", lastImage = "", canceled = false;
+    let bytesRead = 0, unchanged = 0, eventCount = 0, updateBudget = MAX_UPDATE_EVENTS, lastRef = "", lastName = "", lastImage = "", canceled = false;
     let buffer: FeedProductInput[] = [];
     // Zorunlu alanı eksik ama matchValue'su olan ürünler (mevcutsa fiyat/stok güncellenir).
     let partialBuffer: Extract<EvalOutcome, { kind: "partial" }>[] = [];
@@ -291,7 +293,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     return;
   } catch (e) {
     const m = (e as Error).message;
-    await finishFeedRun(tid, runId, { status: "error", readCount: 0, insertedCount: 0, updatedCount: 0, skippedCount: 0, errorCount: 1, errorMessage: m });
+    // Sayaçları sıfırlama: hataya dek biriken KISMİ ilerlemeyi koru, yoksa özet yanlışlıkla "0" görünür (L46).
+    await finishFeedRun(tid, runId, { status: "error", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 1, errorMessage: m });
     await notify("error", `${trg} başarısız — ${feed.name}`, m);
     yield { type: "error", message: m };
   }

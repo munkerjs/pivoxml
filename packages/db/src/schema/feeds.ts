@@ -152,6 +152,9 @@ export const feedProducts = pgTable("feed_products", {
   feedIdx: index("feed_products_feed_idx").on(t.feedId),
   matchIdx: uniqueIndex("feed_products_match_uniq").on(t.feedId, t.matchValue),
   removedIdx: index("feed_products_removed_idx").on(t.feedId, t.removedAt),
+  // Tenant-geneli havuz sorguları (sayım, dışa-aktar ürün seçici, kârlılık/analiz) en büyük tabloyu
+  // seq-scan etmesin — feedId'li indexler tenant-only aramada kullanılamıyordu (L83, migration 0127).
+  tenantIdx: index("feed_products_tenant_idx").on(t.tenantId),
 }));
 
 export const feedProductHistory = pgTable("feed_product_history", {
