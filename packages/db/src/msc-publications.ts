@@ -176,6 +176,20 @@ export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
   });
 }
 
+/** Yayındaki (Woo) ürünlerin kural-eşleştirmesi için gereken alanları — fiyat kuralı değişince YALNIZ
+ *  eşleşen ürünleri "bekliyor" işaretlemek için. channelId verilirse yalnız o kanalın yayınları. */
+export async function listPublishedMscMatchFields(tenantId: string, channelId: string | null): Promise<{ mscId: string; sku: string; category: string; brand: string; name: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, m = schema.masterStockCards;
+    const conds = [isNotNull(p.wooProductId), isNull(m.deletedAt), ne(p.status, "removed")];
+    if (channelId) conds.push(eq(p.channelId, channelId));
+    const rows = await tx.selectDistinct({ mscId: p.mscId, sku: m.sku, category: m.category, brand: m.brand, name: m.name })
+      .from(p).innerJoin(m, eq(m.id, p.mscId))
+      .where(and(...conds));
+    return rows.map((r) => ({ mscId: r.mscId, sku: r.sku ?? "", category: r.category ?? "", brand: r.brand ?? "", name: r.name ?? "" }));
+  });
+}
+
 /** FEED'SİZ (manuel + site-only devralınan) yayınlı MSC id'leri: kaynağı olmayan kartlar (feed_id ve
  *  source_feed_product_id NULL) + en az bir kanalda yayında (site woo_product_id VEYA pazaryeri external_sku).
  *  Feed senkronu bu kartlara dokunmadığından, periyodik push bunları hedefler. */

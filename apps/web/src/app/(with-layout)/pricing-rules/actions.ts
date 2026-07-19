@@ -1,7 +1,7 @@
 "use server";
-import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, searchMscBySku, type PricingRuleInput, type PricingRuleRow, type MscSkuHit } from "@velocity/db";
+import { listPricingRules, createPricingRule, updatePricingRule, deletePricingRules, searchMscBySku, listPublishedMscMatchFields, markPublicationsPendingSync, type PricingRuleInput, type PricingRuleRow, type MscSkuHit } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { enqueueManualSync } from "@/lib/manualSync/queue";
+import { ruleMatches, type PrRule } from "@/lib/msc/pricingRules";
 
 export async function searchProductsForRule(query: string): Promise<MscSkuHit[]> {
   const tid = await currentTenantId();
@@ -15,6 +15,22 @@ export async function fetchPricingRules(): Promise<PricingRuleRow[]> {
   return listPricingRules(tid);
 }
 
+/** Kural değişince: kuralın kapsadığı KANALIN yayınlarından, kuralın KOŞULLARINA uyan ürünleri "site
+ *  senkronu bekliyor" işaretle → drain arka planda YALNIZ fiyatı değişenleri gönderir (force değil) ve
+ *  "Güncelleme Sırası" ekranında görünür. Döndürülen = işaretlenen ürün sayısı. */
+async function markMatchingPublishedPending(tid: string, rule: PricingRuleInput): Promise<number> {
+  if (rule.conditions.length === 0) return 0;
+  const pr: PrRule = {
+    id: "_", name: rule.name, channelId: rule.channelId ?? null,
+    conditionLogic: rule.conditionLogic ?? "and", effectType: rule.effectType, effectValue: rule.effectValue,
+    priority: rule.priority ?? 0, isActive: true, // eşleştirme yalnız KOŞULLARA bakar (ruleMatches isActive'i okumaz)
+    conditions: rule.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
+  };
+  const products = await listPublishedMscMatchFields(tid, pr.channelId);
+  const ids = products.filter((p) => ruleMatches(pr, p)).map((p) => p.mscId);
+  return ids.length ? markPublicationsPendingSync(tid, ids) : 0;
+}
+
 export async function savePricingRule(id: string | null, input: PricingRuleInput): Promise<{ ok: boolean; error?: string; queued?: boolean }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
@@ -23,17 +39,18 @@ export async function savePricingRule(id: string | null, input: PricingRuleInput
   try {
     if (id) await updatePricingRule(tid, id, input);
     else await createPricingRule(tid, input);
-    // Kural değişti → yayındaki tüm ürünlerin fiyatları ARKA PLANDA (worker) yeniden hesaplanıp
-    // kanallara basılır. Senkron kanal çağrıları uzun sürdüğü için isteği bloklamayız (modal donmaz).
-    const q = await enqueueManualSync({ tenantId: tid, trigger: "manual", scope: "all" });
-    return { ok: true, queued: q.queued };
+    // Yalnız bu kuralın kapsadığı ürünleri güncelleme sırasına al (tüm yayını force-push ETME).
+    const marked = await markMatchingPublishedPending(tid, input);
+    return { ok: true, queued: marked > 0 };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 export async function removePricingRule(id: string): Promise<{ ok: boolean; queued?: boolean }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false };
+  // Silmeden ÖNCE kuralın koşullarını al: kural kalkınca o ürünlerin fiyatı değişir → yeniden fiyatlanmalı.
+  const rule = (await listPricingRules(tid)).find((r) => r.id === id);
   await deletePricingRules(tid, [id]);
-  const q = await enqueueManualSync({ tenantId: tid, trigger: "manual", scope: "all" });
-  return { ok: true, queued: q.queued };
+  const marked = rule ? await markMatchingPublishedPending(tid, rule) : 0;
+  return { ok: true, queued: marked > 0 };
 }
