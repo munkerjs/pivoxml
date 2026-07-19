@@ -10,7 +10,7 @@ export { MODULES, LIMITS, MODULE_GROUPS } from "./catalog";
 export type { ModuleKey, LimitKey, PackageLimits, ModuleGroupKey } from "./catalog";
 export {
   createPackage, getPackage, updatePackage, deletePackages,
-  listActivePackages, listPackagesPage,
+  listActivePackages, listAssignablePackages, listPackagesPage,
 } from "./packages";
 export type { PackageRow, PackageInput, PackagesPageQuery } from "./packages";
 export { getCustomPricing, setCustomPricing, computeCustomMonthlyTry, customQtyToLimits, customSelectionToModules, DEFAULT_CUSTOM_PRICING } from "./custom-pricing";

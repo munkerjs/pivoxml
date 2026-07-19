@@ -869,6 +869,13 @@
       "when": 1784000300000,
       "tag": "0123_publication_pending_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1784000400000,
+      "tag": "0124_package_hidden",
+      "breakpoints": true
     }
   ]
 }

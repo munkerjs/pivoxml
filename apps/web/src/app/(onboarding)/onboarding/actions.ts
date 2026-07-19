@@ -82,6 +82,8 @@ export async function startPayment(formData: FormData): Promise<void> {
   const cycle = (String(formData.get("cycle") ?? "monthly")) as "monthly" | "yearly";
   const pkg = await getPackage(packageId);
   if (!pkg) redirect("/onboarding/packages");
+  // Gizli/özel paket doğrudan URL/POST ile satın alınamaz (public akışta görünmez).
+  if (pkg.isHidden || pkg.isCustom) redirect("/onboarding/packages");
 
   const usd = priceForCycle(pkg, cycle).effectiveTotalUsd.toFixed(2);
   let rate = 0;
@@ -153,7 +155,8 @@ export async function startUpgradePayment(formData: FormData): Promise<void> {
   if (!state.sub || state.state !== "active") redirect("/renew"); // süresi dolmuşsa önce yenilesin
   const cur = await getPackage(state.sub.packageId);
   const next = await getPackage(newPackageId);
-  if (!cur || !next || next.isCustom) redirect("/settings?tab=abonelik&err=pkg");
+  // Gizli/özel paket yükseltme HEDEFİ olamaz (yükseltme listesinde de görünmez).
+  if (!cur || !next || next.isCustom || next.isHidden) redirect("/settings?tab=abonelik&err=pkg");
   const cycle = state.sub.billingCycle;
   const curUsd = priceForCycle(cur, cycle).effectiveTotalUsd;
   const nextUsd = priceForCycle(next, cycle).effectiveTotalUsd;

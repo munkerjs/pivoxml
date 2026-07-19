@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getTenantAdminDetail, getTenantUsage, listActivePackages, getTenantPortalAccess, type TenantUsage, type LimitKey } from "@velocity/db";
+import { getTenantAdminDetail, getTenantUsage, listAssignablePackages, getTenantPortalAccess, type TenantUsage, type LimitKey } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,7 +55,7 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const detail = await getTenantAdminDetail(id);
   if (!detail) notFound();
-  const [packages, usage, portal] = await Promise.all([listActivePackages(), getTenantUsage(id), getTenantPortalAccess(id)]);
+  const [packages, usage, portal] = await Promise.all([listAssignablePackages(), getTenantUsage(id), getTenantPortalAccess(id)]);
 
   const sub = detail.subscription;
   const remainingDays = sub?.currentPeriodEnd

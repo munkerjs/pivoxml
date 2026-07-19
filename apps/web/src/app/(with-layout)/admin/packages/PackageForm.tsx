@@ -47,6 +47,10 @@ export function PackageForm({ pkg, modules, moduleGroups, limits }: PackageFormP
             <div className="space-y-1.5"><Label htmlFor="priceMonthlyUsd">Aylık (USD) <span className="text-destructive">*</span></Label><Input id="priceMonthlyUsd" name="priceMonthlyUsd" type="number" step="0.01" min="0.01" required defaultValue={pkg?.priceMonthlyUsd ?? ""} placeholder="0'dan büyük" /></div>
             <div className="space-y-1.5"><Label htmlFor="priceYearlyUsd">Yıllık (USD)</Label><Input id="priceYearlyUsd" name="priceYearlyUsd" type="number" step="0.01" defaultValue={pkg?.priceYearlyUsd ?? "0"} /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="description">Açıklama</Label><Input id="description" name="description" defaultValue={pkg?.description ?? ""} /></div>
+            <div className="sm:col-span-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+              <div className="flex items-center gap-3"><Switch id="isHidden" name="isHidden" defaultChecked={pkg?.isHidden ?? false} /><Label htmlFor="isHidden">Gizli paket</Label></div>
+              <p className="mt-1.5 text-xs text-muted-foreground">Açıkken bu paket public fiyatlandırmada, kayıt/ödeme adımında ve yükseltme ekranında GÖRÜNMEZ. Admin panelinden oluşturulur ve müşterilere elle atanır; atanmış müşteri paketi yenileyebilir.</p>
+            </div>
           </div>
         </TabsContent>
 

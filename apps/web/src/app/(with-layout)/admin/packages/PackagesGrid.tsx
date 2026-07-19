@@ -17,7 +17,12 @@ export function PackagesGrid() {
     { accessorKey: "priceMonthlyUsd", header: "Aylık (USD)", enableSorting: false, cell: ({ getValue }) => `$${getValue()}` },
     { accessorKey: "priceYearlyUsd", header: "Yıllık (USD)", enableSorting: false, cell: ({ getValue }) => `$${getValue()}` },
     { accessorKey: "modules", header: "Modül", enableSorting: false, cell: ({ getValue }) => (getValue() as string[]).length },
-    { accessorKey: "isActive", header: "Durum", enableSorting: false, cell: ({ getValue }) => getValue() ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge> },
+    { accessorKey: "isActive", header: "Durum", enableSorting: false, cell: ({ row }) => (
+      <span className="flex flex-wrap gap-1">
+        {row.original.isActive ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
+        {row.original.isHidden && <Badge variant="outline">Gizli</Badge>}
+      </span>
+    ) },
   ], []);
 
   const rowActions = (p: PackageRow): RowAction[] => [

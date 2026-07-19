@@ -10,6 +10,7 @@ export interface PackageRow {
   description: string | null;
   isActive: boolean;
   isCustom: boolean;
+  isHidden: boolean;
   sortOrder: number;
   priceMonthlyUsd: string;
   priceYearlyUsd: string;
@@ -29,6 +30,7 @@ export interface PackageInput {
   description?: string | null;
   isActive?: boolean;
   isCustom?: boolean;
+  isHidden?: boolean;
   sortOrder?: number;
   priceMonthlyUsd?: string;
   priceYearlyUsd?: string;
@@ -54,6 +56,7 @@ export async function createPackage(input: PackageInput, db: Database = getDb())
     description: input.description ?? null,
     isActive: input.isActive ?? true,
     isCustom: input.isCustom ?? false,
+    isHidden: input.isHidden ?? false,
     sortOrder: input.sortOrder ?? 0,
     priceMonthlyUsd: input.priceMonthlyUsd ?? "0",
     priceYearlyUsd: input.priceYearlyUsd ?? "0",
@@ -74,7 +77,7 @@ export async function getPackage(id: string, db: Database = getDb()): Promise<Pa
 
 export async function updatePackage(id: string, patch: Partial<PackageInput>, db: Database = getDb()): Promise<void> {
   const set: Record<string, unknown> = { updatedAt: new Date() };
-  for (const k of ["name", "slug", "description", "isActive", "sortOrder", "priceMonthlyUsd", "priceYearlyUsd", "modules", "limits", "discountMonthlyPct", "discountYearlyPct", "discountStartsAt", "discountEndsAt"] as const) {
+  for (const k of ["name", "slug", "description", "isActive", "isHidden", "sortOrder", "priceMonthlyUsd", "priceYearlyUsd", "modules", "limits", "discountMonthlyPct", "discountYearlyPct", "discountStartsAt", "discountEndsAt"] as const) {
     if (patch[k] !== undefined) set[k] = patch[k];
   }
   await db.update(schema.packages).set(set).where(eq(schema.packages.id, id));
@@ -86,7 +89,16 @@ export async function deletePackages(ids: string[], db: Database = getDb()): Pro
 }
 
 export async function listActivePackages(db: Database = getDb()): Promise<PackageRow[]> {
-  // Özel (müşteriye özel üretilmiş) paketler kataloglarda listelenmez.
+  // Public katalog (fiyatlandırma + onboarding + yükseltme): özel ve GİZLİ paketler listelenmez.
+  const rows = await db.select().from(schema.packages)
+    .where(and(eq(schema.packages.isActive, true), eq(schema.packages.isCustom, false), eq(schema.packages.isHidden, false)))
+    .orderBy(asc(schema.packages.sortOrder), asc(schema.packages.priceMonthlyUsd));
+  return rows as PackageRow[];
+}
+
+/** Admin'in müşteriye ATAYABİLECEĞİ paketler: gizli paketler DAHİL (public'te görünmese de atanabilir),
+ *  yalnız ephemeral "Özel Paket" (isCustom) satırları hariç. Bkz. listActivePackages (public katalog). */
+export async function listAssignablePackages(db: Database = getDb()): Promise<PackageRow[]> {
   const rows = await db.select().from(schema.packages)
     .where(and(eq(schema.packages.isActive, true), eq(schema.packages.isCustom, false)))
     .orderBy(asc(schema.packages.sortOrder), asc(schema.packages.priceMonthlyUsd));

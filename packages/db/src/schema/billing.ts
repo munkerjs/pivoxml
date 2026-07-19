@@ -10,6 +10,9 @@ export const packages = pgTable("packages", {
   isActive: boolean("is_active").notNull().default(true),
   // Özel paket: fiyatlandırmadaki "Kendi Paketini Oluştur" ile satın alma anında üretilir; kataloglarda listelenmez.
   isCustom: boolean("is_custom").notNull().default(false),
+  // Gizli paket: admin oluşturur/atar ama public fiyatlandırma + ödeme/onboarding + yükseltme adımlarında GÖRÜNMEZ.
+  // (isCustom'dan farkı: tekrar kullanılabilir, admin tarafından seçili müşterilere atanır; ephemeral değil.)
+  isHidden: boolean("is_hidden").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   priceMonthlyUsd: numeric("price_monthly_usd", { precision: 10, scale: 2 }).notNull().default("0"),
   priceYearlyUsd: numeric("price_yearly_usd", { precision: 10, scale: 2 }).notNull().default("0"),

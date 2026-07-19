@@ -12,6 +12,8 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
   if (!pkgId) notFound();
   const pkg = await getPackage(pkgId);
   if (!pkg) notFound();
+  // Gizli/özel paket doğrudan ?pkg=<id> URL'iyle özet/ödeme ekranında gösterilmez.
+  if (pkg.isHidden || pkg.isCustom) notFound();
 
   const pricing = priceForCycle(pkg, cycle);
   let rate = 0;

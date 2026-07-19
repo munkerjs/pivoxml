@@ -30,6 +30,7 @@ export async function savePackage(formData: FormData): Promise<{ ok: false; erro
     slug: slugify(name),
     description: String(formData.get("description") ?? "") || null,
     isActive: formData.get("isActive") === "on",
+    isHidden: formData.get("isHidden") === "on",
     priceMonthlyUsd: String(formData.get("priceMonthlyUsd") ?? "0") || "0",
     priceYearlyUsd: String(formData.get("priceYearlyUsd") ?? "0") || "0",
     modules,
