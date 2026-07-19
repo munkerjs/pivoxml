@@ -144,19 +144,26 @@ export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* GELECEK: henüz siteye gitmemiş, sıra bekleyen ürünler */}
+      <PendingQueue live={live} feedId={feedId} />
+
+      {/* GEÇMİŞ: siteye YAPILMIŞ gönderimler (channel_sync_logs). Her satır bir gönderim — aynı
+          ürün fiyat/stok her değiştiğinde tekrar görünür; bu yüzden toplam satır ürün sayısından
+          KAT KAT fazladır. 14 günden eski kayıtlar otomatik silinir. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
         <div className="flex items-start gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-700 dark:text-sky-400">
           <Info className="mt-0.5 size-4 shrink-0" />
           <span>
-            Sitelere/pazaryerlerine yapılan <strong>gerçek gönderimler</strong> (en yeni üstte). Feed senkronu bittiğinde yayındaki ürünler sırayla gönderilir.
-            {" "}<strong>Fiyat/stok değişmeyen ürün gönderilmez</strong> (site boşuna yorulmasın diye) — bu yüzden burada da görünmez.
+            <strong>Gönderim Geçmişi</strong> — siteye/pazaryerine YAPILMIŞ gönderimlerin kaydı (en yeni üstte).
+            Her satır tek bir gönderimdir; aynı ürün her fiyat/stok değişiminde yeniden görünür, bu yüzden
+            toplam satır sayısı üründen çok fazladır. Son 14 gün tutulur. Bekleyenler yukarıda; buraya
+            gönderildikçe düşer.
           </span>
         </div>
         <Button variant={live ? "default" : "outline"} size="sm" onClick={() => setLive((v) => !v)}>
           <Radio className={`size-4 ${live ? "animate-pulse" : ""}`} /> {live ? "Canlı" : "Duraklatıldı"}
         </Button>
       </div>
-      <PendingQueue live={live} feedId={feedId} />
       <DataGrid<ChannelSyncFeedRow>
         columns={columns}
         fetcher={(q: DataGridQuery) => fetchChannelSyncFeed(q, feedId)}

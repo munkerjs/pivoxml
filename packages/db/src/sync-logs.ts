@@ -1,5 +1,5 @@
 import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
-import { withTenant } from "./client";
+import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 
 export type SyncLogAction = "price-stock" | "publish" | "stock-zero" | "unpublish" | "link" | "error";
@@ -93,6 +93,14 @@ export async function deleteSyncLogs(tenantId: string, ids: string[]): Promise<v
 }
 
 /** Bir kanalın TÜM senkron geçmişini temizler. */
+/** Retention: N günden eski gönderim loglarını TÜM müşterilerde siler (worker günlük çağırır).
+ *  channel_sync_logs "en ufak değişiklikte kayıt" ile hızla büyür (11 günde 140K); feed_runs gibi
+ *  budanmazsa Gönderim Geçmişi ekranı ve disk şişer. Admin (getDb) — retention tenant-üstü. */
+export async function purgeChannelSyncLogsOlderThan(days = 14): Promise<number> {
+  const res = await getDb().execute(sql`delete from channel_sync_logs where created_at < now() - (${days} || ' days')::interval`);
+  return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+}
+
 export async function clearSyncLogs(tenantId: string, channelId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const [{ value: total }] = await tx.select({ value: count() }).from(schema.channelSyncLogs).where(eq(schema.channelSyncLogs.channelId, channelId));

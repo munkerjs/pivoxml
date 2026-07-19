@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, purgeChannelSyncLogsOlderThan } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -200,6 +200,9 @@ setInterval(async () => {
       lastTrashPurge = now.getTime();
       try { const n = await purgeExpiredMscTrash(30); if (n > 0) console.log(`[trash-purge] ${n} ürün kalıcı silindi`); }
       catch (e) { console.error("[trash-purge]", (e as Error).message); }
+      // Gönderim geçmişi (channel_sync_logs) budaması: 14 günden eskiyi sil (feed_runs ile aynı ufuk).
+      try { const n = await purgeChannelSyncLogsOlderThan(14); if (n > 0) console.log(`[synclog-purge] ${n} gönderim kaydı silindi`); }
+      catch (e) { console.error("[synclog-purge]", (e as Error).message); }
     }
 
     // Otomatik tedarik: ayarı açık tenant'lar için zamanlamaya (cron) göre düşük stoktan draft PO üret.
