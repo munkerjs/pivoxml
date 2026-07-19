@@ -212,9 +212,27 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) {
-        updated++;
-        await setPublicationSynced(tid, pub.id, wooPriceToSync, wantStock ? wooQty : null).catch(() => {});
-        if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+        // YAZ-DOĞRULA: 2xx ≠ "uygulandı". Woo PUT yanıtı güncel ürünü (gerçek regular_price dahil)
+        // döndürür; WAF/bakım/redirect sayfaları da 200 dönebilir (gövde ürün JSON'u olmaz) ve Woo
+        // yük altında 200 deyip fiyatı işlemeyebilir. 2026-07-13/14 fırtınasında (83K istek/gün) tam
+        // bu yaşandı: last_synced=61.31 yazıldı, sitede 62.30 kaldı; alreadySynced de "değişmedi"
+        // deyip sapmayı SONSUZA DEK korudu. Bu yüzden yanıt gövdesi artık okunup doğrulanıyor.
+        const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown } | null;
+        if (!j || typeof j !== "object" || j.id == null) {
+          // Sahte 200: gövde Woo ürünü değil → başarı SAYMA, last_synced YAZMA → sonraki senkron
+          // yeniden dener (kendini onarır). Eski kod burada "başarılı" der ve kalıcı sapma doğardı.
+          failed++;
+          await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: "Woo 2xx döndü ama yanıt ürün JSON'u değil (WAF/redirect/bakım sayfası?) — senkron sayılmadı, yeniden denenecek" }]).catch(() => {});
+        } else {
+          const applied = parseFloat(String(j.regular_price ?? ""));
+          const mismatch = wooPriceToSync != null && Number.isFinite(applied) && Math.abs(applied - wooPriceToSync) >= 0.01;
+          updated++;
+          // Sapmada last_synced'e GÖNDERİLEN değil Woo'nun GERÇEKTEN kaydettiği fiyat yazılır:
+          // alreadySynced bir daha "değişmedi" diyemez → her senkron uygulanana kadar yeniden dener.
+          await setPublicationSynced(tid, pub.id, mismatch ? applied : wooPriceToSync, wantStock ? wooQty : null).catch(() => {});
+          if (mismatch) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo fiyatı uygulamadı: gönderilen ${wooPriceToSync}, sitede kalan ${applied} — sonraki senkronda yeniden denenecek` }]).catch(() => {});
+          else if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+        }
       } else if (r.status === 404) await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce");
       else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
     } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }

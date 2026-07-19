@@ -448,6 +448,16 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
       : await wooRequest(c, "/products", { method: "POST", body: JSON.stringify(body) });
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     const j = (await res.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    // YAZ-DOĞRULA (Kaydet/tam yayın yolu): fiyat gönderildiyse Woo'nun yanıtta GERÇEKTEN kaydettiği
+    // regular_price ile kıyasla. Woo 200 deyip fiyatı işlemeyebiliyor (bkz. publishCore aynı koruma);
+    // sapma sync geçmişine düşer ki "fiyat neden değişmedi" görünmez kalmasın.
+    if (want("price") && body.regular_price != null) {
+      const sent = parseFloat(String(body.regular_price));
+      const applied = parseFloat(String(j.regular_price ?? ""));
+      if (Number.isFinite(sent) && Number.isFinite(applied) && Math.abs(applied - sent) >= 0.01) {
+        await insertSyncLogs(tid, [{ channelId, mscId: msc.id, sku: msc.sku ?? String(j.id ?? ""), action: "error", source: "publish", note: `Woo fiyatı uygulamadı: gönderilen ${sent}, sitede kalan ${applied}` }]).catch(() => {});
+      }
+    }
     const newMediaIds = ((j.images ?? []) as { id?: number }[]).map((i) => Number(i.id)).filter(Boolean);
     // Galeri güncellendiyse: artık üründe olmayan eski medyaları WP medya kütüphanesinden de sil (orphan temizliği).
     if (existingId && sendImages && pub) {
