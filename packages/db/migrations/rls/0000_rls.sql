@@ -32,7 +32,17 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['memberships','invitations','audit_logs','job_runs','consents','suppliers','supplier_feeds','feed_field_mappings','feed_filter_rules','feed_filter_conditions','feed_products','feed_product_history','feed_runs','feed_run_events','master_stock_cards','channels','msc_publications','notifications','notification_reads','pricing_rules','pricing_rule_conditions','product_analyses','scrape_targets','competitor_links','competitor_observations','repricing_rules','scrape_events','tenant_ai_settings','shipping_carriers','shipping_tiers','shipping_extras','custom_fields','blog_plans','blog_generated_posts','ai_visibility_targets','ai_visibility_prompts','ai_visibility_runs','ai_visibility_results','channel_reconcile_items','product_catalog','channel_sync_logs','supplier_portal','supplier_products','supplier_orders','supplier_catalog','discover_listings']
+  -- KAPSAM KURALI: tenant_id sütunu olan HER tablo bu dizide olmalı. Aşağıdaki
+  -- "genel katalog testi" (packages/db/test/rls-coverage.test.ts) bunu zorunlu kılar —
+  -- yeni bir tenant tablosu eklendiğinde diziye eklenmezse test KIRILIR. Elle bakım hatası
+  -- (2026-07: 19 tablo unutulmuştu — satın alma/komisyon/abonelik çapraz-tenant açıktı) tekrarlanmasın.
+  FOREACH t IN ARRAY ARRAY[
+    'memberships','invitations','audit_logs','job_runs','consents','suppliers','supplier_feeds','feed_field_mappings','feed_filter_rules','feed_filter_conditions','feed_products','feed_product_history','feed_runs','feed_run_events','master_stock_cards','channels','msc_publications','notifications','notification_reads','pricing_rules','pricing_rule_conditions','product_analyses','scrape_targets','competitor_links','competitor_observations','repricing_rules','scrape_events','tenant_ai_settings','shipping_carriers','shipping_tiers','shipping_extras','custom_fields','blog_plans','blog_generated_posts','ai_visibility_targets','ai_visibility_prompts','ai_visibility_runs','ai_visibility_results','channel_reconcile_items','product_catalog','channel_sync_logs','supplier_portal','supplier_products','supplier_orders','supplier_catalog','discover_listings',
+    -- 2026-07 kapsam düzeltmesi — önceden politikasız (çapraz-tenant okunabilir/yazılabilirdi):
+    'purchase_orders','purchase_order_items','goods_receipts','goods_receipt_lines','purchasing_settings','supplier_activities','marketplace_commissions','subscriptions','payment_orders','company_profiles','smtp_settings','ai_usage_logs','user_activity',
+    -- Ayrı migration'larda ENABLE edilmiş ama FORCE + tek-yer yönetimi için buraya alındı:
+    'export_feeds','export_feed_items','orders','order_items','order_automations','order_shipments'
+  ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', t);
