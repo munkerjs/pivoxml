@@ -36,14 +36,18 @@ export async function getOrder(id: string, db: Database = getDb()): Promise<Orde
 export async function updateOrderStatus(id: string, patch: {
   status: OrderRow["status"]; providerRef?: string; errorCode?: string; errorMessage?: string; raw?: unknown;
 }, db: Database = getDb()): Promise<void> {
-  await db.update(schema.paymentOrders).set({
+  // raw'ı YALNIZ patch'te verildiğinde güncelle: verilmediğinde null'a çekmek, upgrade sipariş
+  // meta'sını (type/subscriptionId/newPackageId) siliyordu → başarısız denemeden sonra yeniden
+  // ödenen yükseltmede paket değişmiyordu (para çekilir, paket eski kalır). "raw" in patch ile korunur.
+  const set: Record<string, unknown> = {
     status: patch.status,
     providerRef: patch.providerRef ?? null,
     errorCode: patch.errorCode ?? null,
     errorMessage: patch.errorMessage ?? null,
-    raw: patch.raw ?? null,
     updatedAt: new Date(),
-  }).where(eq(schema.paymentOrders.id, id));
+  };
+  if ("raw" in patch) set.raw = patch.raw;
+  await db.update(schema.paymentOrders).set(set).where(eq(schema.paymentOrders.id, id));
 }
 
 /** Tenant'ın kendi ödemeleri (Satın Alımlar) — paket adıyla. */
