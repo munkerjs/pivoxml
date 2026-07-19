@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { auth } from "@/auth";
 import {
   getDb, schema, getPackage, getTryRate, convertUsdToTry, priceForCycle,
-  createPendingSubscription, createOrder,
+  createPendingSubscription, createOrder, getOrder,
   upsertCompanyProfile, getCustomPricing, computeCustomMonthlyTry, customQtyToLimits, customSelectionToModules, createPackage,
   getPlatformSettings, getSubscriptionState, listActivePackages,
   type LimitKey, type ModuleKey,
@@ -82,8 +82,8 @@ export async function startPayment(formData: FormData): Promise<void> {
   const cycle = (String(formData.get("cycle") ?? "monthly")) as "monthly" | "yearly";
   const pkg = await getPackage(packageId);
   if (!pkg) redirect("/onboarding/packages");
-  // Gizli/özel paket doğrudan URL/POST ile satın alınamaz (public akışta görünmez).
-  if (pkg.isHidden || pkg.isCustom) redirect("/onboarding/packages");
+  // Gizli/özel/PASİF paket doğrudan URL/POST ile satın alınamaz (public akışta görünmez).
+  if (pkg.isHidden || pkg.isCustom || !pkg.isActive) redirect("/onboarding/packages");
 
   const usd = priceForCycle(pkg, cycle).effectiveTotalUsd.toFixed(2);
   let rate = 0;
@@ -108,6 +108,10 @@ export async function completePayment(formData: FormData): Promise<void> {
   const orderId = String(formData.get("orderId") ?? "");
   const subId = String(formData.get("subId") ?? "");
   const outcome = String(formData.get("outcome") ?? "failure");
+  // Sipariş sahipliği: sandbox varsayılan sağlayıcıyken bilinen bir orderId ile BAŞKA tenant'ın (veya
+  // kendi) aboneliği ödemesiz aktive edilemesin — sipariş oturumdaki tenant'a ait değilse reddet.
+  const ord = orderId ? await getOrder(orderId) : undefined;
+  if (!ord || !tenantId || ord.tenantId !== tenantId) redirect("/onboarding/packages");
   const provider = await getProvider();
   // Güvenlik: elle "başarılı" işaretleme YALNIZ sandbox'ta; gerçek sağlayıcılar sunucu bildirimiyle onaylanır.
   if (provider.kind !== "sandbox") redirect(`/onboarding/payment?order=${orderId}&sub=${subId}`);
@@ -155,8 +159,8 @@ export async function startUpgradePayment(formData: FormData): Promise<void> {
   if (!state.sub || state.state !== "active") redirect("/renew"); // süresi dolmuşsa önce yenilesin
   const cur = await getPackage(state.sub.packageId);
   const next = await getPackage(newPackageId);
-  // Gizli/özel paket yükseltme HEDEFİ olamaz (yükseltme listesinde de görünmez).
-  if (!cur || !next || next.isCustom || next.isHidden) redirect("/settings?tab=abonelik&err=pkg");
+  // Gizli/özel/PASİF paket yükseltme HEDEFİ olamaz (yükseltme listesinde de görünmez).
+  if (!cur || !next || next.isCustom || next.isHidden || !next.isActive) redirect("/settings?tab=abonelik&err=pkg");
   const cycle = state.sub.billingCycle;
   const curUsd = priceForCycle(cur, cycle).effectiveTotalUsd;
   const nextUsd = priceForCycle(next, cycle).effectiveTotalUsd;

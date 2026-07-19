@@ -294,18 +294,23 @@ export function DataGrid<T>({
     getCoreRowModel: getCoreRowModel(),
   });
 
+  // Yarış koruması: hızlı ardışık istekler (sayfa→sayfa, 3sn canlı reload) sırasında YAVAŞ dönen ESKİ
+  // yanıt yenisini ezmesin. Her istek bir sıra no alır; yalnız en son isteğin sonucu uygulanır.
+  const reqSeq = React.useRef(0);
   const load = React.useCallback(() => {
+    const myReq = ++reqSeq.current;
     setLoading(true);
     fetcherRef.current({ pageIndex: pagination.pageIndex, pageSize: pagination.pageSize, sorting, globalFilter })
       .then((res) => {
+        if (myReq !== reqSeq.current) return; // bayat yanıt: daha yeni bir istek başladı → yoksay
         // Emniyet ağı: sayfa aralık DIŞINDA kaldıysa (veri var ama bu sayfada yok — ör. filtre
         // DataGrid dışından daraltıldı ya da satırlar silindi) 1. sayfaya dön. pageIndex>0 şartı
         // döngüyü engeller.
         if (res.rows.length === 0 && res.total > 0 && pagination.pageIndex > 0) { resetPage(); return; }
         setRows(res.rows); setTotal(res.total);
       })
-      .catch(() => toast.error("Veri yüklenemedi"))
-      .finally(() => setLoading(false));
+      .catch(() => { if (myReq === reqSeq.current) toast.error("Veri yüklenemedi"); })
+      .finally(() => { if (myReq === reqSeq.current) setLoading(false); });
   }, [pagination.pageIndex, pagination.pageSize, sorting, globalFilter, resetPage]);
 
   React.useEffect(() => {

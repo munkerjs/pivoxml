@@ -47,6 +47,13 @@ export async function updateExportFeed(tenantId: string, id: string, patch: Part
   });
 }
 
+/** Cron örtüşme koruması: üretimden ÖNCE lastRunAt'ı ilerletir → uzun süren XML üretimi (dakikalarca görsel
+ *  aynalama) biterken sonraki 60 sn'lik tick aynı export'u ikinci kez due görüp eşzamanlı üretime + görsel GC
+ *  yarışına sokmasın. saveGeneratedXml sonda tekrar günceller; bu erken damga yarış penceresini kapatır. */
+export async function setExportLastRun(tenantId: string, id: string, when: Date = new Date()): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(schema.exportFeeds).set({ lastRunAt: when }).where(eq(schema.exportFeeds.id, id)));
+}
+
 export async function deleteExportFeeds(tenantId: string, ids: string[]): Promise<void> {
   if (!ids.length) return;
   await withTenant(tenantId, async (tx) => {

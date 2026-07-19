@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -236,8 +236,11 @@ setInterval(async () => {
       const from = x.lastRunAt ?? new Date(now.getTime() - 86400000);
       const next = nextAfter(x.cronExpr, from);
       if (next && next.getTime() <= now.getTime()) {
+        // Örtüşen tick koruması: büyük export'ta görsel aynalama dakikalarca sürer; üretimden ÖNCE lastRunAt'ı
+        // ilerlet ki sonraki tick aynı export'u ikinci kez üretip görsel GC yarışına sokmasın (M7/M22).
+        await setExportLastRun(x.tenantId, x.id, now).catch(() => {});
         try {
-          const r = await generateExportXml(x.tenantId, x.id); // lastRunAt üretimde set edilir
+          const r = await generateExportXml(x.tenantId, x.id); // lastRunAt üretim sonunda tekrar set edilir
           if (!r.ok) console.error(`[export-xml] ${x.id} hata: ${r.error}`);
           else console.log(`[export-xml] ${x.id} üretildi (${r.count} ürün)`);
         } catch (e) { console.error("[export-xml]", x.id, (e as Error).message); }

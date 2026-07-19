@@ -93,4 +93,6 @@ export const mscPublications = pgTable("msc_publications", {
 }, (t) => ({
   mscIdx: index("msc_publications_msc_idx").on(t.mscId),
   uniq: uniqueIndex("msc_publications_msc_channel_uniq").on(t.mscId, t.channelId),
+  // Kanal-bazlı listeler/adopt sorguları (where channel_id = X) seq scan yapmasın (migration 0125).
+  tenantChannelIdx: index("msc_publications_tenant_channel_idx").on(t.tenantId, t.channelId),
 }));

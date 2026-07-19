@@ -424,9 +424,13 @@ export async function listPendingSitePublications(limit = 400): Promise<{ tenant
   const rows = await db.selectDistinct({ tenantId: schema.mscPublications.tenantId, mscId: schema.mscPublications.mscId, lastSyncAttemptAt: schema.mscPublications.lastSyncAttemptAt, pendingAt: schema.mscPublications.pendingAt })
     .from(schema.mscPublications)
     .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.mscPublications.mscId))
+    .innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
     .where(and(
       or(isNotNull(schema.mscPublications.wooProductId), ne(schema.mscPublications.externalSku, "")),
       ne(schema.mscPublications.status, "removed"),
+      // Pasif kanaldaki yayınlar drain'e HİÇ girmesin: last_synced NULL (priming) olduğundan clearDead
+      // pending_at'i temizlese de her turda yeniden seçilip sonsuz dönüyorlardı (M8/M31).
+      eq(schema.channels.status, true),
       isNull(schema.masterStockCards.deletedAt),
       PENDING_SYNC,
     ))

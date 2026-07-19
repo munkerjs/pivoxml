@@ -72,7 +72,16 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
     if (!msc) continue;
     // close_on_removal fiyat kuralı değil → fiyatlandırmada atla.
     const rule = rules.find((r) => r.effectType !== "close_on_removal" && ruleMatches(r, msc));
-    if (!rule) continue;
+    if (!rule) {
+      // Ürün artık HİÇBİR aktif fiyat kuralına girmiyor (kuralın kapsamı/markası değişti) ama eski reprice
+      // override'ı duruyor → temizle + siteyi baz fiyata geri çek. clearOrphanReprices bunu YAKALAMAZ:
+      // ürünün eski kuralı hâlâ aktif olduğundan (yalnız kapsam dışı kaldı) orphan sayılmıyor.
+      if ((parseFloat(msc.repricePrice ?? "") || 0) > 0) {
+        await setMscReprice(tenantId, mscId, null, null);
+        await syncPublishedPricesFor(tenantId, mscId, "reprice");
+      }
+      continue;
+    }
     const pricing = mscPricingOf(msc);
     // Rakip fiyatını KDV-HARİÇ'e normalize et: site KDV dahil yayınlıyorsa çıkar (bizim currentSalePrice de KDV hariç).
     const vat = parseFloat(msc.vatRate ?? "") || 0;

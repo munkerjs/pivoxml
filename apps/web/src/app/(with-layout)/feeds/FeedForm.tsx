@@ -101,7 +101,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
                 content: <ServerIpInfo />,
               }]} />
             </div>
-            <Field label="Parti Boyutu" tip="XML'deki TÜM ürünler işlenir; bu değer kaçar ürünlük gruplar halinde işleneceğini belirler (sisteme yükü dağıtmak için). Ürün sayısını SINIRLAMAZ."><Input name="productBatchSize" type="number" min="1" defaultValue={feed?.productBatchSize ?? 500} /></Field>
+            <Field label="Parti Boyutu" tip="XML'deki TÜM ürünler işlenir; bu değer kaçar ürünlük gruplar halinde işleneceğini belirler (sisteme yükü dağıtmak için). Ürün sayısını SINIRLAMAZ."><Input name="productBatchSize" type="number" min="1" max="1500" defaultValue={feed?.productBatchSize ?? 500} /></Field>
             <div className="flex items-center gap-3 pt-6"><Switch name="status" defaultChecked={feed?.status ?? true} /><Label>Feed Durumu (Aktif)</Label></div>
             <Field label="Varsayılan Kâr Marjı (%)" tip="Bu feed'in ürünlerinin fiyat hesabına eklenir. Boş bırakılırsa tedarikçinin marjı kullanılır. KAYDEDİNCE bu feed'in mevcut ürünlerine de uygulanır (yüzde marja çevrilir). İSTİSNA: site fiyatı korunarak (Ekstra Kâr Tipi = Sabit Tutar, özel/dolu değer) devralınan ürünlere UYGULANMAZ — onların fiyatı korunur. Feed bazlıdır; her feed'e farklı oran verebilirsiniz."><Input name="defaultProfitMargin" type="number" step="0.01" defaultValue={feed?.defaultProfitMargin ?? ""} placeholder="ör. 15" /></Field>
             <div className="flex items-center gap-3 pt-6">

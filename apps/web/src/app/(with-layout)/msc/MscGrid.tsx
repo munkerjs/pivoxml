@@ -86,10 +86,12 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const removeMsc = async () => {
     if (!del) return;
     setDeleting(true);
-    const r = await deleteMscs([del.id]);
-    setDeleting(false); setDel(null);
-    if (!r.ok) { toast.error(r.error ?? "Silinemedi"); return; }
-    toast.success("Ürün çöp kutusuna taşındı (30 gün içinde geri alınabilir)"); setReloadKey((k) => k + 1);
+    try {
+      const r = await deleteMscs([del.id]);
+      if (!r.ok) { toast.error(r.error ?? "Silinemedi"); return; }
+      toast.success("Ürün çöp kutusuna taşındı (30 gün içinde geri alınabilir)"); setReloadKey((k) => k + 1);
+    } catch { toast.error("Bağlantı hatası — tekrar deneyin."); }
+    finally { setDeleting(false); setDel(null); } // reject'te bile busy temizlensin + modal kapansın (M1/M19)
   };
   const restoreMsc = async (r: MscRow) => {
     const res = await restoreMscsAction([r.id]);
@@ -116,26 +118,32 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const runBulkPublish = async () => {
     if (!pubTarget) { toast.error("Bir site seçin."); return; }
     setBulkBusy(true);
-    const r = await bulkPublishManual(selIds, pubTarget);
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Yayınlanamadı");
+    try {
+      const r = await bulkPublishManual(selIds, pubTarget);
+      if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Yayınlanamadı");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const runBulkUpdateFromSite = async () => {
     if (!(await confirmDialog({ title: "Sitedeki bilgilerle güncellensin mi?", text: `Seçili ${selIds.length} ürün, bağlı oldukları sitedeki güncel bilgiyle (ad/açıklama/görsel/SEO/KDV/kategori) güncellenecek. Fiyat/stok korunur. Kilitli alanlara dokunulmaz. Devam edilsin mi?`, confirmText: "Evet, güncelle" }))) return;
     setBulkBusy(true);
-    const r = await bulkUpdateFromSite(selIds);
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.updated} ürün güncellendi${r.failed ? `, ${r.failed} atlandı (site bağı yok)` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Güncellenemedi");
+    try {
+      const r = await bulkUpdateFromSite(selIds);
+      if (r.ok) { toast.success(`${r.updated} ürün güncellendi${r.failed ? `, ${r.failed} atlandı (site bağı yok)` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Güncellenemedi");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const runBulkDelete = async () => {
     if (!(await confirmDialog({ title: "Seçili ürünler silinsin mi?", text: `Seçili ${selIds.length} manuel ürün çöp kutusuna taşınacak (yayında olsalar bile; listelerden ve senkrondan düşer, sitedeki ürüne dokunulmaz). 30 gün içinde geri alabilirsiniz. Devam edilsin mi?`, danger: true, confirmText: "Çöp Kutusuna Taşı" }))) return;
     setBulkBusy(true);
-    const r = await deleteMscs(selIds);
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna taşındı`); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Silinemedi");
+    try {
+      const r = await deleteMscs(selIds);
+      if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna taşındı`); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Silinemedi");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const revertOne = async (r: MscRow) => {
     if (!(await confirmDialog({ title: "Havuza Geri Gönder", text: `"${r.name}" İşlem Bekleyenler'den kaldırılıp Bekleme Havuzu'na dönecek (İşleme Al geri alınır). Kart üzerindeki düzenlemeler silinir; kaynak ürün havuzda yeniden görünür. Devam edilsin mi?`, danger: true, confirmText: "Havuza Geri Gönder" }))) return;
@@ -148,41 +156,51 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const runBulkRevert = async () => {
     if (!(await confirmDialog({ title: "Havuza Geri Gönder", text: `Seçili ${selIds.length} ürün kartı İşlem Bekleyenler'den kaldırılıp Bekleme Havuzu'na dönecek (İşleme Al geri alınır). Kart düzenlemeleri silinir; kaynak ürünler havuzda yeniden görünür. Yayında olan/manuel kartlar atlanır. Devam edilsin mi?`, danger: true, confirmText: "Havuza Geri Gönder" }))) return;
     setBulkBusy(true);
-    const r = await revertMscsToPoolAction(selIds);
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.reverted ?? 0} ürün havuza geri gönderildi${(r.reverted ?? 0) < selIds.length ? ` (${selIds.length - (r.reverted ?? 0)} atlandı)` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Geri gönderilemedi");
+    try {
+      const r = await revertMscsToPoolAction(selIds);
+      if (r.ok) { toast.success(`${r.reverted ?? 0} ürün havuza geri gönderildi${(r.reverted ?? 0) < selIds.length ? ` (${selIds.length - (r.reverted ?? 0)} atlandı)` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Geri gönderilemedi");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const runBulkRestore = async () => {
     setBulkBusy(true);
-    const r = await restoreMscsAction(selIds);
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.restored ?? selIds.length} ürün geri alındı${r.siteRestored ? ` · ${r.siteRestored} site yayını yeniden yayınlandı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Geri alınamadı");
+    try {
+      const r = await restoreMscsAction(selIds);
+      if (r.ok) { toast.success(`${r.restored ?? selIds.length} ürün geri alındı${r.siteRestored ? ` · ${r.siteRestored} site yayını yeniden yayınlandı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Geri alınamadı");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const runBulkSiteDelete = async () => {
     if (!(await confirmDialog({ title: "Siteden Direkt Sil", text: `Seçili ${selIds.length} ürün, YAYINDA OLDUĞU SİTELERDEN de silinecek (WooCommerce'de çöp kutusuna taşınır) ve çöp kutusuna alınacak. Geri Al'a basarsanız sitelerde yeniden yayınlanır. Devam edilsin mi?`, danger: true, confirmText: "Siteden Sil + Çöpe At" }))) return;
     setBulkBusy(true);
-    const r = await siteDeleteMscsAction(selIds);
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna alındı${r.siteRemoved ? ` · ${r.siteRemoved} site yayını sitede çöpe taşındı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Silinemedi");
+    try {
+      const r = await siteDeleteMscsAction(selIds);
+      if (r.ok) { toast.success(`${r.deleted ?? selIds.length} ürün çöp kutusuna alındı${r.siteRemoved ? ` · ${r.siteRemoved} site yayını sitede çöpe taşındı` : ""}`); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Silinemedi");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const runBulkPurge = async () => {
     if (!(await confirmDialog({ title: "Kalıcı Sil", text: `Seçili ${selIds.length} ürün KALICI silinecek — geri alınamaz. Bağlı yayın kayıtları da silinir. Emin misiniz?`, danger: true, confirmText: "Kalıcı Sil" }))) return;
     setBulkBusy(true);
-    const r = await purgeMscsAction(selIds);
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`${r.purged ?? selIds.length} ürün kalıcı silindi`); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Silinemedi");
+    try {
+      const r = await purgeMscsAction(selIds);
+      if (r.ok) { toast.success(`${r.purged ?? selIds.length} ürün kalıcı silindi`); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Silinemedi");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const runEmptyTrash = async () => {
     if (!(await confirmDialog({ title: "Çöp Kutusunu Boşalt", text: "Çöp kutusundaki TÜM ürünler KALICI silinecek — geri alınamaz. Bağlı yayın kayıtları da silinir; devralınanlar devralma sekmesinde yeniden aday olur. Emin misiniz?", danger: true, confirmText: "Evet, Boşalt" }))) return;
     setBulkBusy(true);
-    const r = await emptyTrashAction();
-    setBulkBusy(false);
-    if (r.ok) { toast.success(`Çöp kutusu boşaltıldı — ${r.purged ?? 0} ürün kalıcı silindi`); setSelIds([]); setReloadKey((k) => k + 1); }
-    else toast.error(r.error ?? "Boşaltılamadı");
+    try {
+      const r = await emptyTrashAction();
+      if (r.ok) { toast.success(`Çöp kutusu boşaltıldı — ${r.purged ?? 0} ürün kalıcı silindi`); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Boşaltılamadı");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));

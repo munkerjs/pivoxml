@@ -221,7 +221,7 @@ export async function orderProfitByChannel(tenantId: string, filters: OrderPoolF
       shipping: sql<number>`coalesce(sum(${o.shippingCost}),0)::float8`,
       profit: sql<number>`coalesce(sum(${o.profitTotal}),0)::float8`,
     }).from(o).leftJoin(ch, eq(ch.id, o.channelId)).where(and(...conds))
-      .groupBy(sql`coalesce(${o.channelId}::text, ${o.source}::text)`, o.source).orderBy(sql`7 desc`);
+      .groupBy(sql`coalesce(${o.channelId}::text, ${o.source}::text)`, o.source).orderBy(sql`8 desc`); // 8 = profit (kargo=7 daima 0)
     return rows as ProfitGroupRow[];
   });
 }
@@ -239,7 +239,7 @@ export async function orderProfitBySource(tenantId: string, filters: OrderPoolFi
       commission: sql<number>`coalesce(sum(${o.commissionTotal}),0)::float8`,
       shipping: sql<number>`coalesce(sum(${o.shippingCost}),0)::float8`,
       profit: sql<number>`coalesce(sum(${o.profitTotal}),0)::float8`,
-    }).from(o).where(and(...conds)).groupBy(o.source).orderBy(sql`7 desc`);
+    }).from(o).where(and(...conds)).groupBy(o.source).orderBy(sql`8 desc`); // 8 = profit (kargo=7 daima 0)
     return rows as ProfitGroupRow[];
   });
 }

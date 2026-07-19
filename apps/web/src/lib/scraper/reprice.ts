@@ -21,5 +21,9 @@ export function computeReprice(i: RepriceInput): number | null {
   // "Altına in" yalnız indirim yapar (rakip zaten ucuzsa / hedef mevcut fiyattan yüksekse dokunma).
   if (!isAbove && target >= i.currentSalePrice) return null;
   const floor = i.netCostTRY * (1 + (i.minMarginPct || 0) / 100);
-  return Math.max(target, floor);
+  const next = Math.max(target, floor);
+  // "Altına in" HİÇBİR koşulda mevcut fiyatı YÜKSELTMEZ: marj tabanı (floor) mevcut satıştan
+  // yüksekse indirim yapılamaz demektir → dokunma (kullanıcının fiyatını artırma).
+  if (!isAbove && next >= i.currentSalePrice) return null;
+  return next;
 }

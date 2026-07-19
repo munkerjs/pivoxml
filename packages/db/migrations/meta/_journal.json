@@ -876,6 +876,13 @@
       "when": 1784000400000,
       "tag": "0124_package_hidden",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1784000500000,
+      "tag": "0125_msc_pub_channel_idx",
+      "breakpoints": true
     }
   ]
 }

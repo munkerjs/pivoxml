@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
 import { getPackage } from "./packages";
@@ -37,6 +37,12 @@ export async function activateSubscription(id: string, db: Database = getDb()): 
   await db.update(schema.subscriptions).set({
     status: "active", currentPeriodStart: now, currentPeriodEnd: end, updatedAt: now,
   }).where(eq(schema.subscriptions.id, id));
+  // Aynı tenant'ın ÖNCEKİ aktif aboneliklerini kapat — yoksa her yenileme/yeni satın alma ikinci bir
+  // status='active' satırı bırakır; getPlatformStats MRR'ı ve aktif abonelik sayısını mükerrer şişirir.
+  if (sub) {
+    await db.update(schema.subscriptions).set({ status: "expired", updatedAt: now })
+      .where(and(eq(schema.subscriptions.tenantId, sub.tenantId), eq(schema.subscriptions.status, "active"), ne(schema.subscriptions.id, id)));
+  }
 }
 
 export async function getActiveSubscription(tenantId: string, db: Database = getDb()): Promise<SubscriptionRow | undefined> {

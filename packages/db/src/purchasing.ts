@@ -100,11 +100,14 @@ export async function createPurchaseOrder(tenantId: string, input: PoInput): Pro
   return withTenant(tenantId, async (tx) => {
     const items = input.items.filter((i) => i.name.trim() && i.qty > 0);
     const total = items.reduce((s, i) => s + i.qty * i.unitCost, 0);
-    // Tenant + yıl bazlı ardışık PO kodu: SA-2026-0001
+    // Tenant + yıl bazlı ardışık PO kodu: SA-2026-0001. count(*) DEĞİL, mevcut EN BÜYÜK sıra + 1 kullanılır
+    // → silme sonrası kod TEKRARI olmaz. RLS (withTenant) sayesinde yalnız bu tenant'ın kodları görülür
+    // (eskiden count global sayıyordu; yeni tenant SA-2026-0042 gibi başlıyordu — o da düzelir).
     const year = new Date().getFullYear();
-    const [{ value: yearCount }] = await tx.select({ value: count() }).from(schema.purchaseOrders)
-      .where(sql`extract(year from ${schema.purchaseOrders.createdAt}) = ${year}`);
-    const code = `SA-${year}-${String(Number(yearCount) + 1).padStart(4, "0")}`;
+    const [{ maxnum }] = await tx.select({
+      maxnum: sql<number>`coalesce(max(substring(${schema.purchaseOrders.code} from '\\d+$')::int), 0)`,
+    }).from(schema.purchaseOrders).where(sql`${schema.purchaseOrders.code} like ${`SA-${year}-%`}`);
+    const code = `SA-${year}-${String(Number(maxnum) + 1).padStart(4, "0")}`;
     let supplierEmail: string | null = null;
     if (input.supplierId) {
       const [sup] = await tx.select({ order: schema.suppliers.orderEmail, email: schema.suppliers.email, tech: schema.suppliers.techContactEmail })

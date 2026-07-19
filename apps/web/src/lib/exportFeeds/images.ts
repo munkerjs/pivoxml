@@ -44,7 +44,7 @@ export async function mirrorExportImages(exportId: string, urls: string[], base:
   // Var olan dosyalar (yeniden indirmemek için)
   const existing = new Set(await readdir(dir).catch(() => [] as string[]));
 
-  await Promise.all(uniq.map(async (url) => {
+  const mirrorOne = async (url: string): Promise<void> => {
     const h = hashName(url);
     // Zaten inmiş bir dosya var mı (herhangi bir uzantıyla)?
     const found = [...existing].find((f) => f.startsWith(h + "."));
@@ -66,7 +66,19 @@ export async function mirrorExportImages(exportId: string, urls: string[], base:
       usedFiles.add(fname);
       map.set(url, publicPath(exportId, fname, base));
     } catch { /* indirilemedi → map'e girmez → XML'de atlanır */ }
-  }));
+  };
+
+  // Sınırlı eşzamanlılık: 20.000 ürünlük export'ta on binlerce eşzamanlı fetch (EMFILE/OOM/CDN-ban)
+  // yerine sabit boyutlu havuz. Her biri arrayBuffer ile 8MB'a kadar RAM tuttuğu için tavan şart.
+  const CONCURRENCY = 8;
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(CONCURRENCY, uniq.length) }, async () => {
+    while (cursor < uniq.length) {
+      const u = uniq[cursor++];
+      await mirrorOne(u);
+    }
+  });
+  await Promise.all(workers);
 
   return { map, usedFiles };
 }

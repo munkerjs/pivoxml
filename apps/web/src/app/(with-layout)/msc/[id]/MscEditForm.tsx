@@ -268,16 +268,19 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       images,
       metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked, customValues,
     };
-    const res = await updateMsc(msc.id, patch);
-    if (res.ok) {
-      toast.success("Ürün güncellendi");
-      // Değişiklikler (fiyat/marj + içerik/SEO/görsel…) → yayındaki sitelerde seçili TÜM alanları güncelle.
-      const sync = await resyncPublishedFull(msc.id);
-      if (sync.ok && sync.updated > 0) toast.success(`${sync.updated} sitede güncellendi`);
-      if (sync.failed > 0) toast.error(`${sync.failed} sitede güncelleme başarısız`);
-      loadPubs();
-    } else toast.error(res.error ?? "Kaydedilemedi");
-    setSaving(false);
+    try {
+      const res = await updateMsc(msc.id, patch);
+      if (res.ok) {
+        toast.success("Ürün güncellendi");
+        // Değişiklikler (fiyat/marj + içerik/SEO/görsel…) → yayındaki sitelerde seçili TÜM alanları güncelle.
+        const sync = await resyncPublishedFull(msc.id);
+        if (sync.ok && sync.updated > 0) toast.success(`${sync.updated} sitede güncellendi`);
+        if (sync.failed > 0) toast.error(`${sync.failed} sitede güncelleme başarısız`);
+        loadPubs();
+      } else toast.error(res.error ?? "Kaydedilemedi");
+    } catch { toast.error("Kaydedilemedi — bağlantı hatası, tekrar deneyin."); }
+    // reject'te bile 'Kaydediliyor…' takılı kalmasın (M1/M19): saving her koşulda temizlenir.
+    finally { setSaving(false); }
   };
 
   return (

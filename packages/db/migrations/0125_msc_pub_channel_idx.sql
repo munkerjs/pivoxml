@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS "msc_publications_tenant_channel_idx" ON "msc_publications" ("tenant_id","channel_id");

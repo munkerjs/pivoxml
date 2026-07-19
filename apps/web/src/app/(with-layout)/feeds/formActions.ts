@@ -50,7 +50,9 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     name: String(formData.get("name") ?? "").trim(),
     xmlUrl: String(formData.get("xmlUrl") ?? "").trim(),
     status: formData.get("status") === "on",
-    productBatchSize: Number(formData.get("productBatchSize") ?? 500) || 500,
+    // Üst sınır 1500: bulkUpsertFeedProducts satır başına ~38 parametre bind eder, Postgres tavanı 65535
+    // (~1724). Aşırı değer her flush'ı "MAX_PARAMETERS_EXCEEDED" ile patlatıp koşuyu XML hatası gibi bitirir.
+    productBatchSize: Math.min(1500, Math.max(1, Number(formData.get("productBatchSize")) || 500)),
     matchMethod: (String(formData.get("matchMethod") ?? "sku_sku")) as MatchMethod,
     productNodePath: str("productNodePath"),
     newProductDays: Math.max(0, Number(formData.get("newProductDays") ?? 0) || 0),

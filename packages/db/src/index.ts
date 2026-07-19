@@ -173,7 +173,7 @@ export {
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems, listExportItemsWithMsc,
   listMscForExportRules, EXPORT_RULE_FIELDS, EXPORT_RULE_OPS, EXPORT_RULE_MAX,
   listMscIdsBySourceProducts, listExportsToRegenForFeed, rotateExportToken, getExportGeneratedXml,
-  saveGeneratedXml, getExportXmlByToken, listScheduledExportFeeds,
+  saveGeneratedXml, getExportXmlByToken, listScheduledExportFeeds, setExportLastRun,
   listSubscriptionsForMailCron, markSubscriptionMailSent,
 } from "./export-feeds";
 export type { ExportFeedRow, ExportFeedInput, ExportField, ExportCurrency, ExportItemRow, SubscriptionMailRow, ExportRules, ExportRuleCondition } from "./export-feeds";
