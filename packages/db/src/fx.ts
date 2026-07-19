@@ -17,7 +17,9 @@ export function convertUsdToTry(usd: number, rate: number): number {
 
 /** Canlı TCMB kuru (USD→TRY ForexSelling). Ağ hatasında throw eder. */
 export async function getTryRate(fetchImpl: typeof fetch = fetch): Promise<{ rate: number; source: string }> {
-  const res = await fetchImpl(TCMB_URL);
+  // TCMB tarayıcı-dışı istekleri UA'sız kesebiliyor (getTcmbRate ile aynı başlık) — feed motoru bu
+  // fonksiyonu kullanır; UA olmadan blok yenildiğinde kur sessizce boş kalıp fx_rate=1'e düşerdi.
+  const res = await fetchImpl(TCMB_URL, { headers: { "user-agent": "Mozilla/5.0 (compatible; VelocityBot/1.0)" } });
   if (!res.ok) throw new Error(`TCMB ${res.status}`);
   const xml = await res.text();
   return { rate: parseTcmbUsdTry(xml), source: "tcmb" };

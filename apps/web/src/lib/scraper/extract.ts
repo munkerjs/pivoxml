@@ -1,3 +1,4 @@
+import { numStrOrNull } from "@velocity/db";
 import * as cheerio from "cheerio";
 import { JSDOM } from "jsdom";
 
@@ -19,9 +20,10 @@ export function parsePrice(s: string | null): number | null {
   if (!s) return null;
   const m = s.replace(/\s/g, "").match(/[\d.,]+/);
   if (!m) return null;
-  let t = m[0];
-  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
-  const n = parseFloat(t);
+  // numStrOrNull TR/EN karışık formatı tutarlı çözer ("1.299,90"->1299.9, "1,299.90"->1299.9).
+  // Eski kod virgül YOKSA noktayı olduğu gibi bırakıp "2.450"i 2.45 okuyordu (binlik-nokta bug'ı).
+  const norm = numStrOrNull(m[0]);
+  const n = norm == null ? NaN : parseFloat(norm);
   return Number.isFinite(n) ? n : null;
 }
 

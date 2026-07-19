@@ -73,7 +73,9 @@ export function applyFinance(product: Record<string, string>, fallbackCurrency: 
   const p = { ...product };
   const cur = p.currency && p.currency.trim() ? p.currency.trim().toUpperCase() : fallbackCurrency;
   p.currency = cur;
-  const price = parseFloat((p.price ?? "").replace(",", ".")) || 0;
+  // numStrOrNull TR/EN karışık formatı doğru çözer ("1.234,56" -> 1234.56). Ham replace(",",".")
+  // yalnız İLK virgülü çevirip binlik-ayraçlı fiyatı ~1000 kat küçük okuyordu (priceConverted/fx_rate bozuluyordu).
+  const price = parseFloat(numStrOrNull(p.price) ?? "0") || 0;
   const rate = cur === "TRY" ? 1 : (rates[cur] ?? 0);
   p.priceConverted = cur === "TRY" ? String(price) : (rate ? String(Math.round(price * rate * 100) / 100) : "");
   expandCombinedDiscounts(p);
@@ -160,10 +162,12 @@ export function evaluateProduct(
       price: numStrOrNull(fin.price), priceConverted: numStrOrNull(fin.priceConverted), stock: iOrNull(fin.stock),
     };
   }
-  // Değişiklik tespiti (dataHash) yalnızca KAYNAK veriye bakar; priceConverted (döviz kuruna
-  // bağlı türetilmiş TRY değeri) hariç tutulur — böylece kur oynasa da veri değişmeyen ürün
-  // "güncellendi" sayılmaz (son güncelleme tarihi korunur).
-  const hashSrc = { ...fin }; delete hashSrc.priceConverted;
+  // Değişiklik tespiti (dataHash): priceConverted (kur türevli TRY) DAHİL. Eskiden dışlanıyordu ki
+  // "kur oynayınca güncellendi sayılmasın" — ama yan etkisi ağırdı: kur değişse de dataHash aynı
+  // kalıp setWhere UPDATE'i tamamen atlıyordu → yeni priceConverted DB'ye HİÇ yazılmıyor, propagate
+  // eski oranı okuyup fx_rate'i donduruyor, site fiyatı kuru takip etmiyordu. Kur değişimi TRY satış
+  // fiyatını gerçekten değiştirdiği için "güncellendi" sayılması doğrudur.
+  const hashSrc = { ...fin };
   // Özel alan hedefleri (custom:<defId>) — mapped.product'tan al, şablon uygula, customValues'a yaz.
   const customValues: Record<string, string> = {};
   for (const k of Object.keys(mapped.product)) {

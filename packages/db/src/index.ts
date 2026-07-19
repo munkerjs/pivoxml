@@ -34,7 +34,7 @@ export {
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
 export { upsertFeedProduct, bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getFeedProductTabCounts, listFeedProductsPage, countFeedProducts, getFeedProductFacets, getFeedProduct, getProductHistory, listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts, productRegistrationDailyForTenant, reconcileFeedMatch } from "./feeds-products";
 export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult, BulkUpsertResult, FeedProductChange, FieldDiff, FeedProductFilters, FeedProductFacets, ProductHistoryRow, ProductView, FeedProductTabCounts, PoolProductRow, PoolProductFilters, PoolProductsPageQuery, PoolFacets, ProductRegPoint, FeedMatchRow } from "./feeds-products";
-export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct, diagnoseProduct } from "./feeds-pipeline";
+export { getValues, mapProduct, applyRules, applyFinance, dataHash, evaluateProduct, diagnoseProduct, numStrOrNull } from "./feeds-pipeline";
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot, DiagnoseResult, DiagnoseOutcome, MapFieldTrace, RuleTraceEntry } from "./feeds-pipeline";
 export {
   createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, getFeedRun, getRunEventFacets, listFeedRuns, listFeedRunEvents, purgeFeedRunsOlderThan,

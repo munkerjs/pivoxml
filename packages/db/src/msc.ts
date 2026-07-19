@@ -205,8 +205,13 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
         UPDATE master_stock_cards m SET
           list_price = p.price,
           cost_currency = COALESCE(p.currency, 'TRY'),
-          fx_rate = CASE WHEN p.currency IS NOT NULL AND p.currency <> 'TRY' AND p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
-                         THEN round((p.price_converted::numeric / p.price::numeric), 6) ELSE 1 END,
+          -- Kur bulunamazsa (price_converted boş/0) fx_rate'i 1'e DÜŞÜRME: dövizli ürünü TRY sanıp
+          -- satış fiyatını ~kur katı düşürürdü. Son geçerli kuru KORU (m.fx_rate). TRY ürünlerde 1.
+          fx_rate = CASE
+                      WHEN p.currency IS NULL OR p.currency = 'TRY' THEN 1
+                      WHEN p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
+                        THEN round((p.price_converted::numeric / p.price::numeric), 6)
+                      ELSE COALESCE(m.fx_rate, 1) END,
           stock = COALESCE(p.stock, 0),
           ${discountSet}
           name             = CASE WHEN m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
