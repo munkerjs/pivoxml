@@ -47,16 +47,16 @@ function pendingEta(r: PendingSyncQueueRow): { label: string; variant: "secondar
 }
 
 /** Sırada bekleyenler: verisi değişmiş, siteye yazılması KESİNLEŞMİŞ ama henüz gönderilmemiş yayınlar. */
-function PendingQueue({ live, feedId }: { live: boolean; feedId?: string }) {
+function PendingQueue({ live, feedId, channelId }: { live: boolean; feedId?: string; channelId?: string }) {
   const [rows, setRows] = React.useState<PendingSyncQueueRow[] | null>(null);
   React.useEffect(() => {
     let stop = false;
-    const load = () => fetchPendingSyncQueue(feedId).then((r) => { if (!stop) setRows(r); }).catch(() => {});
+    const load = () => fetchPendingSyncQueue(feedId, channelId).then((r) => { if (!stop) setRows(r); }).catch(() => {});
     load();
     if (!live) return () => { stop = true; };
     const t = setInterval(load, 5000);
     return () => { stop = true; clearInterval(t); };
-  }, [live, feedId]);
+  }, [live, feedId, channelId]);
 
   if (rows == null) return null;
   if (rows.length === 0) {
@@ -116,14 +116,14 @@ const ACTION_OPTS = [
   { value: "error", label: "Hata" },
 ];
 
-export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
+export function ChannelSyncFeed({ feedId, channelId }: { feedId?: string; channelId?: string } = {}) {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [live, setLive] = React.useState(true);
   // Gönderim Geçmişi filtreleri (uygulanan). draft = offcanvas'ta düzenlenen, henüz uygulanmamış.
   const [flt, setFlt] = React.useState<{ action: string; note: string; priceMin: string; priceMax: string }>({ action: "", note: "", priceMin: "", priceMax: "" });
   const [draft, setDraft] = React.useState(flt);
   const activeCount = [flt.action, flt.note, flt.priceMin, flt.priceMax].filter((v) => v !== "").length;
-  const extra = { action: flt.action || undefined, note: flt.note || undefined, priceMin: flt.priceMin ? Number(flt.priceMin) : undefined, priceMax: flt.priceMax ? Number(flt.priceMax) : undefined };
+  const extra = { channelId, action: flt.action || undefined, note: flt.note || undefined, priceMin: flt.priceMin ? Number(flt.priceMin) : undefined, priceMax: flt.priceMax ? Number(flt.priceMax) : undefined };
   const applyFlt = () => { setFlt(draft); setReloadKey((k) => k + 1); };
   const clearFlt = () => { const e = { action: "", note: "", priceMin: "", priceMax: "" }; setDraft(e); setFlt(e); setReloadKey((k) => k + 1); };
   React.useEffect(() => {
@@ -174,7 +174,7 @@ export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
   return (
     <div className="space-y-3">
       {/* GELECEK: henüz siteye gitmemiş, sıra bekleyen ürünler */}
-      <PendingQueue live={live} feedId={feedId} />
+      <PendingQueue live={live} feedId={feedId} channelId={channelId} />
 
       {/* GEÇMİŞ: siteye YAPILMIŞ gönderimler (channel_sync_logs). Her satır bir gönderim — aynı
           ürün fiyat/stok her değiştiğinde tekrar görünür; bu yüzden toplam satır ürün sayısından

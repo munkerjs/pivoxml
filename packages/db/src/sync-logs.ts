@@ -25,7 +25,7 @@ export async function insertSyncLogs(tenantId: string, logs: SyncLogInput[]): Pr
   }))));
 }
 
-export interface SyncLogFilter { action?: string; source?: string; search?: string; feedId?: string; note?: string; priceMin?: number; priceMax?: number }
+export interface SyncLogFilter { action?: string; source?: string; search?: string; feedId?: string; channelId?: string; note?: string; priceMin?: number; priceMax?: number }
 
 /** Bir kanalın senkron geçmişi (en yeni önce) — filtreli + sayfalı (DataGrid). */
 export async function listSyncLogsPage(tenantId: string, channelId: string, pageIndex: number, pageSize: number, filter?: SyncLogFilter): Promise<{ rows: SyncLogRow[]; total: number }> {
@@ -69,6 +69,8 @@ export async function listChannelSyncFeed(tenantId: string, q: { pageIndex: numb
     if (f?.search) conds.push(or(ilike(c.sku, `%${f.search}%`), ilike(m.name, `%${f.search}%`))!);
     // Feed detayındaki "Güncelleme Sırası": yalnız bu feed'in ürünlerinin gönderimleri (MSC.feedId).
     if (f?.feedId) conds.push(eq(m.feedId, f.feedId));
+    // Site detayındaki "Güncelleme Sırası": yalnız bu kanala yapılan gönderimler.
+    if (f?.channelId) conds.push(eq(c.channelId, f.channelId));
     if (f?.note) conds.push(ilike(c.note, `%${f.note}%`));
     if (f?.priceMin != null) conds.push(sql`${c.salePrice} >= ${String(f.priceMin)}`);
     if (f?.priceMax != null) conds.push(sql`${c.salePrice} <= ${String(f.priceMax)}`);

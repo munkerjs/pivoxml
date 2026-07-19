@@ -17,6 +17,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChannelForm } from "../ChannelForm";
+import { ChannelSyncFeed } from "../../feeds/products/ChannelSyncFeed";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
@@ -80,6 +81,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
         <TabsList className="flex-wrap">
           <TabsTrigger value="products">Ürünler</TabsTrigger>
           <TabsTrigger value="orders">Siparişler</TabsTrigger>
+          <TabsTrigger value="sync">Güncelleme Sırası</TabsTrigger>
           {channel.type === "woocommerce" && <>
             <TabsTrigger value="categories">Kategoriler</TabsTrigger>
             <TabsTrigger value="brands">Markalar</TabsTrigger>
@@ -92,6 +94,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
         </TabsList>
         <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} storeUrl={channel.storeUrl} freeShipThreshold={channel.settings?.freeShipping?.threshold ?? 0} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} isWoo={channel.type === "woocommerce"} /></TabsContent>
+        <TabsContent value="sync" className="pt-4"><ChannelSyncFeed channelId={channel.id} /></TabsContent>
         {channel.type === "woocommerce" && <>
           <TabsContent value="categories" className="pt-4"><CategoryManager channelId={channel.id} /></TabsContent>
           <TabsContent value="brands" className="pt-4"><BrandManager channelId={channel.id} /></TabsContent>
