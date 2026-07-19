@@ -23,6 +23,20 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
     // Abonelik yaşam döngüsü: dönem dolmuş + grace bitmiş → panel KİLİTLİ, yalnız yenileme ekranı.
     // (Yönetici paket atarsa yeni dönem başlar ve kilit kendiliğinden kalkar.)
     const subState = await getTenantSubscriptionState();
+    if (subState?.state === "suspended") {
+      // Askıya alınmış hesap: panele hiç girmesin. Redirect yerine inline mesaj (login'e redirect
+      // döngü açardı: login → session var → dashboard → layout → suspended → ...).
+      return (
+        <div className="flex min-h-screen items-center justify-center p-6">
+          <div className="max-w-md rounded-xl border border-destructive/30 bg-destructive/5 p-8 text-center">
+            <AlertTriangle className="mx-auto mb-3 size-8 text-destructive" />
+            <h1 className="mb-2 text-lg font-semibold">Hesabınız askıya alındı</h1>
+            <p className="text-sm text-muted-foreground">Bu hesaba erişim geçici olarak durduruldu. Destek ekibiyle iletişime geçin.</p>
+            <Link href="/api/auth/signout" className="mt-4 inline-block text-sm font-medium text-primary hover:underline">Çıkış yap</Link>
+          </div>
+        </div>
+      );
+    }
     if (subState?.state === "locked") redirect("/renew");
     if (subState?.state === "grace") graceBanner = { daysLeft: subState.graceDaysLeft };
   }

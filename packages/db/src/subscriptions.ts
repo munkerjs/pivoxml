@@ -64,7 +64,7 @@ export async function tenantHasModule(tenantId: string, moduleKey: ModuleKey, db
 }
 
 export interface SubscriptionState {
-  state: "none" | "active" | "grace" | "locked";
+  state: "none" | "active" | "grace" | "locked" | "suspended";
   sub: (SubscriptionRow & { packageName: string; packageId: string }) | null;
   /** active: dönem sonuna kalan gün (0=bugün bitiyor). */
   remainingDays: number;
@@ -75,6 +75,10 @@ export interface SubscriptionState {
 /** Tenant'ın abonelik yaşam döngüsü durumu. Dönem bitince graceDays boyunca "grace" (panel açık,
  *  uyarılı); sonrasında "locked" (yalnız ödeme ekranı). Admin paket atarsa yeni dönem → tekrar active. */
 export async function getSubscriptionState(tenantId: string, graceDays: number, db: Database = getDb()): Promise<SubscriptionState> {
+  // Tenant askıya alındıysa (admin "Askıya Al" veya KVKK hesap silme talebi) her şeyden ÖNCE kesilir —
+  // eskiden tenants.status='suspended' hiçbir erişim yolunda zorlanmıyordu, askıya alınan panele girebiliyordu.
+  const [tRow] = await db.select({ status: schema.tenants.status }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  if (tRow?.status === "suspended") return { state: "suspended", sub: null, remainingDays: 0, graceDaysLeft: 0 };
   const sub = await getActiveSubscription(tenantId, db);
   if (!sub) return { state: "none", sub: null, remainingDays: 0, graceDaysLeft: 0 };
   const pkg = await getPackage(sub.packageId, db);

@@ -85,7 +85,17 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       const pct = Math.min(93, 3 + ((Date.now() - start) / est) * 90);
       setAi((s) => (s.running ? { ...s, progress: pct } : s));
     }, 400);
-    const r = await mscAiFill(msc.id, useAnalysis, opts);
+    let r: Awaited<ReturnType<typeof mscAiFill>>;
+    try {
+      r = await mscAiFill(msc.id, useAnalysis, opts);
+    } catch (e) {
+      // Server action reddi (ağ/timeout) burada yakalanmazsa clearInterval çalışmaz → ilerleme
+      // çubuğu sonsuz döner, ai.running true kalır ve modal onClose'suz KİLİTLENİRDİ (tek çıkış refresh).
+      clearInterval(timer);
+      setAi({ running: false, useAnalysis, progress: 0 });
+      toast.error("AI içerik üretilemedi: " + (e as Error).message);
+      return;
+    }
     clearInterval(timer);
     setAi((s) => ({ ...s, progress: 100 }));
     setTimeout(() => setAi({ running: false, useAnalysis, progress: 0 }), 500);
