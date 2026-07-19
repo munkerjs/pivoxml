@@ -12,10 +12,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 
@@ -33,11 +34,14 @@ interface Draft {
   priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
   published: string; sold: string; channelId: string; priceChange: string; priceChangedFrom: string; priceChangedTo: string;
   hasDiscount: boolean;
+  // Hazır Filtreler (eksik/boş veri) — offcanvas "Hazır Filtreler" sekmesindeki tek-tık toggle'lar.
+  noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
   priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false,
+  noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
 };
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
@@ -52,8 +56,23 @@ function toFilters(d: Draft): MscFilters {
     priceChange: (d.priceChange as "drop" | "rise" | "any") || undefined,
     priceChangedFrom: s(d.priceChangedFrom), priceChangedTo: s(d.priceChangedTo),
     hasDiscount: d.hasDiscount || undefined,
+    noBrand: d.noBrand || undefined, noUnit: d.noUnit || undefined, noVat: d.noVat || undefined,
+    noCategory: d.noCategory || undefined, noBarcode: d.noBarcode || undefined, noSku: d.noSku || undefined,
+    noPrice: d.noPrice || undefined, noStock: d.noStock || undefined,
   };
 }
+/** Offcanvas "Hazır Filtreler" sekmesi: eksik/boş veriye göre tek-tık daraltma toggle'ları. */
+const PRESETS: { key: keyof Draft; label: string; hint: string }[] = [
+  { key: "noBrand", label: "Markası olmayanlar", hint: "Marka alanı boş" },
+  { key: "noUnit", label: "Birimi girilmemişler", hint: "Stok birimi boş" },
+  { key: "noVat", label: "KDV'si olmayanlar", hint: "KDV oranı 0 / boş" },
+  { key: "noCategory", label: "Kategorisi olmayanlar", hint: "Kategori boş" },
+  { key: "noBarcode", label: "Barkodu olmayanlar", hint: "Barkod (GTIN) boş" },
+  { key: "noSku", label: "Stok kodu olmayanlar", hint: "SKU boş" },
+  { key: "noImages", label: "Görseli olmayanlar", hint: "Hiç görseli yok" },
+  { key: "noPrice", label: "Fiyatı olmayanlar", hint: "Liste fiyatı 0 / boş" },
+  { key: "noStock", label: "Stoğu bitenler", hint: "Stok 0 / negatif" },
+];
 
 const prCtx = (r: MscRow) => ({ sku: r.sku ?? "", category: r.category ?? "", brand: r.brand ?? "", name: r.name });
 // Kanal tipi rozet metni (filtre listesinde site/pazaryeri ayrımı görünsün diye).
@@ -304,8 +323,14 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     { accessorKey: "createdAt", header: "Oluşturulma", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },
   ], [sold, rules]);
 
+  const togglePreset = (k: keyof Draft) => setDraft((d) => ({ ...d, [k]: !d[k] }));
   const filtersSlot = (
-    <div className="space-y-3">
+    <Tabs defaultValue="fields" className="w-full">
+      <TabsList className="grid w-full grid-cols-2">
+        <TabsTrigger value="fields">Filtreler</TabsTrigger>
+        <TabsTrigger value="presets">Hazır Filtreler</TabsTrigger>
+      </TabsList>
+      <TabsContent value="fields" className="space-y-3 pt-3">
       <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
       <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => set("supplierId", v)} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
@@ -361,7 +386,28 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             options={(facets.channels ?? []).map((ch) => ({ value: ch.id, label: `${ch.name}${MP_TYPE_TAG[ch.type] ? ` · ${MP_TYPE_TAG[ch.type]}` : ""}` }))} />
         </Field>
       )}
-    </div>
+      </TabsContent>
+      <TabsContent value="presets" className="pt-3">
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Eksik veya boş veriye göre tek tıkla daralt. Birden çoğunu seçip <strong>Uygula</strong>&apos;ya basabilirsin — hepsi birlikte uygulanır.</p>
+          <div className="grid grid-cols-1 gap-2">
+            {PRESETS.map((p) => {
+              const active = !!draft[p.key];
+              return (
+                <button key={p.key} type="button" onClick={() => togglePreset(p.key)}
+                  className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm transition ${active ? "border-primary bg-primary/10" : "hover:bg-muted/50"}`}>
+                  <span className="min-w-0">
+                    <span className="font-medium">{p.label}</span>
+                    <span className="block text-[11px] text-muted-foreground">{p.hint}</span>
+                  </span>
+                  {active ? <Check className="size-4 shrink-0 text-primary" /> : <span className="size-4 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </TabsContent>
+    </Tabs>
   );
 
   return (

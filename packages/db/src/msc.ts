@@ -649,6 +649,8 @@ export interface MscFilters {
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
   /** Şüpheli ürünler raporu: KDV oranı yok/0 · kategori boş · barkod boş. */
   noVat?: boolean; noCategory?: boolean; noBarcode?: boolean;
+  /** Hazır Filtreler (eksik/boş veri): marka · birim · stok kodu · liste fiyatı 0 · stok 0. */
+  noBrand?: boolean; noUnit?: boolean; noSku?: boolean; noPrice?: boolean; noStock?: boolean;
   /** Yalnız son okumada tedarikçi fiyatı DÜŞEN ürünler (feed geçmişine göre). @deprecated priceChange kullan */
   priceDrop?: boolean;
   /** Tedarikçi fiyat değişim yönü (feed geçmişine göre): drop=düşen, rise=artan, any=değişen. */
@@ -751,6 +753,11 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.noVat) conds.push(sql`coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0`);
     if (f.noCategory) conds.push(sql`coalesce(trim(${c.category}), '') = ''`);
     if (f.noBarcode) conds.push(sql`coalesce(trim(${c.barcode}), '') = ''`);
+    if (f.noBrand) conds.push(sql`coalesce(trim(${c.brand}), '') = ''`);
+    if (f.noUnit) conds.push(sql`coalesce(trim(${c.unit}), '') = ''`);
+    if (f.noSku) conds.push(sql`coalesce(trim(${c.sku}), '') = ''`);
+    if (f.noPrice) conds.push(sql`coalesce(nullif(trim(${c.listPrice}::text), ''), '0')::numeric = 0`);
+    if (f.noStock) conds.push(sql`coalesce(${c.stock}, 0) <= 0`);
     // Tedarikçi fiyat değişimi: kaynak feed ürününün son okunan fiyatı (list_price) ile bir önceki geçmiş kaydı karşılaştırılır.
     const prevPrice = sql`(select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id order by h.recorded_at desc offset 1 limit 1)`;
     const lastChangeAt = sql`(select max(h.recorded_at) from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id)`;
