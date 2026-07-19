@@ -12,6 +12,8 @@ export const dynamic = "force-dynamic";
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "AI Görünürlük" };
+
 export default async function AiVisibilityPage() {
   const gate = await requireModule("ai_visibility"); if (gate) return gate;
   const tid = await currentTenantId();

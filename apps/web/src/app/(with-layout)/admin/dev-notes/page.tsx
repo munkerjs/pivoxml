@@ -5,6 +5,8 @@ import { DevNotesClient, type DevNoteItem } from "./DevNotesClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Geliştirme Notları" };
+
 export default async function DevNotesPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string }> }) {
   await requirePlatformAdmin();
   const { from, to } = await searchParams;

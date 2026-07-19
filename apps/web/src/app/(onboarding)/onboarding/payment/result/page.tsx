@@ -10,6 +10,8 @@ import { postPaymentTarget } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Ödeme Sonucu" };
+
 export default async function PaymentResultPage({ searchParams }: { searchParams: Promise<{ state?: string; order?: string }> }) {
   const { state, order: orderId } = await searchParams;
   if (!orderId) notFound();

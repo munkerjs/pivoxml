@@ -5,6 +5,8 @@ import { PricingComparison } from "@/components/PricingComparison";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Fiyatlandırma" };
+
 export default async function PricingPage() {
   const packages = await listActivePackages();
   let rate = 0;

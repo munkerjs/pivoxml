@@ -7,6 +7,8 @@ import { FeedTabs } from "../../FeedTabs";
 import { MappingsTable } from "./MappingsTable";
 import { MappingHelp } from "./MappingHelp";
 
+export const metadata = { title: "Alan Eşleştirme" };
+
 export default async function FeedMappingsPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

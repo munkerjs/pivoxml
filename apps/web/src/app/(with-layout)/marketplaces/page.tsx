@@ -11,6 +11,8 @@ import { MarketplaceCards } from "./MarketplaceCards";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Pazaryerlerim" };
+
 export default async function MarketplacesPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

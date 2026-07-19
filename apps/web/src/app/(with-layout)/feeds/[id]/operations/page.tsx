@@ -13,6 +13,8 @@ import { FeedResyncButton, FeedConvertAdoptedButton } from "./FeedQuickOps";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Feed İşlemleri" };
+
 export default async function FeedOperationsPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

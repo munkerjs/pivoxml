@@ -5,6 +5,8 @@ import { SessionsBoard } from "./SessionsBoard";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Aktif Oturumlar" };
+
 export default async function ActiveSessionsPage() {
   await requirePlatformAdmin();
   return (

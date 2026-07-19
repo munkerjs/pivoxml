@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Fiyat Kuralları" };
+
 export default async function PricingRulesPage() {
   const gate = await requireModule("pricing_rules"); if (gate) return gate;
   const tid = await currentTenantId();

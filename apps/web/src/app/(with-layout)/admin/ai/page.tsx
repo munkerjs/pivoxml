@@ -11,6 +11,8 @@ import { deleteModel } from "./actions";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "AI Modelleri" };
+
 export default async function AiPage() {
   await requirePlatformAdmin();
   const models = await listAiModels();

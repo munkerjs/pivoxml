@@ -10,6 +10,8 @@ const money = (v: string | number, cur: string) =>
   Number(v).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + cur;
 const dt = (d: Date | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 
+export const metadata = { title: "Satın Alma — Yazdır" };
+
 export default async function PoPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

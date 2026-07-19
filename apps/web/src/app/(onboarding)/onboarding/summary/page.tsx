@@ -6,6 +6,8 @@ import { startPayment } from "../actions";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Sipariş Özeti" };
+
 export default async function SummaryPage({ searchParams }: { searchParams: Promise<{ pkg?: string; cycle?: string }> }) {
   const { pkg: pkgId, cycle: cycleRaw = "monthly" } = await searchParams;
   const cycle = cycleRaw === "yearly" ? "yearly" : "monthly";

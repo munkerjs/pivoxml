@@ -4,6 +4,8 @@ import { ConnectTrendyolForm } from "./ConnectTrendyolForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Trendyol ile Başla" };
+
 export default function ConnectTrendyolPage() {
   return (
     <div className="mx-auto max-w-2xl">

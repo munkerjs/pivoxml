@@ -10,6 +10,8 @@ import { TestEmailForm } from "./TestEmailForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Mail Şablonları" };
+
 export default async function MailTemplatesPage() {
   await requirePlatformAdmin();
   const rows = await listMailTemplates();

@@ -7,6 +7,8 @@ import { SmtpForm } from "./SmtpForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "SMTP Ayarları" };
+
 export default async function SmtpSettingsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

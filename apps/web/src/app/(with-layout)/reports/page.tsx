@@ -17,6 +17,8 @@ export const dynamic = "force-dynamic";
 
 const nf = (n: number) => n.toLocaleString("tr-TR");
 
+export const metadata = { title: "Genel Bakış" };
+
 export default async function ReportsOverviewPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

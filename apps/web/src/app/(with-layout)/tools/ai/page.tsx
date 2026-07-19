@@ -6,6 +6,8 @@ export const dynamic = "force-dynamic";
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Entegrasyonlar" };
+
 export default async function AiToolPage() {
   const gate = await requireModule("ai_integrations"); if (gate) return gate;
   const { models, settings } = await getAiToolData();

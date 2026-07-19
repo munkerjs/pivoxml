@@ -12,6 +12,8 @@ export const dynamic = "force-dynamic";
 
 const money = (n: string) => parseFloat(n).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+export const metadata = { title: "Ödeme" };
+
 export default async function PaymentPage({ searchParams }: { searchParams: Promise<{ order?: string; sub?: string; err?: string }> }) {
   const { order: orderId, sub, err } = await searchParams;
   if (!orderId) notFound();

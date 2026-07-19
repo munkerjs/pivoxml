@@ -13,6 +13,8 @@ import { getCommercialConsentAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Ayarlar" };
+
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
   const [tid, uid] = await Promise.all([currentTenantId(), currentUserId()]);

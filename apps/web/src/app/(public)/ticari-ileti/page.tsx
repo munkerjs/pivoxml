@@ -3,6 +3,8 @@ import { CompanyInfoBlock } from "@/components/legal/CompanyInfoBlock";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Ticari İleti Onayı" };
+
 export default async function CommercialMessagePage() {
   const doc = await getPublishedLegalDocument("commercial_message");
   return (

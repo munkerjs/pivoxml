@@ -6,6 +6,8 @@ import CreatePOForm from "./CreatePOForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Yeni Satın Alma Siparişi" };
+
 export default async function NewPurchaseOrderPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

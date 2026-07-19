@@ -13,6 +13,8 @@ const statusBadge: Record<string, React.ReactNode> = {
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Yönetim Paneli" };
+
 export default async function AdminDashboardPage() {
   const s = await getPlatformStats();
 

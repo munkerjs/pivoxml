@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { FeedsGrid } from "./FeedsGrid";
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Tedarikçi Feedleri" };
+
 export default async function FeedsPage() {
   const gate = await requireModule("imports"); if (gate) return gate;
   return (

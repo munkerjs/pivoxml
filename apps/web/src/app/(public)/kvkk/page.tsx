@@ -3,6 +3,8 @@ import { CompanyInfoBlock } from "@/components/legal/CompanyInfoBlock";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "KVKK Aydınlatma Metni" };
+
 export default async function KvkkPage() {
   const doc = await getPublishedLegalDocument("kvkk");
   return (

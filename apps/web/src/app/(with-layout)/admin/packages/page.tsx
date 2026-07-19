@@ -4,6 +4,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PackagesGrid } from "./PackagesGrid";
 
+export const metadata = { title: "Paketler" };
+
 export default function AdminPackagesPage() {
   return (
     <div>

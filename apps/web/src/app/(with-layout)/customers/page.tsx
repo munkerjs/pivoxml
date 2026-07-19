@@ -3,6 +3,8 @@ import { CustomersGrid } from "./CustomersGrid";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Tüm Müşteriler" };
+
 export default function CustomersPage() {
   return (
     <div>

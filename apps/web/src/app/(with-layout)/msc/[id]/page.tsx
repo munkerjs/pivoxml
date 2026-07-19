@@ -20,6 +20,20 @@ function nextCron(expr: string, from: Date): Date | null {
   } catch { return null; }
 }
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<{ title: string }> {
+  try {
+    const tid = await currentTenantId();
+    if (!tid) return { title: "Ürün" };
+    const { id } = await params;
+    const msc = await getMasterStockCard(tid, id);
+    const name = msc?.name?.trim();
+    if (!name) return { title: "Ürün" };
+    return { title: name.length > 60 ? `${name.slice(0, 60)}…` : name };
+  } catch {
+    return { title: "Ürün" };
+  }
+}
+
 export default async function MscDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

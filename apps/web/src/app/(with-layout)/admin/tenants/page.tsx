@@ -2,6 +2,8 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { TenantsGrid } from "./TenantsGrid";
 
+export const metadata = { title: "Müşteriler" };
+
 export default function AdminTenantsPage() {
   return (
     <div>

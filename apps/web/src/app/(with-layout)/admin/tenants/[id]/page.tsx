@@ -50,6 +50,18 @@ const USAGE_ROWS: { label: string; field: keyof TenantUsage; limit: LimitKey }[]
   { label: "Kullanıcılar", field: "users", limit: "maxUsers" },
 ];
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<{ title: string }> {
+  try {
+    const { id } = await params;
+    const detail = await getTenantAdminDetail(id);
+    const name = detail?.tenant.name?.trim();
+    if (!name) return { title: "Müşteri" };
+    return { title: name.length > 60 ? `${name.slice(0, 59)}…` : name };
+  } catch {
+    return { title: "Müşteri" };
+  }
+}
+
 export default async function TenantDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requirePlatformAdmin();
   const { id } = await params;

@@ -13,6 +13,19 @@ const catalogs: FeedCatalogs = {
   cronPresets: CRON_PRESETS, currencies: FEED_CURRENCIES, fxSources: FX_SOURCES,
 };
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<{ title: string }> {
+  try {
+    const tid = await currentTenantId();
+    if (!tid) return { title: "Feed" };
+    const { id } = await params;
+    const feed = await getFeed(tid, id);
+    if (!feed) return { title: "Feed" };
+    return { title: feed.name.slice(0, 60) };
+  } catch {
+    return { title: "Feed" };
+  }
+}
+
 export default async function EditFeedPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

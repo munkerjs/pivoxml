@@ -5,6 +5,8 @@ import { fetchResourceUsage } from "./actions";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Kaynak Tüketimi" };
+
 export default async function AdminResourcesPage() {
   await requirePlatformAdmin();
   const initial = await fetchResourceUsage(14);

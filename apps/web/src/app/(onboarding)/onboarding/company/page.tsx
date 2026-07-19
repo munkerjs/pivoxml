@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { saveCompany } from "../actions";
 
+export const metadata = { title: "Şirket Bilgileri" };
+
 export default function CompanyPage() {
   return (
     <div className="mx-auto max-w-2xl">

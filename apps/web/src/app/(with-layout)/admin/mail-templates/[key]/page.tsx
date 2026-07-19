@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { mailMetaByKey } from "@/lib/mail-templates";
 import { MailTemplateForm } from "../MailTemplateForm";
 
+export const metadata = { title: "Mail Şablonu" };
+
 export default async function EditMailTemplatePage({ params }: { params: Promise<{ key: string }> }) {
   await requirePlatformAdmin();
   const { key } = await params;

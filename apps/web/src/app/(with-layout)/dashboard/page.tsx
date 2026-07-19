@@ -30,6 +30,8 @@ type Membership = { tenantSlug: string; role: string };
 
 const DOT: Record<string, string> = { info: "bg-sky-500", success: "bg-emerald-500", warning: "bg-amber-500", error: "bg-destructive" };
 
+export const metadata = { title: "Panel" };
+
 export default async function DashboardPage() {
   const [session, tid, uid, subState] = await Promise.all([auth(), currentTenantId(), currentUserId(), getTenantSubscriptionState()]);
   const active = ((session?.user as { memberships?: Membership[] } | undefined)?.memberships ?? [])[0];

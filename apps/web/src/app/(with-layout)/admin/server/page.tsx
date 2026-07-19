@@ -5,6 +5,8 @@ import { ServerStatusClient } from "./ServerStatusClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Sunucu Durumu" };
+
 export default async function AdminServerPage() {
   await requirePlatformAdmin();
   const initial = await collectServerStatus();

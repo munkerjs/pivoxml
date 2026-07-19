@@ -5,6 +5,8 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { AiModelForm } from "../AiModelForm";
 
+export const metadata = { title: "Modeli Düzenle" };
+
 export default async function EditAiModelPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePlatformAdmin();
   const { id } = await params;

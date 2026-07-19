@@ -9,6 +9,8 @@ const values = [
   { icon: ShieldCheck, title: "Güven ve şeffaflık", desc: "Fiyatlar tarafınızca belirlenen kurallarla hesaplanır; pazaryerine giden her fiyat/stok değişikliği loglanır, geriye dönük izlenir." },
 ];
 
+export const metadata = { title: "Hakkımızda" };
+
 export default function AboutPage() {
   return (
     <section className="mx-auto max-w-4xl px-4 py-16">

@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 
 // "Kendi Paketini Oluştur" ŞİMDİLİK ASKIDA — geri açmak için CustomPackageBuilder bloğunu geri koy
 // (getCustomPricing + buildCustomModuleView + startCustomPayment ile, git geçmişinde mevcut).
+export const metadata = { title: "Paket Seçimi" };
+
 export default async function OnboardingPackagesPage() {
   const packages = await listActivePackages();
   let rate = 0;

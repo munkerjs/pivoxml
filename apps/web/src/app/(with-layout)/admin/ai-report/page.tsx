@@ -4,6 +4,8 @@ import { AiCostReport } from "../ai/AiCostReport";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "AI Raporu" };
+
 export default async function AiReportPage() {
   await requirePlatformAdmin();
   return (

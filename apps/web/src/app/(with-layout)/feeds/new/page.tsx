@@ -10,6 +10,8 @@ const catalogs: FeedCatalogs = {
   cronPresets: CRON_PRESETS, currencies: FEED_CURRENCIES, fxSources: FX_SOURCES,
 };
 
+export const metadata = { title: "Yeni Feed" };
+
 export default async function NewFeedPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

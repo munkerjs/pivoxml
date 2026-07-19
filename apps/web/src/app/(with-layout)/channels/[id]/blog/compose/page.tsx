@@ -1,6 +1,8 @@
 import { ContentWizard } from "../wizard/ContentWizard";
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Blog Yazısı" };
+
 export default async function BlogComposePage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ post?: string }>;

@@ -3,6 +3,8 @@ import { CompanyInfoBlock } from "@/components/legal/CompanyInfoBlock";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Üyelik Sözleşmesi" };
+
 export default async function MembershipAgreementPage() {
   const doc = await getPublishedLegalDocument("membership_agreement");
   return (

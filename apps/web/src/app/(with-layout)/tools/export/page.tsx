@@ -7,6 +7,8 @@ import { ExportsClient } from "./ExportsClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Dışa Aktar (XML)" };
+
 export default async function ExportsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

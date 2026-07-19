@@ -3,6 +3,8 @@ import { CompanyInfoBlock } from "@/components/legal/CompanyInfoBlock";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Gizlilik Politikası" };
+
 export default async function PrivacyPage() {
   const doc = await getPublishedLegalDocument("privacy");
   return (

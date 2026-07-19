@@ -5,6 +5,22 @@ import { ProductView } from "./ProductView";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: {
+  params: Promise<{ id: string; productId: string }>;
+}): Promise<{ title: string }> {
+  try {
+    const tid = await currentTenantId();
+    if (!tid) return { title: "Ürün" };
+    const { productId } = await params;
+    const product = await getFeedProduct(tid, productId);
+    const name = product?.name?.trim();
+    if (!name) return { title: "Ürün" };
+    return { title: name.length > 60 ? `${name.slice(0, 60)}…` : name };
+  } catch {
+    return { title: "Ürün" };
+  }
+}
+
 export default async function ProductDetailPage({ params, searchParams }: {
   params: Promise<{ id: string; productId: string }>;
   searchParams: Promise<{ from?: string }>;

@@ -10,6 +10,8 @@ const ACTION_LABELS: Record<string, string> = Object.fromEntries(ACTION_TYPES.ma
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Dönüşüm Kuralları" };
+
 export default async function FeedRulesPage({ params }: { params: Promise<{ id: string }> }) {
   const gate = await requireModule("rules"); if (gate) return gate;
   const tid = await currentTenantId();

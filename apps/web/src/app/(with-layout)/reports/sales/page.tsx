@@ -6,6 +6,8 @@ import SalesReportClient from "./SalesReportClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Satış Analizi" };
+
 export default async function SalesReportPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

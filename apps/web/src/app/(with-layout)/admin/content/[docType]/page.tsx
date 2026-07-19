@@ -6,6 +6,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { metaByDocType } from "@/lib/legal-docs";
 import { ContentForm } from "../ContentForm";
 
+export const metadata = { title: "İçerik Düzenle" };
+
 export default async function EditContentPage({ params }: { params: Promise<{ docType: string }> }) {
   await requirePlatformAdmin();
   const { docType } = await params;

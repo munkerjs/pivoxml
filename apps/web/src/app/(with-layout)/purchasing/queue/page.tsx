@@ -6,6 +6,8 @@ import QueueClient from "./QueueClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Tedarik Kuyruğu" };
+
 export default async function PurchaseQueuePage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

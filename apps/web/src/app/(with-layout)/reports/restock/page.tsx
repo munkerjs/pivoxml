@@ -7,6 +7,8 @@ import { PoolProductsGrid } from "../../feeds/products/PoolProductsGrid";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Stoğa Gelenler" };
+
 export default async function RestockReportPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

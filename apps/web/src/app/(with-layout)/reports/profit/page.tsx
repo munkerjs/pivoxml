@@ -5,6 +5,8 @@ import ProfitReportClient from "./ProfitReportClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Kârlılık" };
+
 export default async function ProfitReportPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

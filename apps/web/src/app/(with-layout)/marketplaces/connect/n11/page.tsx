@@ -6,6 +6,8 @@ import { ConnectMarketplaceForm } from "../ConnectMarketplaceForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "N11 ile Başla" };
+
 export default function ConnectN11Page() {
   const meta = getProviderMeta("n11");
   if (!meta) notFound();

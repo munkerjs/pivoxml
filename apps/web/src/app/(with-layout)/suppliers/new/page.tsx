@@ -2,6 +2,8 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { SupplierForm } from "../SupplierForm";
 
+export const metadata = { title: "Yeni Tedarikçi" };
+
 export default function NewSupplierPage() {
   return (
     <div>

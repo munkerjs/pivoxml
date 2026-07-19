@@ -13,6 +13,8 @@ export const dynamic = "force-dynamic";
 
 const money = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+export const metadata = { title: "Paket Yenileme" };
+
 export default async function RenewPage({ searchParams }: { searchParams: Promise<{ err?: string }> }) {
   const { err } = await searchParams;
   const tid = await currentTenantId();

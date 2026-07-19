@@ -3,6 +3,8 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { PackageForm } from "../PackageForm";
 
+export const metadata = { title: "Yeni Paket" };
+
 export default function NewPackagePage() {
   return (
     <div>

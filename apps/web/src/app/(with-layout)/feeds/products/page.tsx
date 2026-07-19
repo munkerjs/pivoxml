@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Ürünler" };
+
 export default async function FeedProductPoolPage() {
   const gate = await requireModule("products"); if (gate) return gate;
   const tid = await currentTenantId();

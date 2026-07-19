@@ -11,6 +11,20 @@ export const dynamic = "force-dynamic";
 
 const money = (n: number, cur: string) => n.toLocaleString("tr-TR", { maximumFractionDigits: 0 }) + " " + cur;
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<{ title: string }> {
+  try {
+    const tid = await currentTenantId();
+    if (!tid) return { title: "Tedarikçi" };
+    const { id } = await params;
+    const supplier = await getSupplier(tid, id);
+    const name = supplier?.name?.trim();
+    if (!name) return { title: "Tedarikçi" };
+    return { title: name.length > 60 ? name.slice(0, 60) : name };
+  } catch {
+    return { title: "Tedarikçi" };
+  }
+}
+
 export default async function EditSupplierPage({ params }: { params: Promise<{ id: string }> }) {
   const tenantId = await currentTenantId();
   if (!tenantId) redirect("/login");

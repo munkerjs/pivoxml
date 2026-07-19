@@ -2,6 +2,8 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { ShopOrdersClient } from "./ShopOrdersClient";
 
+export const metadata = { title: "Dükkân Siparişleri" };
+
 export default function ShopOrdersPage() {
   return (
     <div>

@@ -33,7 +33,9 @@ export async function generateMetadata(): Promise<Metadata> {
     // DB hazır değilse varsayılan
   }
   return {
-    title,
+    // Template: her sayfa kendi başlığını verince sekmede "SayfaAdı · Marka" görünür (sayfa adı ÖNCE →
+    // sekme kırpılınca bile hangi sayfa olduğu belli olur). Başlık vermeyen sayfalarda default (marka) kalır.
+    title: { default: title, template: `%s · ${title}` },
     description,
     keywords,
     icons: icon ? { icon } : undefined,

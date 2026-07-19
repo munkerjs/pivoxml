@@ -7,6 +7,8 @@ import { Monitor404 } from "./Monitor404";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "404 Monitörü" };
+
 export default async function Monitor404Page() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

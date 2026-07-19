@@ -6,6 +6,8 @@ import { ConnectMarketplaceForm } from "../ConnectMarketplaceForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Hepsiburada ile Başla" };
+
 export default function ConnectHepsiburadaPage() {
   const meta = getProviderMeta("hepsiburada");
   if (!meta) notFound();

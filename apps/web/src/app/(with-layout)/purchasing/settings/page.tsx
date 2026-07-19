@@ -6,6 +6,8 @@ import SettingsForm from "./SettingsForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Tedarik Ayarları" };
+
 export default async function PurchasingSettingsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

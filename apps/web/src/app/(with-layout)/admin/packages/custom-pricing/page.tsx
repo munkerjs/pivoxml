@@ -6,6 +6,8 @@ import { CustomPricingForm } from "./CustomPricingForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Özel Paket Birim Fiyatları" };
+
 export default async function CustomPricingPage() {
   await requirePlatformAdmin();
   const cfg = await getCustomPricing();

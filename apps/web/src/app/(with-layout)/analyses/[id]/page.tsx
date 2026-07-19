@@ -10,6 +10,20 @@ import { AnalysisDetail } from "../AnalysisDetail";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<{ title: string }> {
+  try {
+    const { id } = await params;
+    const tid = await currentTenantId();
+    if (!tid) return { title: "Analiz" };
+    const row = await getAnalysisDetailById(tid, id);
+    const name = row?.productName?.trim();
+    if (!name) return { title: "Analiz" };
+    return { title: name.length > 60 ? `${name.slice(0, 60)}…` : name };
+  } catch {
+    return { title: "Analiz" };
+  }
+}
+
 export default async function AnalysisDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const tid = await currentTenantId();

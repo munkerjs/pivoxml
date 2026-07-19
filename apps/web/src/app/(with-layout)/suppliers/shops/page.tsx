@@ -2,6 +2,8 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { ShopsClient } from "./ShopsClient";
 
+export const metadata = { title: "Dükkânlar (Tedarikçi Portalı)" };
+
 export default function ShopsPage() {
   return (
     <div>

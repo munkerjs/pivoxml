@@ -5,6 +5,8 @@ import { SendForm } from "./SendForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Bildirim Gönder" };
+
 export default async function AdminNotificationsPage() {
   const { rows } = await listTenantsPage({ pageIndex: 0, pageSize: 10000 });
   const tenants = rows.map((r) => ({ id: r.id, name: r.name }));

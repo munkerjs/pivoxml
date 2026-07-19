@@ -4,6 +4,8 @@ import { ContactForm } from "./ContactForm";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "İletişim" };
+
 export default async function ContactPage() {
   const s = await getPlatformSettings().catch(() => null);
   const email = s?.contactEmail || null;

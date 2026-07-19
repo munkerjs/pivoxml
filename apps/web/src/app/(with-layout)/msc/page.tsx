@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "İşlem Bekleyenler" };
+
 export default async function MscListPage() {
   const gate = await requireModule("msc"); if (gate) return gate;
   const tid = await currentTenantId();

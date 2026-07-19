@@ -5,6 +5,8 @@ import { requireModule } from "@/lib/moduleGate";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Siteler" };
+
 export default async function ChannelsPage() {
   const gate = await requireModule("channels"); if (gate) return gate;
   return (

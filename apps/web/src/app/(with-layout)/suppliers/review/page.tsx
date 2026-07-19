@@ -2,6 +2,8 @@ import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { PoolClient } from "./ReviewClient";
 
+export const metadata = { title: "Dükkân Ürünleri" };
+
 export default function ShopProductsPoolPage() {
   return (
     <div>

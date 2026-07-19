@@ -6,6 +6,8 @@ import { OpportunitiesClient } from "./OpportunitiesClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Potansiyel Ürünler" };
+
 export default async function OpportunitiesPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

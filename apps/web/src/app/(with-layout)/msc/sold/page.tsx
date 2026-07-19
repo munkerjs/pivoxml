@@ -9,6 +9,8 @@ import type { PrRule } from "@/lib/msc/pricingRules";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Yayınlanan Ürünler" };
+
 export default async function SoldProductsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

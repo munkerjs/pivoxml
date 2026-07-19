@@ -13,6 +13,8 @@ function deliveryLabel(days: number | null): string {
   return `Tahmini ${days} gün · en geç ${d.toLocaleDateString("tr-TR", { day: "2-digit", month: "long" })}`;
 }
 
+export const metadata = { title: "Ürün Detayı" };
+
 export default async function DiscoverDetailPage({ params }: { params: Promise<{ kind: string; id: string }> }) {
   const { kind, id } = await params;
   const s = await currentSupplier();

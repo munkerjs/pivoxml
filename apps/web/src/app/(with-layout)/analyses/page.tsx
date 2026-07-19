@@ -4,6 +4,8 @@ import { requireModule } from "@/lib/moduleGate";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Ürün Analizleri" };
+
 export default async function AnalysesPage() {
   const gate = await requireModule("product_analysis"); if (gate) return gate;
   return (

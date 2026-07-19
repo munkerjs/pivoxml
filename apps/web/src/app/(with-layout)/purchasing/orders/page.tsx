@@ -6,6 +6,8 @@ import OrdersClient from "./OrdersClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Satın Alma Siparişleri" };
+
 export default async function PurchaseOrdersPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

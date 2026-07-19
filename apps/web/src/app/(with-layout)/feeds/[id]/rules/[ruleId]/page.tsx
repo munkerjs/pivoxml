@@ -13,6 +13,8 @@ import { ABTest } from "./ABTest";
 
 const OP_LABELS: Record<string, string> = Object.fromEntries(OPERATORS.map((o) => [o.key, o.label]));
 
+export const metadata = { title: "Kural Düzenle" };
+
 export default async function RuleDetailPage({ params }: { params: Promise<{ id: string; ruleId: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

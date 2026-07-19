@@ -7,6 +7,8 @@ import { SuspiciousReport } from "./SuspiciousReport";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Şüpheli Ürünler" };
+
 export default async function SuspiciousReportPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

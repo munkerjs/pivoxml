@@ -7,6 +7,8 @@ import { ManualArea } from "./ManualArea";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Manuel Ürünler" };
+
 export default async function ManualProductsPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

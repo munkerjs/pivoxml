@@ -4,6 +4,8 @@ import { getCachedSettings } from "@/lib/settings-cache";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Giriş" };
+
 export default async function LoginPage() {
   const brand = await getSiteBrand();
   const s = await getCachedSettings().catch(() => null);

@@ -8,6 +8,8 @@ import { ProductsGrid } from "./ProductsGrid";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Havuz Ürünleri" };
+
 export default async function FeedProductsPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

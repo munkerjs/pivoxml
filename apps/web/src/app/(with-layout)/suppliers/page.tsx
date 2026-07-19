@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { SuppliersGrid } from "./SuppliersGrid";
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Tedarikçiler" };
+
 export default async function SuppliersPage() {
   const gate = await requireModule("suppliers"); if (gate) return gate;
   return (

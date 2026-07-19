@@ -19,6 +19,8 @@ const STATUS: Record<string, { label: string; variant: "success" | "secondary" |
 };
 const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleString("tr-TR") : "—");
 
+export const metadata = { title: "Çalıştırma Detayı" };
+
 export default async function RunDetailPage({ params }: { params: Promise<{ id: string; runId: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

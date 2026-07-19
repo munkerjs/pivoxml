@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LEGAL_DOCS } from "@/lib/legal-docs";
 
+export const metadata = { title: "İçerikler" };
+
 export default async function AdminContentPage() {
   await requirePlatformAdmin();
   const docs = await listLegalDocuments();

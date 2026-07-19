@@ -8,6 +8,8 @@ import { RunsGrid } from "./RunsGrid";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Feed Logları" };
+
 export default async function FeedLogsPage({ params }: { params: Promise<{ id: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

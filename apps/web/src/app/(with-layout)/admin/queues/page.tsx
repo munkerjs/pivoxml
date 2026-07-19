@@ -5,6 +5,8 @@ import { ScheduledFeeds } from "./ScheduledFeeds";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Cron & Kuyruk — Komuta Merkezi" };
+
 export default function AdminQueuesPage() {
   return (
     <div className="space-y-8">

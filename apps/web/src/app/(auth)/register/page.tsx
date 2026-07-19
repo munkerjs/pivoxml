@@ -5,6 +5,8 @@ import { RegisterForm } from "@/components/auth/RegisterForm";
 import { getCachedSettings } from "@/lib/settings-cache";
 import { getSiteBrand } from "@/lib/brand";
 
+export const metadata = { title: "Kayıt Ol" };
+
 export default async function RegisterPage() {
   const { registrationOpen } = await getCachedSettings();
   const brand = await getSiteBrand();

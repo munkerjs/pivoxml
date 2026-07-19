@@ -6,6 +6,8 @@ import { ReconcileReportGrid } from "../ReconcileReportGrid";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Zararına Satılanlar" };
+
 export default async function LossMakingReportPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

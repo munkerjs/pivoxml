@@ -7,6 +7,8 @@ import { PoolProductsGrid } from "../../feeds/products/PoolProductsGrid";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Kaldırılan Ürünler" };
+
 export default async function RemovedProductsReportPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");

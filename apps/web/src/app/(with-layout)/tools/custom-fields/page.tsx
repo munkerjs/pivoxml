@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Özel Alanlar (ACF)" };
+
 export default async function CustomFieldsPage() {
   const gate = await requireModule("custom_fields"); if (gate) return gate;
   const tid = await currentTenantId();

@@ -5,6 +5,8 @@ import { auditActionFacets } from "./actions";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Değişiklik Geçmişi" };
+
 export default async function AuditReportPage() {
   const actions = await auditActionFacets();
   return (

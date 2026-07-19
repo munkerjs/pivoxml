@@ -4,6 +4,8 @@ import { AutomationsClient } from "./AutomationsClient";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Otomasyonlar" };
+
 export default async function AutomationsPage() {
   const automations = await getAutomations();
   return (

@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 import { requireModule } from "@/lib/moduleGate";
 
+export const metadata = { title: "Siparişler" };
+
 export default async function AllOrdersPage() {
   const gate = await requireModule("orders"); if (gate) return gate;
   const tid = await currentTenantId();

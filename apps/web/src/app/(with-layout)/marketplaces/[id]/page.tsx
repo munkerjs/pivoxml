@@ -6,6 +6,20 @@ import { HepsiburadaDetail } from "./HepsiburadaDetail";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<{ title: string }> {
+  try {
+    const { id } = await params;
+    const tid = await currentTenantId();
+    if (!tid) return { title: "Pazaryeri" };
+    const ch = await getChannel(tid, id);
+    const name = ch?.name?.trim();
+    if (!name) return { title: "Pazaryeri" };
+    return { title: name.length > 60 ? name.slice(0, 60) : name };
+  } catch {
+    return { title: "Pazaryeri" };
+  }
+}
+
 export default async function MarketplaceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const tid = await currentTenantId();

@@ -12,6 +12,19 @@ const STATUS_LABEL: Record<string, string> = { pending: "Bekliyor", processing: 
 const money = (v: number | null) => `₺${(v ?? 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dt = (v: string | null) => (v ? new Date(v).toLocaleDateString("tr-TR") : "—");
 
+export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<{ title: string }> {
+  try {
+    const { key } = await params;
+    const data = await getCustomer(decodeURIComponent(key));
+    const c = data?.customer;
+    const name = c?.name || c?.email || c?.phone;
+    if (!name) return { title: "Müşteri" };
+    return { title: name.length > 60 ? `${name.slice(0, 59)}…` : name };
+  } catch {
+    return { title: "Müşteri" };
+  }
+}
+
 export default async function CustomerDetailPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
   const data = await getCustomer(decodeURIComponent(key));
