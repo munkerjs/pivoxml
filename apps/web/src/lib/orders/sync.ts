@@ -244,7 +244,16 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
       await applyWooCosts(tenantId, channel.id, normalized);
     } else {
       const adapter = getMarketplaceAdapter(channel.type as ChannelCredentials["type"]);
-      const { items } = await adapter.fetchOrders(c, { startDate: since, endDate: new Date(), page: 0, size: 50 });
+      // SAYFALAMA: eskiden yalnız ilk sayfa (50) çekiliyordu → yoğun mağazada sipariş SESSİZCE
+      // kaçıyordu (upsert/bildirim/otomasyon hiç çalışmıyordu). items.length < size olana kadar
+      // sonraki sayfalar; MAX_PAGES güvenlik tavanı (2000 sipariş/tur, sonsuz döngüyü engeller).
+      const endDate = new Date(); const PAGE_SIZE = 100, MAX_PAGES = 20;
+      const items: Awaited<ReturnType<typeof adapter.fetchOrders>>["items"] = [];
+      for (let page = 0; page < MAX_PAGES; page++) {
+        const res = await adapter.fetchOrders(c, { startDate: since, endDate, page, size: PAGE_SIZE });
+        items.push(...res.items);
+        if (res.items.length < PAGE_SIZE) break;
+      }
       normalized = items.map((it) => mpToOrder(channel.type as OrderSourceKind, it));
       await applyMpCosts(tenantId, normalized, channel.type);
     }

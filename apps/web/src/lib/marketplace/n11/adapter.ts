@@ -149,7 +149,12 @@ export const n11Adapter: MarketplaceAdapter = {
     // GetShipmentPackages — GET /rest/delivery/v1/shipmentPackages. Tarihler timestamp (ms, GMT+3);
     // pencere en fazla ~15 gün; size maks 100. Sonuç son güncelleme tarihine göre sıralı.
     const p = new URLSearchParams({ page: String(params.page ?? 0), size: String(Math.min(params.size ?? 100, 100)), orderByDirection: "DESC" });
-    if (params.startDate) p.set("startDate", String(params.startDate.getTime()));
+    // n11 penceresi en fazla ~15 gün; çağıran (orders/sync) 30 gün geçiriyor → n11 reddedip boş
+    // dönebiliyor. Başlangıcı 15 güne kadar KISITLA ki en azından son 15 gün kesin gelsin.
+    if (params.startDate) {
+      const minStart = Date.now() - 15 * 86_400_000;
+      p.set("startDate", String(Math.max(params.startDate.getTime(), minStart)));
+    }
     if (params.endDate) p.set("endDate", String(params.endDate.getTime()));
     if (params.status) p.set("status", params.status);
     const res = await n11Request(c, `/rest/delivery/v1/shipmentPackages?${p.toString()}`);
