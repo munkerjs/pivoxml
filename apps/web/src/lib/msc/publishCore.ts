@@ -2,7 +2,7 @@
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
 import {
-  getChannelCredentials, getChannel, getMasterStockCard, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
+  getChannelCredentials, getChannel, getMasterStockCard, getPublication, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
   clearPublicationPending, bumpPublicationSyncAttempt,
   type PricingRuleRow, type ChannelCredentials, type MscRow, type PublicationRow,
 } from "@velocity/db";
@@ -143,7 +143,7 @@ export interface SyncResult { ok: boolean; updated: number; failed: number; chec
  *  - Ürün sitede yoksa (404) yayından otomatik düşürülür (reconcile).
  *  İçerik (ad/açıklama/görsel) bu yolla GİTMEZ; onlar modaldan "Güncelle & Yayınla" ile gider. */
 export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync"): Promise<SyncResult> {
-  const msc = await getMasterStockCard(tid, mscId);
+  let msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, updated: 0, failed: 0, checked: 0, error: "Ürün yok." };
   // Pazaryeri yayınlarında kimlik barkod (externalSku); site yayınlarında wooProductId.
   const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId || p.externalSku);
@@ -152,11 +152,18 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
   let updated = 0, failed = 0;
   // Manuel ("Yayındakileri Senkronla") HEPSİNİ zorlar; otomatik feed senkronu yalnız DEĞİŞENİ push eder.
   const force = source === "manual";
-  for (const pub of pubs) {
+  for (const pubSnap of pubs) {
+    // Yarış koruması (M9): kart + yayın satırını yazımdan HEMEN ÖNCE TAZE oku (baştaki snapshot yerine).
+    // Feed senkronu bu ürünü aramızda güncellediyse drain ESKİ fiyatı siteye geri yazmasın. PUT süresince
+    // kalan dar pencere de aşağıdaki fresh pendingAt CAS'i ile sonraki drain turunda kendini düzeltir.
+    msc = await getMasterStockCard(tid, mscId);
+    if (!msc) break; // kart bu arada silindi
+    const pub = await getPublication(tid, mscId, pubSnap.channelId);
+    if (!pub) continue; // yayın bu arada kaldırıldı
     if (pub.status === "removed") continue; // XML'den kaldırılan ürünün stoğunu geri yazma
-    // CAS damgası: bu yayının İŞLEM BAŞINDAKİ pending işareti. Temizlik yalnız damga hâlâ aynıysa
-    // yapılır — biz siteye yazarken feed senkronu YENİ bir işaret bastıysa o işaret silinmez,
-    // yeni fiyat sonraki turda kesin gider (drain/feed yarışında kayıp olmaz).
+    // CAS damgası: bu yayının BU ANDAKİ pending işareti (taze okunur). Temizlik yalnız damga hâlâ aynıysa
+    // yapılır — biz siteye yazarken feed senkronu YENİ bir işaret bastıysa o işaret silinmez, yeni fiyat
+    // sonraki turda kesin gider (drain/feed yarışında değer kaybı olmaz).
     const pend = pub.pendingAt ?? null;
     // "Bu yayına hiç gönderim yapılamaz" durumlarında işaret temizlenir; bırakılsaydı ölü satırlar
     // bekleyen listesinde birikir, 400'lük drain turlarını doldurup taze işleri aç bırakırdı.
