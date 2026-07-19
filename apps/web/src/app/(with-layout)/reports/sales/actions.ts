@@ -176,7 +176,16 @@ export async function getSalesReport(input: SalesReportInput): Promise<SalesRepo
         }
       } else if (isMarketplace(ch.type)) {
         const adapter = getMarketplaceAdapter(ch.type);
-        const { items } = await adapter.fetchOrders(cred, { startDate: win.from, endDate: win.to, size: 200 });
+        // SAYFALAMA: eskiden tek sayfa (size:200, n11 100'e kırpar) → yoğun mağazada CİRO sessizce
+        // eksik çıkıyordu. items.length < size olana kadar; MAX_PAGES tavanı capped işaretler.
+        const SIZE = 100, MAX_MP_PAGES = 20;
+        const items: Awaited<ReturnType<typeof adapter.fetchOrders>>["items"] = [];
+        for (let page = 0; page < MAX_MP_PAGES; page++) {
+          const res = await adapter.fetchOrders(cred, { startDate: win.from, endDate: win.to, page, size: SIZE });
+          items.push(...res.items);
+          if (res.items.length < SIZE) break;
+          if (page === MAX_MP_PAGES - 1) capped = true;
+        }
         for (const o of items) {
           if (MP_EXCLUDED.has(String(o.status ?? ""))) continue;
           if (o.currency) currency = o.currency;
