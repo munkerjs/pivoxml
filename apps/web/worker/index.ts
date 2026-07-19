@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, purgeChannelSyncLogsOlderThan } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -164,6 +164,10 @@ setInterval(async () => {
       const next = nextAfter(f.cronExpr, from);
       if (next && next.getTime() <= now.getTime()) {
         await enqueueFeedRun({ tenantId: f.tenantId, feedId: f.id, trigger: "scheduled" });
+        // Slot işaretle: fail eden feed jobId'si serbest kalsa bile bir sonraki CRON zamanına kadar
+        // yeniden kuyruğa girmez (eskiden setFeedLastRun yalnız BAŞARIDA çalışıp bozuk feed'i
+        // dakikada bir tetikliyor, bildirim seli + tedarikçi bombardımanı üretiyordu).
+        await setFeedLastRun(f.tenantId, f.id).catch(() => {});
       }
     }
 
@@ -183,6 +187,9 @@ setInterval(async () => {
       const next = nextAfter(b.cron, from);
       if (next && next.getTime() <= now.getTime()) {
         await enqueueBlogGenerate({ tenantId: b.tenantId, planId: b.id, trigger: "scheduled" });
+        // Enqueue anında slot işaretle → sonraki tick due görmez (eskiden lastRunAt yalnız üretim
+        // BİTİNCE set ediliyor, plan tek cron slotu için birden çok kez kuyruğa girip çok yazı üretiyordu).
+        await setBlogPlanRun(b.tenantId, b.id, null).catch(() => {});
       }
     }
 
@@ -213,6 +220,11 @@ setInterval(async () => {
         ? (() => { const n = nextAfter(t.cron, from); return !!n && n.getTime() <= now.getTime(); })()
         : now.getTime() - from.getTime() >= 86_400_000;
       if (!due) continue;
+      // Örtüşen tick koruması: uzun süren runAutoProcurement (draft PO + tedarikçiye e-posta) bitmeden
+      // sonraki 60 sn'lik tick aynı tenant'ı ikinci kez yakalayıp ÇİFT PO + ÇİFT e-posta üretebiliyordu.
+      // Çalıştırmadan ÖNCE lastRunAt'ı ilerlet → sonraki tick due görmez. (runAutoProcurement kendi de
+      // günceller; bu erken damga yarış penceresini kapatır.)
+      await setPurchasingAutoLastRun(t.id, now).catch(() => {});
       try {
         const r = await runAutoProcurement(t.id);
         if (r.created > 0 || r.errors.length) console.log(`[auto-procure] ${t.id}: ${r.created} PO, ${r.sent} gönderildi, ${r.errors.length} hata`);
