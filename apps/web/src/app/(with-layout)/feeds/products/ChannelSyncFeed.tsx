@@ -45,16 +45,16 @@ function pendingEta(r: PendingSyncQueueRow): { label: string; variant: "secondar
 }
 
 /** Sırada bekleyenler: verisi değişmiş, siteye yazılması KESİNLEŞMİŞ ama henüz gönderilmemiş yayınlar. */
-function PendingQueue({ live }: { live: boolean }) {
+function PendingQueue({ live, feedId }: { live: boolean; feedId?: string }) {
   const [rows, setRows] = React.useState<PendingSyncQueueRow[] | null>(null);
   React.useEffect(() => {
     let stop = false;
-    const load = () => fetchPendingSyncQueue().then((r) => { if (!stop) setRows(r); }).catch(() => {});
+    const load = () => fetchPendingSyncQueue(feedId).then((r) => { if (!stop) setRows(r); }).catch(() => {});
     load();
     if (!live) return () => { stop = true; };
     const t = setInterval(load, 5000);
     return () => { stop = true; clearInterval(t); };
-  }, [live]);
+  }, [live, feedId]);
 
   if (rows == null) return null;
   if (rows.length === 0) {
@@ -101,7 +101,7 @@ function PendingQueue({ live }: { live: boolean }) {
   );
 }
 
-export function ChannelSyncFeed() {
+export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [live, setLive] = React.useState(true);
   React.useEffect(() => {
@@ -156,10 +156,10 @@ export function ChannelSyncFeed() {
           <Radio className={`size-4 ${live ? "animate-pulse" : ""}`} /> {live ? "Canlı" : "Duraklatıldı"}
         </Button>
       </div>
-      <PendingQueue live={live} />
+      <PendingQueue live={live} feedId={feedId} />
       <DataGrid<ChannelSyncFeedRow>
         columns={columns}
-        fetcher={(q: DataGridQuery) => fetchChannelSyncFeed(q)}
+        fetcher={(q: DataGridQuery) => fetchChannelSyncFeed(q, feedId)}
         getRowId={(r) => r.id}
         reloadKey={reloadKey}
         searchPlaceholder="Ürün adı / SKU ara"

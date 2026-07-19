@@ -25,7 +25,7 @@ export async function insertSyncLogs(tenantId: string, logs: SyncLogInput[]): Pr
   }))));
 }
 
-export interface SyncLogFilter { action?: string; source?: string; search?: string }
+export interface SyncLogFilter { action?: string; source?: string; search?: string; feedId?: string }
 
 /** Bir kanalın senkron geçmişi (en yeni önce) — filtreli + sayfalı (DataGrid). */
 export async function listSyncLogsPage(tenantId: string, channelId: string, pageIndex: number, pageSize: number, filter?: SyncLogFilter): Promise<{ rows: SyncLogRow[]; total: number }> {
@@ -67,6 +67,8 @@ export async function listChannelSyncFeed(tenantId: string, q: { pageIndex: numb
     if (f?.action) conds.push(eq(c.action, f.action));
     if (f?.source) conds.push(eq(c.source, f.source));
     if (f?.search) conds.push(or(ilike(c.sku, `%${f.search}%`), ilike(m.name, `%${f.search}%`))!);
+    // Feed detayındaki "Güncelleme Sırası": yalnız bu feed'in ürünlerinin gönderimleri (MSC.feedId).
+    if (f?.feedId) conds.push(eq(m.feedId, f.feedId));
     const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() })
       .from(c).leftJoin(m, eq(m.id, c.mscId)).where(where);

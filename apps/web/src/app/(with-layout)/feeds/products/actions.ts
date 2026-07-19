@@ -5,18 +5,18 @@ import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 /** "Güncelleme Sırası": tüm kanallara yapılan son gönderimler (canlı akış). */
 /** "Güncelleme Sırası": site senkronu bekleyen yayınlar (tahmini sıra bilgisiyle UI hesaplar). */
-export async function fetchPendingSyncQueue(): Promise<PendingSyncQueueRow[]> {
+export async function fetchPendingSyncQueue(feedId?: string): Promise<PendingSyncQueueRow[]> {
   const tid = await currentTenantId();
   if (!tid) return [];
-  return listPendingSyncQueue(tid, 200);
+  return listPendingSyncQueue(tid, { limit: 200, feedId });
 }
 
-export async function fetchChannelSyncFeed(q: DataGridQuery): Promise<{ rows: ChannelSyncFeedRow[]; total: number }> {
+export async function fetchChannelSyncFeed(q: DataGridQuery, feedId?: string): Promise<{ rows: ChannelSyncFeedRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listChannelSyncFeed(tid, {
     pageIndex: q.pageIndex, pageSize: q.pageSize,
-    filter: { search: q.globalFilter || undefined },
+    filter: { search: q.globalFilter || undefined, feedId },
   });
 }
 

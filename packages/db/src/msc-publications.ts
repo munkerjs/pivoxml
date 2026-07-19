@@ -367,7 +367,8 @@ export interface PendingSyncQueueRow {
  * "Güncelleme Sırası" ekranı: bu müşterinin site senkronu BEKLEYEN yayınları.
  * Backoff süzgeci BİLEREK yok — geri çekilmede bekleyenler de görünmeli ("kayboldu" sanılmasın);
  * UI kalan süreyi lastSyncAttemptAt + 5dk×2^min(attempts,6) ile tahmin eder. */
-export async function listPendingSyncQueue(tenantId: string, limit = 200): Promise<PendingSyncQueueRow[]> {
+export async function listPendingSyncQueue(tenantId: string, opts: { limit?: number; feedId?: string } = {}): Promise<PendingSyncQueueRow[]> {
+  const limit = opts.limit ?? 200;
   return withTenant(tenantId, async (tx) => {
     const p = schema.mscPublications;
     const rows = await tx.select({
@@ -384,6 +385,7 @@ export async function listPendingSyncQueue(tenantId: string, limit = 200): Promi
         ne(p.status, "removed"),
         eq(schema.channels.status, true),
         isNull(schema.masterStockCards.deletedAt),
+        ...(opts.feedId ? [eq(schema.masterStockCards.feedId, opts.feedId)] : []),
         sql`(
           ${p.pendingAt} is not null
           or ((${p.updateFields} is null or ${p.updateFields} @> '["price"]'::jsonb) and ${p.lastSyncedPrice} is null)

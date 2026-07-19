@@ -11,6 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ChannelSyncFeed } from "../../products/ChannelSyncFeed";
 import { Info } from "lucide-react";
 import { toast } from "sonner";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
@@ -44,13 +45,14 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
   const [filters, setFilters] = useState<FeedProductFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
   const [quickId, setQuickId] = useState<string | null>(null);
-  const [view, setView] = useState<ProductView>("all");
+  // "sync" ürün görünümü değil, bu feed'in kanal gönderim akışı (Güncelleme Sırası) → ayrı tutulur.
+  const [view, setView] = useState<ProductView | "sync">("all");
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
-  const changeView = (v: string) => { setView(v as ProductView); setReloadKey((k) => k + 1); };
+  const changeView = (v: string) => { setView(v as ProductView | "sync"); setReloadKey((k) => k + 1); };
 
   const columns = useMemo<ColumnDef<FeedProductRow, unknown>[]>(() => [
     {
@@ -167,9 +169,11 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
           <TabsTrigger value="all">Tüm Ürünler <Badge variant="secondary" className="ml-1.5">{counts.all}</Badge></TabsTrigger>
           <TabsTrigger value="new">Yeni Gelenler <Badge variant="secondary" className="ml-1.5">{counts.new}</Badge></TabsTrigger>
           <TabsTrigger value="removed">Kaldırılanlar <Badge variant="secondary" className="ml-1.5">{counts.removed}</Badge></TabsTrigger>
+          <TabsTrigger value="sync">Güncelleme Sırası</TabsTrigger>
         </TabsList>
       </Tabs>
-      {view === "new" && newProductDays <= 0 && (
+      {view === "sync" && <ChannelSyncFeed feedId={feedId} />}
+      {view !== "sync" && view === "new" && newProductDays <= 0 && (
         <p className="mb-3 rounded-md bg-muted/50 p-3 text-sm text-muted-foreground">
           &quot;Yeni Ürün Gün Sayısı&quot; tanımlı değil. Feed düzenle → Eşleştirme sekmesinden bir değer girin (ör. 3).
         </p>
@@ -183,6 +187,7 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
           </span>
         </div>
       )}
+      {view !== "sync" && (
       <DataGrid<FeedProductRow>
         columns={columns}
         fetcher={(q: DataGridQuery) => fetchProductsPage(feedId, q, filters, view, newProductDays)}
@@ -203,6 +208,7 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
         reloadKey={reloadKey}
         initialData={reloadKey === 0 && view === "all" ? initialData : undefined}
       />
+      )}
       <Modal open={!!quickId} onClose={() => setQuickId(null)} title="Ürün Önizleme" className="max-w-3xl">
         {quickId && <ProductQuickView feedId={feedId} productId={quickId} />}
       </Modal>
