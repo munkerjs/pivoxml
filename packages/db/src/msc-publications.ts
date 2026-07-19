@@ -176,6 +176,22 @@ export async function listPublishedMscIds(tenantId: string): Promise<string[]> {
   });
 }
 
+/** Bir KANALA yayınlanmış MSC id'leri — o siteye ait ürünleri toplu zorla senkronlamak için. */
+export async function listChannelPublishedMscIds(tenantId: string, channelId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, m = schema.masterStockCards;
+    const rows = await tx.selectDistinct({ mscId: p.mscId })
+      .from(p).innerJoin(m, eq(m.id, p.mscId))
+      .where(and(
+        eq(p.channelId, channelId),
+        or(isNotNull(p.wooProductId), ne(p.externalSku, "")),
+        ne(p.status, "removed"),
+        isNull(m.deletedAt),
+      ));
+    return rows.map((r) => r.mscId);
+  });
+}
+
 /** Yayındaki (Woo) ürünlerin kural-eşleştirmesi için gereken alanları — fiyat kuralı değişince YALNIZ
  *  eşleşen ürünleri "bekliyor" işaretlemek için. channelId verilirse yalnız o kanalın yayınları. */
 export async function listPublishedMscMatchFields(tenantId: string, channelId: string | null): Promise<{ mscId: string; sku: string; category: string; brand: string; name: string }[]> {

@@ -4,14 +4,12 @@
 import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ChannelSyncFeedRow } from "@velocity/db";
-import { Info, Radio, RefreshCw, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { Info, Radio } from "lucide-react";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { confirmDialog } from "@/lib/confirm";
 import { timeAgo } from "@/lib/feeds/format";
-import { fetchChannelSyncFeed, fetchPendingSyncQueue, forceSyncAllPublished } from "./actions";
+import { fetchChannelSyncFeed, fetchPendingSyncQueue } from "./actions";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PendingSyncQueueRow } from "@velocity/db";
@@ -173,33 +171,8 @@ export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
     } },
   ], []);
 
-  const [syncingAll, setSyncingAll] = React.useState(false);
-  const runSyncAll = async () => {
-    if (!(await confirmDialog({
-      title: "Tüm yayınları siteye yeniden gönder",
-      text: "Yayındaki TÜM ürünlerin güncel fiyat/stoğu — DEĞİŞMESE bile — sitelere ZORLA yeniden gönderilecek (emin olmak / toplu düzeltme için). Arka planda çalışır; çok ürün varsa saatler sürebilir. NOT: WooCommerce'de Import WP gibi fiyat yazan başka bir eklenti açıksa gönderdiğimiz fiyatı yine ezebilir. Başlatılsın mı?",
-      confirmText: "Evet, başlat",
-    }))) return;
-    setSyncingAll(true);
-    try {
-      const r = await forceSyncAllPublished();
-      if (!r.ok) { toast.error(r.error ?? "Başlatılamadı"); return; }
-      if (r.count === 0) toast.info("Yayında ürün yok.");
-      else if (r.alreadyRunning) toast.info("Zaten çalışan bir toplu senkron var — o devam ediyor.");
-      else toast.success(`${r.count} ürün arka planda yeniden gönderilmeye başlandı. Gönderimler aşağıdaki geçmişte görünecek.`);
-    } catch { toast.error("Başlatılamadı — bağlantı hatası."); }
-    finally { setSyncingAll(false); }
-  };
-
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
-        <span className="text-xs text-muted-foreground"><strong className="text-foreground">Emin değil misin?</strong> Yayındaki tüm ürünlerin fiyat/stoğunu — değişmese bile — sitelere zorla yeniden gönder.</span>
-        <Button size="sm" variant="outline" onClick={runSyncAll} disabled={syncingAll}>
-          {syncingAll ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <RefreshCw className="mr-1.5 size-4" />}
-          Tüm Yayınları Yeniden Gönder
-        </Button>
-      </div>
       {/* GELECEK: henüz siteye gitmemiş, sıra bekleyen ürünler */}
       <PendingQueue live={live} feedId={feedId} />
 

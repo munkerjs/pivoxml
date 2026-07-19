@@ -1,7 +1,21 @@
 "use server";
-import { getChannelCredentials, getChannel, listChannelPublishedProductIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
+import { enqueueManualSync } from "@/lib/manualSync/queue";
+
+/** Bu SİTEYE yayınlanmış TÜM ürünlerin fiyat/stoğunu — last_synced'e bakmadan, değişmese bile — ZORLA
+ *  yeniden gönderir. Arka planda worker işler; kanal başına tek iş (üst üste basılırsa çalışan devam eder). */
+export async function forceSyncChannelPublished(channelId: string): Promise<{ ok: boolean; count?: number; alreadyRunning?: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId); // IDOR: kanal bu tenant'a mı ait
+  if (!ch) return { ok: false, error: "Kanal bulunamadı." };
+  const ids = await listChannelPublishedMscIds(tid, channelId);
+  if (ids.length === 0) return { ok: true, count: 0 };
+  const r = await enqueueManualSync({ tenantId: tid, trigger: "manual", channelId });
+  return { ok: true, count: ids.length, alreadyRunning: !r.queued };
+}
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";

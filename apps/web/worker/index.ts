@@ -113,8 +113,8 @@ const visibilityWorker = new Worker<VisibilityJob>(VISIBILITY_QUEUE, async (job)
 visibilityWorker.on("error", (e) => console.error("[ai-visibility-worker] error", e.message));
 
 const manualSyncWorker = new Worker<ManualSyncJob>(MANUAL_SYNC_QUEUE, async (job) => {
-  const { tenantId, scope } = job.data;
-  try { const r = await runManualSync(tenantId, scope ?? "feedless"); console.log(`[manual-sync] ${tenantId} (${scope ?? "feedless"})`, r); }
+  const { tenantId, scope, channelId } = job.data;
+  try { const r = await runManualSync(tenantId, scope ?? "feedless", channelId); console.log(`[manual-sync] ${tenantId} (${channelId ? `channel:${channelId}` : scope ?? "feedless"})`, r); }
   catch (e) { console.error(`[manual-sync] ${tenantId} hata`, (e as Error).message); }
 }, { connection, concurrency: 1 });
 manualSyncWorker.on("error", (e) => console.error("[manual-sync-worker] error", e.message));

@@ -21,7 +21,8 @@ import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
 import { ReconcileTab } from "./ReconcileTab";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, type WooProduct, type WooOrder } from "./actions";
+import { confirmDialog } from "@/lib/confirm";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
@@ -38,18 +39,41 @@ const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-
 
 export function SiteDetail({ channel }: { channel: ChannelRow }) {
   const initialTab = useSearchParams().get("tab") ?? "products";
+  const [syncingAll, setSyncingAll] = React.useState(false);
+  const runSyncAll = async () => {
+    if (!(await confirmDialog({
+      title: `${channel.name}: tüm yayınları yeniden gönder`,
+      text: "Bu SİTEYE yayınlanmış TÜM ürünlerin güncel fiyat/stoğu — DEĞİŞMESE bile — ZORLA yeniden gönderilecek (emin olmak / toplu düzeltme için). Arka planda çalışır; çok ürün varsa saatler sürebilir. NOT: WooCommerce'de Import WP gibi fiyat yazan başka bir eklenti açıksa gönderdiğimiz fiyatı yine ezebilir. Başlatılsın mı?",
+      confirmText: "Evet, başlat",
+    }))) return;
+    setSyncingAll(true);
+    try {
+      const r = await forceSyncChannelPublished(channel.id);
+      if (!r.ok) { toast.error(r.error ?? "Başlatılamadı"); return; }
+      if (r.count === 0) toast.info("Bu sitede yayında ürün yok.");
+      else if (r.alreadyRunning) toast.info("Bu site için zaten çalışan bir toplu senkron var — o devam ediyor.");
+      else toast.success(`${r.count} ürün arka planda yeniden gönderilmeye başlandı.`);
+    } catch { toast.error("Başlatılamadı — bağlantı hatası."); }
+    finally { setSyncingAll(false); }
+  };
   return (
     <div className="mx-auto max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
         <Link href="/channels"><ArrowLeft className="size-4" /> Siteler&apos;e Dön</Link>
       </Button>
-      <div className="mb-4">
-        <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
-        <div className="mt-1.5 flex flex-wrap items-center gap-3 text-sm">
-          <Badge variant="secondary">{channel.type === "smartstore" ? "SmartStore" : "WooCommerce"}</Badge>
-          {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
-          <a href={channel.storeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:underline">{channel.storeUrl} <ExternalLink className="size-3" /></a>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{channel.name}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-sm">
+            <Badge variant="secondary">{channel.type === "smartstore" ? "SmartStore" : "WooCommerce"}</Badge>
+            {channel.status ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}
+            <a href={channel.storeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:underline">{channel.storeUrl} <ExternalLink className="size-3" /></a>
+          </div>
         </div>
+        <Button size="sm" variant="outline" onClick={runSyncAll} disabled={syncingAll} title="Bu sitedeki tüm ürünlerin fiyat/stoğunu zorla yeniden gönder">
+          {syncingAll ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <RefreshCw className="mr-1.5 size-4" />}
+          Tüm Yayınları Yeniden Gönder
+        </Button>
       </div>
 
       <Tabs defaultValue={initialTab}>
