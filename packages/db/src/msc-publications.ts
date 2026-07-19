@@ -356,6 +356,46 @@ export async function markPublicationsPendingContent(tenantId: string, entries: 
   });
 }
 
+export interface PendingSyncQueueRow {
+  pubId: string; mscId: string; name: string; sku: string | null;
+  channelName: string; channelType: string;
+  pendingAt: Date | null; pendingFields: string[] | null;
+  syncAttempts: number; lastSyncAttemptAt: Date | null;
+}
+
+/**
+ * "Güncelleme Sırası" ekranı: bu müşterinin site senkronu BEKLEYEN yayınları.
+ * Backoff süzgeci BİLEREK yok — geri çekilmede bekleyenler de görünmeli ("kayboldu" sanılmasın);
+ * UI kalan süreyi lastSyncAttemptAt + 5dk×2^min(attempts,6) ile tahmin eder. */
+export async function listPendingSyncQueue(tenantId: string, limit = 200): Promise<PendingSyncQueueRow[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const rows = await tx.select({
+      pubId: p.id, mscId: p.mscId, name: schema.masterStockCards.name, sku: schema.masterStockCards.sku,
+      channelName: schema.channels.name, channelType: schema.channels.type,
+      pendingAt: p.pendingAt, pendingFields: p.pendingFields,
+      syncAttempts: p.syncAttempts, lastSyncAttemptAt: p.lastSyncAttemptAt,
+    })
+      .from(p)
+      .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, p.mscId))
+      .innerJoin(schema.channels, eq(schema.channels.id, p.channelId))
+      .where(and(
+        or(isNotNull(p.wooProductId), ne(p.externalSku, "")),
+        ne(p.status, "removed"),
+        eq(schema.channels.status, true),
+        isNull(schema.masterStockCards.deletedAt),
+        sql`(
+          ${p.pendingAt} is not null
+          or ((${p.updateFields} is null or ${p.updateFields} @> '["price"]'::jsonb) and ${p.lastSyncedPrice} is null)
+          or ((${p.updateFields} is null or ${p.updateFields} @> '["stock"]'::jsonb) and ${p.lastSyncedStock} is null)
+        )`,
+      ))
+      .orderBy(sql`${p.lastSyncAttemptAt} asc nulls first`, sql`${p.pendingAt} asc nulls last`)
+      .limit(limit);
+    return rows as PendingSyncQueueRow[];
+  });
+}
+
 /** Başarısız yazım denemesini kaydeder → üstel geri çekilme büyür (PENDING_SYNC seçimi seyrekleşir).
  *  İşaret SİLİNMEZ: iş kaybolmaz, yalnız bir sonraki deneme ötelenir.
  *  ensurePending: yaz-doğrula SAPMASINDA şart — last_synced o dalda Woo'nun gerçek değeriyle

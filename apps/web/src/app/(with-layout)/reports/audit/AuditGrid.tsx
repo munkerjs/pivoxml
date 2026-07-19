@@ -45,7 +45,17 @@ export function AuditGrid({ actionOptions }: { actionOptions: string[] }) {
         return <Badge variant={a.variant}>{a.label}</Badge>;
       },
     },
-    { id: "name", header: "Ürün / Varlık", cell: ({ row }) => <span className="text-sm font-medium">{row.original.meta?.name ?? row.original.entityId?.slice(0, 8) ?? "—"}</span> },
+    { id: "name", header: "Ürün / Varlık", cell: ({ row }) => {
+      const label = row.original.meta?.name ?? row.original.entityId?.slice(0, 8) ?? "—";
+      // MSC kaydıysa ürün detayına YENİ SEKMEDE git (raporda gezinme kaybolmasın).
+      if (row.original.entity === "msc" && row.original.entityId) {
+        return (
+          <a href={`/msc/${row.original.entityId}`} target="_blank" rel="noreferrer"
+             className="text-sm font-medium text-primary hover:underline">{label}</a>
+        );
+      }
+      return <span className="text-sm font-medium">{label}</span>;
+    } },
     {
       id: "detail", header: "Detay", cell: ({ row }) => {
         const m = row.original.meta;

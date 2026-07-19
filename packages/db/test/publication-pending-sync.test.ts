@@ -161,3 +161,19 @@ test("içerik işareti: alanlar BİRLEŞİR (iki ayrı senkronun alanları kaybo
   expect(after.pendingAt).toBeNull();
   expect(after.pendingFields).toBeNull();
 });
+
+test("Güncelleme Sırası (listPendingSyncQueue): backoff'takiler de GÖRÜNÜR — kullanıcı 'kayboldu' sanmasın", async () => {
+  const { markPublicationsPendingSync, bumpPublicationSyncAttempt, listPendingSyncQueue } = await import("../src/index");
+  const a = await mkPub("PS-QUEUE");
+
+  await markPublicationsPendingSync(tenantId, [a.mscId]);
+  await bumpPublicationSyncAttempt(tenantId, a.pubId); // backoff'a girdi (seçim listesinden düşer)
+
+  // Seçim listesi (gönderim) onu beklemeye aldı ama KUYRUK GÖRÜNÜMÜ göstermeye devam eder.
+  const queue = await listPendingSyncQueue(tenantId, 200);
+  const mine = queue.find((r) => r.pubId === a.pubId);
+  expect(mine).toBeDefined();
+  expect(mine!.syncAttempts).toBe(1);
+  expect(mine!.name).toBe("Ürün PS-QUEUE");
+  expect(mine!.channelName).toBe("Site");
+});

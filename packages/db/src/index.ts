@@ -52,9 +52,9 @@ export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChann
 export type { ChannelRow, ChannelInput, ChannelType, ChannelKind, ChannelAuthMethod, SmartMatchField, ChannelSettings, ReconcileSummary, ChannelCredentials, ChannelsPageQuery, ChannelDashboardStats } from "./channels";
 export { listChannelPublications, getChannelPublicationFacets } from "./msc-publications";
 export type { ChannelPublicationRow, ChannelPubFilter, ChannelPubFacets } from "./msc-publications";
-export { upsertPublication, getPublication, findPublicationByExternalSku, listPublicationsForMsc, listMscPublishTargets, getPublishFilterFacets, listPublishedMscIds, listFeedlessPublishedMscIds, listPublishedMscIdsByFeed, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPendingSitePublications, listPublishedMscsRemovedFromFeed, listChannelPublishedProductIds, setPublicationResult, setPublicationSynced, clearPublicationPending, bumpPublicationSyncAttempt, deletePublication } from "./msc-publications";
+export { upsertPublication, getPublication, findPublicationByExternalSku, listPublicationsForMsc, listMscPublishTargets, getPublishFilterFacets, listPublishedMscIds, listFeedlessPublishedMscIds, listPublishedMscIdsByFeed, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPendingSitePublications, listPendingSyncQueue, listPublishedMscsRemovedFromFeed, listChannelPublishedProductIds, setPublicationResult, setPublicationSynced, clearPublicationPending, bumpPublicationSyncAttempt, deletePublication } from "./msc-publications";
 export { getManualSyncSettings, setManualSyncSettings, listTenantsWithManualSync, setManualSyncLastRun, type ManualSyncSettings } from "./manual-sync";
-export type { PublicationRow, PublicationInput, PublicationStatus, MscPublishTarget, PublishTargetFilter, PublishFilterFacets } from "./msc-publications";
+export type { PublicationRow, PublicationInput, PublicationStatus, MscPublishTarget, PublishTargetFilter, PublishFilterFacets, PendingSyncQueueRow } from "./msc-publications";
 export {
   createNotification, createNotificationsForTenants, listMyNotifications, listMyNotificationsPage,
   unreadNotificationCount, listUserNotifications, countUserUnread, markNotificationRead, markAllNotificationsRead,

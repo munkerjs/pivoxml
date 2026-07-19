@@ -1,9 +1,16 @@
 "use server";
-import { listAllFeedProductsPage, listChannelSyncFeed, type PoolProductRow, type PoolProductFilters, type ProductView, type ChannelSyncFeedRow } from "@velocity/db";
+import { listAllFeedProductsPage, listChannelSyncFeed, listPendingSyncQueue, type PendingSyncQueueRow, type PoolProductRow, type PoolProductFilters, type ProductView, type ChannelSyncFeedRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
 
 /** "Güncelleme Sırası": tüm kanallara yapılan son gönderimler (canlı akış). */
+/** "Güncelleme Sırası": site senkronu bekleyen yayınlar (tahmini sıra bilgisiyle UI hesaplar). */
+export async function fetchPendingSyncQueue(): Promise<PendingSyncQueueRow[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return listPendingSyncQueue(tid, 200);
+}
+
 export async function fetchChannelSyncFeed(q: DataGridQuery): Promise<{ rows: ChannelSyncFeedRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };

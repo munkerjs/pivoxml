@@ -9,7 +9,8 @@ import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { timeAgo } from "@/lib/feeds/format";
-import { fetchChannelSyncFeed } from "./actions";
+import { fetchChannelSyncFeed, fetchPendingSyncQueue } from "./actions";
+import type { PendingSyncQueueRow } from "@velocity/db";
 
 type Variant = "default" | "secondary" | "destructive" | "outline" | "success";
 const ACTION: Record<string, { label: string; variant: Variant }> = {
@@ -27,6 +28,78 @@ const PLATFORM: Record<string, string> = {
   woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11",
 };
 const fmtTRY = (v: string | null) => (v == null ? "—" : `₺ ${Number(v).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`);
+
+const FIELD_TR: Record<string, string> = {
+  name: "Ad", shortDescription: "Kısa Açıklama", longDescription: "Uzun Açıklama",
+  metaTitle: "Meta Title", metaDescription: "Meta Description", weight: "Ağırlık", images: "Görseller",
+};
+
+/** Bekleyen yayının tahmini durumu. Backoff: sonraki deneme = son deneme + 5dk×2^min(deneme,6);
+ *  hiç denenmemişse sıradaki tur (feed kuyruğu ya da 5 dk'lık drain) alır. */
+function pendingEta(r: PendingSyncQueueRow): { label: string; variant: "secondary" | "outline" | "destructive" } {
+  if (!r.lastSyncAttemptAt) return { label: "Sırada — birkaç dk içinde", variant: "secondary" };
+  const nextMs = new Date(r.lastSyncAttemptAt).getTime() + 5 * 60_000 * Math.pow(2, Math.min(r.syncAttempts, 6));
+  const mins = Math.ceil((nextMs - Date.now()) / 60_000);
+  if (mins <= 0) return { label: `Sırada (${r.syncAttempts}. deneme sonrası)`, variant: "secondary" };
+  return { label: `Yeniden deneme ~${mins} dk sonra (${r.syncAttempts} başarısız)`, variant: "destructive" };
+}
+
+/** Sırada bekleyenler: verisi değişmiş, siteye yazılması KESİNLEŞMİŞ ama henüz gönderilmemiş yayınlar. */
+function PendingQueue({ live }: { live: boolean }) {
+  const [rows, setRows] = React.useState<PendingSyncQueueRow[] | null>(null);
+  React.useEffect(() => {
+    let stop = false;
+    const load = () => fetchPendingSyncQueue().then((r) => { if (!stop) setRows(r); }).catch(() => {});
+    load();
+    if (!live) return () => { stop = true; };
+    const t = setInterval(load, 5000);
+    return () => { stop = true; clearInterval(t); };
+  }, [live]);
+
+  if (rows == null) return null;
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-400">
+        <strong>Güncelleme sırası boş</strong> — verisi değişen tüm ürünler sitelere yazıldı. Yeni bir senkron değişiklik bulursa burada belirir.
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-md border">
+      <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-2">
+        <span className="text-sm font-medium">Sırada Bekleyenler <Badge variant="secondary" className="ml-1">{rows.length}{rows.length >= 200 ? "+" : ""}</Badge></span>
+        <span className="text-[11px] text-muted-foreground">Değişen veri siteye yazılana dek burada bekler; başarısız olan aralıklı yeniden denenir.</span>
+      </div>
+      <div className="max-h-72 overflow-auto">
+        <table className="w-full text-sm">
+          <tbody>
+            {rows.map((r) => {
+              const eta = pendingEta(r);
+              const fields = (r.pendingFields ?? []).map((f) => FIELD_TR[f] ?? f);
+              return (
+                <tr key={r.pubId} className="border-b last:border-0">
+                  <td className="px-3 py-1.5">
+                    <span className="font-medium">{r.name}</span>
+                    {r.sku && <span className="ml-1.5 text-xs text-muted-foreground">{r.sku}</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-1.5 text-xs text-muted-foreground">{PLATFORM[r.channelType] ?? r.channelType} · {r.channelName}</td>
+                  <td className="px-3 py-1.5">
+                    <span className="flex flex-wrap gap-1">
+                      <Badge variant="outline">Fiyat/Stok</Badge>
+                      {fields.map((f) => <Badge key={f} variant="outline">{f}</Badge>)}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-1.5"><Badge variant={eta.variant}>{eta.label}</Badge></td>
+                  <td className="whitespace-nowrap px-3 py-1.5 text-xs text-muted-foreground">{r.pendingAt ? timeAgo(r.pendingAt) : "ilk yayın bekliyor"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 export function ChannelSyncFeed() {
   const [reloadKey, setReloadKey] = React.useState(0);
@@ -83,6 +156,7 @@ export function ChannelSyncFeed() {
           <Radio className={`size-4 ${live ? "animate-pulse" : ""}`} /> {live ? "Canlı" : "Duraklatıldı"}
         </Button>
       </div>
+      <PendingQueue live={live} />
       <DataGrid<ChannelSyncFeedRow>
         columns={columns}
         fetcher={(q: DataGridQuery) => fetchChannelSyncFeed(q)}
