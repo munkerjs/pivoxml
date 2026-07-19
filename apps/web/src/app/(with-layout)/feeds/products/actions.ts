@@ -11,12 +11,13 @@ export async function fetchPendingSyncQueue(feedId?: string): Promise<PendingSyn
   return listPendingSyncQueue(tid, { limit: 200, feedId });
 }
 
-export async function fetchChannelSyncFeed(q: DataGridQuery, feedId?: string): Promise<{ rows: ChannelSyncFeedRow[]; total: number }> {
+export interface SyncFeedFilters { action?: string; note?: string; priceMin?: number; priceMax?: number }
+export async function fetchChannelSyncFeed(q: DataGridQuery, feedId?: string, extra?: SyncFeedFilters): Promise<{ rows: ChannelSyncFeedRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listChannelSyncFeed(tid, {
     pageIndex: q.pageIndex, pageSize: q.pageSize,
-    filter: { search: q.globalFilter || undefined, feedId },
+    filter: { search: q.globalFilter || undefined, feedId, action: extra?.action, note: extra?.note, priceMin: extra?.priceMin, priceMax: extra?.priceMax },
   });
 }
 

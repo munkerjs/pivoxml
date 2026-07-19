@@ -10,6 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { timeAgo } from "@/lib/feeds/format";
 import { fetchChannelSyncFeed, fetchPendingSyncQueue } from "./actions";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { PendingSyncQueueRow } from "@velocity/db";
 
 type Variant = "default" | "secondary" | "destructive" | "outline" | "success";
@@ -60,7 +62,12 @@ function PendingQueue({ live, feedId }: { live: boolean; feedId?: string }) {
   if (rows.length === 0) {
     return (
       <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-400">
-        <strong>Güncelleme sırası boş</strong> — verisi değişen tüm ürünler sitelere yazıldı. Yeni bir senkron değişiklik bulursa burada belirir.
+        <strong>Güncelleme sırası boş.</strong> Verisi değişip henüz siteye gitmemiş ürün yok.
+        <span className="mt-1 block text-emerald-700/80 dark:text-emerald-400/80">
+          Not: buraya yalnız <strong>bir sitede yayında olan</strong> ürünler girer. Senkron popup&apos;ındaki
+          &quot;X güncellendi&quot; sayısı <strong>havuza</strong> yazılan ürünü sayar; bunların yalnız yayınlanmış
+          olanları siteye gönderilir. Ürünler yayında değilse (veya çok hızlı gönderildiyse) bu liste boş görünür.
+        </span>
       </div>
     );
   }
@@ -101,9 +108,24 @@ function PendingQueue({ live, feedId }: { live: boolean; feedId?: string }) {
   );
 }
 
+const ACTION_OPTS = [
+  { value: "", label: "Tümü" },
+  { value: "price-stock", label: "Fiyat/Stok" },
+  { value: "publish", label: "Yayınlandı" },
+  { value: "unpublish", label: "Yayından Kaldırıldı" },
+  { value: "error", label: "Hata" },
+];
+
 export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
   const [reloadKey, setReloadKey] = React.useState(0);
   const [live, setLive] = React.useState(true);
+  // Gönderim Geçmişi filtreleri (uygulanan). draft = offcanvas'ta düzenlenen, henüz uygulanmamış.
+  const [flt, setFlt] = React.useState<{ action: string; note: string; priceMin: string; priceMax: string }>({ action: "", note: "", priceMin: "", priceMax: "" });
+  const [draft, setDraft] = React.useState(flt);
+  const activeCount = [flt.action, flt.note, flt.priceMin, flt.priceMax].filter((v) => v !== "").length;
+  const extra = { action: flt.action || undefined, note: flt.note || undefined, priceMin: flt.priceMin ? Number(flt.priceMin) : undefined, priceMax: flt.priceMax ? Number(flt.priceMax) : undefined };
+  const applyFlt = () => { setFlt(draft); setReloadKey((k) => k + 1); };
+  const clearFlt = () => { const e = { action: "", note: "", priceMin: "", priceMax: "" }; setDraft(e); setFlt(e); setReloadKey((k) => k + 1); };
   React.useEffect(() => {
     if (!live) return;
     const t = setInterval(() => setReloadKey((k) => k + 1), 3000);
@@ -136,9 +158,16 @@ export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
     { accessorKey: "salePrice", header: "Gönderilen Fiyat", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{fmtTRY(row.original.salePrice)}</span> },
     { accessorKey: "quantity", header: "Gönderilen Stok", enableSorting: false, cell: ({ row }) => <span className="tabular-nums">{row.original.quantity ?? "—"}</span> },
     { accessorKey: "source", header: "Kaynak", enableSorting: false, cell: ({ row }) => <span className="text-xs text-muted-foreground">{SOURCE[row.original.source] ?? row.original.source}</span> },
-    { accessorKey: "note", header: "Not", enableSorting: false, cell: ({ row }) => {
-      const n = row.original.note;
-      return n ? <span title={n} className="block max-w-[220px] truncate text-xs text-muted-foreground">{n}</span> : <span className="text-muted-foreground">—</span>;
+    { accessorKey: "note", header: "Ne Gönderildi", enableSorting: false, cell: ({ row }) => {
+      const r = row.original;
+      if (r.note) return <span title={r.note} className="block max-w-[240px] truncate text-xs text-muted-foreground">{r.note}</span>;
+      // Not boşsa gönderilen alanlardan türet (geriye dönük — eski kayıtlar için de çalışır).
+      const parts: string[] = [];
+      if (r.salePrice != null) parts.push("Fiyat");
+      if (r.quantity != null) parts.push("Stok");
+      return parts.length
+        ? <span className="text-xs text-muted-foreground">{parts.join(" + ")} güncellendi</span>
+        : <span className="text-muted-foreground">—</span>;
     } },
   ], []);
 
@@ -166,10 +195,36 @@ export function ChannelSyncFeed({ feedId }: { feedId?: string } = {}) {
       </div>
       <DataGrid<ChannelSyncFeedRow>
         columns={columns}
-        fetcher={(q: DataGridQuery) => fetchChannelSyncFeed(q, feedId)}
+        fetcher={(q: DataGridQuery) => fetchChannelSyncFeed(q, feedId, extra)}
         getRowId={(r) => r.id}
         reloadKey={reloadKey}
         searchPlaceholder="Ürün adı / SKU ara"
+        activeFilterCount={activeCount}
+        onApplyFilters={applyFlt}
+        onClearFilters={clearFlt}
+        filtersSlot={(
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>İşlem Tipi</Label>
+              <select value={draft.action} onChange={(e) => setDraft((d) => ({ ...d, action: e.target.value }))}
+                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
+                {ACTION_OPTS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Notta Ara</Label>
+              <Input value={draft.note} onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))} placeholder="ör. içerik, uygulamadı, name" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Gönderilen Fiyat Aralığı (₺)</Label>
+              <div className="flex items-center gap-2">
+                <Input type="number" value={draft.priceMin} onChange={(e) => setDraft((d) => ({ ...d, priceMin: e.target.value }))} placeholder="min" />
+                <span className="text-muted-foreground">—</span>
+                <Input type="number" value={draft.priceMax} onChange={(e) => setDraft((d) => ({ ...d, priceMax: e.target.value }))} placeholder="max" />
+              </div>
+            </div>
+          </div>
+        )}
       />
     </div>
   );
