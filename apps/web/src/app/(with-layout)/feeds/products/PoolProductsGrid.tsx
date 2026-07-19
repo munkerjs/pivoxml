@@ -52,13 +52,17 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   /** Rapor modu: tab'lar gizlenir, görünüm sabitlenir ve işleme alınmışlar dâhil edilir. */
   lockedView?: ProductView;
 }) {
-  // Filtre hafızası: sayfa yenilense / ürün detayına gidip dönülse de filtreler kaybolmasın.
-  // SSR-güvenli desen (MscGrid ile aynı): ilk render EMPTY (sunucuyla birebir — hydration hatası
-  // olmaz), kayıtlı filtreler mount SONRASI yüklenir. Rapor görünümleri (lockedView) ayrı anahtar.
-  const STORE_KEY = `poolgrid:filters:${lockedView ?? "main"}`;
-  const readStored = (): Draft => {
+  // "sync" ürün görünümü değil, kanal gönderim akışıdır → ProductView'e sığmaz, ayrı tutulur.
+  const [tab, setTab] = useState<ProductView | "sync">(lockedView ?? "all");
+  // Filtre hafızası: sayfa yenilense / detaya gidip dönülse de kaybolmasın. Anahtar GÖRÜNÜM (tab)
+  // bazlı: eskiden tek anahtardı, Kaldırılanlar'da girilen (tarih vb.) filtreler Tüm Ürünler'e
+  // sızıp grid'i GARANTİ BOŞ bırakıyordu. Her tab kendi filtresini hatırlar; tab değişince yeni
+  // görünümün kayıtlı filtresi yüklenir (yoksa boşalır) → sızıntı imkânsız.
+  // SSR-güvenli: ilk render EMPTY (hydration eşleşir), kayıtlı filtre mount SONRASI yüklenir.
+  const storeKey = (v: string) => `poolgrid:filters:${lockedView ?? "main"}:${v}`;
+  const readStored = (v: string): Draft => {
     if (typeof window === "undefined") return EMPTY;
-    try { const s = sessionStorage.getItem(STORE_KEY); if (s) return { ...EMPTY, ...(JSON.parse(s) as Partial<Draft>) }; } catch { /* yok say */ }
+    try { const s = sessionStorage.getItem(storeKey(v)); if (s) return { ...EMPTY, ...(JSON.parse(s) as Partial<Draft>) }; } catch { /* yok say */ }
     return EMPTY;
   };
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -66,13 +70,11 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   const [reloadKey, setReloadKey] = useState(0);
   const [hasStored, setHasStored] = useState(false);
   React.useEffect(() => {
-    const stored = readStored();
+    const stored = readStored(lockedView ?? "all");
     const f = toFilters(stored);
     if (Object.values(f).some((v) => v !== undefined)) { setDraft(stored); setFilters(f); setHasStored(true); setReloadKey((k) => k + 1); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // "sync" ürün görünümü değil, kanal gönderim akışıdır → ProductView'e sığmaz, ayrı tutulur.
-  const [tab, setTab] = useState<ProductView | "sync">(lockedView ?? "all");
   const [mscRow, setMscRow] = useState<PoolProductRow | null>(null);
   const view: ProductView = tab === "sync" ? "all" : tab;
   const activeView = lockedView ?? view;
@@ -81,15 +83,21 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const apply = () => {
     setFilters(toFilters(draft));
-    try { sessionStorage.setItem(STORE_KEY, JSON.stringify(draft)); } catch { /* yok say */ }
+    try { sessionStorage.setItem(storeKey(tab), JSON.stringify(draft)); } catch { /* yok say */ }
     setReloadKey((k) => k + 1);
   };
   const clear = () => {
     setDraft(EMPTY); setFilters({});
-    try { sessionStorage.removeItem(STORE_KEY); } catch { /* yok say */ }
+    try { sessionStorage.removeItem(storeKey(tab)); } catch { /* yok say */ }
     setReloadKey((k) => k + 1);
   };
-  const changeView = (v: string) => { setTab(v as ProductView | "sync"); setReloadKey((k) => k + 1); };
+  // Tab değişince YENİ görünümün kayıtlı filtresini yükle (yoksa boşalt) → görünümler arası sızıntı yok.
+  const changeView = (v: string) => {
+    setTab(v as ProductView | "sync");
+    const stored = readStored(v);
+    setDraft(stored); setFilters(toFilters(stored));
+    setReloadKey((k) => k + 1);
+  };
 
   const columns = useMemo<ColumnDef<PoolProductRow, unknown>[]>(() => [
     {
