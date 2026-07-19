@@ -77,8 +77,21 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
         set: {
           orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
           customerName: r.customerName, customerEmail: r.customerEmail, customerPhone: r.customerPhone, customerTaxId: r.customerTaxId,
-          currency: r.currency, totalAmount: str(r.totalAmount), costTotal: str(r.costTotal), profitTotal: str(r.profitTotal), commissionTotal: str(r.commissionTotal), shippingCost: str(r.shippingCost), profitSource: r.profitSource ?? null,
-          shippingAddress: r.shippingAddress, cargoProvider: r.cargoProvider, cargoTrackingNumber: r.cargoTrackingNumber,
+          currency: r.currency, totalAmount: str(r.totalAmount), shippingCost: str(r.shippingCost),
+          // NET KÂR DONAR: bir kez hesaplandıysa (mevcut değer NULL değil) sonraki 30 dk'lık senkronlar
+          // GÜNCEL kart maliyetiyle YENİDEN yazmasın — sipariş anındaki kâr korunur. Yalnız henüz
+          // hesaplanamamışsa (eşleşme yoktu → NULL) sonradan doldurulur. Eskiden koşulsuz eziliyor,
+          // eşleşme koparsa mevcut kâr NULL'a bile düşüyordu. (coalesce(mevcut, yeni) = existing öncelikli.)
+          costTotal: sql`coalesce(${o.costTotal}, ${str(r.costTotal)})`,
+          profitTotal: sql`coalesce(${o.profitTotal}, ${str(r.profitTotal)})`,
+          commissionTotal: sql`coalesce(${o.commissionTotal}, ${str(r.commissionTotal)})`,
+          profitSource: sql`coalesce(${o.profitSource}, ${r.profitSource ?? null})`,
+          shippingAddress: r.shippingAddress,
+          // KARGO KORUNUR: shipOrder'ın yazdığı takip no + sağlayıcı, senkron NULL getirince (Woo
+          // kargo bilgisi göndermez) SİLİNMESİN. Senkron dolu getirirse (Trendyol vb) güncellensin.
+          // (coalesce(yeni, mevcut) = excluded öncelikli ama NULL ezmez.)
+          cargoProvider: sql`coalesce(${r.cargoProvider ?? null}, ${o.cargoProvider})`,
+          cargoTrackingNumber: sql`coalesce(${r.cargoTrackingNumber ?? null}, ${o.cargoTrackingNumber})`,
           raw: r.raw as never, readOnly: r.readOnly, syncedAt: new Date(), updatedAt: new Date(),
         },
       }).returning({ id: o.id, isNew: sql<boolean>`(xmax = 0)` });
