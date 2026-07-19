@@ -1,12 +1,13 @@
 "use server";
 import {
-  listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, updateVisibilityTarget, deleteVisibilityTarget,
+  listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, countVisibilityTargets, updateVisibilityTarget, deleteVisibilityTarget,
   listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt,
   listVisibilityRuns, getLatestRunResults, visibilityTrend,
   listChannelsPage, getActiveAiConfigForTenant,
   type VisibilityTargetRow, type VisibilityPromptRow, type VisibilityRunRow, type VisibilityResultRow, type VisibilityTrendPoint,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { limitBlock } from "@/lib/planLimits";
 import { enqueueVisibility } from "@/lib/aiVisibility/queue";
 import { generateVisibilityPrompts } from "@/lib/aiVisibility/prompts";
 
@@ -56,6 +57,8 @@ export async function createTarget(channelId: string, brandAliases: string[]): P
   if (!domain) return { ok: false, error: "Sitenin geçerli bir adresi yok." };
   const aliases = brandAliases.map((a) => a.trim()).filter(Boolean);
   if (aliases.length === 0) return { ok: false, error: "En az bir marka adı girin." };
+  const lim = await limitBlock(tid, "maxAiVisibilityTargets", () => countVisibilityTargets(tid), "AI Görünürlük sitesi");
+  if (lim) return { ok: false, error: lim };
   try { const id = await createVisibilityTarget(tid, { channelId, domain, brandAliases: aliases }); return { ok: true, id }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }

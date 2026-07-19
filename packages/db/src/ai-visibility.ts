@@ -62,6 +62,14 @@ export async function createVisibilityTarget(tenantId: string, input: { channelI
   });
 }
 
+/** AI Görünürlük hedef (site) sayısı — paket limiti (maxAiVisibilityTargets) için. */
+export async function countVisibilityTargets(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.execute(sql`select count(*)::int as n from ai_visibility_targets`);
+    return Number(readRows(rows)[0]?.n ?? 0);
+  });
+}
+
 export async function updateVisibilityTarget(tenantId: string, id: string, patch: { brandAliases?: string[]; enabled?: boolean; weekly?: boolean }): Promise<void> {
   await withTenant(tenantId, (tx) => tx.update(schema.aiVisibilityTargets).set({ ...patch, updatedAt: new Date() }).where(eq(schema.aiVisibilityTargets.id, id)));
 }

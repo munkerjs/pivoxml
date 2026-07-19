@@ -412,6 +412,15 @@ export async function deleteMasterStockCards(tenantId: string, ids: string[]): P
   });
 }
 
+/** Aktif satış kartı sayısı — paket limiti (maxMscCards) için. Çöptekiler (deletedAt) sayılmaz. */
+export async function countMscCards(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select({ n: count() }).from(schema.masterStockCards)
+      .where(sql`${schema.masterStockCards.deletedAt} is null`);
+    return Number(r?.n ?? 0);
+  });
+}
+
 /** Çöp kutusuna taşı (soft delete). Yayını olsa bile taşınır; listelerden/senkrondan düşer, 30 gün sonra kalıcı silinir. */
 export async function softDeleteMscs(tenantId: string, ids: string[]): Promise<{ deleted: number }> {
   if (ids.length === 0) return { deleted: 0 };

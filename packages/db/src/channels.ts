@@ -173,6 +173,14 @@ export async function channelDashboardStats(tenantId: string): Promise<ChannelDa
   });
 }
 
+/** Kanal (site + pazaryeri) sayısı — paket limiti (maxChannels) için. */
+export async function countChannels(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select({ n: count() }).from(schema.channels);
+    return Number(r?.n ?? 0);
+  });
+}
+
 /** Sunucu tarafı WooCommerce çağrıları için çözülmüş kimlik bilgileri. */
 export async function getChannelCredentials(tenantId: string, id: string): Promise<ChannelCredentials | null> {
   return withTenant(tenantId, async (tx) => {

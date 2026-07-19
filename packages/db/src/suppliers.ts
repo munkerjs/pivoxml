@@ -89,6 +89,14 @@ export async function listSuppliersPage(tenantId: string, q: SuppliersPageQuery)
   });
 }
 
+/** Tedarikçi sayısı — paket limiti (maxSuppliers) için. */
+export async function countSuppliers(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select({ value: count() }).from(schema.suppliers);
+    return Number(r?.value ?? 0);
+  });
+}
+
 export async function createSupplier(tenantId: string, input: SupplierInput): Promise<SupplierRow> {
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.insert(schema.suppliers).values({

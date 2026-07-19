@@ -10,7 +10,10 @@ import { NewTarget } from "./NewTarget";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function AiVisibilityPage() {
+  const gate = await requireModule("ai_visibility"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [targets, channels] = await Promise.all([listTargets(), listChannelsForNew()]);

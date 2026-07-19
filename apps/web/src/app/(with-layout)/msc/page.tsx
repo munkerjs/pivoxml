@@ -8,7 +8,10 @@ import type { PrRule } from "@/lib/msc/pricingRules";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function MscListPage() {
+  const gate = await requireModule("msc"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [first, facets, ruleRows] = await Promise.all([

@@ -1,10 +1,12 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChannelsGrid } from "./ChannelsGrid";
+import { requireModule } from "@/lib/moduleGate";
 
 export const dynamic = "force-dynamic";
 
-export default function ChannelsPage() {
+export default async function ChannelsPage() {
+  const gate = await requireModule("channels"); if (gate) return gate;
   return (
     <div>
       <PageHeader title="Siteler" />

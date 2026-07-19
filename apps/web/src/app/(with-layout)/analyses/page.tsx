@@ -1,9 +1,11 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { AnalysesGrid } from "./AnalysesGrid";
+import { requireModule } from "@/lib/moduleGate";
 
 export const dynamic = "force-dynamic";
 
-export default function AnalysesPage() {
+export default async function AnalysesPage() {
+  const gate = await requireModule("product_analysis"); if (gate) return gate;
   return (
     <div>
       <PageHeader title="Ürün Analizleri" parent="Ürünler" />

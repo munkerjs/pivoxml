@@ -1,4 +1,4 @@
-import { logAiUsage, type ActiveAiConfig } from "@velocity/db";
+import { logAiUsage, getTenantLimit, countAiRequestsThisMonth, type ActiveAiConfig } from "@velocity/db";
 
 /** Her isteği arka planda loglar (başarı/başarısız, token'sız dahil); loglama üretimi ASLA bozmaz. */
 function recordUsage(cfg: ActiveAiConfig, inTok: number, outTok: number, feature?: string, status: "ok" | "error" = "ok") {
@@ -26,6 +26,14 @@ async function callApi(provider: string, url: string, init: RequestInit): Promis
  * opts.json=false → Gemini JSON modu KAPANIR (HTML/düz metin çıktıları için; varsayılan JSON modu açık). */
 export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000, opts?: { json?: boolean; feature?: string }): Promise<string> {
   const feature = opts?.feature;
+  // Paket kotası: aylık AI istek limiti (maxAiRequestsPerMonth). Tüm AI metin üretimi buradan geçer
+  // (blog/analiz/MSC içerik/worker), tek noktadan zorlanır. Limit tanımsız → sınırsız.
+  if (cfg.tenantId) {
+    const monthlyLimit = await getTenantLimit(cfg.tenantId, "maxAiRequestsPerMonth");
+    if (monthlyLimit != null && (await countAiRequestsThisMonth(cfg.tenantId)) >= monthlyLimit) {
+      throw new Error(`Aylık AI istek kotanız doldu (${monthlyLimit}). Paketinizi yükseltin ya da bir sonraki ayı bekleyin.`);
+    }
+  }
   try {
   if (cfg.provider === "anthropic") {
     const res = await callApi("Anthropic", "https://api.anthropic.com/v1/messages", {

@@ -7,7 +7,10 @@ import { CustomFieldsManager } from "./CustomFieldsManager";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function CustomFieldsPage() {
+  const gate = await requireModule("custom_fields"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [initial, channels] = await Promise.all([fetchCustomFields(), fetchWooChannelsForCf()]);

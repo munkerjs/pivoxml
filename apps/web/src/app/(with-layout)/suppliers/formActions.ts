@@ -1,9 +1,11 @@
 "use server";
 import { redirect } from "next/navigation";
-import { createSupplier, updateSupplier, type CompanyTypeKind } from "@velocity/db";
+import { createSupplier, updateSupplier, countSuppliers, type CompanyTypeKind } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { limitBlock } from "@/lib/planLimits";
 
-export async function saveSupplier(formData: FormData): Promise<void> {
+/** Kaydeder; başarıda /suppliers'a yönlendirir. Paket limiti dolarsa hata metniyle döner (yönlendirmez). */
+export async function saveSupplier(formData: FormData): Promise<{ ok: false; error: string } | undefined> {
   const tenantId = await currentTenantId();
   if (!tenantId) redirect("/login");
   const id = String(formData.get("id") ?? "");
@@ -34,6 +36,10 @@ export async function saveSupplier(formData: FormData): Promise<void> {
     employeeCount: num("employeeCount"),
   };
   if (id) await updateSupplier(tenantId, id, data);
-  else await createSupplier(tenantId, data);
+  else {
+    const lim = await limitBlock(tenantId, "maxSuppliers", () => countSuppliers(tenantId), "tedarikçi");
+    if (lim) return { ok: false, error: lim };
+    await createSupplier(tenantId, data);
+  }
   redirect("/suppliers");
 }

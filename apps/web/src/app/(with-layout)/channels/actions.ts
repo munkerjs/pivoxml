@@ -1,10 +1,11 @@
 "use server";
 import {
   listChannelsPage, createChannel, updateChannel, deleteChannels as dbDeleteChannels,
-  getChannelCredentials, setChannelConnected, setChannelSettings,
+  getChannelCredentials, setChannelConnected, setChannelSettings, countChannels,
   type ChannelRow, type ChannelInput, type ChannelAuthMethod, type ChannelType, type ChannelCredentials,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { limitBlock } from "@/lib/planLimits";
 import { testWooConnection, type WooTestResult } from "@/lib/woo/client";
 import { testSmartConnection } from "@/lib/smartstore/client";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
@@ -32,6 +33,10 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
     status: formData.get("status") === "on",
   };
   if (!input.name) return { ok: false, error: "Site adı zorunludur." };
+  if (!id) {
+    const lim = await limitBlock(tid, "maxChannels", () => countChannels(tid), "kanal");
+    if (lim) return { ok: false, error: lim };
+  }
   const cid = id ? (await updateChannel(tid, id, input), id) : (await createChannel(tid, input)).id;
   // Ücretsiz kargo eşiği settings jsonb'de saklanır (₺, KDV dahil). Boş/negatif → 0 (kapalı).
   const fsRaw = parseFloat(String(formData.get("freeShippingThreshold") ?? ""));

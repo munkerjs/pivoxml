@@ -7,7 +7,10 @@ import { PoolProductsGrid } from "./PoolProductsGrid";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function FeedProductPoolPage() {
+  const gate = await requireModule("products"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [first, facets, counts] = await Promise.all([

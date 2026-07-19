@@ -56,6 +56,14 @@ export async function updateFeed(tenantId: string, id: string, patch: Partial<Fe
   });
 }
 
+/** Feed sayısı — paket limiti (maxFeeds) için. */
+export async function countFeeds(tenantId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const [r] = await tx.select({ n: count() }).from(schema.supplierFeeds);
+    return Number(r?.n ?? 0);
+  });
+}
+
 /** Çalıştırma sonrası lastRunAt'i şimdiye çeker (zamanlayıcı tekrarını önler). */
 export async function setFeedLastRun(tenantId: string, id: string): Promise<void> {
   await withTenant(tenantId, async (tx) => {

@@ -4,7 +4,10 @@ import { AiSettingsForm } from "./AiSettingsForm";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function AiToolPage() {
+  const gate = await requireModule("ai_integrations"); if (gate) return gate;
   const { models, settings } = await getAiToolData();
   return (
     <div>

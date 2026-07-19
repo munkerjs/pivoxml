@@ -7,7 +7,10 @@ import { PricingRulesClient } from "./PricingRulesClient";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function PricingRulesPage() {
+  const gate = await requireModule("pricing_rules"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [rules, { rows: channels }, facets] = await Promise.all([

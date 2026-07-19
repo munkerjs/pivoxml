@@ -1,6 +1,7 @@
 "use server";
-import { logAuditEvents, getMasterStockCard as _getMscForAudit } from "@velocity/db";
+import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
+import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
@@ -26,6 +27,8 @@ export async function createManualMsc(input: ManualMscInput): Promise<{ ok: bool
   if (!tid) return { ok: false, error: "Oturum yok." };
   const name = (input.name ?? "").trim();
   if (!name) return { ok: false, error: "Ürün adı zorunlu." };
+  const lim = await limitBlock(tid, "maxMscCards", () => countMscCards(tid), "satış kartı");
+  if (lim) return { ok: false, error: lim };
   // Mükerrer kontrolü: aynı SKU veya barkod başka bir üründe varsa engelle (çöplük olmasın).
   const sku = input.sku?.trim() || null;
   const barcode = input.barcode?.trim() || null;

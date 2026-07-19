@@ -63,6 +63,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
         setSaving(true);
         try {
           const res = await saveFeed(fd);
+          if (!res.ok) { toast.error(res.error ?? "Kaydedilemedi"); return; }
           if (feed) { toast.success("Değişiklikler kaydedildi"); router.refresh(); }
           else { toast.success("Feed oluşturuldu"); router.push(`/feeds/${res.id}`); }
         } catch { toast.error("Kaydedilemedi"); }

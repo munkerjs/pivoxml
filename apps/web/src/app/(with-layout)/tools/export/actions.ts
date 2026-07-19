@@ -5,11 +5,12 @@ import {
   createExportFeed, updateExportFeed, deleteExportFeeds, listExportFeeds, getExportFeed,
   addExportItems, updateExportItemMargin, removeExportItems, listExportItems,
   listMasterStockCardsPage, listMscForExportRules,
-  listAllFeedProductsPage, bulkCreateMscFromProducts, listMscIdsBySourceProducts,
+  listAllFeedProductsPage, bulkCreateMscFromProducts, listMscIdsBySourceProducts, countMscCards,
   listAllShopProducts, takeIntoCatalog, rotateExportToken, getExportGeneratedXml,
   type ExportFeedRow, type ExportFeedInput, type ExportItemRow, type ExportRules,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { limitBlock } from "@/lib/planLimits";
 import { generateExportXml } from "@/lib/exportFeeds/generate";
 import { removeExportImages } from "@/lib/exportFeeds/images";
 
@@ -164,6 +165,8 @@ export async function addPoolItemsAction(
   const tid = await currentTenantId();
   if (!tid) return NO_SESSION;
   if (!poolIds.length) return { ok: false, error: "Ürün seçilmedi." };
+  const lim = await limitBlock(tid, "maxMscCards", () => countMscCards(tid), "satış kartı");
+  if (lim) return { ok: false, error: lim };
   try {
     await bulkCreateMscFromProducts(tid, poolIds); // idempotent — zaten çevrilmişleri atlar
     const mscIds = await listMscIdsBySourceProducts(tid, poolIds);
@@ -191,6 +194,8 @@ export async function addShopItemsAction(
   const tid = await currentTenantId();
   if (!tid) return NO_SESSION;
   if (!shopIds.length) return { ok: false, error: "Ürün seçilmedi." };
+  const lim = await limitBlock(tid, "maxMscCards", () => countMscCards(tid), "satış kartı");
+  if (lim) return { ok: false, error: lim };
   try {
     const mscIds: string[] = [];
     for (const id of shopIds) {

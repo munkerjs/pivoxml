@@ -1,9 +1,11 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { CompetitorsView } from "./CompetitorsView";
+import { requireModule } from "@/lib/moduleGate";
 
 export const dynamic = "force-dynamic";
 
-export default function CompetitorsPage() {
+export default async function CompetitorsPage() {
+  const gate = await requireModule("competitor_tracking"); if (gate) return gate;
   return (
     <div>
       <PageHeader title="Rakip Fiyat Takibi" parent="Fiyat Kuralları" parentHref="/pricing-rules" />

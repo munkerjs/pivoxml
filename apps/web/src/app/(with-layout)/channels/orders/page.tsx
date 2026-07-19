@@ -8,7 +8,10 @@ import { AllOrders } from "./AllOrders";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function AllOrdersPage() {
+  const gate = await requireModule("orders"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site" });

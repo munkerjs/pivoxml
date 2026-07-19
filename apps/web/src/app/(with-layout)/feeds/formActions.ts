@@ -1,7 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
-import { createFeed, updateFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, type MatchMethod, type FeedCurrency } from "@velocity/db";
+import { createFeed, updateFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, countFeeds, type MatchMethod, type FeedCurrency } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { limitBlock } from "@/lib/planLimits";
 
 /** Çıkış IP'si önbelleği — tespit dış servise gider, her açılışta çağrılmasın. */
 let ipCache: { ip: string; at: number } | null = null;
@@ -30,7 +31,7 @@ export async function getServerOutboundIp(): Promise<{ ip: string | null; source
   }
 }
 
-export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: string }> {
+export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: string; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const id = String(formData.get("id") ?? "");
@@ -81,6 +82,8 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     await applyFeedDefaultMarginToMscs(tid, id);
     return { ok: true, id };
   }
+  const lim = await limitBlock(tid, "maxFeeds", () => countFeeds(tid), "feed");
+  if (lim) return { ok: false, id: "", error: lim };
   const created = await createFeed(tid, data);
   return { ok: true, id: created.id };
 }

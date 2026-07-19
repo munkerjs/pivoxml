@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { toast } from "sonner";
 import { saveSupplier } from "./formActions";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -19,7 +20,7 @@ export function SupplierForm({ supplier }: { supplier?: SupplierRow }) {
   const s = supplier;
 
   return (
-    <form action={async (fd) => { setSaving(true); await saveSupplier(fd); }} className="space-y-6">
+    <form action={async (fd) => { setSaving(true); const r = await saveSupplier(fd); if (r && !r.ok) { toast.error(r.error); setSaving(false); } }} className="space-y-6">
       {s && <input type="hidden" name="id" value={s.id} />}
       <Tabs defaultValue="general">
         <TabsList className="flex-wrap">

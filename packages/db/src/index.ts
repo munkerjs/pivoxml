@@ -18,9 +18,9 @@ export type { CustomPricingConfig, CustomPricingDim, CustomPricingModule } from 
 export { parseTcmbUsdTry, convertUsdToTry, getTryRate, parseTcmbRate, getTcmbRate } from "./fx";
 export { isDiscountActive, priceForCycle } from "./pricing";
 export type { CyclePricing } from "./pricing";
-export { listSuppliersPage, createSupplier, updateSupplier, deleteSuppliers, getSupplier } from "./suppliers";
+export { listSuppliersPage, createSupplier, updateSupplier, deleteSuppliers, getSupplier, countSuppliers } from "./suppliers";
 export type { SupplierRow, SupplierInput, SuppliersPageQuery, CompanyTypeKind } from "./suppliers";
-export { createFeed, updateFeed, getFeed, getFeedAuthPassword, deleteFeeds, listFeedsPage, getFeedSampleCache, setFeedSampleCache, setFeedLastRun, listScheduledFeeds, listScheduledFeedsAdmin, listFeedsForCalendar, setFeedScheduleStatus, getFeedTenant } from "./feeds";
+export { createFeed, updateFeed, getFeed, getFeedAuthPassword, deleteFeeds, listFeedsPage, getFeedSampleCache, setFeedSampleCache, setFeedLastRun, listScheduledFeeds, listScheduledFeedsAdmin, listFeedsForCalendar, setFeedScheduleStatus, getFeedTenant, countFeeds } from "./feeds";
 export type { FeedRow, FeedListRow, FeedInput, FeedsPageQuery, FeedSampleCache, ScheduledFeed, ScheduledFeedAdmin, CalendarFeed } from "./feeds";
 export * from "./feeds-catalog";
 export * from "./feeds-transforms";
@@ -45,10 +45,10 @@ export {
 export type { FeedRunRow, FeedRunEventRow, FeedRunEventInput, RunTrigger, RunStatus, RunEventType, FinishRunPatch, RunEventsPageQuery, RunEventFilters, FeedRunsPageQuery, ResourceUsageRow } from "./feeds-runs";
 export { createDevNote, listDevNotes, deleteDevNote, devNotesToMarkdown } from "./devnotes";
 export type { DevNoteRow, DevNoteInput, DevNoteFilter } from "./devnotes";
-export { createMasterStockCard, updateMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, purgeExpiredMscTrash, bulkBumpMscMargin, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, convertFeedFixedZeroToPercent, getMscFacets, suspiciousMscCounts, getBrandCategoryFacets, searchMscBySku, searchMscForDiscover, findMscBySkuOrBarcode, listMscsByIdsOrSkus, listPublishedProductLinks, listPublishedProductLinksForChannel, listMscMarginsForChannel, listChannelWooToMsc, listRemovedPublications, mscFinanceSummary, mscCountBySupplier } from "./msc";
+export { createMasterStockCard, updateMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, purgeExpiredMscTrash, bulkBumpMscMargin, getMscBySourceProduct, getMasterStockCard, listMasterStockCards, listMasterStockCardsPage, bulkCreateMscFromProducts, propagateFeedToMscs, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, convertFeedFixedZeroToPercent, getMscFacets, suspiciousMscCounts, getBrandCategoryFacets, searchMscBySku, searchMscForDiscover, findMscBySkuOrBarcode, listMscsByIdsOrSkus, listPublishedProductLinks, listPublishedProductLinksForChannel, listMscMarginsForChannel, listChannelWooToMsc, listRemovedPublications, mscFinanceSummary, mscCountBySupplier, countMscCards } from "./msc";
 export type { PropagateResult } from "./msc";
 export type { MscInput, MscRow, MscMarginType, MscPageQuery, MscFilters, MscFacets, SuspiciousMscCounts, BrandCategoryFacets, MscSkuHit, MscDiscoverHit, RemovedPublicationRow, MscFinanceSummary } from "./msc";
-export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, getChannelForWebhook, setChannelConnected, setChannelSettings, channelDashboardStats, MARKETPLACE_TYPES, isMarketplaceType } from "./channels";
+export { createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, getChannelForWebhook, setChannelConnected, setChannelSettings, channelDashboardStats, countChannels, MARKETPLACE_TYPES, isMarketplaceType } from "./channels";
 export type { ChannelRow, ChannelInput, ChannelType, ChannelKind, ChannelAuthMethod, SmartMatchField, ChannelSettings, ReconcileSummary, ChannelCredentials, ChannelsPageQuery, ChannelDashboardStats } from "./channels";
 export { listChannelPublications, getChannelPublicationFacets } from "./msc-publications";
 export type { ChannelPublicationRow, ChannelPubFilter, ChannelPubFacets } from "./msc-publications";
@@ -75,7 +75,7 @@ export {
 export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage, PlatformStats } from "./tenantsAdmin";
 export {
   createAiModel, updateAiModel, getAiModel, listAiModels, deleteAiModels,
-  logAiUsage, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
+  logAiUsage, countAiRequestsThisMonth, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
   aiUsageDailyForTenant, aiCostByModelForTenant,
 } from "./ai";
 export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiUsageRow, AiUsagePageQuery, AiCostByModel, AiCostByTenant, AiDailyPoint } from "./ai";
@@ -116,7 +116,7 @@ export { saveCarrierIntegration, getCarrierIntegrationMasked, getCarrierForShipp
 export type { CarrierIntegrationInput, CarrierIntegrationMasked, CarrierForShipping, ShippingCarrierOption, OrderShipmentInput, OrderShipmentRow } from "./shipping-integration";
 export { listCustomFields, createCustomField, updateCustomField, deleteCustomField } from "./custom-fields";
 export type { CustomFieldRow, CustomFieldInput } from "./custom-fields";
-export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";
+export { listVisibilityTargets, getVisibilityTarget, createVisibilityTarget, countVisibilityTargets, updateVisibilityTarget, deleteVisibilityTarget, setVisibilityLastRun, listVisibilityPrompts, addVisibilityPrompts, updateVisibilityPrompt, deleteVisibilityPrompt, createVisibilityRun, insertVisibilityResults, finishVisibilityRun, listVisibilityRuns, getLatestRunResults, visibilityTrend, listScheduledVisibilityTargets } from "./ai-visibility";
 export type { VisibilityTargetRow, VisibilityPromptRow, VisibilityRunRow, VisibilityResultRow, VisibilityTrendPoint } from "./ai-visibility";
 export { clearReconcileItems, insertReconcileItems, linkExistingAdoptions, listReconcileItemsPage, listReconcileItemsForTenant, getReconcileItemsMeta, getReconcileAgg, recomputeReconcileFromPool, applyNameSimilarity, listMatchCandidates, resolveReconcileMatch, RECONCILE_NAME_SIM_MIN } from "./channel-reconcile";
 export type { ReconcileItemInput, ReconcileItemRow, ReconcileQuery, ReconcileFilter, ReconcileAgg, MatchCandidate, MatchResolveView, MatchResolveAction } from "./channel-reconcile";

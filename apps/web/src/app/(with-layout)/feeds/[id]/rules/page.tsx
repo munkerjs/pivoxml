@@ -8,7 +8,10 @@ import { RulesTable } from "./RulesTable";
 
 const ACTION_LABELS: Record<string, string> = Object.fromEntries(ACTION_TYPES.map((a) => [a.key, a.label]));
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function FeedRulesPage({ params }: { params: Promise<{ id: string }> }) {
+  const gate = await requireModule("rules"); if (gate) return gate;
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const { id } = await params;

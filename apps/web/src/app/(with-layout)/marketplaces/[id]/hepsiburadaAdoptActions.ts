@@ -1,6 +1,6 @@
 "use server";
 // Hepsiburada Devralma: HB'deki ürünleri tarayıp yerel katalogda OLMAYANLARI manuel MSC olarak oluşturur.
-import { getChannelCredentials, findMscBySkuOrBarcode, createMasterStockCard, upsertPublication, setPublicationResult, getPublication, insertSyncLogs } from "@velocity/db";
+import { getChannelCredentials, findMscBySkuOrBarcode, createMasterStockCard, upsertPublication, setPublicationResult, getPublication, insertSyncLogs, getTenantLimit, countMscCards } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
 
@@ -41,12 +41,17 @@ export async function hbAdoptCreate(channelId: string, items: { barcode: string;
   try {
     const m = await creds(channelId);
     if (!m) return { ok: false, error: "Hepsiburada kanalı bulunamadı." };
-    let created = 0, skipped = 0;
+    // Paket satış kartı limiti: kalan kapasite kadar devral; kalanı "limit" olarak atla.
+    const limit = await getTenantLimit(m.tid, "maxMscCards");
+    let capacity = limit == null ? Infinity : Math.max(0, limit - await countMscCards(m.tid));
+    let created = 0, skipped = 0, limited = 0;
     for (const it of items) {
       const sku = (it.merchantSku || "").trim();
       const barcode = (it.barcode || "").trim();
       const hit = await findMscBySkuOrBarcode(m.tid, sku, barcode);
       if (hit) { skipped++; continue; } // zaten katalogda
+      if (capacity <= 0) { limited++; continue; } // paket limiti doldu
+      capacity--;
       const { id } = await createMasterStockCard(m.tid, {
         name: (it.name || sku || barcode || "Ürün").slice(0, 300),
         barcode: barcode || null, sku: sku || null,
@@ -62,6 +67,6 @@ export async function hbAdoptCreate(channelId: string, items: { barcode: string;
       await insertSyncLogs(m.tid, [{ channelId, mscId: id, sku: key, action: "link", source: "adopt", note: "Hepsiburada'dan devralındı (manuel kart)" }]).catch(() => {});
       created++;
     }
-    return { ok: true, created, skipped };
+    return { ok: true, created, skipped, error: limited > 0 ? `Paket satış kartı limitiniz (${limit}) doldu; ${limited} ürün devralınamadı. Paketinizi yükseltin.` : undefined };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

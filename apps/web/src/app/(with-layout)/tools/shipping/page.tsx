@@ -4,7 +4,10 @@ import { ShippingManager } from "./ShippingManager";
 
 export const dynamic = "force-dynamic";
 
+import { requireModule } from "@/lib/moduleGate";
+
 export default async function ShippingToolPage() {
+  const gate = await requireModule("shipping"); if (gate) return gate;
   const carriers = await getCarriers();
   return (
     <div>

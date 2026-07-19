@@ -1,7 +1,7 @@
 "use server";
 // Pazaryeri server action'ları — kimlikler şifreli saklanır, client'a asla dönmez.
 import {
-  createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
+  createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected, countChannels,
   listSyncLogsPage, deleteSyncLogs, clearSyncLogs, listMscPublishTargets, getPublishFilterFacets,
   listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, deleteCommissions, setCommissionRateForIds, findCommissionRate, getActiveAiConfigForTenant,
   findPublicationByExternalSku, setPublicationResult, getPublication, getMasterStockCard, upsertPublication, insertSyncLogs,
@@ -10,6 +10,7 @@ import {
   type ChannelPublicationRow, type ChannelPubFilter, type ChannelPubFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
+import { limitBlock } from "@/lib/planLimits";
 import { marketplaceExVatPrice, marketplaceSalePrice, marketplaceQuantity, mscPricingOf } from "@/lib/msc/publishCore";
 import { pdfToText } from "@/lib/pdf";
 import { extractCommissionsFromText, type ParsedCommission } from "@/lib/marketplace/commissionImport";
@@ -44,6 +45,8 @@ export async function createMarketplace(input: MarketplaceInput): Promise<{ ok: 
   if ((meta?.sellerIdRequired ?? true) && !input.sellerId.trim()) return { ok: false, error: `${meta?.sellerIdLabel ?? "Satıcı ID"} zorunlu.` };
   const keyRequired = meta?.apiKeyRequired !== false;
   if ((keyRequired && !input.apiKey) || !input.apiSecret) return { ok: false, error: keyRequired ? "API Key ve Secret zorunlu." : `${meta?.apiSecretLabel ?? "Gizli anahtar"} zorunlu.` };
+  const lim = await limitBlock(tid, "maxChannels", () => countChannels(tid), "kanal");
+  if (lim) return { ok: false, error: lim };
   try {
     const { id } = await createChannel(tid, {
       name: input.name.trim(), type: input.type, storeUrl: "", authMethod: "rest_api",
