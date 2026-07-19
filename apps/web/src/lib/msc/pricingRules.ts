@@ -20,7 +20,12 @@ function opMatch(left: string, op: PrOperator, right: string): boolean {
   const l = norm(left);
   if (op === "in_list" || op === "not_in_list") {
     const set = right.split(",").map(norm).filter(Boolean);
-    const has = set.includes(l);
+    // Ürünün kendi değeri de virgüllü ÇOKLU olabilir (feed breadcrumb'ı: "Dosyalama,Klasör,Büro Klasörü").
+    // Tüm metni tek parça sanıp tam-eşitlik aramak yerine ürünün HER parçasını listeyle KESİŞTİR; böylece
+    // çok-kategorili ürünler "listede var" kuralına doğru eşleşir. Tek-değerli ürün davranışı aynı kalır
+    // (virgül yoksa leftParts=[l] → set.includes(l) ile birebir aynı) → geriye uyumlu.
+    const leftParts = (left ?? "").split(",").map(norm).filter(Boolean);
+    const has = leftParts.some((lp) => set.includes(lp));
     return op === "in_list" ? has : !has;
   }
   const r = norm(right);
