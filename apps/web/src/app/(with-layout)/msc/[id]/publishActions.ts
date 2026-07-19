@@ -12,7 +12,7 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
-  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, marketplaceSalePrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, marketplaceSalePrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf, toAbsoluteImage,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -47,12 +47,7 @@ async function errMsg(res: Response): Promise<string> {
  * WooCommerce görseli URL'den indirir → mutlak + erişilebilir URL şart.
  * http(s) mutlak → aynen. Göreli (/uploads/...) → BASE_URL ile mutlaklaştır; yoksa null (atla).
  */
-function toAbsoluteImage(u: string): string | null {
-  if (/^https?:\/\//i.test(u)) return u;
-  const base = (process.env.BASE_URL || process.env.PUBLIC_APP_URL || process.env.APP_URL || "").trim();
-  if (u.startsWith("/") && /^https?:\/\//i.test(base)) return base.replace(/\/+$/, "") + u;
-  return null; // mutlaklaştırılamayan göreli görsel → WooCommerce indiremez, atla
-}
+// toAbsoluteImage artık publishCore'dan geliyor (içerik senkronu ile TEK kaynak).
 
 export async function fetchWooTaxonomy(channelId: string): Promise<{ ok: boolean; brands: WooTerm[]; categories: WooCategory[]; taxClasses: WooTaxClass[]; error?: string }> {
   const { c } = await cred(channelId);

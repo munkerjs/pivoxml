@@ -144,3 +144,20 @@ test("removed yayın işaretlenmez; drain listesi bekleyeni tenant'ıyla görür
   expect(mine.map((p) => p.mscId)).toContain(live.mscId);
   expect(mine.map((p) => p.mscId)).not.toContain(removed.mscId);
 });
+
+test("içerik işareti: alanlar BİRLEŞİR (iki ayrı senkronun alanları kaybolmaz), clear ikisini de sıfırlar", async () => {
+  const { markPublicationsPendingContent, clearPublicationPending } = await import("../src/index");
+  const a = await mkPub("PS-CONT");
+
+  await markPublicationsPendingContent(tenantId, [{ id: a.mscId, fields: ["name", "images"] }]);
+  await markPublicationsPendingContent(tenantId, [{ id: a.mscId, fields: ["longDescription", "name"] }]);
+
+  const r = await pubRow(a.pubId);
+  expect(r.pendingAt).not.toBeNull();
+  expect([...(r.pendingFields ?? [])].sort()).toEqual(["images", "longDescription", "name"]); // merge + dedup
+
+  await clearPublicationPending(tenantId, a.pubId, r.pendingAt);
+  const after = await pubRow(a.pubId);
+  expect(after.pendingAt).toBeNull();
+  expect(after.pendingFields).toBeNull();
+});

@@ -312,13 +312,47 @@ export async function markPublicationsPendingSync(tenantId: string, mscIds: stri
 export async function clearPublicationPending(tenantId: string, id: string, expectedPendingAt: Date | null): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.update(schema.mscPublications)
-      .set({ pendingAt: null, syncAttempts: 0, lastSyncAttemptAt: null })
+      .set({ pendingAt: null, pendingFields: null, syncAttempts: 0, lastSyncAttemptAt: null })
       .where(and(
         eq(schema.mscPublications.id, id),
         expectedPendingAt == null
           ? isNull(schema.mscPublications.pendingAt)
-          : eq(schema.mscPublications.pendingAt, expectedPendingAt),
+          // ms hassasiyetli kıyas: JS Date ms tutar, Postgres µs tutabilir — birebir eq
+          // mikrosaniye farkı yüzünden meşru temizliği de reddederdi.
+          : sql`date_trunc('milliseconds', ${schema.mscPublications.pendingAt}) = date_trunc('milliseconds', ${expectedPendingAt.toISOString()}::timestamptz)`,
       ));
+  });
+}
+
+/**
+ * İçerik alanı değişen MSC'lerin yayınlarını işaretler: pending_at + değişen alan adları
+ * pending_fields'e BİRLEŞTİRİLİR (önceki bekleyen alanlar kaybolmaz — iki ayrı senkronda ayrı
+ * alanlar değiştiyse ikisi de gider). Aynı kalıcı-kuyruk/CAS/backoff mekanizmasını paylaşır. */
+export async function markPublicationsPendingContent(tenantId: string, entries: { id: string; fields: string[] }[]): Promise<void> {
+  if (entries.length === 0) return;
+  // Aynı alan kümesine sahip MSC'leri grupla → grup başına tek UPDATE.
+  const groups = new Map<string, string[]>();
+  for (const e of entries) {
+    const key = JSON.stringify([...e.fields].sort());
+    groups.set(key, [...(groups.get(key) ?? []), e.id]);
+  }
+  await withTenant(tenantId, async (tx) => {
+    for (const [key, ids] of groups) {
+      const fields = JSON.parse(key) as string[];
+      // DİKKAT: now() DEĞİL — Postgres now() mikrosaniye tutar, JS Date milisaniye okur; CAS
+      // karşılaştırması (clearPublicationPending) hiç uyuşmaz ve işaret ASLA temizlenemezdi
+      // (her turda aynı içerik yeniden gönderilirdi). Test yakaladı; ms-hassasiyetli değer yazılır.
+      await tx.execute(sql`
+        update msc_publications set
+          pending_at = ${new Date().toISOString()}::timestamptz, sync_attempts = 0, last_sync_attempt_at = null,
+          pending_fields = (
+            select coalesce(jsonb_agg(distinct e), '[]'::jsonb)
+            from jsonb_array_elements_text(coalesce(pending_fields, '[]'::jsonb) || ${JSON.stringify(fields)}::jsonb) as t(e)
+          )
+        where msc_id = any(${sql`array[${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)}]`})
+          and status <> 'removed'
+      `);
+    }
   });
 }
 
@@ -372,7 +406,7 @@ export interface PublicationRow {
   manualStock: number; featured: boolean; saleEnabled: boolean; salePercent: string | null;
   saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[];
   lastSyncedPrice: string | null; lastSyncedStock: number | null;
-  pendingAt: Date | null; syncAttempts: number; lastSyncAttemptAt: Date | null;
+  pendingAt: Date | null; pendingFields: string[] | null; syncAttempts: number; lastSyncAttemptAt: Date | null;
   lastPublishedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 

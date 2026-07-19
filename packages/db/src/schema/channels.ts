@@ -81,6 +81,9 @@ export const mscPublications = pgTable("msc_publications", {
   /** Verisi değişti, siteye yazılması bekleniyor. last_synced'i SİLMEZ (dedup korunur);
    *  temizleme CAS'lidir (okunan değer hâlâ aynıysa) → drain/feed yarışında yeni işaret kaybolmaz. */
   pendingAt: timestamp("pending_at", { withTimezone: true }),
+  /** Bekleyen İÇERİK alanları (name/shortDescription/.../images — updateFields anahtarları).
+   *  Kilitsiz içerik XML'de değişince dolar; hızlı senkron bu alanları fiyat/stok PUT'una ekler. */
+  pendingFields: jsonb("pending_fields").$type<string[]>(),
   /** Ardışık başarısız yazım sayısı → üstel geri çekilme (5dk × 2^n, tavan ~5sa). Başarıda sıfırlanır. */
   syncAttempts: integer("sync_attempts").notNull().default(0),
   lastSyncAttemptAt: timestamp("last_sync_attempt_at", { withTimezone: true }),

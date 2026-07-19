@@ -862,6 +862,13 @@
       "when": 1784000200000,
       "tag": "0122_publication_pending_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1784000300000,
+      "tag": "0123_publication_pending_fields",
+      "breakpoints": true
     }
   ]
 }

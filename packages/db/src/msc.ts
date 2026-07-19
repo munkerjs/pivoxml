@@ -169,15 +169,24 @@ export async function listRemovedPublications(tenantId: string): Promise<Removed
   });
 }
 
+export interface PropagateResult {
+  /** Fiyat/stok senkronunu tetikleyenler: list_price, stock, discount1..5, fx_rate, cost_currency değişti. */
+  volatile: string[];
+  /** İçerik senkronunu tetikleyenler + hangi alanların değiştiği (updateFields/LOCKABLE anahtarlarıyla).
+   *  Yalnız siteye OTOMATİK basılabilir alanlar izlenir: name, shortDescription, longDescription,
+   *  metaTitle, metaDescription, weight, images. Kilitli alan MSC'ye zaten yazılmadığı için diff'e
+   *  düşmez → kilit otomatik olarak saygı görür. sefUrl (URL kırar), marka/kategori (site taksonomi
+   *  ID-eşlemeli), sku (eşleştirme anahtarı) bilinçli olarak izlenmez — onlar MSC'de güncellenir
+   *  ama siteye yalnız bilinçli aksiyonla gider. */
+  content: { id: string; fields: string[] }[];
+}
+
 /**
- * XML senkronu sonrası MSC'leri kaynak feed ürününden günceller.
- * Dönüş: SİTE FİYAT/STOĞUNU etkileyen bir alanı (list_price, stock, discount1..5, fx_rate,
- * cost_currency) GERÇEKTEN değişen MSC id'leri. runEngine site yazmayı yalnız bunlarla sınırlar
- * (tüm yayında ürünleri tek tek gezmek yerine) → 5000 yerine ~50 ürün, saniyeler.
- * name/brand/açıklama gibi vitrin alanları da güncellenir ama fiyat/stok senkronunu tetiklemez
- * (o alanlar syncPublishedPricesFor kapsamında değil; tam yayın ayrı akış).
+ * XML senkronu sonrası MSC'leri kaynak feed ürününden günceller ve NEYİN değiştiğini raporlar.
+ * runEngine dönüşle yayınları "senkron bekliyor" işaretler → site yazma yalnız değişenlere gider
+ * (80K okunur, ~değişen kadar gönderilir) ve kalıcı kuyruk + drain sonraki senkrondan önce bitirir.
  */
-export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<string[]> {
+export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<PropagateResult> {
   return withTenant(tenantId, async (tx) => {
     const [feed] = await tx.select({ d: schema.supplierFeeds.discountsEnabled }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
     // İskonto kapalıysa MSC iskonto alanları temizlenir (fiyat hesabına girmesin).
@@ -189,7 +198,8 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
     // karşılaştırıp yalnız fiyat/stok/iskonto/kur değişen id'leri döndürür.
     const res = await tx.execute(sql`
       WITH before AS (
-        SELECT id, list_price, stock, discount1, discount2, discount3, discount4, discount5, fx_rate, cost_currency
+        SELECT id, list_price, stock, discount1, discount2, discount3, discount4, discount5, fx_rate, cost_currency,
+               name, short_description, long_description, meta_title, meta_description, weight, images
         FROM master_stock_cards WHERE feed_id = ${feedId}
       ), upd AS (
         UPDATE master_stock_cards m SET
@@ -217,9 +227,27 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
           updated_at = now()
         FROM feed_products p
         WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}
-        RETURNING m.id, m.list_price, m.stock, m.discount1, m.discount2, m.discount3, m.discount4, m.discount5, m.fx_rate, m.cost_currency
+        RETURNING m.id, m.list_price, m.stock, m.discount1, m.discount2, m.discount3, m.discount4, m.discount5, m.fx_rate, m.cost_currency,
+                  m.name, m.short_description, m.long_description, m.meta_title, m.meta_description, m.weight, m.images
       )
-      SELECT upd.id FROM upd JOIN before b ON b.id = upd.id
+      SELECT upd.id,
+        (upd.list_price IS DISTINCT FROM b.list_price
+         OR upd.stock      IS DISTINCT FROM b.stock
+         OR upd.discount1  IS DISTINCT FROM b.discount1
+         OR upd.discount2  IS DISTINCT FROM b.discount2
+         OR upd.discount3  IS DISTINCT FROM b.discount3
+         OR upd.discount4  IS DISTINCT FROM b.discount4
+         OR upd.discount5  IS DISTINCT FROM b.discount5
+         OR upd.fx_rate    IS DISTINCT FROM b.fx_rate
+         OR upd.cost_currency IS DISTINCT FROM b.cost_currency) AS volatile_chg,
+        upd.name              IS DISTINCT FROM b.name              AS f_name,
+        upd.short_description IS DISTINCT FROM b.short_description AS f_short,
+        upd.long_description  IS DISTINCT FROM b.long_description  AS f_long,
+        upd.meta_title        IS DISTINCT FROM b.meta_title        AS f_mtitle,
+        upd.meta_description  IS DISTINCT FROM b.meta_description  AS f_mdesc,
+        upd.weight            IS DISTINCT FROM b.weight            AS f_weight,
+        upd.images            IS DISTINCT FROM b.images            AS f_images
+      FROM upd JOIN before b ON b.id = upd.id
       WHERE upd.list_price IS DISTINCT FROM b.list_price
          OR upd.stock      IS DISTINCT FROM b.stock
          OR upd.discount1  IS DISTINCT FROM b.discount1
@@ -229,9 +257,31 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
          OR upd.discount5  IS DISTINCT FROM b.discount5
          OR upd.fx_rate    IS DISTINCT FROM b.fx_rate
          OR upd.cost_currency IS DISTINCT FROM b.cost_currency
+         OR upd.name              IS DISTINCT FROM b.name
+         OR upd.short_description IS DISTINCT FROM b.short_description
+         OR upd.long_description  IS DISTINCT FROM b.long_description
+         OR upd.meta_title        IS DISTINCT FROM b.meta_title
+         OR upd.meta_description  IS DISTINCT FROM b.meta_description
+         OR upd.weight            IS DISTINCT FROM b.weight
+         OR upd.images            IS DISTINCT FROM b.images
     `);
     const list = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
-    return (list as { id: string }[]).map((r) => r.id);
+    const rows = list as { id: string; volatile_chg: boolean; f_name: boolean; f_short: boolean; f_long: boolean; f_mtitle: boolean; f_mdesc: boolean; f_weight: boolean; f_images: boolean }[];
+    const volatile: string[] = [];
+    const content: { id: string; fields: string[] }[] = [];
+    for (const r of rows) {
+      if (r.volatile_chg) volatile.push(r.id);
+      const fields: string[] = [];
+      if (r.f_name) fields.push("name");
+      if (r.f_short) fields.push("shortDescription");
+      if (r.f_long) fields.push("longDescription");
+      if (r.f_mtitle) fields.push("metaTitle");
+      if (r.f_mdesc) fields.push("metaDescription");
+      if (r.f_weight) fields.push("weight");
+      if (r.f_images) fields.push("images");
+      if (fields.length) content.push({ id: r.id, fields });
+    }
+    return { volatile, content };
   });
 }
 

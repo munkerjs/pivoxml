@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, listPublishedMscsRemovedFromFeed, listCustomFields,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -232,8 +232,9 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
 
     // Havuz senkronu (asıl "senkron"): görülmeyenleri "kaldırıldı" işaretle + MSC'lere yay + son çalışma.
     await markRemovedProducts(tid, feedId, runId);
-    // propagate SİTE FİYAT/STOĞU değişen MSC id'lerini döndürür → aşağıda yalnız onları siteleriz.
-    const changedMscIds = await propagateFeedToMscs(tid, feedId);
+    // propagate NEYİN değiştiğini raporlar: volatile (fiyat/stok) + content (kilitsiz içerik alanları).
+    const propagated = await propagateFeedToMscs(tid, feedId);
+    const changedMscIds = propagated.volatile;
     // Yetim/pasif repricing override'larını temizle: kuralı silinmiş/pasifleşmiş ürünler baz fiyata
     // (Ekstra Kâr dahil) döner. channelExVatPrice repricePrice'ı geçerlilik kontrolsüz kullandığı için
     // bu temizlik olmadan eski repriced fiyat üründe takılı kalıp Ekstra Kâr'ı sessizce eziyordu.
@@ -247,6 +248,9 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     // değişene dek sitede ESKİ kalıyordu.)
     const dirtyIds = [...new Set([...changedMscIds, ...repriceCleared])];
     if (dirtyIds.length) { try { await markPublicationsPendingSync(tid, dirtyIds); } catch (e) { console.error(`[feed-sync] markPendingSync ${feed.name}: ${(e as Error).message}`); } }
+    // KİLİTSİZ içerik alanı (ad/açıklama/meta/ağırlık/görsel) değişenler: hangi alanların değiştiği
+    // yayına yazılır; hızlı senkron o alanları fiyat/stok PUT'una ekler (Kilitli Alanlar sözleşmesi).
+    if (propagated.content.length) { try { await markPublicationsPendingContent(tid, propagated.content); } catch (e) { console.error(`[feed-sync] markPendingContent ${feed.name}: ${(e as Error).message}`); } }
     await setFeedLastRun(tid, feedId);
 
     // Havuz tamam → run'ı BURADA başarılı işaretle ve UI'yı serbest bırak (99%'da takılma biter).

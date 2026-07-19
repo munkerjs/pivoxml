@@ -2,7 +2,7 @@
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
 import {
-  getChannelCredentials, getMasterStockCard, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
+  getChannelCredentials, getChannel, getMasterStockCard, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
   clearPublicationPending, bumpPublicationSyncAttempt,
   type PricingRuleRow, type ChannelCredentials, type MscRow, type PublicationRow,
 } from "@velocity/db";
@@ -17,7 +17,9 @@ function alreadySynced(pub: PublicationRow, price: number | null, stock: number 
   return true;
 }
 // NOT: worker (tsx) `@/` alias'ını çözmüyor → bu zincirde relative import kullan.
-import { wooRequest } from "../woo/client";
+import { wooRequest, wpV2Request } from "../woo/client";
+import { channelSeoPlugin } from "../channels/seoPlugin";
+import { wooSeoMeta } from "./seoMeta";
 import { smartRequest } from "../smartstore/client";
 // DİKKAT: worker tsx "@/" alias'ını çözmez → relative import.
 import { isMarketplace, getMarketplaceAdapter } from "../marketplace/registry";
@@ -115,6 +117,18 @@ export const marketplaceQuantity = (msc: MscRow, manualStock: number | null | un
   const userCap = maxStock != null && maxStock > 0 ? maxStock : Infinity;
   return Math.max(0, Math.min(base, userCap, MP_STOCK_HARD_CAP));
 };
+
+/** Göreli görsel yolunu (/uploads/...) mutlaklaştırır; mutlaklaştırılamayan atlanır (Woo indiremez). */
+export function toAbsoluteImage(u: string): string | null {
+  if (/^https?:\/\//i.test(u)) return u;
+  const base = (process.env.BASE_URL || process.env.PUBLIC_APP_URL || process.env.APP_URL || "").trim();
+  if (u.startsWith("/") && /^https?:\/\//i.test(base)) return base.replace(/\/+$/, "") + u;
+  return null;
+}
+
+/** Hızlı senkronla siteye OTOMATİK basılabilen içerik alanları. sefUrl (URL kırar), marka/kategori
+ *  (site taksonomi ID-eşlemeli), sku (eşleştirme anahtarı) bilinçli olarak dışarıda. */
+const CONTENT_PUSH_FIELDS = new Set(["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images"]);
 
 /** "Güncellenecek Alanlar" süzgeci: var olan üründe yalnız seçili alanlar; yeni üründe/`null`da hepsi. */
 export function fieldGate(updateFields: string[] | null | undefined, isUpdate: boolean) {
@@ -223,9 +237,33 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; }
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
     const changed = !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
-    // Değer sitede zaten doğru → istek atmadan işareti temizle: ham veri değişse de kanala giden
-    // fiyat aynı olabilir (ör. repricing sabit fiyatı) — dedup pending'i isteksiz kapatır.
-    if (!force && !changed) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; }
+    // Bekleyen İÇERİK alanları (Kilitli Alanlar sözleşmesi: kilitliyse MSC'ye yazılmadı → burada yok;
+    // kilitsizse XML'i takip eder → siteye de gider). Yayının "Güncellenecek Alanlar" seçimi de sayılır.
+    const contentFields = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
+    const contentPending = contentFields.length > 0;
+    // Değer sitede zaten doğru VE içerik beklemiyor → istek atmadan işareti temizle (dedup).
+    if (!force && !changed && !contentPending) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; }
+    if (contentPending) {
+      if (contentFields.includes("name") && (msc.name ?? "").trim()) body.name = msc.name;
+      if (contentFields.includes("shortDescription")) body.short_description = msc.shortDescription ?? "";
+      if (contentFields.includes("longDescription")) body.description = msc.longDescription ?? "";
+      if (contentFields.includes("weight")) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
+      if (contentFields.includes("images")) {
+        const abs = (msc.images ?? []).slice(0, 10).map(toAbsoluteImage).filter((u): u is string => !!u);
+        body.images = abs.map((src) => ({ src })); // boş dizi galeriyi temizler — XML görselleri kalktıysa doğru davranış
+      }
+      if (contentFields.includes("metaTitle") || contentFields.includes("metaDescription")) {
+        // SEO meta yalnız kanalda eklenti seçiliyse gidebilir (anahtar adları eklentiye göre).
+        const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, pub.channelId))?.settings ?? {} });
+        if (seoPlugin) {
+          const md = wooSeoMeta(seoPlugin, {
+            title: contentFields.includes("metaTitle") ? msc.metaTitle : null,
+            description: contentFields.includes("metaDescription") ? msc.metaDescription : null,
+          });
+          if (md.length) body.meta_data = md;
+        }
+      }
+    }
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) {
@@ -257,6 +295,17 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           } else {
             await clearPublicationPending(tid, pub.id, pend).catch(() => {});
             if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+            if (contentPending) {
+              await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "publish", source, note: `İçerik senkronu: ${contentFields.join(", ")}` }]).catch(() => {});
+              // Görsel gönderildiyse medya defteri: yeni id'leri sakla + artık kullanılmayan eski
+              // WP medyalarını sil (orphan birikmesin — publishToChannel ile aynı disiplin).
+              if (contentFields.includes("images")) {
+                const newMediaIds = (((j as { images?: { id?: number }[] }).images ?? [])).map((i) => Number(i.id)).filter(Boolean);
+                const orphans = (pub.mediaIds ?? []).filter((mid) => !newMediaIds.includes(mid));
+                for (const mid of orphans) { try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ } }
+                await setPublicationResult(tid, pub.id, { mediaIds: newMediaIds }).catch(() => {});
+              }
+            }
           }
         }
       } else if (r.status === 404) { await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
