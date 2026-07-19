@@ -120,6 +120,14 @@ export async function listChannelsPage(tenantId: string, q: ChannelsPageQuery): 
 export async function deleteChannels(tenantId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   return withTenant(tenantId, async (tx) => {
+    // Siparişler KORUNUR (kâr geçmişi için) — kanal silinse de order pool'a dokunulmaz. Silmeden ÖNCE kanal
+    // adını siparişlere kopyala: kanal gidince kârlılık raporu leftJoin null döner, o.channelName snapshot'ı
+    // ile silinen kanalın adı kanal-bazlı kâr tablosunda korunur (M28).
+    const chans = await tx.select({ id: schema.channels.id, name: schema.channels.name })
+      .from(schema.channels).where(inArray(schema.channels.id, ids));
+    for (const ch of chans) {
+      await tx.update(schema.orders).set({ channelName: ch.name }).where(eq(schema.orders.channelId, ch.id));
+    }
     await tx.delete(schema.channels).where(inArray(schema.channels.id, ids));
   });
 }

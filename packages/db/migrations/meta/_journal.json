@@ -883,6 +883,13 @@
       "when": 1784000500000,
       "tag": "0125_msc_pub_channel_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1784000600000,
+      "tag": "0126_order_channel_name",
+      "breakpoints": true
     }
   ]
 }

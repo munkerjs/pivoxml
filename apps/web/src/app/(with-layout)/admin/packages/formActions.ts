@@ -13,8 +13,9 @@ export async function savePackage(formData: FormData): Promise<{ ok: false; erro
   await requirePlatformAdmin();
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
-  // Bu sistemde ücretsiz paket yok: aylık fiyat > 0 zorunlu.
+  // Bu sistemde ücretsiz paket yok: aylık VE yıllık fiyat > 0 zorunlu (yoksa yıllık döngü ₺0'a alınır, L9).
   if (!(Number(formData.get("priceMonthlyUsd")) > 0)) return { ok: false, error: "Aylık fiyat 0'dan büyük olmalı (ücretsiz paket yok)." };
+  if (!(Number(formData.get("priceYearlyUsd")) > 0)) return { ok: false, error: "Yıllık fiyat 0'dan büyük olmalı (yıllık döngü bedava satın alınamamalı)." };
   const modules = MODULES.map((m) => m.key).filter((k) => formData.get(`mod_${k}`) === "on") as ModuleKey[];
   const limits: PackageLimits = {};
   for (const l of LIMITS) {

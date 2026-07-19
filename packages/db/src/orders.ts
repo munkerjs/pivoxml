@@ -1,4 +1,4 @@
-import { count, desc, eq } from "drizzle-orm";
+import { asc, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
 
@@ -68,9 +68,19 @@ export async function listOrdersForTenant(tenantId: string, db: Database = getDb
 export interface OrdersPageQuery { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string }
 
 export async function listOrdersPage(q: OrdersPageQuery, db: Database = getDb()): Promise<{ rows: OrderRow[]; total: number }> {
-  const [{ value: total }] = await db.select({ value: count() }).from(schema.paymentOrders);
-  const rows = await db.select().from(schema.paymentOrders)
-    .orderBy(desc(schema.paymentOrders.createdAt))
-    .limit(q.pageSize).offset(q.pageIndex * q.pageSize);
+  // Arama (sağlayıcı/durum/ref) + sıralama artık sunucuda uygulanıyor (eskiden yok sayılıyordu, L2).
+  const s = q.search?.trim();
+  const where = s ? or(
+    ilike(sql`${schema.paymentOrders.provider}::text`, `%${s}%`),
+    ilike(sql`${schema.paymentOrders.status}::text`, `%${s}%`),
+    ilike(sql`coalesce(${schema.paymentOrders.providerRef}, '')`, `%${s}%`),
+  ) : undefined;
+  const [{ value: total }] = await db.select({ value: count() }).from(schema.paymentOrders).where(where);
+  const col = q.sort?.id === "amountTry" ? schema.paymentOrders.amountTry
+    : q.sort?.id === "status" ? schema.paymentOrders.status
+    : schema.paymentOrders.createdAt;
+  const order = q.sort ? (q.sort.desc ? desc(col) : asc(col)) : desc(schema.paymentOrders.createdAt);
+  const rows = await db.select().from(schema.paymentOrders).where(where)
+    .orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
   return { rows: rows as OrderRow[], total };
 }

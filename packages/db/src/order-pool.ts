@@ -213,7 +213,8 @@ export async function orderProfitByChannel(tenantId: string, filters: OrderPoolF
     const conds = filterConds(o, filters); conds.push(LIVE(o));
     const rows = await tx.select({
       key: sql<string>`coalesce(${o.channelId}::text, ${o.source}::text)`,
-      label: sql<string>`coalesce(max(${ch.name}), ${o.source}::text)`,
+      // Silinen kanalda ch.name null döner → o.channelName snapshot'ı (M28) → yoksa platform adı.
+      label: sql<string>`coalesce(max(${ch.name}), max(${o.channelName}), ${o.source}::text)`,
       count: sql<number>`count(*)::int`,
       revenue: sql<number>`coalesce(sum(${o.totalAmount}),0)::float8`,
       cost: sql<number>`coalesce(sum(${o.costTotal}),0)::float8`,
@@ -386,11 +387,14 @@ export async function orderDailySeries(tenantId: string, filters: OrderPoolFilte
     const conds = filterConds(o, filters);
     conds.push(sql`${o.orderDate} is not null`);
     const live = sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+    // "Havuz-dışı kâr" filtresi özet kartlarla (orderAggregates:193) TUTARLI olmalı — grafik kârı da
+    // pool-kaynaklı kârı hariç tutsun (yoksa kart 0, grafik ₺500 çelişkisi, L11). Ciro etkilenmez.
+    const profitLive = filters.excludePoolProfit ? sql`${live} and ${o.profitSource} <> 'pool'` : live;
     const cnt = (s: string) => sql<number>`count(*) filter (where ${o.normalizedStatus} = ${s})::int`;
     const rows = await tx.select({
       day: sql<string>`to_char(${o.orderDate}, 'YYYY-MM-DD')`,
       revenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${live}), 0)::float8`,
-      profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${live}), 0)::float8`,
+      profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${profitLive}), 0)::float8`,
       orders: sql<number>`count(*)::int`,
       delivered: cnt("delivered"), cancelled: cnt("cancelled"), shipped: cnt("shipped"),
       returned: sql<number>`count(*) filter (where ${o.normalizedStatus} in ('returned','refunded'))::int`,

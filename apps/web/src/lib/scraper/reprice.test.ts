@@ -28,4 +28,8 @@ describe("computeReprice", () => {
     // 120*1.05=126, floor 114 altında → 126; mevcut 100'ün üstüne çıkması normaldir.
     expect(computeReprice({ netCostTRY: 95, currentSalePrice: 100, minMarginPct: 20, competitorEffective: 120, effectType: "percent_above", effectValue: 5 })).toBeCloseTo(126, 2);
   });
+  it("L4: netCost=0 (fiyatsız ürün) → 0/negatif hesap null döner, 'repriced 0' yazılmaz", () => {
+    // netCost 0 → floor 0; fixed_below effectValue 200 > rakip 150 → target -50; max(-50,0)=0 → geçersiz.
+    expect(computeReprice({ netCostTRY: 0, currentSalePrice: 100, minMarginPct: 20, competitorEffective: 150, effectType: "fixed_below", effectValue: 200 })).toBeNull();
+  });
 });

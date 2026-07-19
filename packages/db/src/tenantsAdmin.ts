@@ -1,6 +1,7 @@
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, sql } from "drizzle-orm";
 import { getDb, type Database } from "./client";
 import * as schema from "./schema";
+import { countAiRequestsThisMonth } from "./ai";
 import type { PackageLimits } from "./catalog";
 
 export interface TenantListRow {
@@ -22,9 +23,14 @@ export interface TenantsPageQuery {
 }
 
 export async function listTenantsPage(q: TenantsPageQuery, db: Database = getDb()): Promise<{ rows: TenantListRow[]; total: number }> {
-  const [{ value: total }] = await db.select({ value: count() }).from(schema.tenants);
-  const tenants = await db.select().from(schema.tenants)
-    .orderBy(desc(schema.tenants.createdAt))
+  // Arama (müşteri adı) + sıralama artık sunucuda uygulanıyor (eskiden yok sayılıyordu, L2/L10).
+  const s = q.search?.trim();
+  const where = s ? ilike(schema.tenants.name, `%${s}%`) : undefined;
+  const sortCol = q.sort?.id === "name" ? schema.tenants.name : q.sort?.id === "status" ? schema.tenants.status : schema.tenants.createdAt;
+  const order = q.sort ? (q.sort.desc ? desc(sortCol) : asc(sortCol)) : desc(schema.tenants.createdAt);
+  const [{ value: total }] = await db.select({ value: count() }).from(schema.tenants).where(where);
+  const tenants = await db.select().from(schema.tenants).where(where)
+    .orderBy(order)
     .limit(q.pageSize).offset(q.pageIndex * q.pageSize);
   const ids = tenants.map((t) => t.id);
   if (ids.length === 0) return { rows: [], total };
@@ -158,15 +164,19 @@ export async function getTenantUsage(tenantId: string, db: Database = getDb()): 
     cntBy(schema.suppliers), cntBy(schema.supplierFeeds), cntBy(schema.feedProducts), cntBy(schema.masterStockCards),
     cntBy(schema.channels), cntBy(schema.competitorLinks), cntBy(schema.aiVisibilityTargets), cntBy(schema.memberships),
   ]);
-  const [ai] = await db.select({ cost: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)`, n: count() })
+  // aiCostUsd = TÜM zamanların maliyeti (harcama kartı); aiRequests = yalnız BU AY (maxAiRequestsPerMonth
+  // aylık kotayla kıyaslanıyor — tüm-zaman toplamı bölününce sahte "aşım" gösteriyordu, L3). Aylık sayım
+  // enforcement ile aynı fonksiyondan (status='ok', bu ay).
+  const [ai] = await db.select({ cost: sql<string>`coalesce(sum(${schema.aiUsageLogs.costUsd}),0)` })
     .from(schema.aiUsageLogs).where(eq(schema.aiUsageLogs.tenantId, tenantId));
+  const aiRequestsThisMonth = await countAiRequestsThisMonth(tenantId, db);
   const [subPkg] = await db.select({ limits: schema.packages.limits }).from(schema.subscriptions)
     .innerJoin(schema.packages, eq(schema.packages.id, schema.subscriptions.packageId))
     .where(and(eq(schema.subscriptions.tenantId, tenantId), eq(schema.subscriptions.status, "active")))
     .orderBy(desc(schema.subscriptions.createdAt)).limit(1);
   return {
     suppliers, feeds, poolProducts, mscCards, channels, competitorTracked, aiVisibilityTargets, users,
-    aiCostUsd: Number(ai?.cost ?? 0), aiRequests: Number(ai?.n ?? 0),
+    aiCostUsd: Number(ai?.cost ?? 0), aiRequests: aiRequestsThisMonth,
     limits: (subPkg?.limits as PackageLimits) ?? {},
   };
 }

@@ -22,6 +22,10 @@ export function computeReprice(i: RepriceInput): number | null {
   if (!isAbove && target >= i.currentSalePrice) return null;
   const floor = i.netCostTRY * (1 + (i.minMarginPct || 0) / 100);
   const next = Math.max(target, floor);
+  // Geçersiz (0/negatif) fiyat yazma: netCost yoksa floor=0 + hedef negatif → 0 dönerdi; kanal katmanı
+  // "reprice>0" şartıyla 0'ı yok sayıp baz fiyatı gönderir, ama DB'de yetim 0-override + sahte "0'a
+  // repriced" logu kalırdı (L4). Böyle durumda hiç dokunma.
+  if (!(next > 0)) return null;
   // "Altına in" HİÇBİR koşulda mevcut fiyatı YÜKSELTMEZ: marj tabanı (floor) mevcut satıştan
   // yüksekse indirim yapılamaz demektir → dokunma (kullanıcının fiyatını artırma).
   if (!isAbove && next >= i.currentSalePrice) return null;

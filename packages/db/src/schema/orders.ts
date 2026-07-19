@@ -16,6 +16,7 @@ export const orders = pgTable("orders", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   source: orderSource("source").notNull(),
   channelId: uuid("channel_id"), // hangi kanaldan geldi (channels.id) — null olabilir
+  channelName: text("channel_name"), // kanal adı snapshot'ı — YALNIZ kanal silinince doldurulur (kâr raporu adı korusun, M28)
   externalOrderNo: text("external_order_no").notNull(), // sağlayıcıdaki tekil id (dedup anahtarı)
   orderNumber: text("order_number"), // kullanıcıya gösterilen sipariş no
   orderDate: timestamp("order_date", { withTimezone: true }),

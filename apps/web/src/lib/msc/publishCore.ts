@@ -289,6 +289,18 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // düşer, "uygulanana kadar dene" vaadi kırılırdı). Uygulamayan siteye istekler
           // 5dk→…→5sa aralıkla sürer — sonsuz spam yok, vazgeçme de yok.
           await setPublicationSynced(tid, pub.id, mismatch ? applied : wooPriceToSync, wantStock ? wooQty : null).catch(() => {});
+          // Görsel gönderildiyse medya defteri HER durumda (fiyat SAPMASINDA bile) güncellenir: Woo her
+          // PUT'ta harici görselleri yeniden indirip YENİ attachment üretir; defter güncellenmezse mismatch
+          // yolunda her backoff denemesi galerinin tam bir kopyasını WP medyaya bırakır (L5). newMediaIds
+          // boşsa (yanıtta görsel yok) orphan silme YAPILMAZ — yoksa tüm mevcut medya yanlışlıkla silinir.
+          if (contentPending && contentFields.includes("images")) {
+            const newMediaIds = (((j as { images?: { id?: number }[] }).images ?? [])).map((i) => Number(i.id)).filter(Boolean);
+            if (newMediaIds.length) {
+              const orphans = (pub.mediaIds ?? []).filter((mid) => !newMediaIds.includes(mid));
+              for (const mid of orphans) { try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ } }
+              await setPublicationResult(tid, pub.id, { mediaIds: newMediaIds }).catch(() => {});
+            }
+          }
           if (mismatch) {
             await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true }).catch(() => {});
             await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo fiyatı uygulamadı: gönderilen ${wooPriceToSync}, sitede kalan ${applied} — aralıklı yeniden denenecek` }]).catch(() => {});
@@ -297,14 +309,6 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
             if (contentPending) {
               await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "publish", source, note: `İçerik senkronu: ${contentFields.join(", ")}` }]).catch(() => {});
-              // Görsel gönderildiyse medya defteri: yeni id'leri sakla + artık kullanılmayan eski
-              // WP medyalarını sil (orphan birikmesin — publishToChannel ile aynı disiplin).
-              if (contentFields.includes("images")) {
-                const newMediaIds = (((j as { images?: { id?: number }[] }).images ?? [])).map((i) => Number(i.id)).filter(Boolean);
-                const orphans = (pub.mediaIds ?? []).filter((mid) => !newMediaIds.includes(mid));
-                for (const mid of orphans) { try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ } }
-                await setPublicationResult(tid, pub.id, { mediaIds: newMediaIds }).catch(() => {});
-              }
             }
           }
         }

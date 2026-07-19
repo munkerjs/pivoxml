@@ -23,6 +23,7 @@ export function PackageForm({ pkg, modules, moduleGroups, limits }: PackageFormP
   const [saving, setSaving] = useState(false);
   const submit = async (fd: FormData) => {
     if (Number(fd.get("priceMonthlyUsd") || 0) <= 0) { toast.error("Aylık fiyat 0'dan büyük olmalı — bu sistemde ücretsiz paket yoktur."); return; }
+    if (Number(fd.get("priceYearlyUsd") || 0) <= 0) { toast.error("Yıllık fiyat 0'dan büyük olmalı — yıllık döngü bedava satın alınamaz."); return; }
     setSaving(true);
     const r = await savePackage(fd);
     setSaving(false);
@@ -45,7 +46,7 @@ export function PackageForm({ pkg, modules, moduleGroups, limits }: PackageFormP
             <div className="space-y-1.5"><Label htmlFor="name">Ad</Label><Input id="name" name="name" defaultValue={pkg?.name} required /></div>
             <div className="flex items-center gap-3 pt-6"><Switch id="isActive" name="isActive" defaultChecked={pkg?.isActive ?? true} /><Label htmlFor="isActive">Aktif</Label></div>
             <div className="space-y-1.5"><Label htmlFor="priceMonthlyUsd">Aylık (USD) <span className="text-destructive">*</span></Label><Input id="priceMonthlyUsd" name="priceMonthlyUsd" type="number" step="0.01" min="0.01" required defaultValue={pkg?.priceMonthlyUsd ?? ""} placeholder="0'dan büyük" /></div>
-            <div className="space-y-1.5"><Label htmlFor="priceYearlyUsd">Yıllık (USD)</Label><Input id="priceYearlyUsd" name="priceYearlyUsd" type="number" step="0.01" defaultValue={pkg?.priceYearlyUsd ?? "0"} /></div>
+            <div className="space-y-1.5"><Label htmlFor="priceYearlyUsd">Yıllık (USD) <span className="text-destructive">*</span></Label><Input id="priceYearlyUsd" name="priceYearlyUsd" type="number" step="0.01" min="0.01" required defaultValue={pkg?.priceYearlyUsd ?? ""} placeholder="0'dan büyük" /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="description">Açıklama</Label><Input id="description" name="description" defaultValue={pkg?.description ?? ""} /></div>
             <div className="sm:col-span-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
               <div className="flex items-center gap-3"><Switch id="isHidden" name="isHidden" defaultChecked={pkg?.isHidden ?? false} /><Label htmlFor="isHidden">Gizli paket</Label></div>

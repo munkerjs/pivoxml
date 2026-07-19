@@ -86,6 +86,8 @@ export async function startPayment(formData: FormData): Promise<void> {
   if (pkg.isHidden || pkg.isCustom || !pkg.isActive) redirect("/onboarding/packages");
 
   const usd = priceForCycle(pkg, cycle).effectiveTotalUsd.toFixed(2);
+  // Fiyatı 0 olan döngü (ör. admin yıllık fiyatı boş bıraktı) bedava aboneliğe dönüşmesin (L9).
+  if (!(Number(usd) > 0)) redirect("/onboarding/packages");
   let rate = 0;
   try { rate = (await getTryRate()).rate; } catch { rate = 0; }
   if (!rate) redirect(`/onboarding/summary?pkg=${packageId}&cycle=${cycle}&err=fx`);
