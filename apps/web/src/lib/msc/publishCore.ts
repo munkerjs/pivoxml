@@ -136,7 +136,9 @@ export function fieldGate(updateFields: string[] | null | undefined, isUpdate: b
   return (k: string) => !gate || (updateFields as string[]).includes(k);
 }
 
-export interface SyncResult { ok: boolean; updated: number; failed: number; checked: number; error?: string }
+export interface SyncResult { ok: boolean; updated: number; failed: number; checked: number; changed?: number; name?: string | null; error?: string }
+/** Toplu senkron ilerleme kancası verisi (canlı panel için). */
+export interface SyncProgress { done: number; total: number; updated: number; failed: number; changed: number; currentName: string | null }
 
 /** Bir MSC'nin yayında olduğu tüm sitelerde FİYAT + STOK'u yeniden hesaplayıp gönderir (hızlı canlı senkron).
  *  - Yalnız "fiyat"/"stok" seçili alanlar gönderilir (updateFields null = ikisi de).
@@ -145,9 +147,11 @@ export interface SyncResult { ok: boolean; updated: number; failed: number; chec
 export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync"): Promise<SyncResult> {
   let msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, updated: 0, failed: 0, checked: 0, error: "Ürün yok." };
+  const productName = msc.name ?? null; // ilerleme panelinde "şu an işlenen ürün"
+  let changedCount = 0; // değeri gerçekten değişen (düzeltilen) yayın sayısı
   // Pazaryeri yayınlarında kimlik barkod (externalSku); site yayınlarında wooProductId.
   const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId || p.externalSku);
-  if (pubs.length === 0) return { ok: true, updated: 0, failed: 0, checked: 0 };
+  if (pubs.length === 0) return { ok: true, updated: 0, failed: 0, checked: 0, changed: 0, name: productName };
   const rules = toPrRules(await listActivePricingRules(tid));
   let updated = 0, failed = 0;
   // Manuel ("Yayındakileri Senkronla") HEPSİNİ zorlar; otomatik feed senkronu yalnız DEĞİŞENİ push eder.
@@ -193,7 +197,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           await setPublicationSynced(tid, pub.id, item.salePrice ?? null, item.quantity ?? null).catch(() => {});
           await clearPublicationPending(tid, pub.id, pend).catch(() => {});
           // Geçmiş'e YALNIZ fiyat/stok gerçekten değiştiyse yaz (force tam-senkron aynı değeri loglamaz).
-          if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {});
+          if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {}); }
         } else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); }
       } catch { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); }
       continue;
@@ -223,7 +227,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           updated++;
           await setPublicationSynced(tid, pub.id, wantPrice ? smartPrice : null, wantStock ? smartQty : null).catch(() => {});
           await clearPublicationPending(tid, pub.id, pend).catch(() => {});
-          if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {});
+          if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {}); }
         } else if (r.status === 404) { await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
         else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
       } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
@@ -313,7 +317,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo fiyatı uygulamadı: gönderilen ${wooPriceToSync}, sitede kalan ${applied} — aralıklı yeniden denenecek` }]).catch(() => {});
           } else {
             await clearPublicationPending(tid, pub.id, pend).catch(() => {});
-            if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+            if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {}); }
             if (contentPending) {
               await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "publish", source, note: `İçerik senkronu: ${contentFields.join(", ")}` }]).catch(() => {});
             }
@@ -323,7 +327,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
     } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
   }
-  return { ok: true, updated, failed, checked: pubs.length };
+  return { ok: true, updated, failed, checked: pubs.length, changed: changedCount, name: productName };
 }
 
 /** Ürün XML'den kaldırıldı: sitelerde SİLMEDEN stoğu 0'a çeker ve yayını "removed" işaretler.
@@ -363,14 +367,22 @@ export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ 
 }
 
 /** Bir tenant'ın verilen MSC id'lerinin tümünü senkronlar (toplu). */
-export async function syncManyPublished(tid: string, mscIds: string[], source: SyncLogSource = "feed-sync"): Promise<{ products: number; updated: number; failed: number }> {
-  let updated = 0, failed = 0;
-  for (const id of mscIds) {
+export async function syncManyPublished(
+  tid: string, mscIds: string[], source: SyncLogSource = "feed-sync",
+  onProgress?: (p: SyncProgress) => void | Promise<void>,
+): Promise<{ products: number; updated: number; failed: number; changed: number }> {
+  let updated = 0, failed = 0, changed = 0;
+  const total = mscIds.length;
+  for (let i = 0; i < mscIds.length; i++) {
+    const id = mscIds[i];
+    let currentName: string | null = null;
     // Ürün başına hata yalıtımı: tek bozuk kayıt (ör. çözülemeyen kanal şifresi) fırlatıp
     // partinin kalanını iptal etmesin — aksi hâlde aynı bozuk ürün her drain turunda başa
     // gelir ve arkasındakiler sonsuza dek sıra alamazdı.
-    try { const r = await syncPublishedPricesFor(tid, id, source); updated += r.updated; failed += r.failed; }
+    try { const r = await syncPublishedPricesFor(tid, id, source); updated += r.updated; failed += r.failed; changed += r.changed ?? 0; currentName = r.name ?? null; }
     catch (e) { failed++; console.error(`[sync-many] ${id}: ${(e as Error).message}`); }
+    // İlerleme kancası (best-effort): canlı panel için worker Redis'e yazar. Atma çağıranı bozmasın.
+    if (onProgress) { try { await onProgress({ done: i + 1, total, updated, failed, changed, currentName }); } catch { /* ilerleme best-effort */ } }
   }
-  return { products: mscIds.length, updated, failed };
+  return { products: total, updated, failed, changed };
 }

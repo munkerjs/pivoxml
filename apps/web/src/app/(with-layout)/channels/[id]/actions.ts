@@ -3,6 +3,7 @@ import { getChannelCredentials, getChannel, listChannelPublishedProductIds, list
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
+import { readForceSyncProgress, writeForceSyncProgress, type ForceSyncProgress } from "@/lib/manualSync/progress";
 
 /** Bu SİTEYE yayınlanmış TÜM ürünlerin fiyat/stoğunu — last_synced'e bakmadan, değişmese bile — ZORLA
  *  yeniden gönderir. Arka planda worker işler; kanal başına tek iş (üst üste basılırsa çalışan devam eder). */
@@ -14,7 +15,16 @@ export async function forceSyncChannelPublished(channelId: string): Promise<{ ok
   const ids = await listChannelPublishedMscIds(tid, channelId);
   if (ids.length === 0) return { ok: true, count: 0 };
   const r = await enqueueManualSync({ tenantId: tid, trigger: "manual", channelId });
+  // Yeni işse paneli hemen "sıraya alındı" göster (worker başlayınca "running"e döner).
+  if (r.queued) await writeForceSyncProgress(tid, channelId, { state: "queued", total: ids.length, processed: 0, sent: 0, changed: 0, failed: 0, startedAt: Date.now(), finishedAt: null, current: null });
   return { ok: true, count: ids.length, alreadyRunning: !r.queued };
+}
+
+/** Site detayı canlı panel: kanal force-sync'inin şu anki ilerlemesi (Redis; yoksa null). */
+export async function getForceSyncProgress(channelId: string): Promise<ForceSyncProgress | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  return readForceSyncProgress(tid, channelId);
 }
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest } from "@/lib/woo/client";
