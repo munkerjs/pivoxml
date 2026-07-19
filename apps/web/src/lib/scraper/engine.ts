@@ -81,6 +81,10 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
       competitorEffective: compExVat, netCostTRY: pricing.netCostTRY, currentSalePrice: pricing.saleExVatTRY,
       effectType: rule.effectType, effectValue: parseFloat(rule.effectValue) || 0, minMarginPct: parseFloat(rule.minMarginPct) || 0,
     });
+    // Önceki override — null'a dönerken (rakip zam yaptı → computeReprice null) siteyi baz fiyata
+    // GERİ ÇEKMEK için gerekli. Eskiden syncPublishedPricesFor yalnız newPrice!=null'da çağrılıyor,
+    // override temizlense de site eski (düşük) repriced fiyatta TAKILI kalıyordu.
+    const hadReprice = (parseFloat(msc.repricePrice ?? "") || 0) > 0;
     await setMscReprice(tenantId, mscId, newPrice, newPrice != null ? rule.id : null);
     if (newPrice != null) {
       repriced++;
@@ -88,8 +92,9 @@ export async function runScrapeTarget(tenantId: string, targetId: string): Promi
         targetId, mscId, kind: "repriced", oldValue: pricing.saleExVatTRY, newValue: newPrice,
         message: `${msc.name ?? mscId} — kural: ${rule.name} (rakip ${compExVat.toFixed(2)} ₺ KDV hariç)`,
       });
-      await syncPublishedPricesFor(tenantId, mscId, "reprice");
     }
+    // Fiyat gerçekten değiştiyse siteyi güncelle: yeni repriced fiyat VEYA override kalkıp baz fiyata dönüş.
+    if (newPrice != null || hadReprice) await syncPublishedPricesFor(tenantId, mscId, "reprice");
   }
 
   // "Sistemden kaldırırsa kapat": rakip sayfası 404 olan ürünlerde close_on_removal kuralı varsa ürünü kapat (stok 0).

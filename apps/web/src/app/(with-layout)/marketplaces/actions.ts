@@ -4,7 +4,7 @@ import {
   createChannel, updateChannel, getChannel, listChannelsPage, deleteChannels, getChannelCredentials, setChannelConnected,
   listSyncLogsPage, deleteSyncLogs, clearSyncLogs, listMscPublishTargets, getPublishFilterFacets,
   listCommissions, upsertCommission, bulkSetCommissions, bulkAddCommissionCategories, deleteCommission, deleteCommissions, setCommissionRateForIds, findCommissionRate, getActiveAiConfigForTenant,
-  findPublicationByExternalSku, getPublication, getMasterStockCard, upsertPublication, insertSyncLogs,
+  findPublicationByExternalSku, setPublicationResult, getPublication, getMasterStockCard, upsertPublication, insertSyncLogs,
   listChannelPublications, getChannelPublicationFacets,
   type ChannelRow, type ChannelCredentials, type ChannelType, type SyncLogRow, type SyncLogFilter, type MscPublishTarget, type PublishTargetFilter, type PublishFilterFacets, type CommissionRow,
   type ChannelPublicationRow, type ChannelPubFilter, type ChannelPubFacets,
@@ -437,6 +437,9 @@ export async function bulkUnpublishMp(channelId: string, externalSkus: string[])
       const r = await adapter.updatePriceStock(c, [{ barcode: sku, quantity: 0 }]);
       if (!r.ok) { failed++; continue; }
       const pub = await findPublicationByExternalSku(tid, channelId, sku);
+      // Yayını 'removed' işaretle: aksi halde status='published' kaldığı için sonraki otomatik senkron
+      // (syncPublishedPricesFor) gerçek stoğu geri basıp ürünü SATIŞA geri döndürüyordu.
+      if (pub) await setPublicationResult(tid, pub.id, { status: "removed" }).catch(() => {});
       await insertSyncLogs(tid, [{ channelId, mscId: pub?.mscId ?? null, sku, action: "unpublish", quantity: 0, batchId: r.batchId ?? null, source: "manual", note: "Toplu satıştan kaldırıldı (stok 0)" }]).catch(() => {});
       removed++;
     } catch { failed++; }
