@@ -3,6 +3,7 @@
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
 import {
   getChannelCredentials, getMasterStockCard, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
+  clearPublicationPending, bumpPublicationSyncAttempt,
   type PricingRuleRow, type ChannelCredentials, type MscRow, type PublicationRow,
 } from "@velocity/db";
 
@@ -139,36 +140,49 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
   const force = source === "manual";
   for (const pub of pubs) {
     if (pub.status === "removed") continue; // XML'den kaldırılan ürünün stoğunu geri yazma
+    // CAS damgası: bu yayının İŞLEM BAŞINDAKİ pending işareti. Temizlik yalnız damga hâlâ aynıysa
+    // yapılır — biz siteye yazarken feed senkronu YENİ bir işaret bastıysa o işaret silinmez,
+    // yeni fiyat sonraki turda kesin gider (drain/feed yarışında kayıp olmaz).
+    const pend = pub.pendingAt ?? null;
+    // "Bu yayına hiç gönderim yapılamaz" durumlarında işaret temizlenir; bırakılsaydı ölü satırlar
+    // bekleyen listesinde birikir, 400'lük drain turlarını doldurup taze işleri aç bırakırdı.
+    const clearDead = () => clearPublicationPending(tid, pub.id, pend).catch(() => {});
     const c = await getChannelCredentials(tid, pub.channelId);
-    if (!c) { failed++; continue; }
-    if (!c.status) continue; // Pasif (kapatılmış) kanala fiyat/stok GÖNDERME — silinmiş sayılır, sayaca da girmez
+    if (!c) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); continue; } // kimlik çözülemedi (çoğu zaman kalıcı) → backoff seyrekleştirir
+    if (!c.status) { await clearDead(); continue; } // Pasif kanala GÖNDERME; kanal yeniden açılışı zaten tam senkron ister
     // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
     const uf = pub.updateFields;
     const wantPrice = !Array.isArray(uf) || uf.includes("price");
     const wantStock = !Array.isArray(uf) || uf.includes("stock");
-    if (!wantPrice && !wantStock) continue;
+    if (!wantPrice && !wantStock) { await clearDead(); continue; }
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
-      if (pub.status !== "published" || !pub.externalSku) continue;
+      if (pub.status !== "published" || !pub.externalSku) { await clearDead(); continue; }
       const sale = marketplaceSalePrice(msc, pub.mpMarkupPct); // pazaryeri kâr marjı dahil (fiyat güncellenince buna göre gider)
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
       if (wantStock) item.quantity = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);
       const changed = !alreadySynced(pub, item.salePrice ?? null, item.quantity ?? null);
-      if (!force && !changed) continue; // değişmedi → atla
+      // Değer kanalda zaten doğru → istek atmadan işareti temizle (dedup pending'i kapatır).
+      if (!force && !changed) { await clearDead(); continue; }
       try {
         const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
         if (r.ok) {
           updated++;
           await setPublicationSynced(tid, pub.id, item.salePrice ?? null, item.quantity ?? null).catch(() => {});
+          await clearPublicationPending(tid, pub.id, pend).catch(() => {});
           // Geçmiş'e YALNIZ fiyat/stok gerçekten değiştiyse yaz (force tam-senkron aynı değeri loglamaz).
           if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {});
-        } else failed++;
-      } catch { failed++; }
+        } else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); }
+      } catch { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); }
       continue;
     }
-    if (!pub.wooProductId && c.type !== "smartstore") { continue; } // site yayını ama ürün bağlı değil
+    if (!pub.wooProductId && c.type !== "smartstore") { await clearDead(); continue; } // site yayını ama ürün bağlı değil
     if (c.type === "smartstore") {
+      // Bilerek yayından kaldırılmış (draft) SmartStore ürününü fiyat senkronu YENİDEN YAYINLAMASIN:
+      // gövde Published:true içeriyor ve draft'ta externalSku duruyor — status kontrolü olmadan
+      // smartFindProduct ürünü bulup geri açardı.
+      if (pub.status !== "published") { await clearDead(); continue; }
       // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; ek kargo fiyata dahil; hep pub'daki ürün/SKU güncellenir.
       const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
       const vat = parseFloat(msc.vatRate ?? "") || 0;
@@ -181,16 +195,17 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       if (wantPrice) body.Price = smartPrice;
       if (wantStock) body.StockQuantity = smartQty;
       const changed = !alreadySynced(pub, wantPrice ? smartPrice : null, wantStock ? smartQty : null);
-      if (!force && !changed) continue; // değişmedi → atla
+      if (!force && !changed) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; } // değer zaten doğru → isteksiz temizle
       try {
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
         if (r.ok || r.status === 204) {
           updated++;
           await setPublicationSynced(tid, pub.id, wantPrice ? smartPrice : null, wantStock ? smartQty : null).catch(() => {});
+          await clearPublicationPending(tid, pub.id, pend).catch(() => {});
           if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {});
-        } else if (r.status === 404) await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore");
-        else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
-      } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
+        } else if (r.status === 404) { await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
+        else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
+      } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
       continue;
     }
     // WooCommerce: her site için kendi (+ tüm-site) fiyat kurallarını uygula. Ek Kargo Ücreti fiyata dahil.
@@ -208,7 +223,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; }
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
     const changed = !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
-    if (!force && !changed) continue; // değişmedi → atla
+    // Değer sitede zaten doğru → istek atmadan işareti temizle: ham veri değişse de kanala giden
+    // fiyat aynı olabilir (ör. repricing sabit fiyatı) — dedup pending'i isteksiz kapatır.
+    if (!force && !changed) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; }
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) {
@@ -220,22 +237,31 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown } | null;
         if (!j || typeof j !== "object" || j.id == null) {
           // Sahte 200: gövde Woo ürünü değil → başarı SAYMA, last_synced YAZMA → sonraki senkron
-          // yeniden dener (kendini onarır). Eski kod burada "başarılı" der ve kalıcı sapma doğardı.
+          // yeniden dener (kendini onarır). Backoff sayesinde bozuk hedef 5dk→…→5sa aralıklarla denenir.
           failed++;
+          await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {});
           await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: "Woo 2xx döndü ama yanıt ürün JSON'u değil (WAF/redirect/bakım sayfası?) — senkron sayılmadı, yeniden denenecek" }]).catch(() => {});
         } else {
           const applied = parseFloat(String(j.regular_price ?? ""));
           const mismatch = wooPriceToSync != null && Number.isFinite(applied) && Math.abs(applied - wooPriceToSync) >= 0.01;
           updated++;
-          // Sapmada last_synced'e GÖNDERİLEN değil Woo'nun GERÇEKTEN kaydettiği fiyat yazılır:
-          // alreadySynced bir daha "değişmedi" diyemez → her senkron uygulanana kadar yeniden dener.
+          // Sapmada last_synced'e GÖNDERİLEN değil Woo'nun GERÇEKTEN kaydettiği fiyat yazılır
+          // (alreadySynced "değişmedi" diyemez) ve işaret KALIR + backoff büyür (ensurePending:
+          // priming'ten gelindiyse pending boş olabilirdi; o zaman tek denemede kuyruğun dışına
+          // düşer, "uygulanana kadar dene" vaadi kırılırdı). Uygulamayan siteye istekler
+          // 5dk→…→5sa aralıkla sürer — sonsuz spam yok, vazgeçme de yok.
           await setPublicationSynced(tid, pub.id, mismatch ? applied : wooPriceToSync, wantStock ? wooQty : null).catch(() => {});
-          if (mismatch) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo fiyatı uygulamadı: gönderilen ${wooPriceToSync}, sitede kalan ${applied} — sonraki senkronda yeniden denenecek` }]).catch(() => {});
-          else if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+          if (mismatch) {
+            await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true }).catch(() => {});
+            await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo fiyatı uygulamadı: gönderilen ${wooPriceToSync}, sitede kalan ${applied} — aralıklı yeniden denenecek` }]).catch(() => {});
+          } else {
+            await clearPublicationPending(tid, pub.id, pend).catch(() => {});
+            if (changed) await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {});
+          }
         }
-      } else if (r.status === 404) await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce");
-      else { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
-    } catch (e) { failed++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
+      } else if (r.status === 404) { await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
+      else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
+    } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
   }
   return { ok: true, updated, failed, checked: pubs.length };
 }
@@ -280,8 +306,11 @@ export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ 
 export async function syncManyPublished(tid: string, mscIds: string[], source: SyncLogSource = "feed-sync"): Promise<{ products: number; updated: number; failed: number }> {
   let updated = 0, failed = 0;
   for (const id of mscIds) {
-    const r = await syncPublishedPricesFor(tid, id, source);
-    updated += r.updated; failed += r.failed;
+    // Ürün başına hata yalıtımı: tek bozuk kayıt (ör. çözülemeyen kanal şifresi) fırlatıp
+    // partinin kalanını iptal etmesin — aksi hâlde aynı bozuk ürün her drain turunda başa
+    // gelir ve arkasındakiler sonsuza dek sıra alamazdı.
+    try { const r = await syncPublishedPricesFor(tid, id, source); updated += r.updated; failed += r.failed; }
+    catch (e) { failed++; console.error(`[sync-many] ${id}: ${(e as Error).message}`); }
   }
   return { products: mscIds.length, updated, failed };
 }

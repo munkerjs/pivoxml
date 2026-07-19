@@ -78,6 +78,12 @@ export const mscPublications = pgTable("msc_publications", {
   // Siteye SON gönderilen fiyat/stok. Otomatik senkron aynıysa push ETMEZ (siteyi dövmez, cap'e takılmaz).
   lastSyncedPrice: numeric("last_synced_price", { precision: 12, scale: 2 }),
   lastSyncedStock: integer("last_synced_stock"),
+  /** Verisi değişti, siteye yazılması bekleniyor. last_synced'i SİLMEZ (dedup korunur);
+   *  temizleme CAS'lidir (okunan değer hâlâ aynıysa) → drain/feed yarışında yeni işaret kaybolmaz. */
+  pendingAt: timestamp("pending_at", { withTimezone: true }),
+  /** Ardışık başarısız yazım sayısı → üstel geri çekilme (5dk × 2^n, tavan ~5sa). Başarıda sıfırlanır. */
+  syncAttempts: integer("sync_attempts").notNull().default(0),
+  lastSyncAttemptAt: timestamp("last_sync_attempt_at", { withTimezone: true }),
   lastPublishedAt: timestamp("last_published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

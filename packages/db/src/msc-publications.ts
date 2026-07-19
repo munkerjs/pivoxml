@@ -1,5 +1,5 @@
-import { and, asc, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import { withTenant } from "./client";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { getDb, withTenant } from "./client";
 import * as schema from "./schema";
 
 export interface MscPublishTarget {
@@ -242,9 +242,29 @@ export async function listPublishedMscIdsByFeed(tenantId: string, feedId: string
 }
 
 /**
- * Bu feed'in yayında olan AMA henüz hiç siteye YAZILMAMIŞ (last_synced_price/stock NULL) ürünleri.
- * Hedefli site senkronunda "priming" için: fiyatı bu turda değişmese bile ilk kez yayınlanan
- * ürün siteye gitmeli. Değişen ürünler ayrıca propagateFeedToMscs'ten gelir. */
+ * "Site senkronu bekliyor" koşulu. İki bekleme sebebi:
+ * 1. pending_at dolu — verisi değişti (markPublicationsPendingSync). last_synced'e DOKUNULMAZ,
+ *    böylece alreadySynced değer-değişmedi kontrolü (dedup) korunur: kanala giden fiyat aynıysa
+ *    (ör. repricing sabit fiyatı) HTTP isteği hiç atılmadan işaret temizlenir.
+ * 2. İlk yayın / onarım (priming): gönderilecek alanın last_synced'i NULL. update_fields'e DUYARLI —
+ *    yalnız 'stock' gönderen yayında fiyat hiç gönderilmediği için last_synced_price hep NULL'dur,
+ *    o yayını sonsuza dek "bekleyen" saymamak gerekir. (update_fields NULL = ikisi de gönderilir.)
+ * Üstel geri çekilme: ardışık başarısız denemeler 5dk × 2^attempts (tavan ~5,3 sa) süreyle yeniden
+ * seçilmez — kalıcı bozuk hedefe (WAF/kapalı site) her 5 dk'da sonsuza dek istek atılmasın.
+ */
+const PENDING_SYNC = sql`(
+  ${schema.mscPublications.pendingAt} is not null
+  or ((${schema.mscPublications.updateFields} is null or ${schema.mscPublications.updateFields} @> '["price"]'::jsonb) and ${schema.mscPublications.lastSyncedPrice} is null)
+  or ((${schema.mscPublications.updateFields} is null or ${schema.mscPublications.updateFields} @> '["stock"]'::jsonb) and ${schema.mscPublications.lastSyncedStock} is null)
+) and (
+  ${schema.mscPublications.lastSyncAttemptAt} is null
+  or ${schema.mscPublications.lastSyncAttemptAt} < now() - (interval '5 minutes' * power(2, least(${schema.mscPublications.syncAttempts}, 6)))
+)`;
+
+/**
+ * Bu feed'in yayında olup site senkronu BEKLEYEN ürünleri: ilk kez yayınlananlar (priming) +
+ * markPublicationsPendingSync ile işaretlenenler (bu turda verisi değişenler). Bekleyen işler
+ * DB'de yaşar → site yazımı kesilse (süre sınırı/çökme/deploy) bile kaybolmaz, sonraki tur devam eder. */
 export async function listUnsyncedPublishedMscIdsByFeed(tenantId: string, feedId: string): Promise<string[]> {
   return withTenant(tenantId, async (tx) => {
     const rows = await tx.selectDistinct({ mscId: schema.mscPublications.mscId })
@@ -255,10 +275,91 @@ export async function listUnsyncedPublishedMscIdsByFeed(tenantId: string, feedId
         eq(schema.masterStockCards.feedId, feedId),
         ne(schema.mscPublications.status, "removed"),
         isNull(schema.masterStockCards.deletedAt),
-        or(isNull(schema.mscPublications.lastSyncedPrice), isNull(schema.mscPublications.lastSyncedStock)),
+        PENDING_SYNC,
       ));
     return rows.map((r) => r.mscId);
   });
+}
+
+/**
+ * Verisi değişen MSC'lerin yayınlarını "site senkronu bekliyor" işaretler (pending_at damgası).
+ * Kuyruk RAM'de değil DB'de: 15 dk site-yazma sınırı bir turu kesse, worker çökse ya da deploy
+ * gelse bile bekleyen işler kaybolmaz — sonraki feed turu VE worker'daki bağımsız boşaltma
+ * döngüsü (site-drain) kaldığı yerden gönderir. "Değişen ürün, sonraki senkron başlamadan
+ * siteye kesin yazılmış olmalı" garantisinin temeli budur.
+ * last_synced'e DOKUNMAZ (dedup korunur). Yeni veri geldiği için backoff sayaçları sıfırlanır:
+ * taze değişiklik eski başarısızlıkların cezasını beklemeden hemen denenir. */
+export async function markPublicationsPendingSync(tenantId: string, mscIds: string[]): Promise<number> {
+  if (mscIds.length === 0) return 0;
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.update(schema.mscPublications)
+      .set({ pendingAt: new Date(), syncAttempts: 0, lastSyncAttemptAt: null })
+      .where(and(
+        inArray(schema.mscPublications.mscId, mscIds),
+        ne(schema.mscPublications.status, "removed"),
+      ))
+      .returning({ id: schema.mscPublications.id });
+    return res.length;
+  });
+}
+
+/**
+ * Bekleyen işaretini CAS ile temizler: yalnız pending_at hâlâ OKUNAN değerse siler.
+ * Yarış senaryosu (bu yüzden şart): drain fiyat P1'i hesaplayıp siteye yazarken feed senkronu
+ * P2'yi işleyip YENİ pending_at basar; drain koşulsuz temizleseydi P2'nin işareti silinir ve
+ * yeni fiyat ürün bir daha değişene dek siteye HİÇ gitmezdi. CAS'te eski damga uyuşmaz →
+ * işaret kalır → P2 sonraki turda gider. Başarılı temizlikte backoff sayaçları da sıfırlanır. */
+export async function clearPublicationPending(tenantId: string, id: string, expectedPendingAt: Date | null): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.update(schema.mscPublications)
+      .set({ pendingAt: null, syncAttempts: 0, lastSyncAttemptAt: null })
+      .where(and(
+        eq(schema.mscPublications.id, id),
+        expectedPendingAt == null
+          ? isNull(schema.mscPublications.pendingAt)
+          : eq(schema.mscPublications.pendingAt, expectedPendingAt),
+      ));
+  });
+}
+
+/** Başarısız yazım denemesini kaydeder → üstel geri çekilme büyür (PENDING_SYNC seçimi seyrekleşir).
+ *  İşaret SİLİNMEZ: iş kaybolmaz, yalnız bir sonraki deneme ötelenir.
+ *  ensurePending: yaz-doğrula SAPMASINDA şart — last_synced o dalda Woo'nun gerçek değeriyle
+ *  DOLDURULUR (priming koşulu düşer); pending_at da boşsa ürün kuyruktan tamamen çıkar ve
+ *  "uygulanana kadar yeniden dene" vaadi bir denemede biterdi. coalesce mevcut damgayı korur. */
+export async function bumpPublicationSyncAttempt(tenantId: string, id: string, opts: { ensurePending?: boolean } = {}): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.update(schema.mscPublications)
+      .set({
+        syncAttempts: sql`${schema.mscPublications.syncAttempts} + 1`,
+        lastSyncAttemptAt: new Date(),
+        ...(opts.ensurePending ? { pendingAt: sql`coalesce(${schema.mscPublications.pendingAt}, now())` } : {}),
+      })
+      .where(eq(schema.mscPublications.id, id));
+  });
+}
+
+/**
+ * TÜM müşterilerde site senkronu bekleyen yayınlar — worker'ın bağımsız boşaltma (drain) döngüsü
+ * için. Admin erişimi (getDb): worker tenant bağlamı olmadan tarar. limit: tur başına üst sınır;
+ * kalanlar sonraki drain turunda alınır (5 dk'da bir), hiçbir iş kaybolmaz. */
+export async function listPendingSitePublications(limit = 400): Promise<{ tenantId: string; mscId: string }[]> {
+  const db = getDb();
+  const rows = await db.selectDistinct({ tenantId: schema.mscPublications.tenantId, mscId: schema.mscPublications.mscId, lastSyncAttemptAt: schema.mscPublications.lastSyncAttemptAt, pendingAt: schema.mscPublications.pendingAt })
+    .from(schema.mscPublications)
+    .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.mscPublications.mscId))
+    .where(and(
+      or(isNotNull(schema.mscPublications.wooProductId), ne(schema.mscPublications.externalSku, "")),
+      ne(schema.mscPublications.status, "removed"),
+      isNull(schema.masterStockCards.deletedAt),
+      PENDING_SYNC,
+    ))
+    // Hiç denenmemişler önce (starvation önleme): sıralama olmasaydı LIMIT hep aynı "ölü" kümeyi
+    // döndürüp taze bekleyenleri sonsuza dek aç bırakabilirdi. selectDistinct + orderBy uyumu için
+    // sıralama kolonları da seçiliyor (Postgres şartı); dönüşte kullanılmıyorlar.
+    .orderBy(sql`${schema.mscPublications.lastSyncAttemptAt} asc nulls first`, sql`${schema.mscPublications.pendingAt} asc nulls last`)
+    .limit(limit);
+  return rows.map((r) => ({ tenantId: r.tenantId, mscId: r.mscId }));
 }
 
 export interface PublicationRow {
@@ -271,6 +372,7 @@ export interface PublicationRow {
   manualStock: number; featured: boolean; saleEnabled: boolean; salePercent: string | null;
   saleFrom: Date | null; saleTo: Date | null; status: PublicationStatus; mediaIds: number[];
   lastSyncedPrice: string | null; lastSyncedStock: number | null;
+  pendingAt: Date | null; syncAttempts: number; lastSyncAttemptAt: Date | null;
   lastPublishedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 

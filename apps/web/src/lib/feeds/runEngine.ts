@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, listPublishedMscsRemovedFromFeed, listCustomFields,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -240,6 +240,13 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     // affectedMscIds → fiyatı değişti → site senkronuna dahil edilir.
     let repriceCleared: string[] = [];
     try { repriceCleared = (await clearOrphanReprices(tid)).affectedMscIds; } catch (e) { console.error(`[feed-sync] clearOrphanReprices ${feed.name}: ${(e as Error).message}`); }
+    // Değişenleri KALICI olarak "site senkronu bekliyor" işaretle (last_synced NULL). Kuyruk DB'de
+    // yaşar: aşağıdaki site yazma turu süre sınırına takılsa / worker çökse / deploy gelse bile
+    // bekleyenler kaybolmaz — sonraki feed turu ve worker'daki site-drain döngüsü kalanı gönderir.
+    // (Eskiden hedef liste RAM'deydi; 15 dk sınırı bir turu kesince kalan değişenler fiyat bir daha
+    // değişene dek sitede ESKİ kalıyordu.)
+    const dirtyIds = [...new Set([...changedMscIds, ...repriceCleared])];
+    if (dirtyIds.length) { try { await markPublicationsPendingSync(tid, dirtyIds); } catch (e) { console.error(`[feed-sync] markPendingSync ${feed.name}: ${(e as Error).message}`); } }
     await setFeedLastRun(tid, feedId);
 
     // Havuz tamam → run'ı BURADA başarılı işaretle ve UI'yı serbest bırak (99%'da takılma biter).
@@ -265,12 +272,12 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
               `"${m.name}" ürünü tedarikçi beslemesinden kaldırıldı. ${r.count} sitede stok sıfırlandı; ürün silinmedi.`);
           }
         } catch (e) { console.error(`[feed-sync] markRemovedOnSites ${feed.name}: ${(e as Error).message}`); }
-        // Yayındaki ürünlerin fiyat/stoğunu sitelere gönder — HEDEFLİ: yalnız (a) bu turda fiyat/stok
-        // DEĞİŞEN, (b) yetim repricing temizlenip fiyatı düzelen, (c) ilk kez yayınlanıp henüz siteye
-        // hiç gitmemiş (priming) ürünler. Tüm yayında ürünü (5000+) tek tek gezmek yerine ~değişen kadar.
+        // Yayındaki ürünlerin fiyat/stoğunu sitelere gönder — HEDEFLİ ve KALICI: bekleyenler DB'den
+        // okunur ("senkron bekliyor" işareti = bu turda değişenler + repricing düzelenler + ilk kez
+        // yayınlananlar + ÖNCEKİ turlardan yarım kalanlar). Başarılı yazım işareti siler; süre sınırı
+        // keserse kalanlar işaretli kalır → sonraki tur/site-drain tamamlar. Hiçbir değişiklik kaybolmaz.
         try {
-          const primingIds = await listUnsyncedPublishedMscIdsByFeed(tid, feedId);
-          const targetIds = [...new Set([...changedMscIds, ...repriceCleared, ...primingIds])];
+          const targetIds = await listUnsyncedPublishedMscIdsByFeed(tid, feedId);
           if (targetIds.length) await syncManyPublished(tid, targetIds);
         } catch (e) { console.error(`[feed-sync] syncManyPublished ${feed.name}: ${(e as Error).message}`); }
       });

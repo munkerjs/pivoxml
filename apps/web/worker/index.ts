@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -16,6 +16,7 @@ import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/
 import { runVisibilityTarget } from "../src/lib/aiVisibility/runEngine";
 import { MANUAL_SYNC_QUEUE, enqueueManualSync, type ManualSyncJob } from "../src/lib/manualSync/queue";
 import { runManualSync } from "../src/lib/manualSync/run";
+import { syncManyPublished } from "../src/lib/msc/publishCore";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
@@ -150,6 +151,8 @@ function nextAfter(expr: string, from: Date): Date | null {
 let lastTrashPurge = 0; // çöp kutusu purge zaman damgası (günde bir)
 let lastSubMailCron = 0; // abonelik hatırlatma mailleri (6 saatte bir)
 let lastOrderSyncCron = 0; // sipariş havuzu senkronu (30 dakikada bir)
+let lastSiteDrain = 0; // site senkron boşaltma (5 dakikada bir)
+let siteDrainRunning = false; // drain uzun sürerse üst üste binmesin
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
 setInterval(async () => {
   try {
@@ -268,6 +271,30 @@ setInterval(async () => {
           }
         }
       } catch (e) { console.error("[sub-mail]", (e as Error).message); }
+    }
+
+    // Site senkron boşaltma (5 dk'da bir): "senkron bekliyor" işaretli yayınları feed'in bir sonraki
+    // koşusunu BEKLEMEDEN sitelere gönderir. Feed senkronundaki site yazma turu süre sınırına takılıp
+    // yarım kalsa bile bekleyenler DB'de işaretli durur; bu döngü kalanı dakikalar içinde tamamlar.
+    // GARANTİ: verisi değişen ürün, bir sonraki senkron başlamadan siteye kesin yazılmış olur.
+    // Başarılı yazım işareti sildiği, sahte-başarı (yaz-doğrula) silmediği için hiçbir iş kaybolmaz.
+    if (!siteDrainRunning && now.getTime() - lastSiteDrain >= 5 * 60_000) {
+      lastSiteDrain = now.getTime(); siteDrainRunning = true;
+      (async () => {
+        try {
+          const pending = await listPendingSitePublications(400); // tur başına üst sınır; kalan sonraki turda
+          if (pending.length === 0) return;
+          const byTenant = new Map<string, string[]>();
+          for (const p of pending) byTenant.set(p.tenantId, [...(byTenant.get(p.tenantId) ?? []), p.mscId]);
+          let sent = 0, fail = 0;
+          for (const [tid, ids] of byTenant) {
+            try { const r = await syncManyPublished(tid, ids); sent += r.updated; fail += r.failed; }
+            catch (e) { console.error("[site-drain]", tid, (e as Error).message); }
+          }
+          console.log(`[site-drain] ${pending.length} bekleyen yayın işlendi (${sent} gönderildi, ${fail} hata)`);
+        } catch (e) { console.error("[site-drain]", (e as Error).message); }
+        finally { siteDrainRunning = false; }
+      })();
     }
 
     // Manuel senkron: feed'siz (manuel + devralınan) ürünleri cron'a göre sitelere + pazaryerlerine push.
