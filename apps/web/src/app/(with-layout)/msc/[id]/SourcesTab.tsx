@@ -70,7 +70,8 @@ function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void })
     try {
       const r = await linkFeedSource(mscId, h.id);
       if (!r.ok) { toast.error(r.error ?? "Bağlanamadı"); return; }
-      toast.success(`Kaynağa bağlandı — liste fiyatı ${r.listPrice ?? "?"} olarak tazelendi.`);
+      const synced = r.synced ?? 0;
+      toast.success(`Kaynağa bağlandı · fiyat ${r.listPrice ?? "?"} tazelendi${synced ? ` · ${synced} yayın siteye gönderildi` : ""}${r.failed ? ` (${r.failed} hata)` : ""}.`);
       onLinked();
       router.refresh(); // fiyat/marj yeniden hesaplansın
     } catch { toast.error("Bağlama hatası"); }
@@ -94,6 +95,7 @@ function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void })
               <div className="min-w-0">
                 <div className="truncate font-medium">{h.name}</div>
                 <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                  {h.supplierName && <span>Tedarikçi: <strong>{h.supplierName}</strong></span>}
                   <span>Feed: <strong>{h.feedName ?? "—"}</strong></span>
                   {h.sku && <span>SKU: {h.sku}</span>}
                   {h.gtin && <span>Barkod: {h.gtin}</span>}

@@ -587,20 +587,20 @@ export async function getProductHistory(tenantId: string, productId: string, lim
 }
 
 /** Elle kaynak bağlama: SKU/barkod/ad ile TÜM feed'lerde aktif ürün ara (feed adı + fiyatla). */
-export interface FeedProductLinkHit { id: string; feedId: string; feedName: string | null; sku: string | null; gtin: string | null; name: string; price: string | null; currency: string | null }
+export interface FeedProductLinkHit { id: string; feedId: string; feedName: string | null; supplierName: string | null; sku: string | null; gtin: string | null; name: string; price: string | null; currency: string | null }
 export async function searchFeedProductsForLink(tenantId: string, query: string, limit = 25): Promise<FeedProductLinkHit[]> {
   const q = query.trim();
   if (!q) return [];
   return withTenant(tenantId, async (tx) => {
-    const fp = schema.feedProducts, sf = schema.supplierFeeds;
+    const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers;
     const like = `%${q}%`;
     const rows = await tx.select({
-      id: fp.id, feedId: fp.feedId, feedName: sf.name, sku: fp.sku, gtin: fp.gtin,
+      id: fp.id, feedId: fp.feedId, feedName: sf.name, supplierName: sup.name, sku: fp.sku, gtin: fp.gtin,
       name: fp.name, matchValue: fp.matchValue, price: fp.price, currency: fp.currency,
-    }).from(fp).leftJoin(sf, eq(sf.id, fp.feedId))
+    }).from(fp).leftJoin(sf, eq(sf.id, fp.feedId)).leftJoin(sup, eq(sup.id, sf.supplierId))
       .where(sql`${fp.removedAt} is null and (${fp.sku} ilike ${like} or ${fp.gtin} ilike ${like} or ${fp.name} ilike ${like} or ${fp.matchValue} ilike ${like})`)
       .limit(limit);
-    return rows.map((r) => ({ id: r.id, feedId: r.feedId, feedName: r.feedName, sku: r.sku, gtin: r.gtin, name: r.name || r.matchValue || r.sku || "—", price: r.price, currency: r.currency }));
+    return rows.map((r) => ({ id: r.id, feedId: r.feedId, feedName: r.feedName, supplierName: r.supplierName, sku: r.sku, gtin: r.gtin, name: r.name || r.matchValue || r.sku || "—", price: r.price, currency: r.currency }));
   });
 }
 

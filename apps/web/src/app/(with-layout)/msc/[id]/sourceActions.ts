@@ -2,6 +2,7 @@
 import { getMasterStockCard, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc, searchFeedProductsForLink, linkMscToFeedProduct, type FeedProductLinkHit } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { mscPricingOf } from "@/lib/msc/publishCore";
+import { resyncPublishedFull } from "./publishActions";
 
 // Tedarikçi Kaynağı = ürünün geldiği tek kaynak: feed/tedarikçi VEYA dükkân paneli (portal) + net maliyet + stok.
 export interface SourceInfo {
@@ -49,9 +50,13 @@ export async function searchLinkableFeeds(mscId: string, query: string): Promise
   return { ok: true, usedQuery: q, hits };
 }
 
-/** Seçilen feed ürününü bu MSC'ye kaynak olarak bağla + fiyatı feed'den tazele. */
-export async function linkFeedSource(mscId: string, feedProductId: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null }> {
+/** Seçilen feed ürününü bu MSC'ye kaynak olarak bağla + fiyatı feed'den tazele + yayınlı sitelere anında gönder. */
+export async function linkFeedSource(mscId: string, feedProductId: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null; synced?: number; failed?: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  return linkMscToFeedProduct(tid, mscId, feedProductId);
+  const r = await linkMscToFeedProduct(tid, mscId, feedProductId);
+  if (!r.ok) return r;
+  // Fiyat feed'den tazelendi → yayınlı site/pazaryerlerine anında gönder (bundan sonraki güncellemeleri feed senkronu yapar).
+  const sync = await resyncPublishedFull(mscId).catch(() => ({ ok: false, updated: 0, failed: 0 }));
+  return { ok: true, listPrice: r.listPrice, synced: sync.updated, failed: sync.failed };
 }
