@@ -56,8 +56,12 @@ function heading(title: string, opts: { size?: string; color?: string; align?: s
   return widget("heading", s);
 }
 
-function text(html: string, opts: { color?: string; align?: string; font?: string; fontSize?: number } = {}): ElNode {
-  const s: Record<string, unknown> = { editor: html.startsWith("<") ? html : `<p>${html}</p>`, align: opts.align ?? "center" };
+/** text-editor widget'ı editor HTML'ini HAM render eder; AI/serbest metni her zaman kaçışla (stored-XSS savunması). */
+function escHtml(v: string): string {
+  return String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function text(content: string, opts: { color?: string; align?: string; font?: string; fontSize?: number } = {}): ElNode {
+  const s: Record<string, unknown> = { editor: `<p>${escHtml(content)}</p>`, align: opts.align ?? "center" };
   if (opts.color) s.text_color = opts.color;
   if (opts.font || opts.fontSize) {
     s.typography_typography = "custom";
