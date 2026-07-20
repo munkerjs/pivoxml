@@ -69,10 +69,21 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
   }
 
   const steps: BuildStep[] = [];
+  /** Plugin REST çağrısı — hata gövdesindeki mesajı da yüzeye çıkarır (yalnız status kodu değil). */
   const vst = async (path: string, body: unknown): Promise<Record<string, unknown>> => {
     const res = await vstRequest(cred, path, { method: "POST", body: JSON.stringify(body) });
-    if (!res.ok) throw new Error(`${path} → HTTP ${res.status}`);
+    if (!res.ok) {
+      const t = await res.text().catch(() => "");
+      let msg = t;
+      try { const j = JSON.parse(t) as { message?: string }; if (j?.message) msg = j.message; } catch { /* düz metin */ }
+      throw new Error(`HTTP ${res.status}${msg ? `: ${String(msg).slice(0, 200)}` : ""}`);
+    }
     return (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  };
+  /** Bir adımı izole çalıştır: patlarsa ok:false kaydeder ama SONRAKİ adımları durdurmaz (yarı-kurulum bilgilendirilir). */
+  const runStep = async (label: string, fn: () => Promise<string | void>): Promise<void> => {
+    try { const d = await fn(); steps.push({ step: label, ok: true, detail: typeof d === "string" ? d : undefined }); }
+    catch (e) { steps.push({ step: label, ok: false, detail: (e as Error).message }); }
   };
 
   const status = await getVstStatus(cred);
@@ -80,67 +91,61 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
   steps.push({ step: "Eklenti doğrulandı", ok: true, detail: `v${status.version ?? "?"}` });
 
   const { design, plan } = blueprint;
-  try {
-    if (opts.provision) {
-      await vst("/provision", { switch_theme: true });
-      steps.push({ step: "Stack kuruldu (Elementor + ProElements + Astra)", ok: true });
-    }
-    if (opts.setupStore) {
-      await vst("/store-setup", { tr_defaults: true, shipping: { flat_cost: "49.90", free_min: "750" } });
-      steps.push({ step: "Mağaza ayarları (TR + kargo)", ok: true });
-    }
 
-    // Marka kiti (plugin + kanal ayarlarına kaydet).
+  if (opts.provision) {
+    await runStep("Stack kuruldu (Elementor + ProElements + Astra)", async () => { await vst("/provision", { switch_theme: true }); });
+  }
+  // store-setup: sayfa üretimi de kalıcı bağlantı ister (Plain'de /magaza 404) → createPages'te de çağır.
+  if (opts.setupStore || opts.createPages) {
+    await runStep(opts.setupStore ? "Mağaza ayarları (TR + kargo + kalıcı bağlantılar)" : "Kalıcı bağlantılar ayarlandı", async () => {
+      await vst("/store-setup", { tr_defaults: opts.setupStore, ...(opts.setupStore ? { shipping: { flat_cost: "49.90", free_min: "750" } } : {}) });
+    });
+  }
+
+  await runStep("Marka kiti uygulandı", async () => {
     await vst("/settings", { brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text } });
     await setChannelSettings(tid, channelId, { brandKit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, template: design.template } }).catch(() => {});
-    steps.push({ step: "Marka kiti uygulandı", ok: true, detail: `${design.template} · ${design.accent}` });
+    return `${design.template} · ${design.accent}`;
+  });
 
-    if (opts.publishProducts) {
+  if (opts.publishProducts) {
+    await runStep("Ürünler yayınlandı", async () => {
       const productIds = await selectPoolProducts(tid, blueprint.productSelection);
-      if (productIds.length) {
-        const r = await bulkPublishManual(productIds, channelId);
-        steps.push({ step: "Ürünler yayınlandı", ok: r.ok, detail: `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}` });
-      } else {
-        steps.push({ step: "Ürün seçimi", ok: true, detail: "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz." });
-      }
-    }
+      if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
+      const r = await bulkPublishManual(productIds, channelId);
+      return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`;
+    });
+  }
 
-    if (opts.createPages) {
-      // Mağaza (shop) sayfası → /magaza (hero/menü linkleri buraya işaret eder).
-      await vst("/page", { slug: "magaza", title: "Mağaza", status: "publish", wc_page: "shop" });
+  if (opts.createPages) {
+    await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: "Mağaza", status: "publish", wc_page: "shop" }); });
 
-      // Yasal + kurumsal sayfalar (Mesafeli Satış → WooCommerce terms).
-      const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: blueprint.company, about: plan.about });
+    const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: blueprint.company, about: plan.about });
+    await runStep(`Yasal + kurumsal sayfalar (${pages.length})`, async () => {
       for (const pg of pages) {
         await vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) });
       }
-      steps.push({ step: `Yasal + kurumsal sayfalar oluşturuldu (${pages.length})`, ok: true });
+    });
 
-      // Ana sayfa (Elementor). Elementor pasifse post_content fallback göster.
+    await runStep("Ana sayfa üretildi (Elementor)", async () => {
       const homeData = buildHomepage(plan, design);
       const fallback = `<h1>${escapeHtml(plan.hero.heading)}</h1><p>${escapeHtml(plan.hero.sub)}</p>[best_selling_products limit="8" columns="4"]`;
       const hp = await vst("/page", { slug: "ana-sayfa", title: plan.storeName, content: fallback, template: "header_footer", elementor_data: homeData, is_front: true });
-      steps.push({ step: "Ana sayfa üretildi (Elementor)", ok: true, detail: typeof hp.url === "string" ? hp.url : undefined });
+      return typeof hp.url === "string" ? hp.url : undefined;
+    });
 
-      // Birincil menü.
-      await vst("/menu", {
-        name: "Ana Menü",
-        location: "primary",
-        items: [
-          { title: "Ana Sayfa", url: "/" },
-          { title: "Mağaza", slug: "magaza" },
-          { title: "Hakkımızda", slug: "hakkimizda" },
-          { title: "İletişim", slug: "iletisim" },
-        ],
-      });
-      steps.push({ step: "Menü oluşturuldu", ok: true });
-    }
-
-    return { ok: true, steps };
-  } catch (e) {
-    steps.push({ step: "Hata", ok: false, detail: (e as Error).message });
-    return { ok: false, steps, error: (e as Error).message };
+    await runStep("Menü oluşturuldu", async () => {
+      await vst("/menu", { name: "Ana Menü", location: "primary", items: [
+        { title: "Ana Sayfa", url: "/" },
+        { title: "Mağaza", slug: "magaza" },
+        { title: "Hakkımızda", slug: "hakkimizda" },
+        { title: "İletişim", slug: "iletisim" },
+      ] });
+    });
   }
+
+  const ok = steps.every((s) => s.ok);
+  return { ok, steps, error: ok ? undefined : "Bazı adımlar tamamlanamadı — ilerleme listesine bakın." };
 }
 
 function escapeHtml(v: string): string {

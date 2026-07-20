@@ -162,6 +162,17 @@ function aboutSnippetSection(plan: StorePlan, d: StoreDesign): ElNode {
   );
 }
 
+function faqSection(faq: { q: string; a: string }[], d: StoreDesign): ElNode {
+  const accordion = widget("accordion", {
+    tabs: faq.slice(0, 8).map((f) => ({ tab_title: f.q, tab_content: `<p>${escHtml(f.a)}</p>` })),
+    title_color: d.text,
+  });
+  return section(
+    [column([heading("Sık Sorulan Sorular", { size: "h2", color: d.text, fontSize: 28, weight: "700", font: d.headingFont }), spacer(8), accordion], { _column_size: 90 })],
+    { background_background: "classic", background_color: "#ffffff", padding: gap(56, 56), content_width: "boxed" },
+  );
+}
+
 /* ------------------------------------------------------------------ public API */
 
 /**
@@ -176,6 +187,7 @@ export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
   blocks.forEach((b, i) => sections.push(productBlockSection(b.heading, b.shortcode, design, i % 2 === 0 ? "#ffffff" : design.bg)));
 
   sections.push(aboutSnippetSection(plan, design));
+  if (plan.faq?.length) sections.push(faqSection(plan.faq, design));
   sections.push(ctaBandSection(plan, design));
   return sections;
 }

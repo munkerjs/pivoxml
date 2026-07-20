@@ -249,9 +249,14 @@ class VST_Builder {
 			}
 		}
 
-		// Tema menü konumuna ata (varsayılan 'primary').
-		$location  = sanitize_key( (string) $r->get_param( 'location' ) );
-		$location  = '' !== $location ? $location : 'primary';
+		// Tema menü konumuna ata (varsayılan 'primary'). Aktif tema bu slug'ı kaydetmiyorsa (blok tema ya da
+		// farklı adlandırma) menü OLUŞUR ama görünmezdi → kayıtlı ilk konuma düş, kullanılan konumu geri döndür.
+		$location   = sanitize_key( (string) $r->get_param( 'location' ) );
+		$location   = '' !== $location ? $location : 'primary';
+		$registered = array_keys( (array) get_registered_nav_menus() );
+		if ( ! empty( $registered ) && ! in_array( $location, $registered, true ) ) {
+			$location = $registered[0];
+		}
 		$locations = get_theme_mod( 'nav_menu_locations' );
 		$locations = is_array( $locations ) ? $locations : array();
 		$locations[ $location ] = $menu_id;
@@ -278,10 +283,23 @@ class VST_Builder {
 	 *        calc_taxes?, prices_include_tax?, shipping?:{flat_cost, free_min}, wc_pages?:{shop,cart,checkout,myaccount,terms}}
 	 */
 	public function store_setup( WP_REST_Request $r ) {
-		if ( ! class_exists( 'WooCommerce' ) ) {
-			return new WP_Error( 'vst_no_wc', 'WooCommerce aktif değil', array( 'status' => 409 ) );
-		}
 		$applied = array();
+
+		// Kalıcı bağlantılar: taze WP 'Plain' gelir → /magaza gibi sayfa/ürün URL'leri 404 verir. Plain ise
+		// /%postname%/ yap + kuralları temizle (mevcut ÖZEL yapı korunur). WooCommerce'den bağımsız (WP-level).
+		if ( '' === trim( (string) get_option( 'permalink_structure' ) ) ) {
+			global $wp_rewrite;
+			update_option( 'permalink_structure', '/%postname%/' );
+			if ( $wp_rewrite instanceof WP_Rewrite ) {
+				$wp_rewrite->set_permalink_structure( '/%postname%/' );
+				$wp_rewrite->flush_rules( false );
+			}
+			$applied[] = 'permalinks';
+		}
+
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return rest_ensure_response( array( 'ok' => true, 'applied' => $applied, 'note' => 'WooCommerce pasif — yalnız kalıcı bağlantılar uygulandı' ) );
+		}
 
 		if ( $r->get_param( 'tr_defaults' ) ) {
 			update_option( 'woocommerce_currency', 'TRY' );

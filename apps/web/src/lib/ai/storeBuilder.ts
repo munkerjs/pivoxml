@@ -149,12 +149,17 @@ function safePath(v: unknown): string {
 
 function normSelection(v: unknown, facets: { brands: string[]; categories: string[] }): StoreBlueprint["productSelection"] {
   const sel = (v ?? {}) as Record<string, unknown>;
-  const catSet = new Set(facets.categories.map((c) => c.toLowerCase()));
-  const brandSet = new Set(facets.brands.map((b) => b.toLowerCase()));
-  const pick = (arr: unknown, set: Set<string>) => (Array.isArray(arr) ? arr.map(String).filter((x) => set.has(x.toLowerCase())).slice(0, 20) : []);
+  // AI değeri whitelist'e küçük-harfle girse de havuzdaki TAM yazıma kanonikleştir — marka filtresi
+  // eq(c.brand,...) case-SENSITIVE; yoksa "adidas" ≠ "Adidas" ile sessizce 0 ürün gelirdi.
+  const canon = (arr: unknown, facetList: string[]): string[] => {
+    const map = new Map(facetList.map((f) => [f.toLowerCase(), f]));
+    return Array.isArray(arr)
+      ? arr.map(String).map((x) => map.get(x.trim().toLowerCase())).filter((x): x is string => !!x).slice(0, 20)
+      : [];
+  };
   const keywords = Array.isArray(sel.keywords) ? sel.keywords.map(String).map((k) => k.trim()).filter(Boolean).slice(0, 10) : [];
   const target = Math.max(4, Math.min(100, Math.trunc(Number(sel.targetCount)) || 24));
-  return { categories: pick(sel.categories, catSet), brands: pick(sel.brands, brandSet), keywords, targetCount: target };
+  return { categories: canon(sel.categories, facets.categories), brands: canon(sel.brands, facets.brands), keywords, targetCount: target };
 }
 
 function normCompany(input: StoreBuilderInput, storeName: string): StoreCompany {

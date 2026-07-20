@@ -242,6 +242,17 @@ class VST_Provision {
 			$results['theme']['switched'] = true;
 		}
 
+		// Kalıcı bağlantılar 'Plain' ise güzel URL'lere geç (yeni sitede /magaza vb. 404 olmasın).
+		if ( '' === trim( (string) get_option( 'permalink_structure' ) ) ) {
+			global $wp_rewrite;
+			update_option( 'permalink_structure', '/%postname%/' );
+			if ( $wp_rewrite instanceof WP_Rewrite ) {
+				$wp_rewrite->set_permalink_structure( '/%postname%/' );
+				$wp_rewrite->flush_rules( false );
+			}
+			$results['permalinks'] = true;
+		}
+
 		// WooCommerce kurulduysa sepet/checkout sayfalarını klasik shortcode yap (blok yerine) —
 		// yalnız force_classic açıkken (varsayılan açık); kapalıysa kullanıcı bloğu tercih etmiştir.
 		if ( class_exists( 'VST_Templates' ) ) {
