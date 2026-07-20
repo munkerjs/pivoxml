@@ -79,6 +79,8 @@ export interface DataGridProps<T> {
   onSelectionChange?: (ids: string[]) => void;
   /** Satıra çift tıklanınca (ör. hızlı marj düzenleme). Metin seçimi/checkbox/link üstündeyken tetiklenmez. */
   onRowDoubleClick?: (row: T) => void;
+  /** Verilirse çift-tık YALNIZCA bu kolonun (column.id) hücresinde tetiklenir; imleç de yalnız o hücrede pointer olur. */
+  doubleClickColumnId?: string;
 }
 
 function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => void }) {
@@ -95,7 +97,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
   enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft, toolbarExtra,
-  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onRowDoubleClick,
+  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onRowDoubleClick, doubleClickColumnId,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
@@ -440,13 +442,18 @@ export function DataGrid<T>({
                   // Link/checkbox/buton üstünde ya da metin seçiliyken tetikleme.
                   if ((e.target as HTMLElement).closest("a,button,input,select,textarea")) return;
                   if ((window.getSelection()?.toString() ?? "").length > 0) return;
+                  // Kolon-kapsamlı: sadece belirtilen kolonun hücresinde tetikle.
+                  if (doubleClickColumnId && !(e.target as HTMLElement).closest(`[data-col="${doubleClickColumnId}"]`)) return;
                   onRowDoubleClick(row.original);
                 } : undefined}
-                className={onRowDoubleClick ? "cursor-pointer" : undefined}>
+                className={onRowDoubleClick && !doubleClickColumnId ? "cursor-pointer" : undefined}>
                 {row.getVisibleCells().map((cell) => (
                   // Sabit-genişlik modunda hücre içindeki sabit `max-w-[Npx]` kısıtlarını kaldır ki
                   // sütun genişletilince metnin devamı görünsün (truncate hücre genişliğine göre çalışır).
-                  <TableCell key={cell.id} className={hasSizing ? "overflow-hidden [&_*]:max-w-full!" : undefined} style={hasSizing ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
+                  <TableCell key={cell.id} data-col={cell.column.id} className={cn(
+                    hasSizing ? "overflow-hidden [&_*]:max-w-full!" : undefined,
+                    onRowDoubleClick && doubleClickColumnId === cell.column.id ? "cursor-pointer" : undefined,
+                  )} style={hasSizing ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>
                 ))}

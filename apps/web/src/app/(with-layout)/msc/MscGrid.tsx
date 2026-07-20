@@ -337,7 +337,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       const pct = p.netCostTRY > 0 ? (profit / p.netCostTRY) * 100 : 0;
       const good = profit >= 0;
       return (
-        <div className="whitespace-nowrap text-right" title="Fiyat kuralları uygulandıktan sonraki net kâr (KDV hariç satış − net maliyet + ek kargo)">
+        <div className="whitespace-nowrap text-right" title={sold ? "Çift tıkla: kâr marjını hızlıca düzenle · Fiyat kuralları sonrası net kâr (KDV hariç satış − net maliyet + ek kargo)" : "Fiyat kuralları uygulandıktan sonraki net kâr (KDV hariç satış − net maliyet + ek kargo)"}>
           <div className={good ? "font-medium text-emerald-600" : "font-medium text-destructive"}>{fmtTRY(profit)}</div>
           <div className="text-xs text-muted-foreground">%{pct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</div>
         </div>
@@ -527,6 +527,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       enableSelection={manual || trash || pending || sold}
       onSelectionChange={manual || trash || pending || sold ? setSelIds : undefined}
       onRowDoubleClick={sold ? (r) => setMarginEdit(r) : undefined}
+      doubleClickColumnId={sold ? "profit" : undefined}
       rowActions={(r): RowAction[] => trash
         ? [{ label: "Geri Al", onClick: () => restoreMsc(r) }, { label: "Kalıcı Sil", danger: true, onClick: () => purgeMsc(r) }]
         : pending
