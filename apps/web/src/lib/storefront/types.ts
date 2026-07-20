@@ -53,6 +53,20 @@ export interface StorePlan {
   faq?: { q: string; a: string }[];
 }
 
+/** Canlı kurulum adımları (hangi işler yapılsın). */
+export interface BuildOptions {
+  provision: boolean; // Elementor + ProElements + Astra kur
+  setupStore: boolean; // TR ayarları + kargo
+  publishProducts: boolean; // havuzdan ürün yayınla
+  createPages: boolean; // ana sayfa + yasal + menü
+}
+/** Kurulum sırasında tek bir adımın sonucu (canlı ilerleme paneli için). */
+export interface BuildStep {
+  step: string;
+  ok: boolean;
+  detail?: string;
+}
+
 /** Kurucunun tam çıktısı: tasarım + plan + şirket + ürün seçim kriteri. */
 export interface StoreBlueprint {
   design: StoreDesign;

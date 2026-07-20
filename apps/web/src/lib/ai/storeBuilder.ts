@@ -1,0 +1,198 @@
+// AI Niş Mağaza Kurucu — tek prompt/niş'ten satışa hazır mağaza planı (tasarım + içerik + ürün kriteri) üretir.
+// Tenant'ın kendi AI yapılandırmasını kullanır (getActiveAiConfigForTenant → generateText → extractJson).
+import { getActiveAiConfigForTenant, getBrandCategoryFacets } from "@velocity/db";
+import { generateText, extractJson } from "./generate";
+import type { StoreBlueprint, StoreCompany, StoreDesign, StorePlan, StoreUsp } from "@/lib/storefront/types";
+
+export interface StoreBuilderInput {
+  prompt: string;
+  storeName?: string;
+  company?: Partial<StoreCompany>;
+}
+
+const SYSTEM = `Sen deneyimli bir Türk e-ticaret mağaza kurucususun. Verilen niş için satışa hazır bir WooCommerce
+mağazasının tasarım + içerik planını üretirsin. YALNIZCA geçerli JSON döndür — hiçbir açıklama, markdown veya kod bloğu yok.
+Kurallar: Tüm metinler akıcı TÜRKÇE ve dönüşüm odaklı olacak. Renkler geçerli hex (#RRGGBB). Fontlar geçerli Google Fonts
+adları (Poppins, Inter, Montserrat, Nunito, Manrope gibi). USP ikonları Font Awesome 5 solid sınıfı (ör. "fas fa-truck").
+Ürün shortcode'ları YALNIZCA WooCommerce ürün shortcode'ları olabilir (products, featured_products, sale_products,
+best_selling_products, product_category). Kategori seçimlerini SADECE verilen havuz kategorilerinden yap.`;
+
+function userPrompt(input: StoreBuilderInput, facets: { brands: string[]; categories: string[] }): string {
+  return [
+    `Niş / istek: "${input.prompt}"`,
+    input.storeName ? `Mağaza adı (verildi, kullan): ${input.storeName}` : "Akılda kalıcı bir mağaza adı öner.",
+    `Havuzdaki kategoriler (ürün seçimi + shortcode category için BUNLARDAN seç): ${facets.categories.slice(0, 80).join(", ") || "(yok)"}`,
+    `Havuzdaki markalar: ${facets.brands.slice(0, 60).join(", ") || "(yok)"}`,
+    "",
+    "Şu JSON şemasını doldur (tüm alanlar zorunlu):",
+    JSON.stringify(
+      {
+        design: { accent: "#hex", primary: "#hex", bg: "#hex", text: "#hex", headingFont: "Google Font", bodyFont: "Google Font", template: "modern|minimal|bold" },
+        plan: {
+          storeName: "",
+          tagline: "",
+          niche: "",
+          hero: { heading: "", sub: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },
+          usps: [{ icon: "fas fa-truck", title: "", text: "" }],
+          productBlocks: [{ heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' }],
+          categoryBand: { heading: "", text: "", ctaText: "", ctaUrl: "/magaza" },
+          about: { heading: "Hakkımızda", body: "" },
+          cta: { heading: "", text: "", ctaText: "", ctaUrl: "/magaza" },
+          faq: [{ q: "", a: "" }],
+        },
+        productSelection: { categories: ["havuz kategorisi"], brands: [], keywords: [], targetCount: 24 },
+      },
+      null,
+      0,
+    ),
+  ].join("\n");
+}
+
+/* ------------------------------------------------------------------ validation */
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const hex = (v: unknown, fb: string): string => (typeof v === "string" && HEX.test(v.trim()) ? v.trim() : fb);
+const str = (v: unknown, fb = ""): string => (typeof v === "string" && v.trim() !== "" ? v.trim() : fb);
+const font = (v: unknown, fb: string): string => {
+  const s = typeof v === "string" ? v.trim() : "";
+  return /^[A-Za-z0-9 ]{2,40}$/.test(s) ? s : fb;
+};
+
+/** WooCommerce ürün shortcode whitelist — AI'ın rastgele/zararlı shortcode enjekte etmesini engeller. */
+const SC_WHITELIST = /^\[(products|featured_products|sale_products|best_selling_products|recent_products|top_rated_products|product_category|product_categories)\b[^\]]*\]$/;
+function safeShortcode(v: unknown): string {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (SC_WHITELIST.test(s)) {
+    // Kategori/marka içindeki değerleri de tehlikeli karakterlerden arındır (yalnız harf/rakam/çizgi/virgül/boşluk/tırnak/=).
+    if (/[<>`;{}]/.test(s)) return "";
+    return s;
+  }
+  return "";
+}
+
+function normUsps(v: unknown): StoreUsp[] {
+  const arr = Array.isArray(v) ? v : [];
+  const out: StoreUsp[] = [];
+  for (const u of arr.slice(0, 4)) {
+    const o = u as Record<string, unknown>;
+    const title = str(o?.title);
+    if (!title) continue;
+    out.push({ icon: /^fa[srlbd]? fa-[a-z0-9-]+$/.test(String(o?.icon ?? "")) ? String(o.icon) : "fas fa-check", title, text: str(o?.text) });
+  }
+  return out.length ? out : [
+    { icon: "fas fa-truck", title: "Hızlı Kargo", text: "Aynı gün kargo imkânı" },
+    { icon: "fas fa-lock", title: "Güvenli Ödeme", text: "256-bit SSL ile korunur" },
+    { icon: "fas fa-undo", title: "Kolay İade", text: "14 gün içinde koşulsuz iade" },
+  ];
+}
+
+function normDesign(v: unknown): StoreDesign {
+  const d = (v ?? {}) as Record<string, unknown>;
+  const template = d.template === "minimal" || d.template === "bold" ? d.template : "modern";
+  return {
+    accent: hex(d.accent, "#e11d48"),
+    primary: hex(d.primary, "#0f172a"),
+    bg: hex(d.bg, "#f8fafc"),
+    text: hex(d.text, "#0f172a"),
+    headingFont: font(d.headingFont, "Poppins"),
+    bodyFont: font(d.bodyFont, "Inter"),
+    template,
+  };
+}
+
+function normPlan(v: unknown, storeName: string): StorePlan {
+  const p = (v ?? {}) as Record<string, unknown>;
+  const hero = (p.hero ?? {}) as Record<string, unknown>;
+  const about = (p.about ?? {}) as Record<string, unknown>;
+  const cta = (p.cta ?? {}) as Record<string, unknown>;
+  const band = (p.categoryBand ?? {}) as Record<string, unknown>;
+
+  const blocksRaw = Array.isArray(p.productBlocks) ? p.productBlocks : [];
+  const productBlocks = blocksRaw
+    .slice(0, 4)
+    .map((b) => ({ heading: str((b as Record<string, unknown>)?.heading, "Ürünler"), shortcode: safeShortcode((b as Record<string, unknown>)?.shortcode) }))
+    .filter((b) => b.shortcode !== "");
+  if (!productBlocks.length) {
+    productBlocks.push({ heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' }, { heading: "Yeni Gelenler", shortcode: '[recent_products limit="8" columns="4"]' });
+  }
+
+  const faqRaw = Array.isArray(p.faq) ? p.faq : [];
+  const faq = faqRaw
+    .slice(0, 6)
+    .map((f) => ({ q: str((f as Record<string, unknown>)?.q), a: str((f as Record<string, unknown>)?.a) }))
+    .filter((f) => f.q && f.a);
+
+  return {
+    storeName: str(p.storeName, storeName),
+    tagline: str(p.tagline, ""),
+    niche: str(p.niche, ""),
+    hero: {
+      heading: str(hero.heading, storeName),
+      sub: str(hero.sub, ""),
+      ctaText: str(hero.ctaText, "Alışverişe Başla"),
+      ctaUrl: safePath(hero.ctaUrl),
+    },
+    usps: normUsps(p.usps),
+    productBlocks,
+    categoryBand: band.heading ? { heading: str(band.heading), text: str(band.text), ctaText: str(band.ctaText, "Keşfet"), ctaUrl: safePath(band.ctaUrl) } : undefined,
+    about: { heading: str(about.heading, "Hakkımızda"), body: str(about.body, "") },
+    cta: { heading: str(cta.heading, "Fırsatları Kaçırma"), text: str(cta.text, ""), ctaText: str(cta.ctaText, "Alışverişe Başla"), ctaUrl: safePath(cta.ctaUrl) },
+    faq: faq.length ? faq : undefined,
+  };
+}
+
+/** Yalnız site-içi göreli yol (ör. /magaza) — AI'ın harici/zararlı URL koymasını engelle. */
+function safePath(v: unknown): string {
+  const s = typeof v === "string" ? v.trim() : "";
+  return /^\/[a-z0-9\-/]*$/i.test(s) ? s : "/magaza";
+}
+
+function normSelection(v: unknown, facets: { brands: string[]; categories: string[] }): StoreBlueprint["productSelection"] {
+  const sel = (v ?? {}) as Record<string, unknown>;
+  const catSet = new Set(facets.categories.map((c) => c.toLowerCase()));
+  const brandSet = new Set(facets.brands.map((b) => b.toLowerCase()));
+  const pick = (arr: unknown, set: Set<string>) => (Array.isArray(arr) ? arr.map(String).filter((x) => set.has(x.toLowerCase())).slice(0, 20) : []);
+  const keywords = Array.isArray(sel.keywords) ? sel.keywords.map(String).map((k) => k.trim()).filter(Boolean).slice(0, 10) : [];
+  const target = Math.max(4, Math.min(100, Math.trunc(Number(sel.targetCount)) || 24));
+  return { categories: pick(sel.categories, catSet), brands: pick(sel.brands, brandSet), keywords, targetCount: target };
+}
+
+function normCompany(input: StoreBuilderInput, storeName: string): StoreCompany {
+  const c = input.company ?? {};
+  return {
+    legalName: str(c.legalName, storeName),
+    email: str(c.email, ""),
+    phone: str(c.phone, "") || undefined,
+    address: str(c.address, "") || undefined,
+    city: str(c.city, "") || undefined,
+    mersis: str(c.mersis, "") || undefined,
+  };
+}
+
+/** AI çıktısını güvenli/tam bir StoreBlueprint'e normalize et (eksikleri doldur, zararlıyı ayıkla). */
+export function normalizeBlueprint(parsed: Partial<StoreBlueprint>, input: StoreBuilderInput, facets: { brands: string[]; categories: string[] }): StoreBlueprint {
+  const plan = normPlan(parsed.plan, input.storeName || str((parsed.plan as StorePlan | undefined)?.storeName, "Mağazam"));
+  return {
+    design: normDesign(parsed.design),
+    plan,
+    company: normCompany(input, plan.storeName),
+    productSelection: normSelection(parsed.productSelection, facets),
+  };
+}
+
+/** Niş → satışa hazır mağaza planı (tasarım + içerik + ürün kriteri). Canlıya DOKUNMAZ (yalnız plan). */
+export async function generateStoreBlueprint(tenantId: string, input: StoreBuilderInput): Promise<{ ok: boolean; blueprint?: StoreBlueprint; error?: string }> {
+  const cfg = await getActiveAiConfigForTenant(tenantId);
+  if (!cfg) return { ok: false, error: "Aktif AI yapılandırması yok. Ayarlar > AI'dan model + anahtar seçin." };
+  const prompt = str(input.prompt);
+  if (!prompt) return { ok: false, error: "Bir niş/istek yazın (ör. 'doğal cilt bakımı mağazası')." };
+
+  const facets = await getBrandCategoryFacets(tenantId).catch(() => ({ brands: [], categories: [] }));
+  try {
+    const raw = await generateText(cfg, SYSTEM, userPrompt({ ...input, prompt }, facets), 4000, { feature: "store-builder" });
+    const parsed = extractJson<Partial<StoreBlueprint>>(raw);
+    return { ok: true, blueprint: normalizeBlueprint(parsed, { ...input, prompt }, facets) };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}

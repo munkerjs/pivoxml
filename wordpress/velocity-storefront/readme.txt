@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.1.0
+Stable tag: 0.12.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,10 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.12.0 =
+* Mağaza Kurucu REST uçları (VST_Builder): POST /page (slug ile idempotent sayfa upsert + Elementor _elementor_data + ana-sayfa/şablon/WC-sayfa atama), POST /menu (birincil menü oluştur/ata), POST /store-setup (TR para/vergi/kargo + WC sayfa atama). AI Niş Mağaza Kurucu bu uçlarla siteyi uçtan uca kurar.
+* Güvenlik/sağlamlaştırma: _elementor_data REST yazımı artık unfiltered_html ister (Shop Manager/Author stored-XSS engellendi); kargo yöntemi güncellemesi artık uygulanıyor (yalnız-ekle değil); ProElements kurulumu idempotent; adet-paketi sepette adet kilidi + sunucu-tarafı fiyat clamp; ensure_classic_pages özel içeriği korur; /shipment WC yokken 409; statü çakışma guard'ı çekirdek WC statülerini de kapsar.
 
 = 0.11.0 =
 * Adet-paketi: Türkçe karakter düzeltmesi (JSON_UNESCAPED_UNICODE); paket varken adet (+/-) alanı gizlenir (müşteri paketi bozamaz); min adet = step (Adet Artış Miktarı katları). SaaS orderIncrement'i min_qty olarak push eder.
