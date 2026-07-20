@@ -452,7 +452,8 @@ export function DataGrid<T>({
                   // sütun genişletilince metnin devamı görünsün (truncate hücre genişliğine göre çalışır).
                   <TableCell key={cell.id} data-col={cell.column.id} className={cn(
                     hasSizing ? "overflow-hidden [&_*]:max-w-full!" : undefined,
-                    onRowDoubleClick && doubleClickColumnId === cell.column.id ? "cursor-pointer" : undefined,
+                    // Kolon-kapsamlı çift-tık hedefi: imleç pointer + çift-tıkta metin seçilmesin.
+                    onRowDoubleClick && doubleClickColumnId === cell.column.id ? "cursor-pointer select-none" : undefined,
                   )} style={hasSizing ? { width: cell.column.getSize(), maxWidth: cell.column.getSize() } : undefined}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </TableCell>

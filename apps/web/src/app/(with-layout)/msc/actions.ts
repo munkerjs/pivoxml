@@ -2,7 +2,7 @@
 import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscField, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkField } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -62,12 +62,13 @@ export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Toplu alan düzenleme: seçili ürünlere tek alanı ata (boş = temizle). lock = senkron ezmesin (kilitle). */
-export async function bulkUpdateMscField(mscIds: string[], field: MscBulkField, value: string, lock: boolean): Promise<{ ok: boolean; updated?: number; error?: string }> {
+/** Toplu alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş = temizle). lock = senkron ezmesin. */
+export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFieldUpdate[]): Promise<{ ok: boolean; updated?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!mscIds.length) return { ok: false, error: "Ürün seçilmedi." };
-  try { const r = await bulkSetMscField(tid, mscIds, field, value, lock); return { ok: true, updated: r.updated }; }
+  if (!updates.length) return { ok: false, error: "Alan seçilmedi." };
+  try { const r = await bulkSetMscFields(tid, mscIds, updates); return { ok: true, updated: r.updated }; }
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

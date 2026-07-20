@@ -212,7 +212,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
                       WHEN p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
                         THEN round((p.price_converted::numeric / p.price::numeric), 6)
                       ELSE COALESCE(m.fx_rate, 1) END,
-          stock = COALESCE(p.stock, 0),
+          stock = CASE WHEN m.locked_fields ? 'stock' THEN m.stock ELSE COALESCE(p.stock, 0) END,
           ${discountSet}
           name             = CASE WHEN m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
           sku              = CASE WHEN m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,
@@ -898,35 +898,45 @@ export async function setMscBundle(tenantId: string, mscId: string, bundle: MscB
 
 /** Toplu alan düzenleme: seçili MSC'lere tek bir alanı ata (boş = temizle). Opsiyonel kilitle
  *  (senkron o alanı ezmesin). field yalnız izinli sütunlardan olabilir. */
-export type MscBulkField = "brand" | "category" | "modelNo" | "unit" | "vatRate" | "orderIncrement" | "minStock" | "maxStock" | "supplierMargin" | "marginValue";
+export type MscBulkField = "brand" | "category" | "modelNo" | "unit" | "vatRate" | "orderIncrement" | "stock" | "minStock" | "maxStock" | "supplierMargin" | "marginValue";
 const MSC_BULK_FIELD_TYPE: Record<MscBulkField, "text" | "int" | "numeric"> = {
   brand: "text", category: "text", modelNo: "text", unit: "text",
   vatRate: "numeric", supplierMargin: "numeric", marginValue: "numeric",
-  orderIncrement: "int", minStock: "int", maxStock: "int",
+  orderIncrement: "int", stock: "int", minStock: "int", maxStock: "int",
 };
-export async function bulkSetMscField(tenantId: string, mscIds: string[], field: MscBulkField, value: string, lock: boolean): Promise<{ updated: number }> {
-  if (!mscIds.length || !(field in MSC_BULK_FIELD_TYPE)) return { updated: 0 };
+/** NOT NULL int alanlar: boş/geçersiz değerde null yerine güvenli varsayılana sabitlenir. */
+const MSC_BULK_INT_FLOOR: Partial<Record<MscBulkField, number>> = { orderIncrement: 1, stock: 0 };
+
+/** Bir toplu-alan değerini kolon tipine göre normalize et (boş = null; NOT NULL int'ler tabana sabitlenir). */
+function coerceMscBulkValue(field: MscBulkField, value: string): string | number | null {
   const type = MSC_BULK_FIELD_TYPE[field];
-  let v: string | number | null;
   const raw = (value ?? "").trim();
   if (type === "int") {
+    const floor = MSC_BULK_INT_FLOOR[field];
     const n = Math.trunc(Number(raw));
-    // orderIncrement NOT NULL + en az 1 olmalı; minStock/maxStock null'lanabilir.
-    if (field === "orderIncrement") v = Number.isFinite(n) && n >= 1 ? n : 1;
-    else v = raw === "" || !Number.isFinite(n) ? null : n;
-  } else {
-    v = raw === "" ? null : raw; // text + numeric (numeric string olarak saklanır)
+    if (floor !== undefined) return Number.isFinite(n) && n >= floor ? n : floor; // NOT NULL
+    return raw === "" || !Number.isFinite(n) ? null : n;
   }
+  return raw === "" ? null : raw; // text + numeric (numeric string olarak saklanır)
+}
+
+export interface MscBulkFieldUpdate { field: MscBulkField; value: string; lock: boolean; }
+
+/** Toplu çoklu-alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş değer = temizle).
+ *  lock=true olan alanlar lockedFields'a eklenir (feed senkronu ezmez). Hepsi tek UPDATE/tek transaction. */
+export async function bulkSetMscFields(tenantId: string, mscIds: string[], updates: MscBulkFieldUpdate[]): Promise<{ updated: number }> {
+  const valid = updates.filter((u) => u.field in MSC_BULK_FIELD_TYPE);
+  if (!mscIds.length || !valid.length) return { updated: 0 };
   return withTenant(tenantId, async (tx) => {
     const msc = schema.masterStockCards;
     const patch: Record<string, unknown> = { updatedAt: new Date() };
-    patch[field] = v;
-    await tx.update(msc).set(patch as Partial<typeof msc.$inferInsert>).where(inArray(msc.id, mscIds));
-    if (lock) {
-      await tx.update(msc).set({
-        lockedFields: sql`case when jsonb_exists(${msc.lockedFields}, ${field}) then ${msc.lockedFields} else ${msc.lockedFields} || ${JSON.stringify([field])}::jsonb end`,
-      }).where(inArray(msc.id, mscIds));
+    for (const u of valid) patch[u.field] = coerceMscBulkValue(u.field, u.value); // aynı alan tekrarında son değer geçerli
+    const lockFields = [...new Set(valid.filter((u) => u.lock).map((u) => u.field))];
+    if (lockFields.length) {
+      // Mevcut lockedFields ile birleştir + tekilleştir (jsonb string dizisi).
+      patch.lockedFields = sql`(select coalesce(jsonb_agg(distinct e), '[]'::jsonb) from jsonb_array_elements(coalesce(${msc.lockedFields}, '[]'::jsonb) || ${JSON.stringify(lockFields)}::jsonb) as e)`;
     }
+    await tx.update(msc).set(patch as Partial<typeof msc.$inferInsert>).where(inArray(msc.id, mscIds));
     return { updated: mscIds.length };
   });
 }
