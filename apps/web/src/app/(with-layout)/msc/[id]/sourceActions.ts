@@ -1,5 +1,5 @@
 "use server";
-import { getMasterStockCard, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc } from "@velocity/db";
+import { getMasterStockCard, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc, searchFeedProductsForLink, linkMscToFeedProduct, type FeedProductLinkHit } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { mscPricingOf } from "@/lib/msc/publishCore";
 
@@ -36,4 +36,22 @@ export async function getProductSource(mscId: string): Promise<SourceInfo | null
   const shopProd = await getSupplierProductByMsc(tid, mscId);
   if (shopProd) return { sourceKind: "shop", supplierName: shopProd.shopName, feedName: "Dükkân Paneli", ...base };
   return null;
+}
+
+/** Elle kaynak bağlama: SKU/barkod/ad ile feed'lerde ara (boş sorgu = ürünün kendi SKU'su). */
+export async function searchLinkableFeeds(mscId: string, query: string): Promise<{ ok: boolean; usedQuery?: string; hits?: FeedProductLinkHit[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  let q = (query ?? "").trim();
+  if (!q) { const msc = await getMasterStockCard(tid, mscId); q = (msc?.sku || msc?.barcode || "").trim(); }
+  if (!q) return { ok: true, usedQuery: "", hits: [] };
+  const hits = await searchFeedProductsForLink(tid, q, 25);
+  return { ok: true, usedQuery: q, hits };
+}
+
+/** Seçilen feed ürününü bu MSC'ye kaynak olarak bağla + fiyatı feed'den tazele. */
+export async function linkFeedSource(mscId: string, feedProductId: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  return linkMscToFeedProduct(tid, mscId, feedProductId);
 }

@@ -895,3 +895,32 @@ export async function setMscBundle(tenantId: string, mscId: string, bundle: MscB
     .set({ bundle, updatedAt: new Date() })
     .where(eq(schema.masterStockCards.id, mscId)));
 }
+
+/** Elle kaynak bağlama: yetim/yanlış-fiyatlı MSC'yi bir feed ürününe bağlar + fiyat/maliyet/stoğu feed'den
+ *  tazeler (bulkCreate ile aynı eşleme). Sonraki feed senkronları da bu kaynağı takip eder.
+ *  Kullanıcının kâr marjı (marginValue/Type), adı, açıklamaları, görselleri korunur. */
+export async function linkMscToFeedProduct(tenantId: string, mscId: string, feedProductId: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null }> {
+  return withTenant(tenantId, async (tx) => {
+    const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers, msc = schema.masterStockCards;
+    const [p] = await tx.select().from(fp).where(eq(fp.id, feedProductId)).limit(1);
+    if (!p) return { ok: false, error: "Feed ürünü bulunamadı." };
+    const [mcard] = await tx.select({ id: msc.id }).from(msc).where(eq(msc.id, mscId)).limit(1);
+    if (!mcard) return { ok: false, error: "Ürün bulunamadı." };
+    const [feed] = await tx.select({ supplierId: sf.supplierId, margin: sf.defaultProfitMargin, discountsEnabled: sf.discountsEnabled }).from(sf).where(eq(sf.id, p.feedId)).limit(1);
+    const supplierId = feed?.supplierId ?? p.supplierId ?? null;
+    let margin = feed?.margin ?? null;
+    if (!margin && supplierId) { const [s] = await tx.select({ margin: sup.defaultProfitMargin }).from(sup).where(eq(sup.id, supplierId)).limit(1); margin = s?.margin ?? null; }
+    const useDiscounts = feed?.discountsEnabled ?? true;
+    const price = parseFloat(p.price ?? ""), conv = parseFloat(p.priceConverted ?? "");
+    const foreign = !!p.currency && p.currency !== "TRY";
+    const fxRate = foreign && price > 0 && conv > 0 ? (conv / price).toFixed(6) : "1";
+    await tx.update(msc).set({
+      feedId: p.feedId, supplierId, sourceFeedProductId: p.id,
+      listPrice: p.price, costCurrency: p.currency || "TRY", fxRate, supplierMargin: margin,
+      discount1: useDiscounts ? p.discount1 : null, discount2: useDiscounts ? p.discount2 : null, discount3: useDiscounts ? p.discount3 : null, discount4: useDiscounts ? p.discount4 : null, discount5: useDiscounts ? p.discount5 : null,
+      vatRate: p.vat, stock: p.stock ?? 0, maxStock: p.stock ?? 1, orderIncrement: p.minOrder ?? 1,
+      updatedAt: new Date(),
+    }).where(eq(msc.id, mscId));
+    return { ok: true, listPrice: p.price };
+  });
+}
