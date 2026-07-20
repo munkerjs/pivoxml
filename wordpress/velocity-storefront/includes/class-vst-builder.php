@@ -1,0 +1,401 @@
+<?php
+/**
+ * Mağaza Kurucu REST uçları — SaaS'in "AI Niş Mağaza Kurucu"su siteyi uçtan uca kurar.
+ *
+ * Çekirdek WP REST (/wp/v2/pages) korumalı meta'yı (_elementor_data) yazarken update_metadata'nın
+ * içindeki wp_unslash rich-text'i (tırnak/ters-eğik-çizgi) bozar. Bu sınıf sayfa + Elementor layout'unu
+ * PHP tarafında DOĞRU slash'layarak yazar; ayrıca menü ve mağaza-ayar (para/vergi/kargo/WC sayfa) uçları sunar.
+ *
+ * Uçlar (velocity/v1):
+ *   POST /page        → sayfa upsert (slug ile idempotent) + Elementor layout + ana-sayfa/şablon/WC-sayfa atama
+ *   POST /menu        → birincil menü oluştur/değiştir + tema konumuna ata
+ *   POST /store-setup → WooCommerce mağaza ayarları (para/ülke/vergi/kargo) + WC sayfa atama
+ *
+ * Yetki: manage_options (app-password ile @admin sahiptir). Kendi sunucularımızda çalışır.
+ *
+ * @package VelocityStorefront
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class VST_Builder
+ */
+class VST_Builder {
+
+	public function hooks() {
+		add_action( 'rest_api_init', array( $this, 'routes' ) );
+	}
+
+	public function perm() {
+		return current_user_can( 'manage_options' );
+	}
+
+	public function routes() {
+		$args = array( 'permission_callback' => array( $this, 'perm' ) );
+		register_rest_route( VST_REST_NS, '/page', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'upsert_page' ) ) ) ) );
+		register_rest_route( VST_REST_NS, '/menu', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'set_menu' ) ) ) ) );
+		register_rest_route( VST_REST_NS, '/store-setup', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'store_setup' ) ) ) ) );
+	}
+
+	/* ============================================================ /page */
+
+	/**
+	 * Sayfa upsert: slug ile bul-veya-oluştur; başlık/içerik + (opsiyonel) Elementor layout + bayraklar.
+	 *
+	 * Body: {slug, title, content?, status?, template?, elementor_data?, is_front?, is_posts_page?, wc_page?}
+	 *   template: 'canvas' | 'header_footer' | 'theme' | 'default'
+	 *   elementor_data: dizi VEYA JSON string (Elementor section/widget ağacı)
+	 *   wc_page: 'shop'|'cart'|'checkout'|'myaccount'|'terms' → bu sayfayı ilgili WooCommerce sayfası yap
+	 */
+	public function upsert_page( WP_REST_Request $r ) {
+		$title = sanitize_text_field( (string) $r->get_param( 'title' ) );
+		$slug  = sanitize_title( (string) $r->get_param( 'slug' ) );
+		if ( '' === $slug && '' === $title ) {
+			return new WP_Error( 'vst_bad_input', 'slug veya title zorunlu', array( 'status' => 400 ) );
+		}
+		if ( '' === $slug ) {
+			$slug = sanitize_title( $title );
+		}
+		if ( '' === $title ) {
+			$title = $slug;
+		}
+
+		$status = (string) $r->get_param( 'status' );
+		$status = in_array( $status, array( 'publish', 'draft', 'private' ), true ) ? $status : 'publish';
+		$content = (string) $r->get_param( 'content' );
+
+		$existing = get_page_by_path( $slug, OBJECT, 'page' );
+		$postarr  = array(
+			'post_type'    => 'page',
+			'post_name'    => $slug,
+			'post_title'   => $title,
+			'post_status'  => $status,
+			'post_content' => wp_kses_post( $content ),
+		);
+		if ( $existing instanceof WP_Post ) {
+			$postarr['ID'] = $existing->ID;
+			$page_id       = wp_update_post( wp_slash( $postarr ), true );
+			$created       = false;
+		} else {
+			$page_id = wp_insert_post( wp_slash( $postarr ), true );
+			$created = true;
+		}
+		if ( is_wp_error( $page_id ) ) {
+			return new WP_Error( 'vst_save_failed', $page_id->get_error_message(), array( 'status' => 500 ) );
+		}
+
+		$this->apply_template( $page_id, (string) $r->get_param( 'template' ) );
+		$this->apply_elementor( $page_id, $r->get_param( 'elementor_data' ) );
+
+		if ( $r->get_param( 'is_front' ) ) {
+			update_option( 'show_on_front', 'page' );
+			update_option( 'page_on_front', $page_id );
+		}
+		if ( $r->get_param( 'is_posts_page' ) ) {
+			update_option( 'show_on_front', 'page' );
+			update_option( 'page_for_posts', $page_id );
+		}
+		$this->assign_wc_page( (string) $r->get_param( 'wc_page' ), $page_id );
+
+		VST_Cache::purge_post( $page_id );
+
+		return rest_ensure_response(
+			array(
+				'ok'      => true,
+				'page_id' => (int) $page_id,
+				'slug'    => get_post_field( 'post_name', $page_id ),
+				'url'     => get_permalink( $page_id ),
+				'created' => $created,
+			)
+		);
+	}
+
+	/** Sayfa şablonu (Elementor Canvas / Header-Footer / tema). */
+	private function apply_template( $page_id, $template ) {
+		$map = array(
+			'canvas'        => 'elementor_canvas.php',
+			'header_footer' => 'elementor_header_footer.php',
+			'theme'         => '',
+			'default'       => '',
+		);
+		if ( '' === $template || ! isset( $map[ $template ] ) ) {
+			return;
+		}
+		if ( '' === $map[ $template ] ) {
+			delete_post_meta( $page_id, '_wp_page_template' );
+		} else {
+			update_post_meta( $page_id, '_wp_page_template', $map[ $template ] );
+		}
+	}
+
+	/**
+	 * Elementor layout meta'sını DOĞRU yaz.
+	 *
+	 * _elementor_data korumalı meta; update_metadata değeri içeride wp_unslash eder → rich-text'teki
+	 * `\"` gibi kaçışlar bozulur. Bu yüzden JSON'u JSON_UNESCAPED_UNICODE (Türkçe ham UTF-8, \uXXXX yok)
+	 * ile üretip wp_slash ile koruyoruz. Çekirdek REST /wp/v2/pages meta yolunun aksine burada kayıp olmaz.
+	 */
+	private function apply_elementor( $page_id, $data ) {
+		if ( null === $data || '' === $data ) {
+			return;
+		}
+		if ( is_string( $data ) ) {
+			$decoded = json_decode( $data, true );
+			$json    = ( is_array( $decoded ) ) ? wp_json_encode( $decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) : null;
+		} elseif ( is_array( $data ) ) {
+			$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		} else {
+			$json = null;
+		}
+		if ( ! is_string( $json ) || '' === $json ) {
+			return; // geçersiz layout — sessizce atla (sayfa yine de metin içeriğiyle kaydedildi)
+		}
+
+		update_post_meta( $page_id, '_elementor_data', wp_slash( $json ) );
+		update_post_meta( $page_id, '_elementor_edit_mode', 'builder' );
+		update_post_meta( $page_id, '_elementor_template_type', 'wp-page' );
+		update_post_meta( $page_id, '_elementor_version', defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : '3.20.0' );
+
+		// Elementor aktifse bu sayfanın üretilmiş CSS'ini temizle → yeni layout render edilsin.
+		if ( class_exists( '\Elementor\Plugin' ) ) {
+			$el = \Elementor\Plugin::instance();
+			if ( isset( $el->files_manager ) && method_exists( $el->files_manager, 'clear_cache' ) ) {
+				$el->files_manager->clear_cache();
+			}
+		}
+	}
+
+	/** Bu sayfayı bir WooCommerce sistem sayfası yap (shop/cart/checkout/myaccount/terms). */
+	private function assign_wc_page( $which, $page_id ) {
+		if ( '' === $which ) {
+			return;
+		}
+		$map = array(
+			'shop'      => 'woocommerce_shop_page_id',
+			'cart'      => 'woocommerce_cart_page_id',
+			'checkout'  => 'woocommerce_checkout_page_id',
+			'myaccount' => 'woocommerce_myaccount_page_id',
+			'terms'     => 'woocommerce_terms_page_id',
+		);
+		if ( isset( $map[ $which ] ) ) {
+			update_option( $map[ $which ], (int) $page_id );
+		}
+	}
+
+	/* ============================================================ /menu */
+
+	/**
+	 * Birincil menüyü oluştur/değiştir (adına göre bul-veya-oluştur; öğeleri sıfırdan yaz) + tema konumuna ata.
+	 *
+	 * Body: {name?, location?, items:[{title, page_id?|slug?|url?}]}
+	 *   location: tema menü konumu slug'ı (varsayılan 'primary' — Astra).
+	 */
+	public function set_menu( WP_REST_Request $r ) {
+		$name  = sanitize_text_field( (string) $r->get_param( 'name' ) );
+		$name  = '' !== $name ? $name : 'Ana Menü';
+		$items = $r->get_param( 'items' );
+		if ( ! is_array( $items ) ) {
+			return new WP_Error( 'vst_bad_input', 'items dizisi bekleniyor', array( 'status' => 400 ) );
+		}
+
+		$term = get_term_by( 'name', $name, 'nav_menu' );
+		if ( $term && ! is_wp_error( $term ) ) {
+			$menu_id = (int) $term->term_id;
+			// Öğeleri sıfırla (idempotent — SaaS her push'ta menüyü baştan kurar).
+			foreach ( wp_get_nav_menu_items( $menu_id ) ?: array() as $it ) {
+				wp_delete_post( $it->ID, true );
+			}
+		} else {
+			$menu_id = wp_create_nav_menu( $name );
+			if ( is_wp_error( $menu_id ) ) {
+				return new WP_Error( 'vst_menu_failed', $menu_id->get_error_message(), array( 'status' => 500 ) );
+			}
+		}
+
+		$added = 0;
+		foreach ( $items as $item ) {
+			$title = isset( $item['title'] ) ? sanitize_text_field( (string) $item['title'] ) : '';
+			if ( '' === $title ) {
+				continue;
+			}
+			$menu_item = array(
+				'menu-item-title'  => $title,
+				'menu-item-status' => 'publish',
+			);
+			if ( ! empty( $item['page_id'] ) ) {
+				$menu_item['menu-item-type']      = 'post_type';
+				$menu_item['menu-item-object']    = 'page';
+				$menu_item['menu-item-object-id'] = (int) $item['page_id'];
+			} elseif ( ! empty( $item['slug'] ) ) {
+				$page = get_page_by_path( sanitize_title( (string) $item['slug'] ), OBJECT, 'page' );
+				if ( ! $page ) {
+					continue;
+				}
+				$menu_item['menu-item-type']      = 'post_type';
+				$menu_item['menu-item-object']    = 'page';
+				$menu_item['menu-item-object-id'] = (int) $page->ID;
+			} elseif ( ! empty( $item['url'] ) ) {
+				$menu_item['menu-item-type'] = 'custom';
+				$menu_item['menu-item-url']  = esc_url_raw( (string) $item['url'] );
+			} else {
+				continue;
+			}
+			$res = wp_update_nav_menu_item( $menu_id, 0, $menu_item );
+			if ( ! is_wp_error( $res ) ) {
+				++$added;
+			}
+		}
+
+		// Tema menü konumuna ata (varsayılan 'primary').
+		$location  = sanitize_key( (string) $r->get_param( 'location' ) );
+		$location  = '' !== $location ? $location : 'primary';
+		$locations = get_theme_mod( 'nav_menu_locations' );
+		$locations = is_array( $locations ) ? $locations : array();
+		$locations[ $location ] = $menu_id;
+		set_theme_mod( 'nav_menu_locations', $locations );
+
+		VST_Cache::purge_all();
+
+		return rest_ensure_response(
+			array(
+				'ok'       => true,
+				'menu_id'  => (int) $menu_id,
+				'items'    => $added,
+				'location' => $location,
+			)
+		);
+	}
+
+	/* ============================================================ /store-setup */
+
+	/**
+	 * WooCommerce mağaza ayarları + kargo + WC sayfa atama (tek çağrı).
+	 *
+	 * Body: {tr_defaults?, currency?, currency_pos?, country?, state?, address?, city?, postcode?,
+	 *        calc_taxes?, prices_include_tax?, shipping?:{flat_cost, free_min}, wc_pages?:{shop,cart,checkout,myaccount,terms}}
+	 */
+	public function store_setup( WP_REST_Request $r ) {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			return new WP_Error( 'vst_no_wc', 'WooCommerce aktif değil', array( 'status' => 409 ) );
+		}
+		$applied = array();
+
+		if ( $r->get_param( 'tr_defaults' ) ) {
+			update_option( 'woocommerce_currency', 'TRY' );
+			update_option( 'woocommerce_currency_pos', 'left' );
+			update_option( 'woocommerce_default_country', 'TR' );
+			update_option( 'woocommerce_allowed_countries', 'specific' );
+			update_option( 'woocommerce_specific_allowed_countries', array( 'TR' ) );
+			update_option( 'woocommerce_calc_taxes', 'yes' );
+			update_option( 'woocommerce_prices_include_tax', 'yes' );
+			update_option( 'woocommerce_price_num_decimals', 2 );
+			$applied[] = 'tr_defaults';
+		}
+
+		$currency = $r->get_param( 'currency' );
+		if ( null !== $currency ) {
+			update_option( 'woocommerce_currency', strtoupper( sanitize_text_field( (string) $currency ) ) );
+			$applied[] = 'currency';
+		}
+		$pos = $r->get_param( 'currency_pos' );
+		if ( null !== $pos && in_array( (string) $pos, array( 'left', 'right', 'left_space', 'right_space' ), true ) ) {
+			update_option( 'woocommerce_currency_pos', (string) $pos );
+		}
+		$country = $r->get_param( 'country' );
+		if ( null !== $country ) {
+			$c     = strtoupper( sanitize_text_field( (string) $country ) );
+			$state = sanitize_text_field( (string) $r->get_param( 'state' ) );
+			update_option( 'woocommerce_default_country', '' !== $state ? $c . ':' . $state : $c );
+		}
+		foreach ( array( 'address' => 'woocommerce_store_address', 'city' => 'woocommerce_store_city', 'postcode' => 'woocommerce_store_postcode' ) as $p => $opt ) {
+			$v = $r->get_param( $p );
+			if ( null !== $v ) {
+				update_option( $opt, sanitize_text_field( (string) $v ) );
+			}
+		}
+		if ( null !== $r->get_param( 'calc_taxes' ) ) {
+			update_option( 'woocommerce_calc_taxes', $r->get_param( 'calc_taxes' ) ? 'yes' : 'no' );
+		}
+		if ( null !== $r->get_param( 'prices_include_tax' ) ) {
+			update_option( 'woocommerce_prices_include_tax', $r->get_param( 'prices_include_tax' ) ? 'yes' : 'no' );
+		}
+
+		// Kargo: "Türkiye" bölgesi + sabit/ücretsiz yöntemleri (yoksa).
+		$shipping = $r->get_param( 'shipping' );
+		if ( is_array( $shipping ) && class_exists( 'WC_Shipping_Zone' ) ) {
+			$flat = isset( $shipping['flat_cost'] ) ? sanitize_text_field( (string) $shipping['flat_cost'] ) : '';
+			$free = isset( $shipping['free_min'] ) ? sanitize_text_field( (string) $shipping['free_min'] ) : '';
+			if ( '' !== $flat || '' !== $free ) {
+				$this->ensure_tr_shipping( $flat, $free );
+				$applied[] = 'shipping';
+			}
+		}
+
+		// WC sistem sayfa atamaları (SaaS /page'den dönen id'leri geçer).
+		$wc_pages = $r->get_param( 'wc_pages' );
+		if ( is_array( $wc_pages ) ) {
+			foreach ( array( 'shop', 'cart', 'checkout', 'myaccount', 'terms' ) as $key ) {
+				if ( ! empty( $wc_pages[ $key ] ) ) {
+					$this->assign_wc_page( $key, (int) $wc_pages[ $key ] );
+				}
+			}
+			$applied[] = 'wc_pages';
+		}
+
+		VST_Cache::purge_all();
+
+		return rest_ensure_response( array( 'ok' => true, 'applied' => $applied ) );
+	}
+
+	/** "Türkiye" kargo bölgesi + sabit/ücretsiz yöntemleri (yoksa) oluştur. */
+	private function ensure_tr_shipping( $flat_cost, $free_min ) {
+		$zone = null;
+		foreach ( WC_Shipping_Zones::get_zones() as $z ) {
+			if ( 'Türkiye' === $z['zone_name'] ) {
+				$zone = new WC_Shipping_Zone( $z['zone_id'] );
+				break;
+			}
+		}
+		if ( ! $zone ) {
+			$zone = new WC_Shipping_Zone();
+			$zone->set_zone_name( 'Türkiye' );
+			$zone->add_location( 'TR', 'country' );
+			$zone->save();
+		}
+		// VARSA güncelle, YOKSA ekle (yalnız-ekle olsaydı fiyat değişimleri sessizce yok sayılırdı).
+		$flat_iid = 0;
+		$free_iid = 0;
+		foreach ( $zone->get_shipping_methods() as $iid => $m ) {
+			if ( 'flat_rate' === $m->id && ! $flat_iid ) {
+				$flat_iid = (int) $iid;
+			}
+			if ( 'free_shipping' === $m->id && ! $free_iid ) {
+				$free_iid = (int) $iid;
+			}
+		}
+		if ( '' !== $flat_cost ) {
+			if ( ! $flat_iid ) {
+				$flat_iid = $zone->add_shipping_method( 'flat_rate' );
+			}
+			$s = get_option( 'woocommerce_flat_rate_' . $flat_iid . '_settings', array() );
+			$s = is_array( $s ) ? $s : array();
+			$s = array_merge( array( 'title' => __( 'Kargo', 'velocity-storefront' ), 'tax_status' => 'taxable' ), $s );
+			$s['cost'] = $flat_cost;
+			update_option( 'woocommerce_flat_rate_' . $flat_iid . '_settings', $s );
+		}
+		if ( '' !== $free_min ) {
+			if ( ! $free_iid ) {
+				$free_iid = $zone->add_shipping_method( 'free_shipping' );
+			}
+			$s = get_option( 'woocommerce_free_shipping_' . $free_iid . '_settings', array() );
+			$s = is_array( $s ) ? $s : array();
+			$s = array_merge( array( 'title' => __( 'Ücretsiz Kargo', 'velocity-storefront' ) ), $s );
+			$s['requires']   = 'min_amount';
+			$s['min_amount'] = $free_min;
+			update_option( 'woocommerce_free_shipping_' . $free_iid . '_settings', $s );
+		}
+	}
+}

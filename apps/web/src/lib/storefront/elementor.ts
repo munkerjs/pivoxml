@@ -1,0 +1,194 @@
+// Elementor _elementor_data üreteci — saf-REST ile satışa hazır ana sayfa/landing üretir.
+// Yalnız ÜCRETSİZ core Elementor widget'ları + ürün ızgarası için WooCommerce shortcode kullanır
+// (Elementor Pro/ProElements Woo widget'larına bağımlı DEĞİL → her kurulumda render eder).
+//
+// Çıktı: plugin'in POST /velocity/v1/page ucuna `elementor_data` olarak geçilecek section dizisi.
+import type { StoreDesign, StorePlan, StoreUsp } from "./types";
+
+/* ------------------------------------------------------------------ primitives */
+
+type ElNode = {
+  id: string;
+  elType: "section" | "column" | "widget";
+  settings: Record<string, unknown>;
+  elements: ElNode[];
+  widgetType?: string;
+  isInner?: boolean;
+};
+
+let _seq = 0;
+/** Elementor öğe id'si: doküman içinde benzersiz 7 karakter (a-z0-9). */
+function eid(): string {
+  _seq = (_seq + 1) % 0xffff;
+  const rnd = Math.floor(Math.random() * 0xfffff).toString(36);
+  return (rnd + _seq.toString(36) + "0000000").slice(0, 7);
+}
+
+function section(children: ElNode[], settings: Record<string, unknown> = {}, isInner = false): ElNode {
+  return { id: eid(), elType: "section", settings, elements: children, isInner };
+}
+function column(children: ElNode[], settings: Record<string, unknown> = {}): ElNode {
+  return { id: eid(), elType: "column", settings: { _column_size: 100, _inline_size: null, ...settings }, elements: children };
+}
+function widget(widgetType: string, settings: Record<string, unknown>): ElNode {
+  return { id: eid(), elType: "widget", widgetType, settings, elements: [] };
+}
+
+const px = (n: number) => ({ unit: "px", size: n, sizes: [] });
+const gap = (top: number, bottom: number, left = 0, right = 0) => ({ unit: "px", top: String(top), bottom: String(bottom), left: String(left), right: String(right), isLinked: false });
+const radius = (n: number) => ({ unit: "px", top: String(n), right: String(n), bottom: String(n), left: String(n), isLinked: true });
+
+/* ------------------------------------------------------------------ widgets */
+
+function heading(title: string, opts: { size?: string; color?: string; align?: string; fontSize?: number; weight?: string; font?: string } = {}): ElNode {
+  const s: Record<string, unknown> = {
+    title,
+    header_size: opts.size ?? "h2",
+    align: opts.align ?? "center",
+  };
+  if (opts.color) s.title_color = opts.color;
+  if (opts.fontSize || opts.weight || opts.font) {
+    s.typography_typography = "custom";
+    if (opts.font) s.typography_font_family = opts.font;
+    if (opts.fontSize) s.typography_font_size = px(opts.fontSize);
+    if (opts.weight) s.typography_font_weight = opts.weight;
+  }
+  return widget("heading", s);
+}
+
+function text(html: string, opts: { color?: string; align?: string; font?: string; fontSize?: number } = {}): ElNode {
+  const s: Record<string, unknown> = { editor: html.startsWith("<") ? html : `<p>${html}</p>`, align: opts.align ?? "center" };
+  if (opts.color) s.text_color = opts.color;
+  if (opts.font || opts.fontSize) {
+    s.typography_typography = "custom";
+    if (opts.font) s.typography_font_family = opts.font;
+    if (opts.fontSize) s.typography_font_size = px(opts.fontSize);
+  }
+  return widget("text-editor", s);
+}
+
+function button(t: string, url: string, opts: { bg?: string; color?: string; align?: string; size?: string } = {}): ElNode {
+  const s: Record<string, unknown> = {
+    text: t,
+    link: { url, is_external: "", nofollow: "" },
+    align: opts.align ?? "center",
+    size: opts.size ?? "lg",
+    border_radius: radius(8),
+  };
+  if (opts.bg) s.background_color = opts.bg;
+  if (opts.color) s.button_text_color = opts.color;
+  return widget("button", s);
+}
+
+function icon(faClass: string, color: string, size = 44): ElNode {
+  return widget("icon", {
+    selected_icon: { value: faClass, library: faClass.startsWith("far") ? "fa-regular" : "fa-solid" },
+    view: "default",
+    primary_color: color,
+    size: px(size),
+    align: "center",
+  });
+}
+
+/** Ürün ızgarası: WooCommerce shortcode widget'ı (ücretsiz, her kurulumda çalışır). */
+function shortcode(sc: string): ElNode {
+  return widget("shortcode", { shortcode: sc });
+}
+
+function spacer(h: number): ElNode {
+  return widget("spacer", { space: px(h) });
+}
+
+/* ------------------------------------------------------------------ sections */
+
+function heroSection(plan: StorePlan, d: StoreDesign): ElNode {
+  return section(
+    [
+      column([
+        heading(plan.hero.heading, { size: "h1", color: "#ffffff", fontSize: d.template === "bold" ? 52 : 42, weight: "700", font: d.headingFont }),
+        text(plan.hero.sub, { color: "#ffffffcc", fontSize: 18, font: d.bodyFont }),
+        spacer(12),
+        button(plan.hero.ctaText, plan.hero.ctaUrl, { bg: d.accent, color: "#ffffff", size: "xl" }),
+      ]),
+    ],
+    {
+      background_background: "classic",
+      background_color: d.primary,
+      padding: gap(96, 96),
+      content_width: "boxed",
+    },
+  );
+}
+
+function uspSection(usps: StoreUsp[], d: StoreDesign): ElNode {
+  const cols = usps.slice(0, 4).map((u) =>
+    column(
+      [icon(u.icon || "fas fa-check", d.accent), heading(u.title, { size: "h4", color: d.text, fontSize: 18, weight: "600", font: d.headingFont }), text(u.text, { color: d.text, fontSize: 14, font: d.bodyFont })],
+      { _column_size: Math.floor(100 / Math.max(1, Math.min(4, usps.length))) },
+    ),
+  );
+  return section(cols, { background_background: "classic", background_color: d.bg, padding: gap(56, 56), gap: "extended" });
+}
+
+function productBlockSection(headingText: string, sc: string, d: StoreDesign, bg: string): ElNode {
+  return section(
+    [column([heading(headingText, { size: "h2", color: d.text, fontSize: 30, weight: "700", font: d.headingFont }), spacer(8), shortcode(sc)])],
+    { background_background: "classic", background_color: bg, padding: gap(64, 64), content_width: "boxed" },
+  );
+}
+
+function ctaBandSection(plan: StorePlan, d: StoreDesign): ElNode {
+  return section(
+    [
+      column([
+        heading(plan.cta.heading, { size: "h2", color: "#ffffff", fontSize: 32, weight: "700", font: d.headingFont }),
+        text(plan.cta.text, { color: "#ffffffcc", fontSize: 17, font: d.bodyFont }),
+        spacer(12),
+        button(plan.cta.ctaText, plan.cta.ctaUrl, { bg: "#ffffff", color: d.primary, size: "xl" }),
+      ]),
+    ],
+    { background_background: "classic", background_color: d.accent, padding: gap(72, 72), content_width: "boxed" },
+  );
+}
+
+function aboutSnippetSection(plan: StorePlan, d: StoreDesign): ElNode {
+  return section(
+    [column([heading(plan.about.heading, { size: "h2", color: d.text, fontSize: 28, weight: "700", font: d.headingFont }), text(plan.about.body, { color: d.text, fontSize: 16, font: d.bodyFont })], { _column_size: 80 })],
+    { background_background: "classic", background_color: d.bg, padding: gap(64, 64), content_width: "boxed" },
+  );
+}
+
+/* ------------------------------------------------------------------ public API */
+
+/**
+ * Satışa hazır ana sayfa layout'u (Elementor _elementor_data dizisi).
+ * Sıra: Hero → USP şeridi → ürün blokları (dönüşümlü arka plan) → kategori/hakkımızda → CTA bandı.
+ */
+export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
+  const sections: ElNode[] = [heroSection(plan, design)];
+  if (plan.usps?.length) sections.push(uspSection(plan.usps, design));
+
+  const blocks = plan.productBlocks?.length ? plan.productBlocks : [{ heading: "Çok Satanlar", shortcode: '[products limit="8" columns="4" orderby="popularity"]' }];
+  blocks.forEach((b, i) => sections.push(productBlockSection(b.heading, b.shortcode, design, i % 2 === 0 ? "#ffffff" : design.bg)));
+
+  sections.push(aboutSnippetSection(plan, design));
+  sections.push(ctaBandSection(plan, design));
+  return sections;
+}
+
+/** Basit tek-bölüm landing (koleksiyon/kategori sayfası): başlık + açıklama + ürün shortcode. */
+export function buildCollectionPage(headingText: string, intro: string, sc: string, design: StoreDesign): ElNode[] {
+  return [
+    section([column([heading(headingText, { size: "h1", color: "#ffffff", fontSize: 40, weight: "700", font: design.headingFont }), text(intro, { color: "#ffffffcc", fontSize: 17, font: design.bodyFont })])], {
+      background_background: "classic",
+      background_color: design.primary,
+      padding: gap(72, 72),
+    }),
+    productBlockSection("Ürünler", sc, design, "#ffffff"),
+  ];
+}
+
+/** id sayaç sıfırla (test/deterministiklik için — üretimde gerek yok). */
+export function _resetElementorSeq(): void {
+  _seq = 0;
+}

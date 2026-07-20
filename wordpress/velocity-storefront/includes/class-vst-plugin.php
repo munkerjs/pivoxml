@@ -47,6 +47,9 @@ final class VST_Plugin {
 	/** @var VST_Templates */
 	public $templates;
 
+	/** @var VST_Builder */
+	public $builder;
+
 	/** @return VST_Plugin */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -68,6 +71,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-cache.php';
 		require_once VST_DIR . 'includes/class-vst-templates.php';
 		require_once VST_DIR . 'includes/class-vst-bundle.php';
+		require_once VST_DIR . 'includes/class-vst-builder.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
 		$this->order_statuses = new VST_Order_Statuses();
@@ -78,6 +82,7 @@ final class VST_Plugin {
 		$this->cache          = new VST_Cache();
 		$this->templates      = new VST_Templates();
 		$this->bundle         = new VST_Bundle();
+		$this->builder        = new VST_Builder();
 
 		$this->elementor_meta->hooks();
 		$this->order_statuses->hooks();
@@ -88,6 +93,7 @@ final class VST_Plugin {
 		$this->cache->hooks();
 		$this->templates->hooks();
 		$this->bundle->hooks();
+		$this->builder->hooks();
 
 		if ( is_admin() ) {
 			require_once VST_DIR . 'includes/class-vst-admin.php';
