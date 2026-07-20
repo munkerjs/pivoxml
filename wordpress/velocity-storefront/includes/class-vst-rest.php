@@ -125,16 +125,23 @@ class VST_REST {
 		if ( ! is_array( $items ) ) {
 			return new WP_Error( 'vst_bad_input', 'statuses dizisi bekleniyor', array( 'status' => 400 ) );
 		}
-		$builtin = $this->statuses->builtin_statuses();
-		$clean   = array();
+		// Rezerve anahtarlar: kendi yerleşiklerimiz + WooCommerce ÇEKİRDEK statüleri (processing,
+		// completed, ...). Çekirdek statülerin üzerine yazılırsa sipariş akışı bozulurdu.
+		$reserved = $this->statuses->builtin_statuses();
+		if ( function_exists( 'wc_get_order_statuses' ) ) {
+			foreach ( array_keys( wc_get_order_statuses() ) as $core_key ) {
+				$reserved[ $core_key ] = true; // anahtarlar zaten 'wc-' önekli
+			}
+		}
+		$clean = array();
 		foreach ( $items as $item ) {
 			$key   = isset( $item['key'] ) ? sanitize_key( $item['key'] ) : '';
 			$label = isset( $item['label'] ) ? sanitize_text_field( $item['label'] ) : '';
 			if ( '' === $key || '' === $label ) {
 				continue;
 			}
-			// Yerleşik anahtarlarla çakışmayı engelle.
-			if ( array_key_exists( 'wc-' . $key, $builtin ) ) {
+			// Yerleşik + çekirdek statülerle çakışmayı engelle.
+			if ( array_key_exists( 'wc-' . $key, $reserved ) ) {
 				continue;
 			}
 			$clean[] = array(
@@ -154,6 +161,9 @@ class VST_REST {
 
 	/** Siparişi kargoya-verildi yap + takip bilgisi yaz. */
 	public function set_shipment( WP_REST_Request $request ) {
+		if ( ! function_exists( 'wc_get_order' ) ) {
+			return new WP_Error( 'vst_no_wc', 'WooCommerce etkin değil', array( 'status' => 409 ) );
+		}
 		$order = wc_get_order( (int) $request['id'] );
 		if ( ! $order ) {
 			return new WP_Error( 'vst_no_order', 'Sipariş bulunamadı', array( 'status' => 404 ) );

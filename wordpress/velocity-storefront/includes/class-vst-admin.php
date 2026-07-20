@@ -272,37 +272,38 @@ class VST_Admin {
 			$zone->add_location( 'TR', 'country' );
 			$zone->save();
 		}
-		$has_flat = false;
-		$has_free = false;
-		foreach ( $zone->get_shipping_methods() as $m ) {
-			if ( 'flat_rate' === $m->id ) {
-				$has_flat = true;
+		// Mevcut yöntemlerin instance id'lerini yakala — VARSA güncelle, YOKSA ekle (yalnız-ekle olsaydı
+		// ilk kayıttan sonra fiyat değişiklikleri sessizce yok sayılır, checkout eski ücreti keserdi).
+		$flat_iid = 0;
+		$free_iid = 0;
+		foreach ( $zone->get_shipping_methods() as $iid => $m ) {
+			if ( 'flat_rate' === $m->id && ! $flat_iid ) {
+				$flat_iid = (int) $iid;
 			}
-			if ( 'free_shipping' === $m->id ) {
-				$has_free = true;
+			if ( 'free_shipping' === $m->id && ! $free_iid ) {
+				$free_iid = (int) $iid;
 			}
 		}
-		if ( ! $has_flat && '' !== $flat_cost ) {
-			$iid = $zone->add_shipping_method( 'flat_rate' );
-			update_option(
-				'woocommerce_flat_rate_' . $iid . '_settings',
-				array(
-					'title'      => __( 'Kargo', 'velocity-storefront' ),
-					'cost'       => $flat_cost,
-					'tax_status' => 'taxable',
-				)
-			);
+		if ( '' !== $flat_cost ) {
+			if ( ! $flat_iid ) {
+				$flat_iid = $zone->add_shipping_method( 'flat_rate' );
+			}
+			$s = get_option( 'woocommerce_flat_rate_' . $flat_iid . '_settings', array() );
+			$s = is_array( $s ) ? $s : array();
+			$s = array_merge( array( 'title' => __( 'Kargo', 'velocity-storefront' ), 'tax_status' => 'taxable' ), $s );
+			$s['cost'] = $flat_cost;
+			update_option( 'woocommerce_flat_rate_' . $flat_iid . '_settings', $s );
 		}
-		if ( ! $has_free && '' !== $free_min ) {
-			$iid = $zone->add_shipping_method( 'free_shipping' );
-			update_option(
-				'woocommerce_free_shipping_' . $iid . '_settings',
-				array(
-					'title'      => __( 'Ücretsiz Kargo', 'velocity-storefront' ),
-					'requires'   => 'min_amount',
-					'min_amount' => $free_min,
-				)
-			);
+		if ( '' !== $free_min ) {
+			if ( ! $free_iid ) {
+				$free_iid = $zone->add_shipping_method( 'free_shipping' );
+			}
+			$s = get_option( 'woocommerce_free_shipping_' . $free_iid . '_settings', array() );
+			$s = is_array( $s ) ? $s : array();
+			$s = array_merge( array( 'title' => __( 'Ücretsiz Kargo', 'velocity-storefront' ) ), $s );
+			$s['requires']   = 'min_amount';
+			$s['min_amount'] = $free_min;
+			update_option( 'woocommerce_free_shipping_' . $free_iid . '_settings', $s );
 		}
 	}
 }

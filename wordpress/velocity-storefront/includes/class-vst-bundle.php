@@ -45,6 +45,9 @@ class VST_Bundle {
 		add_filter( 'woocommerce_quantity_input_args', array( $this, 'min_qty_input' ), 10, 2 );
 		add_filter( 'woocommerce_add_to_cart_validation', array( $this, 'min_qty_validate' ), 10, 3 );
 
+		// Paket/hediye satırının adedini sepette KİLİTLE (müşteri adedi oynatıp fiyatı düşüremesin).
+		add_filter( 'woocommerce_cart_item_quantity', array( $this, 'lock_bundle_qty' ), 10, 3 );
+
 		// REST.
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
 	}
@@ -175,15 +178,32 @@ class VST_Bundle {
 		if ( is_admin() && ! defined( 'DOING_AJAX' ) ) {
 			return;
 		}
-		foreach ( $cart->get_cart() as $item ) {
+		foreach ( $cart->get_cart() as $key => $item ) {
 			if ( ! empty( $item['vst_tier'] ) && $item['vst_tier']['qty'] > 0 ) {
+				$qty = (int) $item['vst_tier']['qty'];
+				// Paket adedi SABİT: müşteri sepette adedi değiştirse bile paket adedine geri sabitle
+				// (yoksa birim×adet ile paket fiyatının ALTINA düşürebilirdi). Doğrudan yaz — recalc tetikleme.
+				if ( isset( $cart->cart_contents[ $key ] ) && (int) $item['quantity'] !== $qty ) {
+					$cart->cart_contents[ $key ]['quantity'] = $qty;
+				}
 				// Paket fiyatı TOPLAM; birim fiyat = toplam / adet.
-				$item['data']->set_price( $item['vst_tier']['price'] / $item['vst_tier']['qty'] );
+				$item['data']->set_price( $item['vst_tier']['price'] / $qty );
 			}
 			if ( ! empty( $item['vst_gift_for'] ) ) {
 				$item['data']->set_price( 0 );
 			}
 		}
+	}
+
+	/** Paket/hediye satırının adet hücresini düzenlenemez yap (sepette adet oynatılamaz). */
+	public function lock_bundle_qty( $html, $cart_item_key, $cart_item ) {
+		if ( ! empty( $cart_item['vst_tier'] ) ) {
+			return '<span class="vst-locked-qty">' . esc_html( (int) $cart_item['vst_tier']['qty'] ) . '</span>';
+		}
+		if ( ! empty( $cart_item['vst_gift_for'] ) ) {
+			return '<span class="vst-locked-qty">' . esc_html( (int) $cart_item['quantity'] ) . '</span>';
+		}
+		return $html;
 	}
 
 	public function maybe_add_gift( $cart_item_key, $product_id, $quantity, $variation_id, $variation, $cart_item_data ) {

@@ -63,16 +63,29 @@ class VST_Templates {
 		);
 		foreach ( $map as $key => $shortcode ) {
 			$page_id = wc_get_page_id( $key );
-			if ( $page_id > 0 ) {
-				$page = get_post( $page_id );
-				if ( $page && false === strpos( (string) $page->post_content, $shortcode ) ) {
-					wp_update_post(
-						array(
-							'ID'           => $page_id,
-							'post_content' => $shortcode,
-						)
-					);
-				}
+			if ( $page_id <= 0 ) {
+				continue;
+			}
+			$page = get_post( $page_id );
+			if ( ! $page ) {
+				continue;
+			}
+			$content = (string) $page->post_content;
+			if ( false !== strpos( $content, $shortcode ) ) {
+				continue; // zaten klasik shortcode var
+			}
+			// Yalnız BLOK-tabanlı ya da BOŞ sepet/checkout sayfasını klasiğe çevir; özel içeriği (ör. elle
+			// tasarlanmış checkout) KORU — aksi halde kullanıcının sayfası geri dönüşsüz silinirdi.
+			$block    = 'cart' === $key ? 'wp:woocommerce/cart' : 'wp:woocommerce/checkout';
+			$is_block = false !== strpos( $content, $block );
+			$is_empty = '' === trim( $content );
+			if ( $is_block || $is_empty ) {
+				wp_update_post(
+					array(
+						'ID'           => $page_id,
+						'post_content' => $shortcode,
+					)
+				);
 			}
 		}
 	}

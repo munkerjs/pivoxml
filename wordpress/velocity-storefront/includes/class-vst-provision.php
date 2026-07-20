@@ -135,8 +135,24 @@ class VST_Provision {
 		return array( 'ok' => true, 'file' => $file, 'activated' => $activated );
 	}
 
-	/** Bir ZIP URL'inden eklenti kur (ProElements) + etkinleştir. */
+	/** Bir ZIP URL'inden eklenti kur (ProElements) + etkinleştir. Idempotent: zaten kuruluysa yeniden indirmez
+	 *  (Upgrader "hedef klasör zaten var" ile patlardı) — yalnız etkinleştirir. */
 	private function ensure_plugin_from_zip( $zip_url ) {
+		// Gerçek Elementor Pro veya başka dizindeki ProElements zaten aktifse dokunma.
+		if ( defined( 'ELEMENTOR_PRO_VERSION' ) ) {
+			return array( 'ok' => true, 'already' => true );
+		}
+		// ProElements zaten kuruluysa (dizin: pro-elements) tekrar kurma; gerekiyorsa etkinleştir.
+		$existing = $this->find_plugin_file_by_dir( 'pro-elements' );
+		if ( $existing ) {
+			if ( ! is_plugin_active( $existing ) ) {
+				$act = activate_plugin( $existing );
+				if ( is_wp_error( $act ) ) {
+					return array( 'ok' => false, 'step' => 'activate', 'error' => $act->get_error_message(), 'file' => $existing );
+				}
+			}
+			return array( 'ok' => true, 'file' => $existing, 'already' => true );
+		}
 		$upgrader = new Plugin_Upgrader( new Automatic_Upgrader_Skin() );
 		$res      = $upgrader->install( $zip_url );
 		if ( is_wp_error( $res ) ) {
@@ -226,9 +242,14 @@ class VST_Provision {
 			$results['theme']['switched'] = true;
 		}
 
-		// WooCommerce kurulduysa sepet/checkout sayfalarını klasik shortcode yap (blok yerine).
+		// WooCommerce kurulduysa sepet/checkout sayfalarını klasik shortcode yap (blok yerine) —
+		// yalnız force_classic açıkken (varsayılan açık); kapalıysa kullanıcı bloğu tercih etmiştir.
 		if ( class_exists( 'VST_Templates' ) ) {
-			VST_Templates::ensure_classic_pages();
+			$plugin = VST_Plugin::instance();
+			$fc     = ( $plugin && $plugin->settings ) ? $plugin->settings->get( 'force_classic' ) : true;
+			if ( null === $fc || $fc ) {
+				VST_Templates::ensure_classic_pages();
+			}
 		}
 		if ( class_exists( 'VST_Cache' ) ) {
 			VST_Cache::purge_all();

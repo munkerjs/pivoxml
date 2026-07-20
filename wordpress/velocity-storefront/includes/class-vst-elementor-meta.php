@@ -53,7 +53,11 @@ class VST_Elementor_Meta {
 						'single'        => true,
 						'type'          => 'string',
 						'auth_callback' => static function ( $allowed, $meta_key, $post_id ) {
-							return current_user_can( 'edit_post', $post_id );
+							// _elementor_data ham layout HTML'i taşır ve korumalı meta'yı REST'e açtığımız için
+							// Elementor'un kaydetme-anı HTML sanitizasyonu atlanır. unfiltered_html şartı olmadan
+							// Shop Manager/Author gibi (edit_post'u olan ama unfiltered_html'i olmayan) roller
+							// stored-XSS enjekte edebilirdi. SaaS @admin ile yazar; @admin unfiltered_html'e sahiptir.
+							return current_user_can( 'edit_post', $post_id ) && current_user_can( 'unfiltered_html' );
 						},
 					)
 				);
