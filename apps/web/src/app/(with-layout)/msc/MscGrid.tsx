@@ -152,19 +152,22 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [bulkBusy, setBulkBusy] = useState(false);
   // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler)
   const [bulkFieldOpen, setBulkFieldOpen] = useState(false);
-  const [bulkRows, setBulkRows] = useState<BulkFieldRow[]>([{ field: "brand", value: "", lock: true }]);
+  const [bulkRows, setBulkRows] = useState<BulkFieldRow[]>([{ field: "brand", value: "", lock: false }]);
   const bulkUsedFields = new Set(bulkRows.map((r) => r.field));
-  const openBulkFields = () => { setBulkRows([{ field: "brand", value: "", lock: true }]); setBulkFieldOpen(true); };
+  const openBulkFields = () => { setBulkRows([{ field: "brand", value: "", lock: false }]); setBulkFieldOpen(true); };
   const updateBulkRow = (idx: number, patch: Partial<BulkFieldRow>) => setBulkRows((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   const removeBulkRow = (idx: number) => setBulkRows((rows) => (rows.length <= 1 ? rows : rows.filter((_, i) => i !== idx)));
   const addBulkRow = () => setBulkRows((rows) => {
     const used = new Set(rows.map((r) => r.field));
     const next = BULK_FIELDS.find((f) => !used.has(f.value));
-    return next ? [...rows, { field: next.value, value: "", lock: true }] : rows;
+    return next ? [...rows, { field: next.value, value: "", lock: false }] : rows;
   });
   const runBulkFieldUpdate = async () => {
-    const updates: MscBulkFieldUpdate[] = bulkRows.map((r) => ({ field: r.field, value: r.value, lock: r.lock }));
-    const summary = bulkRows
+    // Yalnız geçerli alanı olan satırlar (alan boşsa yok say — sayaç/özet doğru olsun).
+    const validRows = bulkRows.filter((r) => BULK_FIELDS.some((f) => f.value === r.field));
+    if (!validRows.length) { toast.error("Geçerli bir alan seçin."); return; }
+    const updates: MscBulkFieldUpdate[] = validRows.map((r) => ({ field: r.field, value: r.value, lock: r.lock }));
+    const summary = validRows
       .map((r) => `${BULK_FIELDS.find((f) => f.value === r.field)?.label}: ${r.value.trim() === "" ? "temizle" : `"${r.value}"`}${r.lock ? " 🔒" : ""}`)
       .join(" · ");
     if (!(await confirmDialog({
@@ -175,7 +178,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     setBulkBusy(true);
     try {
       const r = await bulkUpdateMscFields(selIds, updates);
-      if (r.ok) { toast.success(`${r.updated ?? selIds.length} ürün güncellendi (${bulkRows.length} alan)`); setBulkFieldOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
+      if (r.ok) { toast.success(`${r.updated ?? 0} ürün güncellendi (${validRows.length} alan)`); setBulkFieldOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
       else toast.error(r.error ?? "Güncellenemedi");
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
     finally { setBulkBusy(false); }
@@ -565,7 +568,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             return (
               <div key={idx} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 sm:flex-nowrap">
                 <div className="w-full shrink-0 sm:w-44">
-                  <SearchSelect value={r.field} onChange={(v) => updateBulkRow(idx, { field: v as MscBulkField, value: "" })} options={BULK_FIELDS.filter((f) => f.value === r.field || !bulkUsedFields.has(f.value)).map((f) => ({ value: f.value, label: f.label }))} />
+                  <SearchSelect value={r.field} onChange={(v) => { if (v) updateBulkRow(idx, { field: v as MscBulkField, value: "" }); }} options={BULK_FIELDS.filter((f) => f.value === r.field || !bulkUsedFields.has(f.value)).map((f) => ({ value: f.value, label: f.label }))} />
                 </div>
                 <Input className="min-w-[120px] flex-1" type={meta?.type === "number" ? "number" : "text"} value={r.value} onChange={(e) => updateBulkRow(idx, { value: e.target.value })} placeholder={meta?.type === "number" ? "0 · boş=temizle" : "Değer · boş=temizle"} />
                 <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs" title="Feed senkronu bu alanı ezmesin">

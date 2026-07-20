@@ -906,32 +906,52 @@ const MSC_BULK_FIELD_TYPE: Record<MscBulkField, "text" | "int" | "numeric"> = {
 };
 /** NOT NULL int alanlar: boş/geçersiz değerde null yerine güvenli varsayılana sabitlenir. */
 const MSC_BULK_INT_FLOOR: Partial<Record<MscBulkField, number>> = { orderIncrement: 1, stock: 0 };
+const INT32_MAX = 2147483647; // integer kolonların üst sınırı
+/** numeric kolonların üst sınırı (kolon precision/scale'ine göre) — taşma tek batch'i düşürmesin. */
+const MSC_BULK_NUM_MAX: Partial<Record<MscBulkField, number>> = { vatRate: 9999.99, supplierMargin: 9999.99, marginValue: 9999999999.9999 };
 
-/** Bir toplu-alan değerini kolon tipine göre normalize et (boş = null; NOT NULL int'ler tabana sabitlenir). */
+/** Bir toplu-alan değerini kolon tipine göre normalize et (boş = null; NOT NULL int'ler tabana sabitlenir;
+ *  aralık-dışı sayılar kolon sınırına kırpılır ki tek hatalı değer tüm UPDATE'i düşürmesin). */
 function coerceMscBulkValue(field: MscBulkField, value: string): string | number | null {
   const type = MSC_BULK_FIELD_TYPE[field];
   const raw = (value ?? "").trim();
   if (type === "int") {
-    const floor = MSC_BULK_INT_FLOOR[field];
+    const floor = MSC_BULK_INT_FLOOR[field] ?? 0; // negatif adet anlamsız → taban 0
     const n = Math.trunc(Number(raw));
-    if (floor !== undefined) return Number.isFinite(n) && n >= floor ? n : floor; // NOT NULL
-    return raw === "" || !Number.isFinite(n) ? null : n;
+    if (raw === "" || !Number.isFinite(n)) return MSC_BULK_INT_FLOOR[field] ?? null; // boş/geçersiz: floor varsa NOT NULL, yoksa temizle
+    return Math.min(INT32_MAX, Math.max(floor, n));
   }
-  return raw === "" ? null : raw; // text + numeric (numeric string olarak saklanır)
+  if (type === "numeric") {
+    if (raw === "") return null;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return null; // çöp giriş → temizle (Postgres'e ham göndermek batch'i düşürürdü)
+    const max = MSC_BULK_NUM_MAX[field];
+    return String(max === undefined ? n : Math.max(-max, Math.min(max, n)));
+  }
+  return raw === "" ? null : raw; // text
 }
 
 export interface MscBulkFieldUpdate { field: MscBulkField; value: string; lock: boolean; }
 
+/** Toplu güncellemeyi normalize et: izinli alanların kolon-tipine göre coerce edilmiş değerleri +
+ *  kilitlenecek alanlar (tekilleştirilmiş). Saf — DB erişimi yok; audit diff'i için de kullanılır. */
+export function normalizeMscBulkUpdates(updates: MscBulkFieldUpdate[]): { values: Partial<Record<MscBulkField, string | number | null>>; lockFields: MscBulkField[] } {
+  const valid = updates.filter((u) => u.field in MSC_BULK_FIELD_TYPE);
+  const values: Partial<Record<MscBulkField, string | number | null>> = {};
+  for (const u of valid) values[u.field] = coerceMscBulkValue(u.field, u.value); // aynı alan tekrarında son değer geçerli
+  const lockFields = [...new Set(valid.filter((u) => u.lock).map((u) => u.field))];
+  return { values, lockFields };
+}
+
 /** Toplu çoklu-alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş değer = temizle).
  *  lock=true olan alanlar lockedFields'a eklenir (feed senkronu ezmez). Hepsi tek UPDATE/tek transaction. */
 export async function bulkSetMscFields(tenantId: string, mscIds: string[], updates: MscBulkFieldUpdate[]): Promise<{ updated: number }> {
-  const valid = updates.filter((u) => u.field in MSC_BULK_FIELD_TYPE);
-  if (!mscIds.length || !valid.length) return { updated: 0 };
+  const { values, lockFields } = normalizeMscBulkUpdates(updates);
+  const fields = Object.keys(values);
+  if (!mscIds.length || !fields.length) return { updated: 0 };
   return withTenant(tenantId, async (tx) => {
     const msc = schema.masterStockCards;
-    const patch: Record<string, unknown> = { updatedAt: new Date() };
-    for (const u of valid) patch[u.field] = coerceMscBulkValue(u.field, u.value); // aynı alan tekrarında son değer geçerli
-    const lockFields = [...new Set(valid.filter((u) => u.lock).map((u) => u.field))];
+    const patch: Record<string, unknown> = { updatedAt: new Date(), ...values };
     if (lockFields.length) {
       // Mevcut lockedFields ile birleştir + tekilleştir (jsonb string dizisi).
       patch.lockedFields = sql`(select coalesce(jsonb_agg(distinct e), '[]'::jsonb) from jsonb_array_elements(coalesce(${msc.lockedFields}, '[]'::jsonb) || ${JSON.stringify(lockFields)}::jsonb) as e)`;

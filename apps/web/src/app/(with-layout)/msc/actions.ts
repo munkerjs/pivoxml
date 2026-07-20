@@ -2,7 +2,7 @@
 import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -62,14 +62,31 @@ export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
-/** Toplu alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş = temizle). lock = senkron ezmesin. */
+/** Toplu alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş = temizle). lock = senkron ezmesin.
+ *  Her ürün için Değişiklik Geçmişi'ne (audit) tek tek yansıtılır — tıpkı manuel düzenleme gibi. */
 export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFieldUpdate[]): Promise<{ ok: boolean; updated?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!mscIds.length) return { ok: false, error: "Ürün seçilmedi." };
   if (!updates.length) return { ok: false, error: "Alan seçilmedi." };
-  try { const r = await bulkSetMscFields(tid, mscIds, updates); return { ok: true, updated: r.updated }; }
-  catch (e) { return { ok: false, error: (e as Error).message }; }
+  try {
+    const befores = await listMscsByIdsOrSkus(tid, mscIds, []); // audit diff'i için eski hal
+    const r = await bulkSetMscFields(tid, mscIds, updates);
+    // Değişiklik Geçmişi (best-effort — güncellemeyi bloklamaz): her ürün için gerçek değişen alanları logla.
+    try {
+      const { values, lockFields } = normalizeMscBulkUpdates(updates);
+      const uid = await currentUserId();
+      const events = [] as Parameters<typeof logAuditEvents>[1];
+      for (const b of befores) {
+        const patch: Record<string, unknown> = { ...values };
+        if (lockFields.length) patch.lockedFields = [...new Set([...(b.lockedFields ?? []), ...lockFields])];
+        const changes = diffMscPatch(b, patch as Partial<MscInput>);
+        if (changes.length) events.push({ userId: uid, action: "msc.update", entity: "msc", entityId: b.id, meta: { name: b.name, changes, bulk: true } });
+      }
+      if (events.length) await logAuditEvents(tid, events);
+    } catch { /* audit loglama hatası işlemi bozmasın */ }
+    return { ok: true, updated: r.updated };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** "Siteden Direkt Sil": önce site yayınlarını sitede çöpe atar (Woo trash vb.), sonra ürünü yerel çöpe alır +
