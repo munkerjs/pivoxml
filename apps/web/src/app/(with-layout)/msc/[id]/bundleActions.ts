@@ -36,12 +36,15 @@ export async function saveBundle(mscId: string, config: BundleConfig): Promise<{
   if (!tid) return { ok: false, error: "Oturum yok." };
   const clean = normalizeBundle(config);
   await setMscBundle(tid, mscId, clean.tiers.length ? clean : { enabled: false, heading: "", tiers: [] });
-  const res = await syncBundleToChannels(tid, mscId, clean);
+  // Adet Artış Miktarı (orderIncrement) → sitede min/step olarak uygulansın diye push'a ekle.
+  const msc = await getMasterStockCard(tid, mscId);
+  const minQty = Math.max(1, msc?.orderIncrement ?? 1);
+  const res = await syncBundleToChannels(tid, mscId, clean, minQty);
   return { ok: true, ...res };
 }
 
 /** Bu MSC'nin yayınlı olduğu, Velocity eklentisi kurulu WooCommerce sitelerine paketi gönder. */
-async function syncBundleToChannels(tid: string, mscId: string, config: BundleConfig): Promise<{ pushed: number; failed: number; sites: number }> {
+async function syncBundleToChannels(tid: string, mscId: string, config: BundleConfig, minQty: number): Promise<{ pushed: number; failed: number; sites: number }> {
   const pubs = await listPublicationsForMsc(tid, mscId);
   let pushed = 0, failed = 0, sites = 0;
   for (const pub of pubs) {
@@ -54,7 +57,7 @@ async function syncBundleToChannels(tid: string, mscId: string, config: BundleCo
     try {
       const r = await vstRequest(cred, `/products/${pub.wooProductId}/bundle`, {
         method: "POST",
-        body: JSON.stringify({ bundle: config }),
+        body: JSON.stringify({ bundle: config, min_qty: minQty }),
       });
       if (r.ok) pushed++; else failed++;
     } catch { failed++; }

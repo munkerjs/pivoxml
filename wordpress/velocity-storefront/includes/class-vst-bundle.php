@@ -229,7 +229,9 @@ class VST_Bundle {
 		}
 		$min = $this->get_min_qty( $product->get_id() );
 		if ( $min > 1 ) {
+			// Adet Artış Miktarı: min + step = artış → müşteri N'in katları alır, kutu N'den başlar.
 			$args['min_value']   = $min;
+			$args['step']        = $min;
 			$args['input_value'] = max( $min, isset( $args['input_value'] ) ? $args['input_value'] : $min );
 		}
 		return $args;
@@ -308,7 +310,7 @@ class VST_Bundle {
 			'heading' => isset( $_POST['vst_bundle_heading'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_bundle_heading'] ) ) : '',
 			'tiers'   => $tiers,
 		);
-		update_post_meta( $post_id, self::META_BUNDLE, wp_json_encode( $data ) );
+		update_post_meta( $post_id, self::META_BUNDLE, wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );
 		update_post_meta( $post_id, self::META_MIN_QTY, max( 1, intval( $_POST['vst_min_qty'] ?? 1 ) ) );
 		VST_Cache::purge_post( $post_id );
 	}
@@ -372,12 +374,15 @@ class VST_Bundle {
 			update_post_meta(
 				$id,
 				self::META_BUNDLE,
+				// JSON_UNESCAPED_UNICODE: Türkçe karakterleri ham UTF-8 sakla (yoksa \uXXXX escape'i
+				// WP'nin wp_unslash'ında ters-eğik-çizgiyi kaybedip "u00f6" gibi bozuluyor).
 				wp_json_encode(
 					array(
 						'enabled' => ! empty( $bundle['enabled'] ),
 						'heading' => sanitize_text_field( (string) ( $bundle['heading'] ?? '' ) ),
 						'tiers'   => $tiers,
-					)
+					),
+					JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
 				)
 			);
 		}

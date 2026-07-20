@@ -27,14 +27,18 @@
 		}
 	} );
 
-	// İlk yüklemede seçili kademenin adedini qty alanına uygula.
+	// İlk yüklemede: seçili kademenin adedini uygula + adet (+/-) alanını GİZLE (müşteri paketi bozmasın;
+	// adet kademe seçimiyle belirlenir). Input DOM'da kalır → seçilen adet sepete gider.
 	$( function () {
-		var $sel = $( '.vst-tier.is-selected' ).first();
-		if ( $sel.length ) {
-			var $qty = $( 'form.cart' ).find( 'input.qty' );
-			if ( $qty.length ) {
-				$qty.val( parseInt( $sel.data( 'qty' ), 10 ) || 1 );
-			}
+		var $bundle = $( '.vst-bundle' );
+		if ( ! $bundle.length ) {
+			return;
 		}
+		var $form = $bundle.closest( 'form.cart' );
+		var $sel  = $( '.vst-tier.is-selected' ).first();
+		if ( $sel.length ) {
+			$form.find( 'input.qty' ).val( parseInt( $sel.data( 'qty' ), 10 ) || 1 );
+		}
+		$form.find( '.quantity' ).hide();
 	} );
 }( jQuery ) );

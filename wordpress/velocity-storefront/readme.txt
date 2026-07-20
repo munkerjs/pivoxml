@@ -28,6 +28,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 
 == Changelog ==
 
+= 0.11.0 =
+* Adet-paketi: Türkçe karakter düzeltmesi (JSON_UNESCAPED_UNICODE); paket varken adet (+/-) alanı gizlenir (müşteri paketi bozamaz); min adet = step (Adet Artış Miktarı katları). SaaS orderIncrement'i min_qty olarak push eder.
+
 = 0.10.0 =
 * Marka kiti: SaaS'ten gelen palet (accent/primary/bg/text) ön yüzde CSS değişkenine yayılır (--vst-accent vb.); /settings brand_kit kabul eder.
 
