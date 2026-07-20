@@ -35,7 +35,10 @@ const BULK_FIELDS: { value: MscBulkField; label: string; type: "text" | "number"
   { value: "supplierMargin", label: "Tedarikçi Marjı (%)", type: "number" },
   { value: "marginValue", label: "Kâr Marjı", type: "number" },
 ];
-type BulkFieldRow = { field: MscBulkField; value: string; lock: boolean };
+type BulkFieldRow = { field: MscBulkField; value: string; lock: boolean; unitManual?: boolean };
+/** "Stok Birimi" için hazır seçenekler + son sırada "Manuel Ekle" (serbest metin). */
+const UNIT_PRESETS = ["Adet", "Kutu", "Koli", "Palet"];
+const UNIT_MANUAL = "__manual__";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -568,9 +571,22 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             return (
               <div key={idx} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 sm:flex-nowrap">
                 <div className="w-full shrink-0 sm:w-44">
-                  <SearchSelect value={r.field} onChange={(v) => { if (v) updateBulkRow(idx, { field: v as MscBulkField, value: "" }); }} options={BULK_FIELDS.filter((f) => f.value === r.field || !bulkUsedFields.has(f.value)).map((f) => ({ value: f.value, label: f.label }))} />
+                  <SearchSelect value={r.field} onChange={(v) => { if (v) updateBulkRow(idx, { field: v as MscBulkField, value: "", unitManual: false }); }} options={BULK_FIELDS.filter((f) => f.value === r.field || !bulkUsedFields.has(f.value)).map((f) => ({ value: f.value, label: f.label }))} />
                 </div>
-                <Input className="min-w-[120px] flex-1" type={meta?.type === "number" ? "number" : "text"} value={r.value} onChange={(e) => updateBulkRow(idx, { value: e.target.value })} placeholder={meta?.type === "number" ? "0 · boş=temizle" : "Değer · boş=temizle"} />
+                {r.field === "unit" ? (
+                  r.unitManual ? (
+                    <div className="flex min-w-[120px] flex-1 items-center gap-1.5">
+                      <Input className="flex-1" value={r.value} onChange={(e) => updateBulkRow(idx, { value: e.target.value })} placeholder="Birim yaz (ör. Çift, Metre)" autoFocus />
+                      <Button type="button" variant="ghost" size="sm" className="shrink-0 whitespace-nowrap px-2 text-xs" onClick={() => updateBulkRow(idx, { unitManual: false, value: "" })}>Listeden seç</Button>
+                    </div>
+                  ) : (
+                    <div className="min-w-[120px] flex-1">
+                      <SearchSelect value={r.value} allLabel="— Birim seç —" onChange={(v) => { if (v === UNIT_MANUAL) updateBulkRow(idx, { unitManual: true, value: "" }); else if (v) updateBulkRow(idx, { value: v }); }} options={[...UNIT_PRESETS.map((u) => ({ value: u, label: u })), { value: UNIT_MANUAL, label: "Manuel Ekle…" }]} />
+                    </div>
+                  )
+                ) : (
+                  <Input className="min-w-[120px] flex-1" type={meta?.type === "number" ? "number" : "text"} value={r.value} onChange={(e) => updateBulkRow(idx, { value: e.target.value })} placeholder={meta?.type === "number" ? "0 · boş=temizle" : "Değer · boş=temizle"} />
+                )}
                 <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs" title="Feed senkronu bu alanı ezmesin">
                   <Switch checked={r.lock} onCheckedChange={(c) => updateBulkRow(idx, { lock: c })} /> Kilitle
                 </label>
