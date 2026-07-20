@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { BundleTab } from "./BundleTab";
 import { RichEditor } from "@/components/ui/RichEditor";
 import { confirmDialog } from "@/lib/confirm";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
@@ -329,6 +330,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="gorsel">Görseller {images.length > 0 && <Badge variant="secondary" className="ml-1">{images.length}</Badge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="fiyat">Fiyatlandırma</TabsTrigger>
             <TabsTrigger className={vTab} value="iskonto">Kademeli İskonto</TabsTrigger>
+            <TabsTrigger className={vTab} value="paket">Adet Paketi</TabsTrigger>
             <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
             <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
             <TabsTrigger className={vTab} value="seo">SEO</TabsTrigger>
@@ -430,6 +432,10 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                 <PriceRuleCard matched={matchedRules} ctx={ruleCtx} base={pricing.saleExVatTRY} netCost={pricing.netCostTRY} vatRate={parseFloat(f.vatRate) || 0} channels={channels} />
               </>
             )}
+          </TabsContent>
+
+          <TabsContent value="paket" className="pt-4">
+            <BundleTab mscId={msc.id} />
           </TabsContent>
 
           <TabsContent value="stok" className="space-y-4 pt-4">

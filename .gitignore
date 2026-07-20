@@ -31,3 +31,6 @@ pnpm-debug.log*
 coverage/
 playwright-report/
 test-results/
+
+# Velocity Storefront eklenti build çıktısı
+wordpress/dist/

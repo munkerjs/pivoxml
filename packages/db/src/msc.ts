@@ -873,3 +873,25 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
     return { created: values.length, skipped: products.length - values.length, mscIds };
   });
 }
+
+/** Adet-paketi teklifi (ürün seviyesinde; eklenti _vst_bundle şekliyle aynı). */
+export interface MscBundle {
+  enabled: boolean;
+  heading: string;
+  tiers: { qty: number; price: number; compare: number; badge: string; gift: number }[];
+}
+
+export async function getMscBundle(tenantId: string, mscId: string): Promise<MscBundle | null> {
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select({ bundle: schema.masterStockCards.bundle })
+      .from(schema.masterStockCards)
+      .where(eq(schema.masterStockCards.id, mscId)).limit(1);
+    return (row?.bundle as MscBundle | null) ?? null;
+  });
+}
+
+export async function setMscBundle(tenantId: string, mscId: string, bundle: MscBundle | null): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(schema.masterStockCards)
+    .set({ bundle, updatedAt: new Date() })
+    .where(eq(schema.masterStockCards.id, mscId)));
+}

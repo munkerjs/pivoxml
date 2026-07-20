@@ -1,0 +1,241 @@
+<?php
+/**
+ * Özel sipariş statüleri + kargo takip.
+ *
+ * - Yerleşik statüler: "Üretimde" (vst-production) ve "Kargoya Verildi" (vst-shipped, kargo takip alanlı).
+ * - Ek statüler Velocity SaaS'ten REST ile eklenir/güncellenir (option: vst_custom_statuses).
+ * - Kargo takip no / firma / URL sipariş meta'sında; admin sipariş ekranında elle girilir VEYA
+ *   SaaS'ten REST ile yazılır; müşteri "Siparişlerim" detayında + sipariş e-postasında görür.
+ * - HPOS + klasik post-tabanlı sipariş depolamanın ikisiyle de uyumlu (WC CRUD + iki filtre).
+ *
+ * @package VelocityStorefront
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class VST_Order_Statuses
+ */
+class VST_Order_Statuses {
+
+	const OPTION                = 'vst_custom_statuses';
+	const META_TRACKING_NO      = '_vst_tracking_number';
+	const META_TRACKING_CARRIER = '_vst_tracking_carrier';
+	const META_TRACKING_URL     = '_vst_tracking_url';
+
+	/**
+	 * Yerleşik statüler (anahtar => etiket). Anahtar 'wc-' ile prefixlidir (WooCommerce kuralı).
+	 *
+	 * @return array<string,string>
+	 */
+	public function builtin_statuses() {
+		return array(
+			'wc-vst-production' => __( 'Üretimde', 'velocity-storefront' ),
+			'wc-vst-shipped'    => __( 'Kargoya Verildi', 'velocity-storefront' ),
+		);
+	}
+
+	/**
+	 * SaaS'ten eklenen özel statüler (option'dan). Anahtarlar 'wc-' prefixlenip döner.
+	 *
+	 * @return array<string,string>
+	 */
+	public function custom_statuses() {
+		$stored = get_option( self::OPTION, array() );
+		$out    = array();
+		if ( is_array( $stored ) ) {
+			foreach ( $stored as $item ) {
+				if ( empty( $item['key'] ) || empty( $item['label'] ) ) {
+					continue;
+				}
+				$key = 'wc-' . sanitize_key( $item['key'] );
+				// Yerleşiklerin üzerine yazma.
+				if ( array_key_exists( $key, $this->builtin_statuses() ) ) {
+					continue;
+				}
+				$out[ $key ] = sanitize_text_field( $item['label'] );
+			}
+		}
+		return $out;
+	}
+
+	/** @return array<string,string> Tüm statüler (yerleşik + özel). */
+	public function all_statuses() {
+		return array_merge( $this->builtin_statuses(), $this->custom_statuses() );
+	}
+
+	public function hooks() {
+		add_action( 'init', array( $this, 'register_statuses' ) );
+		add_filter( 'wc_order_statuses', array( $this, 'add_to_order_statuses' ) );
+		add_filter( 'woocommerce_register_shop_order_post_statuses', array( $this, 'add_to_post_statuses' ) );
+
+		// Admin sipariş ekranı: kargo takip alanları (klasik + HPOS ekranında aynı hook).
+		add_action( 'woocommerce_admin_order_data_after_shipping_address', array( $this, 'admin_tracking_fields' ) );
+		add_action( 'woocommerce_process_shop_order_meta', array( $this, 'save_tracking_fields' ) );
+
+		// Müşteriye görünürlük: sipariş detayı + sipariş e-postası.
+		add_action( 'woocommerce_order_details_after_order_table', array( $this, 'customer_tracking_display' ) );
+		add_action( 'woocommerce_email_after_order_table', array( $this, 'email_tracking_display' ), 10, 4 );
+	}
+
+	/** Statüleri WordPress'e kaydet (klasik post-status yolu için). */
+	public function register_statuses() {
+		foreach ( $this->all_statuses() as $key => $label ) {
+			register_post_status(
+				$key,
+				array(
+					'label'                     => $label,
+					'public'                    => true,
+					'exclude_from_search'       => false,
+					'show_in_admin_all_list'    => true,
+					'show_in_admin_status_list' => true,
+					// translators: %s: sipariş adedi.
+					'label_count'               => _n_noop(
+						$label . ' <span class="count">(%s)</span>',
+						$label . ' <span class="count">(%s)</span>'
+					),
+				)
+			);
+		}
+	}
+
+	/** WooCommerce sipariş-statü listesine ekle (dropdown + toplu işlem). */
+	public function add_to_order_statuses( $statuses ) {
+		$new = array();
+		foreach ( $statuses as $key => $label ) {
+			$new[ $key ] = $label;
+			if ( 'wc-processing' === $key ) {
+				foreach ( $this->all_statuses() as $k => $l ) {
+					$new[ $k ] = $l;
+				}
+			}
+		}
+		// "İşleniyor" yoksa sona ekle (garanti).
+		foreach ( $this->all_statuses() as $k => $l ) {
+			if ( ! isset( $new[ $k ] ) ) {
+				$new[ $k ] = $l;
+			}
+		}
+		return $new;
+	}
+
+	/** HPOS: shop_order post-statülerine ekle. */
+	public function add_to_post_statuses( $order_statuses ) {
+		foreach ( $this->all_statuses() as $key => $label ) {
+			$order_statuses[ $key ] = array(
+				'label'                     => $label,
+				'public'                    => false,
+				'exclude_from_search'       => false,
+				'show_in_admin_all_list'    => true,
+				'show_in_admin_status_list' => true,
+				// translators: %s: sipariş adedi.
+				'label_count'               => _n_noop(
+					$label . ' <span class="count">(%s)</span>',
+					$label . ' <span class="count">(%s)</span>'
+				),
+			);
+		}
+		return $order_statuses;
+	}
+
+	/** Admin sipariş ekranında kargo takip giriş alanları. */
+	public function admin_tracking_fields( $order ) {
+		if ( ! $order instanceof WC_Order ) {
+			return;
+		}
+		echo '<div class="vst-tracking" style="clear:both;padding-top:10px">';
+		echo '<h3>' . esc_html__( 'Kargo Takip', 'velocity-storefront' ) . '</h3>';
+		woocommerce_wp_text_input(
+			array(
+				'id'    => 'vst_tracking_number',
+				'label' => __( 'Takip No', 'velocity-storefront' ),
+				'value' => $order->get_meta( self::META_TRACKING_NO ),
+			)
+		);
+		woocommerce_wp_text_input(
+			array(
+				'id'    => 'vst_tracking_carrier',
+				'label' => __( 'Kargo Firması', 'velocity-storefront' ),
+				'value' => $order->get_meta( self::META_TRACKING_CARRIER ),
+			)
+		);
+		woocommerce_wp_text_input(
+			array(
+				'id'          => 'vst_tracking_url',
+				'label'       => __( 'Takip URL', 'velocity-storefront' ),
+				'value'       => $order->get_meta( self::META_TRACKING_URL ),
+				'placeholder' => 'https://',
+			)
+		);
+		echo '</div>';
+	}
+
+	/** Admin sipariş kaydında kargo takip alanlarını yaz. */
+	public function save_tracking_fields( $order_id ) {
+		// WooCommerce'in kendi sipariş-kaydetme nonce'u bu hook'u koruyor; ayrıca yetki kontrolü.
+		if ( ! current_user_can( 'edit_shop_orders' ) ) {
+			return;
+		}
+		$order = wc_get_order( $order_id );
+		if ( ! $order ) {
+			return;
+		}
+		if ( isset( $_POST['vst_tracking_number'] ) ) {
+			$order->update_meta_data( self::META_TRACKING_NO, sanitize_text_field( wp_unslash( $_POST['vst_tracking_number'] ) ) );
+		}
+		if ( isset( $_POST['vst_tracking_carrier'] ) ) {
+			$order->update_meta_data( self::META_TRACKING_CARRIER, sanitize_text_field( wp_unslash( $_POST['vst_tracking_carrier'] ) ) );
+		}
+		if ( isset( $_POST['vst_tracking_url'] ) ) {
+			$order->update_meta_data( self::META_TRACKING_URL, esc_url_raw( wp_unslash( $_POST['vst_tracking_url'] ) ) );
+		}
+		$order->save();
+	}
+
+	/** Müşteri sipariş detayında kargo takip. */
+	public function customer_tracking_display( $order ) {
+		if ( ! $order instanceof WC_Order ) {
+			return;
+		}
+		$no = $order->get_meta( self::META_TRACKING_NO );
+		if ( ! $no ) {
+			return;
+		}
+		$carrier = $order->get_meta( self::META_TRACKING_CARRIER );
+		$url     = $order->get_meta( self::META_TRACKING_URL );
+
+		echo '<section class="vst-customer-tracking woocommerce-order-tracking">';
+		echo '<h2>' . esc_html__( 'Kargo Takip', 'velocity-storefront' ) . '</h2><p>';
+		if ( $carrier ) {
+			echo '<strong>' . esc_html( $carrier ) . ':</strong> ';
+		}
+		if ( $url ) {
+			echo '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener nofollow">' . esc_html( $no ) . '</a>';
+		} else {
+			echo esc_html( $no );
+		}
+		echo '</p></section>';
+	}
+
+	/** Sipariş e-postasında kargo takip. */
+	public function email_tracking_display( $order, $sent_to_admin, $plain_text, $email ) {
+		if ( ! $order instanceof WC_Order ) {
+			return;
+		}
+		$no = $order->get_meta( self::META_TRACKING_NO );
+		if ( ! $no ) {
+			return;
+		}
+		$carrier = $order->get_meta( self::META_TRACKING_CARRIER );
+		$url     = $order->get_meta( self::META_TRACKING_URL );
+		$line    = trim( ( $carrier ? $carrier . ': ' : '' ) . $no . ( $url ? ' — ' . $url : '' ) );
+
+		if ( $plain_text ) {
+			echo "\n" . esc_html__( 'Kargo Takip', 'velocity-storefront' ) . ': ' . esc_html( $line ) . "\n";
+		} else {
+			echo '<h2>' . esc_html__( 'Kargo Takip', 'velocity-storefront' ) . '</h2><p>' . esc_html( $line ) . '</p>';
+		}
+	}
+}

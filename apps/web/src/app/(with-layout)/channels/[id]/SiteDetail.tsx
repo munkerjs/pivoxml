@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChannelForm } from "../ChannelForm";
 import { ChannelSyncFeed } from "../../feeds/products/ChannelSyncFeed";
 import { ForceSyncProgressPanel } from "./ForceSyncProgressPanel";
+import { DesignTab } from "./DesignTab";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
@@ -91,6 +92,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <TabsTrigger value="attributes">Nitelikler</TabsTrigger>
             <TabsTrigger value="blog">Yazılar</TabsTrigger>
             <TabsTrigger value="reconcile">Devralma</TabsTrigger>
+            <TabsTrigger value="design">Tasarım</TabsTrigger>
           </>}
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
@@ -109,6 +111,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsContent value="attributes" className="pt-4"><AttributeManager channelId={channel.id} /></TabsContent>
           <TabsContent value="blog" className="pt-4"><BlogManager channelId={channel.id} /></TabsContent>
           <TabsContent value="reconcile" className="pt-4"><ReconcileTab channelId={channel.id} /></TabsContent>
+          <TabsContent value="design" className="pt-4"><DesignTab channelId={channel.id} /></TabsContent>
         </>}
         <TabsContent value="settings" className="pt-4"><SettingsTab channel={channel} /></TabsContent>
         <TabsContent value="permissions" className="pt-4"><PermissionsTab channel={channel} /></TabsContent>

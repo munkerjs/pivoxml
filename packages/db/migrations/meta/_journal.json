@@ -897,6 +897,13 @@
       "when": 1784000700000,
       "tag": "0127_perf_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1784000800000,
+      "tag": "0128_msc_bundle",
+      "breakpoints": true
     }
   ]
 }

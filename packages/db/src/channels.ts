@@ -27,6 +27,10 @@ export interface ChannelSettings {
   // Ücretsiz kargo eşiği: sipariş/ürün tutarı bu değerin üstündeyse ücretsiz kargo (₺, KDV dahil). 0/boş = kapalı.
   freeShipping?: { threshold?: number };
   reconcile?: ReconcileSummary;
+  /** Velocity Storefront eklentisi tespit sonucu (getVstStatus). */
+  velocityPlugin?: { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; theme?: string; checkedAt?: string };
+  /** Site tasarımı: seçili marka kiti (palet id) + şablon stili + özelleştirilmiş renkler. */
+  brandKit?: { kitId?: string; template?: string; accent?: string; primary?: string; bg?: string; text?: string };
 }
 
 export interface ChannelRow {
@@ -233,6 +237,8 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     if (patch.indexnow) merged.indexnow = { ...cur.indexnow, ...patch.indexnow };
     if (patch.freeShipping) merged.freeShipping = { ...cur.freeShipping, ...patch.freeShipping };
     if (patch.reconcile) merged.reconcile = { ...cur.reconcile, ...patch.reconcile };
+    if (patch.velocityPlugin) merged.velocityPlugin = { ...cur.velocityPlugin, ...patch.velocityPlugin };
+    if (patch.brandKit) merged.brandKit = { ...cur.brandKit, ...patch.brandKit };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
 }

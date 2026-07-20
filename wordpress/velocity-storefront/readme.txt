@@ -1,0 +1,66 @@
+=== Velocity Storefront ===
+Contributors: velocity
+Tags: woocommerce, elementor, order-status, shipping-tracking, rest-api
+Requires at least: 6.0
+Tested up to: 6.7
+Requires PHP: 7.4
+WC requires at least: 7.0
+Stable tag: 0.1.0
+License: GPLv2 or later
+
+Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
+
+== Description ==
+
+Velocity Storefront, Velocity SaaS'in bir WooCommerce sitesini uçtan uca uzaktan
+yönetmesini sağlayan companion eklentidir. Faz 0 kapsamı:
+
+* **Elementor REST meta kaydı** — `_elementor_data` vb. korumalı meta'yı REST'e açar; SaaS
+  app-password ile tam tasarımlı Elementor sayfaları üretebilir.
+* **Özel sipariş statüleri** — "Üretimde", "Kargoya Verildi" (kargo takip alanlı) + SaaS'ten
+  eklenebilen özel statüler. HPOS uyumlu.
+* **Kargo takip** — takip no / firma / URL; admin sipariş ekranında girilir veya REST'ten yazılır;
+  müşteri sipariş detayında + e-postada görür.
+* **REST API (velocity/v1)** — /status, /order-statuses, /orders/{id}/shipment.
+
+Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), dönüşüm widget'ları
+(adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
+
+== Changelog ==
+
+= 0.10.0 =
+* Marka kiti: SaaS'ten gelen palet (accent/primary/bg/text) ön yüzde CSS değişkenine yayılır (--vst-accent vb.); /settings brand_kit kabul eder.
+
+= 0.9.0 =
+* /status ucu public yapıldı: SaaS eklentiyi her kimlik yönteminde (ck/cs dahil) tespit edebilir. Yalnız yetenek/sürüm döner.
+
+= 0.8.0 =
+* Klasik şablonları zorla (varsayılan açık): blok ürün/kategori/sepet/checkout şablonlarını klasiğe çevirir → adet-paketi widget'ı + Türk checkout varsayılan sayfalarda da çalışır. Provision'da sepet/checkout sayfaları klasik shortcode olur. Setting: force_classic (REST + admin toggle).
+
+= 0.7.0 =
+* Cache temizleme: SaaS bir config push edince (paket/ayar/provision) LiteSpeed + yaygın cache eklentileri otomatik purge; velocity/v1/purge REST ucu.
+
+= 0.6.0 =
+* Site-genel ayarlar (SaaS source-of-truth): velocity/v1/settings REST — minimum sipariş adedi + minimum sepet tutarı, SaaS'ten site-bağımsız beslenir. Min adet per-ürün override > global. Admin panelde de düzenlenebilir.
+
+= 0.5.0 =
+* Dönüşüm widget'ı: adet-paketi teklifi (kademeli fiyat + eski fiyat + rozet + hediye ürün) ürün detayında; seçilen kademe sepete adet+paket fiyatıyla eklenir, hediye 0₺. Minimum sepet adedi. Ürün ekranı metabox + REST (/products/{id}/bundle).
+
+= 0.4.0 =
+* Türk checkout (Hezarfen yerine): fatura tipi (bireysel/kurumsal), TC Kimlik No (algoritma doğrulamalı) / Vergi Dairesi+No, İl+İlçe (bağımlı dropdown, 81 il/973 ilçe) + Mahalle, Ön Bilgilendirme + Mesafeli Satış Sözleşmesi onayları; admin + müşteri gösterimi.
+
+= 0.3.1 =
+* Düzeltme: admin paneli + REST manage_options yetkisine geçti (boş sitede — WooCommerce yokken — menü görünmüyordu).
+
+= 0.3.0 =
+* Admin paneli (WP menü "Velocity"): mağaza adres/para birimi/vergi/kargo ayarları + Türkiye varsayılanları + Stack Kur butonu.
+* ProElements otomatik URL çözümü (proelements.org'dan güncel pro-elements.zip; fallback v4.1.0).
+
+= 0.2.1 =
+* Provisioning'e WooCommerce eklendi (boş sitelerde temel gereksinim).
+
+= 0.2.0 =
+* Provisioning: gerekli eklenti/tema stack'ini (Elementor, SeoPress, Classic Editor, Astra + ProElements ZIP) otomatik kurma/etkinleştirme (velocity/v1/provision).
+
+= 0.1.0 =
+* İlk sürüm: Elementor REST meta kaydı, özel sipariş statüleri + kargo takip, velocity/v1 REST.

@@ -1,0 +1,63 @@
+"use server";
+import { getMasterStockCard, getMscBundle, setMscBundle, listPublicationsForMsc, getChannel, getChannelCredentials, type MscBundle } from "@velocity/db";
+import { currentTenantId } from "@/lib/tenant";
+import { mscPricingOf } from "@/lib/msc/publishCore";
+import { vstRequest } from "@/lib/woo/client";
+import { suggestBundleTiers, normalizeBundle, type BundleConfig, type SuggestedTier } from "@/lib/msc/bundle";
+
+/** Ürünün kayıtlı adet-paketi teklifi. */
+export async function getBundle(mscId: string): Promise<MscBundle | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  return getMscBundle(tid, mscId);
+}
+
+/** Kâr-maksimum kademe önerisi (maliyet + marj + orderIncrement'ten hesaplanır). */
+export async function suggestBundle(mscId: string): Promise<{ ok: boolean; tiers?: SuggestedTier[]; heading?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  const p = mscPricingOf(msc);
+  if (!(p.saleIncVatTRY > 0)) return { ok: false, error: "Ürünün satış fiyatı hesaplanamadı (fiyatlandırma eksik)." };
+  const tiers = suggestBundleTiers({
+    unitSaleInc: p.saleIncVatTRY,
+    unitSaleEx: p.saleExVatTRY,
+    unitCost: p.netCostTRY,
+    orderIncrement: msc.orderIncrement,
+  });
+  const heading = msc.name ? `${msc.name} — Çok Al Az Öde` : "Çok Al Az Öde";
+  return { ok: true, tiers, heading };
+}
+
+/** Paket teklifini kaydet + plugin'li (ve app-password'lu) sitelere REST ile push. */
+export async function saveBundle(mscId: string, config: BundleConfig): Promise<{ ok: boolean; pushed?: number; failed?: number; sites?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const clean = normalizeBundle(config);
+  await setMscBundle(tid, mscId, clean.tiers.length ? clean : { enabled: false, heading: "", tiers: [] });
+  const res = await syncBundleToChannels(tid, mscId, clean);
+  return { ok: true, ...res };
+}
+
+/** Bu MSC'nin yayınlı olduğu, Velocity eklentisi kurulu WooCommerce sitelerine paketi gönder. */
+async function syncBundleToChannels(tid: string, mscId: string, config: BundleConfig): Promise<{ pushed: number; failed: number; sites: number }> {
+  const pubs = await listPublicationsForMsc(tid, mscId);
+  let pushed = 0, failed = 0, sites = 0;
+  for (const pub of pubs) {
+    if (!pub.wooProductId) continue;
+    const ch = await getChannel(tid, pub.channelId);
+    if (!ch || ch.type !== "woocommerce" || !ch.settings?.velocityPlugin?.installed) continue;
+    sites++;
+    const cred = await getChannelCredentials(tid, pub.channelId);
+    if (!cred) { failed++; continue; }
+    try {
+      const r = await vstRequest(cred, `/products/${pub.wooProductId}/bundle`, {
+        method: "POST",
+        body: JSON.stringify({ bundle: config }),
+      });
+      if (r.ok) pushed++; else failed++;
+    } catch { failed++; }
+  }
+  return { pushed, failed, sites };
+}

@@ -30,6 +30,43 @@ export async function wpV2Request(cred: ChannelCredentials, path: string, init?:
   });
 }
 
+/** Velocity Storefront eklentisi REST kökü: <mağaza>/wp-json/velocity/v1 */
+export async function vstRequest(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
+  const base = cred.storeUrl.replace(/\/+$/, "") + "/wp-json/velocity/v1";
+  return safeFetch(base + path, {
+    ...init,
+    headers: { Authorization: authHeader(cred), "Content-Type": "application/json", ...(init?.headers ?? {}) },
+  });
+}
+
+export interface VstStatus {
+  installed: boolean; version?: string; wcActive?: boolean; wcVersion?: string | null;
+  elementor?: boolean; elementorPro?: boolean; theme?: string; error?: string;
+}
+
+/** Velocity Storefront eklentisi kurulu mu + yetenekleri (/status public'tir, yoksa {installed:false}). */
+export async function getVstStatus(cred: ChannelCredentials): Promise<VstStatus> {
+  if (!cred.storeUrl || !/^https?:\/\//i.test(cred.storeUrl)) return { installed: false, error: "URL geçersiz" };
+  try {
+    const res = await vstRequest(cred, "/status");
+    if (res.status === 404) return { installed: false }; // eklenti/uç yok
+    if (!res.ok) return { installed: false, error: `HTTP ${res.status}` };
+    const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!j || j.plugin !== "velocity-storefront") return { installed: false };
+    return {
+      installed: true,
+      version: j.version ? String(j.version) : undefined,
+      wcActive: !!j.wc_active,
+      wcVersion: j.wc_version ? String(j.wc_version) : null,
+      elementor: !!j.elementor_active,
+      elementorPro: !!j.elementor_pro_active,
+      theme: j.theme ? String(j.theme) : undefined,
+    };
+  } catch (e) {
+    return { installed: false, error: (e as Error).message };
+  }
+}
+
 export interface WooTestResult { ok: boolean; error?: string; productCount?: number }
 
 /** Bağlantıyı doğrular: /products?per_page=1 çeker. */

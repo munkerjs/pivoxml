@@ -27,7 +27,8 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
   return readForceSyncProgress(tid, channelId);
 }
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
-import { wooRequest } from "@/lib/woo/client";
+import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
+import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
 import { smartRequest } from "@/lib/smartstore/client";
 
 /** SmartStore OrderStatusId → Woo benzeri durum slug'ı (ortak durum etiketleri/filtresi çalışsın diye). */
@@ -499,6 +500,63 @@ export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "
   if (!tid) return { ok: false, error: "Oturum yok." };
   await setChannelSettings(tid, channelId, { seo: { plugin } });
   return { ok: true };
+}
+
+/** Site detayı: bu sitede Velocity Storefront eklentisi kurulu mu tespit et + sonucu kanala kaydet.
+ *  Adet-paketi + tasarım/marka-kiti özellikleri yalnız eklenti varsa açılır. /status public'tir. */
+export async function detectVelocityPlugin(channelId: string): Promise<{ ok: boolean; status?: VstStatus; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Kanal bulunamadı." };
+  const status = await getVstStatus(c);
+  await setChannelSettings(tid, channelId, {
+    velocityPlugin: {
+      installed: status.installed,
+      version: status.version,
+      wcActive: status.wcActive,
+      elementor: status.elementor,
+      theme: status.theme,
+      checkedAt: new Date().toISOString(),
+    },
+  });
+  return { ok: true, status };
+}
+
+/** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti. */
+export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Kanal bulunamadı." };
+  const c = await cred(channelId);
+  const status: VstStatus = c ? await getVstStatus(c) : { installed: false };
+  await setChannelSettings(tid, channelId, {
+    velocityPlugin: { installed: status.installed, version: status.version, wcActive: status.wcActive, elementor: status.elementor, theme: status.theme, checkedAt: new Date().toISOString() },
+  });
+  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {} };
+}
+
+/** Marka kitini kaydet + plugin'e (velocity/v1/settings brand_kit) renkleri push et. */
+export async function saveBrandKit(channelId: string, kit: BrandKit): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const clip = (v?: string) => (v ? String(v).slice(0, 9) : undefined);
+  const clean: BrandKit = {
+    kitId: kit.kitId ? String(kit.kitId).slice(0, 40) : undefined,
+    template: kit.template ? String(kit.template).slice(0, 40) : undefined,
+    accent: clip(kit.accent), primary: clip(kit.primary), bg: clip(kit.bg), text: clip(kit.text),
+  };
+  await setChannelSettings(tid, channelId, { brandKit: clean });
+  let pushed = false;
+  const c = await cred(channelId);
+  if (c) {
+    try {
+      const r = await vstRequest(c, "/settings", { method: "POST", body: JSON.stringify({ brand_kit: resolveKitColors(clean) }) });
+      pushed = r.ok;
+    } catch { pushed = false; }
+  }
+  return { ok: true, pushed };
 }
 
 /** Gerçek-zamanlı sipariş webhook'u: URL + gizli anahtar (yoksa üretir). Woo panelinde ayarlanır. */

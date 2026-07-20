@@ -1,0 +1,102 @@
+/* Adet-paketi teklifi widget'ı. Marka rengi --vst-accent ile gelir (SaaS marka kiti ezebilir). */
+.vst-bundle {
+	--vst-accent: #b0885f;
+	margin: 18px 0;
+}
+.vst-bundle-heading {
+	text-align: center;
+	font-weight: 800;
+	letter-spacing: .3px;
+	text-transform: uppercase;
+	margin: 0 0 14px;
+	color: #222;
+}
+.vst-tiers {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+.vst-tier {
+	position: relative;
+	display: block;
+	border: 2px solid #e6e0d8;
+	border-radius: 12px;
+	padding: 14px 16px;
+	cursor: pointer;
+	background: #fbf8f4;
+	transition: border-color .15s, background .15s;
+}
+.vst-tier.is-selected {
+	border-color: var(--vst-accent);
+	background: #fff;
+}
+.vst-tier-badge {
+	position: absolute;
+	top: -11px;
+	right: 16px;
+	background: var(--vst-accent);
+	color: #fff;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 3px 12px;
+	border-radius: 6px;
+	white-space: nowrap;
+}
+.vst-tier-main {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.vst-tier-radio input {
+	width: 20px;
+	height: 20px;
+	accent-color: var(--vst-accent);
+	margin: 0;
+}
+.vst-tier-info {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.vst-tier-qty {
+	font-weight: 800;
+	font-size: 18px;
+	color: #222;
+}
+.vst-tier-save {
+	font-size: 13px;
+	color: #7a6a56;
+}
+.vst-tier-price {
+	text-align: right;
+	white-space: nowrap;
+}
+.vst-price-now {
+	display: block;
+	font-weight: 800;
+	font-size: 20px;
+	color: var(--vst-accent);
+}
+.vst-price-old {
+	display: block;
+	font-size: 13px;
+	color: #aaa;
+	text-decoration: line-through;
+}
+.vst-tier-gift {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 12px;
+	padding-top: 12px;
+	border-top: 1px dashed #e0d8cc;
+	font-size: 14px;
+	color: #444;
+}
+.vst-tier-gift img {
+	width: 42px;
+	height: 42px;
+	object-fit: cover;
+	border-radius: 6px;
+}

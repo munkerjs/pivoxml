@@ -1,0 +1,100 @@
+<?php
+/**
+ * Ana yükleyici (singleton). Modülleri kurar ve hook'larını bağlar.
+ *
+ * @package VelocityStorefront
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Class VST_Plugin
+ */
+final class VST_Plugin {
+
+	/** @var VST_Plugin|null */
+	private static $instance = null;
+
+	/** @var VST_Elementor_Meta */
+	public $elementor_meta;
+
+	/** @var VST_Order_Statuses */
+	public $order_statuses;
+
+	/** @var VST_REST */
+	public $rest;
+
+	/** @var VST_Provision */
+	public $provision;
+
+	/** @var VST_Admin */
+	public $admin;
+
+	/** @var VST_Checkout */
+	public $checkout;
+
+	/** @var VST_Bundle */
+	public $bundle;
+
+	/** @var VST_Settings */
+	public $settings;
+
+	/** @var VST_Cache */
+	public $cache;
+
+	/** @var VST_Templates */
+	public $templates;
+
+	/** @return VST_Plugin */
+	public static function instance() {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	private function __construct() {}
+
+	/** Modülleri yükle + hook'ları bağla. */
+	public function boot() {
+		require_once VST_DIR . 'includes/class-vst-elementor-meta.php';
+		require_once VST_DIR . 'includes/class-vst-order-statuses.php';
+		require_once VST_DIR . 'includes/class-vst-rest.php';
+		require_once VST_DIR . 'includes/class-vst-provision.php';
+		require_once VST_DIR . 'includes/class-vst-checkout.php';
+		require_once VST_DIR . 'includes/class-vst-settings.php';
+		require_once VST_DIR . 'includes/class-vst-cache.php';
+		require_once VST_DIR . 'includes/class-vst-templates.php';
+		require_once VST_DIR . 'includes/class-vst-bundle.php';
+
+		$this->elementor_meta = new VST_Elementor_Meta();
+		$this->order_statuses = new VST_Order_Statuses();
+		$this->rest           = new VST_REST( $this->order_statuses );
+		$this->provision      = new VST_Provision();
+		$this->checkout       = new VST_Checkout();
+		$this->settings       = new VST_Settings();
+		$this->cache          = new VST_Cache();
+		$this->templates      = new VST_Templates();
+		$this->bundle         = new VST_Bundle();
+
+		$this->elementor_meta->hooks();
+		$this->order_statuses->hooks();
+		$this->rest->hooks();
+		$this->provision->hooks();
+		$this->checkout->hooks();
+		$this->settings->hooks();
+		$this->cache->hooks();
+		$this->templates->hooks();
+		$this->bundle->hooks();
+
+		if ( is_admin() ) {
+			require_once VST_DIR . 'includes/class-vst-admin.php';
+			$this->admin = new VST_Admin();
+			$this->admin->hooks();
+		}
+
+		load_plugin_textdomain( 'velocity-storefront', false, dirname( plugin_basename( VST_FILE ) ) . '/languages' );
+	}
+}
