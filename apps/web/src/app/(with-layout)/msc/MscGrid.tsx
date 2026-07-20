@@ -2,13 +2,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
+import type { MscRow, MscFilters, MscFacets, MscBulkField } from "@velocity/db";
 import { toast } from "sonner";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { RangeSlider } from "@/components/ui/RangeSlider";
@@ -16,9 +17,23 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, bulkUpdateMscField, listPublishTargets } from "./actions";
+
+/** Toplu alan düzenleme seçenekleri (Yayınlanan Ürünler). */
+const BULK_FIELDS: { value: MscBulkField; label: string; type: "text" | "number" }[] = [
+  { value: "brand", label: "Marka", type: "text" },
+  { value: "category", label: "Kategori", type: "text" },
+  { value: "modelNo", label: "Model No", type: "text" },
+  { value: "unit", label: "Stok Birimi", type: "text" },
+  { value: "vatRate", label: "KDV Oranı (%)", type: "number" },
+  { value: "orderIncrement", label: "Adet Artış Miktarı", type: "number" },
+  { value: "minStock", label: "Min Stok", type: "number" },
+  { value: "maxStock", label: "Max Stok", type: "number" },
+  { value: "supplierMargin", label: "Tedarikçi Marjı (%)", type: "number" },
+  { value: "marginValue", label: "Kâr Marjı", type: "number" },
+];
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -133,6 +148,27 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
   const [pubTarget, setPubTarget] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
+  // Toplu alan düzenleme (Yayınlanan Ürünler)
+  const [bulkFieldOpen, setBulkFieldOpen] = useState(false);
+  const [bulkField, setBulkField] = useState<MscBulkField>("brand");
+  const [bulkValue, setBulkValue] = useState("");
+  const [bulkLock, setBulkLock] = useState(true);
+  const bulkFieldMeta = BULK_FIELDS.find((f) => f.value === bulkField);
+  const runBulkFieldUpdate = async () => {
+    const trimmed = bulkValue.trim();
+    if (!(await confirmDialog({
+      title: "Toplu Alan Düzenle",
+      text: `Seçili ${selIds.length} ürünün "${bulkFieldMeta?.label}" alanı ${trimmed === "" ? "TEMİZLENECEK (boş)" : `"${bulkValue}" yapılacak`}${bulkLock ? " ve kilitlenecek (feed senkronu ezmez)" : ""}. Devam edilsin mi?`,
+      confirmText: "Evet, uygula",
+    }))) return;
+    setBulkBusy(true);
+    try {
+      const r = await bulkUpdateMscField(selIds, bulkField, bulkValue, bulkLock);
+      if (r.ok) { toast.success(`${r.updated ?? selIds.length} ürün güncellendi`); setBulkFieldOpen(false); setBulkValue(""); setSelIds([]); setReloadKey((k) => k + 1); }
+      else toast.error(r.error ?? "Güncellenemedi");
+    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
+    finally { setBulkBusy(false); }
+  };
   const openBulkPublish = () => { setPubOpen(true); listPublishTargets().then(setTargets).catch(() => {}); };
   const runBulkPublish = async () => {
     if (!pubTarget) { toast.error("Bir site seçin."); return; }
@@ -448,6 +484,15 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         </div>
       </div>
     )}
+    {sold && selIds.length > 0 && (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2">
+        <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          <Button size="sm" disabled={bulkBusy} onClick={() => setBulkFieldOpen(true)}><Pencil className="size-4" /> Toplu Alan Düzenle ({selIds.length})</Button>
+        </div>
+      </div>
+    )}
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff, shuffleSeed)}
@@ -479,8 +524,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
       initialData={reloadKey === 0 && !hasStoredFilters ? initialData : undefined}
-      enableSelection={manual || trash || pending}
-      onSelectionChange={manual || trash || pending ? setSelIds : undefined}
+      enableSelection={manual || trash || pending || sold}
+      onSelectionChange={manual || trash || pending || sold ? setSelIds : undefined}
       onRowDoubleClick={sold ? (r) => setMarginEdit(r) : undefined}
       rowActions={(r): RowAction[] => trash
         ? [{ label: "Geri Al", onClick: () => restoreMsc(r) }, { label: "Kalıcı Sil", danger: true, onClick: () => purgeMsc(r) }]
@@ -496,6 +541,25 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setPubOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
           <Button onClick={runBulkPublish} disabled={bulkBusy || !pubTarget}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Yayınla</Button>
+        </div>
+      </div>
+    </Modal>
+    <Modal open={bulkFieldOpen} onClose={() => !bulkBusy && setBulkFieldOpen(false)} title={`Toplu Alan Düzenle (${selIds.length} ürün)`} className="max-w-md">
+      <div className="space-y-4">
+        <Field label="Alan">
+          <SearchSelect value={bulkField} onChange={(v) => { setBulkField(v as MscBulkField); setBulkValue(""); }} options={BULK_FIELDS.map((f) => ({ value: f.value, label: f.label }))} />
+        </Field>
+        <div className="space-y-1.5">
+          <Label>Değer <span className="text-xs font-normal text-muted-foreground">(boş bırakırsanız alan temizlenir)</span></Label>
+          <Input type={bulkFieldMeta?.type === "number" ? "number" : "text"} value={bulkValue} onChange={(e) => setBulkValue(e.target.value)} placeholder={bulkFieldMeta?.type === "number" ? "0" : `${bulkFieldMeta?.label} değeri`} />
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={bulkLock} onCheckedChange={setBulkLock} />
+          <span>Senkron ezmesin — alanı <strong>kilitle</strong> (feed güncellemeleri bu alanı değiştirmez)</span>
+        </label>
+        <div className="flex justify-end gap-2 border-t pt-4">
+          <Button variant="outline" onClick={() => setBulkFieldOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
+          <Button onClick={runBulkFieldUpdate} disabled={bulkBusy}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Uygula</Button>
         </div>
       </div>
     </Modal>

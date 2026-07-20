@@ -896,6 +896,41 @@ export async function setMscBundle(tenantId: string, mscId: string, bundle: MscB
     .where(eq(schema.masterStockCards.id, mscId)));
 }
 
+/** Toplu alan düzenleme: seçili MSC'lere tek bir alanı ata (boş = temizle). Opsiyonel kilitle
+ *  (senkron o alanı ezmesin). field yalnız izinli sütunlardan olabilir. */
+export type MscBulkField = "brand" | "category" | "modelNo" | "unit" | "vatRate" | "orderIncrement" | "minStock" | "maxStock" | "supplierMargin" | "marginValue";
+const MSC_BULK_FIELD_TYPE: Record<MscBulkField, "text" | "int" | "numeric"> = {
+  brand: "text", category: "text", modelNo: "text", unit: "text",
+  vatRate: "numeric", supplierMargin: "numeric", marginValue: "numeric",
+  orderIncrement: "int", minStock: "int", maxStock: "int",
+};
+export async function bulkSetMscField(tenantId: string, mscIds: string[], field: MscBulkField, value: string, lock: boolean): Promise<{ updated: number }> {
+  if (!mscIds.length || !(field in MSC_BULK_FIELD_TYPE)) return { updated: 0 };
+  const type = MSC_BULK_FIELD_TYPE[field];
+  let v: string | number | null;
+  const raw = (value ?? "").trim();
+  if (type === "int") {
+    const n = Math.trunc(Number(raw));
+    // orderIncrement NOT NULL + en az 1 olmalı; minStock/maxStock null'lanabilir.
+    if (field === "orderIncrement") v = Number.isFinite(n) && n >= 1 ? n : 1;
+    else v = raw === "" || !Number.isFinite(n) ? null : n;
+  } else {
+    v = raw === "" ? null : raw; // text + numeric (numeric string olarak saklanır)
+  }
+  return withTenant(tenantId, async (tx) => {
+    const msc = schema.masterStockCards;
+    const patch: Record<string, unknown> = { updatedAt: new Date() };
+    patch[field] = v;
+    await tx.update(msc).set(patch as Partial<typeof msc.$inferInsert>).where(inArray(msc.id, mscIds));
+    if (lock) {
+      await tx.update(msc).set({
+        lockedFields: sql`case when jsonb_exists(${msc.lockedFields}, ${field}) then ${msc.lockedFields} else ${msc.lockedFields} || ${JSON.stringify([field])}::jsonb end`,
+      }).where(inArray(msc.id, mscIds));
+    }
+    return { updated: mscIds.length };
+  });
+}
+
 /** Elle kaynak bağlama: yetim/yanlış-fiyatlı MSC'yi bir feed ürününe bağlar + fiyat/maliyet/stoğu feed'den
  *  tazeler (bulkCreate ile aynı eşleme). Sonraki feed senkronları da bu kaynağı takip eder.
  *  Kullanıcının kâr marjı (marginValue/Type), adı, açıklamaları, görselleri korunur. */
