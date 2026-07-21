@@ -331,6 +331,93 @@ class VST_Builder {
 		);
 	}
 
+	/**
+	 * WooCommerce'in varsayılan ürün kategorisini yeniden adlandır (yalnız hâlâ "Uncategorized" ise).
+	 * SLUG'a dokunulmaz — mevcut kategori bağlantıları kırılmasın.
+	 */
+	private function rename_default_product_cat( $name ) {
+		if ( ! taxonomy_exists( 'product_cat' ) ) {
+			return false;
+		}
+		$id = (int) get_option( 'default_product_cat' );
+		if ( ! $id ) {
+			return false;
+		}
+		$term = get_term( $id, 'product_cat' );
+		if ( ! $term || is_wp_error( $term ) ) {
+			return false;
+		}
+		if ( 'uncategorized' !== $term->slug ) {
+			return false; // satıcı özelleştirmiş → dokunma
+		}
+		$res = wp_update_term( $id, 'product_cat', array( 'name' => $name ) );
+		return ! is_wp_error( $res );
+	}
+
+	/* ============================================================ dil */
+
+	/**
+	 * Site dilini ayarla + çeviri paketlerini indir.
+	 *
+	 * Yalnız `WPLANG`'i yazmak YETMEZ: taze bir WP kurulumunda o dilin çeviri dosyaları diskte
+	 * yoktur, site yine İngilizce görünür. Bu yüzden önce çekirdek dil paketi indirilir, WPLANG
+	 * yazılır, sonra eklenti/tema (WooCommerce dahil) çeviri paketleri güncellenir — sıralama
+	 * önemli: çeviri API'si hangi dili indireceğini WPLANG'den okur.
+	 *
+	 * @param string $locale Örn. tr_TR. 'en_US' → WPLANG boşaltılır (çekirdek varsayılanı).
+	 * @return string Uygulanan yerel ad; uygulanamadıysa ''.
+	 */
+	private function apply_language( $locale ) {
+		$locale = preg_replace( '/[^A-Za-z_]/', '', $locale );
+		if ( '' === $locale ) {
+			return '';
+		}
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+
+		if ( 'en_US' !== $locale && ! in_array( $locale, get_available_languages(), true ) ) {
+			if ( function_exists( 'wp_can_install_language_pack' ) && wp_can_install_language_pack() ) {
+				$dl = wp_download_language_pack( $locale );
+				if ( ! $dl ) {
+					return ''; // dil paketi yok/indirilemedi → WPLANG'i BOZMA (site İngilizce ama tutarlı kalır)
+				}
+			} else {
+				return '';
+			}
+		}
+
+		update_option( 'WPLANG', 'en_US' === $locale ? '' : $locale );
+
+		// Eklenti/tema çevirileri ayrı paketlerdir (WooCommerce metinleri burada gelir).
+		$this->update_translation_packs();
+
+		return $locale;
+	}
+
+	/** Eklenti/tema dil paketlerini güncelle (WPLANG yazıldıktan SONRA çağrılmalı). */
+	private function update_translation_packs() {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		require_once ABSPATH . 'wp-admin/includes/update.php';
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		// Güncelleme transient'leri yeni dile göre tazelensin (çeviri listesi oradan okunur).
+		if ( function_exists( 'wp_version_check' ) ) {
+			wp_version_check( array(), true );
+		}
+		if ( function_exists( 'wp_update_plugins' ) ) {
+			wp_update_plugins();
+		}
+		if ( function_exists( 'wp_update_themes' ) ) {
+			wp_update_themes();
+		}
+		$updates = function_exists( 'wp_get_translation_updates' ) ? wp_get_translation_updates() : array();
+		if ( ! $updates ) {
+			return;
+		}
+		$upgrader = new Language_Pack_Upgrader( new Automatic_Upgrader_Skin() );
+		$upgrader->bulk_upgrade( $updates );
+	}
+
 	/* ============================================================ /store-setup */
 
 	/**
@@ -352,6 +439,16 @@ class VST_Builder {
 				$wp_rewrite->flush_rules( false );
 			}
 			$applied[] = 'permalinks';
+		}
+
+		// Site dili — WooCommerce/çekirdek metinleri ("Add to cart", "in stock"…) seçilen dilde çıksın.
+		// WP-seviyesi; WooCommerce pasifken de uygulanır.
+		$language = $r->get_param( 'language' );
+		if ( null !== $language ) {
+			$done = $this->apply_language( (string) $language );
+			if ( '' !== $done ) {
+				$applied[] = 'language:' . $done;
+			}
 		}
 
 		if ( ! class_exists( 'WooCommerce' ) ) {
@@ -381,6 +478,11 @@ class VST_Builder {
 			update_option( 'woocommerce_calc_taxes', 'yes' );
 			update_option( 'woocommerce_prices_include_tax', 'yes' );
 			update_option( 'woocommerce_price_num_decimals', 2 );
+			// WooCommerce'in varsayılan "Uncategorized" kategorisi ürün detayında/breadcrumb'da
+			// İngilizce görünüyor (terim adı DB'de sabittir, çeviri paketi bunu değiştirmez).
+			if ( $this->rename_default_product_cat( 'Genel' ) ) {
+				$applied[] = 'default_cat';
+			}
 			$applied[] = 'tr_defaults';
 		}
 

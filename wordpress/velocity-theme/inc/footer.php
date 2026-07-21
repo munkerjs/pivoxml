@@ -55,7 +55,7 @@ function vt_f_page( $slug ) {
 }
 
 function vt_f_products() {
-	$out   = '<div class="vt-footer-col">' . vt_f_h( __( 'POPÜLER ÜRÜNLER', 'velocity-theme' ) );
+	$out   = '<div class="vt-footer-col">' . vt_f_h( __( 'POPULAR PRODUCTS', 'velocity-theme' ) );
 	$items = array();
 	// Popülerlik sıralaması total_sales meta sorgusudur ve footer HER sayfada render edilir
 	// (sepet/ödeme dahil) → 15 dakikalık önbellek. Liste tazeliği burada kritik değil.
@@ -74,7 +74,7 @@ function vt_f_products() {
 }
 
 function vt_f_categories() {
-	$out   = '<div class="vt-footer-col">' . vt_f_h( __( 'KATEGORİLER', 'velocity-theme' ) );
+	$out   = '<div class="vt-footer-col">' . vt_f_h( __( 'CATEGORIES', 'velocity-theme' ) );
 	$items = array();
 	if ( taxonomy_exists( 'product_cat' ) ) {
 		$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false, 'number' => 6, 'parent' => 0 ) );
@@ -90,29 +90,29 @@ function vt_f_categories() {
 function vt_f_quick() {
 	$acct  = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : '';
 	$items = array(
-		__( 'Hakkımızda', 'velocity-theme' )            => vt_f_page( 'hakkimizda' ),
-		__( 'İletişim', 'velocity-theme' )              => vt_f_page( 'iletisim' ),
-		__( 'Sipariş & Kargo Takip', 'velocity-theme' ) => $acct,
-		__( 'Yardım Dokümanı', 'velocity-theme' )       => vt_f_page( 'yardim' ) ?: vt_f_page( 'iletisim' ),
+		__( 'About Us', 'velocity-theme' )                  => vt_f_page( 'hakkimizda' ),
+		__( 'Contact', 'velocity-theme' )                   => vt_f_page( 'iletisim' ),
+		__( 'Order & Shipment Tracking', 'velocity-theme' ) => $acct,
+		__( 'Help Center', 'velocity-theme' )               => vt_f_page( 'yardim' ) ?: vt_f_page( 'iletisim' ),
 	);
-	return '<div class="vt-footer-col">' . vt_f_h( __( 'HIZLI ERİŞİM', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';
+	return '<div class="vt-footer-col">' . vt_f_h( __( 'QUICK LINKS', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';
 }
 
 function vt_f_policies() {
 	$giz   = vt_f_page( 'gizlilik-politikasi' );
 	$items = array(
-		__( 'Mesafeli Satış Sözleşmesi', 'velocity-theme' )   => vt_f_page( 'mesafeli-satis-sozlesmesi' ),
-		__( 'İptal ve İade Koşulları', 'velocity-theme' )     => vt_f_page( 'iade-ve-iptal-kosullari' ),
-		__( 'Çerez Politikası', 'velocity-theme' )            => vt_f_page( 'cerez-politikasi' ) ?: $giz,
-		__( 'Gizlilik Politikası', 'velocity-theme' )         => $giz,
-		__( 'Ödeme ve Teslimat', 'velocity-theme' )           => vt_f_page( 'odeme-ve-teslimat' ) ?: vt_f_page( 'on-bilgilendirme' ),
-		__( 'Kişisel Verilerin Korunması', 'velocity-theme' ) => $giz,
+		__( 'Distance Sales Agreement', 'velocity-theme' )    => vt_f_page( 'mesafeli-satis-sozlesmesi' ),
+		__( 'Cancellation & Refund Policy', 'velocity-theme' ) => vt_f_page( 'iade-ve-iptal-kosullari' ),
+		__( 'Cookie Policy', 'velocity-theme' )               => vt_f_page( 'cerez-politikasi' ) ?: $giz,
+		__( 'Privacy Policy', 'velocity-theme' )              => $giz,
+		__( 'Payment & Delivery', 'velocity-theme' )          => vt_f_page( 'odeme-ve-teslimat' ) ?: vt_f_page( 'on-bilgilendirme' ),
+		__( 'Personal Data Protection', 'velocity-theme' )    => $giz,
 	);
-	return '<div class="vt-footer-col">' . vt_f_h( __( 'SÖZLEŞME VE POLİTİKALAR', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';
+	return '<div class="vt-footer-col">' . vt_f_h( __( 'TERMS & POLICIES', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';
 }
 
 function vt_f_contact( $c ) {
-	$out = '<div class="vt-footer-col vt-footer-contact">' . vt_f_h( __( 'İletişim Bilgileri', 'velocity-theme' ) );
+	$out = '<div class="vt-footer-col vt-footer-contact">' . vt_f_h( __( 'Contact Information', 'velocity-theme' ) );
 	if ( ! empty( $c['address'] ) ) {
 		$out .= '<p class="vt-ct">' . vt_icon( 'pin' ) . '<span>' . esc_html( $c['address'] ) . '</span></p>';
 	}

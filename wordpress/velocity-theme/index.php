@@ -14,7 +14,7 @@ get_header();
 <div class="vt-wrap vt-layout">
 	<main id="main" class="vt-main">
 		<?php if ( is_search() ) : ?>
-			<h1 class="vt-page-title"><?php printf( esc_html__( '“%s” için sonuçlar', 'velocity-theme' ), get_search_query() ); ?></h1>
+			<h1 class="vt-page-title"><?php printf( esc_html__( 'Results for “%s”', 'velocity-theme' ), get_search_query() ); ?></h1>
 		<?php elseif ( is_archive() ) : ?>
 			<h1 class="vt-page-title"><?php the_archive_title(); ?></h1>
 			<?php the_archive_description( '<div class="vt-archive-desc">', '</div>' ); ?>
@@ -40,7 +40,7 @@ get_header();
 			</div>
 			<?php the_posts_pagination( array( 'mid_size' => 2, 'class' => 'vt-pagination' ) ); ?>
 		<?php else : ?>
-			<p class="vt-empty"><?php esc_html_e( 'İçerik bulunamadı.', 'velocity-theme' ); ?></p>
+			<p class="vt-empty"><?php esc_html_e( 'No content found.', 'velocity-theme' ); ?></p>
 			<?php get_search_form(); ?>
 		<?php endif; ?>
 	</main>

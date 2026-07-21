@@ -16,6 +16,6 @@ if ( ! is_active_sidebar( 'shop-sidebar' ) ) {
 	return;
 }
 ?>
-<aside class="vt-sidebar vt-shop-sidebar" aria-label="<?php esc_attr_e( 'Ürün filtreleri', 'velocity-theme' ); ?>">
+<aside class="vt-sidebar vt-shop-sidebar" aria-label="<?php esc_attr_e( 'Product filters', 'velocity-theme' ); ?>">
 	<?php dynamic_sidebar( 'shop-sidebar' ); ?>
 </aside>

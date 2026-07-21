@@ -34,9 +34,9 @@ function vt_setup() {
 	add_theme_support( 'wc-product-gallery-slider' );
 
 	register_nav_menus( array(
-		'primary'     => __( 'Ana Menü (header)', 'velocity-theme' ),
-		'topbar'      => __( 'Üst Bar Menüsü', 'velocity-theme' ),
-		'footer_menu' => __( 'Footer Menüsü', 'velocity-theme' ),
+		'primary'     => __( 'Primary Menu (header)', 'velocity-theme' ),
+		'topbar'      => __( 'Top Bar Menu', 'velocity-theme' ),
+		'footer_menu' => __( 'Footer Menu', 'velocity-theme' ),
 	) );
 }
 
@@ -49,16 +49,16 @@ function vt_content_width() {
 add_action( 'widgets_init', 'vt_widgets' );
 function vt_widgets() {
 	register_sidebar( array(
-		'name'          => __( 'Mağaza Kenar Çubuğu', 'velocity-theme' ),
+		'name'          => __( 'Shop Sidebar', 'velocity-theme' ),
 		'id'            => 'shop-sidebar',
-		'description'   => __( 'Ürün arşivlerinde (kategori/mağaza) görünen filtre alanı.', 'velocity-theme' ),
+		'description'   => __( 'Filter area shown on product archives (category/shop).', 'velocity-theme' ),
 		'before_widget' => '<div id="%1$s" class="vt-widget %2$s">',
 		'after_widget'  => '</div>',
 		'before_title'  => '<h4 class="vt-widget-title">',
 		'after_title'   => '</h4>',
 	) );
 	register_sidebar( array(
-		'name'          => __( 'Blog Kenar Çubuğu', 'velocity-theme' ),
+		'name'          => __( 'Blog Sidebar', 'velocity-theme' ),
 		'id'            => 'blog-sidebar',
 		'before_widget' => '<div id="%1$s" class="vt-widget %2$s">',
 		'after_widget'  => '</div>',

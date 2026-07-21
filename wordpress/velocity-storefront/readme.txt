@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.22.1
+Stable tag: 0.23.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,10 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.23.0 =
+* SITE DILI: /store-setup artik `language` (WP locale) kabul eder — cekirdek dil paketini indirir, WPLANG yazar, ardindan eklenti/tema (WooCommerce dahil) ceviri paketlerini gunceller. Boylece "Add to cart/in stock" yerine secilen dil cikar. WooCommerce varsayilan "Uncategorized" kategorisi TR kurulumda "Genel" olarak yeniden adlandirilir (slug korunur).
+* force_ajax_add yonetimde ve Velocity temasi aktifken zorlamiyor.
 
 = 0.22.1 =
 * Dogrulama turu duzeltmeleri: (1) tema kurtarma nobetcisinin yedek-tema dali OLU koddu (WP_DEFAULT_THEME setup_theme aninda tanimli degil) — kurtarilamayan takas kalici bos sayfa birakirdi; artik WP_Theme::get_core_default_theme + kurulu herhangi bir tema, kurtarilamazsa niyet kaydi SILINMEZ (sonraki istek yeniden dener). (2) storefront.js varyasyonlu/gruplu urunu AJAX-a ceviriyordu → urun sepete girmiyordu (temada duzeltilmisti, eklentide unutulmustu). (3) force_ajax_add artik yonetimde ve tema aktifken zorlamiyor. (4) Admin: basarisiz kurulumda sayfa yenilenince yesil "tamamlandi" bildirimi cikiyordu. (5) Kapali sepet cekmecesi Tab ile odaklanabiliyordu.

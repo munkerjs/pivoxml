@@ -15,6 +15,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
+import { STORE_LANGUAGES } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront/design";
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore } from "./actions";
 import { LivePreview } from "./LivePreview";
@@ -486,6 +487,11 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
         <div className="space-y-4">
           <Card title="Mağaza / WooCommerce Ayarları" desc="Kurulumda siteye uygulanır.">
             <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Site Dili" hint="WooCommerce metinleri bu dile çevrilir">
+                <select value={w.language ?? "tr_TR"} onChange={(e) => uWc({ language: e.target.value })} className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {STORE_LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                </select>
+              </Field>
               <Field label="Para Birimi"><Input value={w.currency} onChange={(e) => uWc({ currency: e.target.value })} /></Field>
               <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><Switch checked={w.taxIncluded} onCheckedChange={(v) => uWc({ taxIncluded: v })} /> Fiyatlara KDV dahil</label></div>
               <Field label="Sabit Kargo (₺)" hint="boş = yok"><Input value={w.flatShipping} onChange={(e) => uWc({ flatShipping: e.target.value })} /></Field>

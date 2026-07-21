@@ -74,7 +74,7 @@ function vt_header_main( $c, $wc ) {
 	if ( $wc && taxonomy_exists( 'product_cat' ) ) {
 		$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false, 'parent' => 0, 'number' => 30 ) );
 		if ( ! is_wp_error( $terms ) && $terms ) {
-			echo '<select name="product_cat" class="vt-search-cat"><option value="">' . esc_html__( 'Tüm Kategoriler', 'velocity-theme' ) . '</option>';
+			echo '<select name="product_cat" class="vt-search-cat"><option value="">' . esc_html__( 'All Categories', 'velocity-theme' ) . '</option>';
 			foreach ( $terms as $t ) {
 				echo '<option value="' . esc_attr( $t->slug ) . '">' . esc_html( $t->name ) . '</option>';
 			}
@@ -84,27 +84,27 @@ function vt_header_main( $c, $wc ) {
 	if ( $wc ) {
 		echo '<input type="hidden" name="post_type" value="product">';
 	}
-	echo '<button type="submit" class="vt-search-btn" aria-label="' . esc_attr__( 'Ara', 'velocity-theme' ) . '">' . vt_icon( 'search' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<button type="submit" class="vt-search-btn" aria-label="' . esc_attr__( 'Search', 'velocity-theme' ) . '">' . vt_icon( 'search' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '</form>';
 
 	// İkonlar
 	echo '<div class="vt-hdr-icons">';
 	$account = $wc ? wc_get_page_permalink( 'myaccount' ) : wp_login_url();
-	echo '<a class="vt-ic vt-ic--account" href="' . esc_url( $account ) . '">' . vt_icon( 'user' ) . '<span class="vt-ic-label">' . esc_html( is_user_logged_in() ? __( 'Hesabım', 'velocity-theme' ) : __( 'Giriş Yap', 'velocity-theme' ) ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<a class="vt-ic vt-ic--account" href="' . esc_url( $account ) . '">' . vt_icon( 'user' ) . '<span class="vt-ic-label">' . esc_html( is_user_logged_in() ? __( 'My Account', 'velocity-theme' ) : __( 'Sign In', 'velocity-theme' ) ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
 	// Favoriler yalnız GERÇEK bir hedef varsa (YITH sayfası veya /favorilerim) gösterilir; aksi halde
 	// ana sayfaya giden, sayacı hep "0" kalan ölü bir ikon olurdu.
 	$wishlist = vt_wishlist_url();
 	if ( ! empty( $c['show_wishlist'] ) && $wishlist ) {
-		echo '<a class="vt-ic" href="' . esc_url( $wishlist ) . '" aria-label="' . esc_attr__( 'Favorilerim', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<a class="vt-ic" href="' . esc_url( $wishlist ) . '" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	if ( ! empty( $c['show_compare'] ) ) {
-		echo '<a class="vt-ic" href="#" aria-label="' . esc_attr__( 'Karşılaştır', 'velocity-theme' ) . '">' . vt_icon( 'compare' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<a class="vt-ic" href="#" aria-label="' . esc_attr__( 'Compare', 'velocity-theme' ) . '">' . vt_icon( 'compare' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	if ( $wc ) {
 		$count = WC()->cart ? WC()->cart->get_cart_contents_count() : 0;
 		$total = WC()->cart ? WC()->cart->get_cart_subtotal() : '';
-		echo '<a class="vt-ic vt-cart-toggle" href="' . esc_url( wc_get_cart_url() ) . '" aria-label="' . esc_attr__( 'Sepetim', 'velocity-theme' ) . '">';
+		echo '<a class="vt-ic vt-cart-toggle" href="' . esc_url( wc_get_cart_url() ) . '" aria-label="' . esc_attr__( 'My Cart', 'velocity-theme' ) . '">';
 		echo vt_icon( 'cart' ) . '<span class="vt-ic-count vt-cart-count">' . esc_html( $count ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '<span class="vt-cart-total">' . wp_kses_post( $total ) . '</span></a>';
 	}
@@ -130,7 +130,7 @@ function vt_header_nav( $c ) {
 	}
 	echo '</nav>';
 
-	echo '<button type="button" class="vt-mobile-toggle" aria-label="' . esc_attr__( 'Menü', 'velocity-theme' ) . '">' . vt_icon( 'menu' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<button type="button" class="vt-mobile-toggle" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">' . vt_icon( 'menu' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '</div></div>';
 }
 
@@ -143,11 +143,11 @@ function vt_header_nav( $c ) {
  */
 function vt_category_tree() {
 	if ( ! taxonomy_exists( 'product_cat' ) ) {
-		return '<div class="vt-cats-empty">' . esc_html__( 'Kategori yok', 'velocity-theme' ) . '</div>';
+		return '<div class="vt-cats-empty">' . esc_html__( 'No categories', 'velocity-theme' ) . '</div>';
 	}
 	$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false ) );
 	if ( is_wp_error( $terms ) || ! $terms ) {
-		return '<div class="vt-cats-empty">' . esc_html__( 'Kategori yok', 'velocity-theme' ) . '</div>';
+		return '<div class="vt-cats-empty">' . esc_html__( 'No categories', 'velocity-theme' ) . '</div>';
 	}
 
 	$parents = array();
@@ -161,7 +161,7 @@ function vt_category_tree() {
 	}
 	$parents = array_slice( $parents, 0, 20 );
 	if ( ! $parents ) {
-		return '<div class="vt-cats-empty">' . esc_html__( 'Kategori yok', 'velocity-theme' ) . '</div>';
+		return '<div class="vt-cats-empty">' . esc_html__( 'No categories', 'velocity-theme' ) . '</div>';
 	}
 
 	$out = '<ul class="vt-cats-list">';
@@ -189,11 +189,11 @@ function vt_fallback_menu() {
 		return $p ? get_permalink( $p ) : $fb;
 	};
 	$items = array(
-		__( 'Ana Sayfa', 'velocity-theme' )       => home_url( '/' ),
-		__( 'Çok Satanlar', 'velocity-theme' )    => $pg( 'cok-satanlar', $shop ),
-		__( 'Yeni Ürünler', 'velocity-theme' )    => $pg( 'yeni-urunler', $shop ),
-		__( 'Fırsat Ürünleri', 'velocity-theme' ) => $pg( 'firsat-urunleri', $shop ),
-		__( 'Mağaza', 'velocity-theme' )          => $shop,
+		__( 'Home', 'velocity-theme' )         => home_url( '/' ),
+		__( 'Best Sellers', 'velocity-theme' ) => $pg( 'cok-satanlar', $shop ),
+		__( 'New Arrivals', 'velocity-theme' ) => $pg( 'yeni-urunler', $shop ),
+		__( 'Deals', 'velocity-theme' )        => $pg( 'firsat-urunleri', $shop ),
+		__( 'Shop', 'velocity-theme' )         => $shop,
 	);
 	$out = '<ul class="vt-nav-menu">';
 	foreach ( $items as $label => $url ) {

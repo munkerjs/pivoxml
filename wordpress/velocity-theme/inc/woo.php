@@ -78,9 +78,9 @@ function vt_cart_drawer() {
 	// Perdenin görünürlüğü CSS'te body.vt-cart-open ile yönetilir (bkz. theme.css) — `hidden`
 	// özniteliği KULLANILMAZ; JS onu geri koymayı unutursa site tıklanamaz hale gelirdi.
 	echo '<div class="vt-cart-overlay"></div>';
-	echo '<aside class="vt-cart-drawer" aria-hidden="true" aria-label="' . esc_attr__( 'Sepetim', 'velocity-theme' ) . '">';
-	echo '<div class="vt-cart-head"><span>' . esc_html__( 'Sepetim', 'velocity-theme' ) . '</span>';
-	echo '<button type="button" class="vt-cart-close" aria-label="' . esc_attr__( 'Kapat', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<aside class="vt-cart-drawer" aria-hidden="true" aria-label="' . esc_attr__( 'My Cart', 'velocity-theme' ) . '">';
+	echo '<div class="vt-cart-head"><span>' . esc_html__( 'My Cart', 'velocity-theme' ) . '</span>';
+	echo '<button type="button" class="vt-cart-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '<div class="vt-cart-body">';
 	woocommerce_mini_cart();
 	echo '</div>';

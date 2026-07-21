@@ -1,0 +1,232 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Velocity Storefront Theme 1.0.2\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-07-21 00:00+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en_US\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Domain: velocity-theme\n"
+
+#: 404.php:18
+msgid "Page not found"
+msgstr ""
+
+#: 404.php:19
+msgid "The page may have been moved or removed. Try searching below, or head back to the shop."
+msgstr ""
+
+#: 404.php:21
+msgid "Back to Shop"
+msgstr ""
+
+#: comments.php:27
+msgid "%s Comment"
+msgid_plural "%s Comments"
+msgstr[0] ""
+msgstr[1] ""
+
+#: comments.php:48
+msgid "Previous"
+msgstr ""
+
+#: comments.php:49
+msgid "Next"
+msgstr ""
+
+#: comments.php:55
+msgid "Comments are closed."
+msgstr ""
+
+#: comments.php:62
+msgid "Leave a Comment"
+msgstr ""
+
+#: comments.php:63
+msgid "Reply to %s"
+msgstr ""
+
+#: comments.php:64
+msgid "Cancel"
+msgstr ""
+
+#: comments.php:65
+msgid "Submit"
+msgstr ""
+
+#: comments.php:67
+msgid "Your comment"
+msgstr ""
+
+#: header.php:21
+msgid "Skip to content"
+msgstr ""
+
+#: inc/config.php:54 inc/header.php:77
+msgid "All Categories"
+msgstr ""
+
+#: inc/config.php:55
+msgid "Search products"
+msgstr ""
+
+#: inc/config.php:71
+msgid "All Rights Reserved."
+msgstr ""
+
+#: inc/footer.php:58
+msgid "POPULAR PRODUCTS"
+msgstr ""
+
+#: inc/footer.php:77
+msgid "CATEGORIES"
+msgstr ""
+
+#: inc/footer.php:93
+msgid "About Us"
+msgstr ""
+
+#: inc/footer.php:94
+msgid "Contact"
+msgstr ""
+
+#: inc/footer.php:95
+msgid "Order & Shipment Tracking"
+msgstr ""
+
+#: inc/footer.php:96
+msgid "Help Center"
+msgstr ""
+
+#: inc/footer.php:98
+msgid "QUICK LINKS"
+msgstr ""
+
+#: inc/footer.php:104
+msgid "Distance Sales Agreement"
+msgstr ""
+
+#: inc/footer.php:105
+msgid "Cancellation & Refund Policy"
+msgstr ""
+
+#: inc/footer.php:106
+msgid "Cookie Policy"
+msgstr ""
+
+#: inc/footer.php:107
+msgid "Privacy Policy"
+msgstr ""
+
+#: inc/footer.php:108
+msgid "Payment & Delivery"
+msgstr ""
+
+#: inc/footer.php:109
+msgid "Personal Data Protection"
+msgstr ""
+
+#: inc/footer.php:111
+msgid "TERMS & POLICIES"
+msgstr ""
+
+#: inc/footer.php:115
+msgid "Contact Information"
+msgstr ""
+
+#: inc/header.php:87
+msgid "Search"
+msgstr ""
+
+#: inc/header.php:93
+msgid "My Account"
+msgstr ""
+
+#: inc/header.php:93
+msgid "Sign In"
+msgstr ""
+
+#: inc/header.php:99
+msgid "My Wishlist"
+msgstr ""
+
+#: inc/header.php:102
+msgid "Compare"
+msgstr ""
+
+#: inc/header.php:107 inc/woo.php:81 inc/woo.php:82
+msgid "My Cart"
+msgstr ""
+
+#: inc/header.php:133
+msgid "Menu"
+msgstr ""
+
+#: inc/header.php:146 inc/header.php:150 inc/header.php:164
+msgid "No categories"
+msgstr ""
+
+#: inc/header.php:192
+msgid "Home"
+msgstr ""
+
+#: inc/header.php:193
+msgid "Best Sellers"
+msgstr ""
+
+#: inc/header.php:194
+msgid "New Arrivals"
+msgstr ""
+
+#: inc/header.php:195
+msgid "Deals"
+msgstr ""
+
+#: inc/header.php:196
+msgid "Shop"
+msgstr ""
+
+#: inc/setup.php:37
+msgid "Primary Menu (header)"
+msgstr ""
+
+#: inc/setup.php:38
+msgid "Top Bar Menu"
+msgstr ""
+
+#: inc/setup.php:39
+msgid "Footer Menu"
+msgstr ""
+
+#: inc/setup.php:52
+msgid "Shop Sidebar"
+msgstr ""
+
+#: inc/setup.php:54
+msgid "Filter area shown on product archives (category/shop)."
+msgstr ""
+
+#: inc/setup.php:61
+msgid "Blog Sidebar"
+msgstr ""
+
+#: inc/woo.php:83
+msgid "Close"
+msgstr ""
+
+#: index.php:17
+msgid "Results for “%s”"
+msgstr ""
+
+#: index.php:43
+msgid "No content found."
+msgstr ""
+
+#: sidebar-shop.php:19
+msgid "Product filters"
+msgstr ""

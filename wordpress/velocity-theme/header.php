@@ -18,5 +18,5 @@ if ( ! defined( 'ABSPATH' ) ) {
 </head>
 <body <?php body_class(); ?>>
 <?php wp_body_open(); ?>
-<a class="vt-skip" href="#main"><?php esc_html_e( 'İçeriğe geç', 'velocity-theme' ); ?></a>
+<a class="vt-skip" href="#main"><?php esc_html_e( 'Skip to content', 'velocity-theme' ); ?></a>
 <?php vt_header(); ?>

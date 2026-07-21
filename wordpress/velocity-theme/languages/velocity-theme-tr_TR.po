@@ -1,0 +1,232 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Velocity Storefront Theme 1.0.2\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-07-21 00:00+0000\n"
+"PO-Revision-Date: 2026-07-21 00:00+0000\n"
+"Last-Translator: Velocity <dev@velocity.local>\n"
+"Language-Team: Turkish\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: tr\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"X-Domain: velocity-theme\n"
+
+#: 404.php:18
+msgid "Page not found"
+msgstr "Aradığınız sayfa bulunamadı"
+
+#: 404.php:19
+msgid "The page may have been moved or removed. Try searching below, or head back to the shop."
+msgstr "Sayfa taşınmış veya kaldırılmış olabilir. Aşağıdan arayabilir ya da mağazaya dönebilirsiniz."
+
+#: 404.php:21
+msgid "Back to Shop"
+msgstr "Mağazaya Dön"
+
+#: comments.php:27
+msgid "%s Comment"
+msgid_plural "%s Comments"
+msgstr[0] "%s Yorum"
+msgstr[1] "%s Yorum"
+
+#: comments.php:48
+msgid "Previous"
+msgstr "Önceki"
+
+#: comments.php:49
+msgid "Next"
+msgstr "Sonraki"
+
+#: comments.php:55
+msgid "Comments are closed."
+msgstr "Yorumlar kapalı."
+
+#: comments.php:62
+msgid "Leave a Comment"
+msgstr "Yorum Yap"
+
+#: comments.php:63
+msgid "Reply to %s"
+msgstr "%s için yanıt yaz"
+
+#: comments.php:64
+msgid "Cancel"
+msgstr "Vazgeç"
+
+#: comments.php:65
+msgid "Submit"
+msgstr "Gönder"
+
+#: comments.php:67
+msgid "Your comment"
+msgstr "Yorumunuz"
+
+#: header.php:21
+msgid "Skip to content"
+msgstr "İçeriğe geç"
+
+#: inc/config.php:54 inc/header.php:77
+msgid "All Categories"
+msgstr "Tüm Kategoriler"
+
+#: inc/config.php:55
+msgid "Search products"
+msgstr "Ürünleri ara"
+
+#: inc/config.php:71
+msgid "All Rights Reserved."
+msgstr "Tüm Hakları Saklıdır."
+
+#: inc/footer.php:58
+msgid "POPULAR PRODUCTS"
+msgstr "POPÜLER ÜRÜNLER"
+
+#: inc/footer.php:77
+msgid "CATEGORIES"
+msgstr "KATEGORİLER"
+
+#: inc/footer.php:93
+msgid "About Us"
+msgstr "Hakkımızda"
+
+#: inc/footer.php:94
+msgid "Contact"
+msgstr "İletişim"
+
+#: inc/footer.php:95
+msgid "Order & Shipment Tracking"
+msgstr "Sipariş & Kargo Takip"
+
+#: inc/footer.php:96
+msgid "Help Center"
+msgstr "Yardım Dokümanı"
+
+#: inc/footer.php:98
+msgid "QUICK LINKS"
+msgstr "HIZLI ERİŞİM"
+
+#: inc/footer.php:104
+msgid "Distance Sales Agreement"
+msgstr "Mesafeli Satış Sözleşmesi"
+
+#: inc/footer.php:105
+msgid "Cancellation & Refund Policy"
+msgstr "İptal ve İade Koşulları"
+
+#: inc/footer.php:106
+msgid "Cookie Policy"
+msgstr "Çerez Politikası"
+
+#: inc/footer.php:107
+msgid "Privacy Policy"
+msgstr "Gizlilik Politikası"
+
+#: inc/footer.php:108
+msgid "Payment & Delivery"
+msgstr "Ödeme ve Teslimat"
+
+#: inc/footer.php:109
+msgid "Personal Data Protection"
+msgstr "Kişisel Verilerin Korunması"
+
+#: inc/footer.php:111
+msgid "TERMS & POLICIES"
+msgstr "SÖZLEŞME VE POLİTİKALAR"
+
+#: inc/footer.php:115
+msgid "Contact Information"
+msgstr "İletişim Bilgileri"
+
+#: inc/header.php:87
+msgid "Search"
+msgstr "Ara"
+
+#: inc/header.php:93
+msgid "My Account"
+msgstr "Hesabım"
+
+#: inc/header.php:93
+msgid "Sign In"
+msgstr "Giriş Yap"
+
+#: inc/header.php:99
+msgid "My Wishlist"
+msgstr "Favorilerim"
+
+#: inc/header.php:102
+msgid "Compare"
+msgstr "Karşılaştır"
+
+#: inc/header.php:107 inc/woo.php:81 inc/woo.php:82
+msgid "My Cart"
+msgstr "Sepetim"
+
+#: inc/header.php:133
+msgid "Menu"
+msgstr "Menü"
+
+#: inc/header.php:146 inc/header.php:150 inc/header.php:164
+msgid "No categories"
+msgstr "Kategori yok"
+
+#: inc/header.php:192
+msgid "Home"
+msgstr "Ana Sayfa"
+
+#: inc/header.php:193
+msgid "Best Sellers"
+msgstr "Çok Satanlar"
+
+#: inc/header.php:194
+msgid "New Arrivals"
+msgstr "Yeni Ürünler"
+
+#: inc/header.php:195
+msgid "Deals"
+msgstr "Fırsat Ürünleri"
+
+#: inc/header.php:196
+msgid "Shop"
+msgstr "Mağaza"
+
+#: inc/setup.php:37
+msgid "Primary Menu (header)"
+msgstr "Ana Menü (header)"
+
+#: inc/setup.php:38
+msgid "Top Bar Menu"
+msgstr "Üst Bar Menüsü"
+
+#: inc/setup.php:39
+msgid "Footer Menu"
+msgstr "Footer Menüsü"
+
+#: inc/setup.php:52
+msgid "Shop Sidebar"
+msgstr "Mağaza Kenar Çubuğu"
+
+#: inc/setup.php:54
+msgid "Filter area shown on product archives (category/shop)."
+msgstr "Ürün arşivlerinde (kategori/mağaza) görünen filtre alanı."
+
+#: inc/setup.php:61
+msgid "Blog Sidebar"
+msgstr "Blog Kenar Çubuğu"
+
+#: inc/woo.php:83
+msgid "Close"
+msgstr "Kapat"
+
+#: index.php:17
+msgid "Results for “%s”"
+msgstr "“%s” için sonuçlar"
+
+#: index.php:43
+msgid "No content found."
+msgstr "İçerik bulunamadı."
+
+#: sidebar-shop.php:19
+msgid "Product filters"
+msgstr "Ürün filtreleri"

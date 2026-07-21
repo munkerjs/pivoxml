@@ -48,7 +48,20 @@ export interface StoreWcSettings {
   flatShipping: string; // sabit kargo ₺ ("" = yok)
   freeShippingMin: string; // ücretsiz kargo eşiği ₺ ("" = yok)
   comingSoon: boolean; // "Çok Yakında" modu (kur sonrası kapalı olmalı)
+  /** Site dili (WP locale, ör. tr_TR). Eklenti çeviri paketini indirir → WooCommerce metinleri
+   *  ("Sepete ekle", "stokta") bu dilde çıkar. Boş/tanımsız = dokunma. */
+  language?: string;
 }
+
+/** Kurulabilir site dilleri — WP locale kodları. */
+export const STORE_LANGUAGES: { value: string; label: string }[] = [
+  { value: "tr_TR", label: "Türkçe" },
+  { value: "en_US", label: "English" },
+  { value: "de_DE", label: "Deutsch" },
+  { value: "fr_FR", label: "Français" },
+  { value: "ar", label: "العربية" },
+  { value: "ru_RU", label: "Русский" },
+];
 
 /** Tek bir avantaj/USP (ücretsiz kargo, güvenli ödeme, ...). */
 export interface StoreUsp {

@@ -24,7 +24,7 @@ if ( post_password_required() ) {
 			<?php
 			$vt_count = (int) get_comments_number();
 			printf(
-				esc_html( _n( '%s Yorum', '%s Yorum', $vt_count, 'velocity-theme' ) ),
+				esc_html( _n( '%s Comment', '%s Comments', $vt_count, 'velocity-theme' ) ),
 				esc_html( number_format_i18n( $vt_count ) )
 			);
 			?>
@@ -45,26 +45,26 @@ if ( post_password_required() ) {
 		<?php
 		the_comments_pagination(
 			array(
-				'prev_text' => esc_html__( 'Önceki', 'velocity-theme' ),
-				'next_text' => esc_html__( 'Sonraki', 'velocity-theme' ),
+				'prev_text' => esc_html__( 'Previous', 'velocity-theme' ),
+				'next_text' => esc_html__( 'Next', 'velocity-theme' ),
 			)
 		);
 		?>
 
 		<?php if ( ! comments_open() ) : ?>
-			<p class="vt-comments-closed"><?php esc_html_e( 'Yorumlar kapalı.', 'velocity-theme' ); ?></p>
+			<p class="vt-comments-closed"><?php esc_html_e( 'Comments are closed.', 'velocity-theme' ); ?></p>
 		<?php endif; ?>
 	<?php endif; ?>
 
 	<?php
 	comment_form(
 		array(
-			'title_reply'        => esc_html__( 'Yorum Yap', 'velocity-theme' ),
-			'title_reply_to'     => esc_html__( '%s için yanıt yaz', 'velocity-theme' ),
-			'cancel_reply_link'  => esc_html__( 'Vazgeç', 'velocity-theme' ),
-			'label_submit'       => esc_html__( 'Gönder', 'velocity-theme' ),
+			'title_reply'        => esc_html__( 'Leave a Comment', 'velocity-theme' ),
+			'title_reply_to'     => esc_html__( 'Reply to %s', 'velocity-theme' ),
+			'cancel_reply_link'  => esc_html__( 'Cancel', 'velocity-theme' ),
+			'label_submit'       => esc_html__( 'Submit', 'velocity-theme' ),
 			'class_submit'       => 'vt-btn',
-			'comment_field'      => '<p class="comment-form-comment"><label for="comment">' . esc_html__( 'Yorumunuz', 'velocity-theme' ) . '</label><textarea id="comment" name="comment" cols="45" rows="6" required></textarea></p>',
+			'comment_field'      => '<p class="comment-form-comment"><label for="comment">' . esc_html__( 'Your comment', 'velocity-theme' ) . '</label><textarea id="comment" name="comment" cols="45" rows="6" required></textarea></p>',
 		)
 	);
 	?>

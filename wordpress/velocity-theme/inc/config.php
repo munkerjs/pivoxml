@@ -51,8 +51,8 @@ function vt_header_conf() {
 		'sticky'             => true,
 		'show_wishlist'      => true,
 		'show_compare'       => false,
-		'cats_label'         => __( 'Tüm Kategoriler', 'velocity-theme' ),
-		'search_placeholder' => __( 'Ürünleri ara', 'velocity-theme' ),
+		'cats_label'         => __( 'All Categories', 'velocity-theme' ),
+		'search_placeholder' => __( 'Search products', 'velocity-theme' ),
 		'topbar_text'        => '',
 		'topbar_enabled'     => true,
 	) );
@@ -68,7 +68,7 @@ function vt_footer_conf() {
 		'phones'    => array(),
 		'email'     => get_option( 'admin_email' ),
 		'hours'     => '',
-		'copyright' => sprintf( '© %s – %s. %s', gmdate( 'Y' ), get_bloginfo( 'name' ), __( 'Tüm Hakları Saklıdır.', 'velocity-theme' ) ),
+		'copyright' => sprintf( '© %s – %s. %s', gmdate( 'Y' ), get_bloginfo( 'name' ), __( 'All Rights Reserved.', 'velocity-theme' ) ),
 		'social'    => array(),
 		'payments'  => array( 'paytr', 'mastercard', 'visa', 'amex', 'troy' ),
 	) );

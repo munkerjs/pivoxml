@@ -35,6 +35,22 @@ if [ "$VERSION" != "$TS_VERSION" ]; then
   echo "✗ Sürüm uyuşmuyor: style.css=$VERSION, theme.ts=$TS_VERSION — ikisini eşitleyin." >&2
   exit 1
 fi
+# Çeviriler: kaynak metinler İNGİLİZCE, Türkçe .po/.mo ile gelir. .mo EKSİK veya BAYAT olursa
+# müşteri siteleri bir anda İngilizce'ye döner → burada sessiz geçilmez.
+for PO in "$THEME_DIR"/languages/*.po; do
+  [ -e "$PO" ] || continue
+  MO="${PO%.po}.mo"
+  if command -v msgfmt >/dev/null 2>&1; then
+    msgfmt --check --output-file="$MO" "$PO" || { echo "✗ Çeviri derlenemedi: $PO" >&2; exit 1; }
+  elif [ ! -s "$MO" ]; then
+    echo "✗ msgfmt yok ve $MO de yok — çeviriler pakete giremez (brew install gettext)." >&2
+    exit 1
+  elif [ "$PO" -nt "$MO" ]; then
+    echo "✗ msgfmt yok ve $MO BAYAT (.po daha yeni) — Türkçe metinler eski kalırdı." >&2
+    exit 1
+  fi
+done
+
 mkdir -p "$DIST"
 OUT="$DIST/$SLUG-$VERSION.zip"
 rm -f "$OUT"
@@ -53,6 +69,16 @@ mkdir -p "$STAGE/$SLUG"
 
 ( cd "$STAGE" && zip -rq "$OUT" "$SLUG" )
 rm -rf "$STAGE"
+
+# Çeviri gerçekten pakete girdi mi? (Girmezse site İngilizce açılır, kimse fark etmez.)
+# NOT: `unzip -l | grep -q` KULLANILMAZ — grep -q ilk eşleşmede çıkar, unzip SIGPIPE alır ve
+# `set -o pipefail` bunu hata sayar (eşleşme VARKEN bile başarısız görünür). grep -c tümünü okur.
+MO_COUNT="$(unzip -l "$OUT" | grep -c "$SLUG/languages/.*\.mo" || true)"
+if [ "${MO_COUNT:-0}" -lt 1 ]; then
+  echo "✗ Pakette .mo çeviri yok — kurulum İngilizce açılırdı." >&2
+  rm -f "$OUT"
+  exit 1
+fi
 
 # Sihirbazın kurduğu kopya: hedef WordPress bunu HTTPS ile indirir (bkz. lib/storefront/theme.ts).
 mkdir -p "$PUBLIC_WP"

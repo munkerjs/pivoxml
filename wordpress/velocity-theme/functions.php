@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Sürüm style.css'ten OKUNUR, elle yazılmaz: sabit sürüm güncellemede unutulunca varlık URL'leri
 // (theme.css?ver=…) değişmez ve tarayıcı yeni temayla ESKİ CSS'i eşleştirir — kritik düzeltmeler
 // (ör. sepet perdesi) kullanıcıya hiç ulaşmaz.
-define( 'VT_VERSION', wp_get_theme( get_template() )->get( 'Version' ) ? wp_get_theme( get_template() )->get( 'Version' ) : '1.0.2' );
+define( 'VT_VERSION', wp_get_theme( get_template() )->get( 'Version' ) ? wp_get_theme( get_template() )->get( 'Version' ) : '1.0.3' );
 define( 'VT_DIR', get_template_directory() );
 define( 'VT_URI', get_template_directory_uri() );
 
@@ -26,3 +26,4 @@ require_once VT_DIR . '/inc/config.php';
 require_once VT_DIR . '/inc/header.php';
 require_once VT_DIR . '/inc/footer.php';
 require_once VT_DIR . '/inc/woo.php';
+require_once VT_DIR . '/inc/compat.php';

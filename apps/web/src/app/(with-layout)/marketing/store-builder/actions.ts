@@ -219,6 +219,8 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
             calc_taxes: true,
             prices_include_tax: wc?.taxIncluded ?? true,
             coming_soon: !!wc?.comingSoon,
+            // Site dili: eklenti çeviri paketini indirir → "Add to cart" yerine "Sepete ekle".
+            ...(wc?.language ? { language: wc.language } : {}),
             shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
             // Footer + header içeriği (özel Velocity footer/header eklenti tarafından render edilir).
             footer: {
@@ -232,7 +234,10 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
             header: { sticky: bp.header?.sticky ?? true, cats_label: "Tüm Kategoriler", search_placeholder: "Ürünleri ara" },
           } : {}),
           ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
-        });
+        },
+        // Dil seçildiyse eklenti çekirdek + WooCommerce çeviri paketlerini İNDİRİR (MB'larca, yavaş
+        // sunucularda dakikayı bulabilir) → bu faza da geniş bütçe ver, yoksa istek yarıda kesilir.
+        wc?.language ? 240_000 : undefined);
       });
     }
     await runStep("Marka kiti uygulandı", async () => {
