@@ -56,6 +56,9 @@ final class VST_Plugin {
 	/** @var VST_SideCart */
 	public $sidecart;
 
+	/** @var VST_Footer */
+	public $footer;
+
 	/** @return VST_Plugin */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -80,6 +83,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-builder.php';
 		require_once VST_DIR . 'includes/class-vst-header.php';
 		require_once VST_DIR . 'includes/class-vst-sidecart.php';
+		require_once VST_DIR . 'includes/class-vst-footer.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
 		$this->order_statuses = new VST_Order_Statuses();
@@ -93,6 +97,7 @@ final class VST_Plugin {
 		$this->builder        = new VST_Builder();
 		$this->header         = new VST_Header();
 		$this->sidecart       = new VST_SideCart();
+		$this->footer         = new VST_Footer();
 
 		$this->elementor_meta->hooks();
 		$this->order_statuses->hooks();
@@ -106,6 +111,7 @@ final class VST_Plugin {
 		$this->builder->hooks();
 		$this->header->hooks();
 		$this->sidecart->hooks();
+		$this->footer->hooks();
 
 		if ( is_admin() ) {
 			require_once VST_DIR . 'includes/class-vst-admin.php';

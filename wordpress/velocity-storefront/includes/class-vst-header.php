@@ -185,18 +185,28 @@ class VST_Header {
 		return $out;
 	}
 
-	/** primary menü yoksa: temel sayfalar. */
+	/** primary menü atanmamışsa: katalog menüsü (Çok Satanlar / Yeni Ürünler / Fırsat Ürünleri) — dinamik sayfalar. */
 	private function fallback_menu() {
+		$shop  = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/magaza' );
 		$items = array(
-			home_url( '/' )     => __( 'Ana Sayfa', 'velocity-storefront' ),
-			home_url( '/magaza' ) => __( 'Mağaza', 'velocity-storefront' ),
+			__( 'Ana Sayfa', 'velocity-storefront' )       => home_url( '/' ),
+			__( 'Çok Satanlar', 'velocity-storefront' )    => $this->page_or( 'cok-satanlar', $shop ),
+			__( 'Yeni Ürünler', 'velocity-storefront' )    => $this->page_or( 'yeni-urunler', $shop ),
+			__( 'Fırsat Ürünleri', 'velocity-storefront' ) => $this->page_or( 'firsat-urunleri', $shop ),
+			__( 'Mağaza', 'velocity-storefront' )          => $shop,
 		);
 		$out = '<ul class="vst-nav-menu">';
-		foreach ( $items as $url => $label ) {
+		foreach ( $items as $label => $url ) {
 			$out .= '<li><a href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a></li>';
 		}
 		$out .= '</ul>';
 		return $out;
+	}
+
+	/** Sayfa slug'ı varsa onun linki, yoksa fallback URL. */
+	private function page_or( $slug, $fallback ) {
+		$p = get_page_by_path( $slug, OBJECT, 'page' );
+		return $p ? get_permalink( $p ) : $fallback;
 	}
 
 	/** Bilinen wishlist eklentisi varsa onun sayfası, yoksa ana sayfa. */

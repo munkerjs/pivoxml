@@ -49,7 +49,7 @@ class VST_Builder {
 	 */
 	public function reset_store( WP_REST_Request $r ) {
 		$slugs = $r->get_param( 'slugs' );
-		$default = array( 'ana-sayfa', 'magaza', 'hakkimizda', 'iletisim', 'mesafeli-satis-sozlesmesi', 'on-bilgilendirme', 'gizlilik-politikasi', 'iade-ve-iptal-kosullari' );
+		$default = array( 'ana-sayfa', 'magaza', 'hakkimizda', 'iletisim', 'mesafeli-satis-sozlesmesi', 'on-bilgilendirme', 'gizlilik-politikasi', 'iade-ve-iptal-kosullari', 'cerez-politikasi', 'odeme-ve-teslimat', 'cok-satanlar', 'yeni-urunler', 'firsat-urunleri' );
 		$slugs = ( is_array( $slugs ) && $slugs ) ? array_map( 'sanitize_title', $slugs ) : $default;
 
 		$pages = 0;
@@ -432,6 +432,56 @@ class VST_Builder {
 				}
 			}
 			$applied[] = 'wc_pages';
+		}
+
+		// Footer config (SaaS sihirbazından) → vst_footer option.
+		$footer = $r->get_param( 'footer' );
+		if ( is_array( $footer ) ) {
+			$clean = array();
+			foreach ( array( 'about', 'address', 'hours' ) as $k ) {
+				if ( isset( $footer[ $k ] ) ) {
+					$clean[ $k ] = sanitize_textarea_field( (string) $footer[ $k ] );
+				}
+			}
+			if ( isset( $footer['copyright'] ) ) {
+				$clean['copyright'] = sanitize_text_field( (string) $footer['copyright'] );
+			}
+			if ( isset( $footer['email'] ) ) {
+				$clean['email'] = sanitize_email( (string) $footer['email'] );
+			}
+			if ( isset( $footer['phones'] ) && is_array( $footer['phones'] ) ) {
+				$clean['phones'] = array_values( array_filter( array_map( 'sanitize_text_field', $footer['phones'] ) ) );
+			}
+			if ( isset( $footer['social'] ) && is_array( $footer['social'] ) ) {
+				$clean['social'] = array();
+				foreach ( $footer['social'] as $s ) {
+					if ( ! empty( $s['url'] ) ) {
+						$clean['social'][] = array( 'type' => sanitize_key( $s['type'] ?? '' ), 'url' => esc_url_raw( $s['url'] ) );
+					}
+				}
+			}
+			$cur = get_option( VST_Footer::OPTION, array() );
+			update_option( VST_Footer::OPTION, array_merge( is_array( $cur ) ? $cur : array(), $clean ) );
+			$applied[] = 'footer';
+		}
+
+		// Header config → vst_header option.
+		$header = $r->get_param( 'header' );
+		if ( is_array( $header ) ) {
+			$clean = array();
+			foreach ( array( 'sticky', 'show_wishlist' ) as $k ) {
+				if ( isset( $header[ $k ] ) ) {
+					$clean[ $k ] = (bool) $header[ $k ];
+				}
+			}
+			foreach ( array( 'cats_label', 'search_placeholder' ) as $k ) {
+				if ( isset( $header[ $k ] ) ) {
+					$clean[ $k ] = sanitize_text_field( (string) $header[ $k ] );
+				}
+			}
+			$cur = get_option( VST_Header::OPTION, array() );
+			update_option( VST_Header::OPTION, array_merge( is_array( $cur ) ? $cur : array(), $clean ) );
+			$applied[] = 'header';
 		}
 
 		VST_Cache::purge_all();

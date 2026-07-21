@@ -1,12 +1,22 @@
-/* Velocity Storefront — özel header + sağdan sepet (WoodMart tarzı). Marka rengi: --vst-accent (brand_kit). */
+/* Velocity Storefront — özel header + footer + sağdan sepet (WoodMart tarzı). Marka rengi: --vst-accent. */
 :root { --vst-accent: #e11d48; --vst-primary: #111827; }
+.vst-hdr, .vst-hdr *, .vst-footer, .vst-footer *, .vst-cart-drawer, .vst-cart-drawer * { box-sizing: border-box; }
 
 /* Tema header'ını gizle (bizimki yerine geçer) */
 body.vst-has-header #masthead,
 body.vst-has-header .site-header,
 body.vst-has-header header.site-header,
 body.vst-has-header .ast-above-header-wrap,
-body.vst-has-header .ast-below-header-wrap { display: none !important; }
+body.vst-has-header .ast-below-header-wrap,
+body.vst-has-header .ast-main-header-bar-alignment { display: none !important; }
+/* Tema footer'ını gizle (bizimki yerine geçer) */
+body.vst-has-footer .site-footer,
+body.vst-has-footer footer.site-footer,
+body.vst-has-footer #colophon,
+body.vst-has-footer .ast-small-footer,
+body.vst-has-footer .footer-adv { display: none !important; }
+/* Astra içerik kabına dokunmadan: bizim header/footer TAM genişlik, iç içerik container ortalı. */
+.vst-hdr, .vst-footer { width: 100%; }
 
 /* ===== Header ===== */
 .vst-hdr { background: #fff; border-bottom: 1px solid #ececec; font-family: inherit; }
@@ -18,7 +28,7 @@ body.vst-has-header .ast-below-header-wrap { display: none !important; }
 .vst-logo img { max-height: 46px; width: auto; display: block; }
 .vst-logo-text { font-size: 24px; font-weight: 800; color: var(--vst-primary); letter-spacing: -.02em; }
 
-.vst-search { flex: 1 1 auto; display: flex; align-items: stretch; max-width: 720px; border: 2px solid #e5e7eb; border-radius: 10px; overflow: hidden; background: #fff; }
+.vst-search { flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; max-width: 720px; border: 2px solid #e5e7eb; border-radius: 10px; overflow: hidden; background: #fff; }
 .vst-search-input { flex: 1; border: 0; outline: 0; padding: 12px 16px; font-size: 15px; background: transparent; color: #111; }
 .vst-search-btn { border: 0; background: var(--vst-accent); color: #fff; padding: 0 20px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .vst-search-btn:hover { filter: brightness(.95); }
@@ -92,4 +102,36 @@ body.vst-cart-open .vst-cart-drawer { transform: none; }
   .vst-nav-menu a { padding: 12px 20px; }
   .vst-mobile-toggle { display: inline-flex; }
   .vst-hdr-nav .vst-hdr-wrap { position: relative; }
+}
+
+/* ===== Footer (WoodMart tarzı çok sütunlu) ===== */
+.vst-footer { background: #f5f5f6; color: #374151; margin-top: 48px; }
+.vst-footer-wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+.vst-footer-cols .vst-footer-wrap { display: grid; grid-template-columns: 1fr 1.1fr 1fr 1.25fr 1.5fr; gap: 32px; padding-top: 52px; padding-bottom: 44px; }
+.vst-footer-h { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #1f2937; margin: 0 0 18px; }
+.vst-footer-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 13px; }
+.vst-footer-links a { color: #3f4652; text-decoration: none; font-size: 15px; line-height: 1.35; }
+.vst-footer-links a:hover { color: var(--vst-accent); }
+.vst-footer-muted { color: #9ca3af; }
+.vst-footer-contact .vst-ct { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; margin: 0 0 14px; color: #4b5563; }
+.vst-footer-contact .vst-ct svg { flex-shrink: 0; margin-top: 2px; color: #9aa1ab; }
+.vst-footer-contact a { color: #4b5563; text-decoration: none; }
+.vst-footer-contact a:hover { color: var(--vst-accent); }
+.vst-footer-social { display: flex; gap: 10px; margin-top: 6px; }
+.vst-footer-social a { color: #6b7280; }
+.vst-footer-social a:hover { color: var(--vst-accent); }
+
+.vst-footer-bar { border-top: 1px solid #e5e7eb; background: #fff; }
+.vst-footer-bar .vst-footer-wrap { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding-top: 18px; padding-bottom: 18px; }
+.vst-footer-copy { font-size: 13px; color: #6b7280; }
+.vst-footer-logo img { max-height: 34px; width: auto; }
+.vst-footer-logo span { font-weight: 800; color: var(--vst-primary); }
+.vst-footer-pay { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.vst-pay { display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; font-size: 12px; font-weight: 800; letter-spacing: .01em; color: #374151; }
+.vst-pay--visa { color: #1a1f71; } .vst-pay--mastercard { color: #eb001b; } .vst-pay--paytr { color: #0a7cff; } .vst-pay--amex { color: #2e77bc; } .vst-pay--troy { color: #009fae; }
+
+@media (max-width: 900px) {
+  .vst-footer-cols .vst-footer-wrap { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 28px; }
+  .vst-footer-contact { grid-column: 1 / -1; }
+  .vst-footer-bar .vst-footer-wrap { flex-direction: column; text-align: center; }
 }

@@ -140,5 +140,33 @@ ${companyBlock(c, storeName)}
 <p>Hijyenik ürünler (ambalajı açılmış), kişiye özel üretilen ürünler ve hızlı bozulabilen ürünler mevzuat gereği iade kapsamı dışındadır.</p>`,
   };
 
-  return [about, contact, mesafeli, onbilgi, kvkk, iade];
+  const cerez: LegalPageDoc = {
+    slug: "cerez-politikasi",
+    title: "Çerez Politikası",
+    content: `
+<h3>Çerez Nedir?</h3>
+<p>Çerezler, ziyaret ettiğiniz internet sitelerinin tarayıcınıza kaydettiği küçük metin dosyalarıdır. ${h(storeName)} olarak deneyiminizi iyileştirmek için çerezler kullanıyoruz.</p>
+<h3>Kullandığımız Çerez Türleri</h3>
+<ul>
+<li><strong>Zorunlu çerezler:</strong> Sepet, oturum ve güvenlik için gereklidir.</li>
+<li><strong>Performans çerezleri:</strong> Site kullanımını ölçer, iyileştirme için kullanılır.</li>
+<li><strong>Pazarlama çerezleri:</strong> Açık rızanızla ilgili içerik/kampanya sunar.</li>
+</ul>
+<h3>Çerez Yönetimi</h3>
+<p>Tarayıcı ayarlarınızdan çerezleri silebilir veya engelleyebilirsiniz. Zorunlu çerezleri engellemeniz hâlinde sitenin bazı bölümleri çalışmayabilir.</p>`,
+  };
+
+  const odeme: LegalPageDoc = {
+    slug: "odeme-ve-teslimat",
+    title: "Ödeme ve Teslimat",
+    content: `
+<h3>Ödeme Yöntemleri</h3>
+<p>Siparişlerinizi kredi/banka kartı ile güvenli ödeme altyapısı üzerinden ödeyebilirsiniz. Tüm ödemeler 256-bit SSL ile şifrelenir; kart bilgileriniz tarafımızca saklanmaz.</p>
+<h3>Kargo ve Teslimat</h3>
+<p>Onaylanan siparişler, stok durumuna göre en geç yasal süre (30 gün) içinde anlaşmalı kargo firmasıyla belirttiğiniz adrese teslim edilir. Kargo ücreti ve ücretsiz kargo eşiği sepet/ödeme adımında görüntülenir.</p>
+<h3>Sipariş Takibi</h3>
+<p>Siparişiniz kargoya verildiğinde takip numarası e-posta ile iletilir; ayrıca "Siparişlerim" sayfasından takip edebilirsiniz.</p>`,
+  };
+
+  return [about, contact, mesafeli, onbilgi, kvkk, iade, cerez, odeme];
 }

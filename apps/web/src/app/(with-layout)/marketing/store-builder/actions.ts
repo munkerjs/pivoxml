@@ -169,6 +169,16 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
             prices_include_tax: wc?.taxIncluded ?? true,
             coming_soon: !!wc?.comingSoon,
             shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
+            // Footer + header içeriği (özel Velocity footer/header eklenti tarafından render edilir).
+            footer: {
+              about: bp.footer?.about ?? "",
+              address: bp.company.address ?? "",
+              copyright: bp.footer?.copyright ?? "",
+              email: bp.company.email ?? "",
+              phones: bp.company.phone ? [bp.company.phone] : [],
+              social: bp.footer?.social ?? [],
+            },
+            header: { sticky: bp.header?.sticky ?? true, cats_label: "Tüm Kategoriler", search_placeholder: "Ürünleri ara" },
           } : {}),
           ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
         });
@@ -212,6 +222,19 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
       const fallback = `<h1>${escapeHtml(plan.hero.heading)}</h1><p>${escapeHtml(plan.hero.sub)}</p>[best_selling_products limit="8" columns="4"]`;
       const hp = await vst("/page", { slug: "ana-sayfa", title: plan.storeName, content: fallback, template: "header_footer", elementor_data: homeData, is_front: true, hide_title: true });
       return typeof hp.url === "string" ? hp.url : undefined;
+    });
+
+    // Dinamik katalog sayfaları: Çok Satanlar / Yeni Ürünler / Fırsat Ürünleri (öne çıkanlar).
+    // WooCommerce shortcode ile ürünler otomatik listelenir; menü bunlara bağlanır.
+    await runStep("Katalog sayfaları (Çok Satanlar/Yeni/Fırsat)", async () => {
+      const cats = [
+        { slug: "cok-satanlar", title: "Çok Satanlar", sc: '[best_selling_products limit="24" columns="4" paginate="true"]' },
+        { slug: "yeni-urunler", title: "Yeni Ürünler", sc: '[recent_products limit="24" columns="4" paginate="true"]' },
+        { slug: "firsat-urunleri", title: "Fırsat Ürünleri", sc: '[featured_products limit="24" columns="4" paginate="true"]' },
+      ];
+      for (const c of cats) {
+        await vst("/page", { slug: c.slug, title: c.title, content: c.sc, status: "publish" });
+      }
     });
 
     await runStep("Menü oluşturuldu", async () => {

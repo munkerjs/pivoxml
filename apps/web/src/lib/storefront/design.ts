@@ -29,13 +29,14 @@ export function fontPairId(heading: string, body: string): string {
   return FONT_PAIRS.find((f) => f.heading === heading && f.body === body)?.id ?? "custom";
 }
 
-/** Standart mağaza menüsü (kategoriler eklenmeden önce). */
+/** Standart mağaza menüsü — katalog sayfalarına dinamik bağlanır (Çok Satanlar/Yeni/Fırsat). */
 export function defaultMenu(): MenuItem[] {
   return [
     { title: "Ana Sayfa", url: "/" },
+    { title: "Çok Satanlar", slug: "cok-satanlar" },
+    { title: "Yeni Ürünler", slug: "yeni-urunler" },
+    { title: "Fırsat Ürünleri", slug: "firsat-urunleri" },
     { title: "Mağaza", slug: "magaza" },
-    { title: "Hakkımızda", slug: "hakkimizda" },
-    { title: "İletişim", slug: "iletisim" },
   ];
 }
 
