@@ -135,3 +135,57 @@ body.vst-cart-open .vst-cart-drawer { transform: none; }
   .vst-footer-contact { grid-column: 1 / -1; }
   .vst-footer-bar .vst-footer-wrap { flex-direction: column; text-align: center; }
 }
+
+/* ===== WooCommerce cila (WoodMart tarzı ürün detay + katalog) ===== */
+.woocommerce .vst-hdr, .woocommerce .vst-footer { font-family: inherit; }
+/* Breadcrumb */
+.woocommerce .woocommerce-breadcrumb { max-width: 1280px; margin: 18px auto 8px; padding: 0 24px; color: #6b7280; font-size: 14px; }
+.woocommerce .woocommerce-breadcrumb a { color: #6b7280; text-decoration: none; }
+.woocommerce .woocommerce-breadcrumb a:hover { color: var(--vst-accent); }
+
+/* Genel butonlar */
+.woocommerce a.button, .woocommerce button.button, .woocommerce .button, .woocommerce #respond input#submit {
+  background: var(--vst-accent); color: #fff; border-radius: 8px; font-weight: 600; padding: 12px 22px; border: 0; transition: filter .15s; }
+.woocommerce a.button:hover, .woocommerce button.button:hover, .woocommerce .button:hover { background: var(--vst-accent); filter: brightness(.93); color: #fff; }
+
+/* Tekil ürün düzeni: galeri + özet, kart görünümü */
+.single-product .woocommerce div.product { max-width: 1280px; margin: 8px auto 40px; padding: 0 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 28px; align-items: start; }
+.single-product .woocommerce div.product .woocommerce-product-gallery { width: 100% !important; margin: 0; background: #fff; border: 1px solid #eef0f2; border-radius: 14px; padding: 24px; }
+.single-product .woocommerce div.product .woocommerce-product-gallery img { border-radius: 10px; }
+.single-product .woocommerce div.product .summary { width: 100% !important; margin: 0; background: #fff; border: 1px solid #eef0f2; border-radius: 14px; padding: 28px; }
+.single-product .woocommerce div.product .product_title { font-size: 28px; font-weight: 800; line-height: 1.2; margin: 10px 0 14px; color: var(--vst-primary); }
+.single-product .woocommerce div.product .price, .single-product .woocommerce div.product .summary .price { color: var(--vst-accent); font-size: 26px; font-weight: 800; margin: 0 0 16px; }
+.single-product .woocommerce div.product .price del { color: #9ca3af; font-weight: 500; font-size: 18px; margin-right: 8px; }
+.single-product .woocommerce div.product .stock { display: inline-flex; align-items: center; gap: 6px; background: #dcfce7; color: #15803d; font-weight: 600; font-size: 13px; padding: 6px 12px; border-radius: 999px; }
+.single-product .woocommerce div.product .stock.out-of-stock { background: #fee2e2; color: #b91c1c; }
+.single-product .woocommerce .star-rating span { color: #f59e0b; }
+.single-product .woocommerce div.product form.cart { display: flex; align-items: stretch; gap: 12px; margin: 22px 0 12px; }
+.single-product .woocommerce div.product form.cart .quantity { display: flex; }
+.single-product .woocommerce .quantity input.qty { width: 64px; height: 52px; text-align: center; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 16px; }
+.single-product .woocommerce div.product form.cart .single_add_to_cart_button { flex: 1; height: 52px; font-size: 16px; border-radius: 8px; }
+.single-product .woocommerce div.product .woocommerce-product-details__short-description { color: #4b5563; font-size: 15px; line-height: 1.6; margin-top: 16px; }
+.single-product .woocommerce div.product .product_meta { margin-top: 18px; color: #6b7280; font-size: 13px; }
+/* Sekmeler (uzun açıklama + değerlendirmeler) */
+.single-product .woocommerce div.product .woocommerce-tabs { grid-column: 1 / -1; margin-top: 8px; }
+.single-product .woocommerce div.product .woocommerce-tabs ul.tabs { border-bottom: 2px solid #eef0f2; padding: 0; margin: 0 0 20px; display: flex; gap: 8px; }
+.single-product .woocommerce div.product .woocommerce-tabs ul.tabs::before { display: none; }
+.single-product .woocommerce div.product .woocommerce-tabs ul.tabs li { background: none; border: 0; border-radius: 0; margin: 0; padding: 0; }
+.single-product .woocommerce div.product .woocommerce-tabs ul.tabs li::before, .single-product .woocommerce div.product .woocommerce-tabs ul.tabs li::after { display: none; }
+.single-product .woocommerce div.product .woocommerce-tabs ul.tabs li a { padding: 12px 18px; font-weight: 700; color: #6b7280; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+.single-product .woocommerce div.product .woocommerce-tabs ul.tabs li.active a { color: var(--vst-accent); border-bottom-color: var(--vst-accent); }
+.single-product .woocommerce div.product .woocommerce-Tabs-panel h2 { font-size: 20px; font-weight: 800; }
+
+/* Katalog / arşiv ürün kartları */
+.woocommerce ul.products { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 20px; margin: 0; }
+.woocommerce ul.products li.product { width: auto !important; margin: 0 !important; background: #fff; border: 1px solid #eef0f2; border-radius: 12px; padding: 14px; text-align: left; transition: box-shadow .18s, transform .18s; }
+.woocommerce ul.products li.product:hover { box-shadow: 0 12px 30px rgba(0,0,0,.08); transform: translateY(-2px); }
+.woocommerce ul.products li.product a img { border-radius: 8px; margin-bottom: 12px; }
+.woocommerce ul.products li.product .woocommerce-loop-product__title { font-size: 14.5px; font-weight: 600; color: var(--vst-primary); padding: 0; }
+.woocommerce ul.products li.product .price { color: var(--vst-accent); font-weight: 800; font-size: 16px; }
+.woocommerce ul.products li.product .button { margin-top: 10px; width: 100%; text-align: center; }
+.woocommerce ul.products li.product .star-rating { font-size: 12px; margin: 4px 0; }
+
+@media (max-width: 900px) {
+  .single-product .woocommerce div.product { grid-template-columns: 1fr; }
+  .woocommerce ul.products { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}

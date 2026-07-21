@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, type MscFilters } from "@velocity/db";
+import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, listChannelWooToMsc, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
@@ -8,6 +8,7 @@ import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { withStoreDefaults } from "@/lib/storefront/design";
 import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
+import { unpublishFromChannel } from "../../msc/[id]/publishActions";
 
 /* ------------------------------------------------------------------ plan (dry-run) */
 
@@ -18,8 +19,9 @@ export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean
   return generateStoreBlueprint(tid, input);
 }
 
-/** Temiz kurulum: kurucunun önceden oluşturduğu sayfaları + menüleri sil (ürünlere dokunmaz). */
-export async function resetStore(channelId: string): Promise<{ ok: boolean; pages?: number; menus?: number; error?: string }> {
+/** Temiz kurulum: kurucunun sayfalarını + menülerini siler VE ürünleri siteden kaldırır (yayın
+ *  kayıtları temizlenir → MSC detayında bu site artık görünmez). Ürün havuzdaki MSC'ye dokunmaz. */
+export async function resetStore(channelId: string): Promise<{ ok: boolean; pages?: number; menus?: number; products?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const cred = await getChannelCredentials(tid, channelId);
@@ -29,7 +31,18 @@ export async function resetStore(channelId: string): Promise<{ ok: boolean; page
     const res = await vstRequest(cred, "/reset", { method: "POST", body: JSON.stringify({}) });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
     const j = (await res.json().catch(() => ({}))) as { pages?: number; menus?: number };
-    return { ok: true, pages: Number(j.pages ?? 0), menus: Number(j.menus ?? 0) };
+
+    // Ürünleri siteden kaldır: her yayınlı MSC için unpublish (Woo ürünü silinir + yayın kaydı taslağa döner).
+    let products = 0;
+    try {
+      const links = await listChannelWooToMsc(tid, channelId);
+      for (const l of links) {
+        const r = await unpublishFromChannel(l.mscId, channelId).catch(() => ({ ok: false }));
+        if (r.ok) products++;
+      }
+    } catch { /* yayın kaldırma hatası reset'i bozmasın */ }
+
+    return { ok: true, pages: Number(j.pages ?? 0), menus: Number(j.menus ?? 0), products };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -186,7 +199,12 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
     }
     await runStep("Marka kiti uygulandı", async () => {
       await vst("/settings", { brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text } });
-      await setChannelSettings(tid, channelId, { brandKit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, template: design.template } }).catch(() => {});
+      // provision ile SeoPress kurduysak kanalın SEO eklentisini seopress yap → ürün yayınında SEO meta (başlık/
+      // açıklama/odak kelime) doğru meta anahtarlarıyla gider. (Mevcut siteye dokunmamak için yalnız provision'da.)
+      await setChannelSettings(tid, channelId, {
+        brandKit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, template: design.template },
+        ...(opts.provision ? { seo: { plugin: "seopress" } } : {}),
+      }).catch(() => {});
       return `${design.template} · ${design.accent}`;
     });
     return done();

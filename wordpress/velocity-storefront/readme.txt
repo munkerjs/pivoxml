@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.18.0
+Stable tag: 0.19.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.19.0 =
+* WooCommerce cila (WoodMart tarzi): tekil urun sayfasi (galeri+ozet kart, buyuk fiyat, stok rozeti, adet+sepete-ekle, sekmeler), katalog urun kartlari, buton stilleri. box-sizing.
 
 = 0.18.0 =
 * Ozel Velocity FOOTER (WoodMart tarzi): Populer Urunler / Kategoriler / Hizli Erisim / Sozlesmeler / Iletisim Bilgileri sutunlari + alt bar (telif + logo + odeme rozetleri). Header fallback menusu zenginlesti (Cok Satanlar/Yeni/Firsat). /store-setup footer+header config kabul eder; /reset katalog+yeni yasal sayfalari da temizler. box-sizing + tema footer gizleme.

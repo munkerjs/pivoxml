@@ -3,13 +3,14 @@ import React from "react";
 import { toast } from "sonner";
 import {
   Sparkles, Wand2, Palette, LayoutTemplate, Star, PackageSearch, PanelsTopLeft, Settings2, Rocket,
-  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink,
+  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Offcanvas } from "@/components/ui/Offcanvas";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
@@ -144,8 +145,8 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     setBuilding(true); setSteps([]);
     // Temiz kurulum: önce önceki artefaktları sil (kullanıcı istediyse).
     if (resetFirst) {
-      const rr = await resetStore(channelId).catch(() => ({ ok: false, error: "bağlantı hatası", pages: 0, menus: 0 }));
-      setSteps((prev) => [...(prev ?? []), { step: "Önceki kurulum sıfırlandı", ok: rr.ok, detail: rr.ok ? `${rr.pages ?? 0} sayfa, ${rr.menus ?? 0} menü silindi` : rr.error }]);
+      const rr = await resetStore(channelId).catch(() => ({ ok: false, error: "bağlantı hatası", pages: 0, menus: 0, products: 0 }));
+      setSteps((prev) => [...(prev ?? []), { step: "Önceki kurulum sıfırlandı", ok: rr.ok, detail: rr.ok ? `${rr.pages ?? 0} sayfa, ${rr.menus ?? 0} menü, ${(rr as { products?: number }).products ?? 0} ürün siteden kaldırıldı` : rr.error }]);
     }
     // Fazları AYRI (kısa) isteklerle sırayla çalıştır → tek uzun istek nginx 504'ü önlenir; canlı ilerleme akar.
     const phases: BuildPhase[] = ["provision", "store", "products", "pages"];
@@ -580,9 +581,13 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
   const [reload, setReload] = React.useState(0);
   const [data, setData] = React.useState<{ items: WizardProduct[]; total: number }>({ items: [], total: 0 });
   const [searching, setSearching] = React.useState(false);
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
 
   const selected = bp.productSelection.selectedIds ?? [];
   const autoCats = [...new Set(Object.values(bp.productSelection.catById ?? {}).filter(Boolean))];
+  const activeCount =
+    [filters.supplierId, filters.brand, filters.category, filters.unit, filters.vat, filters.currency, filters.priceMin, filters.priceMax, filters.stockMin, filters.stockMax].filter((v) => v !== undefined && v !== "" && v !== null).length +
+    (filters.status && filters.status !== "all" ? 1 : 0);
 
   React.useEffect(() => {
     let cancel = false;
@@ -614,22 +619,11 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
   return (
     <div className="space-y-4">
       <Card title="Ürün Seçimi" desc="'Yayınlanan Ürünler' gridindeki gibi filtreleyin. Yalnız yayınlanmış + işlem bekleyen ürünler listelenir (çöptekiler hariç).">
-        {/* Arama + durum */}
-        <div className="flex flex-wrap gap-2">
+        {/* Arama + Filtreler (detaylı filtreler offcanvas'ta — yer kaplamasın) */}
+        <div className="flex flex-wrap items-center gap-2">
           <Input value={searchText} onChange={(e) => setSearchText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySearch()} placeholder="Ürün adı / SKU / barkod ara" className="min-w-[200px] flex-1" />
-          <div className="w-48"><SearchSelect value={filters.status ?? "all"} onChange={(v) => setFilter({ status: (v || "all") as WizardProductQuery["status"] })} options={[{ value: "all", label: "Tümü (yayında+bekleyen)" }, { value: "sold", label: "Yalnız Yayında" }, { value: "pending", label: "Yalnız İşlem Bekleyen" }]} /></div>
+          <Button variant="outline" onClick={() => setFiltersOpen(true)}><SlidersHorizontal className="size-4" /> Filtreler{activeCount > 0 && <span className="ml-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">{activeCount}</span>}</Button>
           <Button variant="outline" onClick={applySearch} disabled={searching}>{searching ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Ara</Button>
-        </div>
-        {/* Detaylı filtreler */}
-        <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
-          {sel("Tedarikçi", filters.supplierId, (v) => setFilter({ supplierId: v }), facets.suppliers.map((s) => ({ value: s.id, label: s.name })))}
-          {sel("Marka", filters.brand, (v) => setFilter({ brand: v }), facets.brands.map((b) => ({ value: b, label: b })))}
-          {sel("Kategori", filters.category, (v) => setFilter({ category: v }), categories.map((c) => ({ value: c, label: c })))}
-          {sel("Stok Birimi", filters.unit, (v) => setFilter({ unit: v }), facets.units.map((u) => ({ value: u, label: u })))}
-          {sel("KDV", filters.vat, (v) => setFilter({ vat: v }), facets.vats.map((v) => ({ value: v, label: `%${parseFloat(v)}` })))}
-          {sel("Para Birimi", filters.currency, (v) => setFilter({ currency: v }), facets.currencies.map((c) => ({ value: c, label: c })))}
-          <div className="space-y-1"><Label className="text-xs">Fiyat aralığı (₺)</Label><div className="flex gap-1"><Input placeholder="min" defaultValue={filters.priceMin ?? ""} onBlur={(e) => setFilter({ priceMin: num(e.target.value) })} /><Input placeholder="max" defaultValue={filters.priceMax ?? ""} onBlur={(e) => setFilter({ priceMax: num(e.target.value) })} /></div></div>
-          <div className="space-y-1"><Label className="text-xs">Stok aralığı</Label><div className="flex gap-1"><Input placeholder="min" defaultValue={filters.stockMin ?? ""} onBlur={(e) => setFilter({ stockMin: num(e.target.value) })} /><Input placeholder="max" defaultValue={filters.stockMax ?? ""} onBlur={(e) => setFilter({ stockMax: num(e.target.value) })} /></div></div>
         </div>
 
         {/* Seçim özeti */}
@@ -672,6 +666,32 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
         </Card>
       )}
       {selected.length === 0 && <Warn>Elle ürün seçmezseniz, kurulumda AI kriterine göre otomatik seçilir.</Warn>}
+
+      <Offcanvas
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filtreler"
+        footer={
+          <div className="flex justify-between gap-2">
+            <Button variant="outline" onClick={() => { setFilters({ status: "all" }); setPage(0); setReload((r) => r + 1); }}>Temizle</Button>
+            <Button onClick={() => setFiltersOpen(false)}>Sonuçları Gör ({data.total.toLocaleString("tr-TR")})</Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="space-y-1"><Label className="text-xs">Durum</Label>
+            <SearchSelect value={filters.status ?? "all"} onChange={(v) => setFilter({ status: (v || "all") as WizardProductQuery["status"] })} options={[{ value: "all", label: "Tümü (yayında + bekleyen)" }, { value: "sold", label: "Yalnız Yayında" }, { value: "pending", label: "Yalnız İşlem Bekleyen" }]} />
+          </div>
+          {sel("Tedarikçi", filters.supplierId, (v) => setFilter({ supplierId: v }), facets.suppliers.map((s) => ({ value: s.id, label: s.name })))}
+          {sel("Marka", filters.brand, (v) => setFilter({ brand: v }), facets.brands.map((b) => ({ value: b, label: b })))}
+          {sel("Kategori", filters.category, (v) => setFilter({ category: v }), categories.map((c) => ({ value: c, label: c })))}
+          {sel("Stok Birimi", filters.unit, (v) => setFilter({ unit: v }), facets.units.map((u) => ({ value: u, label: u })))}
+          {sel("KDV", filters.vat, (v) => setFilter({ vat: v }), facets.vats.map((v) => ({ value: v, label: `%${parseFloat(v)}` })))}
+          {sel("Para Birimi", filters.currency, (v) => setFilter({ currency: v }), facets.currencies.map((c) => ({ value: c, label: c })))}
+          <div className="space-y-1"><Label className="text-xs">Fiyat aralığı (₺)</Label><div className="flex gap-2"><Input placeholder="min" defaultValue={filters.priceMin ?? ""} onBlur={(e) => setFilter({ priceMin: num(e.target.value) })} /><Input placeholder="max" defaultValue={filters.priceMax ?? ""} onBlur={(e) => setFilter({ priceMax: num(e.target.value) })} /></div></div>
+          <div className="space-y-1"><Label className="text-xs">Stok aralığı</Label><div className="flex gap-2"><Input placeholder="min" defaultValue={filters.stockMin ?? ""} onBlur={(e) => setFilter({ stockMin: num(e.target.value) })} /><Input placeholder="max" defaultValue={filters.stockMax ?? ""} onBlur={(e) => setFilter({ stockMax: num(e.target.value) })} /></div></div>
+        </div>
+      </Offcanvas>
     </div>
   );
 }
