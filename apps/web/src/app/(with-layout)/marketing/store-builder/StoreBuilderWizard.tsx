@@ -19,10 +19,16 @@ import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery } from "@/lib/storefront/types";
+import type { StoreThemeChoice } from "@/lib/storefront/theme";
 import type { MscFacets } from "@velocity/db";
 
 type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
 
+/** Kurulacak tema. Kendi temamız .org'da değil; zip'i biz servis ederiz (bkz. lib/storefront/theme.ts). */
+const THEME_CHOICES: { value: StoreThemeChoice; label: string; hint: string }[] = [
+  { value: "velocity", label: "Velocity Storefront (önerilen)", hint: "Kendi temamız — WoodMart tarzı header/mega-menü, sağdan sepet, ürün detayı; marka renkleriniz otomatik uygulanır." },
+  { value: "astra", label: "Astra", hint: "Klasik seçenek. Header/footer/sepet görünümünü eklenti üstlenir." },
+];
 const STEPS = [
   { id: "start", label: "Başlangıç", icon: Sparkles },
   { id: "design", label: "Tasarım", icon: Palette },
@@ -85,7 +91,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [storeName, setStoreName] = React.useState("");
   const [planning, setPlanning] = React.useState(false);
   const [device, setDevice] = React.useState<"desktop" | "mobile">("desktop");
-  const [opts, setOpts] = React.useState<BuildOptions>({ provision: true, setupStore: true, publishProducts: true, createPages: true });
+  const [opts, setOpts] = React.useState<BuildOptions>({ provision: true, theme: "velocity", setupStore: true, publishProducts: true, createPages: true });
   const [building, setBuilding] = React.useState(false);
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
   const [resetFirst, setResetFirst] = React.useState(false);
@@ -505,11 +511,34 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       <div className="space-y-4">
         <Card title="Kurulum Adımları">
           <div className="grid gap-2 sm:grid-cols-2">
-            <Toggle label="Stack kur (Elementor + ProElements + Astra)" checked={opts.provision} onChange={(v) => setOpts({ ...opts, provision: v })} />
+            <Toggle label="Stack kur (Elementor + ProElements + tema)" checked={opts.provision} onChange={(v) => setOpts({ ...opts, provision: v })} />
             <Toggle label="Mağaza ayarları (TR + kargo)" checked={opts.setupStore} onChange={(v) => setOpts({ ...opts, setupStore: v })} />
             <Toggle label="Ürünleri yayınla" checked={opts.publishProducts} onChange={(v) => setOpts({ ...opts, publishProducts: v })} />
             <Toggle label="Sayfalar + menü oluştur" checked={opts.createPages} onChange={(v) => setOpts({ ...opts, createPages: v })} />
           </div>
+          {opts.provision && (
+            <div className="mt-3">
+              <div className="mb-1.5 text-xs font-medium text-muted-foreground">Tema</div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {THEME_CHOICES.map((t) => {
+                  const active = (opts.theme ?? "velocity") === t.value;
+                  return (
+                    <button
+                      key={t.value}
+                      type="button"
+                      onClick={() => setOpts({ ...opts, theme: t.value })}
+                      className={`rounded-lg border p-3 text-left transition ${active ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:bg-muted/50"}`}
+                    >
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        {active && <Check className="size-4 text-primary" />} {t.label}
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{t.hint}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 text-sm">
             <Switch checked={resetFirst} onCheckedChange={setResetFirst} /> <span>Önce mevcut kurulumu <strong>sıfırla</strong> (kurucunun oluşturduğu sayfalar + menüler silinir; ürünlere dokunulmaz) — temiz kur için önerilir</span>
           </label>

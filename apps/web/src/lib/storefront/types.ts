@@ -1,5 +1,6 @@
 // AI Niş Mağaza Kurucu — paylaşılan tipler (AI planı + tasarım + üretim girdileri).
 // Bu modül SAF (yalnız tip + veri); hem AI üretim modülü hem Elementor/HTML üreticileri kullanır.
+import type { StoreThemeChoice } from "./theme";
 
 /** Marka kiti renkleri (plugin /settings brand_kit ile aynı). */
 export interface KitColors {
@@ -106,7 +107,9 @@ export interface WizardProduct { id: string; name: string; sku: string; image: s
 
 /** Canlı kurulum adımları (hangi işler yapılsın). */
 export interface BuildOptions {
-  provision: boolean; // Elementor + ProElements + Astra kur
+  provision: boolean; // Elementor + ProElements + tema kur
+  /** Hangi tema kurulsun: kendi temamız (varsayılan) veya Astra. Bkz. lib/storefront/theme.ts */
+  theme?: StoreThemeChoice;
   setupStore: boolean; // TR ayarları + kargo
   publishProducts: boolean; // havuzdan ürün yayınla
   createPages: boolean; // ana sayfa + yasal + menü

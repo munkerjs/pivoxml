@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.20.0
+Stable tag: 0.21.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.21.0 =
+* /provision artik TEMAYI ZIP URL-inden kurar (theme_zip + theme_version): Velocity temasi .org-da olmadigi icin SaaS kendi kopyasini servis eder. Surum duyarli + idempotent (kurulu surum >= ise indirmez), guncellemede dizini tazeler; kurulum basarisizsa aktif tema DEGISMEZ. GET /provision velocity_theme durumunu dondurur.
 
 = 0.20.0 =
 * Velocity TEMASI ile uyum: tema aktifken eklenti kendi header/footer/sagdan-sepetini render ETMEZ (cift chrome onlenir); tema pasifse eklenti kendi chrome'una geri doner. Kontrol calisma aninda (option mutasyonu yok).

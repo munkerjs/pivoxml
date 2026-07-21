@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
 # Velocity Storefront temasını kuruluma hazır bir .zip'e paketler.
 # Kullanım: bash wordpress/velocity-theme/build.sh
-# Çıktı: wordpress/dist/velocity-theme-<sürüm>.zip  (WP admin > Görünüm > Temalar > Yeni Ekle > Tema Yükle)
+# Çıktı:
+#   wordpress/dist/velocity-theme-<sürüm>.zip        (elle kurulum: Görünüm > Temalar > Tema Yükle)
+#   apps/web/public/wp/velocity-theme-<sürüm>.zip    (SİHİRBAZIN KURDUĞU kopya — commit'lenir)
+# Sürüm style.css'ten okunur ve apps/web/src/lib/storefront/theme.ts ile AYNI olmalıdır.
 set -euo pipefail
 
 THEME_DIR="$(cd "$(dirname "$0")" && pwd)"
 WP_ROOT="$(cd "$THEME_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$WP_ROOT/.." && pwd)"
 DIST="$WP_ROOT/dist"
+PUBLIC_WP="$REPO_ROOT/apps/web/public/wp"
 SLUG="velocity-theme"
 
 VERSION="$(grep -oE "^Version:[[:space:]]*[0-9.]+" "$THEME_DIR/style.css" | grep -oE "[0-9.]+" | head -1)"
+
+# Sürüm eşitliği: SaaS eklentiye bu sürümü bildirir; uyuşmazsa hedef site yanlış sürümü
+# "zaten kurulu" sanıp güncellemeyi atlar → sessiz eski tema. Bu yüzden burada durduruyoruz.
+TS_FILE="$REPO_ROOT/apps/web/src/lib/storefront/theme.ts"
+TS_VERSION="$(grep -oE 'VELOCITY_THEME_VERSION = "[0-9.]+"' "$TS_FILE" | grep -oE '[0-9.]+' | head -1)"
+if [ "$VERSION" != "$TS_VERSION" ]; then
+  echo "✗ Sürüm uyuşmuyor: style.css=$VERSION, theme.ts=$TS_VERSION — ikisini eşitleyin." >&2
+  exit 1
+fi
 mkdir -p "$DIST"
 OUT="$DIST/$SLUG-$VERSION.zip"
 rm -f "$OUT"
@@ -29,5 +43,11 @@ mkdir -p "$STAGE/$SLUG"
 ( cd "$STAGE" && zip -rq "$OUT" "$SLUG" )
 rm -rf "$STAGE"
 
+# Sihirbazın kurduğu kopya: hedef WordPress bunu HTTPS ile indirir (bkz. lib/storefront/theme.ts).
+mkdir -p "$PUBLIC_WP"
+rm -f "$PUBLIC_WP/$SLUG"-*.zip          # eski sürümü bırakma (public'te tek zip)
+cp "$OUT" "$PUBLIC_WP/$SLUG-$VERSION.zip"
+
 echo "✓ Paketlendi: $OUT ($(du -h "$OUT" | cut -f1))"
-echo "  Kur: WP admin > Görünüm > Temalar > Yeni Ekle > Tema Yükle > bu .zip > Etkinleştir"
+echo "✓ Servis kopyası: apps/web/public/wp/$SLUG-$VERSION.zip (commit'leyin — sihirbaz buradan kurar)"
+echo "  Elle kurulum: WP admin > Görünüm > Temalar > Yeni Ekle > Tema Yükle > bu .zip > Etkinleştir"

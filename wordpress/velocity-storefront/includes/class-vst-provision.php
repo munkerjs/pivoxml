@@ -6,11 +6,12 @@
  * PHP tarafında WP Upgrader API'sini kullanarak TÜMÜNÜ kurar:
  *   - .org eklentileri: Elementor, SeoPress, Classic Editor (slug ile).
  *   - ProElements: SaaS'in verdiği ZIP URL'inden (.org'da yok).
- *   - Astra teması: .org'dan kurar (isteğe bağlı switch_theme ile aktive eder).
+ *   - Tema: Velocity teması SaaS'in verdiği ZIP URL'inden (theme_zip), veya .org slug'ından (Astra).
+ *     İsteğe bağlı switch_theme ile aktive edilir.
  *
  * Uçlar (velocity/v1):
  *   GET  /provision   → stack durumu (neler kurulu/aktif)
- *   POST /provision   → stack'i kur/etkinleştir {plugins?, proelements_zip?, theme?, switch_theme?}
+ *   POST /provision   → stack'i kur/etkinleştir {plugins?, proelements_zip?, theme?, theme_zip?, theme_version?, switch_theme?}
  *
  * Yetki: install_plugins. Filesystem 'direct' bekler (kendi sunucularımızda öyle); DISALLOW_FILE_MODS kapalı olmalı.
  *
@@ -27,6 +28,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 class VST_Provision {
 
 	const THEME_SLUG = 'astra';
+
+	/** Kendi temamızın dizin adı (SaaS zip'ten kurar; .org'da yoktur). */
+	const VT_SLUG = 'velocity-theme';
 
 	/** wordpress.org eklenti slug'ları (dizin adı = slug varsayımı). WooCommerce temel; ilk sırada. @var string[] */
 	private $wporg_plugins = array( 'woocommerce', 'elementor', 'wp-seopress', 'classic-editor' );
@@ -96,12 +100,18 @@ class VST_Provision {
 				'active'    => $file ? is_plugin_active( $file ) : false,
 			);
 		}
+		$vt = wp_get_theme( self::VT_SLUG );
 		return rest_ensure_response(
 			array(
 				'plugins'          => $plugins,
 				'elementor_pro'    => defined( 'ELEMENTOR_PRO_VERSION' ), // ProElements de bunu tanımlar
 				'active_theme'     => get_option( 'template' ),
 				'astra_installed'  => wp_get_theme( self::THEME_SLUG )->exists(),
+				'velocity_theme'   => array(
+					'installed' => $vt->exists(),
+					'version'   => $vt->exists() ? (string) $vt->get( 'Version' ) : '',
+					'active'    => self::VT_SLUG === get_option( 'template' ),
+				),
 			)
 		);
 	}
@@ -187,6 +197,45 @@ class VST_Provision {
 		return array( 'ok' => true, 'installed' => true );
 	}
 
+	/**
+	 * Temayı bir ZIP URL'inden kur (Velocity teması — .org'da yok).
+	 *
+	 * Idempotent + sürüm duyarlı: kurulu sürüm istenenden yeni/eşitse indirme YAPMAZ. Güncelleme
+	 * gerekiyorsa çekirdeğin tema güncellemesiyle aynı yolu izler (clear_destination → dizini tazele).
+	 *
+	 * @param string $zip_url https ZIP adresi (SaaS servis eder).
+	 * @param string $slug    Beklenen tema dizini.
+	 * @param string $version SaaS'teki sürüm (boşsa yalnız "kurulu değilse kur").
+	 */
+	private function ensure_theme_from_zip( $zip_url, $slug, $version ) {
+		if ( ! preg_match( '#^https://#i', $zip_url ) ) {
+			return array( 'ok' => false, 'step' => 'url', 'error' => 'theme_zip https olmalı' );
+		}
+		$theme   = wp_get_theme( $slug );
+		$current = $theme->exists() ? (string) $theme->get( 'Version' ) : '';
+		if ( '' !== $current && ( '' === $version || version_compare( $current, $version, '>=' ) ) ) {
+			return array( 'ok' => true, 'already' => true, 'version' => $current );
+		}
+
+		$upgrader = new Theme_Upgrader( new Automatic_Upgrader_Skin() );
+		// clear_destination: kuruluysa üzerine yaz (çekirdek tema güncellemesinin yaptığı gibi);
+		// aksi halde Upgrader "hedef klasör zaten var" ile patlar.
+		$res = $upgrader->install( $zip_url, array( 'clear_destination' => '' !== $current ) );
+		if ( is_wp_error( $res ) || ! $res ) {
+			return array(
+				'ok'    => false,
+				'step'  => 'install',
+				'error' => is_wp_error( $res ) ? $res->get_error_message() : 'install döndü: false',
+			);
+		}
+		wp_clean_themes_cache();
+		$after = wp_get_theme( $slug );
+		if ( ! $after->exists() ) {
+			return array( 'ok' => false, 'step' => 'verify', 'error' => sprintf( 'ZIP kuruldu ama "%s" dizini bulunamadı', $slug ) );
+		}
+		return array( 'ok' => true, 'installed' => true, 'version' => (string) $after->get( 'Version' ), 'updated' => '' !== $current );
+	}
+
 	/** ProElements .org'da değil; proelements.org ana sayfasındaki güncel indirme linkini çöz. */
 	private function resolve_proelements_url() {
 		$resp = wp_remote_get( 'https://proelements.org/', array( 'timeout' => 20 ) );
@@ -232,13 +281,23 @@ class VST_Provision {
 			$results['proelements'] = $this->ensure_plugin_from_zip( $pro_zip );
 		}
 
-		$theme = isset( $args['theme'] ) ? sanitize_key( (string) $args['theme'] ) : '';
+		// Tema: theme_zip verildiyse ZIP'ten (Velocity teması), yoksa .org slug'ından (Astra).
+		$theme_zip = isset( $args['theme_zip'] ) ? esc_url_raw( (string) $args['theme_zip'] ) : '';
+		$theme     = isset( $args['theme'] ) ? sanitize_key( (string) $args['theme'] ) : '';
 		if ( '' === $theme ) {
-			$theme = self::THEME_SLUG;
+			$theme = '' !== $theme_zip ? self::VT_SLUG : self::THEME_SLUG;
 		}
-		$results['theme'] = $this->ensure_theme( $theme );
-		if ( ! empty( $args['switch_theme'] ) && wp_get_theme( $theme )->exists() ) {
-			switch_theme( $theme );
+		if ( '' !== $theme_zip ) {
+			$version          = isset( $args['theme_version'] ) ? sanitize_text_field( (string) $args['theme_version'] ) : '';
+			$results['theme'] = $this->ensure_theme_from_zip( $theme_zip, $theme, $version );
+		} else {
+			$results['theme'] = $this->ensure_theme( $theme );
+		}
+		// Kurulum başarısızsa AKTİF temaya dokunma (yoksa site bozuk temaya geçerdi).
+		if ( ! empty( $args['switch_theme'] ) && ! empty( $results['theme']['ok'] ) && wp_get_theme( $theme )->exists() ) {
+			if ( get_option( 'template' ) !== $theme ) {
+				switch_theme( $theme );
+			}
 			$results['theme']['switched'] = true;
 		}
 
@@ -276,6 +335,8 @@ class VST_Provision {
 				'proelements_zip'  => $request->get_param( 'proelements_zip' ),
 				'skip_proelements' => $request->get_param( 'skip_proelements' ),
 				'theme'            => $request->get_param( 'theme' ),
+				'theme_zip'        => $request->get_param( 'theme_zip' ),
+				'theme_version'    => $request->get_param( 'theme_version' ),
 				'switch_theme'     => $request->get_param( 'switch_theme' ),
 			)
 		);

@@ -6,6 +6,7 @@ import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBu
 import { buildHomepage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { withStoreDefaults } from "@/lib/storefront/design";
+import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
 import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
 import { unpublishFromChannel } from "../../msc/[id]/publishActions";
@@ -162,7 +163,23 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
   // ---- Faz 1: Provision (uzun — ayrı istek, 280s fetch bütçesi) ----
   if (phase === "provision") {
     if (opts.provision) {
-      await runStep("Stack kuruldu (Elementor + ProElements + Astra)", async () => { await vst("/provision", { switch_theme: true }, 280_000); });
+      // Tema: varsayılan KENDİ temamız (zip'i biz servis ederiz). Uygulama adresi https değilse
+      // (lokal geliştirme) tema indirilemez → Astra'ya düşeriz ve bunu adım detayında söyleriz.
+      const wantsVelocity = (opts.theme ?? "velocity") === "velocity";
+      const zip = wantsVelocity ? velocityThemeZipUrl() : null;
+      const themeLabel = zip ? `${VELOCITY_THEME_NAME} teması` : "Astra teması";
+      await runStep(`Stack kuruldu (Elementor + ProElements + ${themeLabel})`, async () => {
+        await vst(
+          "/provision",
+          {
+            switch_theme: true,
+            ...(zip ? { theme_zip: zip, theme: VELOCITY_THEME_SLUG, theme_version: VELOCITY_THEME_VERSION } : {}),
+          },
+          280_000,
+        );
+        if (wantsVelocity && !zip) return "uygulama adresi https değil → Astra kuruldu";
+        return zip ? `v${VELOCITY_THEME_VERSION}` : undefined;
+      });
     }
     return done();
   }
