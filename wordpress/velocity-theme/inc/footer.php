@@ -57,9 +57,17 @@ function vt_f_page( $slug ) {
 function vt_f_products() {
 	$out   = '<div class="vt-footer-col">' . vt_f_h( __( 'POPÜLER ÜRÜNLER', 'velocity-theme' ) );
 	$items = array();
+	// Popülerlik sıralaması total_sales meta sorgusudur ve footer HER sayfada render edilir
+	// (sepet/ödeme dahil) → 15 dakikalık önbellek. Liste tazeliği burada kritik değil.
 	if ( function_exists( 'wc_get_products' ) ) {
-		foreach ( wc_get_products( array( 'limit' => 6, 'orderby' => 'popularity', 'order' => 'DESC', 'status' => 'publish' ) ) as $p ) {
-			$items[ $p->get_name() ] = $p->get_permalink();
+		$cached = get_transient( 'vt_footer_popular' );
+		if ( is_array( $cached ) ) {
+			$items = $cached;
+		} else {
+			foreach ( wc_get_products( array( 'limit' => 6, 'orderby' => 'popularity', 'order' => 'DESC', 'status' => 'publish' ) ) as $p ) {
+				$items[ $p->get_name() ] = $p->get_permalink();
+			}
+			set_transient( 'vt_footer_popular', $items, 15 * MINUTE_IN_SECONDS );
 		}
 	}
 	return $out . ( $items ? vt_f_links( $items ) : '<p class="vt-footer-muted">—</p>' ) . '</div>';
@@ -85,7 +93,7 @@ function vt_f_quick() {
 		__( 'Hakkımızda', 'velocity-theme' )            => vt_f_page( 'hakkimizda' ),
 		__( 'İletişim', 'velocity-theme' )              => vt_f_page( 'iletisim' ),
 		__( 'Sipariş & Kargo Takip', 'velocity-theme' ) => $acct,
-		__( 'Yardım Dokümanı', 'velocity-theme' )       => vt_f_page( 'yardim' ) ? vt_f_page( 'yardim' ) : vt_f_page( 'iletisim' ),
+		__( 'Yardım Dokümanı', 'velocity-theme' )       => vt_f_page( 'yardim' ) ?: vt_f_page( 'iletisim' ),
 	);
 	return '<div class="vt-footer-col">' . vt_f_h( __( 'HIZLI ERİŞİM', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';
 }
@@ -95,9 +103,9 @@ function vt_f_policies() {
 	$items = array(
 		__( 'Mesafeli Satış Sözleşmesi', 'velocity-theme' )   => vt_f_page( 'mesafeli-satis-sozlesmesi' ),
 		__( 'İptal ve İade Koşulları', 'velocity-theme' )     => vt_f_page( 'iade-ve-iptal-kosullari' ),
-		__( 'Çerez Politikası', 'velocity-theme' )            => vt_f_page( 'cerez-politikasi' ) ? vt_f_page( 'cerez-politikasi' ) : $giz,
+		__( 'Çerez Politikası', 'velocity-theme' )            => vt_f_page( 'cerez-politikasi' ) ?: $giz,
 		__( 'Gizlilik Politikası', 'velocity-theme' )         => $giz,
-		__( 'Ödeme ve Teslimat', 'velocity-theme' )           => vt_f_page( 'odeme-ve-teslimat' ) ? vt_f_page( 'odeme-ve-teslimat' ) : vt_f_page( 'on-bilgilendirme' ),
+		__( 'Ödeme ve Teslimat', 'velocity-theme' )           => vt_f_page( 'odeme-ve-teslimat' ) ?: vt_f_page( 'on-bilgilendirme' ),
 		__( 'Kişisel Verilerin Korunması', 'velocity-theme' ) => $giz,
 	);
 	return '<div class="vt-footer-col">' . vt_f_h( __( 'SÖZLEŞME VE POLİTİKALAR', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';

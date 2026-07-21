@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.21.0
+Stable tag: 0.22.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,11 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.22.0 =
+* KRITIK: sagdan sepet kapandiktan sonra perde katmani tum tiklamalari yutuyordu (site kullanilamaz hale geliyordu) — gorunurluk artik yalniz body sinifiyla yonetiliyor. Mega-menude alt kategoriler panelin tepesine yapisiyordu.
+* Tema guncelleme yolu YENIDEN YAZILDI: Theme_Upgrader::install() clear_destination argumanini okumadigi icin ilk kurulumdan sonra HICBIR guncelleme uygulanmiyordu (folder_exists). Artik indir → dogrula → iki rename ile takas; hata aninda geri alinir, surec olurse setup_theme nobetcisi siteyi kurtarir (beyaz ekran yok).
+* /provision artik gercek sonucu doner (ok/errors): tema veya eklenti kurulumu patlarsa SaaS adimi ARTIK yesil gostermiyor. Admin "Stack Kur" da hatalari listeliyor; durum kutusu aktif temayi dogru raporluyor.
 
 = 0.21.0 =
 * /provision artik TEMAYI ZIP URL-inden kurar (theme_zip + theme_version): Velocity temasi .org-da olmadigi icin SaaS kendi kopyasini servis eder. Surum duyarli + idempotent (kurulu surum >= ise indirmez), guncellemede dizini tazeler; kurulum basarisizsa aktif tema DEGISMEZ. GET /provision velocity_theme durumunu dondurur.

@@ -65,7 +65,17 @@ class VST_Admin {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Ayarlar kaydedildi.', 'velocity-storefront' ) . '</p></div>';
 		}
 		if ( isset( $_GET['provisioned'] ) ) {
-			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Stack kurulum tamamlandı. Aşağıdaki durumu kontrol edin.', 'velocity-storefront' ) . '</p></div>';
+			$prov_errors = get_transient( 'vst_provision_errors' );
+			delete_transient( 'vst_provision_errors' );
+			if ( is_array( $prov_errors ) && $prov_errors ) {
+				echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Stack kurulumu tamamlanamadı:', 'velocity-storefront' ) . '</strong></p><ul style="list-style:disc;margin-left:20px">';
+				foreach ( $prov_errors as $e ) {
+					echo '<li>' . esc_html( $e ) . '</li>';
+				}
+				echo '</ul></div>';
+			} else {
+				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Stack kurulum tamamlandı. Aşağıdaki durumu kontrol edin.', 'velocity-storefront' ) . '</p></div>';
+			}
 		}
 		if ( ! $wc ) {
 			echo '<div class="notice notice-warning"><p>' . esc_html__( 'WooCommerce aktif değil. Mağaza ayarları yazılır ama "Stack Kur" ile WooCommerce\'i kurabilirsiniz.', 'velocity-storefront' ) . '</p></div>';
@@ -168,8 +178,10 @@ class VST_Admin {
 			'ProElements/Pro' => defined( 'ELEMENTOR_PRO_VERSION' ),
 			'SeoPress'       => defined( 'SEOPRESS_VERSION' ) || is_plugin_active( 'wp-seopress/seopress.php' ),
 			'Classic Editor' => is_plugin_active( 'classic-editor/classic-editor.php' ),
-			'Astra teması'   => 'astra' === get_option( 'template' ),
 		);
+		// Aktif tema: sabit 'astra' kontrolü yanıltıcıydı (Velocity teması kuruluyken bile ⬜ gösteriyordu).
+		$active_theme = wp_get_theme();
+		$items[ sprintf( __( 'Aktif tema: %s', 'velocity-storefront' ), $active_theme->get( 'Name' ) ) ] = true;
 		echo '<ul style="margin:8px 0 16px">';
 		foreach ( $items as $label => $ok ) {
 			printf(
@@ -251,10 +263,27 @@ class VST_Admin {
 			wp_die( esc_html__( 'Yetkiniz yok.', 'velocity-storefront' ) );
 		}
 		$provision = VST_Plugin::instance()->provision;
+		$errors    = array();
 		if ( $provision ) {
-			$provision->provision_all( array( 'switch_theme' => ! empty( $_POST['switch_theme'] ) ) );
+			$results = $provision->provision_all( array( 'switch_theme' => ! empty( $_POST['switch_theme'] ) ) );
+			// Sonucu ATMIYORUZ: eskiden dönüş değeri okunmuyordu ve kurulum patlasa bile koşulsuz
+			// yeşil "tamamlandı" bildirimi basılıyordu.
+			if ( isset( $results['theme']['ok'] ) && ! $results['theme']['ok'] ) {
+				$errors[] = 'Tema: ' . ( isset( $results['theme']['error'] ) ? $results['theme']['error'] : 'kurulamadı' );
+			}
+			foreach ( (array) $results['plugins'] as $slug => $r ) {
+				if ( empty( $r['ok'] ) ) {
+					$errors[] = $slug . ': ' . ( isset( $r['error'] ) ? $r['error'] : 'kurulamadı' );
+				}
+			}
+			if ( isset( $results['proelements']['ok'] ) && ! $results['proelements']['ok'] ) {
+				$errors[] = 'ProElements: ' . ( isset( $results['proelements']['error'] ) ? $results['proelements']['error'] : 'kurulamadı' );
+			}
 		}
-		$this->redirect( array( 'provisioned' => 1 ) );
+		if ( $errors ) {
+			set_transient( 'vst_provision_errors', $errors, 5 * MINUTE_IN_SECONDS );
+		}
+		$this->redirect( array( 'provisioned' => $errors ? 0 : 1 ) );
 	}
 
 	/** "Türkiye" kargo bölgesi + sabit/ücretsiz yöntemleri (yoksa) oluştur. */

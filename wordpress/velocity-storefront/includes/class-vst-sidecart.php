@@ -40,7 +40,9 @@ class VST_SideCart {
 		if ( $this->theme_owns_cart() || ! class_exists( 'WooCommerce' ) || is_admin() ) {
 			return;
 		}
-		echo '<div class="vst-cart-overlay" hidden></div>';
+		// Perde görünürlüğü CSS'te body.vst-cart-open ile yönetilir; `hidden` KULLANILMAZ
+		// (JS geri koymayı unutunca saydam katman siteyi tıklanamaz yapıyordu).
+		echo '<div class="vst-cart-overlay"></div>';
 		echo '<aside class="vst-cart-drawer" aria-hidden="true" aria-label="' . esc_attr__( 'Sepetim', 'velocity-storefront' ) . '">';
 		echo '<div class="vst-cart-head"><span>' . esc_html__( 'Sepetim', 'velocity-storefront' ) . '</span>';
 		echo '<button type="button" class="vst-cart-close" aria-label="' . esc_attr__( 'Kapat', 'velocity-storefront' ) . '"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>';

@@ -2,8 +2,16 @@
 (function ($) {
 	"use strict";
 
-	function openCart() { document.body.classList.add("vst-cart-open"); var o = document.querySelector(".vst-cart-overlay"); if (o) o.hidden = false; }
-	function closeCart() { document.body.classList.remove("vst-cart-open"); }
+	/* Görünürlüğün TEK kaynağı body.vst-cart-open sınıfıdır. Perdenin `hidden` özniteliği açılışta
+	   kaldırılıp kapanışta geri konmadığı için kapandıktan sonra saydam ama tıklamaları yutan bir
+	   katman kalıyordu (site tıklanamaz hale geliyordu) → artık `hidden` ile oynanmıyor. */
+	function setCart(open) {
+		document.body.classList.toggle("vst-cart-open", open);
+		var d = document.querySelector(".vst-cart-drawer");
+		if (d) d.setAttribute("aria-hidden", open ? "false" : "true");
+	}
+	function openCart() { setCart(true); }
+	function closeCart() { setCart(false); }
 
 	$(function () {
 		var $body = $(document.body);

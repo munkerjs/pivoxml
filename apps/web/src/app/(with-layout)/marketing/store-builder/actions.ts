@@ -169,7 +169,7 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
       const zip = wantsVelocity ? velocityThemeZipUrl() : null;
       const themeLabel = zip ? `${VELOCITY_THEME_NAME} teması` : "Astra teması";
       await runStep(`Stack kuruldu (Elementor + ProElements + ${themeLabel})`, async () => {
-        await vst(
+        const r = await vst(
           "/provision",
           {
             switch_theme: true,
@@ -177,6 +177,13 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
           },
           280_000,
         );
+        // Eklenti HTTP 200 + {ok:false, errors:{...}} döndürebilir (tema indirilemedi, disk dolu,
+        // eklenti kurulamadı…). Gövdeyi okumazsak adım yeşil görünür ama site kurulmamıştır.
+        const errors = (r?.errors ?? {}) as Record<string, string>;
+        const keys = Object.keys(errors);
+        if (r?.ok === false || keys.length > 0) {
+          throw new Error(keys.map((k) => `${k}: ${errors[k]}`).join(" · ") || "kurulum başarısız");
+        }
         if (wantsVelocity && !zip) return "uygulama adresi https değil → Astra kuruldu";
         return zip ? `v${VELOCITY_THEME_VERSION}` : undefined;
       });

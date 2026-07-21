@@ -14,7 +14,7 @@ get_header();
 <div class="vt-wrap vt-layout">
 	<main id="main" class="vt-main">
 		<?php if ( is_search() ) : ?>
-			<h1 class="vt-page-title"><?php printf( esc_html__( '“%s” için sonuçlar', 'velocity-theme' ), esc_html( get_search_query() ) ); ?></h1>
+			<h1 class="vt-page-title"><?php printf( esc_html__( '“%s” için sonuçlar', 'velocity-theme' ), get_search_query() ); ?></h1>
 		<?php elseif ( is_archive() ) : ?>
 			<h1 class="vt-page-title"><?php the_archive_title(); ?></h1>
 			<?php the_archive_description( '<div class="vt-archive-desc">', '</div>' ); ?>

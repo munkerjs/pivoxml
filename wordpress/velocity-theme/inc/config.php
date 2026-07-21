@@ -27,7 +27,9 @@ function vt_brand() {
 			return $fb;
 		}
 		$v = ( '#' === $v[0] ) ? $v : '#' . $v;
-		return preg_match( '/^#[0-9a-fA-F]{3,8}$/', $v ) ? $v : $fb;
+		// Yalnız GEÇERLİ uzunluklar: #RGB, #RRGGBB, #RRGGBBAA. Önceki {3,8} aralığı #12345 gibi
+		// geçersiz değerleri de kabul ediyordu → CSS değişkeni bozulup vurgu renkleri kayboluyordu.
+		return preg_match( '/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $v ) ? $v : $fb;
 	};
 
 	$cache = array(

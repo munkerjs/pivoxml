@@ -2,12 +2,17 @@
 (function ($) {
 	"use strict";
 
-	function openCart() {
-		document.body.classList.add("vt-cart-open");
-		var o = document.querySelector(".vt-cart-overlay");
-		if (o) o.hidden = false;
+	/* Drawer görünürlüğünün TEK kaynağı body.vt-cart-open sınıfıdır (perde de ondan görünür/tıklanır
+	 * olur). Daha önce perdenin `hidden` özniteliği açılışta kaldırılıp kapanışta geri konmuyordu →
+	 * kapandıktan sonra saydam ama tıklamaları yutan tam-ekran katman kalıyor, site tıklanamaz
+	 * hale geliyordu. Bu yüzden `hidden` ile oynanmıyor. */
+	function setCart(open) {
+		document.body.classList.toggle("vt-cart-open", open);
+		var d = document.querySelector(".vt-cart-drawer");
+		if (d) d.setAttribute("aria-hidden", open ? "false" : "true");
 	}
-	function closeCart() { document.body.classList.remove("vt-cart-open"); }
+	function openCart() { setCart(true); }
+	function closeCart() { setCart(false); }
 
 	$(function () {
 		var $body = $(document.body);
@@ -32,7 +37,13 @@
 		// Tekil ürün formunu AJAX'a çevir (WooCommerce tekil sayfada varsayılan olarak sayfa yeniler)
 		$body.on("submit", "form.cart", function (e) {
 			var $form = $(this);
-			if ($form.hasClass("variations_form") && !$form.find('input[name="variation_id"]').val()) return;
+			// SADECE basit ürünleri AJAX'a çeviriyoruz. `wc-ajax=add_to_cart` ucu tek bir product_id +
+			// quantity bekler:
+			//   - varyasyonlu: seçilen öznitelikler (attribute_*) bu uca taşınmaz → sepete yanlış/eksik
+			//     satır düşer;
+			//   - gruplu: adetler quantity[child_id] dizisidir, ana ürün satın alınabilir değildir.
+			// Bu iki tipte WooCommerce'in kendi form POST'una dokunmuyoruz (sayfa yenilenir, doğru çalışır).
+			if ($form.hasClass("variations_form") || $form.find('input[name^="quantity["]').length) return;
 			var $btn = $form.find(".single_add_to_cart_button");
 			if ($btn.is(".disabled, [disabled]")) return;
 			var productId = $form.find('[name="add-to-cart"]').val() || $btn.val();

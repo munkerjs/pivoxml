@@ -55,8 +55,14 @@ function vt_header_main( $c, $wc ) {
 
 	// Logo
 	echo '<a class="vt-logo" href="' . esc_url( home_url( '/' ) ) . '">';
-	if ( has_custom_logo() ) {
-		echo wp_kses_post( wp_get_attachment_image( get_theme_mod( 'custom_logo' ), 'medium', false, array( 'alt' => get_bloginfo( 'name' ) ) ) );
+	$logo_id  = (int) get_theme_mod( 'custom_logo' );
+	// has_custom_logo() yalnız theme_mod'un dolu olmasına bakar; ek görsel/medya kontrolü şart,
+	// yoksa medyadan silinmiş logoda boş bir <a> kalır ve site adı yedeği devreye girmez.
+	$logo_img = ( $logo_id && wp_attachment_is_image( $logo_id ) )
+		? wp_get_attachment_image( $logo_id, 'medium', false, array( 'alt' => get_bloginfo( 'name' ) ) )
+		: '';
+	if ( '' !== $logo_img ) {
+		echo wp_kses_post( $logo_img );
 	} else {
 		echo '<span class="vt-logo-text">' . esc_html( get_bloginfo( 'name' ) ) . '</span>';
 	}
@@ -64,7 +70,7 @@ function vt_header_main( $c, $wc ) {
 
 	// Arama (kategori seçicili) — standart WooCommerce ürün araması
 	echo '<form role="search" method="get" class="vt-search" action="' . esc_url( home_url( '/' ) ) . '">';
-	echo '<input type="search" name="s" class="vt-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" value="' . esc_attr( get_search_query() ) . '" autocomplete="off">';
+	echo '<input type="search" name="s" class="vt-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" value="' . get_search_query() . '" autocomplete="off">';
 	if ( $wc && taxonomy_exists( 'product_cat' ) ) {
 		$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false, 'parent' => 0, 'number' => 30 ) );
 		if ( ! is_wp_error( $terms ) && $terms ) {
@@ -86,8 +92,11 @@ function vt_header_main( $c, $wc ) {
 	$account = $wc ? wc_get_page_permalink( 'myaccount' ) : wp_login_url();
 	echo '<a class="vt-ic vt-ic--account" href="' . esc_url( $account ) . '">' . vt_icon( 'user' ) . '<span class="vt-ic-label">' . esc_html( is_user_logged_in() ? __( 'Hesabım', 'velocity-theme' ) : __( 'Giriş Yap', 'velocity-theme' ) ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
-	if ( ! empty( $c['show_wishlist'] ) ) {
-		echo '<a class="vt-ic" href="' . esc_url( vt_wishlist_url() ) . '" aria-label="' . esc_attr__( 'Favorilerim', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '<span class="vt-ic-count vt-wl-count">0</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	// Favoriler yalnız GERÇEK bir hedef varsa (YITH sayfası veya /favorilerim) gösterilir; aksi halde
+	// ana sayfaya giden, sayacı hep "0" kalan ölü bir ikon olurdu.
+	$wishlist = vt_wishlist_url();
+	if ( ! empty( $c['show_wishlist'] ) && $wishlist ) {
+		echo '<a class="vt-ic" href="' . esc_url( $wishlist ) . '" aria-label="' . esc_attr__( 'Favorilerim', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	if ( ! empty( $c['show_compare'] ) ) {
 		echo '<a class="vt-ic" href="#" aria-label="' . esc_attr__( 'Karşılaştır', 'velocity-theme' ) . '">' . vt_icon( 'compare' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
@@ -125,23 +134,44 @@ function vt_header_nav( $c ) {
 	echo '</div></div>';
 }
 
-/** Ürün kategorileri (2 seviye) — mega-menü içeriği. */
+/**
+ * Ürün kategorileri (2 seviye) — mega-menü içeriği.
+ *
+ * TEK sorgu: önceden her üst kategori için ayrı get_terms çalışıyordu (21 taksonomi sorgusuna
+ * kadar) ve mega-menü HER sayfada render edildiği için sepet/ödeme dahil her istekte TTFB'yi
+ * artırıyordu. Artık tüm terimler bir kerede çekilip PHP'de parent'a göre gruplanıyor.
+ */
 function vt_category_tree() {
 	if ( ! taxonomy_exists( 'product_cat' ) ) {
 		return '<div class="vt-cats-empty">' . esc_html__( 'Kategori yok', 'velocity-theme' ) . '</div>';
 	}
-	$parents = get_terms( array( 'taxonomy' => 'product_cat', 'parent' => 0, 'hide_empty' => false, 'number' => 20 ) );
-	if ( is_wp_error( $parents ) || ! $parents ) {
+	$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false ) );
+	if ( is_wp_error( $terms ) || ! $terms ) {
 		return '<div class="vt-cats-empty">' . esc_html__( 'Kategori yok', 'velocity-theme' ) . '</div>';
 	}
+
+	$parents = array();
+	$kids    = array(); // parent_id => terim[]
+	foreach ( $terms as $t ) {
+		if ( 0 === (int) $t->parent ) {
+			$parents[] = $t;
+		} else {
+			$kids[ (int) $t->parent ][] = $t;
+		}
+	}
+	$parents = array_slice( $parents, 0, 20 );
+	if ( ! $parents ) {
+		return '<div class="vt-cats-empty">' . esc_html__( 'Kategori yok', 'velocity-theme' ) . '</div>';
+	}
+
 	$out = '<ul class="vt-cats-list">';
 	foreach ( $parents as $p ) {
-		$kids = get_terms( array( 'taxonomy' => 'product_cat', 'parent' => $p->term_id, 'hide_empty' => false, 'number' => 30 ) );
-		$has  = ! is_wp_error( $kids ) && $kids;
+		$sub = isset( $kids[ (int) $p->term_id ] ) ? array_slice( $kids[ (int) $p->term_id ], 0, 30 ) : array();
+		$has = ! empty( $sub );
 		$out .= '<li class="vt-cat' . ( $has ? ' has-children' : '' ) . '"><a href="' . esc_url( get_term_link( $p ) ) . '">' . esc_html( $p->name ) . ( $has ? vt_icon( 'chevron-r' ) : '' ) . '</a>';
 		if ( $has ) {
 			$out .= '<ul class="vt-subcats">';
-			foreach ( $kids as $k ) {
+			foreach ( $sub as $k ) {
 				$out .= '<li><a href="' . esc_url( get_term_link( $k ) ) . '">' . esc_html( $k->name ) . '</a></li>';
 			}
 			$out .= '</ul>';
@@ -180,5 +210,5 @@ function vt_wishlist_url() {
 		}
 	}
 	$p = get_page_by_path( 'favorilerim' );
-	return $p ? get_permalink( $p ) : home_url( '/' );
+	return $p ? get_permalink( $p ) : ''; // hedef yok → header ikonu hiç basılmaz
 }

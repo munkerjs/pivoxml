@@ -32,11 +32,16 @@ class VST_Provision {
 	/** Kendi temamızın dizin adı (SaaS zip'ten kurar; .org'da yoktur). */
 	const VT_SLUG = 'velocity-theme';
 
+	/** Tema takası "niyet kaydı" — yarıda kalan güncellemeyi kurtarmak için (bkz. maybe_recover_theme). */
+	const SWAP_OPTION = 'vst_theme_swap';
+
 	/** wordpress.org eklenti slug'ları (dizin adı = slug varsayımı). WooCommerce temel; ilk sırada. @var string[] */
 	private $wporg_plugins = array( 'woocommerce', 'elementor', 'wp-seopress', 'classic-editor' );
 
 	public function hooks() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
+		// Tema dosyaları yüklenmeden önce: yarıda kalmış bir tema takası varsa siteyi kurtar.
+		add_action( 'setup_theme', array( $this, 'maybe_recover_theme' ), 0 );
 	}
 
 	public function permission() {
@@ -198,18 +203,33 @@ class VST_Provision {
 	}
 
 	/**
-	 * Temayı bir ZIP URL'inden kur (Velocity teması — .org'da yok).
+	 * Temayı bir ZIP URL'inden kur/güncelle (Velocity teması — .org'da yok).
 	 *
-	 * Idempotent + sürüm duyarlı: kurulu sürüm istenenden yeni/eşitse indirme YAPMAZ. Güncelleme
-	 * gerekiyorsa çekirdeğin tema güncellemesiyle aynı yolu izler (clear_destination → dizini tazele).
+	 * NEDEN Theme_Upgrader KULLANILMIYOR:
+	 *   - `Theme_Upgrader::install()` yalnız `overwrite_package` argümanını okur ve onu
+	 *     `clear_destination`a çevirir; varsayılan false + `abort_if_destination_exists` true
+	 *     olduğundan dizin doluyken HER ZAMAN WP_Error('folder_exists') döner → GÜNCELLEME YAPILAMAZ.
+	 *   - `overwrite_package => true` ise canlı temayı ÖNCE SİLİP sonra kopyalar; install() yolunda
+	 *     çekirdeğin geri-alma kaydı (temp_backup) kurulmadığı için kopyalama yarıda kalırsa
+	 *     müşterinin sitesi temasız kalır (beyaz ekran).
+	 *   - `Theme_Upgrader::upgrade()`in geri alması yalnız WP 6.3+ ve yalnız `shutdown` çalışırsa
+	 *     devreye girer (OOM/SIGKILL'de girmez); ayrıca bakım modu açar.
+	 *
+	 * BUNUN YERİNE: indir → tema kökünde nokta-önekli geçici dizine aç → DOĞRULA → tek yıkıcı adım
+	 * olarak aynı dizinde iki rename ile takas et. Rename atomiktir; herhangi bir hata anında geri
+	 * alınır. Yine de süreç tam ortada ölürse `maybe_recover_theme()` bir sonraki istekte toparlar.
 	 *
 	 * @param string $zip_url https ZIP adresi (SaaS servis eder).
-	 * @param string $slug    Beklenen tema dizini.
+	 * @param string $slug    Beklenen tema dizini (ZIP kökündeki klasör adı da bu olmalı).
 	 * @param string $version SaaS'teki sürüm (boşsa yalnız "kurulu değilse kur").
 	 */
 	private function ensure_theme_from_zip( $zip_url, $slug, $version ) {
 		if ( ! preg_match( '#^https://#i', $zip_url ) ) {
 			return array( 'ok' => false, 'step' => 'url', 'error' => 'theme_zip https olmalı' );
+		}
+		$slug = sanitize_key( $slug );
+		if ( '' === $slug ) {
+			return array( 'ok' => false, 'step' => 'url', 'error' => 'tema slug boş' );
 		}
 		$theme   = wp_get_theme( $slug );
 		$current = $theme->exists() ? (string) $theme->get( 'Version' ) : '';
@@ -217,23 +237,157 @@ class VST_Provision {
 			return array( 'ok' => true, 'already' => true, 'version' => $current );
 		}
 
-		$upgrader = new Theme_Upgrader( new Automatic_Upgrader_Skin() );
-		// clear_destination: kuruluysa üzerine yaz (çekirdek tema güncellemesinin yaptığı gibi);
-		// aksi halde Upgrader "hedef klasör zaten var" ile patlar.
-		$res = $upgrader->install( $zip_url, array( 'clear_destination' => '' !== $current ) );
-		if ( is_wp_error( $res ) || ! $res ) {
-			return array(
-				'ok'    => false,
-				'step'  => 'install',
-				'error' => is_wp_error( $res ) ? $res->get_error_message() : 'install döndü: false',
-			);
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		if ( 'direct' !== get_filesystem_method() ) {
+			return array( 'ok' => false, 'step' => 'filesystem', 'error' => 'dosya sistemi "direct" değil (FTP kimlik bilgisi gerekiyor)' );
+		}
+		if ( ! WP_Filesystem() ) {
+			return array( 'ok' => false, 'step' => 'filesystem', 'error' => 'WP_Filesystem başlatılamadı' );
+		}
+		global $wp_filesystem;
+		$root = untrailingslashit( get_theme_root() );
+		if ( ! $wp_filesystem->is_writable( $root ) ) {
+			return array( 'ok' => false, 'step' => 'filesystem', 'error' => 'tema dizini yazılabilir değil: ' . $root );
+		}
+		$this->cleanup_stale_dirs( $root );
+
+		// 1) İndir (canlı temaya dokunmaz).
+		$tmp = download_url( $zip_url, 180 );
+		if ( is_wp_error( $tmp ) ) {
+			return array( 'ok' => false, 'step' => 'download', 'error' => $tmp->get_error_message() );
+		}
+
+		// 2) Tema kökünde nokta-önekli geçici dizine aç. Nokta ile başlayan dizinler tema taramasında
+		//    atlanır (çekirdek) → "bozuk tema" uyarısı çıkmaz; ayrıca hedefle KESİN aynı dosya sistemi.
+		$suffix = time() . '-' . wp_generate_password( 6, false, false );
+		$stage  = $root . '/.vst-stage-' . $suffix;
+		$unzip  = unzip_file( $tmp, $stage );
+		wp_delete_file( $tmp );
+		if ( is_wp_error( $unzip ) ) {
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'unzip', 'error' => $unzip->get_error_message() );
+		}
+
+		// 3) Doğrula: ZIP kökündeki klasör TAM olarak slug olmalı — farklıysa tema başka bir dizine
+		//    kurulur, theme_mod'lar (custom_logo dahil) sessizce kaybolurdu.
+		$src = $stage . '/' . $slug;
+		if ( ! $wp_filesystem->exists( $src . '/style.css' ) ) {
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => sprintf( 'ZIP kökünde "%s/style.css" yok', $slug ) );
+		}
+		$data = get_file_data( $src . '/style.css', array( 'name' => 'Theme Name', 'version' => 'Version' ) );
+		if ( empty( $data['name'] ) ) {
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => 'style.css tema başlığı taşımıyor' );
+		}
+		if ( ! $wp_filesystem->exists( $src . '/index.php' ) && ! $wp_filesystem->exists( $src . '/templates/index.html' ) ) {
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => 'geçersiz tema: index.php yok' );
+		}
+
+		// 4) Takas — TEK yıkıcı adım. Niyeti önce kaydet: süreç ortada ölürse maybe_recover_theme()
+		//    bir sonraki istekte dizini geri koyar.
+		$dest     = $root . '/' . $slug;
+		$rollback = $root . '/.vst-old-' . $suffix;
+		update_option(
+			self::SWAP_OPTION,
+			array( 'slug' => $slug, 'dest' => $dest, 'rollback' => $rollback, 'stage' => $stage, 'time' => time() ),
+			true
+		);
+		if ( '' !== $current && ! $wp_filesystem->move( $dest, $rollback, true ) ) {
+			delete_option( self::SWAP_OPTION );
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'swap', 'error' => 'mevcut tema dizini yeniden adlandırılamadı' );
+		}
+		if ( ! $wp_filesystem->move( $src, $dest, true ) ) {
+			if ( '' !== $current ) {
+				$wp_filesystem->move( $rollback, $dest, true ); // eskisini anında geri koy
+			}
+			delete_option( self::SWAP_OPTION );
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'swap', 'error' => 'yeni tema dizini yerine taşınamadı (eski tema geri yüklendi)' );
+		}
+		delete_option( self::SWAP_OPTION );
+
+		// 5) Temizlik + önbellek.
+		$wp_filesystem->delete( $rollback, true );
+		$wp_filesystem->delete( $stage, true );
+		if ( function_exists( 'wp_opcache_invalidate_directory' ) ) {
+			wp_opcache_invalidate_directory( $dest );
 		}
 		wp_clean_themes_cache();
+
 		$after = wp_get_theme( $slug );
 		if ( ! $after->exists() ) {
-			return array( 'ok' => false, 'step' => 'verify', 'error' => sprintf( 'ZIP kuruldu ama "%s" dizini bulunamadı', $slug ) );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => sprintf( 'takas sonrası "%s" teması okunamadı', $slug ) );
 		}
-		return array( 'ok' => true, 'installed' => true, 'version' => (string) $after->get( 'Version' ), 'updated' => '' !== $current );
+		return array(
+			'ok'        => true,
+			'installed' => true,
+			'version'   => (string) $after->get( 'Version' ),
+			'updated'   => '' !== $current,
+		);
+	}
+
+	/** Yarıda kalmış eski çalışmalardan artakalan geçici dizinleri temizle (1 günden eski). */
+	private function cleanup_stale_dirs( $root ) {
+		global $wp_filesystem;
+		$list = $wp_filesystem->dirlist( $root );
+		if ( ! is_array( $list ) ) {
+			return;
+		}
+		foreach ( $list as $name => $item ) {
+			if ( 0 !== strpos( $name, '.vst-stage-' ) && 0 !== strpos( $name, '.vst-old-' ) ) {
+				continue;
+			}
+			// Yaşı yalnız dosya sisteminden okuyoruz; okunamıyorsa DOKUNMUYORUZ — eşzamanlı bir
+			// çalışmanın hazırlık dizinini silmek, o kurulumu ortasında bozardı.
+			$ts = isset( $item['lastmodunix'] ) ? (int) $item['lastmodunix'] : 0;
+			if ( ! $ts || ( time() - $ts ) < DAY_IN_SECONDS ) {
+				continue;
+			}
+			$wp_filesystem->delete( $root . '/' . $name, true );
+		}
+	}
+
+	/**
+	 * Kurtarma nöbetçisi — tema takası süreç ortada öldüğü için yarım kaldıysa siteyi ayağa kaldırır.
+	 *
+	 * `setup_theme` üzerinde ve tema dosyaları yüklenmeden ÖNCE çalışır. Normalde option hiç yoktur
+	 * (yalnız takas anında birkaç mikro-saniye) → maliyeti sıfıra yakındır.
+	 */
+	public function maybe_recover_theme() {
+		$s = get_option( self::SWAP_OPTION );
+		if ( ! is_array( $s ) || empty( $s['dest'] ) || empty( $s['slug'] ) ) {
+			return;
+		}
+		// Devam eden bir takas olabilir; yalnız açıkça eskimişse müdahale et.
+		if ( ! empty( $s['time'] ) && ( time() - (int) $s['time'] ) < 5 * MINUTE_IN_SECONDS ) {
+			return;
+		}
+		if ( file_exists( $s['dest'] . '/style.css' ) ) {
+			delete_option( self::SWAP_OPTION ); // takas aslında tamamlanmış
+			return;
+		}
+		// Eski dizini geri koy; yoksa yeni (hazırlanmış) dizini kullan.
+		if ( ! empty( $s['rollback'] ) && file_exists( $s['rollback'] . '/style.css' ) ) {
+			@rename( $s['rollback'], $s['dest'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		} elseif ( ! empty( $s['stage'] ) && file_exists( $s['stage'] . '/' . $s['slug'] . '/style.css' ) ) {
+			@rename( $s['stage'] . '/' . $s['slug'], $s['dest'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		// Hiçbiri kurtarılamadıysa ve bu tema aktifse: beyaz ekran yerine varsayılan temaya dön.
+		if ( ! file_exists( $s['dest'] . '/style.css' ) && get_option( 'stylesheet' ) === $s['slug'] ) {
+			$fallback = defined( 'WP_DEFAULT_THEME' ) ? WP_DEFAULT_THEME : '';
+			$fallback = ( $fallback && wp_get_theme( $fallback )->exists() ) ? $fallback : '';
+			if ( ! $fallback ) {
+				$def      = wp_get_theme( (string) get_option( 'template' ) );
+				$fallback = $def->exists() && $def->get_stylesheet() !== $s['slug'] ? $def->get_stylesheet() : '';
+			}
+			if ( $fallback ) {
+				switch_theme( $fallback );
+			}
+		}
+		delete_option( self::SWAP_OPTION );
 	}
 
 	/** ProElements .org'da değil; proelements.org ana sayfasındaki güncel indirme linkini çöz. */
@@ -340,6 +494,26 @@ class VST_Provision {
 				'switch_theme'     => $request->get_param( 'switch_theme' ),
 			)
 		);
-		return rest_ensure_response( array( 'ok' => true, 'results' => $results ) );
+		// `ok` GERÇEK sonuçtan türetilir: eskiden sabit true idi ve tema/eklenti kurulumu patlasa
+		// bile SaaS adımı yeşil gösteriyordu (kullanıcı temasız siteyi "kuruldu" sanıyordu).
+		$errors = array();
+		if ( isset( $results['theme']['ok'] ) && ! $results['theme']['ok'] ) {
+			$errors['theme'] = isset( $results['theme']['error'] ) ? (string) $results['theme']['error'] : 'tema kurulamadı';
+		}
+		foreach ( (array) $results['plugins'] as $slug => $r ) {
+			if ( empty( $r['ok'] ) ) {
+				$errors[ $slug ] = isset( $r['error'] ) ? (string) $r['error'] : 'kurulamadı';
+			}
+		}
+		if ( isset( $results['proelements']['ok'] ) && ! $results['proelements']['ok'] ) {
+			$errors['proelements'] = isset( $results['proelements']['error'] ) ? (string) $results['proelements']['error'] : 'kurulamadı';
+		}
+		return rest_ensure_response(
+			array(
+				'ok'      => empty( $errors ),
+				'errors'  => $errors,
+				'results' => $results,
+			)
+		);
 	}
 }
