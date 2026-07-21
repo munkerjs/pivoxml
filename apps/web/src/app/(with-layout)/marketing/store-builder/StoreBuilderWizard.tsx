@@ -15,9 +15,10 @@ import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront/design";
-import { planStore, buildStore, searchPoolProducts, recheckPlugin } from "./actions";
+import { planStore, buildStore, searchWizardProducts, recheckPlugin } from "./actions";
 import { LivePreview } from "./LivePreview";
-import type { BuildOptions, BuildStep } from "@/lib/storefront/types";
+import type { BuildOptions, BuildStep, WizardProduct, WizardProductQuery } from "@/lib/storefront/types";
+import type { MscFacets } from "@velocity/db";
 
 type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
 
@@ -74,7 +75,7 @@ function Card({ title, desc, children }: { title: string; desc?: string; childre
 }
 
 /* ------------------------------------------------------------------ ana sihirbaz */
-export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
+export function StoreBuilderWizard({ channels, facets, categories }: { channels: Channel[]; facets: MscFacets; categories: string[] }) {
   const [step, setStep] = React.useState(0);
   const [bp, setBp] = React.useState<StoreBlueprint | null>(null);
   const [channelId, setChannelId] = React.useState("");
@@ -403,7 +404,7 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
     }
 
     // 4) Ürünler
-    if (step === 4) return <ProductStep bp={bp} setB={setB} />;
+    if (step === 4) return <ProductStep bp={bp} setB={setB} facets={facets} categories={categories} />;
 
     // 5) Header / Footer
     if (step === 5) {
@@ -550,20 +551,33 @@ function ListEditor<T>({ items, onChange, render, empty, addLabel, max }: {
 }
 
 /* ------------------------------------------------------------------ Ürünler adımı */
-function ProductStep({ bp, setB }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlueprint) => StoreBlueprint) => void }) {
-  const [q, setQ] = React.useState("");
-  const [hits, setHits] = React.useState<{ id: string; name: string; sku: string; image: string; category: string; price: string }[]>([]);
+function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlueprint) => StoreBlueprint) => void; facets: MscFacets; categories: string[] }) {
+  const [searchText, setSearchText] = React.useState("");
+  const [filters, setFilters] = React.useState<Omit<WizardProductQuery, "search" | "page">>({ status: "all" });
+  const [page, setPage] = React.useState(0);
+  const [reload, setReload] = React.useState(0);
+  const [data, setData] = React.useState<{ items: WizardProduct[]; total: number }>({ items: [], total: 0 });
   const [searching, setSearching] = React.useState(false);
+
   const selected = bp.productSelection.selectedIds ?? [];
+  const autoCats = [...new Set(Object.values(bp.productSelection.catById ?? {}).filter(Boolean))];
 
-  const search = async () => {
+  React.useEffect(() => {
+    let cancel = false;
     setSearching(true);
-    try { setHits(await searchPoolProducts(q)); }
-    catch { toast.error("Arama hatası."); } finally { setSearching(false); }
-  };
-  React.useEffect(() => { search(); /* eslint-disable-line */ }, []);
+    searchWizardProducts({ ...filters, search: searchText, page })
+      .then((r) => { if (!cancel) setData(r); })
+      .catch(() => { if (!cancel) toast.error("Arama hatası."); })
+      .finally(() => { if (!cancel) setSearching(false); });
+    return () => { cancel = true; };
+  }, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Seçim + kategori KALICI olarak blueprint'te (mount ref değil → adım değişince kaybolmaz).
+  const applySearch = () => { setPage(0); setReload((r) => r + 1); };
+  const setFilter = (patch: Partial<typeof filters>) => { setFilters((f) => ({ ...f, ...patch })); setPage(0); setReload((r) => r + 1); };
+  const goPage = (p: number) => { setPage(p); setReload((r) => r + 1); };
+  const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
+  const totalPages = Math.max(1, Math.ceil(data.total / 24));
+
   const toggle = (id: string, category: string) => setB((b) => {
     const cur = new Set(b.productSelection.selectedIds ?? []);
     const cat = { ...(b.productSelection.catById ?? {}) };
@@ -571,34 +585,63 @@ function ProductStep({ bp, setB }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlu
     return { ...b, productSelection: { ...b.productSelection, selectedIds: [...cur], catById: cat } };
   });
 
-  const autoCats = [...new Set(Object.values(bp.productSelection.catById ?? {}).filter(Boolean))];
+  const sel = (label: string, value: string | undefined, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
+    <div className="space-y-1"><Label className="text-xs">{label}</Label><SearchSelect value={value ?? ""} onChange={onChange} allLabel="Tümü" options={options} /></div>
+  );
 
   return (
     <div className="space-y-4">
-      <Card title="Ürün Seçimi" desc="Havuzdan yayınlanacak ürünleri seçin. Her ürün, kendi kategorisiyle birlikte WooCommerce'e yayınlanır (kategoriler otomatik oluşur).">
-        <div className="flex gap-2">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="Ürün adı / SKU ara" />
-          <Button variant="outline" onClick={search} disabled={searching}>{searching ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Ara</Button>
+      <Card title="Ürün Seçimi" desc="'Yayınlanan Ürünler' gridindeki gibi filtreleyin. Yalnız yayınlanmış + işlem bekleyen ürünler listelenir (çöptekiler hariç).">
+        {/* Arama + durum */}
+        <div className="flex flex-wrap gap-2">
+          <Input value={searchText} onChange={(e) => setSearchText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySearch()} placeholder="Ürün adı / SKU / barkod ara" className="min-w-[200px] flex-1" />
+          <div className="w-48"><SearchSelect value={filters.status ?? "all"} onChange={(v) => setFilter({ status: (v || "all") as WizardProductQuery["status"] })} options={[{ value: "all", label: "Tümü (yayında+bekleyen)" }, { value: "sold", label: "Yalnız Yayında" }, { value: "pending", label: "Yalnız İşlem Bekleyen" }]} /></div>
+          <Button variant="outline" onClick={applySearch} disabled={searching}>{searching ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Ara</Button>
         </div>
-        <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
-          <span><strong className="text-foreground">{selected.length}</strong> ürün seçili</span>
+        {/* Detaylı filtreler */}
+        <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {sel("Tedarikçi", filters.supplierId, (v) => setFilter({ supplierId: v }), facets.suppliers.map((s) => ({ value: s.id, label: s.name })))}
+          {sel("Marka", filters.brand, (v) => setFilter({ brand: v }), facets.brands.map((b) => ({ value: b, label: b })))}
+          {sel("Kategori", filters.category, (v) => setFilter({ category: v }), categories.map((c) => ({ value: c, label: c })))}
+          {sel("Stok Birimi", filters.unit, (v) => setFilter({ unit: v }), facets.units.map((u) => ({ value: u, label: u })))}
+          {sel("KDV", filters.vat, (v) => setFilter({ vat: v }), facets.vats.map((v) => ({ value: v, label: `%${parseFloat(v)}` })))}
+          {sel("Para Birimi", filters.currency, (v) => setFilter({ currency: v }), facets.currencies.map((c) => ({ value: c, label: c })))}
+          <div className="space-y-1"><Label className="text-xs">Fiyat aralığı (₺)</Label><div className="flex gap-1"><Input placeholder="min" defaultValue={filters.priceMin ?? ""} onBlur={(e) => setFilter({ priceMin: num(e.target.value) })} /><Input placeholder="max" defaultValue={filters.priceMax ?? ""} onBlur={(e) => setFilter({ priceMax: num(e.target.value) })} /></div></div>
+          <div className="space-y-1"><Label className="text-xs">Stok aralığı</Label><div className="flex gap-1"><Input placeholder="min" defaultValue={filters.stockMin ?? ""} onBlur={(e) => setFilter({ stockMin: num(e.target.value) })} /><Input placeholder="max" defaultValue={filters.stockMax ?? ""} onBlur={(e) => setFilter({ stockMax: num(e.target.value) })} /></div></div>
+        </div>
+
+        {/* Seçim özeti */}
+        <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+          <span><strong className="text-foreground">{selected.length}</strong> seçili · <strong className="text-foreground">{data.total.toLocaleString("tr-TR")}</strong> sonuç</span>
           {selected.length > 0 && <button className="hover:underline" onClick={() => setB((b) => ({ ...b, productSelection: { ...b.productSelection, selectedIds: [], catById: {} } }))}>Seçimi temizle</button>}
         </div>
-        <div className="mt-3 grid max-h-[420px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
-          {hits.map((h) => {
+
+        {/* Izgara */}
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {data.items.map((h) => {
             const on = selected.includes(h.id);
             return (
               <button key={h.id} onClick={() => toggle(h.id, h.category)} className={cn("overflow-hidden rounded-lg border text-left", on && "ring-2 ring-primary")}>
                 <div className="relative aspect-square bg-muted">
                   {h.image ? <img src={h.image} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><ImageIcon className="size-6" /></div>}
                   {on && <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-3.5" /></span>}
+                  {h.published && <span className="absolute left-1 top-1 rounded bg-emerald-600/90 px-1.5 py-0.5 text-[10px] font-medium text-white">Yayında</span>}
                 </div>
-                <div className="p-1.5"><div className="truncate text-xs font-medium">{h.name}</div><div className="text-[11px] text-muted-foreground">{h.category || "—"}</div></div>
+                <div className="p-1.5"><div className="truncate text-xs font-medium">{h.name}</div><div className="flex justify-between gap-1 text-[11px] text-muted-foreground"><span className="truncate">{h.category || "—"}</span>{h.price && <span className="shrink-0 tabular-nums">{h.price}₺</span>}</div></div>
               </button>
             );
           })}
-          {!searching && hits.length === 0 && <div className="col-span-full py-6 text-center text-sm text-muted-foreground">Ürün bulunamadı.</div>}
+          {!searching && data.items.length === 0 && <div className="col-span-full py-8 text-center text-sm text-muted-foreground">Filtreye uyan ürün yok.</div>}
         </div>
+
+        {/* Sayfalama */}
+        {data.total > 24 && (
+          <div className="mt-3 flex items-center justify-center gap-3 text-sm">
+            <Button variant="outline" size="sm" disabled={page <= 0 || searching} onClick={() => goPage(page - 1)}><ArrowLeft className="size-4" /></Button>
+            <span className="text-muted-foreground">{page + 1} / {totalPages}</span>
+            <Button variant="outline" size="sm" disabled={page + 1 >= totalPages || searching} onClick={() => goPage(page + 1)}><ArrowRight className="size-4" /></Button>
+          </div>
+        )}
       </Card>
 
       {autoCats.length > 0 && (
@@ -606,9 +649,7 @@ function ProductStep({ bp, setB }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlu
           <div className="flex flex-wrap gap-2">{autoCats.map((c) => <span key={c} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{c}</span>)}</div>
         </Card>
       )}
-      {selected.length === 0 && (
-        <Warn>Elle ürün seçmezseniz, kurulumda AI'ın önerdiği kritere (kategori/marka) göre otomatik seçilir.</Warn>
-      )}
+      {selected.length === 0 && <Warn>Elle ürün seçmezseniz, kurulumda AI kriterine göre otomatik seçilir.</Warn>}
     </div>
   );
 }

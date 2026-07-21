@@ -94,6 +94,16 @@ export interface StorePlan {
   faq?: { q: string; a: string }[];
 }
 
+/** Ürünler adımı: "Yayınlanan Ürünler" gridi gibi detaylı filtre sorgusu. */
+export interface WizardProductQuery {
+  search?: string;
+  status?: "all" | "sold" | "pending"; // Yayında / İşlem Bekleyen / Tümü
+  supplierId?: string; brand?: string; category?: string; unit?: string; vat?: string; currency?: string;
+  priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number;
+  page?: number;
+}
+export interface WizardProduct { id: string; name: string; sku: string; image: string; category: string; price: string; published: boolean }
+
 /** Canlı kurulum adımları (hangi işler yapılsın). */
 export interface BuildOptions {
   provision: boolean; // Elementor + ProElements + Astra kur

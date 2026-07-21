@@ -1,12 +1,12 @@
 "use server";
-import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage } from "@velocity/db";
+import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
 import { buildHomepage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { withStoreDefaults } from "@/lib/storefront/design";
-import type { StoreBlueprint, BuildOptions, BuildStep, MenuItem } from "@/lib/storefront/types";
+import type { StoreBlueprint, BuildOptions, BuildStep, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
 
 /* ------------------------------------------------------------------ plan (dry-run) */
@@ -31,12 +31,28 @@ export async function recheckPlugin(channelId: string): Promise<{ installed: boo
   return { installed: st.installed, version: st.version, appPassword: cred.authMethod === "app_password", wcActive: st.wcActive, error: st.error };
 }
 
-/** Ürünler adımı: havuzda ara (isim/SKU) → seçim için özet kartlar. */
-export async function searchPoolProducts(query: string): Promise<{ id: string; name: string; sku: string; image: string; category: string; price: string }[]> {
+/** Ürünler adımı: "Yayınlanan Ürünler" gridindeki gibi detaylı filtreyle ürün ara.
+ *  Yalnız YAYINLANMIŞ (sold) + İŞLEM BEKLEYEN (sold:no) ürünler; çöptekiler HARİÇ (trashed sabit hariç). */
+export async function searchWizardProducts(q: WizardProductQuery): Promise<{ items: WizardProduct[]; total: number }> {
   const tid = await currentTenantId();
-  if (!tid) return [];
-  const { rows } = await listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 48, search: query?.trim() || undefined });
-  return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? "", image: r.images?.[0] ?? "", category: r.category ?? "", price: r.listPrice ?? "" }));
+  if (!tid) return { items: [], total: 0 };
+  const filters: MscFilters = {
+    supplierId: q.supplierId || undefined,
+    brand: q.brand || undefined,
+    category: q.category || undefined,
+    unit: q.unit || undefined,
+    vat: q.vat || undefined,
+    currency: q.currency || undefined,
+    priceMin: q.priceMin, priceMax: q.priceMax,
+    stockMin: q.stockMin, stockMax: q.stockMax,
+    // Durum: yayında / işlem bekleyen / tümü. trashed VERİLMEZ → çöptekiler zaten hariç.
+    sold: q.status === "sold" ? "yes" : q.status === "pending" ? "no" : undefined,
+  };
+  const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex: Math.max(0, q.page ?? 0), pageSize: 24, search: q.search?.trim() || undefined, filters });
+  return {
+    items: rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? "", image: r.images?.[0] ?? "", category: r.category ?? "", price: r.listPrice ?? "", published: (r.publishedCount ?? 0) > 0 })),
+    total,
+  };
 }
 
 /** Kurulacak hedef WooCommerce siteleri (eklenti kurulu mu bilgisiyle). */
