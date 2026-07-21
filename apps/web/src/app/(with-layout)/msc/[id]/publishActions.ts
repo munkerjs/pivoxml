@@ -393,9 +393,10 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     const dstr = (v?: string | null) => { const n = parseFloat(v ?? "") || 0; return n > 0 ? String(n) : ""; };
     body.dimensions = { length: dstr(msc.boy), width: dstr(msc.en), height: dstr(msc.yukseklik) };
   }
-  // Ağırlık: VARSAYILAN PASİF — yalnız updateFields'te AÇIKÇA "weight" işaretliyse gider (null=hepsi durumunda GÖNDERİLMEZ).
-  // Sebep: kullanıcı Woo "Ağırlık" alanını özel kodla min. sepet miktarı olarak kullanıyor; ezmemek için opt-in.
-  if (Array.isArray(s.updateFields) && s.updateFields.includes("weight")) {
+  // Ağırlık: diğer alanlar gibi normal senkron edilir (kullanıcı kararı — Woo "Ağırlık" alanını
+  // min. sepet miktarı olarak kullanıyor ve panelden yönetmek istiyor). Panelde ağırlık boş/0 ise
+  // GÖNDERİLMEZ: sitede elle girilmiş değer silinmesin.
+  if (want("weight")) {
     const w = parseFloat(msc.weight ?? "") || 0;
     if (w > 0) body.weight = String(w);
   }

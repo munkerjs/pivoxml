@@ -904,6 +904,13 @@
       "when": 1784000800000,
       "tag": "0128_msc_bundle",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1784000900000,
+      "tag": "0129_publication_weight_field",
+      "breakpoints": true
     }
   ]
 }

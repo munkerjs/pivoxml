@@ -71,9 +71,9 @@ const FIELD_LABELS: Record<string, string> = {
 // SEO meta (Meta Başlık/Açıklama) kanalda SEO eklentisi (RankMath/SEOPress) seçiliyse gider; eklenti yoksa
 // bu alanlar işaretli olsa da bir etkisi olmaz. Gönderim publishActions'ta want("metaTitle"/"metaDescription") ile gate'lenir.
 const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescription", "category", "brand", "images", "metaTitle", "metaDescription", "dimensions", "weight"];
-// "Ağırlık" varsayılan PASİF: yeni seçimde işaretsiz gelir (kullanıcı bunu min. sepet miktarı için
-// özel kodla kullanıyor). WOO_DEFAULT_FIELDS = seçim yokken tikli gelenler (weight HARİÇ).
-const WOO_DEFAULT_FIELDS = WOO_FIELDS.filter((f) => f !== "weight");
+// Seçim yokken tikli gelen alanlar. Ağırlık dahil: kullanıcı Woo "Ağırlık" alanını min. sepet
+// miktarı olarak kullanıyor ve panelden yönetiyor (panelde boş/0 ise zaten gönderilmez).
+const WOO_DEFAULT_FIELDS = WOO_FIELDS;
 const SMART_FIELDS = [
   "name", "price", "stock", "shortDescription", "longDescription", "images",
   "barcode", "modelNo", "unit", "tax", "minOrder", "maxOrder", "quantityStep", "shipping",
