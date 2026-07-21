@@ -67,6 +67,9 @@ function vt_css_vars() {
 		$c['tablet'],
 		$c['mobile']
 	);
+	// Katalog düzen oranı: sidebar/içerik genişlik payı (3-9 veya 4-8).
+	$ratio = vt_catalog_ratio();
+	$css  .= sprintf( ':root{--vt-sidebar-fr:%dfr;--vt-content-fr:%dfr;}', $ratio[0], $ratio[1] );
 	return $css;
 }
 

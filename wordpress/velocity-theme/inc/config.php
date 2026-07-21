@@ -192,3 +192,16 @@ function vt_columns_conf() {
 		'mobile'  => $clamp( $s['columns_mobile'] ?? 0, 2 ),
 	);
 }
+
+/** Katalog düzen oranı [sidebar_fr, content_fr] — eklenti ayarından (3-9 → [3,9]). */
+function vt_catalog_ratio() {
+	$s = get_option( 'vst_settings', array() );
+	$v = ( is_array( $s ) && isset( $s['catalog_ratio'] ) ) ? (string) $s['catalog_ratio'] : '3-9';
+	return '4-8' === $v ? array( 4, 8 ) : array( 3, 9 );
+}
+
+/** Ürün kartında adet +/- inputu göster (arşiv/kategori) — eklenti ayarından. */
+function vt_card_qty_enabled() {
+	$s = get_option( 'vst_settings', array() );
+	return ! empty( $s['card_qty'] );
+}

@@ -314,3 +314,11 @@ msgstr ""
 #: velocity-theme
 msgid "Top Bar — Right"
 msgstr ""
+
+#: velocity-theme
+msgid "Similar Products"
+msgstr ""
+
+#: velocity-theme
+msgid "You May Also Like"
+msgstr ""

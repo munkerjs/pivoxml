@@ -105,6 +105,18 @@
 		function vtExec(text, done) {
 			try { var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); done(); } catch (e) { /* kopyalanamadı */ }
 		}
+		// Kart adet inputu: +/- ve butonun data-quantity'sini güncelle (WC AJAX bunu okur).
+		$body.on("click", ".vt-qminus, .vt-qplus", function () {
+			var $box = $(this).closest(".vt-loop-qty"), $inp = $box.find(".vt-qval");
+			var min = parseInt($box.data("min"), 10) || 1, v = parseInt($inp.val(), 10) || min;
+			v = $(this).hasClass("vt-qplus") ? v + 1 : Math.max(min, v - 1);
+			$inp.val(v).trigger("change");
+		});
+		$body.on("change keyup", ".vt-qval", function () {
+			var v = parseInt($(this).val(), 10) || 1;
+			// Kart içindeki sepete-ekle bağlantısının adedini güncelle.
+			$(this).closest("li.product").find("a.add_to_cart_button").attr("data-quantity", v);
+		});
 		$body.on("click", ".vt-copy-link", function () { vtCopy($(this).data("url"), $(this)); });
 		// Gemini hazır soru kabul etmiyor → soruyu panoya kopyalayıp Gemini'yi aç.
 		$body.on("click", ".vt-ai-btn[data-copy]", function () { vtCopy($(this).data("copy"), $(this)); });

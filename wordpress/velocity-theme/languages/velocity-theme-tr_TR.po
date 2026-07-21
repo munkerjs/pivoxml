@@ -314,3 +314,11 @@ msgstr "Üst Şerit — Sol"
 #: velocity-theme
 msgid "Top Bar — Right"
 msgstr "Üst Şerit — Sağ"
+
+#: velocity-theme
+msgid "Similar Products"
+msgstr "Benzer Ürünler"
+
+#: velocity-theme
+msgid "You May Also Like"
+msgstr "Bunları da Beğenebilirsiniz"

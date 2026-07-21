@@ -64,6 +64,45 @@ function vt_product_class( $classes ) {
 	return $classes;
 }
 
+/* ---------------------------------------------- ilgili ürünler başlığı */
+
+/** "Related products" → "Benzer Ürünler" (çevirili). WC şablonu override edilmeden filtre ile. */
+add_filter( 'woocommerce_product_related_products_heading', 'vt_related_heading' );
+function vt_related_heading() {
+	return __( 'Similar Products', 'velocity-theme' );
+}
+add_filter( 'woocommerce_product_upsells_products_heading', 'vt_upsells_heading' );
+function vt_upsells_heading() {
+	return __( 'You May Also Like', 'velocity-theme' );
+}
+
+/* ---------------------------------------------- kart adet inputu (parametrik) */
+
+/**
+ * Ürün kartına adet +/- inputu (yalnız ayar açıksa: vst_settings.card_qty). Basit ürünlerde,
+ * sepete-ekle butonundan HEMEN önce. JS (theme.js) input değerini butonun data-quantity'sine
+ * yazar → WooCommerce AJAX sepete-ekle o adedi kullanır.
+ */
+add_action( 'woocommerce_after_shop_loop_item', 'vt_loop_qty', 9 );
+function vt_loop_qty() {
+	if ( ! vt_card_qty_enabled() ) {
+		return;
+	}
+	global $product;
+	if ( ! $product instanceof WC_Product || ! $product->is_purchasable() || ! $product->is_in_stock() ) {
+		return;
+	}
+	// Varyasyonlu/gruplu ürün kartında adet anlamsız (varyasyon sayfada seçilir).
+	if ( ! $product->is_type( 'simple' ) ) {
+		return;
+	}
+	echo '<div class="vt-loop-qty" data-min="1">';
+	echo '<button type="button" class="vt-qminus" aria-label="' . esc_attr__( 'Decrease', 'velocity-theme' ) . '">−</button>';
+	echo '<input type="number" class="vt-qval" value="1" min="1" step="1" inputmode="numeric" aria-label="' . esc_attr__( 'Quantity', 'velocity-theme' ) . '">';
+	echo '<button type="button" class="vt-qplus" aria-label="' . esc_attr__( 'Increase', 'velocity-theme' ) . '">+</button>';
+	echo '</div>';
+}
+
 /* ---------------------------------------------- sağdan sepet (offcanvas) */
 
 /**
