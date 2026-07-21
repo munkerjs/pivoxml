@@ -28,6 +28,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 
 == Changelog ==
 
+= 0.15.0 =
+* Sihirbaz incelemesi fix: /menu artık tema o konumu kaydetmiyorsa ATAMA yapmaz (footer menüsünün header menüsünü ezmesi engellendi); /store-setup coming_soon parametresini onurlandırır (sihirbaz "Çok Yakında" tercihi).
+
 = 0.14.0 =
 * /store-setup artık site logosu (custom_logo theme-mod), para birimi, KDV-dahil ve kargo değerlerini SaaS sihirbazından alır. /page hero görselini (background_image + perde) Elementor'a yazar. Footer menü (Astra footer_menu konumu) desteği.
 

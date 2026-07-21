@@ -385,6 +385,7 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
       const hdr = bp.header as StoreHeader; const ftr = bp.footer as StoreFooter;
       return (
         <div className="space-y-4">
+          <Warn>Menü, logo ve footer linkleri siteye uygulanır. Header'ın sabitliği/arama kutusu ve footer tanıtım/sosyal metinleri şimdilik yalnız <strong>önizlemeyi</strong> biçimlendirir; temaya tam uygulama sıradaki güncellemede.</Warn>
           <Card title="Header (Üst Menü)" desc="Logo + menü + sepet. Mobilde otomatik hamburger menü olur.">
             <div className="mb-3 flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.sticky} onCheckedChange={(v) => uHeader({ sticky: v })} /> Sabit (kaydırınca üstte kalsın)</label>
@@ -469,7 +470,7 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
             {selChannel && <span className="text-xs text-muted-foreground">Hedef: {selChannel.name}</span>}
           </div>
         </Card>
-        {steps && (
+        {steps && steps.length > 0 && (
           <Card title="Kurulum İlerlemesi">
             <ul className="space-y-1.5">
               {steps.map((s, i) => (
@@ -479,7 +480,7 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
                 </li>
               ))}
             </ul>
-            {selChannel && steps.every((s) => s.ok) && (
+            {selChannel && steps.length > 0 && steps.every((s) => s.ok) && (
               <a href={selChannel.storeUrl} target="_blank" rel="noopener" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ExternalLink className="size-4" /> Siteyi Görüntüle</a>
             )}
           </Card>
@@ -528,40 +529,40 @@ function ProductStep({ bp, setB }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlu
   const [hits, setHits] = React.useState<{ id: string; name: string; sku: string; image: string; category: string; price: string }[]>([]);
   const [searching, setSearching] = React.useState(false);
   const selected = bp.productSelection.selectedIds ?? [];
-  const catMap = React.useRef<Record<string, string>>({});
 
   const search = async () => {
     setSearching(true);
-    try { const r = await searchPoolProducts(q); setHits(r); r.forEach((h) => { catMap.current[h.id] = h.category; }); }
+    try { setHits(await searchPoolProducts(q)); }
     catch { toast.error("Arama hatası."); } finally { setSearching(false); }
   };
   React.useEffect(() => { search(); /* eslint-disable-line */ }, []);
 
-  const toggle = (id: string) => setB((b) => {
+  // Seçim + kategori KALICI olarak blueprint'te (mount ref değil → adım değişince kaybolmaz).
+  const toggle = (id: string, category: string) => setB((b) => {
     const cur = new Set(b.productSelection.selectedIds ?? []);
-    cur.has(id) ? cur.delete(id) : cur.add(id);
-    return { ...b, productSelection: { ...b.productSelection, selectedIds: [...cur] } };
+    const cat = { ...(b.productSelection.catById ?? {}) };
+    if (cur.has(id)) { cur.delete(id); delete cat[id]; } else { cur.add(id); cat[id] = category; }
+    return { ...b, productSelection: { ...b.productSelection, selectedIds: [...cur], catById: cat } };
   });
 
-  // Seçilen ürünlerden otomatik kategoriler
-  const autoCats = [...new Set(selected.map((id) => catMap.current[id]).filter(Boolean))];
+  const autoCats = [...new Set(Object.values(bp.productSelection.catById ?? {}).filter(Boolean))];
 
   return (
     <div className="space-y-4">
-      <Card title="Ürün Seçimi" desc="Havuzdan yayınlanacak ürünleri seçin. Seçilen ürünlerin kategorileri otomatik algılanıp menüye/koleksiyona eklenir.">
+      <Card title="Ürün Seçimi" desc="Havuzdan yayınlanacak ürünleri seçin. Her ürün, kendi kategorisiyle birlikte WooCommerce'e yayınlanır (kategoriler otomatik oluşur).">
         <div className="flex gap-2">
           <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="Ürün adı / SKU ara" />
           <Button variant="outline" onClick={search} disabled={searching}>{searching ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Ara</Button>
         </div>
         <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
           <span><strong className="text-foreground">{selected.length}</strong> ürün seçili</span>
-          {selected.length > 0 && <button className="hover:underline" onClick={() => setB((b) => ({ ...b, productSelection: { ...b.productSelection, selectedIds: [] } }))}>Seçimi temizle</button>}
+          {selected.length > 0 && <button className="hover:underline" onClick={() => setB((b) => ({ ...b, productSelection: { ...b.productSelection, selectedIds: [], catById: {} } }))}>Seçimi temizle</button>}
         </div>
         <div className="mt-3 grid max-h-[420px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
           {hits.map((h) => {
             const on = selected.includes(h.id);
             return (
-              <button key={h.id} onClick={() => toggle(h.id)} className={cn("overflow-hidden rounded-lg border text-left", on && "ring-2 ring-primary")}>
+              <button key={h.id} onClick={() => toggle(h.id, h.category)} className={cn("overflow-hidden rounded-lg border text-left", on && "ring-2 ring-primary")}>
                 <div className="relative aspect-square bg-muted">
                   {h.image ? <img src={h.image} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><ImageIcon className="size-6" /></div>}
                   {on && <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-3.5" /></span>}
@@ -575,7 +576,7 @@ function ProductStep({ bp, setB }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlu
       </Card>
 
       {autoCats.length > 0 && (
-        <Card title="Otomatik Algılanan Kategoriler" desc="Seçilen ürünlerden — menüye ve koleksiyonlara eklenecek.">
+        <Card title="Otomatik Algılanan Kategoriler" desc="Seçilen ürünlerden — yayında WooCommerce ürün kategorisi olarak oluşturulur.">
           <div className="flex flex-wrap gap-2">{autoCats.map((c) => <span key={c} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{c}</span>)}</div>
         </Card>
       )}

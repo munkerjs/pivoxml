@@ -259,13 +259,15 @@ class VST_Builder {
 		$location   = sanitize_key( (string) $r->get_param( 'location' ) );
 		$location   = '' !== $location ? $location : 'primary';
 		$registered = array_keys( (array) get_registered_nav_menus() );
-		if ( ! empty( $registered ) && ! in_array( $location, $registered, true ) ) {
-			$location = $registered[0];
+		// Tema bu konumu KAYDETMİYORSA atama YAPMA — yoksa "ilk konuma düş" mantığı footer menüsünü
+		// header (primary) konumuna atayıp header menüsünü ezerdi. Menü yine oluşur; sadece atanmaz.
+		$assigned = in_array( $location, $registered, true );
+		if ( $assigned ) {
+			$locations = get_theme_mod( 'nav_menu_locations' );
+			$locations = is_array( $locations ) ? $locations : array();
+			$locations[ $location ] = $menu_id;
+			set_theme_mod( 'nav_menu_locations', $locations );
 		}
-		$locations = get_theme_mod( 'nav_menu_locations' );
-		$locations = is_array( $locations ) ? $locations : array();
-		$locations[ $location ] = $menu_id;
-		set_theme_mod( 'nav_menu_locations', $locations );
 
 		VST_Cache::purge_all();
 
@@ -275,6 +277,7 @@ class VST_Builder {
 				'menu_id'  => (int) $menu_id,
 				'items'    => $added,
 				'location' => $location,
+				'assigned' => $assigned,
 			)
 		);
 	}
@@ -306,11 +309,12 @@ class VST_Builder {
 			return rest_ensure_response( array( 'ok' => true, 'applied' => $applied, 'note' => 'WooCommerce pasif — yalnız kalıcı bağlantılar uygulandı' ) );
 		}
 
-		// WooCommerce 8.3+ "Mağazanı Başlat": yeni kurulum 'coming_soon'=yes gelir → tüm site "Çok Yakında"
-		// perde arkasında kalır, ürünler görünmez. Mağazayı herkese aç.
-		update_option( 'woocommerce_coming_soon', 'no' );
+		// WooCommerce 8.3+ "Mağazanı Başlat": yeni kurulum 'coming_soon'=yes gelir → site "Çok Yakında"
+		// perde arkasında kalır, ürünler görünmez. Sihirbaz coming_soon gönderirse onu uygula; yoksa herkese aç.
+		$coming_soon = (bool) $r->get_param( 'coming_soon' );
+		update_option( 'woocommerce_coming_soon', $coming_soon ? 'yes' : 'no' );
 		update_option( 'woocommerce_store_pages_only', 'no' );
-		$applied[] = 'store_live';
+		$applied[] = $coming_soon ? 'coming_soon' : 'store_live';
 
 		// Site logosu (Astra + çekirdek tema `custom_logo` theme-mod kullanır).
 		$logo_id = (int) $r->get_param( 'logo_media_id' );

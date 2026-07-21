@@ -115,6 +115,7 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
           currency: wc?.currency || "TRY",
           calc_taxes: true,
           prices_include_tax: wc?.taxIncluded ?? true,
+          coming_soon: !!wc?.comingSoon, // wizard "Çok Yakında" tercihi
           shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
         } : {}),
         ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),

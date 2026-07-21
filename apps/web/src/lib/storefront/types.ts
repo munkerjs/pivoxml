@@ -120,6 +120,7 @@ export interface StoreBlueprint {
     keywords: string[];
     targetCount: number;
     selectedIds?: string[]; // kullanıcı elle seçtiyse bunlar yayınlanır (kriter yerine)
+    catById?: Record<string, string>; // seçili ürün id → kategori (kalıcı; otomatik kategori tespiti)
   };
   header?: StoreHeader;
   footer?: StoreFooter;
