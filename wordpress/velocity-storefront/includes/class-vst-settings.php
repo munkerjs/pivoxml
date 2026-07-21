@@ -6,8 +6,18 @@
  * ile push eder. Eklenti bunları option'da tutar ve uygular. Per-ürün override (metabox) yine geçerli.
  *
  * Şu anki ayarlar:
- *   - min_order_qty    : mağaza-geneli minimum ürün adedi (per-ürün metabox ezebilir)
- *   - min_order_amount : minimum sepet ara toplamı (₺); 0 = sınır yok
+ *   - min_order_qty            : mağaza-geneli minimum ürün adedi (per-ürün metabox ezebilir)
+ *   - min_order_amount         : minimum sepet ara toplamı (₺); 0 = sınır yok
+ *   - force_classic            : blok şablonları klasiğe çevir
+ *   - brand_kit                : marka paleti (accent/primary/bg/text)
+ *   - columns_desktop/tablet/mobile : katalog ızgara sütun sayısı (1–6)
+ *   - merchant_enabled         : Merchant feed açık mı (feed'in kendi option'ı: vst_merchant)
+ *   - merchant_google_category : varsayılan Google ürün kategorisi
+ *   - merchant_brand_fallback  : markası boş ürünler için yedek marka
+ *   - services                 : ürün detayındaki hizmet kartları [{icon,title,text}] (en fazla 6)
+ *   - policy_tabs              : prosedür sekmeleri {shipping,returns,bulk} => {title,content}
+ *
+ * YENİ AYAR EKLERKEN ÜÇ YER: all() varsayılanları, rest_set() beyaz-listesi, VST_Admin formu.
  *
  * @package VelocityStorefront
  */
@@ -23,6 +33,37 @@ class VST_Settings {
 
 	const OPTION = 'vst_settings';
 
+	/** Hizmet kartı ikonları — sabit liste (ön yüz bu anahtarlara göre SVG basar). */
+	const ICONS = array( 'truck', 'box', 'refresh', 'shield', 'card', 'headset' );
+
+	/** Hizmet kartı üst sınırı. */
+	const MAX_SERVICES = 6;
+
+	/** Prosedür sekmesi anahtarları. */
+	const POLICY_KEYS = array( 'shipping', 'returns', 'bulk' );
+
+	/** Katalog sütun sayısı sınırları. */
+	const MIN_COLUMNS = 1;
+	const MAX_COLUMNS = 6;
+
+	/** @return array Prosedür sekmelerinin varsayılan başlıkları. */
+	public static function default_policy_tabs() {
+		return array(
+			'shipping' => array(
+				'title'   => __( 'Kargo ve Teslimat', 'velocity-storefront' ),
+				'content' => '',
+			),
+			'returns'  => array(
+				'title'   => __( 'İade ve Değişim', 'velocity-storefront' ),
+				'content' => '',
+			),
+			'bulk'     => array(
+				'title'   => __( 'Toplu Alım', 'velocity-storefront' ),
+				'content' => '',
+			),
+		);
+	}
+
 	/** @return array Varsayılanlarla birleşik ayarlar. */
 	public function all() {
 		$data = get_option( self::OPTION, array() );
@@ -32,11 +73,23 @@ class VST_Settings {
 		return wp_parse_args(
 			$data,
 			array(
-				'min_order_qty'    => 1,
-				'min_order_amount' => 0,
-				'force_classic'    => true,
+				'min_order_qty'            => 1,
+				'min_order_amount'         => 0,
+				'force_classic'            => true,
 				// Marka kiti: SaaS'ten gelen palet (renkler). Ön yüzde CSS değişkeni olarak yayılır.
-				'brand_kit'        => array( 'accent' => '', 'primary' => '', 'bg' => '', 'text' => '' ),
+				'brand_kit'                => array( 'accent' => '', 'primary' => '', 'bg' => '', 'text' => '' ),
+				// Katalog ızgarası — kırılım başına sütun sayısı.
+				'columns_desktop'          => 4,
+				'columns_tablet'           => 3,
+				'columns_mobile'           => 2,
+				// Merchant feed (feed'in kendi verisi ayrı option'da: vst_merchant).
+				'merchant_enabled'         => false,
+				'merchant_google_category' => '',
+				'merchant_brand_fallback'  => '',
+				// Ürün detayındaki hizmet/avantaj kartları.
+				'services'                 => array(),
+				// Prosedür sekmeleri (kargo/iade/toplu alım).
+				'policy_tabs'              => self::default_policy_tabs(),
 			)
 		);
 	}
@@ -49,6 +102,112 @@ class VST_Settings {
 	/** Mağaza-geneli minimum adet (>=1). */
 	public function global_min_qty() {
 		return max( 1, intval( $this->get( 'min_order_qty' ) ) );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Sanitizasyon yardımcıları — admin formu ve REST push AYNI kodu kullanır.
+	 * ------------------------------------------------------------------- */
+
+	/** Sütun sayısı: tamsayı + 1–6 aralığına kıstır; sayı değilse varsayılan. */
+	public static function sanitize_columns( $value, $default = 4 ) {
+		if ( ! is_scalar( $value ) || '' === trim( (string) $value ) || ! is_numeric( $value ) ) {
+			return (int) $default;
+		}
+		return max( self::MIN_COLUMNS, min( self::MAX_COLUMNS, absint( $value ) ) );
+	}
+
+	/**
+	 * Hizmet kartları: [{icon,title,text}] — ikon beyaz-listeden, başlık/metin düz metin,
+	 * tamamen boş satırlar atlanır, en fazla MAX_SERVICES kayıt.
+	 */
+	public static function sanitize_services( $raw ) {
+		$out = array();
+		if ( ! is_array( $raw ) ) {
+			return $out;
+		}
+		foreach ( $raw as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$title = isset( $row['title'] ) && is_scalar( $row['title'] ) ? sanitize_text_field( (string) $row['title'] ) : '';
+			$text  = isset( $row['text'] ) && is_scalar( $row['text'] ) ? sanitize_text_field( (string) $row['text'] ) : '';
+			if ( '' === $title && '' === $text ) {
+				continue; // boş satır → yok say
+			}
+			$icon = isset( $row['icon'] ) && is_scalar( $row['icon'] ) ? sanitize_key( (string) $row['icon'] ) : '';
+			if ( ! in_array( $icon, self::ICONS, true ) ) {
+				$icon = self::ICONS[0];
+			}
+			$out[] = array(
+				'icon'  => $icon,
+				'title' => $title,
+				'text'  => $text,
+			);
+			if ( count( $out ) >= self::MAX_SERVICES ) {
+				break;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Prosedür sekmeleri: sabit üç anahtar; başlık düz metin, içerik wp_kses_post.
+	 * Gönderilmeyen alanlar $current değerini korur (kısmi güncelleme).
+	 */
+	public static function sanitize_policy_tabs( $raw, $current = array() ) {
+		$defaults = self::default_policy_tabs();
+		$current  = is_array( $current ) ? $current : array();
+		$raw      = is_array( $raw ) ? $raw : array();
+		$out      = array();
+		foreach ( self::POLICY_KEYS as $key ) {
+			$cur = isset( $current[ $key ] ) && is_array( $current[ $key ] ) ? $current[ $key ] : array();
+			$in  = isset( $raw[ $key ] ) && is_array( $raw[ $key ] ) ? $raw[ $key ] : array();
+
+			if ( isset( $in['title'] ) && is_scalar( $in['title'] ) ) {
+				$title = sanitize_text_field( (string) $in['title'] );
+			} else {
+				$title = isset( $cur['title'] ) ? sanitize_text_field( (string) $cur['title'] ) : '';
+			}
+			if ( '' === $title ) {
+				$title = $defaults[ $key ]['title'];
+			}
+
+			if ( isset( $in['content'] ) && is_scalar( $in['content'] ) ) {
+				$content = wp_kses_post( (string) $in['content'] );
+			} else {
+				$content = isset( $cur['content'] ) ? wp_kses_post( (string) $cur['content'] ) : '';
+			}
+
+			$out[ $key ] = array(
+				'title'   => $title,
+				'content' => $content,
+			);
+		}
+		return $out;
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Okuma kolaylıkları (ön yüz bunları kullanır).
+	 * ------------------------------------------------------------------- */
+
+	/** @return array{desktop:int,tablet:int,mobile:int} Katalog sütun sayıları. */
+	public function columns() {
+		$all = $this->all();
+		return array(
+			'desktop' => self::sanitize_columns( isset( $all['columns_desktop'] ) ? $all['columns_desktop'] : 4, 4 ),
+			'tablet'  => self::sanitize_columns( isset( $all['columns_tablet'] ) ? $all['columns_tablet'] : 3, 3 ),
+			'mobile'  => self::sanitize_columns( isset( $all['columns_mobile'] ) ? $all['columns_mobile'] : 2, 2 ),
+		);
+	}
+
+	/** @return array Normalize edilmiş hizmet kartları. */
+	public function services() {
+		return self::sanitize_services( $this->get( 'services' ) );
+	}
+
+	/** @return array Normalize edilmiş prosedür sekmeleri (üç anahtar da garanti). */
+	public function policy_tabs() {
+		return self::sanitize_policy_tabs( $this->get( 'policy_tabs' ), self::default_policy_tabs() );
 	}
 
 	public function hooks() {
@@ -123,6 +282,41 @@ class VST_Settings {
 			}
 			$cur['brand_kit'] = $clean;
 		}
+
+		// --- Katalog sütun sayıları (1–6) ---
+		$col_defaults = array(
+			'columns_desktop' => 4,
+			'columns_tablet'  => 3,
+			'columns_mobile'  => 2,
+		);
+		foreach ( $col_defaults as $key => $fallback ) {
+			if ( null !== $request->get_param( $key ) ) {
+				$cur[ $key ] = self::sanitize_columns( $request->get_param( $key ), $fallback );
+			}
+		}
+
+		// --- Merchant feed alanları (feed verisi ayrı option'da: vst_merchant) ---
+		if ( null !== $request->get_param( 'merchant_enabled' ) ) {
+			$cur['merchant_enabled'] = (bool) $request->get_param( 'merchant_enabled' );
+		}
+		foreach ( array( 'merchant_google_category', 'merchant_brand_fallback' ) as $key ) {
+			$val = $request->get_param( $key );
+			if ( null !== $val && is_scalar( $val ) ) {
+				$cur[ $key ] = sanitize_text_field( (string) $val );
+			}
+		}
+
+		// --- Hizmet kartları ---
+		if ( null !== $request->get_param( 'services' ) ) {
+			$cur['services'] = self::sanitize_services( $request->get_param( 'services' ) );
+		}
+
+		// --- Prosedür sekmeleri (kısmi: gönderilmeyen alan korunur) ---
+		$tabs = $request->get_param( 'policy_tabs' );
+		if ( is_array( $tabs ) ) {
+			$cur['policy_tabs'] = self::sanitize_policy_tabs( $tabs, isset( $cur['policy_tabs'] ) ? $cur['policy_tabs'] : array() );
+		}
+
 		update_option( self::OPTION, $cur, false );
 		VST_Cache::purge_all(); // ayar değişimi tüm sayfaları etkileyebilir
 		return rest_ensure_response(

@@ -285,6 +285,12 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
       }
     });
 
+    // Sipariş Takip — eklentinin shortcode'u (WooCommerce'in kendi doğrulaması + gerçek durum
+    // zaman çizelgesi). Üst şerit menüsü bu sayfaya bağlanır.
+    await runStep("Sipariş Takip sayfası", async () => {
+      await vst("/page", { slug: "siparis-takip", title: "Sipariş Takip", content: "[velocity_order_tracking]", status: "publish" });
+    });
+
     await runStep("Ana sayfa üretildi (Elementor)", async () => {
       const homeData = buildHomepage(plan, design);
       const fallback = `<h1>${escapeHtml(plan.hero.heading)}</h1><p>${escapeHtml(plan.hero.sub)}</p>[best_selling_products limit="8" columns="4"]`;

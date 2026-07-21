@@ -1,0 +1,248 @@
+/**
+ * Velocity Storefront — yönetim paneli.
+ * WordPress admin görsel diline sadık (postbox/nav-tab/form-table) ama kartlı ve nefes alan bir düzen.
+ * Yalnız Velocity sayfasında yüklenir (VST_Admin::assets).
+ */
+
+.vst-wrap {
+	--vst-line: #dcdcde;
+	--vst-ink: #1d2327;
+	--vst-muted: #646970;
+	--vst-ok: #00a32a;
+	--vst-off: #c3c4c7;
+	--vst-accent: #2271b1;
+	max-width: 1180px;
+}
+
+/* --- Başlık --- */
+
+.vst-wrap .vst-title {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 4px;
+}
+
+.vst-wrap .vst-version {
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--vst-muted);
+	background: #f0f0f1;
+	border: 1px solid var(--vst-line);
+	border-radius: 999px;
+	padding: 4px 10px;
+}
+
+.vst-wrap .vst-lede {
+	max-width: 760px;
+	margin: 0 0 18px;
+	color: var(--vst-muted);
+	font-size: 13px;
+}
+
+/* --- Durum kartları --- */
+
+.vst-status {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+	gap: 12px;
+	margin: 0 0 24px;
+}
+
+.vst-status__card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 14px 14px 14px 34px;
+	background: #fff;
+	border: 1px solid var(--vst-line);
+	border-left: 4px solid var(--vst-off);
+	border-radius: 6px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+
+.vst-status__card.is-ok {
+	border-left-color: var(--vst-ok);
+}
+
+.vst-status__dot {
+	position: absolute;
+	top: 18px;
+	left: 14px;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: var(--vst-off);
+}
+
+.vst-status__card.is-ok .vst-status__dot {
+	background: var(--vst-ok);
+	box-shadow: 0 0 0 3px rgba(0, 163, 42, .15);
+}
+
+.vst-status__label {
+	font-weight: 600;
+	font-size: 13px;
+	color: var(--vst-ink);
+}
+
+.vst-status__value {
+	font-size: 12px;
+	color: var(--vst-muted);
+	word-break: break-word;
+}
+
+/* --- Sekmeler --- */
+
+.vst-wrap .vst-tabs {
+	margin-bottom: 20px;
+}
+
+.vst-panel {
+	animation: vst-fade .15s ease-out;
+}
+
+.vst-panel[hidden] {
+	display: none;
+}
+
+@keyframes vst-fade {
+	from { opacity: 0; transform: translateY(3px); }
+	to { opacity: 1; transform: none; }
+}
+
+/* --- Ayar kartları --- */
+
+.vst-card {
+	background: #fff;
+	border: 1px solid var(--vst-line);
+	border-radius: 6px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+	margin: 0 0 18px;
+}
+
+.vst-card__head {
+	padding: 16px 20px;
+	border-bottom: 1px solid var(--vst-line);
+	background: #fbfbfc;
+	border-radius: 6px 6px 0 0;
+}
+
+.vst-card__head h2 {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.4;
+	color: var(--vst-ink);
+}
+
+.vst-card__desc {
+	margin: 6px 0 0;
+	max-width: 720px;
+	font-size: 13px;
+	color: var(--vst-muted);
+}
+
+.vst-card__body {
+	padding: 4px 20px 16px;
+}
+
+.vst-card__body > .form-table {
+	margin-top: 0;
+}
+
+.vst-card__body > .form-table th {
+	padding-left: 0;
+	width: 190px;
+}
+
+/* --- Tekrarlanabilir satırlar (hizmet kartları) --- */
+
+.vst-repeater {
+	margin: 16px 0 4px;
+}
+
+.vst-repeater__head,
+.vst-repeater__row {
+	display: grid;
+	grid-template-columns: 230px minmax(160px, 1fr) minmax(200px, 1.6fr);
+	gap: 10px;
+	align-items: center;
+}
+
+.vst-repeater__head {
+	padding-bottom: 6px;
+	font-size: 12px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: .03em;
+	color: var(--vst-muted);
+}
+
+.vst-repeater__row {
+	padding: 7px 0;
+	border-top: 1px solid #f0f0f1;
+}
+
+.vst-repeater__row input[type="text"],
+.vst-repeater__row select {
+	width: 100%;
+	max-width: none;
+}
+
+@media screen and (max-width: 782px) {
+	.vst-repeater__head {
+		display: none;
+	}
+	.vst-repeater__row {
+		grid-template-columns: 1fr;
+		padding: 12px 0;
+	}
+}
+
+/* --- Prosedür sekmeleri --- */
+
+.vst-policy {
+	padding: 16px 0;
+	border-top: 1px solid #f0f0f1;
+	max-width: 820px;
+}
+
+.vst-policy:first-child {
+	border-top: 0;
+	padding-top: 8px;
+}
+
+.vst-policy h3 {
+	margin: 0 0 2px;
+	font-size: 13px;
+	color: var(--vst-ink);
+}
+
+.vst-policy > .description {
+	margin: 0 0 10px;
+}
+
+.vst-policy label {
+	font-weight: 600;
+	font-size: 12px;
+	color: var(--vst-muted);
+}
+
+.vst-policy textarea {
+	font-size: 13px;
+	line-height: 1.6;
+}
+
+/* --- Boş durum --- */
+
+.vst-empty {
+	margin: 8px 0;
+	padding: 12px 14px;
+	background: #fcf9e8;
+	border: 1px solid #f0e6b0;
+	border-radius: 4px;
+	color: #674f00;
+	font-size: 13px;
+}

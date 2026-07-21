@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.23.0
+Stable tag: 0.24.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,13 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.24.0 =
+* Google Merchant Center XML akisi (VST_Merchant): public token-lu uc, GMC sartnamesine uygun alanlar, varyasyon basina item + item_group_id; sayfali dolasim (buyuk katalogda bellek dostu).
+* Urun JSON-LD (VST_Schema): veriyi Merchant ile AYNI kaynaktan alir (feed <-> sayfa uyusmazligi = GMC askiya alma sebebi #1). WooCommerce'in kendi urun semasi bosaltilir → cift sema yok.
+* Siparis Takip sayfasi: [velocity_order_tracking] — WooCommerce'in kendi dogrulamasi + GERCEK siparis durumuna bagli zaman cizelgesi + kargo takip butonu.
+* Yonetim paneli yeniden tasarlandi: durum kartlari + sekmeler (Genel/Gorunum/Icerik/Merchant/Kurulum). Yeni ayarlar: katalog sutun sayilari (masaustu/tablet/mobil), hizmet kartlari, prosedur sekmeleri (kargo/iade/toplu alim), Merchant ayarlari.
+* /menu artik taksonomi ogesi (urun kategorisi) ve alt-oge kabul ediyor → Kategoriler mega-menusu WP menusu olarak kurulur.
 
 = 0.23.0 =
 * SITE DILI: /store-setup artik `language` (WP locale) kabul eder — cekirdek dil paketini indirir, WPLANG yazar, ardindan eklenti/tema (WooCommerce dahil) ceviri paketlerini gunceller. Boylece "Add to cart/in stock" yerine secilen dil cikar. WooCommerce varsayilan "Uncategorized" kategorisi TR kurulumda "Genel" olarak yeniden adlandirilir (slug korunur).

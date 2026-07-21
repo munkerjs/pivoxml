@@ -59,6 +59,15 @@ final class VST_Plugin {
 	/** @var VST_Footer */
 	public $footer;
 
+	/** @var VST_Merchant */
+	public $merchant;
+
+	/** @var VST_Schema */
+	public $schema;
+
+	/** @var VST_Tracking */
+	public $tracking;
+
 	/** @return VST_Plugin */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -84,6 +93,9 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-header.php';
 		require_once VST_DIR . 'includes/class-vst-sidecart.php';
 		require_once VST_DIR . 'includes/class-vst-footer.php';
+		require_once VST_DIR . 'includes/class-vst-merchant.php';
+		require_once VST_DIR . 'includes/class-vst-schema.php';
+		require_once VST_DIR . 'includes/class-vst-tracking.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
 		$this->order_statuses = new VST_Order_Statuses();
@@ -98,6 +110,9 @@ final class VST_Plugin {
 		$this->header         = new VST_Header();
 		$this->sidecart       = new VST_SideCart();
 		$this->footer         = new VST_Footer();
+		$this->merchant       = new VST_Merchant();
+		$this->schema         = new VST_Schema();
+		$this->tracking       = new VST_Tracking();
 
 		$this->elementor_meta->hooks();
 		$this->order_statuses->hooks();
@@ -112,6 +127,9 @@ final class VST_Plugin {
 		$this->header->hooks();
 		$this->sidecart->hooks();
 		$this->footer->hooks();
+		$this->merchant->hooks();
+		$this->schema->hooks();
+		$this->tracking->hooks();
 
 		if ( is_admin() ) {
 			require_once VST_DIR . 'includes/class-vst-admin.php';

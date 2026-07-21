@@ -2,9 +2,11 @@
 /**
  * Velocity yönetim paneli (WP admin menüsü).
  *
- * WooCommerce mağaza gerekliliklerini tek ekrandan ayarlar: adres, para birimi, vergi, kargo.
- * Ayrıca "Türkiye varsayılanları" tek-tık + provisioning (stack kur) butonu. Yazdığı değerler
- * doğrudan WooCommerce option'larına gider; SaaS da aynı ayarları REST'ten yazabilir (çift yol).
+ * Sekmeli tek ekran: WooCommerce mağaza gereklilikleri (adres, para birimi, vergi, kargo),
+ * katalog görünümü, ürün detayı içerikleri, Merchant feed ve stack kurulumu.
+ * Yazdığı değerler doğrudan WooCommerce option'larına ve `vst_settings` option'ına gider;
+ * SaaS da aynı ayarları REST'ten yazabilir (çift yol) — sanitizasyon iki yolda da ortaktır
+ * (bkz. VST_Settings::sanitize_*).
  *
  * @package VelocityStorefront
  */
@@ -23,15 +25,31 @@ class VST_Admin {
 	const CAP  = 'manage_options';
 	const SLUG = 'velocity';
 
+	/** Sekme anahtarı => başlık (sıra bu dizideki sıradır). */
+	const TABS = array(
+		'general'    => 'Genel',
+		'appearance' => 'Görünüm',
+		'content'    => 'İçerik',
+		'merchant'   => 'Merchant',
+		'setup'      => 'Kurulum',
+	);
+
+	/** @var string add_menu_page() dönüşü — varlıkları yalnız kendi sayfamızda yüklemek için. */
+	private $hook_suffix = '';
+
 	public function hooks() {
 		add_action( 'admin_menu', array( $this, 'menu' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'assets' ) );
 		add_action( 'admin_post_vst_save_store', array( $this, 'handle_save_store' ) );
 		add_action( 'admin_post_vst_apply_tr_defaults', array( $this, 'handle_tr_defaults' ) );
 		add_action( 'admin_post_vst_provision', array( $this, 'handle_provision' ) );
+		add_action( 'admin_post_vst_save_appearance', array( $this, 'handle_save_appearance' ) );
+		add_action( 'admin_post_vst_save_content', array( $this, 'handle_save_content' ) );
+		add_action( 'admin_post_vst_save_merchant', array( $this, 'handle_save_merchant' ) );
 	}
 
 	public function menu() {
-		add_menu_page(
+		$this->hook_suffix = add_menu_page(
 			'Velocity',
 			'Velocity',
 			self::CAP,
@@ -42,9 +60,48 @@ class VST_Admin {
 		);
 	}
 
+	/** CSS/JS yalnız Velocity sayfasında. */
+	public function assets( $hook ) {
+		if ( ! $this->hook_suffix || $hook !== $this->hook_suffix ) {
+			return;
+		}
+		wp_enqueue_style( 'vst-admin', VST_URL . 'assets/admin.css', array(), VST_VERSION );
+		wp_enqueue_script( 'vst-admin', VST_URL . 'assets/admin.js', array(), VST_VERSION, true );
+	}
+
 	private function redirect( $args ) {
 		wp_safe_redirect( add_query_arg( array_merge( array( 'page' => self::SLUG ), $args ), admin_url( 'admin.php' ) ) );
 		exit;
+	}
+
+	/** Aktif sekme (?tab= yoksa "general"). */
+	private function active_tab() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- yalnız görünüm seçimi.
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'general';
+		return isset( self::TABS[ $tab ] ) ? $tab : 'general';
+	}
+
+	/** Sekme paneli aç. */
+	private function panel_open( $key, $active ) {
+		printf(
+			'<div class="vst-panel%1$s" id="vst-panel-%2$s" data-vst-panel="%2$s"%3$s>',
+			$key === $active ? ' is-active' : '',
+			esc_attr( $key ),
+			$key === $active ? '' : ' hidden'
+		);
+	}
+
+	/** Bir ayar grubunun kart başlığı + açıklaması. */
+	private function card_open( $title, $desc = '' ) {
+		echo '<div class="vst-card"><div class="vst-card__head"><h2>' . esc_html( $title ) . '</h2>';
+		if ( $desc ) {
+			echo '<p class="vst-card__desc">' . esc_html( $desc ) . '</p>';
+		}
+		echo '</div><div class="vst-card__body">';
+	}
+
+	private function card_close() {
+		echo '</div></div>';
 	}
 
 	/** Sayfa. */
@@ -52,15 +109,41 @@ class VST_Admin {
 		if ( ! current_user_can( self::CAP ) ) {
 			return;
 		}
-		$wc = class_exists( 'WooCommerce' );
+		$wc     = class_exists( 'WooCommerce' );
+		$active = $this->active_tab();
 
-		// Ülke "TR:34" biçiminde saklanır.
-		$country_full = (string) get_option( 'woocommerce_default_country', 'TR' );
-		$country      = strtok( $country_full, ':' );
-		$state        = (string) strtok( ':' );
+		echo '<div class="wrap vst-wrap">';
+		echo '<h1 class="vst-title">Velocity Storefront <span class="vst-version">v' . esc_html( VST_VERSION ) . '</span></h1>';
+		echo '<p class="vst-lede">' . esc_html__( 'Mağazanızın kurulumunu, görünümünü ve ürün sayfası içeriklerini tek ekrandan yönetin. Buradaki ayarlar Velocity SaaS panelinden de uzaktan yazılabilir.', 'velocity-storefront' ) . '</p>';
 
-		echo '<div class="wrap"><h1>Velocity Storefront</h1>';
+		$this->render_notices( $wc );
+		$this->render_status_cards();
 
+		// --- Sekme çubuğu (JS varsa sayfa yenilemeden geçiş; yoksa link olarak çalışır) ---
+		echo '<h2 class="nav-tab-wrapper vst-tabs">';
+		foreach ( self::TABS as $key => $label ) {
+			printf(
+				'<a href="%s" class="nav-tab%s" data-vst-tab="%s">%s</a>',
+				esc_url( add_query_arg( array( 'page' => self::SLUG, 'tab' => $key ), admin_url( 'admin.php' ) ) ),
+				$key === $active ? ' nav-tab-active' : '',
+				esc_attr( $key ),
+				esc_html( $label )
+			);
+		}
+		echo '</h2>';
+
+		$this->tab_general( $active );
+		$this->tab_appearance( $active );
+		$this->tab_content( $active );
+		$this->tab_merchant( $active );
+		$this->tab_setup( $active );
+
+		echo '</div>';
+	}
+
+	/** Kaydetme / provisioning bildirimleri (davranış korunuyor). */
+	private function render_notices( $wc ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- salt okunur bildirim bayrakları.
 		if ( isset( $_GET['saved'] ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Ayarlar kaydedildi.', 'velocity-storefront' ) . '</p></div>';
 		}
@@ -69,7 +152,7 @@ class VST_Admin {
 			delete_transient( 'vst_provision_errors' );
 			// `provisioned=0` başarısızlık demektir. Transient bir kez okunup silindiği için sayfa
 			// YENİLENDİĞİNDE ayrıntı kalmaz; bunu yeşil "tamamlandı" sanmayalım (sahte başarı geri gelirdi).
-			$prov_failed = '0' === (string) $_GET['provisioned']; // phpcs:ignore WordPress.Security.NonceVerification
+			$prov_failed = '0' === (string) $_GET['provisioned'];
 			if ( is_array( $prov_errors ) && $prov_errors ) {
 				echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Stack kurulumu tamamlanamadı:', 'velocity-storefront' ) . '</strong></p><ul style="list-style:disc;margin-left:20px">';
 				foreach ( $prov_errors as $e ) {
@@ -82,24 +165,107 @@ class VST_Admin {
 				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Stack kurulum tamamlandı. Aşağıdaki durumu kontrol edin.', 'velocity-storefront' ) . '</p></div>';
 			}
 		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		if ( ! $wc ) {
 			echo '<div class="notice notice-warning"><p>' . esc_html__( 'WooCommerce aktif değil. Mağaza ayarları yazılır ama "Stack Kur" ile WooCommerce\'i kurabilirsiniz.', 'velocity-storefront' ) . '</p></div>';
 		}
+	}
 
-		// --- Mağaza ayarları formu ---
-		echo '<h2>' . esc_html__( 'Mağaza Ayarları', 'velocity-storefront' ) . '</h2>';
+	/* =====================================================================
+	 * Durum kartları
+	 * ================================================================== */
+
+	/** Üstteki renkli durum ızgarası (yeşil = var, gri = yok). */
+	private function render_status_cards() {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+		$theme = wp_get_theme();
+		$cards = array(
+			array(
+				'label' => 'WooCommerce',
+				'ok'    => class_exists( 'WooCommerce' ),
+				'value' => class_exists( 'WooCommerce' ) && defined( 'WC_VERSION' ) ? 'v' . WC_VERSION : '',
+			),
+			array(
+				'label' => 'Elementor',
+				'ok'    => defined( 'ELEMENTOR_VERSION' ),
+				'value' => defined( 'ELEMENTOR_VERSION' ) ? 'v' . ELEMENTOR_VERSION : '',
+			),
+			array(
+				'label' => 'ProElements / Pro',
+				'ok'    => defined( 'ELEMENTOR_PRO_VERSION' ),
+				'value' => defined( 'ELEMENTOR_PRO_VERSION' ) ? 'v' . ELEMENTOR_PRO_VERSION : '',
+			),
+			array(
+				'label' => 'SeoPress',
+				'ok'    => defined( 'SEOPRESS_VERSION' ) || is_plugin_active( 'wp-seopress/seopress.php' ),
+				'value' => defined( 'SEOPRESS_VERSION' ) ? 'v' . SEOPRESS_VERSION : '',
+			),
+			array(
+				'label' => __( 'Classic Editor', 'velocity-storefront' ),
+				'ok'    => is_plugin_active( 'classic-editor/classic-editor.php' ),
+				'value' => '',
+			),
+			// Aktif tema: sabit 'astra' kontrolü yanıltıcıydı (Velocity teması kuruluyken bile ⬜ gösteriyordu).
+			array(
+				'label' => __( 'Aktif tema', 'velocity-storefront' ),
+				'ok'    => true,
+				'value' => $theme->get( 'Name' ),
+			),
+			array(
+				'label' => __( 'Eklenti sürümü', 'velocity-storefront' ),
+				'ok'    => true,
+				'value' => 'v' . VST_VERSION,
+			),
+		);
+
+		echo '<div class="vst-status">';
+		foreach ( $cards as $c ) {
+			printf(
+				'<div class="vst-status__card %1$s"><span class="vst-status__dot" aria-hidden="true"></span>'
+				. '<span class="vst-status__label">%2$s</span><span class="vst-status__value">%3$s</span></div>',
+				$c['ok'] ? 'is-ok' : 'is-off',
+				esc_html( $c['label'] ),
+				esc_html( '' !== $c['value'] ? $c['value'] : ( $c['ok'] ? __( 'Etkin', 'velocity-storefront' ) : __( 'Kurulu değil', 'velocity-storefront' ) ) )
+			);
+		}
+		echo '</div>';
+	}
+
+	/* =====================================================================
+	 * Sekme 1 — Genel (mağaza / para / vergi / kargo)
+	 * ================================================================== */
+
+	private function tab_general( $active ) {
+		$this->panel_open( 'general', $active );
+
+		// Ülke "TR:34" biçiminde saklanır.
+		$country_full = (string) get_option( 'woocommerce_default_country', 'TR' );
+		$country      = strtok( $country_full, ':' );
+		$state        = (string) strtok( ':' );
+
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'vst_save_store' );
 		echo '<input type="hidden" name="action" value="vst_save_store">';
-		echo '<table class="form-table" role="presentation"><tbody>';
 
+		$this->card_open(
+			__( 'Mağaza Bilgileri', 'velocity-storefront' ),
+			__( 'Faturada ve kargo hesabında kullanılan mağaza adresiniz. Ülke/il kodu WooCommerce biçimindedir (ör. TR / 34).', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
 		$this->row( __( 'Adres', 'velocity-storefront' ), 'vst_store_address', get_option( 'woocommerce_store_address', '' ) );
 		$this->row( __( 'Şehir', 'velocity-storefront' ), 'vst_store_city', get_option( 'woocommerce_store_city', '' ) );
 		$this->row( __( 'Posta Kodu', 'velocity-storefront' ), 'vst_store_postcode', get_option( 'woocommerce_store_postcode', '' ) );
 		$this->row( __( 'Ülke Kodu', 'velocity-storefront' ), 'vst_country', $country, 'ör. TR' );
 		$this->row( __( 'İl Kodu (ops.)', 'velocity-storefront' ), 'vst_state', $state, 'ör. 34' );
+		echo '</tbody></table>';
+		$this->card_close();
 
-		// Para birimi
+		$this->card_open(
+			__( 'Para Birimi ve Vergi', 'velocity-storefront' ),
+			__( 'Fiyatların hangi para biriminde ve nasıl gösterileceğini, KDV\'nin fiyata dahil olup olmadığını belirler.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th>' . esc_html__( 'Para Birimi', 'velocity-storefront' ) . '</th><td>';
 		printf( '<input name="vst_currency" value="%s" class="regular-text" placeholder="TRY">', esc_attr( get_option( 'woocommerce_currency', 'TRY' ) ) );
 		echo ' <select name="vst_currency_pos">';
@@ -109,22 +275,35 @@ class VST_Admin {
 		}
 		echo '</select></td></tr>';
 
-		// Vergi
 		echo '<tr><th>' . esc_html__( 'Vergi (KDV)', 'velocity-storefront' ) . '</th><td>';
 		printf( '<label><input type="checkbox" name="vst_calc_taxes" value="yes"%s> %s</label><br>', checked( 'yes', get_option( 'woocommerce_calc_taxes' ), false ), esc_html__( 'Vergiyi etkinleştir', 'velocity-storefront' ) );
 		printf( '<label><input type="checkbox" name="vst_prices_include_tax" value="yes"%s> %s</label>', checked( 'yes', get_option( 'woocommerce_prices_include_tax' ), false ), esc_html__( 'Fiyatlara KDV dahil', 'velocity-storefront' ) );
 		echo '</td></tr>';
+		echo '</tbody></table>';
+		$this->card_close();
 
-		// Kargo
+		$this->card_open(
+			__( 'Kargo', 'velocity-storefront' ),
+			__( 'Sabit kargo ücreti ve ücretsiz kargo eşiği. Kaydettiğinizde "Türkiye" kargo bölgesi ve yöntemleri otomatik oluşturulur/güncellenir.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th>' . esc_html__( 'Kargo (Türkiye)', 'velocity-storefront' ) . '</th><td>';
 		printf( '%s <input name="vst_flat_cost" value="%s" size="8"> ₺<br>', esc_html__( 'Sabit kargo ücreti:', 'velocity-storefront' ), esc_attr( get_option( 'vst_flat_cost', '' ) ) );
 		printf( '%s <input name="vst_free_min" value="%s" size="8"> ₺ %s', esc_html__( 'Ücretsiz kargo eşiği:', 'velocity-storefront' ), esc_attr( get_option( 'vst_free_min', '' ) ), esc_html__( '(üzeri ücretsiz)', 'velocity-storefront' ) );
 		echo '<p class="description">' . esc_html__( 'Kaydettiğinizde "Türkiye" kargo bölgesi + sabit/ücretsiz yöntemleri oluşturulur.', 'velocity-storefront' ) . '</p>';
 		echo '</td></tr>';
+		echo '</tbody></table>';
+		$this->card_close();
 
 		// Sipariş kuralları (SaaS'ten site-bağımsız da beslenir; aynı option).
 		$plugin = VST_Plugin::instance();
-		$st     = ( $plugin && $plugin->settings ) ? $plugin->settings->all() : array( 'min_order_qty' => 1, 'min_order_amount' => 0 );
+		$st     = ( $plugin && $plugin->settings ) ? $plugin->settings->all() : array( 'min_order_qty' => 1, 'min_order_amount' => 0, 'force_classic' => true );
+
+		$this->card_open(
+			__( 'Sipariş Kuralları ve Şablon', 'velocity-storefront' ),
+			__( 'Alt sipariş limitleri ve WooCommerce şablon modu. Limitler sepet/ödeme adımında zorlanır.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
 		echo '<tr><th>' . esc_html__( 'Sipariş Kuralları', 'velocity-storefront' ) . '</th><td>';
 		printf( '%s <input name="vst_min_order_qty" value="%s" size="6"> %s<br>', esc_html__( 'Min. ürün adedi:', 'velocity-storefront' ), esc_attr( $st['min_order_qty'] ), esc_html__( 'adet', 'velocity-storefront' ) );
 		printf( '%s <input name="vst_min_order_amount" value="%s" size="8"> ₺', esc_html__( 'Min. sepet tutarı:', 'velocity-storefront' ), esc_attr( $st['min_order_amount'] ) );
@@ -136,33 +315,292 @@ class VST_Admin {
 		printf( '<label><input type="checkbox" name="vst_force_classic" value="1"%s> %s</label>', checked( ! empty( $st['force_classic'] ), true, false ), esc_html__( 'Klasik WooCommerce şablonlarını zorla', 'velocity-storefront' ) );
 		echo '<p class="description">' . esc_html__( 'Blok ürün/checkout şablonlarını klasiğe çevirir → adet-paketi widget\'ı ve Türk checkout her yerde çalışır. Elementor Pro şablonlarıyla uyumlu.', 'velocity-storefront' ) . '</p>';
 		echo '</td></tr>';
-
 		echo '</tbody></table>';
+		$this->card_close();
+
 		submit_button( __( 'Ayarları Kaydet', 'velocity-storefront' ) );
 		echo '</form>';
 
-		// --- Türkiye varsayılanları ---
-		echo '<hr><h2>' . esc_html__( 'Hızlı Kurulum', 'velocity-storefront' ) . '</h2>';
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin-right:12px">';
+		echo '</div>'; // panel
+	}
+
+	/* =====================================================================
+	 * Sekme 2 — Görünüm (sütun sayıları + hizmet kartları)
+	 * ================================================================== */
+
+	private function tab_appearance( $active ) {
+		$this->panel_open( 'appearance', $active );
+
+		$plugin   = VST_Plugin::instance();
+		$settings = ( $plugin && $plugin->settings ) ? $plugin->settings : null;
+		$cols     = $settings ? $settings->columns() : array( 'desktop' => 4, 'tablet' => 3, 'mobile' => 2 );
+		$services = $settings ? $settings->services() : array();
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		wp_nonce_field( 'vst_save_appearance' );
+		echo '<input type="hidden" name="action" value="vst_save_appearance">';
+
+		$this->card_open(
+			__( 'Katalog Izgarası', 'velocity-storefront' ),
+			__( 'Kategori ve arama sayfalarında bir satırda kaç ürün görüneceğini belirler. Her cihaz için 1–6 arası bir değer girin.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
+		$this->columns_row( __( 'Masaüstü', 'velocity-storefront' ), 'vst_columns_desktop', $cols['desktop'], __( 'Geniş ekran (≥1200px). Önerilen: 4', 'velocity-storefront' ) );
+		$this->columns_row( __( 'Tablet', 'velocity-storefront' ), 'vst_columns_tablet', $cols['tablet'], __( 'Orta ekran (768–1199px). Önerilen: 3', 'velocity-storefront' ) );
+		$this->columns_row( __( 'Mobil', 'velocity-storefront' ), 'vst_columns_mobile', $cols['mobile'], __( 'Dar ekran (<768px). Önerilen: 2', 'velocity-storefront' ) );
+		echo '</tbody></table>';
+		$this->card_close();
+
+		$this->card_open(
+			__( 'Hizmet Kartları', 'velocity-storefront' ),
+			__( 'Ürün detay sayfasında fiyatın altında görünen güven/avantaj rozetleri (ör. "Aynı gün kargo"). Boş bıraktığınız satırlar gösterilmez; en fazla 6 kart.', 'velocity-storefront' )
+		);
+		echo '<div class="vst-repeater">';
+		echo '<div class="vst-repeater__head"><span>' . esc_html__( 'İkon', 'velocity-storefront' ) . '</span><span>' . esc_html__( 'Başlık', 'velocity-storefront' ) . '</span><span>' . esc_html__( 'Açıklama', 'velocity-storefront' ) . '</span></div>';
+		for ( $i = 0; $i < VST_Settings::MAX_SERVICES; $i++ ) {
+			$row = isset( $services[ $i ] ) ? $services[ $i ] : array( 'icon' => '', 'title' => '', 'text' => '' );
+			echo '<div class="vst-repeater__row">';
+			printf( '<select name="vst_services[%d][icon]">', (int) $i );
+			foreach ( $this->icon_labels() as $key => $label ) {
+				printf(
+					'<option value="%s"%s>%s</option>',
+					esc_attr( $key ),
+					selected( $row['icon'], $key, false ),
+					esc_html( $label )
+				);
+			}
+			echo '</select>';
+			printf(
+				'<input type="text" name="vst_services[%1$d][title]" value="%2$s" placeholder="%3$s">',
+				(int) $i,
+				esc_attr( $row['title'] ),
+				esc_attr__( 'Aynı gün kargo', 'velocity-storefront' )
+			);
+			printf(
+				'<input type="text" name="vst_services[%1$d][text]" value="%2$s" placeholder="%3$s">',
+				(int) $i,
+				esc_attr( $row['text'] ),
+				esc_attr__( '16:00\'a kadar verilen siparişler bugün çıkar', 'velocity-storefront' )
+			);
+			echo '</div>';
+		}
+		echo '</div>';
+		$this->card_close();
+
+		submit_button( __( 'Görünümü Kaydet', 'velocity-storefront' ) );
+		echo '</form>';
+
+		echo '</div>'; // panel
+	}
+
+	/** İkon anahtarı => Türkçe etiket. */
+	private function icon_labels() {
+		return array(
+			'truck'   => __( 'Kamyon — kargo / teslimat', 'velocity-storefront' ),
+			'box'     => __( 'Kutu — paketleme / stok', 'velocity-storefront' ),
+			'refresh' => __( 'Yenile — iade / değişim', 'velocity-storefront' ),
+			'shield'  => __( 'Kalkan — güvenli alışveriş', 'velocity-storefront' ),
+			'card'    => __( 'Kart — ödeme / taksit', 'velocity-storefront' ),
+			'headset' => __( 'Kulaklık — destek hattı', 'velocity-storefront' ),
+		);
+	}
+
+	/** Sütun sayısı satırı (1–6). */
+	private function columns_row( $label, $name, $value, $desc ) {
+		printf(
+			'<tr><th><label for="%1$s">%2$s</label></th><td>'
+			. '<input type="number" min="%5$d" max="%6$d" step="1" name="%1$s" id="%1$s" value="%3$s" class="small-text">'
+			. ' <span class="description">%4$s</span></td></tr>',
+			esc_attr( $name ),
+			esc_html( $label ),
+			esc_attr( $value ),
+			esc_html( $desc ),
+			(int) VST_Settings::MIN_COLUMNS,
+			(int) VST_Settings::MAX_COLUMNS
+		);
+	}
+
+	/* =====================================================================
+	 * Sekme 3 — İçerik (prosedür sekmeleri)
+	 * ================================================================== */
+
+	private function tab_content( $active ) {
+		$this->panel_open( 'content', $active );
+
+		$plugin   = VST_Plugin::instance();
+		$settings = ( $plugin && $plugin->settings ) ? $plugin->settings : null;
+		$tabs     = $settings ? $settings->policy_tabs() : VST_Settings::default_policy_tabs();
+
+		$labels = array(
+			'shipping' => array(
+				__( 'Kargo ve Teslimat', 'velocity-storefront' ),
+				__( 'Kaç günde kargoya verildiği, hangi firmayla gönderildiği, teslimat süresi.', 'velocity-storefront' ),
+			),
+			'returns'  => array(
+				__( 'İade ve Değişim', 'velocity-storefront' ),
+				__( 'İade süresi, kimin kargo ücretini ödediği, hangi ürünlerin iade edilemediği.', 'velocity-storefront' ),
+			),
+			'bulk'     => array(
+				__( 'Toplu Alım', 'velocity-storefront' ),
+				__( 'Kurumsal/toptan alımda indirim koşulları ve iletişim yolu.', 'velocity-storefront' ),
+			),
+		);
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		wp_nonce_field( 'vst_save_content' );
+		echo '<input type="hidden" name="action" value="vst_save_content">';
+
+		$this->card_open(
+			__( 'Prosedür Sekmeleri', 'velocity-storefront' ),
+			__( 'Ürün detay sayfasının altındaki sekmelerde gösterilir. Her sekmenin başlığını değiştirebilir, içeriğine temel HTML (paragraf, liste, kalın) yazabilirsiniz. Boş içerikli sekme gösterilmez.', 'velocity-storefront' )
+		);
+
+		foreach ( VST_Settings::POLICY_KEYS as $key ) {
+			$title   = isset( $tabs[ $key ]['title'] ) ? $tabs[ $key ]['title'] : '';
+			$content = isset( $tabs[ $key ]['content'] ) ? $tabs[ $key ]['content'] : '';
+			echo '<div class="vst-policy">';
+			echo '<h3>' . esc_html( $labels[ $key ][0] ) . '</h3>';
+			echo '<p class="description">' . esc_html( $labels[ $key ][1] ) . '</p>';
+			printf(
+				'<p><label for="vst_policy_%1$s_title">%2$s</label><br>'
+				. '<input type="text" id="vst_policy_%1$s_title" name="vst_policy_tabs[%1$s][title]" value="%3$s" class="regular-text"></p>',
+				esc_attr( $key ),
+				esc_html__( 'Sekme başlığı', 'velocity-storefront' ),
+				esc_attr( $title )
+			);
+			printf(
+				'<p><label for="vst_policy_%1$s_content">%2$s</label><br>'
+				. '<textarea id="vst_policy_%1$s_content" name="vst_policy_tabs[%1$s][content]" rows="6" class="large-text code">%3$s</textarea></p>',
+				esc_attr( $key ),
+				esc_html__( 'İçerik', 'velocity-storefront' ),
+				esc_textarea( $content )
+			);
+			echo '</div>';
+		}
+
+		$this->card_close();
+
+		submit_button( __( 'İçeriği Kaydet', 'velocity-storefront' ) );
+		echo '</form>';
+
+		echo '</div>'; // panel
+	}
+
+	/* =====================================================================
+	 * Sekme 4 — Merchant feed
+	 * ================================================================== */
+
+	private function tab_merchant( $active ) {
+		$this->panel_open( 'merchant', $active );
+
+		$plugin = VST_Plugin::instance();
+		$st     = ( $plugin && $plugin->settings ) ? $plugin->settings->all() : array();
+		$on     = ! empty( $st['merchant_enabled'] );
+		$gcat   = isset( $st['merchant_google_category'] ) ? (string) $st['merchant_google_category'] : '';
+		$brand  = isset( $st['merchant_brand_fallback'] ) ? (string) $st['merchant_brand_fallback'] : '';
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		wp_nonce_field( 'vst_save_merchant' );
+		echo '<input type="hidden" name="action" value="vst_save_merchant">';
+
+		$this->card_open(
+			__( 'Google Merchant Feed', 'velocity-storefront' ),
+			__( 'Ürünlerinizi Google Alışveriş\'e gönderen ürün akışı. Aşağıdaki alanlar, üründe karşılığı boş olduğunda kullanılacak varsayılanlardır.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
+
+		echo '<tr><th>' . esc_html__( 'Feed', 'velocity-storefront' ) . '</th><td>';
+		printf(
+			'<label><input type="checkbox" name="vst_merchant_enabled" value="1"%s> %s</label>',
+			checked( $on, true, false ),
+			esc_html__( 'Merchant ürün akışını etkinleştir', 'velocity-storefront' )
+		);
+		echo '<p class="description">' . esc_html__( 'Kapalıyken akış adresi yayınlanmaz.', 'velocity-storefront' ) . '</p>';
+		echo '</td></tr>';
+
+		printf(
+			'<tr><th><label for="vst_merchant_google_category">%s</label></th><td>'
+			. '<input type="text" id="vst_merchant_google_category" name="vst_merchant_google_category" value="%s" class="regular-text" placeholder="%s">'
+			. '<p class="description">%s</p></td></tr>',
+			esc_html__( 'Varsayılan Google kategorisi', 'velocity-storefront' ),
+			esc_attr( $gcat ),
+			esc_attr__( 'ör. 469 veya Home & Garden > Kitchen', 'velocity-storefront' ),
+			esc_html__( 'Google ürün taksonomisindeki kategori kimliği ya da tam yolu. Ürününde ayrıca belirtilmemişse bu kullanılır.', 'velocity-storefront' )
+		);
+
+		printf(
+			'<tr><th><label for="vst_merchant_brand_fallback">%s</label></th><td>'
+			. '<input type="text" id="vst_merchant_brand_fallback" name="vst_merchant_brand_fallback" value="%s" class="regular-text" placeholder="%s">'
+			. '<p class="description">%s</p></td></tr>',
+			esc_html__( 'Yedek marka', 'velocity-storefront' ),
+			esc_attr( $brand ),
+			esc_attr( get_bloginfo( 'name' ) ),
+			esc_html__( 'Markası girilmemiş ürünler akışta bu marka ile gönderilir — Google marka alanını zorunlu tutar.', 'velocity-storefront' )
+		);
+
+		echo '</tbody></table>';
+		$this->card_close();
+
+		$this->card_open(
+			__( 'Akış Adresi', 'velocity-storefront' ),
+			__( 'Google Merchant Center\'a ekleyeceğiniz adres. Adres gizli bir anahtar içerir; herkese açık paylaşmayın.', 'velocity-storefront' )
+		);
+		// Adresin TEK doğru kaynağı Merchant modülüdür (token'ı da o üretir) — burada biçim TAHMİN
+		// ETMEYİZ, yoksa panelde çalışmayan bir adres gösterirdik.
+		$plugin   = VST_Plugin::instance();
+		$feed_url = ( $plugin && ! empty( $plugin->merchant ) && method_exists( $plugin->merchant, 'feed_url' ) )
+			? (string) $plugin->merchant->feed_url()
+			: '';
+		if ( '' !== $feed_url ) {
+			printf(
+				'<p><input type="text" class="large-text code" readonly onfocus="this.select()" value="%s"></p>',
+				esc_attr( $feed_url )
+			);
+		} else {
+			echo '<p class="vst-empty">' . esc_html__( 'Akış anahtarı henüz yok — Velocity SaaS panelinden üretilecek.', 'velocity-storefront' ) . '</p>';
+		}
+		$this->card_close();
+
+		submit_button( __( 'Merchant Ayarlarını Kaydet', 'velocity-storefront' ) );
+		echo '</form>';
+
+		echo '</div>'; // panel
+	}
+
+	/* =====================================================================
+	 * Sekme 5 — Kurulum (TR varsayılanları + stack)
+	 * ================================================================== */
+
+	private function tab_setup( $active ) {
+		$this->panel_open( 'setup', $active );
+
+		$this->card_open(
+			__( 'Hızlı Kurulum', 'velocity-storefront' ),
+			__( 'Türkiye\'ye satış yapan bir mağaza için para birimi, ülke ve KDV ayarlarını tek tıkla uygular.', 'velocity-storefront' )
+		);
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'vst_apply_tr_defaults' );
 		echo '<input type="hidden" name="action" value="vst_apply_tr_defaults">';
 		submit_button( __( 'Türkiye Varsayılanlarını Uygula', 'velocity-storefront' ), 'secondary', 'submit', false );
 		echo ' <span class="description">' . esc_html__( 'TRY · Türkiye · yalnız TR satış · KDV dahil.', 'velocity-storefront' ) . '</span>';
 		echo '</form>';
+		$this->card_close();
 
-		// --- Provisioning ---
-		echo '<hr><h2>' . esc_html__( 'Stack Kurulumu', 'velocity-storefront' ) . '</h2>';
+		$this->card_open(
+			__( 'Stack Kurulumu', 'velocity-storefront' ),
+			__( 'Mağazanın çalışması için gereken eklentileri kurar ve etkinleştirir. Yukarıdaki durum kartlarında eksik görünenler tamamlanır.', 'velocity-storefront' )
+		);
 		echo '<p class="description">' . esc_html__( 'WooCommerce + Elementor + ProElements + SeoPress + Classic Editor + Astra kurar/etkinleştirir.', 'velocity-storefront' ) . '</p>';
-		$this->render_stack_state();
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'vst_provision' );
 		echo '<input type="hidden" name="action" value="vst_provision">';
-		echo '<label><input type="checkbox" name="switch_theme" value="1" checked> ' . esc_html__( 'Kurulumdan sonra temayı Astra yap', 'velocity-storefront' ) . '</label><br><br>';
+		echo '<p><label><input type="checkbox" name="switch_theme" value="1" checked> ' . esc_html__( 'Kurulumdan sonra temayı Astra yap', 'velocity-storefront' ) . '</label></p>';
 		submit_button( __( 'Stack\'i Kur', 'velocity-storefront' ), 'primary', 'submit', false );
 		echo ' <span class="description">' . esc_html__( 'Birkaç dakika sürebilir (indirme + kurulum).', 'velocity-storefront' ) . '</span>';
 		echo '</form>';
+		$this->card_close();
 
-		echo '</div>';
+		echo '</div>'; // panel
 	}
 
 	private function row( $label, $name, $value, $placeholder = '' ) {
@@ -175,28 +613,9 @@ class VST_Admin {
 		);
 	}
 
-	private function render_stack_state() {
-		require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		$items = array(
-			'WooCommerce'    => class_exists( 'WooCommerce' ),
-			'Elementor'      => defined( 'ELEMENTOR_VERSION' ),
-			'ProElements/Pro' => defined( 'ELEMENTOR_PRO_VERSION' ),
-			'SeoPress'       => defined( 'SEOPRESS_VERSION' ) || is_plugin_active( 'wp-seopress/seopress.php' ),
-			'Classic Editor' => is_plugin_active( 'classic-editor/classic-editor.php' ),
-		);
-		// Aktif tema: sabit 'astra' kontrolü yanıltıcıydı (Velocity teması kuruluyken bile ⬜ gösteriyordu).
-		$active_theme = wp_get_theme();
-		$items[ sprintf( __( 'Aktif tema: %s', 'velocity-storefront' ), $active_theme->get( 'Name' ) ) ] = true;
-		echo '<ul style="margin:8px 0 16px">';
-		foreach ( $items as $label => $ok ) {
-			printf(
-				'<li>%s <strong>%s</strong></li>',
-				$ok ? '✅' : '⬜',
-				esc_html( $label )
-			);
-		}
-		echo '</ul>';
-	}
+	/* =====================================================================
+	 * Kaydetme işleyicileri
+	 * ================================================================== */
 
 	/** Kaydet: mağaza/para/vergi/kargo → WooCommerce option'ları. */
 	public function handle_save_store() {
@@ -241,7 +660,77 @@ class VST_Admin {
 			}
 		}
 
-		$this->redirect( array( 'saved' => 1 ) );
+		$this->redirect( array( 'saved' => 1, 'tab' => 'general' ) );
+	}
+
+	/** Kaydet: katalog sütunları + hizmet kartları. */
+	public function handle_save_appearance() {
+		check_admin_referer( 'vst_save_appearance' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'Yetkiniz yok.', 'velocity-storefront' ) );
+		}
+
+		$plugin = VST_Plugin::instance();
+		if ( $plugin && $plugin->settings ) {
+			$st = $plugin->settings->all();
+
+			$st['columns_desktop'] = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_desktop'] ?? 4 ), 4 );
+			$st['columns_tablet']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_tablet'] ?? 3 ), 3 );
+			$st['columns_mobile']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_mobile'] ?? 2 ), 2 );
+
+			// Ham dizi doğrudan sanitizasyona gider; boş satırlar orada elenir.
+			$raw            = isset( $_POST['vst_services'] ) ? wp_unslash( $_POST['vst_services'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_services içinde alan alan temizleniyor.
+			$st['services'] = VST_Settings::sanitize_services( $raw );
+
+			update_option( VST_Settings::OPTION, $st, false );
+			if ( class_exists( 'VST_Cache' ) ) {
+				VST_Cache::purge_all();
+			}
+		}
+
+		$this->redirect( array( 'saved' => 1, 'tab' => 'appearance' ) );
+	}
+
+	/** Kaydet: prosedür sekmeleri. */
+	public function handle_save_content() {
+		check_admin_referer( 'vst_save_content' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'Yetkiniz yok.', 'velocity-storefront' ) );
+		}
+
+		$plugin = VST_Plugin::instance();
+		if ( $plugin && $plugin->settings ) {
+			$st  = $plugin->settings->all();
+			$raw = isset( $_POST['vst_policy_tabs'] ) ? wp_unslash( $_POST['vst_policy_tabs'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_policy_tabs içinde başlık/içerik temizleniyor.
+
+			$st['policy_tabs'] = VST_Settings::sanitize_policy_tabs( $raw, isset( $st['policy_tabs'] ) ? $st['policy_tabs'] : array() );
+
+			update_option( VST_Settings::OPTION, $st, false );
+			if ( class_exists( 'VST_Cache' ) ) {
+				VST_Cache::purge_all();
+			}
+		}
+
+		$this->redirect( array( 'saved' => 1, 'tab' => 'content' ) );
+	}
+
+	/** Kaydet: Merchant feed alanları (feed'in kendi option'ına DOKUNMAZ). */
+	public function handle_save_merchant() {
+		check_admin_referer( 'vst_save_merchant' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'Yetkiniz yok.', 'velocity-storefront' ) );
+		}
+
+		$plugin = VST_Plugin::instance();
+		if ( $plugin && $plugin->settings ) {
+			$st                             = $plugin->settings->all();
+			$st['merchant_enabled']         = ! empty( $_POST['vst_merchant_enabled'] );
+			$st['merchant_google_category'] = sanitize_text_field( wp_unslash( $_POST['vst_merchant_google_category'] ?? '' ) );
+			$st['merchant_brand_fallback']  = sanitize_text_field( wp_unslash( $_POST['vst_merchant_brand_fallback'] ?? '' ) );
+			update_option( VST_Settings::OPTION, $st, false );
+		}
+
+		$this->redirect( array( 'saved' => 1, 'tab' => 'merchant' ) );
 	}
 
 	/** Türkiye varsayılanları. */
@@ -258,7 +747,7 @@ class VST_Admin {
 		update_option( 'woocommerce_calc_taxes', 'yes' );
 		update_option( 'woocommerce_prices_include_tax', 'yes' );
 		update_option( 'woocommerce_price_num_decimals', 2 );
-		$this->redirect( array( 'saved' => 1 ) );
+		$this->redirect( array( 'saved' => 1, 'tab' => 'setup' ) );
 	}
 
 	/** Stack kur (admin butonu). */
@@ -288,7 +777,7 @@ class VST_Admin {
 		if ( $errors ) {
 			set_transient( 'vst_provision_errors', $errors, 5 * MINUTE_IN_SECONDS );
 		}
-		$this->redirect( array( 'provisioned' => $errors ? 0 : 1 ) );
+		$this->redirect( array( 'provisioned' => $errors ? 0 : 1, 'tab' => 'setup' ) );
 	}
 
 	/** "Türkiye" kargo bölgesi + sabit/ücretsiz yöntemleri (yoksa) oluştur. */

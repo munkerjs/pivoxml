@@ -49,7 +49,7 @@ class VST_Builder {
 	 */
 	public function reset_store( WP_REST_Request $r ) {
 		$slugs = $r->get_param( 'slugs' );
-		$default = array( 'ana-sayfa', 'magaza', 'hakkimizda', 'iletisim', 'mesafeli-satis-sozlesmesi', 'on-bilgilendirme', 'gizlilik-politikasi', 'iade-ve-iptal-kosullari', 'cerez-politikasi', 'odeme-ve-teslimat', 'cok-satanlar', 'yeni-urunler', 'firsat-urunleri' );
+		$default = array( 'ana-sayfa', 'magaza', 'hakkimizda', 'iletisim', 'mesafeli-satis-sozlesmesi', 'on-bilgilendirme', 'gizlilik-politikasi', 'iade-ve-iptal-kosullari', 'cerez-politikasi', 'odeme-ve-teslimat', 'cok-satanlar', 'yeni-urunler', 'firsat-urunleri', 'siparis-takip' );
 		$slugs = ( is_array( $slugs ) && $slugs ) ? array_map( 'sanitize_title', $slugs ) : $default;
 
 		$pages = 0;
@@ -62,7 +62,7 @@ class VST_Builder {
 		}
 
 		$menus = 0;
-		foreach ( array( 'Ana Menü', 'Footer' ) as $name ) {
+		foreach ( array( 'Ana Menü', 'Footer', 'Kategoriler', 'Üst Şerit Sol', 'Üst Şerit Sağ' ) as $name ) {
 			$term = get_term_by( 'name', $name, 'nav_menu' );
 			if ( $term && ! is_wp_error( $term ) ) {
 				wp_delete_nav_menu( $term->term_id );
