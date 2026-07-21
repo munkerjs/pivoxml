@@ -517,7 +517,7 @@ function ListEditor<T>({ items, onChange, render, empty, addLabel, max }: {
           <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={() => onChange(items.filter((_, i) => i !== idx))}><Trash2 className="size-4" /></Button>
         </div>
       ))}
-      <Button variant="outline" size="sm" disabled={max ? items.length >= max : false} onClick={() => onChange([...items, empty])}><Plus className="size-4" /> {addLabel}</Button>
+      <Button variant="outline" size="sm" disabled={max ? items.length >= max : false} onClick={() => onChange([...items, JSON.parse(JSON.stringify(empty))])}><Plus className="size-4" /> {addLabel}</Button>
     </div>
   );
 }
