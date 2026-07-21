@@ -1,0 +1,87 @@
+<?php
+/**
+ * Tema kurulumu: destekler, menü konumları, widget alanları.
+ *
+ * @package VelocityTheme
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+add_action( 'after_setup_theme', 'vt_setup' );
+function vt_setup() {
+	load_theme_textdomain( 'velocity-theme', VT_DIR . '/languages' );
+
+	add_theme_support( 'title-tag' );
+	add_theme_support( 'post-thumbnails' );
+	add_theme_support( 'automatic-feed-links' );
+	add_theme_support( 'custom-logo', array( 'height' => 60, 'width' => 240, 'flex-height' => true, 'flex-width' => true ) );
+	add_theme_support( 'html5', array( 'search-form', 'comment-form', 'comment-list', 'gallery', 'caption', 'style', 'script', 'navigation-widgets' ) );
+	add_theme_support( 'align-wide' );
+	add_theme_support( 'responsive-embeds' );
+	add_theme_support( 'editor-styles' );
+	add_theme_support( 'customize-selective-refresh-widgets' );
+
+	// WooCommerce — şablonları biz override etmiyoruz; WC kendi şablonlarıyla render etsin.
+	add_theme_support( 'woocommerce', array(
+		'thumbnail_image_width' => 400,
+		'single_image_width'    => 800,
+		'product_grid'          => array( 'default_columns' => 4, 'min_columns' => 2, 'max_columns' => 5 ),
+	) );
+	add_theme_support( 'wc-product-gallery-zoom' );
+	add_theme_support( 'wc-product-gallery-lightbox' );
+	add_theme_support( 'wc-product-gallery-slider' );
+
+	register_nav_menus( array(
+		'primary'     => __( 'Ana Menü (header)', 'velocity-theme' ),
+		'topbar'      => __( 'Üst Bar Menüsü', 'velocity-theme' ),
+		'footer_menu' => __( 'Footer Menüsü', 'velocity-theme' ),
+	) );
+}
+
+/** Elementor + genel içerik genişliği. */
+add_action( 'after_setup_theme', 'vt_content_width', 0 );
+function vt_content_width() {
+	$GLOBALS['content_width'] = 1280;
+}
+
+add_action( 'widgets_init', 'vt_widgets' );
+function vt_widgets() {
+	register_sidebar( array(
+		'name'          => __( 'Mağaza Kenar Çubuğu', 'velocity-theme' ),
+		'id'            => 'shop-sidebar',
+		'description'   => __( 'Ürün arşivlerinde (kategori/mağaza) görünen filtre alanı.', 'velocity-theme' ),
+		'before_widget' => '<div id="%1$s" class="vt-widget %2$s">',
+		'after_widget'  => '</div>',
+		'before_title'  => '<h4 class="vt-widget-title">',
+		'after_title'   => '</h4>',
+	) );
+	register_sidebar( array(
+		'name'          => __( 'Blog Kenar Çubuğu', 'velocity-theme' ),
+		'id'            => 'blog-sidebar',
+		'before_widget' => '<div id="%1$s" class="vt-widget %2$s">',
+		'after_widget'  => '</div>',
+		'before_title'  => '<h4 class="vt-widget-title">',
+		'after_title'   => '</h4>',
+	) );
+}
+
+/** Body class: düzen bilgisi (CSS için). */
+add_filter( 'body_class', 'vt_body_class' );
+function vt_body_class( $c ) {
+	$c[] = 'vt-theme';
+	if ( function_exists( 'is_woocommerce' ) && ( is_woocommerce() || is_cart() || is_checkout() || is_account_page() ) ) {
+		$c[] = 'vt-woo';
+	}
+	return $c;
+}
+
+/** Elementor'un tam-genişlik/canvas şablonlarıyla uyum: tema sarmalayıcısı ekleme. */
+add_filter( 'vt_use_wrapper', 'vt_wrapper_for_elementor' );
+function vt_wrapper_for_elementor( $use ) {
+	if ( function_exists( 'elementor_theme_do_location' ) ) {
+		return $use;
+	}
+	return $use;
+}

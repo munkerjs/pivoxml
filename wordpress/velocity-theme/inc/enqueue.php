@@ -1,0 +1,60 @@
+<?php
+/**
+ * Varlıklar: tema CSS/JS + marka renk değişkenleri + Google Fonts.
+ *
+ * @package VelocityTheme
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+add_action( 'wp_enqueue_scripts', 'vt_enqueue' );
+function vt_enqueue() {
+	$b = vt_brand();
+
+	// Google Fonts (marka tipografisi) — tek istek, display=swap.
+	$fams = array_unique( array_filter( array( $b['heading_font'], $b['body_font'] ) ) );
+	if ( $fams ) {
+		$q = array();
+		foreach ( $fams as $f ) {
+			$q[] = 'family=' . rawurlencode( $f ) . ':wght@400;500;600;700;800';
+		}
+		wp_enqueue_style( 'vt-fonts', 'https://fonts.googleapis.com/css2?' . implode( '&', $q ) . '&display=swap', array(), null );
+	}
+
+	wp_enqueue_style( 'vt-theme', VT_URI . '/assets/theme.css', array(), VT_VERSION );
+	wp_add_inline_style( 'vt-theme', vt_css_vars() );
+
+	wp_enqueue_script( 'vt-theme', VT_URI . '/assets/theme.js', array( 'jquery' ), VT_VERSION, true );
+	wp_localize_script( 'vt-theme', 'VT', array(
+		'cartUrl'  => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/sepet' ),
+		'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
+	) );
+
+	if ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {
+		wp_enqueue_script( 'comment-reply' );
+	}
+}
+
+/** Marka renkleri + tipografi → CSS değişkenleri. */
+function vt_css_vars() {
+	$b = vt_brand();
+	return sprintf(
+		':root{--vt-accent:%1$s;--vt-accent-ink:%2$s;--vt-primary:%3$s;--vt-primary-ink:%4$s;--vt-bg:%5$s;--vt-text:%6$s;--vt-font-h:%7$s;--vt-font-b:%8$s;}',
+		esc_attr( $b['accent'] ),
+		esc_attr( vt_contrast( $b['accent'] ) ),
+		esc_attr( $b['primary'] ),
+		esc_attr( vt_contrast( $b['primary'] ) ),
+		esc_attr( $b['bg'] ),
+		esc_attr( $b['text'] ),
+		"'" . esc_attr( $b['heading_font'] ) . "',system-ui,sans-serif",
+		"'" . esc_attr( $b['body_font'] ) . "',system-ui,sans-serif"
+	);
+}
+
+/** Editör tarafında da aynı stil (blok editör). */
+add_action( 'admin_init', 'vt_editor_styles' );
+function vt_editor_styles() {
+	add_editor_style( 'assets/theme.css' );
+}

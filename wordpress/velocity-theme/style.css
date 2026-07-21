@@ -1,0 +1,18 @@
+/*
+Theme Name: Velocity Storefront
+Theme URI: https://pivoxml.com
+Author: Velocity
+Author URI: https://pivoxml.com
+Description: Velocity SaaS için modern, dönüşüm odaklı WooCommerce teması. Hızlı, hafif ve tamamen SaaS'ten yapılandırılabilir: özel header (kategori mega-menü + arama + sepet), sağdan sepet, WoodMart tarzı ürün kartları ve ürün detayı. Elementor + WooCommerce uyumlu.
+Version: 1.0.0
+Requires at least: 6.0
+Tested up to: 6.7
+Requires PHP: 7.4
+License: GPL-2.0-or-later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+Text Domain: velocity-theme
+Tags: e-commerce, woocommerce, one-column, custom-logo, custom-menu, featured-images, translation-ready
+*/
+
+/* Gerçek stiller assets/theme.css dosyasındadır (functions.php ile enqueue edilir).
+   Bu dosya WordPress'in tema başlığını okuması için gereklidir. */

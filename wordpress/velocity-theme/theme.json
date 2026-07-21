@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 2,
+  "settings": {
+    "appearanceTools": true,
+    "layout": { "contentSize": "1280px", "wideSize": "1440px" },
+    "color": {
+      "custom": true,
+      "customGradient": false,
+      "palette": [
+        { "slug": "accent", "color": "#e11d48", "name": "Vurgu" },
+        { "slug": "primary", "color": "#1f2937", "name": "Birincil" },
+        { "slug": "text", "color": "#111827", "name": "Metin" },
+        { "slug": "muted", "color": "#6b7280", "name": "İkincil Metin" },
+        { "slug": "line", "color": "#e9ebee", "name": "Çizgi" },
+        { "slug": "soft", "color": "#f5f6f7", "name": "Yumuşak Zemin" },
+        { "slug": "base", "color": "#ffffff", "name": "Zemin" }
+      ]
+    },
+    "typography": {
+      "customFontSize": true,
+      "lineHeight": true,
+      "fontSizes": [
+        { "slug": "small", "size": "13px", "name": "Küçük" },
+        { "slug": "medium", "size": "15px", "name": "Normal" },
+        { "slug": "large", "size": "20px", "name": "Büyük" },
+        { "slug": "x-large", "size": "28px", "name": "Çok Büyük" }
+      ]
+    },
+    "spacing": { "padding": true, "margin": true, "units": ["px", "rem", "%", "vw"] }
+  },
+  "styles": {
+    "color": { "background": "var(--vt-bg, #ffffff)", "text": "var(--vt-text, #111827)" },
+    "typography": { "fontFamily": "var(--vt-font-b, system-ui, sans-serif)", "fontSize": "15px", "lineHeight": "1.6" },
+    "elements": {
+      "link": { "color": { "text": "var(--vt-accent, #e11d48)" } },
+      "h1": { "typography": { "fontFamily": "var(--vt-font-h, system-ui, sans-serif)", "fontWeight": "800" } },
+      "h2": { "typography": { "fontFamily": "var(--vt-font-h, system-ui, sans-serif)", "fontWeight": "800" } },
+      "h3": { "typography": { "fontFamily": "var(--vt-font-h, system-ui, sans-serif)", "fontWeight": "700" } },
+      "button": {
+        "color": { "background": "var(--vt-accent, #e11d48)", "text": "var(--vt-accent-ink, #ffffff)" },
+        "border": { "radius": "8px" },
+        "typography": { "fontWeight": "700" }
+      }
+    }
+  }
+}

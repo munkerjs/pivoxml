@@ -1,0 +1,113 @@
+<?php
+/**
+ * Yapılandırma köprüsü — Velocity SaaS eklentisinin yazdığı option'ları okur.
+ * Eklenti yoksa makul varsayılanlarla çalışır (tema tek başına da ayakta).
+ *
+ * @package VelocityTheme
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/** Marka renkleri + tipografi (eklenti: vst_settings.brand_kit / vst_theme). */
+function vt_brand() {
+	static $cache = null;
+	if ( null !== $cache ) {
+		return $cache;
+	}
+	$s   = get_option( 'vst_settings', array() );
+	$kit = ( is_array( $s ) && ! empty( $s['brand_kit'] ) && is_array( $s['brand_kit'] ) ) ? $s['brand_kit'] : array();
+	$t   = get_option( 'vst_theme', array() );
+	$t   = is_array( $t ) ? $t : array();
+
+	$hex = static function ( $v, $fb ) {
+		$v = is_string( $v ) ? trim( $v ) : '';
+		if ( '' === $v ) {
+			return $fb;
+		}
+		$v = ( '#' === $v[0] ) ? $v : '#' . $v;
+		return preg_match( '/^#[0-9a-fA-F]{3,8}$/', $v ) ? $v : $fb;
+	};
+
+	$cache = array(
+		'accent'  => $hex( $kit['accent'] ?? '', '#e11d48' ),
+		'primary' => $hex( $kit['primary'] ?? '', '#1f2937' ),
+		'bg'      => $hex( $kit['bg'] ?? '', '#ffffff' ),
+		'text'    => $hex( $kit['text'] ?? '', '#111827' ),
+		'heading_font' => isset( $t['heading_font'] ) && is_string( $t['heading_font'] ) && $t['heading_font'] ? $t['heading_font'] : 'Poppins',
+		'body_font'    => isset( $t['body_font'] ) && is_string( $t['body_font'] ) && $t['body_font'] ? $t['body_font'] : 'Inter',
+	);
+	return $cache;
+}
+
+/** Header yapılandırması (eklenti: vst_header). */
+function vt_header_conf() {
+	$c = get_option( 'vst_header', array() );
+	$c = is_array( $c ) ? $c : array();
+	return wp_parse_args( $c, array(
+		'sticky'             => true,
+		'show_wishlist'      => true,
+		'show_compare'       => false,
+		'cats_label'         => __( 'Tüm Kategoriler', 'velocity-theme' ),
+		'search_placeholder' => __( 'Ürünleri ara', 'velocity-theme' ),
+		'topbar_text'        => '',
+		'topbar_enabled'     => true,
+	) );
+}
+
+/** Footer yapılandırması (eklenti: vst_footer). */
+function vt_footer_conf() {
+	$c = get_option( 'vst_footer', array() );
+	$c = is_array( $c ) ? $c : array();
+	return wp_parse_args( $c, array(
+		'about'     => get_bloginfo( 'description' ),
+		'address'   => get_option( 'woocommerce_store_address', '' ),
+		'phones'    => array(),
+		'email'     => get_option( 'admin_email' ),
+		'hours'     => '',
+		'copyright' => sprintf( '© %s – %s. %s', gmdate( 'Y' ), get_bloginfo( 'name' ), __( 'Tüm Hakları Saklıdır.', 'velocity-theme' ) ),
+		'social'    => array(),
+		'payments'  => array( 'paytr', 'mastercard', 'visa', 'amex', 'troy' ),
+	) );
+}
+
+/** Arka plana göre okunur metin rengi (WCAG luminance) — buton/başlık kontrastı. */
+function vt_contrast( $hex ) {
+	$h = ltrim( (string) $hex, '#' );
+	if ( 3 === strlen( $h ) ) {
+		$h = $h[0] . $h[0] . $h[1] . $h[1] . $h[2] . $h[2];
+	}
+	if ( strlen( $h ) < 6 ) {
+		return '#ffffff';
+	}
+	$lin = static function ( $c ) {
+		$c = $c / 255;
+		return $c <= 0.03928 ? $c / 12.92 : pow( ( $c + 0.055 ) / 1.055, 2.4 );
+	};
+	$r = $lin( hexdec( substr( $h, 0, 2 ) ) );
+	$g = $lin( hexdec( substr( $h, 2, 2 ) ) );
+	$b = $lin( hexdec( substr( $h, 4, 2 ) ) );
+	$l = 0.2126 * $r + 0.7152 * $g + 0.0722 * $b;
+	return $l > 0.42 ? '#111827' : '#ffffff';
+}
+
+/** Basit inline SVG ikon seti (font bağımlılığı yok). */
+function vt_icon( $name ) {
+	$svg = array(
+		'search'    => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>',
+		'user'      => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
+		'heart'     => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-4.5-9.5-9C1 9 2.5 5.5 6 5.5c2 0 3.2 1.2 4 2.3.8-1.1 2-2.3 4-2.3 3.5 0 5 3.5 3.5 6.5C19 16.5 12 21 12 21z"/></svg>',
+		'compare'   => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>',
+		'cart'      => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M2 3h3l2.5 12.5a2 2 0 0 0 2 1.5h7.5a2 2 0 0 0 2-1.5L22 7H6"/></svg>',
+		'menu'      => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>',
+		'chevron'   => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>',
+		'chevron-r' => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>',
+		'close'     => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+		'pin'       => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-5.5-7-11a7 7 0 0 1 14 0c0 5.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+		'phone'     => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.6A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.6a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.5-1.2a2 2 0 0 1 2.1-.4c.8.3 1.7.6 2.6.7a2 2 0 0 1 1.7 2z"/></svg>',
+		'mail'      => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+		'clock'     => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+	);
+	return isset( $svg[ $name ] ) ? $svg[ $name ] : '';
+}

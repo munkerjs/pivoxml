@@ -46,6 +46,10 @@ class VST_Header {
 	}
 
 	private function enabled() {
+		// Velocity TEMASI aktifse sunum temanın işidir → eklenti header'ı render etmez (çift header olmasın).
+		if ( function_exists( 'vt_header' ) ) {
+			return false;
+		}
 		$c = $this->config();
 		return ! empty( $c['enabled'] );
 	}

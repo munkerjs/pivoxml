@@ -29,8 +29,15 @@ class VST_SideCart {
 		return 'yes';
 	}
 
+	/** Velocity TEMASI aktifse sağdan sepeti tema sağlar → eklenti render/fragment eklemez.
+	 *  (hooks() plugins_loaded'da çalışır, tema functions.php ondan SONRA yüklenir — bu yüzden
+	 *  kontrol hook BAĞLAMADA değil, callback İÇİNDE yapılır.) */
+	private function theme_owns_cart() {
+		return function_exists( 'vt_header' );
+	}
+
 	public function render_drawer() {
-		if ( ! class_exists( 'WooCommerce' ) || is_admin() ) {
+		if ( $this->theme_owns_cart() || ! class_exists( 'WooCommerce' ) || is_admin() ) {
 			return;
 		}
 		echo '<div class="vst-cart-overlay" hidden></div>';
@@ -45,6 +52,9 @@ class VST_SideCart {
 
 	/** AJAX sepete-ekle sonrası tazelenen parçalar: header sayacı + drawer gövdesi. */
 	public function fragments( $fragments ) {
+		if ( $this->theme_owns_cart() ) {
+			return $fragments; // tema kendi fragment'larını ekliyor
+		}
 		$count = ( function_exists( 'WC' ) && WC()->cart ) ? WC()->cart->get_cart_contents_count() : 0;
 
 		$fragments['span.vst-cart-count'] = '<span class="vst-ic-count vst-cart-count">' . esc_html( $count ) . '</span>';

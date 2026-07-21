@@ -46,6 +46,10 @@ class VST_Footer {
 	}
 
 	private function enabled() {
+		// Velocity TEMASI aktifse footer'ı tema render eder.
+		if ( function_exists( 'vt_footer' ) ) {
+			return false;
+		}
 		$c = $this->config();
 		return ! empty( $c['enabled'] );
 	}
