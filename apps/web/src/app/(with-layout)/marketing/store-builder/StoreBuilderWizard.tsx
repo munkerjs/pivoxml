@@ -15,9 +15,9 @@ import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront/design";
-import { planStore, buildStore, searchWizardProducts, recheckPlugin } from "./actions";
+import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin } from "./actions";
 import { LivePreview } from "./LivePreview";
-import type { BuildOptions, BuildStep, WizardProduct, WizardProductQuery } from "@/lib/storefront/types";
+import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery } from "@/lib/storefront/types";
 import type { MscFacets } from "@velocity/db";
 
 type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
@@ -139,14 +139,27 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!channelId) { toast.error("Kurulacak siteyi seçin (Başlangıç adımı)."); setStep(0); return; }
     if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
-    if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak. Devam?`, confirmText: "Evet, kur" }))) return;
-    setBuilding(true); setSteps(null);
-    try {
-      const r = await buildStore(channelId, bp, opts);
-      setSteps(r.steps);
-      if (r.ok) toast.success("Mağaza kuruldu 🎉"); else toast.error(r.error ?? "Bazı adımlar tamamlanamadı.");
-    } catch { toast.error("Kurulum başarısız."); }
-    finally { setBuilding(false); }
+    if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak. Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
+    setBuilding(true); setSteps([]);
+    // Fazları AYRI (kısa) isteklerle sırayla çalıştır → tek uzun istek nginx 504'ü önlenir; canlı ilerleme akar.
+    const phases: BuildPhase[] = ["provision", "store", "products", "pages"];
+    let hadError = false;
+    for (const ph of phases) {
+      try {
+        const r = await runBuildPhase(channelId, bp, opts, ph);
+        if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps]);
+        if (!r.ok) {
+          hadError = true;
+          if (r.error) { toast.error(r.error); if (r.steps.length === 0) break; } // örn. eklenti yok → dur
+        }
+      } catch {
+        hadError = true;
+        setSteps((prev) => [...(prev ?? []), { step: `${ph} fazı`, ok: false, detail: "İstek zaman aşımı / bağlantı hatası" }]);
+      }
+    }
+    setBuilding(false);
+    if (!hadError) toast.success("Mağaza kuruldu 🎉");
+    else toast.error("Kurulum tamamlandı, bazı adımlar başarısız — listeye bakın.");
   };
 
   const canPreview = !!bp;

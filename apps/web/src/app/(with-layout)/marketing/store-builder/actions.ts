@@ -6,7 +6,7 @@ import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBu
 import { buildHomepage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { withStoreDefaults } from "@/lib/storefront/design";
-import type { StoreBlueprint, BuildOptions, BuildStep, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
+import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
 
 /* ------------------------------------------------------------------ plan (dry-run) */
@@ -95,21 +95,24 @@ async function selectPoolProducts(tid: string, sel: StoreBlueprint["productSelec
  * Mağazayı canlı kur — kullanıcı onayıyla çağrılır (dışa dönük). Adım adım ilerler, her adımın
  * sonucunu döner; bir adım patlasa da kalanları bilgilendirir. Yıkıcı değildir (idempotent uçlar).
  */
-export async function buildStore(channelId: string, blueprint: StoreBlueprint, opts: BuildOptions): Promise<{ ok: boolean; steps: BuildStep[]; error?: string }> {
+/**
+ * Kurulumu FAZ FAZ çalıştır — istemci her fazı AYRI (kısa) istekle çağırır. Tüm kurulumu tek istekte
+ * yapmak nginx proxy_read_timeout'unu (300s) aşıp tarayıcıya 504 döndürüyordu. Provision (stack indir/kur)
+ * en uzun faz → kendi isteğinde 280s'lik fetch timeout ile (nginx 300s altında). Fazlar idempotent.
+ */
+export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint, opts: BuildOptions, phase: BuildPhase): Promise<{ ok: boolean; steps: BuildStep[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, steps: [], error: "Oturum bulunamadı." };
   const cred = await getChannelCredentials(tid, channelId);
   if (!cred || cred.type !== "woocommerce") return { ok: false, steps: [], error: "WooCommerce sitesi bulunamadı." };
-  // Özel velocity/v1 yazma uçları WP kullanıcısı olarak manage_options ister; WooCommerce ck/cs kimliği
-  // özel namespace'i doğrulamaz. Bu yüzden kurucu yalnız Application Password ile bağlı sitelerde çalışır.
   if (cred.authMethod !== "app_password") {
-    return { ok: false, steps: [], error: "Mağaza Kurucu, Application Password ile bağlı bir site gerektirir (ck/cs özel REST uçlarını doğrulayamaz). Siteyi App Password yöntemiyle yeniden bağlayın." };
+    return { ok: false, steps: [], error: "Mağaza Kurucu yalnız Application Password ile bağlı sitelerde çalışır." };
   }
 
   const steps: BuildStep[] = [];
-  /** Plugin REST çağrısı — hata gövdesindeki mesajı da yüzeye çıkarır (yalnız status kodu değil). */
-  const vst = async (path: string, body: unknown): Promise<Record<string, unknown>> => {
-    const res = await vstRequest(cred, path, { method: "POST", body: JSON.stringify(body) });
+  /** Plugin REST çağrısı — hata gövdesini yüzeye çıkarır; timeoutMs verilirse o fetch bütçesi (provision uzun). */
+  const vst = async (path: string, body: unknown, timeoutMs?: number): Promise<Record<string, unknown>> => {
+    const res = await vstRequest(cred, path, { method: "POST", body: JSON.stringify(body), ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}) });
     if (!res.ok) {
       const t = await res.text().catch(() => "");
       let msg = t;
@@ -118,57 +121,67 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
     }
     return (await res.json().catch(() => ({}))) as Record<string, unknown>;
   };
-  /** Bir adımı izole çalıştır: patlarsa ok:false kaydeder ama SONRAKİ adımları durdurmaz (yarı-kurulum bilgilendirilir). */
   const runStep = async (label: string, fn: () => Promise<string | void>): Promise<void> => {
     try { const d = await fn(); steps.push({ step: label, ok: true, detail: typeof d === "string" ? d : undefined }); }
     catch (e) { steps.push({ step: label, ok: false, detail: (e as Error).message }); }
   };
+  const done = () => ({ ok: steps.every((s) => s.ok), steps });
 
-  const status = await getVstStatus(cred);
-  if (!status.installed) return { ok: false, steps, error: "Velocity Storefront eklentisi bu sitede kurulu/etkin değil." };
-  steps.push({ step: "Eklenti doğrulandı", ok: true, detail: `v${status.version ?? "?"}` });
-
-  const bp = withStoreDefaults(blueprint); // header/footer/wc dolu olsun
+  const bp = withStoreDefaults(blueprint);
   const { design, plan, wc } = bp;
   const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m.url ? { url: m.url } : {}), ...(m.slug ? { slug: m.slug } : {}) }));
 
-  if (opts.provision) {
-    await runStep("Stack kuruldu (Elementor + ProElements + Astra)", async () => { await vst("/provision", { switch_theme: true }); });
+  // ---- Faz 1: Provision (uzun — ayrı istek, 280s fetch bütçesi) ----
+  if (phase === "provision") {
+    if (opts.provision) {
+      await runStep("Stack kuruldu (Elementor + ProElements + Astra)", async () => { await vst("/provision", { switch_theme: true }, 280_000); });
+    }
+    return done();
   }
-  // store-setup: sayfa üretimi de kalıcı bağlantı ister (Plain'de /magaza 404) → createPages'te de çağır.
-  if (opts.setupStore || opts.createPages) {
-    await runStep(opts.setupStore ? "Mağaza ayarları (para/vergi/kargo/logo)" : "Kalıcı bağlantılar ayarlandı", async () => {
-      await vst("/store-setup", {
-        tr_defaults: opts.setupStore,
-        ...(opts.setupStore ? {
-          currency: wc?.currency || "TRY",
-          calc_taxes: true,
-          prices_include_tax: wc?.taxIncluded ?? true,
-          coming_soon: !!wc?.comingSoon, // wizard "Çok Yakında" tercihi
-          shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
-        } : {}),
-        ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
+
+  // ---- Faz 2: Mağaza ayarları + marka kiti (eklenti burada doğrulanır) ----
+  if (phase === "store") {
+    const status = await getVstStatus(cred);
+    if (!status.installed) return { ok: false, steps: [{ step: "Eklenti doğrulandı", ok: false, detail: "kurulu değil" }], error: "Velocity Storefront eklentisi bu sitede kurulu/etkin değil." };
+    steps.push({ step: "Eklenti doğrulandı", ok: true, detail: `v${status.version ?? "?"}` });
+    if (opts.setupStore || opts.createPages) {
+      await runStep(opts.setupStore ? "Mağaza ayarları (para/vergi/kargo/logo)" : "Kalıcı bağlantılar ayarlandı", async () => {
+        await vst("/store-setup", {
+          tr_defaults: opts.setupStore,
+          ...(opts.setupStore ? {
+            currency: wc?.currency || "TRY",
+            calc_taxes: true,
+            prices_include_tax: wc?.taxIncluded ?? true,
+            coming_soon: !!wc?.comingSoon,
+            shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
+          } : {}),
+          ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
+        });
       });
+    }
+    await runStep("Marka kiti uygulandı", async () => {
+      await vst("/settings", { brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text } });
+      await setChannelSettings(tid, channelId, { brandKit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, template: design.template } }).catch(() => {});
+      return `${design.template} · ${design.accent}`;
     });
+    return done();
   }
 
-  await runStep("Marka kiti uygulandı", async () => {
-    await vst("/settings", { brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text } });
-    await setChannelSettings(tid, channelId, { brandKit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text, template: design.template } }).catch(() => {});
-    return `${design.template} · ${design.accent}`;
-  });
-
-  if (opts.publishProducts) {
-    await runStep("Ürünler yayınlandı", async () => {
-      // Kullanıcı elle seçtiyse onları, yoksa AI kriterine göre havuzdan seç.
-      const picked = bp.productSelection.selectedIds ?? [];
-      const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
-      if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
-      const r = await bulkPublishManual(productIds, channelId);
-      return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`;
-    });
+  // ---- Faz 3: Ürünler ----
+  if (phase === "products") {
+    if (opts.publishProducts) {
+      await runStep("Ürünler yayınlandı", async () => {
+        const picked = bp.productSelection.selectedIds ?? [];
+        const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
+        if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
+        const r = await bulkPublishManual(productIds, channelId);
+        return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`;
+      });
+    }
+    return done();
   }
 
+  // ---- Faz 4: Sayfalar + menü ----
   if (opts.createPages) {
     await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: "Mağaza", status: "publish", wc_page: "shop" }); });
 
@@ -190,16 +203,13 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
       await vst("/menu", { name: "Ana Menü", location: "primary", items: menuOut(bp.header?.menu ?? []) });
     });
 
-    // Footer menüsü (Astra footer_menu konumu) — varsa footer linkleri.
     if (bp.footer?.links?.length) {
       await runStep("Footer menüsü oluşturuldu", async () => {
         await vst("/menu", { name: "Footer", location: "footer_menu", items: menuOut(bp.footer!.links) });
       });
     }
   }
-
-  const ok = steps.every((s) => s.ok);
-  return { ok, steps, error: ok ? undefined : "Bazı adımlar tamamlanamadı — ilerleme listesine bakın." };
+  return done();
 }
 
 function escapeHtml(v: string): string {

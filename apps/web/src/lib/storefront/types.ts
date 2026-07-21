@@ -118,6 +118,9 @@ export interface BuildStep {
   detail?: string;
 }
 
+/** Kurulum fazları — istemci her fazı ayrı (kısa) istekle çağırır (nginx 504'ünü önlemek için). */
+export type BuildPhase = "provision" | "store" | "products" | "pages";
+
 /** Kurucunun tam çıktısı: tasarım + plan + şirket + ürün seçim kriteri + header/footer/wc. */
 export interface StoreBlueprint {
   design: StoreDesign;
