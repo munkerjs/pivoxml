@@ -1,0 +1,95 @@
+/* Velocity Storefront — özel header + sağdan sepet (WoodMart tarzı). Marka rengi: --vst-accent (brand_kit). */
+:root { --vst-accent: #e11d48; --vst-primary: #111827; }
+
+/* Tema header'ını gizle (bizimki yerine geçer) */
+body.vst-has-header #masthead,
+body.vst-has-header .site-header,
+body.vst-has-header header.site-header,
+body.vst-has-header .ast-above-header-wrap,
+body.vst-has-header .ast-below-header-wrap { display: none !important; }
+
+/* ===== Header ===== */
+.vst-hdr { background: #fff; border-bottom: 1px solid #ececec; font-family: inherit; }
+.vst-hdr--sticky { position: sticky; top: 0; z-index: 999; box-shadow: 0 1px 8px rgba(0,0,0,.04); }
+.vst-hdr-wrap { max-width: 1280px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; }
+
+.vst-hdr-top { padding: 14px 0; }
+.vst-logo { display: inline-flex; align-items: center; flex-shrink: 0; text-decoration: none; }
+.vst-logo img { max-height: 46px; width: auto; display: block; }
+.vst-logo-text { font-size: 24px; font-weight: 800; color: var(--vst-primary); letter-spacing: -.02em; }
+
+.vst-search { flex: 1 1 auto; display: flex; align-items: stretch; max-width: 720px; border: 2px solid #e5e7eb; border-radius: 10px; overflow: hidden; background: #fff; }
+.vst-search-input { flex: 1; border: 0; outline: 0; padding: 12px 16px; font-size: 15px; background: transparent; color: #111; }
+.vst-search-btn { border: 0; background: var(--vst-accent); color: #fff; padding: 0 20px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.vst-search-btn:hover { filter: brightness(.95); }
+
+.vst-hdr-icons { display: flex; align-items: center; gap: 20px; flex-shrink: 0; }
+.vst-ic { position: relative; color: var(--vst-primary); display: inline-flex; text-decoration: none; }
+.vst-ic:hover { color: var(--vst-accent); }
+.vst-ic-count { position: absolute; top: -8px; right: -10px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--vst-accent); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+
+/* ===== Alt navigasyon ===== */
+.vst-hdr-nav { border-top: 1px solid #f1f1f1; }
+.vst-hdr-nav .vst-hdr-wrap { gap: 0; align-items: stretch; }
+
+.vst-cats { position: relative; flex-shrink: 0; }
+.vst-cats-btn { display: inline-flex; align-items: center; gap: 8px; background: var(--vst-accent); color: #fff; border: 0; padding: 14px 22px; font-size: 15px; font-weight: 600; cursor: pointer; min-width: 240px; }
+.vst-cats-btn svg { flex-shrink: 0; }
+.vst-cats-btn span { flex: 1; text-align: left; }
+.vst-cats-panel { position: absolute; top: 100%; left: 0; min-width: 280px; background: #fff; border: 1px solid #eee; border-top: 0; box-shadow: 0 12px 32px rgba(0,0,0,.12); opacity: 0; visibility: hidden; transform: translateY(6px); transition: .16s; z-index: 1000; }
+.vst-cats:hover .vst-cats-panel, .vst-cats.open .vst-cats-panel { opacity: 1; visibility: visible; transform: none; }
+.vst-cats-list { list-style: none; margin: 0; padding: 8px 0; }
+.vst-cat > a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 20px; color: #222; text-decoration: none; font-size: 14px; }
+.vst-cat > a:hover { background: #f7f7f7; color: var(--vst-accent); }
+.vst-subcats { list-style: none; margin: 0; padding: 8px 0; position: absolute; left: 100%; top: 0; min-width: 260px; background: #fff; border: 1px solid #eee; box-shadow: 0 12px 32px rgba(0,0,0,.12); opacity: 0; visibility: hidden; transition: .14s; }
+.vst-cat.has-children:hover > .vst-subcats { opacity: 1; visibility: visible; }
+.vst-subcats a { display: block; padding: 9px 20px; color: #444; text-decoration: none; font-size: 13.5px; }
+.vst-subcats a:hover { background: #f7f7f7; color: var(--vst-accent); }
+.vst-cats-empty { padding: 16px 20px; color: #999; font-size: 13px; }
+
+.vst-nav { flex: 1; display: flex; align-items: center; }
+.vst-nav-menu { list-style: none; margin: 0; padding: 0 0 0 24px; display: flex; align-items: center; gap: 28px; }
+.vst-nav-menu li { position: relative; }
+.vst-nav-menu a { color: var(--vst-primary); text-decoration: none; font-size: 15px; font-weight: 600; padding: 14px 0; display: inline-block; }
+.vst-nav-menu a:hover { color: var(--vst-accent); }
+.vst-nav-menu .sub-menu { list-style: none; margin: 0; padding: 8px 0; position: absolute; top: 100%; left: 0; min-width: 200px; background: #fff; border: 1px solid #eee; box-shadow: 0 12px 32px rgba(0,0,0,.12); opacity: 0; visibility: hidden; transition: .14s; z-index: 1000; }
+.vst-nav-menu li:hover > .sub-menu { opacity: 1; visibility: visible; }
+.vst-nav-menu .sub-menu a { padding: 9px 18px; font-weight: 500; }
+
+.vst-mobile-toggle { display: none; margin-left: auto; background: none; border: 0; padding: 12px; color: var(--vst-primary); cursor: pointer; }
+
+/* ===== Sağdan sepet (drawer) ===== */
+.vst-cart-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 10000; opacity: 0; transition: .2s; }
+.vst-cart-drawer { position: fixed; top: 0; right: 0; height: 100%; width: 380px; max-width: 92vw; background: #fff; z-index: 10001; transform: translateX(100%); transition: transform .28s cubic-bezier(.4,0,.2,1); display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0,0,0,.15); }
+body.vst-cart-open { overflow: hidden; }
+body.vst-cart-open .vst-cart-overlay { opacity: 1; }
+body.vst-cart-open .vst-cart-drawer { transform: none; }
+.vst-cart-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid #eee; font-size: 17px; font-weight: 700; }
+.vst-cart-close { background: none; border: 0; color: #555; cursor: pointer; display: inline-flex; }
+.vst-cart-close:hover { color: var(--vst-accent); }
+.vst-cart-body { flex: 1; overflow-y: auto; padding: 16px 20px; }
+.vst-cart-body .woocommerce-mini-cart__empty-message { color: #777; text-align: center; padding: 40px 0; }
+.vst-cart-body ul.cart_list { list-style: none; margin: 0; padding: 0; }
+.vst-cart-body ul.cart_list li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #f2f2f2; position: relative; font-size: 13.5px; }
+.vst-cart-body ul.cart_list li img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; float: none; margin: 0; }
+.vst-cart-body ul.cart_list a.remove { position: absolute; top: 10px; right: 0; color: #bbb !important; }
+.vst-cart-body .woocommerce-mini-cart__total { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; margin-top: 8px; border-top: 2px solid #eee; font-size: 15px; }
+.vst-cart-body .woocommerce-mini-cart__buttons { display: flex; flex-direction: column; gap: 8px; }
+.vst-cart-body .woocommerce-mini-cart__buttons a { display: block; text-align: center; padding: 12px; border-radius: 8px; font-weight: 600; text-decoration: none; }
+.vst-cart-body .woocommerce-mini-cart__buttons a.button { background: #f3f4f6; color: #111; }
+.vst-cart-body .woocommerce-mini-cart__buttons a.checkout { background: var(--vst-accent); color: #fff; }
+
+/* ===== Mobil ===== */
+@media (max-width: 900px) {
+  .vst-hdr-wrap { flex-wrap: wrap; gap: 12px; }
+  .vst-hdr-top .vst-hdr-wrap { align-items: center; }
+  .vst-search { order: 3; flex-basis: 100%; max-width: none; }
+  .vst-cats-btn { min-width: 0; padding: 12px 16px; }
+  .vst-cats-btn span { display: none; }
+  .vst-nav { display: none; position: absolute; top: 100%; left: 0; right: 0; background: #fff; border-top: 1px solid #eee; box-shadow: 0 12px 24px rgba(0,0,0,.1); z-index: 998; }
+  body.vst-menu-open .vst-nav { display: block; }
+  .vst-nav-menu { flex-direction: column; align-items: stretch; padding: 8px 0; gap: 0; }
+  .vst-nav-menu a { padding: 12px 20px; }
+  .vst-mobile-toggle { display: inline-flex; }
+  .vst-hdr-nav .vst-hdr-wrap { position: relative; }
+}

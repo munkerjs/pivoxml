@@ -50,6 +50,12 @@ final class VST_Plugin {
 	/** @var VST_Builder */
 	public $builder;
 
+	/** @var VST_Header */
+	public $header;
+
+	/** @var VST_SideCart */
+	public $sidecart;
+
 	/** @return VST_Plugin */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -72,6 +78,8 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-templates.php';
 		require_once VST_DIR . 'includes/class-vst-bundle.php';
 		require_once VST_DIR . 'includes/class-vst-builder.php';
+		require_once VST_DIR . 'includes/class-vst-header.php';
+		require_once VST_DIR . 'includes/class-vst-sidecart.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
 		$this->order_statuses = new VST_Order_Statuses();
@@ -83,6 +91,8 @@ final class VST_Plugin {
 		$this->templates      = new VST_Templates();
 		$this->bundle         = new VST_Bundle();
 		$this->builder        = new VST_Builder();
+		$this->header         = new VST_Header();
+		$this->sidecart       = new VST_SideCart();
 
 		$this->elementor_meta->hooks();
 		$this->order_statuses->hooks();
@@ -94,6 +104,8 @@ final class VST_Plugin {
 		$this->templates->hooks();
 		$this->bundle->hooks();
 		$this->builder->hooks();
+		$this->header->hooks();
+		$this->sidecart->hooks();
 
 		if ( is_admin() ) {
 			require_once VST_DIR . 'includes/class-vst-admin.php';
