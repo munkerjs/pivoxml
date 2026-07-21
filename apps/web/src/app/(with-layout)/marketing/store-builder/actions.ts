@@ -18,6 +18,19 @@ export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean
   return generateStoreBlueprint(tid, input);
 }
 
+/** Seçilen sitede eklentiyi TAZE kontrol et (kullanıcı az önce kurmuş olabilir) + kanal ayarlarına yaz. */
+export async function recheckPlugin(channelId: string): Promise<{ installed: boolean; version?: string; appPassword: boolean; wcActive?: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { installed: false, appPassword: false, error: "Oturum yok." };
+  const cred = await getChannelCredentials(tid, channelId);
+  if (!cred || cred.type !== "woocommerce") return { installed: false, appPassword: false, error: "WooCommerce sitesi bulunamadı." };
+  const st = await getVstStatus(cred);
+  await setChannelSettings(tid, channelId, {
+    velocityPlugin: { installed: st.installed, version: st.version, wcActive: st.wcActive, elementor: st.elementor, theme: st.theme, checkedAt: new Date().toISOString() },
+  }).catch(() => {});
+  return { installed: st.installed, version: st.version, appPassword: cred.authMethod === "app_password", wcActive: st.wcActive, error: st.error };
+}
+
 /** Ürünler adımı: havuzda ara (isim/SKU) → seçim için özet kartlar. */
 export async function searchPoolProducts(query: string): Promise<{ id: string; name: string; sku: string; image: string; category: string; price: string }[]> {
   const tid = await currentTenantId();

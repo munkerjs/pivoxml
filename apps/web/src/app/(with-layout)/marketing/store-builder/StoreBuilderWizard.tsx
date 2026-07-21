@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront/design";
-import { planStore, buildStore, searchPoolProducts } from "./actions";
+import { planStore, buildStore, searchPoolProducts, recheckPlugin } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep } from "@/lib/storefront/types";
 
@@ -87,8 +87,24 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
   const [building, setBuilding] = React.useState(false);
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
   const [picker, setPicker] = React.useState<null | "logo" | "hero">(null);
+  const [channelList, setChannelList] = React.useState(channels);
+  const [checkingPlugin, setCheckingPlugin] = React.useState(false);
 
-  const selChannel = channels.find((c) => c.id === channelId);
+  const selChannel = channelList.find((c) => c.id === channelId);
+  // Kurulum için hazır: site seçili + App Password + eklenti kurulu.
+  const pluginReady = !!selChannel && selChannel.appPassword && selChannel.pluginInstalled;
+
+  const recheck = async () => {
+    if (!channelId) return;
+    setCheckingPlugin(true);
+    try {
+      const r = await recheckPlugin(channelId);
+      setChannelList((list) => list.map((c) => (c.id === channelId ? { ...c, pluginInstalled: r.installed, appPassword: r.appPassword } : c)));
+      if (r.installed) toast.success(`Eklenti bulundu${r.version ? ` (v${r.version})` : ""}.`);
+      else toast.error(r.error ? `Eklenti yok: ${r.error}` : "Eklenti bu sitede tespit edilmedi.");
+    } catch { toast.error("Kontrol başarısız — bağlantı hatası."); }
+    finally { setCheckingPlugin(false); }
+  };
 
   // ---- güncelleyiciler
   const setB = (fn: (b: StoreBlueprint) => StoreBlueprint) => setBp((b) => (b ? fn(b) : b));
@@ -120,6 +136,7 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
   const runBuild = async () => {
     if (!bp) return;
     if (!channelId) { toast.error("Kurulacak siteyi seçin (Başlangıç adımı)."); setStep(0); return; }
+    if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
     if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak. Devam?`, confirmText: "Evet, kur" }))) return;
     setBuilding(true); setSteps(null);
@@ -172,7 +189,7 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
               <Button variant="ghost" size="sm" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}><ArrowLeft className="size-4" /> Geri</Button>
               {step < STEPS.length - 1
                 ? <Button size="sm" onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>İleri <ArrowRight className="size-4" /></Button>
-                : <Button size="sm" disabled={building || !channelId} onClick={runBuild}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>}
+                : <Button size="sm" disabled={building || !channelId || !pluginReady} onClick={runBuild}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>}
             </div>
           )}
         </div>
@@ -236,11 +253,19 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
             </div>
           </Card>
 
-          <Card title="Hedef Site" desc="Kurulum yapılacak WooCommerce sitesi (Application Password gerekir).">
+          <Card title="Hedef Site" desc="Kurulum yapılacak WooCommerce sitesi — Application Password + Velocity Storefront eklentisi zorunlu.">
             <SearchSelect value={channelId} onChange={setChannelId} allLabel="— Site seçin —" placeholder="WooCommerce sitesi"
-              options={channels.map((c) => ({ value: c.id, label: `${c.name}${c.appPassword ? "" : " (ck/cs)"}` }))} />
-            {selChannel && !selChannel.appPassword && <Warn danger>Bu site ck/cs ile bağlı. Kurucu yalnız Application Password ile çalışır.</Warn>}
-            {selChannel && selChannel.appPassword && !selChannel.pluginInstalled && <Warn>Velocity Storefront eklentisi tespit edilmedi. Önce eklentiyi kurun.</Warn>}
+              options={channelList.map((c) => ({ value: c.id, label: `${c.name}${c.appPassword ? "" : " (ck/cs)"}` }))} />
+            {selChannel && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {pluginReady
+                  ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600"><Check className="size-3.5" /> Eklenti kurulu — kuruluma hazır</span>
+                  : <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive"><AlertTriangle className="size-3.5" /> {selChannel.appPassword ? "Eklenti tespit edilmedi" : "App Password değil"}</span>}
+                <Button variant="outline" size="sm" onClick={recheck} disabled={checkingPlugin}>{checkingPlugin ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Eklentiyi Kontrol Et</Button>
+              </div>
+            )}
+            {selChannel && !selChannel.appPassword && <Warn danger>Bu site ck/cs (WooCommerce API) ile bağlı. Kurucu özel REST uçlarını yalnız <strong>Application Password</strong> ile çalıştırabilir — siteyi App Password ile yeniden bağlayın.</Warn>}
+            {selChannel && selChannel.appPassword && !selChannel.pluginInstalled && <Warn danger>Bu sitede <strong>Velocity Storefront</strong> eklentisi kurulu değil. Eklenti zip'ini siteye kurup <strong>&quot;Eklentiyi Kontrol Et&quot;</strong>e basın. Eklenti olmadan kurulum başlatılamaz.</Warn>}
           </Card>
         </div>
       );
@@ -464,10 +489,11 @@ export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
             <Toggle label="Ürünleri yayınla" checked={opts.publishProducts} onChange={(v) => setOpts({ ...opts, publishProducts: v })} />
             <Toggle label="Sayfalar + menü oluştur" checked={opts.createPages} onChange={(v) => setOpts({ ...opts, createPages: v })} />
           </div>
-          {selChannel && !selChannel.appPassword && <Warn danger>Seçili site App Password değil — kurulum çalışmaz.</Warn>}
-          <div className="mt-4 flex items-center gap-2">
-            <Button onClick={runBuild} disabled={building || !channelId}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>
+          {selChannel && !pluginReady && <Warn danger>{!selChannel.appPassword ? "Seçili site App Password ile bağlı değil" : "Seçili sitede Velocity Storefront eklentisi kurulu değil"} — kurulum başlatılamaz. Başlangıç adımından düzeltip &quot;Eklentiyi Kontrol Et&quot;e basın.</Warn>}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button onClick={runBuild} disabled={building || !channelId || !pluginReady}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>
             {selChannel && <span className="text-xs text-muted-foreground">Hedef: {selChannel.name}</span>}
+            {!pluginReady && channelId && <span className="text-xs text-destructive">Eklenti kurulu değil — Başlangıç adımından kontrol edin.</span>}
           </div>
         </Card>
         {steps && steps.length > 0 && (
