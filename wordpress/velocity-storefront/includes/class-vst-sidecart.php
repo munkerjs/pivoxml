@@ -25,7 +25,16 @@ class VST_SideCart {
 		add_filter( 'pre_option_woocommerce_enable_ajax_add_to_cart', array( $this, 'force_ajax_add' ) );
 	}
 
-	public function force_ajax_add() {
+	/**
+	 * Arşivde AJAX sepete-ekle açık olsun (drawer'ın anlamı bu). İki sınır:
+	 *  - YÖNETİMDE zorlamayız: yoksa WooCommerce > Ayarlar > Ürünler'deki kutu hep işaretli görünür,
+	 *    satıcı kapatsa bile geri gelirdi (yalan söyleyen arayüz).
+	 *  - Velocity teması aktifken sepeti tema yönetir; filtreyi de ona bırakırız.
+	 */
+	public function force_ajax_add( $value ) {
+		if ( is_admin() || $this->theme_owns_cart() ) {
+			return $value;
+		}
 		return 'yes';
 	}
 

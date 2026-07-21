@@ -3,7 +3,7 @@
  * Plugin Name:       Velocity Storefront
  * Plugin URI:        https://velocity.local
  * Description:        Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uçtan uca uzaktan yönetir: Elementor REST meta kaydı (AI sayfa üretimi), özel sipariş statüleri + kargo takip, (yakında) Türk checkout + dönüşüm widget'ları. Tüm yapılandırma velocity/v1 REST API'sinden.
- * Version:           0.22.0
+ * Version:           0.22.1
  * Author:            Velocity
  * Text Domain:       velocity-storefront
  * Domain Path:       /languages
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // Doğrudan erişim yok.
 }
 
-define( 'VST_VERSION', '0.22.0' );
+define( 'VST_VERSION', '0.22.1' );
 define( 'VST_FILE', __FILE__ );
 define( 'VST_DIR', plugin_dir_path( __FILE__ ) );
 define( 'VST_URL', plugin_dir_url( __FILE__ ) );

@@ -39,8 +39,12 @@
 		// Tekil ürün formunu AJAX'a çevir (WooCommerce tekil sayfada varsayılan olarak POST/yenileme yapar)
 		$body.on("submit", "form.cart", function (e) {
 			var $form = $(this);
-			// Değişkenli ürün, varyasyon seçilmediyse normal davransın
-			if ($form.hasClass("variations_form") && !$form.find('input[name="variation_id"]').val()) { return; }
+			// SADECE basit ürünleri AJAX'a çeviriyoruz. `wc-ajax=add_to_cart` ucu tek bir product_id +
+			// quantity bekler ve POST'taki variation_id/attribute_* alanlarını OKUMAZ:
+			//   - varyasyonlu: ana ürün id'si gider → yanlış/eksik satır ya da "sepete eklenemedi";
+			//   - gruplu: adetler quantity[child_id] dizisidir, ana ürün satın alınabilir değildir.
+			// Bu iki tipte WooCommerce'in kendi form POST'una dokunmuyoruz (sayfa yenilenir, doğru çalışır).
+			if ($form.hasClass("variations_form") || $form.find('input[name^="quantity["]').length) { return; }
 			var $btn = $form.find(".single_add_to_cart_button");
 			if ($btn.is(".disabled, [disabled]")) { return; }
 			var productId = $form.find('[name="add-to-cart"]').val() || $btn.val();

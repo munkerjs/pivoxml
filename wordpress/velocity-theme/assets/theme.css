@@ -154,10 +154,11 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 /* Perde YALNIZ body.vt-cart-open ile görünür/tıklanır olur. `hidden` özniteliğiyle veya JS ile
    oynanmaz: aksi halde kapanışta saydam ama tıklamaları yutan bir katman kalırdı. */
 .vt-cart-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 10000; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility .2s; }
-.vt-cart-drawer { position: fixed; top: 0; right: 0; height: 100%; width: 390px; max-width: 92vw; background: #fff; z-index: 10001; transform: translateX(100%); transition: transform .28s cubic-bezier(.4,0,.2,1); display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0,0,0,.16); }
+.vt-cart-drawer { position: fixed; top: 0; right: 0; height: 100%; width: 390px; max-width: 92vw; background: #fff; z-index: 10001; transform: translateX(100%); transition: transform .28s cubic-bezier(.4,0,.2,1), visibility .28s; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0,0,0,.16); }
+.vt-cart-drawer { visibility: hidden; } /* kapalıyken Tab ile odaklanılamasın (ekran dışında ama focusable idi) */
 body.vt-cart-open { overflow: hidden; }
 body.vt-cart-open .vt-cart-overlay { opacity: 1; visibility: visible; pointer-events: auto; }
-body.vt-cart-open .vt-cart-drawer { transform: none; }
+body.vt-cart-open .vt-cart-drawer { transform: none; visibility: visible; }
 .vt-cart-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--vt-line); font-size: 17px; font-weight: 800; font-family: var(--vt-font-h); }
 .vt-cart-close { background: none; border: 0; cursor: pointer; color: #555; display: inline-flex; }
 .vt-cart-close:hover { color: var(--vt-accent); }

@@ -179,7 +179,21 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
         );
         // Eklenti HTTP 200 + {ok:false, errors:{...}} döndürebilir (tema indirilemedi, disk dolu,
         // eklenti kurulamadı…). Gövdeyi okumazsak adım yeşil görünür ama site kurulmamıştır.
-        const errors = (r?.errors ?? {}) as Record<string, string>;
+        const errors = { ...((r?.errors ?? {}) as Record<string, string>) };
+        // `errors` alanı yalnız v0.22.0+ eklentide var; ESKİ sürümler koşulsuz {ok:true} döner ama
+        // ayrıntıyı `results` içinde taşır → oradan da topla, yoksa eski sitelerde sahte-yeşil sürer.
+        const results = (r?.results ?? {}) as Record<string, unknown>;
+        const fail = (v: unknown) => v && typeof v === "object" && (v as { ok?: boolean }).ok === false;
+        const detail = (v: unknown) => String((v as { error?: string })?.error ?? "kurulamadı");
+        if (fail(results.theme)) errors.theme ??= detail(results.theme);
+        if (fail(results.proelements)) errors.proelements ??= detail(results.proelements);
+        for (const [slug, v] of Object.entries((results.plugins ?? {}) as Record<string, unknown>)) {
+          if (fail(v)) errors[slug] ??= detail(v);
+        }
+        // Tema istedik ama eklenti `results.theme` bile döndürmediyse sürüm çok eski (theme_zip yok).
+        if (zip && !("theme" in results)) {
+          errors.theme ??= "eklenti sürümü tema kurulumunu desteklemiyor (v0.21.0+ gerekir) — eklentiyi güncelleyin";
+        }
         const keys = Object.keys(errors);
         if (r?.ok === false || keys.length > 0) {
           throw new Error(keys.map((k) => `${k}: ${errors[k]}`).join(" · ") || "kurulum başarısız");

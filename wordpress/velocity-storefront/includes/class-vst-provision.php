@@ -369,25 +369,75 @@ class VST_Provision {
 			delete_option( self::SWAP_OPTION ); // takas aslında tamamlanmış
 			return;
 		}
-		// Eski dizini geri koy; yoksa yeni (hazırlanmış) dizini kullan.
+		// Eski dizini geri koy; yoksa yeni (hazırlanmış) dizini kullan. Hedefte YARIM KALMIŞ bir dizin
+		// duruyor olabilir (move() üzerine-yazarken özyineli siler); rename dolu dizine yazamayacağı
+		// için önce onu temizliyoruz.
+		if ( is_dir( $s['dest'] ) ) {
+			$this->rmdir_recursive( $s['dest'] );
+		}
 		if ( ! empty( $s['rollback'] ) && file_exists( $s['rollback'] . '/style.css' ) ) {
 			@rename( $s['rollback'], $s['dest'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		} elseif ( ! empty( $s['stage'] ) && file_exists( $s['stage'] . '/' . $s['slug'] . '/style.css' ) ) {
 			@rename( $s['stage'] . '/' . $s['slug'], $s['dest'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 		}
-		// Hiçbiri kurtarılamadıysa ve bu tema aktifse: beyaz ekran yerine varsayılan temaya dön.
-		if ( ! file_exists( $s['dest'] . '/style.css' ) && get_option( 'stylesheet' ) === $s['slug'] ) {
-			$fallback = defined( 'WP_DEFAULT_THEME' ) ? WP_DEFAULT_THEME : '';
-			$fallback = ( $fallback && wp_get_theme( $fallback )->exists() ) ? $fallback : '';
+
+		if ( file_exists( $s['dest'] . '/style.css' ) ) {
+			delete_option( self::SWAP_OPTION );
+			return;
+		}
+
+		// Hiçbiri kurtarılamadı. Bu tema aktifse beyaz ekran yerine ÇALIŞAN bir temaya dön.
+		// DİKKAT: WP_DEFAULT_THEME burada HENÜZ TANIMLI DEĞİL — çekirdek onu wp_templating_constants()
+		// içinde, `setup_theme` kancasından SONRA tanımlar. Bu yüzden çekirdeğin kendi yardımcısını
+		// (validate_current_theme() de bunu kullanır) ve son çare olarak kurulu herhangi bir temayı seçeriz.
+		if ( get_option( 'stylesheet' ) === $s['slug'] ) {
+			$fallback = '';
+			if ( method_exists( 'WP_Theme', 'get_core_default_theme' ) ) {
+				$core = WP_Theme::get_core_default_theme();
+				if ( $core ) {
+					$fallback = $core->get_stylesheet();
+				}
+			}
 			if ( ! $fallback ) {
-				$def      = wp_get_theme( (string) get_option( 'template' ) );
-				$fallback = $def->exists() && $def->get_stylesheet() !== $s['slug'] ? $def->get_stylesheet() : '';
+				foreach ( wp_get_themes() as $stylesheet => $t ) {
+					if ( $stylesheet !== $s['slug'] && $t->exists() ) {
+						$fallback = $stylesheet;
+						break;
+					}
+				}
 			}
 			if ( $fallback ) {
 				switch_theme( $fallback );
+				delete_option( self::SWAP_OPTION );
 			}
+			// Yedek tema de yoksa niyet kaydını SİLMİYORUZ: bir sonraki istek yeniden denesin
+			// (dosyalar el ile yerine konursa kendiliğinden toparlanır).
+			return;
 		}
 		delete_option( self::SWAP_OPTION );
+	}
+
+	/** Yarım kalmış dizini sil (kurtarma yolunda WP_Filesystem başlatılmamış olabilir). */
+	private function rmdir_recursive( $dir ) {
+		if ( ! is_dir( $dir ) ) {
+			return;
+		}
+		$items = scandir( $dir );
+		if ( false === $items ) {
+			return;
+		}
+		foreach ( $items as $item ) {
+			if ( '.' === $item || '..' === $item ) {
+				continue;
+			}
+			$path = $dir . '/' . $item;
+			if ( is_dir( $path ) && ! is_link( $path ) ) {
+				$this->rmdir_recursive( $path );
+			} else {
+				@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			}
+		}
+		@rmdir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 	}
 
 	/** ProElements .org'da değil; proelements.org ana sayfasındaki güncel indirme linkini çöz. */

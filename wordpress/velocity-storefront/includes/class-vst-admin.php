@@ -67,12 +67,17 @@ class VST_Admin {
 		if ( isset( $_GET['provisioned'] ) ) {
 			$prov_errors = get_transient( 'vst_provision_errors' );
 			delete_transient( 'vst_provision_errors' );
+			// `provisioned=0` başarısızlık demektir. Transient bir kez okunup silindiği için sayfa
+			// YENİLENDİĞİNDE ayrıntı kalmaz; bunu yeşil "tamamlandı" sanmayalım (sahte başarı geri gelirdi).
+			$prov_failed = '0' === (string) $_GET['provisioned']; // phpcs:ignore WordPress.Security.NonceVerification
 			if ( is_array( $prov_errors ) && $prov_errors ) {
 				echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Stack kurulumu tamamlanamadı:', 'velocity-storefront' ) . '</strong></p><ul style="list-style:disc;margin-left:20px">';
 				foreach ( $prov_errors as $e ) {
 					echo '<li>' . esc_html( $e ) . '</li>';
 				}
 				echo '</ul></div>';
+			} elseif ( $prov_failed ) {
+				echo '<div class="notice notice-error"><p>' . esc_html__( 'Stack kurulumu tamamlanamadı (ayrıntılar süresi doldu). Aşağıdaki durumu kontrol edip tekrar deneyin.', 'velocity-storefront' ) . '</p></div>';
 			} else {
 				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Stack kurulum tamamlandı. Aşağıdaki durumu kontrol edin.', 'velocity-storefront' ) . '</p></div>';
 			}
