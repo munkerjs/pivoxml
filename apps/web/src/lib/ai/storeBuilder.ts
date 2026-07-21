@@ -8,14 +8,30 @@ export interface StoreBuilderInput {
   prompt: string;
   storeName?: string;
   company?: Partial<StoreCompany>;
+  /** Üretim dili (WP locale, ör. tr_TR). AI TÜM metinleri bu dilde yazar. Varsayılan tr_TR. */
+  language?: string;
 }
 
-const SYSTEM = `Sen deneyimli bir Türk e-ticaret mağaza kurucususun. Verilen niş için satışa hazır bir WooCommerce
-mağazasının tasarım + içerik planını üretirsin. YALNIZCA geçerli JSON döndür — hiçbir açıklama, markdown veya kod bloğu yok.
-Kurallar: Tüm metinler akıcı TÜRKÇE ve dönüşüm odaklı olacak. Renkler geçerli hex (#RRGGBB). Fontlar geçerli Google Fonts
-adları (Poppins, Inter, Montserrat, Nunito, Manrope gibi). USP ikonları Font Awesome 5 solid sınıfı (ör. "fas fa-truck").
-Ürün shortcode'ları YALNIZCA WooCommerce ürün shortcode'ları olabilir (products, featured_products, sale_products,
-best_selling_products, product_category). Kategori seçimlerini SADECE verilen havuz kategorilerinden yap.`;
+/** WP locale → AI'nın yazacağı dilin insan-okur adı (İngilizce; prompt'a gömülür). */
+const LANG_NAME: Record<string, string> = {
+  tr_TR: "Turkish", en_US: "English", de_DE: "German", fr_FR: "French", ar: "Arabic", ru_RU: "Russian",
+};
+function langName(locale?: string): string {
+  return LANG_NAME[(locale ?? "tr_TR")] ?? "Turkish";
+}
+
+function systemPrompt(language?: string): string {
+  const lang = langName(language);
+  // Metin dili DEĞİŞKEN (sihirbazda seçilen dünya dili); teknik kurallar sabit.
+  return `You are an experienced e-commerce store builder. For the given niche you produce a ready-to-sell
+WooCommerce store's design + content plan. Return ONLY valid JSON — no explanation, markdown or code fences.
+Rules: ALL human-visible text (headings, taglines, hero, USPs, about, CTA, FAQ, product block headings) MUST be
+written in fluent, conversion-focused ${lang}. Colors valid hex (#RRGGBB). Fonts valid Google Fonts names
+(Poppins, Inter, Montserrat, Nunito, Manrope). USP icons Font Awesome 5 solid class (e.g. "fas fa-truck").
+Product shortcodes ONLY WooCommerce product shortcodes (products, featured_products, sale_products,
+best_selling_products, product_category). Pick categories ONLY from the provided pool categories.
+Do NOT translate technical tokens (shortcodes, hex, font names, icon classes, URLs like /magaza).`;
+}
 
 function userPrompt(input: StoreBuilderInput, facets: { brands: string[]; categories: string[] }): string {
   return [
@@ -182,6 +198,8 @@ export function normalizeBlueprint(parsed: Partial<StoreBlueprint>, input: Store
     plan,
     company: normCompany(input, plan.storeName),
     productSelection: normSelection(parsed.productSelection, facets),
+    // Dil blueprint'e yazılır → sayfalar/tema/AI aynı tek kaynaktan okur (wc.language ile senkron tutulur).
+    language: input.language || "tr_TR",
   };
 }
 
@@ -194,7 +212,7 @@ export async function generateStoreBlueprint(tenantId: string, input: StoreBuild
 
   const facets = await getBrandCategoryFacets(tenantId).catch(() => ({ brands: [], categories: [] }));
   try {
-    const raw = await generateText(cfg, SYSTEM, userPrompt({ ...input, prompt }, facets), 4000, { feature: "store-builder" });
+    const raw = await generateText(cfg, systemPrompt(input.language), userPrompt({ ...input, prompt }, facets), 4000, { feature: "store-builder" });
     const parsed = extractJson<Partial<StoreBlueprint>>(raw);
     return { ok: true, blueprint: normalizeBlueprint(parsed, { ...input, prompt }, facets) };
   } catch (e) {

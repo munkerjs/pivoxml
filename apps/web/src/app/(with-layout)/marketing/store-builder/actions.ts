@@ -3,8 +3,9 @@ import { getChannelCredentials, setChannelSettings, listChannelsPage, listMaster
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
-import { buildHomepage } from "@/lib/storefront/elementor";
+import { buildHomepage, buildContactPage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
+import { generateLegalPages } from "@/lib/ai/legalContent";
 import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
@@ -159,7 +160,17 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
 
   const bp = withStoreDefaults(blueprint);
   const { design, plan, wc } = bp;
-  const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m.url ? { url: m.url } : {}), ...(m.slug ? { slug: m.slug } : {}) }));
+  /** Basit semver karşılaştırma (a<b → -1). Eklenti sürüm kapısı için. */
+function cmpVersion(a: string, b: string): number {
+  const pa = String(a).split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = String(b).split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m.url ? { url: m.url } : {}), ...(m.slug ? { slug: m.slug } : {}) }));
 
   // ---- Faz 1: Provision (uzun — ayrı istek, 280s fetch bütçesi) ----
   if (phase === "provision") {
@@ -210,7 +221,12 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
   if (phase === "store") {
     const status = await getVstStatus(cred);
     if (!status.installed) return { ok: false, steps: [{ step: "Eklenti doğrulandı", ok: false, detail: "kurulu değil" }], error: "Velocity Storefront eklentisi bu sitede kurulu/etkin değil." };
-    steps.push({ step: "Eklenti doğrulandı", ok: true, detail: `v${status.version ?? "?"}` });
+    // Sürüm kapısı: Sipariş Takip shortcode'u + yeni ayarlar 0.24.0'da geldi. Eski eklentide sayfa
+    // "[velocity_order_tracking]" düz metin basar → kullanıcı boş sayfa görür. Uyar, ama durdurma
+    // (diğer adımlar eski sürümde de çalışır); pages fazı buna göre Sipariş Takip'i atlar.
+    const MIN_VER = "0.24.0";
+    const verOld = !!status.version && cmpVersion(status.version, MIN_VER) < 0;
+    steps.push({ step: "Eklenti doğrulandı", ok: !verOld, detail: verOld ? `v${status.version} — Sipariş Takip + yeni ayarlar için ≥ ${MIN_VER} gerekir, eklentiyi güncelleyin` : `v${status.version ?? "?"}` });
     if (opts.setupStore || opts.createPages) {
       await runStep(opts.setupStore ? "Mağaza ayarları (para/vergi/kargo/logo)" : "Kalıcı bağlantılar ayarlandı", async () => {
         await vst("/store-setup", {
@@ -278,18 +294,37 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
   if (opts.createPages) {
     await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: "Mağaza", status: "publish", wc_page: "shop" }); });
 
-    const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about });
-    await runStep(`Yasal + kurumsal sayfalar (${pages.length})`, async () => {
-      for (const pg of pages) {
+    // Yasal/kurumsal sayfalar: AI ile UZUN + ÖZGÜN + dile duyarlı (Google için); AI yoksa statik şablon.
+    // TR mevzuat sayfaları (mesafeli satış/KVKK/iade/çerez) dil ne olursa olsun Türkçe kalır (legalContent içinde).
+    const legalLang = bp.language ?? wc?.language ?? "tr_TR";
+    const aiLegal = await generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, legalLang).catch(() => null);
+    const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: legalLang, aiContent: aiLegal ?? undefined });
+    // "iletisim" statik sürümünü ATLA — aşağıda zengin Elementor sürümü (form+harita+WhatsApp) basılır.
+    const nonContact = pages.filter((pg) => pg.slug !== "iletisim");
+    await runStep(`Yasal + kurumsal sayfalar (${nonContact.length})`, async () => {
+      for (const pg of nonContact) {
         await vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) });
       }
     });
 
-    // Sipariş Takip — eklentinin shortcode'u (WooCommerce'in kendi doğrulaması + gerçek durum
-    // zaman çizelgesi). Üst şerit menüsü bu sayfaya bağlanır.
-    await runStep("Sipariş Takip sayfası", async () => {
-      await vst("/page", { slug: "siparis-takip", title: "Sipariş Takip", content: "[velocity_order_tracking]", status: "publish" });
+    // İletişim sayfası — Elementor: 2 sütun (bilgi kartı + form) + Google Haritalar + WhatsApp butonu.
+    await runStep("İletişim sayfası üretildi (Elementor)", async () => {
+      const contactData = buildContactPage(bp.company, { language: legalLang, design, social: bp.footer?.social });
+      const fallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
+      await vst("/page", { slug: "iletisim", title: "İletişim", content: fallback, template: "header_footer", elementor_data: contactData, status: "publish", hide_title: true });
     });
+
+    // Sipariş Takip — eklentinin shortcode'u (WooCommerce'in kendi doğrulaması + gerçek durum
+    // zaman çizelgesi). Shortcode 0.24.0'da geldi; eski eklentide sayfa düz metin basar → o sürümde
+    // ATLA (kullanıcı zaten "Eklenti doğrulandı" adımında güncelleme uyarısını görür).
+    const trackStatus = await getVstStatus(cred).catch(() => ({ version: undefined as string | undefined }));
+    if (!trackStatus.version || cmpVersion(trackStatus.version, "0.24.0") >= 0) {
+      await runStep("Sipariş Takip sayfası", async () => {
+        await vst("/page", { slug: "siparis-takip", title: "Sipariş Takip", content: "[velocity_order_tracking]", status: "publish" });
+      });
+    } else {
+      steps.push({ step: "Sipariş Takip sayfası atlandı", ok: false, detail: `eklenti v${trackStatus.version} — güncelleyip tekrar kurun` });
+    }
 
     await runStep("Ana sayfa üretildi (Elementor)", async () => {
       const homeData = buildHomepage(plan, design);

@@ -79,9 +79,13 @@ class VST_Settings {
 				// Marka kiti: SaaS'ten gelen palet (renkler). Ön yüzde CSS değişkeni olarak yayılır.
 				'brand_kit'                => array( 'accent' => '', 'primary' => '', 'bg' => '', 'text' => '' ),
 				// Katalog ızgarası — kırılım başına sütun sayısı.
-				'columns_desktop'          => 4,
-				'columns_tablet'           => 3,
+				'columns_desktop'          => 3,
+				'columns_tablet'           => 2,
 				'columns_mobile'           => 2,
+				// Katalog düzen oranı: '3-9' (solda dar filtre) veya '4-8'.
+				'catalog_ratio'            => '3-9',
+				// Ürün kartında adet +/- inputu gösterilsin mi (arşiv/kategori).
+				'card_qty'                 => false,
 				// Merchant feed (feed'in kendi verisi ayrı option'da: vst_merchant).
 				'merchant_enabled'         => false,
 				'merchant_google_category' => '',
@@ -190,6 +194,17 @@ class VST_Settings {
 	 * Okuma kolaylıkları (ön yüz bunları kullanır).
 	 * ------------------------------------------------------------------- */
 
+	/** @return string '3-9' veya '4-8'. */
+	public function catalog_ratio() {
+		$v = $this->get( 'catalog_ratio' );
+		return in_array( $v, array( '3-9', '4-8' ), true ) ? $v : '3-9';
+	}
+
+	/** @return bool Kartta adet +/- inputu göster. */
+	public function card_qty() {
+		return (bool) $this->get( 'card_qty' );
+	}
+
 	/** @return array{desktop:int,tablet:int,mobile:int} Katalog sütun sayıları. */
 	public function columns() {
 		$all = $this->all();
@@ -293,6 +308,12 @@ class VST_Settings {
 			if ( null !== $request->get_param( $key ) ) {
 				$cur[ $key ] = self::sanitize_columns( $request->get_param( $key ), $fallback );
 			}
+		}
+		if ( null !== $request->get_param( 'catalog_ratio' ) ) {
+			$cur['catalog_ratio'] = in_array( (string) $request->get_param( 'catalog_ratio' ), array( '3-9', '4-8' ), true ) ? (string) $request->get_param( 'catalog_ratio' ) : '3-9';
+		}
+		if ( null !== $request->get_param( 'card_qty' ) ) {
+			$cur['card_qty'] = (bool) $request->get_param( 'card_qty' );
 		}
 
 		// --- Merchant feed alanları (feed verisi ayrı option'da: vst_merchant) ---

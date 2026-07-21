@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { STORE_LANGUAGES } from "@/lib/storefront/types";
-import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront/design";
+import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc } from "@/lib/storefront/design";
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery } from "@/lib/storefront/types";
@@ -91,6 +91,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [prompt, setPrompt] = React.useState("");
   const [storeName, setStoreName] = React.useState("");
   const [planning, setPlanning] = React.useState(false);
+  const [lang, setLang] = React.useState("tr_TR"); // üretim dili — plan üretiminden ÖNCE seçilir
   const [device, setDevice] = React.useState<"desktop" | "mobile">("desktop");
   const [opts, setOpts] = React.useState<BuildOptions>({ provision: true, theme: "velocity", setupStore: true, publishProducts: true, createPages: true });
   const [building, setBuilding] = React.useState(false);
@@ -131,13 +132,14 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     setPlanning(true);
     try {
       if (mode === "manual") {
-        setBp(withStoreDefaults(blankBlueprint(storeName.trim() || "Mağazam")));
+        setBp(withStoreDefaults({ ...blankBlueprint(storeName.trim() || "Mağazam"), language: lang, wc: { ...defaultWc(), language: lang } }));
         setStep(1); toast.success("Manuel başlangıç hazır.");
         return;
       }
-      const r = await planStore({ prompt, storeName: storeName.trim() || undefined });
+      const r = await planStore({ prompt, storeName: storeName.trim() || undefined, language: lang });
       if (!r.ok || !r.blueprint) { toast.error(r.error ?? "Plan üretilemedi."); return; }
-      setBp(withStoreDefaults(r.blueprint));
+      // Dil tek kaynak: blueprint.language + wc.language senkron.
+      setBp(withStoreDefaults({ ...r.blueprint, language: lang, wc: { ...(r.blueprint.wc ?? {} as StoreWcSettings), language: lang } }));
       setStep(1); toast.success("AI planı hazır — adımlarda düzenleyin.");
     } catch { toast.error("Bağlantı hatası."); }
     finally { setPlanning(false); }
@@ -276,6 +278,12 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Input value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="Mağaza adı (opsiyonel)" className="max-w-xs" />
+              <label className="inline-flex items-center gap-1.5 text-sm">
+                <span className="text-muted-foreground">Dil:</span>
+                <select value={lang} onChange={(e) => setLang(e.target.value)} className="h-9 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {STORE_LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                </select>
+              </label>
               <Button onClick={runPlan} disabled={planning}>{planning ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {mode === "ai" ? "Plan Oluştur" : "Manuel Başla"}</Button>
               {bp && <Button variant="ghost" onClick={() => setStep(1)}>Düzenlemeye Dön <ArrowRight className="size-4" /></Button>}
             </div>
@@ -488,7 +496,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
           <Card title="Mağaza / WooCommerce Ayarları" desc="Kurulumda siteye uygulanır.">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Site Dili" hint="WooCommerce metinleri bu dile çevrilir">
-                <select value={w.language ?? "tr_TR"} onChange={(e) => uWc({ language: e.target.value })} className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <select value={w.language ?? "tr_TR"} onChange={(e) => { uWc({ language: e.target.value }); setLang(e.target.value); setB((b) => ({ ...b, language: e.target.value })); }} className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   {STORE_LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </Field>
@@ -504,8 +512,10 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <Field label="Ünvan"><Input value={c.legalName} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, legalName: e.target.value } }))} /></Field>
               <Field label="E-posta *"><Input value={c.email} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, email: e.target.value } }))} /></Field>
               <Field label="Telefon"><Input value={c.phone ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, phone: e.target.value } }))} /></Field>
+              <Field label="WhatsApp" hint="destek hattı — iletişim + ürün paylaşımı"><Input value={c.whatsapp ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, whatsapp: e.target.value } }))} placeholder="ör. 05555555555" /></Field>
               <Field label="Şehir"><Input value={c.city ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, city: e.target.value } }))} /></Field>
               <div className="sm:col-span-2"><Field label="Adres"><Input value={c.address ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, address: e.target.value } }))} /></Field></div>
+              <div className="sm:col-span-2"><Field label="Haritada göster" hint="iletişim sayfasındaki Google Haritalar için — boşsa adres kullanılır"><Input value={c.mapQuery ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, mapQuery: e.target.value } }))} placeholder="işletme adı veya tam adres" /></Field></div>
             </div>
           </Card>
         </div>

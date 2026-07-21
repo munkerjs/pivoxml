@@ -81,8 +81,10 @@ export interface StoreCompany {
   legalName: string; // ünvan (yasal metinlerde)
   email: string;
   phone?: string;
+  whatsapp?: string; // WhatsApp destek numarası (iletişim + ürün paylaşımı)
   address?: string;
   city?: string;
+  mapQuery?: string; // Google Haritalar için adres/işletme adı (iframe embed)
   mersis?: string; // MERSİS no (varsa)
 }
 
@@ -154,4 +156,7 @@ export interface StoreBlueprint {
   header?: StoreHeader;
   footer?: StoreFooter;
   wc?: StoreWcSettings;
+  /** Site dili (WP locale, ör. tr_TR). AI içerik üretimi + yasal/kurumsal sayfalar + tema bunu kullanır.
+   *  wc.language ile aynı tutulur; blueprint kök seviyesinde de bulunur ki üreticiler kolay okusun. */
+  language?: string;
 }
