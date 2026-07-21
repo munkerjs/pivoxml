@@ -42,10 +42,11 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
   const { storeName, company: c } = input;
   const seller = c.legalName || storeName;
 
+  // NOT: başlık tema tarafından post_title = page H1 olarak basılır → içerikte TEKRAR başlık koyma (çift H1 olurdu).
   const about: LegalPageDoc = {
     slug: "hakkimizda",
     title: input.about.heading || "Hakkımızda",
-    content: `<h2>${h(input.about.heading || "Hakkımızda")}</h2><p>${h(input.about.body)}</p>`,
+    content: `<p>${h(input.about.body)}</p>`,
   };
 
   const contactRows: string[] = [];
@@ -55,7 +56,7 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
   const contact: LegalPageDoc = {
     slug: "iletisim",
     title: "İletişim",
-    content: `<h2>İletişim</h2><p>${h(input.contactBlurb || `${storeName} ile her konuda aşağıdaki kanallardan iletişime geçebilirsiniz.`)}</p>${contactRows.join("")}`,
+    content: `<p>${h(input.contactBlurb || `${storeName} ile her konuda aşağıdaki kanallardan iletişime geçebilirsiniz.`)}</p>${contactRows.join("")}`,
   };
 
   const mesafeli: LegalPageDoc = {
@@ -63,7 +64,6 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
     title: "Mesafeli Satış Sözleşmesi",
     wcPage: "terms",
     content: `
-<h2>Mesafeli Satış Sözleşmesi</h2>
 <h3>1. Taraflar</h3>
 <p>İşbu sözleşme, aşağıda bilgileri yer alan <strong>Satıcı</strong> ile ${h(input.storeUrl)} internet sitesinden alışveriş yapan <strong>Alıcı</strong> arasında, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümlerine uygun olarak düzenlenmiştir.</p>
 ${companyBlock(c, storeName)}
@@ -90,7 +90,6 @@ ${companyBlock(c, storeName)}
     slug: "on-bilgilendirme",
     title: "Ön Bilgilendirme Formu",
     content: `
-<h2>Ön Bilgilendirme Formu</h2>
 <h3>Satıcı Bilgileri</h3>
 ${companyBlock(c, storeName)}
 <h3>Sözleşme Konusu ve Ürün Bilgileri</h3>
@@ -107,7 +106,6 @@ ${companyBlock(c, storeName)}
     slug: "gizlilik-politikasi",
     title: "Gizlilik Politikası ve KVKK Aydınlatma Metni",
     content: `
-<h2>Gizlilik Politikası ve KVKK Aydınlatma Metni</h2>
 <p>${h(seller)} olarak, 6698 sayılı Kişisel Verilerin Korunması Kanunu ("KVKK") uyarınca veri sorumlusu sıfatıyla, kişisel verilerinizin güvenliğine önem veriyoruz.</p>
 <h3>İşlenen Kişisel Veriler</h3>
 <p>Ad-soyad, iletişim bilgileri (e-posta, telefon, adres), sipariş ve ödeme bilgileri ile site kullanımına ilişkin teknik veriler (çerezler dâhil) işlenmektedir.</p>
@@ -128,7 +126,6 @@ ${companyBlock(c, storeName)}
     slug: "iade-ve-iptal-kosullari",
     title: "İade ve İptal Koşulları",
     content: `
-<h2>İade ve İptal Koşulları</h2>
 <h3>Sipariş İptali</h3>
 <p>Kargoya verilmemiş siparişlerinizi iletişim kanallarımızdan bize ulaşarak iptal ettirebilirsiniz. İptal edilen siparişlerin ücreti, ödeme yönteminize bağlı olarak ilgili banka süreçleri dâhilinde iade edilir.</p>
 <h3>Cayma / İade</h3>

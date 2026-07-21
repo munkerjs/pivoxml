@@ -28,6 +28,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 
 == Changelog ==
 
+= 0.13.0 =
+* Mağaza Kurucu iyileştirmeleri: /page `hide_title` (Astra sayfa başlığını gizler → Elementor ana sayfada çift-H1 olmaz); /store-setup WooCommerce "Çok Yakında" modunu kapatır (woocommerce_coming_soon=no → ürünler görünür). SaaS tarafı: buton/başlık renkleri arka plana göre otomatik kontrast (görünmez buton düzeltmesi); yasal sayfa içeriğinden başlık-tekrarı kaldırıldı.
+
 = 0.12.0 =
 * Mağaza Kurucu REST uçları (VST_Builder): POST /page (slug ile idempotent sayfa upsert + Elementor _elementor_data + ana-sayfa/şablon/WC-sayfa atama), POST /menu (birincil menü oluştur/ata), POST /store-setup (TR para/vergi/kargo + WC sayfa atama). AI Niş Mağaza Kurucu bu uçlarla siteyi uçtan uca kurar.
 * Güvenlik/sağlamlaştırma: _elementor_data REST yazımı artık unfiltered_html ister (Shop Manager/Author stored-XSS engellendi); kargo yöntemi güncellemesi artık uygulanıyor (yalnız-ekle değil); ProElements kurulumu idempotent; adet-paketi sepette adet kilidi + sunucu-tarafı fiyat clamp; ensure_classic_pages özel içeriği korur; /shipment WC yokken 409; statü çakışma guard'ı çekirdek WC statülerini de kapsar.

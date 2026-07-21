@@ -38,6 +38,24 @@ const px = (n: number) => ({ unit: "px", size: n, sizes: [] });
 const gap = (top: number, bottom: number, left = 0, right = 0) => ({ unit: "px", top: String(top), bottom: String(bottom), left: String(left), right: String(right), isLinked: false });
 const radius = (n: number) => ({ unit: "px", top: String(n), right: String(n), bottom: String(n), left: String(n), isLinked: true });
 
+/* ---- kontrast: buton/başlık metni arka plana göre otomatik okunur renk (WCAG relative luminance) ---- */
+function luminance(hex: string): number {
+  const h = hex.replace("#", "");
+  const n = h.length === 3 ? h.split("").map((c) => c + c).join("") : h.slice(0, 6);
+  const ch = (i: number) => parseInt(n.slice(i, i + 2), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const r = ch(0), g = ch(2), b = ch(4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+/** Verilen arka plan üzerinde okunur metin rengi (açık zeminde koyu, koyu zeminde beyaz). */
+function contrastText(bg: string): string {
+  return /^#[0-9a-fA-F]{3,8}$/.test(bg) && luminance(bg) > 0.42 ? "#111827" : "#ffffff";
+}
+/** Yumuşak/şeffaf alt-metin: okunur metnin %80'i. */
+function softText(bg: string): string {
+  return contrastText(bg) === "#111827" ? "#374151" : "#ffffffcc";
+}
+
 /* ------------------------------------------------------------------ widgets */
 
 function heading(title: string, opts: { size?: string; color?: string; align?: string; fontSize?: number; weight?: string; font?: string } = {}): ElNode {
@@ -79,8 +97,16 @@ function button(t: string, url: string, opts: { bg?: string; color?: string; ali
     size: opts.size ?? "lg",
     border_radius: radius(8),
   };
-  if (opts.bg) s.background_color = opts.bg;
-  if (opts.color) s.button_text_color = opts.color;
+  if (opts.bg) {
+    // Buton metni HER ZAMAN arka planına göre kontrastlı (beyaz-üstüne-beyaz "görünmez buton" bug'ı çözülür).
+    const txt = opts.color ?? contrastText(opts.bg);
+    s.background_color = opts.bg;
+    s.button_text_color = txt;
+    s.hover_color = txt;
+    s.background_hover_color = opts.bg;
+  } else if (opts.color) {
+    s.button_text_color = opts.color;
+  }
   return widget("button", s);
 }
 
@@ -106,13 +132,14 @@ function spacer(h: number): ElNode {
 /* ------------------------------------------------------------------ sections */
 
 function heroSection(plan: StorePlan, d: StoreDesign): ElNode {
+  const onPrimary = contrastText(d.primary); // başlık primary zemin üstünde okunur olsun
   return section(
     [
       column([
-        heading(plan.hero.heading, { size: "h1", color: "#ffffff", fontSize: d.template === "bold" ? 52 : 42, weight: "700", font: d.headingFont }),
-        text(plan.hero.sub, { color: "#ffffffcc", fontSize: 18, font: d.bodyFont }),
+        heading(plan.hero.heading, { size: "h1", color: onPrimary, fontSize: d.template === "bold" ? 52 : 42, weight: "700", font: d.headingFont }),
+        text(plan.hero.sub, { color: softText(d.primary), fontSize: 18, font: d.bodyFont }),
         spacer(12),
-        button(plan.hero.ctaText, plan.hero.ctaUrl, { bg: d.accent, color: "#ffffff", size: "xl" }),
+        button(plan.hero.ctaText, plan.hero.ctaUrl, { bg: d.accent, size: "xl" }), // metin rengi accent'e göre otomatik
       ]),
     ],
     {
@@ -142,13 +169,16 @@ function productBlockSection(headingText: string, sc: string, d: StoreDesign, bg
 }
 
 function ctaBandSection(plan: StorePlan, d: StoreDesign): ElNode {
+  const onAccent = contrastText(d.accent);
+  // Buton, accent bant üzerinde kontrast oluştursun: accent koyuysa beyaz buton, açıksa koyu buton.
+  const btnBg = onAccent === "#ffffff" ? "#ffffff" : "#111827";
   return section(
     [
       column([
-        heading(plan.cta.heading, { size: "h2", color: "#ffffff", fontSize: 32, weight: "700", font: d.headingFont }),
-        text(plan.cta.text, { color: "#ffffffcc", fontSize: 17, font: d.bodyFont }),
+        heading(plan.cta.heading, { size: "h2", color: onAccent, fontSize: 32, weight: "700", font: d.headingFont }),
+        text(plan.cta.text, { color: softText(d.accent), fontSize: 17, font: d.bodyFont }),
         spacer(12),
-        button(plan.cta.ctaText, plan.cta.ctaUrl, { bg: "#ffffff", color: d.primary, size: "xl" }),
+        button(plan.cta.ctaText, plan.cta.ctaUrl, { bg: btnBg, size: "xl" }), // metin btnBg'ye göre otomatik
       ]),
     ],
     { background_background: "classic", background_color: d.accent, padding: gap(72, 72), content_width: "boxed" },

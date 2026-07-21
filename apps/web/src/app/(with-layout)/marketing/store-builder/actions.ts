@@ -130,7 +130,7 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
     await runStep("Ana sayfa üretildi (Elementor)", async () => {
       const homeData = buildHomepage(plan, design);
       const fallback = `<h1>${escapeHtml(plan.hero.heading)}</h1><p>${escapeHtml(plan.hero.sub)}</p>[best_selling_products limit="8" columns="4"]`;
-      const hp = await vst("/page", { slug: "ana-sayfa", title: plan.storeName, content: fallback, template: "header_footer", elementor_data: homeData, is_front: true });
+      const hp = await vst("/page", { slug: "ana-sayfa", title: plan.storeName, content: fallback, template: "header_footer", elementor_data: homeData, is_front: true, hide_title: true });
       return typeof hp.url === "string" ? hp.url : undefined;
     });
 

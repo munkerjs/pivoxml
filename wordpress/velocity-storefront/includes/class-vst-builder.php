@@ -98,6 +98,11 @@ class VST_Builder {
 			update_option( 'show_on_front', 'page' );
 			update_option( 'page_for_posts', $page_id );
 		}
+		// Sayfa başlığını gizle (Astra) — Elementor ana sayfada hero zaten H1; tema başlık çubuğu çift-H1 yapardı.
+		if ( $r->get_param( 'hide_title' ) ) {
+			update_post_meta( $page_id, 'site-post-title', 'disabled' );
+			update_post_meta( $page_id, 'ast-hfb-above-header-display', 'disabled' );
+		}
 		$this->assign_wc_page( (string) $r->get_param( 'wc_page' ), $page_id );
 
 		VST_Cache::purge_post( $page_id );
@@ -300,6 +305,12 @@ class VST_Builder {
 		if ( ! class_exists( 'WooCommerce' ) ) {
 			return rest_ensure_response( array( 'ok' => true, 'applied' => $applied, 'note' => 'WooCommerce pasif — yalnız kalıcı bağlantılar uygulandı' ) );
 		}
+
+		// WooCommerce 8.3+ "Mağazanı Başlat": yeni kurulum 'coming_soon'=yes gelir → tüm site "Çok Yakında"
+		// perde arkasında kalır, ürünler görünmez. Mağazayı herkese aç.
+		update_option( 'woocommerce_coming_soon', 'no' );
+		update_option( 'woocommerce_store_pages_only', 'no' );
+		$applied[] = 'store_live';
 
 		if ( $r->get_param( 'tr_defaults' ) ) {
 			update_option( 'woocommerce_currency', 'TRY' );
