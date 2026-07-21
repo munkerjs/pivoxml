@@ -312,6 +312,13 @@ class VST_Builder {
 		update_option( 'woocommerce_store_pages_only', 'no' );
 		$applied[] = 'store_live';
 
+		// Site logosu (Astra + çekirdek tema `custom_logo` theme-mod kullanır).
+		$logo_id = (int) $r->get_param( 'logo_media_id' );
+		if ( $logo_id > 0 && get_post( $logo_id ) ) {
+			set_theme_mod( 'custom_logo', $logo_id );
+			$applied[] = 'logo';
+		}
+
 		if ( $r->get_param( 'tr_defaults' ) ) {
 			update_option( 'woocommerce_currency', 'TRY' );
 			update_option( 'woocommerce_currency_pos', 'left' );

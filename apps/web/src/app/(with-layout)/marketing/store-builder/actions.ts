@@ -5,7 +5,8 @@ import { vstRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
 import { buildHomepage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
-import type { StoreBlueprint, BuildOptions, BuildStep } from "@/lib/storefront/types";
+import { withStoreDefaults } from "@/lib/storefront/design";
+import type { StoreBlueprint, BuildOptions, BuildStep, MenuItem } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
 
 /* ------------------------------------------------------------------ plan (dry-run) */
@@ -15,6 +16,14 @@ export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   return generateStoreBlueprint(tid, input);
+}
+
+/** Ürünler adımı: havuzda ara (isim/SKU) → seçim için özet kartlar. */
+export async function searchPoolProducts(query: string): Promise<{ id: string; name: string; sku: string; image: string; category: string; price: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const { rows } = await listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 48, search: query?.trim() || undefined });
+  return rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku ?? "", image: r.images?.[0] ?? "", category: r.category ?? "", price: r.listPrice ?? "" }));
 }
 
 /** Kurulacak hedef WooCommerce siteleri (eklenti kurulu mu bilgisiyle). */
@@ -90,15 +99,26 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
   if (!status.installed) return { ok: false, steps, error: "Velocity Storefront eklentisi bu sitede kurulu/etkin değil." };
   steps.push({ step: "Eklenti doğrulandı", ok: true, detail: `v${status.version ?? "?"}` });
 
-  const { design, plan } = blueprint;
+  const bp = withStoreDefaults(blueprint); // header/footer/wc dolu olsun
+  const { design, plan, wc } = bp;
+  const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m.url ? { url: m.url } : {}), ...(m.slug ? { slug: m.slug } : {}) }));
 
   if (opts.provision) {
     await runStep("Stack kuruldu (Elementor + ProElements + Astra)", async () => { await vst("/provision", { switch_theme: true }); });
   }
   // store-setup: sayfa üretimi de kalıcı bağlantı ister (Plain'de /magaza 404) → createPages'te de çağır.
   if (opts.setupStore || opts.createPages) {
-    await runStep(opts.setupStore ? "Mağaza ayarları (TR + kargo + kalıcı bağlantılar)" : "Kalıcı bağlantılar ayarlandı", async () => {
-      await vst("/store-setup", { tr_defaults: opts.setupStore, ...(opts.setupStore ? { shipping: { flat_cost: "49.90", free_min: "750" } } : {}) });
+    await runStep(opts.setupStore ? "Mağaza ayarları (para/vergi/kargo/logo)" : "Kalıcı bağlantılar ayarlandı", async () => {
+      await vst("/store-setup", {
+        tr_defaults: opts.setupStore,
+        ...(opts.setupStore ? {
+          currency: wc?.currency || "TRY",
+          calc_taxes: true,
+          prices_include_tax: wc?.taxIncluded ?? true,
+          shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
+        } : {}),
+        ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
+      });
     });
   }
 
@@ -110,7 +130,9 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
 
   if (opts.publishProducts) {
     await runStep("Ürünler yayınlandı", async () => {
-      const productIds = await selectPoolProducts(tid, blueprint.productSelection);
+      // Kullanıcı elle seçtiyse onları, yoksa AI kriterine göre havuzdan seç.
+      const picked = bp.productSelection.selectedIds ?? [];
+      const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
       if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
       const r = await bulkPublishManual(productIds, channelId);
       return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`;
@@ -120,7 +142,7 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
   if (opts.createPages) {
     await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: "Mağaza", status: "publish", wc_page: "shop" }); });
 
-    const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: blueprint.company, about: plan.about });
+    const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about });
     await runStep(`Yasal + kurumsal sayfalar (${pages.length})`, async () => {
       for (const pg of pages) {
         await vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) });
@@ -135,13 +157,15 @@ export async function buildStore(channelId: string, blueprint: StoreBlueprint, o
     });
 
     await runStep("Menü oluşturuldu", async () => {
-      await vst("/menu", { name: "Ana Menü", location: "primary", items: [
-        { title: "Ana Sayfa", url: "/" },
-        { title: "Mağaza", slug: "magaza" },
-        { title: "Hakkımızda", slug: "hakkimizda" },
-        { title: "İletişim", slug: "iletisim" },
-      ] });
+      await vst("/menu", { name: "Ana Menü", location: "primary", items: menuOut(bp.header?.menu ?? []) });
     });
+
+    // Footer menüsü (Astra footer_menu konumu) — varsa footer linkleri.
+    if (bp.footer?.links?.length) {
+      await runStep("Footer menüsü oluşturuldu", async () => {
+        await vst("/menu", { name: "Footer", location: "footer_menu", items: menuOut(bp.footer!.links) });
+      });
+    }
   }
 
   const ok = steps.every((s) => s.ok);

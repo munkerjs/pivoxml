@@ -132,22 +132,34 @@ function spacer(h: number): ElNode {
 /* ------------------------------------------------------------------ sections */
 
 function heroSection(plan: StorePlan, d: StoreDesign): ElNode {
-  const onPrimary = contrastText(d.primary); // başlık primary zemin üstünde okunur olsun
+  const img = plan.hero.image;
+  // Görsel varsa metin beyaz (koyu perde üstünde); yoksa primary zemine göre kontrast.
+  const headColor = img ? "#ffffff" : contrastText(d.primary);
+  const subColor = img ? "#ffffffcc" : softText(d.primary);
+  const settings: Record<string, unknown> = { padding: gap(img ? 120 : 96, img ? 120 : 96), content_width: "boxed" };
+  if (img) {
+    settings.background_background = "classic";
+    settings.background_image = { url: img, id: plan.hero.imageMediaId ?? "" };
+    settings.background_position = "center center";
+    settings.background_size = "cover";
+    // Koyu perde (metin okunurluğu) — kullanıcı sihirbazda 0-80 ayarlar.
+    settings.background_overlay_background = "classic";
+    settings.background_overlay_color = "#000000";
+    settings.background_overlay_opacity = { unit: "px", size: Math.min(80, Math.max(0, plan.hero.overlay ?? 45)) / 100, sizes: [] };
+  } else {
+    settings.background_background = "classic";
+    settings.background_color = d.primary;
+  }
   return section(
     [
       column([
-        heading(plan.hero.heading, { size: "h1", color: onPrimary, fontSize: d.template === "bold" ? 52 : 42, weight: "700", font: d.headingFont }),
-        text(plan.hero.sub, { color: softText(d.primary), fontSize: 18, font: d.bodyFont }),
+        heading(plan.hero.heading, { size: "h1", color: headColor, fontSize: d.template === "bold" ? 52 : 42, weight: "700", font: d.headingFont }),
+        text(plan.hero.sub, { color: subColor, fontSize: 18, font: d.bodyFont }),
         spacer(12),
-        button(plan.hero.ctaText, plan.hero.ctaUrl, { bg: d.accent, size: "xl" }), // metin rengi accent'e göre otomatik
+        button(plan.hero.ctaText, plan.hero.ctaUrl, { bg: d.accent, size: "xl" }),
       ]),
     ],
-    {
-      background_background: "classic",
-      background_color: d.primary,
-      padding: gap(96, 96),
-      content_width: "boxed",
-    },
+    settings,
   );
 }
 

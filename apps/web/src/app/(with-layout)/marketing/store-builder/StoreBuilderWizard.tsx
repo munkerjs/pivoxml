@@ -1,0 +1,609 @@
+"use client";
+import React from "react";
+import { toast } from "sonner";
+import {
+  Sparkles, Wand2, Palette, LayoutTemplate, Star, PackageSearch, PanelsTopLeft, Settings2, Rocket,
+  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { confirmDialog } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
+import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
+import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
+import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront/design";
+import { planStore, buildStore, searchPoolProducts } from "./actions";
+import { LivePreview } from "./LivePreview";
+import type { BuildOptions, BuildStep } from "@/lib/storefront/types";
+
+type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
+
+const STEPS = [
+  { id: "start", label: "Başlangıç", icon: Sparkles },
+  { id: "design", label: "Tasarım", icon: Palette },
+  { id: "home", label: "Ana Sayfa", icon: LayoutTemplate },
+  { id: "usp", label: "Avantajlar", icon: Star },
+  { id: "products", label: "Ürünler", icon: PackageSearch },
+  { id: "layout", label: "Header/Footer", icon: PanelsTopLeft },
+  { id: "settings", label: "Ayarlar", icon: Settings2 },
+  { id: "build", label: "Önizle & Kur", icon: Rocket },
+] as const;
+
+const USP_ICONS = [
+  { value: "fas fa-truck", label: "🚚 Kargo" }, { value: "fas fa-lock", label: "🔒 Güvenli" }, { value: "fas fa-undo", label: "↩️ İade" },
+  { value: "fas fa-headset", label: "🎧 Destek" }, { value: "fas fa-shield-alt", label: "🛡️ Garanti" }, { value: "fas fa-bolt", label: "⚡ Hızlı" },
+  { value: "fas fa-gift", label: "🎁 Hediye" }, { value: "fas fa-credit-card", label: "💳 Taksit" }, { value: "fas fa-star", label: "⭐ Kalite" }, { value: "fas fa-leaf", label: "🌿 Doğal" },
+];
+const PRODUCT_SOURCES = [
+  { value: '[best_selling_products limit="8" columns="4"]', label: "Çok Satanlar" },
+  { value: '[recent_products limit="8" columns="4"]', label: "Yeni Gelenler" },
+  { value: '[sale_products limit="8" columns="4"]', label: "İndirimdekiler" },
+  { value: '[featured_products limit="8" columns="4"]', label: "Öne Çıkanlar" },
+  { value: '[top_rated_products limit="8" columns="4"]', label: "En Beğenilenler" },
+];
+const SOCIALS = ["instagram", "facebook", "x", "youtube", "tiktok", "whatsapp"] as const;
+
+/* ------------------------------------------------------------------ küçük alanlar */
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="space-y-1">
+      <Label className="text-xs">{label}</Label>
+      <div className="flex items-center gap-1.5">
+        <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value)} className="size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5" />
+        <Input value={value} onChange={(e) => onChange(e.target.value)} className="font-mono text-xs" />
+      </div>
+    </div>
+  );
+}
+function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  return <div className="space-y-1.5"><Label className="text-sm">{label}{hint && <span className="ml-1 text-xs font-normal text-muted-foreground">{hint}</span>}</Label>{children}</div>;
+}
+function Area(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea {...props} className="w-full resize-y rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />;
+}
+function Card({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="mb-3"><h3 className="text-sm font-semibold">{title}</h3>{desc && <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>}</div>
+      {children}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ ana sihirbaz */
+export function StoreBuilderWizard({ channels }: { channels: Channel[] }) {
+  const [step, setStep] = React.useState(0);
+  const [bp, setBp] = React.useState<StoreBlueprint | null>(null);
+  const [channelId, setChannelId] = React.useState("");
+  const [mode, setMode] = React.useState<"ai" | "manual">("ai");
+  const [prompt, setPrompt] = React.useState("");
+  const [storeName, setStoreName] = React.useState("");
+  const [planning, setPlanning] = React.useState(false);
+  const [device, setDevice] = React.useState<"desktop" | "mobile">("desktop");
+  const [opts, setOpts] = React.useState<BuildOptions>({ provision: true, setupStore: true, publishProducts: true, createPages: true });
+  const [building, setBuilding] = React.useState(false);
+  const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
+  const [picker, setPicker] = React.useState<null | "logo" | "hero">(null);
+
+  const selChannel = channels.find((c) => c.id === channelId);
+
+  // ---- güncelleyiciler
+  const setB = (fn: (b: StoreBlueprint) => StoreBlueprint) => setBp((b) => (b ? fn(b) : b));
+  const uDesign = (p: Partial<StoreDesign>) => setB((b) => ({ ...b, design: { ...b.design, ...p } }));
+  const uPlan = (p: Partial<StorePlan>) => setB((b) => ({ ...b, plan: { ...b.plan, ...p } }));
+  const uHero = (p: Partial<StorePlan["hero"]>) => setB((b) => ({ ...b, plan: { ...b.plan, hero: { ...b.plan.hero, ...p } } }));
+  const uHeader = (p: Partial<StoreHeader>) => setB((b) => ({ ...b, header: { ...(b.header as StoreHeader), ...p } }));
+  const uFooter = (p: Partial<StoreFooter>) => setB((b) => ({ ...b, footer: { ...(b.footer as StoreFooter), ...p } }));
+  const uWc = (p: Partial<StoreWcSettings>) => setB((b) => ({ ...b, wc: { ...(b.wc as StoreWcSettings), ...p } }));
+
+  // ---- AI plan / manuel başlat
+  const runPlan = async () => {
+    if (mode === "ai" && !prompt.trim()) { toast.error("Bir niş/istek yazın."); return; }
+    setPlanning(true);
+    try {
+      if (mode === "manual") {
+        setBp(withStoreDefaults(blankBlueprint(storeName.trim() || "Mağazam")));
+        setStep(1); toast.success("Manuel başlangıç hazır.");
+        return;
+      }
+      const r = await planStore({ prompt, storeName: storeName.trim() || undefined });
+      if (!r.ok || !r.blueprint) { toast.error(r.error ?? "Plan üretilemedi."); return; }
+      setBp(withStoreDefaults(r.blueprint));
+      setStep(1); toast.success("AI planı hazır — adımlarda düzenleyin.");
+    } catch { toast.error("Bağlantı hatası."); }
+    finally { setPlanning(false); }
+  };
+
+  const runBuild = async () => {
+    if (!bp) return;
+    if (!channelId) { toast.error("Kurulacak siteyi seçin (Başlangıç adımı)."); setStep(0); return; }
+    if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
+    if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak. Devam?`, confirmText: "Evet, kur" }))) return;
+    setBuilding(true); setSteps(null);
+    try {
+      const r = await buildStore(channelId, bp, opts);
+      setSteps(r.steps);
+      if (r.ok) toast.success("Mağaza kuruldu 🎉"); else toast.error(r.error ?? "Bazı adımlar tamamlanamadı.");
+    } catch { toast.error("Kurulum başarısız."); }
+    finally { setBuilding(false); }
+  };
+
+  const canPreview = !!bp;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+      {/* Stepper rayı */}
+      <aside className="lg:sticky lg:top-4 lg:self-start">
+        <ol className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-0.5">
+          {STEPS.map((s, i) => {
+            const active = i === step;
+            const done = i < step && bp;
+            const disabled = i > 0 && !bp;
+            return (
+              <li key={s.id}>
+                <button
+                  onClick={() => !disabled && setStep(i)}
+                  disabled={!!disabled}
+                  className={cn("flex w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                    active ? "bg-primary text-primary-foreground" : disabled ? "text-muted-foreground/50" : "hover:bg-muted",
+                  )}
+                >
+                  <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full text-xs", active ? "bg-primary-foreground/20" : done ? "bg-emerald-500/15 text-emerald-600" : "bg-muted")}>
+                    {done ? <Check className="size-3.5" /> : <s.icon className="size-3.5" />}
+                  </span>
+                  <span className="hidden lg:inline">{s.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </aside>
+
+      {/* İçerik + önizleme */}
+      <div className="min-w-0 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
+        <div className="min-w-0 space-y-4">
+          {renderStep()}
+          {/* Gezinme */}
+          {bp && (
+            <div className="flex items-center justify-between border-t pt-4">
+              <Button variant="ghost" size="sm" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}><ArrowLeft className="size-4" /> Geri</Button>
+              {step < STEPS.length - 1
+                ? <Button size="sm" onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>İleri <ArrowRight className="size-4" /></Button>
+                : <Button size="sm" disabled={building || !channelId} onClick={runBuild}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>}
+            </div>
+          )}
+        </div>
+
+        {/* Canlı önizleme */}
+        {canPreview && (
+          <div className="hidden xl:block">
+            <div className="sticky top-4">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Canlı Önizleme</span>
+                <div className="flex gap-1">
+                  <Button variant={device === "desktop" ? "secondary" : "ghost"} size="icon" className="size-7" onClick={() => setDevice("desktop")}><Monitor className="size-4" /></Button>
+                  <Button variant={device === "mobile" ? "secondary" : "ghost"} size="icon" className="size-7" onClick={() => setDevice("mobile")}><Smartphone className="size-4" /></Button>
+                </div>
+              </div>
+              <div className="max-h-[78vh] overflow-y-auto rounded-xl border bg-muted/20 p-3">
+                {bp && <LivePreview bp={bp} device={device} />}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Görsel seçici (logo / hero) — hedef site medyasına yükler */}
+      {picker && channelId && (
+        <ImagePicker
+          open
+          channelId={channelId}
+          defaultQuery={bp?.plan.niche || bp?.plan.storeName || ""}
+          onClose={() => setPicker(null)}
+          onUploaded={({ sourceUrl, mediaId }) => {
+            if (picker === "logo") uDesign({ logoUrl: sourceUrl, logoMediaId: mediaId });
+            else uHero({ image: sourceUrl, imageMediaId: mediaId, overlay: bp?.plan.hero.overlay ?? 45 });
+            setPicker(null);
+          }}
+        />
+      )}
+    </div>
+  );
+
+  /* ================================================================ adım içerikleri */
+  function renderStep() {
+    // 0) Başlangıç — bp yokken de gösterilir
+    if (step === 0) {
+      return (
+        <div className="space-y-4">
+          <Card title="Nasıl başlayalım?" desc="Yapay zekâ sıfırdan bir plan üretsin ya da boş bir taslakla manuel başlayın.">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <ModeCard active={mode === "ai"} onClick={() => setMode("ai")} icon={<Wand2 className="size-5" />} title="AI ile Üret" desc="Niş yaz → tasarım + içerik + ürün planı otomatik" />
+              <ModeCard active={mode === "manual"} onClick={() => setMode("manual")} icon={<LayoutTemplate className="size-5" />} title="Manuel Başla" desc="Boş taslakla adım adım kendin kur" />
+            </div>
+            {mode === "ai" && (
+              <div className="mt-3 space-y-2">
+                <Area rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="ör. Doğal & organik cilt bakımı ürünleri satan, sıcak ve güven veren bir mağaza" />
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Input value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="Mağaza adı (opsiyonel)" className="max-w-xs" />
+              <Button onClick={runPlan} disabled={planning}>{planning ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {mode === "ai" ? "Plan Oluştur" : "Manuel Başla"}</Button>
+              {bp && <Button variant="ghost" onClick={() => setStep(1)}>Düzenlemeye Dön <ArrowRight className="size-4" /></Button>}
+            </div>
+          </Card>
+
+          <Card title="Hedef Site" desc="Kurulum yapılacak WooCommerce sitesi (Application Password gerekir).">
+            <SearchSelect value={channelId} onChange={setChannelId} allLabel="— Site seçin —" placeholder="WooCommerce sitesi"
+              options={channels.map((c) => ({ value: c.id, label: `${c.name}${c.appPassword ? "" : " (ck/cs)"}` }))} />
+            {selChannel && !selChannel.appPassword && <Warn danger>Bu site ck/cs ile bağlı. Kurucu yalnız Application Password ile çalışır.</Warn>}
+            {selChannel && selChannel.appPassword && !selChannel.pluginInstalled && <Warn>Velocity Storefront eklentisi tespit edilmedi. Önce eklentiyi kurun.</Warn>}
+          </Card>
+        </div>
+      );
+    }
+    if (!bp) return <Card title="Önce bir plan oluşturun" desc="Başlangıç adımından AI planı üretin veya manuel başlayın.">{""}</Card>;
+
+    // 1) Tasarım
+    if (step === 1) {
+      const d = bp.design;
+      return (
+        <div className="space-y-4">
+          <Card title="Logo" desc="Header ve site kimliğinde kullanılır.">
+            <div className="flex items-center gap-3">
+              {d.logoUrl ? <img src={d.logoUrl} alt="logo" className="h-10 rounded border bg-white object-contain p-1" /> : <div className="flex h-10 w-24 items-center justify-center rounded border text-xs text-muted-foreground">Logo yok</div>}
+              <Button variant="outline" size="sm" onClick={() => channelId ? setPicker("logo") : toast.error("Önce hedef siteyi seçin (Başlangıç).")}><ImageIcon className="size-4" /> Logo Seç / Yükle</Button>
+              {d.logoUrl && <Button variant="ghost" size="sm" onClick={() => uDesign({ logoUrl: undefined, logoMediaId: undefined })}>Kaldır</Button>}
+            </div>
+          </Card>
+
+          <Card title="Renk Paleti" desc="Hazır palet seç ya da renkleri tek tek ayarla. Buton/başlık renkleri arka plana göre otomatik kontrast alır.">
+            <div className="mb-4 flex flex-wrap gap-2">
+              {WIZARD_PALETTES.map((pal) => {
+                const on = d.accent === pal.accent && d.primary === pal.primary;
+                return (
+                  <button key={pal.id} onClick={() => uDesign({ accent: pal.accent, primary: pal.primary, bg: pal.bg, text: pal.text })} title={pal.name}
+                    className={cn("flex items-center gap-1 rounded-lg border p-1.5", on && "ring-2 ring-primary")}>
+                    {[pal.primary, pal.accent, pal.bg].map((c) => <span key={c} className="size-5 rounded" style={{ background: c }} />)}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+              <ColorField label="Vurgu (CTA)" value={d.accent} onChange={(v) => uDesign({ accent: v })} />
+              <ColorField label="Birincil" value={d.primary} onChange={(v) => uDesign({ primary: v })} />
+              <ColorField label="Arka Plan" value={d.bg} onChange={(v) => uDesign({ bg: v })} />
+              <ColorField label="Metin" value={d.text} onChange={(v) => uDesign({ text: v })} />
+            </div>
+          </Card>
+
+          <Card title="Tipografi" desc="Başlık + gövde font çifti.">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {FONT_PAIRS.map((f) => {
+                const on = d.headingFont === f.heading && d.bodyFont === f.body;
+                return (
+                  <button key={f.id} onClick={() => uDesign({ headingFont: f.heading, bodyFont: f.body })}
+                    className={cn("rounded-lg border p-2.5 text-left", on && "ring-2 ring-primary")}>
+                    <div className="text-sm font-bold" style={{ fontFamily: `'${f.heading}',sans-serif` }}>{f.heading}</div>
+                    <div className="text-xs text-muted-foreground" style={{ fontFamily: `'${f.body}',sans-serif` }}>{f.label}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3"><Field label="Şablon Karakteri">
+              <SearchSelect value={d.template} onChange={(v) => uDesign({ template: v as StoreDesign["template"] })} options={[{ value: "modern", label: "Modern" }, { value: "minimal", label: "Minimal" }, { value: "bold", label: "Cesur / Büyük" }]} />
+            </Field></div>
+          </Card>
+        </div>
+      );
+    }
+
+    // 2) Ana Sayfa (hero + bloklar + about + faq + cta)
+    if (step === 2) {
+      const p = bp.plan;
+      return (
+        <div className="space-y-4">
+          <Card title="Hero (Vitrin)" desc="Ana sayfanın en üstü — ilk izlenim.">
+            <div className="space-y-3">
+              <Field label="Başlık"><Input value={p.hero.heading} onChange={(e) => uHero({ heading: e.target.value })} /></Field>
+              <Field label="Alt Başlık"><Area rows={2} value={p.hero.sub} onChange={(e) => uHero({ sub: e.target.value })} /></Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Buton Metni"><Input value={p.hero.ctaText} onChange={(e) => uHero({ ctaText: e.target.value })} /></Field>
+                <Field label="Buton Bağlantısı"><Input value={p.hero.ctaUrl} onChange={(e) => uHero({ ctaUrl: e.target.value })} placeholder="/magaza" /></Field>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => channelId ? setPicker("hero") : toast.error("Önce hedef siteyi seçin (Başlangıç).")}><ImageIcon className="size-4" /> {p.hero.image ? "Görseli Değiştir" : "Hero Görseli (AI/Pexels/Yükle)"}</Button>
+                {p.hero.image && <><Button variant="ghost" size="sm" onClick={() => uHero({ image: undefined, imageMediaId: undefined })}>Kaldır (düz renk)</Button>
+                  <span className="text-xs text-muted-foreground">Perde:</span>
+                  <input type="range" min={0} max={80} value={p.hero.overlay ?? 45} onChange={(e) => uHero({ overlay: Number(e.target.value) })} className="w-28" /></>}
+              </div>
+            </div>
+          </Card>
+
+          <Card title="Ürün Blokları" desc="Ana sayfada gösterilecek ürün listeleri.">
+            <ListEditor items={p.productBlocks} onChange={(v) => uPlan({ productBlocks: v })} empty={{ heading: "Yeni Blok", shortcode: PRODUCT_SOURCES[0].value }} addLabel="Blok Ekle"
+              render={(it, set) => (
+                <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                  <Input value={it.heading} onChange={(e) => set({ ...it, heading: e.target.value })} placeholder="Başlık" />
+                  <SearchSelect value={it.shortcode} onChange={(v) => set({ ...it, shortcode: v })} options={PRODUCT_SOURCES} />
+                </div>
+              )} />
+          </Card>
+
+          <Card title="Hakkımızda (özet)" desc="Ana sayfa + Hakkımızda sayfasında kullanılır.">
+            <Field label="Başlık"><Input value={p.about.heading} onChange={(e) => uPlan({ about: { ...p.about, heading: e.target.value } })} /></Field>
+            <div className="mt-2"><Field label="Metin"><Area rows={3} value={p.about.body} onChange={(e) => uPlan({ about: { ...p.about, body: e.target.value } })} /></Field></div>
+          </Card>
+
+          <Card title="Sık Sorulan Sorular" desc="Ana sayfada accordion olarak gösterilir.">
+            <ListEditor items={p.faq ?? []} onChange={(v) => uPlan({ faq: v })} empty={{ q: "", a: "" }} addLabel="Soru Ekle"
+              render={(it, set) => (
+                <div className="grid flex-1 gap-2">
+                  <Input value={it.q} onChange={(e) => set({ ...it, q: e.target.value })} placeholder="Soru" />
+                  <Area rows={2} value={it.a} onChange={(e) => set({ ...it, a: e.target.value })} placeholder="Cevap" />
+                </div>
+              )} />
+          </Card>
+
+          <Card title="Dönüşüm Bandı (CTA)" desc="Ana sayfa sonundaki renkli çağrı bandı.">
+            <Field label="Başlık"><Input value={p.cta.heading} onChange={(e) => uPlan({ cta: { ...p.cta, heading: e.target.value } })} /></Field>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <Field label="Metin"><Input value={p.cta.text} onChange={(e) => uPlan({ cta: { ...p.cta, text: e.target.value } })} /></Field>
+              <Field label="Buton"><Input value={p.cta.ctaText} onChange={(e) => uPlan({ cta: { ...p.cta, ctaText: e.target.value } })} /></Field>
+            </div>
+          </Card>
+        </div>
+      );
+    }
+
+    // 3) Avantajlar (USP)
+    if (step === 3) {
+      return (
+        <Card title="Avantajlar / Güven Rozetleri" desc="Hero altında görünen ikon + kısa metin şeridi (3-4 önerilir).">
+          <ListEditor items={bp.plan.usps} onChange={(v) => uPlan({ usps: v })} empty={{ icon: "fas fa-check", title: "", text: "" } as StoreUsp} addLabel="Avantaj Ekle" max={4}
+            render={(it, set) => (
+              <div className="grid flex-1 gap-2 sm:grid-cols-[130px_1fr]">
+                <SearchSelect value={it.icon} onChange={(v) => set({ ...it, icon: v })} options={USP_ICONS} />
+                <div className="grid gap-2">
+                  <Input value={it.title} onChange={(e) => set({ ...it, title: e.target.value })} placeholder="Başlık (ör. Ücretsiz Kargo)" />
+                  <Input value={it.text} onChange={(e) => set({ ...it, text: e.target.value })} placeholder="Açıklama (ör. 750₺ üzeri)" />
+                </div>
+              </div>
+            )} />
+        </Card>
+      );
+    }
+
+    // 4) Ürünler
+    if (step === 4) return <ProductStep bp={bp} setB={setB} />;
+
+    // 5) Header / Footer
+    if (step === 5) {
+      const hdr = bp.header as StoreHeader; const ftr = bp.footer as StoreFooter;
+      return (
+        <div className="space-y-4">
+          <Card title="Header (Üst Menü)" desc="Logo + menü + sepet. Mobilde otomatik hamburger menü olur.">
+            <div className="mb-3 flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.sticky} onCheckedChange={(v) => uHeader({ sticky: v })} /> Sabit (kaydırınca üstte kalsın)</label>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.showSearch} onCheckedChange={(v) => uHeader({ showSearch: v })} /> Arama kutusu</label>
+            </div>
+            <Label className="text-xs">Menü Öğeleri</Label>
+            <ListEditor items={hdr.menu} onChange={(v) => uHeader({ menu: v })} empty={{ title: "", url: "/" } as MenuItem} addLabel="Menü Öğesi"
+              render={(it, set) => (
+                <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                  <Input value={it.title} onChange={(e) => set({ ...it, title: e.target.value })} placeholder="Başlık" />
+                  <Input value={it.slug || it.url || ""} onChange={(e) => { const v = e.target.value; set({ title: it.title, ...(v.startsWith("/") || v.startsWith("http") ? { url: v } : { slug: v }) }); }} placeholder="/yol veya sayfa-slug" />
+                </div>
+              )} />
+          </Card>
+
+          <Card title="Footer (Alt Bilgi)">
+            <Field label="Kısa Tanıtım"><Area rows={2} value={ftr.about} onChange={(e) => uFooter({ about: e.target.value })} /></Field>
+            <div className="mt-3"><Label className="text-xs">Footer Linkleri</Label>
+              <ListEditor items={ftr.links} onChange={(v) => uFooter({ links: v })} empty={{ title: "", slug: "" } as MenuItem} addLabel="Link"
+                render={(it, set) => (
+                  <div className="grid flex-1 gap-2 sm:grid-cols-2">
+                    <Input value={it.title} onChange={(e) => set({ ...it, title: e.target.value })} placeholder="Başlık" />
+                    <Input value={it.slug || it.url || ""} onChange={(e) => { const v = e.target.value; set({ title: it.title, ...(v.startsWith("/") || v.startsWith("http") ? { url: v } : { slug: v }) }); }} placeholder="sayfa-slug" />
+                  </div>
+                )} />
+            </div>
+            <div className="mt-3"><Label className="text-xs">Sosyal Medya</Label>
+              <ListEditor items={ftr.social} onChange={(v) => uFooter({ social: v })} empty={{ type: "instagram", url: "" } as StoreFooter["social"][number]} addLabel="Sosyal"
+                render={(it, set) => (
+                  <div className="grid flex-1 gap-2 sm:grid-cols-[140px_1fr]">
+                    <SearchSelect value={it.type} onChange={(v) => set({ ...it, type: v as typeof it.type })} options={SOCIALS.map((s) => ({ value: s, label: s }))} />
+                    <Input value={it.url} onChange={(e) => set({ ...it, url: e.target.value })} placeholder="https://..." />
+                  </div>
+                )} />
+            </div>
+            <div className="mt-3"><Field label="Telif Metni"><Input value={ftr.copyright} onChange={(e) => uFooter({ copyright: e.target.value })} /></Field></div>
+          </Card>
+        </div>
+      );
+    }
+
+    // 6) Ayarlar (WC + şirket)
+    if (step === 6) {
+      const w = bp.wc as StoreWcSettings; const c = bp.company;
+      return (
+        <div className="space-y-4">
+          <Card title="Mağaza / WooCommerce Ayarları" desc="Kurulumda siteye uygulanır.">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Para Birimi"><Input value={w.currency} onChange={(e) => uWc({ currency: e.target.value })} /></Field>
+              <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><Switch checked={w.taxIncluded} onCheckedChange={(v) => uWc({ taxIncluded: v })} /> Fiyatlara KDV dahil</label></div>
+              <Field label="Sabit Kargo (₺)" hint="boş = yok"><Input value={w.flatShipping} onChange={(e) => uWc({ flatShipping: e.target.value })} /></Field>
+              <Field label="Ücretsiz Kargo Eşiği (₺)" hint="boş = yok"><Input value={w.freeShippingMin} onChange={(e) => uWc({ freeShippingMin: e.target.value })} /></Field>
+            </div>
+            <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={!w.comingSoon} onCheckedChange={(v) => uWc({ comingSoon: !v })} /> Mağaza herkese açık (Çok Yakında modu kapalı)</label>
+          </Card>
+          <Card title="Şirket / İletişim (yasal sayfalar)">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Ünvan"><Input value={c.legalName} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, legalName: e.target.value } }))} /></Field>
+              <Field label="E-posta *"><Input value={c.email} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, email: e.target.value } }))} /></Field>
+              <Field label="Telefon"><Input value={c.phone ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, phone: e.target.value } }))} /></Field>
+              <Field label="Şehir"><Input value={c.city ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, city: e.target.value } }))} /></Field>
+              <div className="sm:col-span-2"><Field label="Adres"><Input value={c.address ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, address: e.target.value } }))} /></Field></div>
+            </div>
+          </Card>
+        </div>
+      );
+    }
+
+    // 7) Önizle & Kur
+    return (
+      <div className="space-y-4">
+        <Card title="Kurulum Adımları">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Toggle label="Stack kur (Elementor + ProElements + Astra)" checked={opts.provision} onChange={(v) => setOpts({ ...opts, provision: v })} />
+            <Toggle label="Mağaza ayarları (TR + kargo)" checked={opts.setupStore} onChange={(v) => setOpts({ ...opts, setupStore: v })} />
+            <Toggle label="Ürünleri yayınla" checked={opts.publishProducts} onChange={(v) => setOpts({ ...opts, publishProducts: v })} />
+            <Toggle label="Sayfalar + menü oluştur" checked={opts.createPages} onChange={(v) => setOpts({ ...opts, createPages: v })} />
+          </div>
+          {selChannel && !selChannel.appPassword && <Warn danger>Seçili site App Password değil — kurulum çalışmaz.</Warn>}
+          <div className="mt-4 flex items-center gap-2">
+            <Button onClick={runBuild} disabled={building || !channelId}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>
+            {selChannel && <span className="text-xs text-muted-foreground">Hedef: {selChannel.name}</span>}
+          </div>
+        </Card>
+        {steps && (
+          <Card title="Kurulum İlerlemesi">
+            <ul className="space-y-1.5">
+              {steps.map((s, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm">
+                  {s.ok ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /> : <X className="mt-0.5 size-4 shrink-0 text-destructive" />}
+                  <span>{s.step}{s.detail ? <span className="text-muted-foreground"> — {s.detail}</span> : null}</span>
+                </li>
+              ))}
+            </ul>
+            {selChannel && steps.every((s) => s.ok) && (
+              <a href={selChannel.storeUrl} target="_blank" rel="noopener" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ExternalLink className="size-4" /> Siteyi Görüntüle</a>
+            )}
+          </Card>
+        )}
+      </div>
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ yardımcı bileşenler */
+function ModeCard({ active, onClick, icon, title, desc }: { active: boolean; onClick: () => void; icon: React.ReactNode; title: string; desc: string }) {
+  return (
+    <button onClick={onClick} className={cn("flex items-start gap-3 rounded-xl border p-3 text-left transition-colors", active ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted")}>
+      <span className={cn("flex size-9 items-center justify-center rounded-lg", active ? "bg-primary text-primary-foreground" : "bg-muted")}>{icon}</span>
+      <span><span className="block text-sm font-semibold">{title}</span><span className="block text-xs text-muted-foreground">{desc}</span></span>
+    </button>
+  );
+}
+function Warn({ children, danger }: { children: React.ReactNode; danger?: boolean }) {
+  return <div className={cn("mt-2 flex items-start gap-2 rounded-lg border p-2 text-xs", danger ? "border-destructive/40 bg-destructive/5" : "border-amber-500/40 bg-amber-500/5")}><AlertTriangle className={cn("mt-0.5 size-4 shrink-0", danger ? "text-destructive" : "text-amber-600")} />{children}</div>;
+}
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return <label className="flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm"><Switch checked={checked} onCheckedChange={onChange} /> {label}</label>;
+}
+
+/** Genel liste düzenleyici: ekle/çıkar/düzenle satırları. */
+function ListEditor<T>({ items, onChange, render, empty, addLabel, max }: {
+  items: T[]; onChange: (v: T[]) => void; render: (item: T, set: (v: T) => void) => React.ReactNode; empty: T; addLabel: string; max?: number;
+}) {
+  return (
+    <div className="space-y-2">
+      {items.map((it, idx) => (
+        <div key={idx} className="flex items-start gap-2 rounded-lg border p-2">
+          {render(it, (v) => onChange(items.map((x, i) => (i === idx ? v : x))))}
+          <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={() => onChange(items.filter((_, i) => i !== idx))}><Trash2 className="size-4" /></Button>
+        </div>
+      ))}
+      <Button variant="outline" size="sm" disabled={max ? items.length >= max : false} onClick={() => onChange([...items, empty])}><Plus className="size-4" /> {addLabel}</Button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Ürünler adımı */
+function ProductStep({ bp, setB }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlueprint) => StoreBlueprint) => void }) {
+  const [q, setQ] = React.useState("");
+  const [hits, setHits] = React.useState<{ id: string; name: string; sku: string; image: string; category: string; price: string }[]>([]);
+  const [searching, setSearching] = React.useState(false);
+  const selected = bp.productSelection.selectedIds ?? [];
+  const catMap = React.useRef<Record<string, string>>({});
+
+  const search = async () => {
+    setSearching(true);
+    try { const r = await searchPoolProducts(q); setHits(r); r.forEach((h) => { catMap.current[h.id] = h.category; }); }
+    catch { toast.error("Arama hatası."); } finally { setSearching(false); }
+  };
+  React.useEffect(() => { search(); /* eslint-disable-line */ }, []);
+
+  const toggle = (id: string) => setB((b) => {
+    const cur = new Set(b.productSelection.selectedIds ?? []);
+    cur.has(id) ? cur.delete(id) : cur.add(id);
+    return { ...b, productSelection: { ...b.productSelection, selectedIds: [...cur] } };
+  });
+
+  // Seçilen ürünlerden otomatik kategoriler
+  const autoCats = [...new Set(selected.map((id) => catMap.current[id]).filter(Boolean))];
+
+  return (
+    <div className="space-y-4">
+      <Card title="Ürün Seçimi" desc="Havuzdan yayınlanacak ürünleri seçin. Seçilen ürünlerin kategorileri otomatik algılanıp menüye/koleksiyona eklenir.">
+        <div className="flex gap-2">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="Ürün adı / SKU ara" />
+          <Button variant="outline" onClick={search} disabled={searching}>{searching ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Ara</Button>
+        </div>
+        <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+          <span><strong className="text-foreground">{selected.length}</strong> ürün seçili</span>
+          {selected.length > 0 && <button className="hover:underline" onClick={() => setB((b) => ({ ...b, productSelection: { ...b.productSelection, selectedIds: [] } }))}>Seçimi temizle</button>}
+        </div>
+        <div className="mt-3 grid max-h-[420px] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 lg:grid-cols-4">
+          {hits.map((h) => {
+            const on = selected.includes(h.id);
+            return (
+              <button key={h.id} onClick={() => toggle(h.id)} className={cn("overflow-hidden rounded-lg border text-left", on && "ring-2 ring-primary")}>
+                <div className="relative aspect-square bg-muted">
+                  {h.image ? <img src={h.image} alt="" className="size-full object-cover" /> : <div className="flex size-full items-center justify-center text-muted-foreground"><ImageIcon className="size-6" /></div>}
+                  {on && <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-3.5" /></span>}
+                </div>
+                <div className="p-1.5"><div className="truncate text-xs font-medium">{h.name}</div><div className="text-[11px] text-muted-foreground">{h.category || "—"}</div></div>
+              </button>
+            );
+          })}
+          {!searching && hits.length === 0 && <div className="col-span-full py-6 text-center text-sm text-muted-foreground">Ürün bulunamadı.</div>}
+        </div>
+      </Card>
+
+      {autoCats.length > 0 && (
+        <Card title="Otomatik Algılanan Kategoriler" desc="Seçilen ürünlerden — menüye ve koleksiyonlara eklenecek.">
+          <div className="flex flex-wrap gap-2">{autoCats.map((c) => <span key={c} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{c}</span>)}</div>
+        </Card>
+      )}
+      {selected.length === 0 && (
+        <Warn>Elle ürün seçmezseniz, kurulumda AI'ın önerdiği kritere (kategori/marka) göre otomatik seçilir.</Warn>
+      )}
+    </div>
+  );
+}
+
+/* Boş (manuel) blueprint. */
+function blankBlueprint(name: string): StoreBlueprint {
+  return {
+    design: { accent: "#e11d48", primary: "#1f2937", bg: "#ffffff", text: "#111827", headingFont: "Poppins", bodyFont: "Inter", template: "modern" },
+    plan: {
+      storeName: name, tagline: "", niche: "",
+      hero: { heading: name, sub: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },
+      usps: [
+        { icon: "fas fa-truck", title: "Hızlı Kargo", text: "Aynı gün kargo" },
+        { icon: "fas fa-lock", title: "Güvenli Ödeme", text: "256-bit SSL" },
+        { icon: "fas fa-undo", title: "Kolay İade", text: "14 gün içinde" },
+      ],
+      productBlocks: [{ heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' }],
+      about: { heading: "Hakkımızda", body: "" },
+      cta: { heading: "Fırsatları Kaçırma", text: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },
+      faq: [],
+    },
+    company: { legalName: name, email: "" },
+    productSelection: { categories: [], brands: [], keywords: [], targetCount: 24, selectedIds: [] },
+  };
+}

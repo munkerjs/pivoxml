@@ -9,11 +9,44 @@ export interface KitColors {
   text: string; // metin
 }
 
-/** Mağaza tasarımı: renk + tipografi + şablon karakteri. AI üretir, üretici uygular. */
+/** Mağaza tasarımı: renk + tipografi + şablon karakteri. AI üretir, kullanıcı düzenler, üretici uygular. */
 export interface StoreDesign extends KitColors {
   headingFont: string; // ör. "Poppins"
   bodyFont: string; // ör. "Inter"
   template: "modern" | "minimal" | "bold";
+  logoUrl?: string; // WP medya URL'i (header + site kimliği)
+  logoMediaId?: number;
+}
+
+/** Menü öğesi (header/footer). slug = site sayfası; url = serbest bağlantı. */
+export interface MenuItem {
+  title: string;
+  slug?: string;
+  url?: string;
+}
+
+/** Header yapılandırması. */
+export interface StoreHeader {
+  sticky: boolean;
+  showSearch: boolean;
+  menu: MenuItem[];
+}
+
+/** Footer yapılandırması. */
+export interface StoreFooter {
+  about: string;
+  links: MenuItem[];
+  social: { type: "instagram" | "facebook" | "x" | "youtube" | "tiktok" | "whatsapp"; url: string }[];
+  copyright: string;
+}
+
+/** WooCommerce teknik ayarları (wizard'da düzenlenir → /store-setup'a gider). */
+export interface StoreWcSettings {
+  currency: string; // TRY
+  taxIncluded: boolean; // fiyatlara KDV dahil
+  flatShipping: string; // sabit kargo ₺ ("" = yok)
+  freeShippingMin: string; // ücretsiz kargo eşiği ₺ ("" = yok)
+  comingSoon: boolean; // "Çok Yakında" modu (kur sonrası kapalı olmalı)
 }
 
 /** Tek bir avantaj/USP (ücretsiz kargo, güvenli ödeme, ...). */
@@ -44,7 +77,15 @@ export interface StorePlan {
   storeName: string;
   tagline: string;
   niche: string;
-  hero: { heading: string; sub: string; ctaText: string; ctaUrl: string };
+  hero: {
+    heading: string;
+    sub: string;
+    ctaText: string;
+    ctaUrl: string;
+    image?: string; // WP medya URL'i (hero arka planı)
+    imageMediaId?: number;
+    overlay?: number; // 0-80: görsel üstünde koyu perde (metin okunurluğu)
+  };
   usps: StoreUsp[];
   productBlocks: StoreProductBlock[];
   categoryBand?: { heading: string; text: string; ctaText: string; ctaUrl: string };
@@ -67,16 +108,20 @@ export interface BuildStep {
   detail?: string;
 }
 
-/** Kurucunun tam çıktısı: tasarım + plan + şirket + ürün seçim kriteri. */
+/** Kurucunun tam çıktısı: tasarım + plan + şirket + ürün seçim kriteri + header/footer/wc. */
 export interface StoreBlueprint {
   design: StoreDesign;
   plan: StorePlan;
   company: StoreCompany;
-  /** AI'ın önerdiği ürün seçim kriteri (havuzdan hangi ürünler) — kategori/marka/arama. */
+  /** Ürün seçimi: AI kriteri (kategori/marka/arama) + kullanıcının elle seçtiği ürün id'leri. */
   productSelection: {
     categories: string[];
     brands: string[];
     keywords: string[];
     targetCount: number;
+    selectedIds?: string[]; // kullanıcı elle seçtiyse bunlar yayınlanır (kriter yerine)
   };
+  header?: StoreHeader;
+  footer?: StoreFooter;
+  wc?: StoreWcSettings;
 }

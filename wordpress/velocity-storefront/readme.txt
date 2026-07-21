@@ -28,6 +28,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 
 == Changelog ==
 
+= 0.14.0 =
+* /store-setup artık site logosu (custom_logo theme-mod), para birimi, KDV-dahil ve kargo değerlerini SaaS sihirbazından alır. /page hero görselini (background_image + perde) Elementor'a yazar. Footer menü (Astra footer_menu konumu) desteği.
+
 = 0.13.0 =
 * Mağaza Kurucu iyileştirmeleri: /page `hide_title` (Astra sayfa başlığını gizler → Elementor ana sayfada çift-H1 olmaz); /store-setup WooCommerce "Çok Yakında" modunu kapatır (woocommerce_coming_soon=no → ürünler görünür). SaaS tarafı: buton/başlık renkleri arka plana göre otomatik kontrast (görünmez buton düzeltmesi); yasal sayfa içeriğinden başlık-tekrarı kaldırıldı.
 
