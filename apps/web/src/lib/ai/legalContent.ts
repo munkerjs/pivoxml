@@ -92,7 +92,7 @@ UZUN, ÖZGÜN ve DETAYLI kurumsal + yasal sayfa metinleri üretirsin.
 - JSON anahtarları verilen slug'lardır; değerleri HTML metinlerdir.
 - HTML'de SADECE şu etiketleri kullan: <h2>, <h3>, <p>, <ul>, <li>, <strong>, <em>, <a>. Başka etiket YOK.
 - <script>, <iframe>, <style>, satır-içi stil, onclick, görsel KESİNLİKLE YASAK.
-- Her sayfa 400-900 kelime; gerçek, anlamlı alt başlıklarla (<h2>/<h3>) yapılandır; <p> ve <ul>/<li> kullan.
+- Her sayfa 450-650 kelime (JSON bütünlüğü için ÜST SINIRI AŞMA); gerçek, anlamlı alt başlıklarla (<h2>/<h3>) yapılandır; <p> ve <ul>/<li> kullan.
 - Mağaza adını, nişini ve iletişim bilgilerini metne DOĞAL biçimde ör → özgün, mağazaya özel içerik.
 - Sayfanın kendi ANA BAŞLIĞINI içerikte TEKRARLAMA (başlık ayrıca basılır); doğrudan giriş paragrafı/alt başlıkla başla.
 - UYDURMA kanun MADDE numarası, ceza tutarı veya oran verme. Genel ama DOĞRU hukuki çerçeveyi kullan.`;
@@ -202,9 +202,9 @@ export async function generateLegalPages(
 
   // Üç paralel çağrı: her biri ≤3 sayfa → token bütçesi güvenli, 400-900 kelime zenginliği korunur.
   const groups = await Promise.all([
-    runGroup(cfg, GROUP_A_SLUGS, promptGroupA(input, language), 7000),
-    runGroup(cfg, GROUP_B1_SLUGS, promptGroupB1(input), 7000),
-    runGroup(cfg, GROUP_B2_SLUGS, promptGroupB2(input), 5000),
+    runGroup(cfg, GROUP_A_SLUGS, promptGroupA(input, language), 8000),
+    runGroup(cfg, GROUP_B1_SLUGS, promptGroupB1(input), 8000),
+    runGroup(cfg, GROUP_B2_SLUGS, promptGroupB2(input), 6000),
   ]);
 
   const merged: Record<string, string> = Object.assign({}, ...groups);

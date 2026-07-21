@@ -6,6 +6,7 @@ import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBu
 import { buildHomepage, buildContactPage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { generateLegalPages } from "@/lib/ai/legalContent";
+import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
@@ -292,11 +293,14 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
 
   // ---- Faz 4: Sayfalar + menü ----
   if (opts.createPages) {
-    await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: "Mağaza", status: "publish", wc_page: "shop" }); });
+    // UI etiketleri seçilen dile göre (TR mevzuat sayfaları/linkleri ayrıca Türkçe kalır).
+    const uiLang = bp.language ?? wc?.language ?? "tr_TR";
+    const t = uiStrings(uiLang);
+    await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: t.pageShop, status: "publish", wc_page: "shop" }); });
 
     // Yasal/kurumsal sayfalar: AI ile UZUN + ÖZGÜN + dile duyarlı (Google için); AI yoksa statik şablon.
     // TR mevzuat sayfaları (mesafeli satış/KVKK/iade/çerez) dil ne olursa olsun Türkçe kalır (legalContent içinde).
-    const legalLang = bp.language ?? wc?.language ?? "tr_TR";
+    const legalLang = uiLang;
     const aiLegal = await generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, legalLang).catch(() => null);
     const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: legalLang, aiContent: aiLegal ?? undefined });
     // "iletisim" statik sürümünü ATLA — aşağıda zengin Elementor sürümü (form+harita+WhatsApp) basılır.
@@ -309,9 +313,10 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
 
     // İletişim sayfası — Elementor: 2 sütun (bilgi kartı + form) + Google Haritalar + WhatsApp butonu.
     await runStep("İletişim sayfası üretildi (Elementor)", async () => {
-      const contactData = buildContactPage(bp.company, { language: legalLang, design, social: bp.footer?.social });
+      // Pro form yalnız ProElements kurulduğunda (provision) güvenilir → aksi halde html/mailto yedeği.
+      const contactData = buildContactPage(bp.company, { language: legalLang, design, social: bp.footer?.social, proForm: opts.provision });
       const fallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
-      await vst("/page", { slug: "iletisim", title: "İletişim", content: fallback, template: "header_footer", elementor_data: contactData, status: "publish", hide_title: true });
+      await vst("/page", { slug: "iletisim", title: t.pageContact, content: fallback, template: "header_footer", elementor_data: contactData, status: "publish", hide_title: true });
     });
 
     // Sipariş Takip — eklentinin shortcode'u (WooCommerce'in kendi doğrulaması + gerçek durum
@@ -320,7 +325,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     const trackStatus = await getVstStatus(cred).catch(() => ({ version: undefined as string | undefined }));
     if (!trackStatus.version || cmpVersion(trackStatus.version, "0.24.0") >= 0) {
       await runStep("Sipariş Takip sayfası", async () => {
-        await vst("/page", { slug: "siparis-takip", title: "Sipariş Takip", content: "[velocity_order_tracking]", status: "publish" });
+        await vst("/page", { slug: "siparis-takip", title: t.pageTracking, content: "[velocity_order_tracking]", status: "publish" });
       });
     } else {
       steps.push({ step: "Sipariş Takip sayfası atlandı", ok: false, detail: `eklenti v${trackStatus.version} — güncelleyip tekrar kurun` });
@@ -337,9 +342,9 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     // WooCommerce shortcode ile ürünler otomatik listelenir; menü bunlara bağlanır.
     await runStep("Katalog sayfaları (Çok Satanlar/Yeni/Fırsat)", async () => {
       const cats = [
-        { slug: "cok-satanlar", title: "Çok Satanlar", sc: '[best_selling_products limit="24" columns="4" paginate="true"]' },
-        { slug: "yeni-urunler", title: "Yeni Ürünler", sc: '[recent_products limit="24" columns="4" paginate="true"]' },
-        { slug: "firsat-urunleri", title: "Fırsat Ürünleri", sc: '[featured_products limit="24" columns="4" paginate="true"]' },
+        { slug: "cok-satanlar", title: t.catBest, sc: '[best_selling_products limit="24" columns="4" paginate="true"]' },
+        { slug: "yeni-urunler", title: t.catNew, sc: '[recent_products limit="24" columns="4" paginate="true"]' },
+        { slug: "firsat-urunleri", title: t.catDeals, sc: '[featured_products limit="24" columns="4" paginate="true"]' },
       ];
       for (const c of cats) {
         await vst("/page", { slug: c.slug, title: c.title, content: c.sc, status: "publish" });
@@ -372,14 +377,15 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     // eklenti var olmayan slug'ı atlar.
     await runStep("Üst şerit menüleri oluşturuldu", async () => {
       await vst("/menu", { name: "Üst Şerit Sol", location: "topbar", items: [
-        { title: "Sipariş Takip", slug: "siparis-takip" },
-        { title: "Hakkımızda", slug: "hakkimizda" },
-        { title: "İletişim", slug: "iletisim" },
+        { title: t.topOrderTracking, slug: "siparis-takip" },
+        { title: t.topAbout, slug: "hakkimizda" },
+        { title: t.topContact, slug: "iletisim" },
       ] });
+      // TR-mevzuat linkleri: sayfalar Türk hukukuna dayanır ve içerik Türkçe → etiketler de Türkçe.
       await vst("/menu", { name: "Üst Şerit Sağ", location: "topbar_right", items: [
-        { title: "İptal ve İade Koşulları", slug: "iade-ve-iptal-kosullari" },
-        { title: "Ödeme ve Teslimat", slug: "odeme-ve-teslimat" },
-        { title: "Çerez Politikası", slug: "cerez-politikasi" },
+        { title: TR_LEGAL_LABELS.cancelRefund, slug: "iade-ve-iptal-kosullari" },
+        { title: TR_LEGAL_LABELS.paymentDelivery, slug: "odeme-ve-teslimat" },
+        { title: TR_LEGAL_LABELS.cookiePolicy, slug: "cerez-politikasi" },
       ] });
     });
 

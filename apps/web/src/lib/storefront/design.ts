@@ -1,5 +1,6 @@
 // Sihirbaz tasarım sabitleri: font çiftleri, palet presetleri + blueprint varsayılan doldurucular.
 import type { StoreBlueprint, StoreFooter, StoreHeader, StoreWcSettings, MenuItem } from "./types";
+import { uiStrings, TR_LEGAL_LABELS } from "./i18n";
 
 /** Küratörlü Google Fonts çiftleri (başlık + gövde). Wizard'da tek tıkla seçilir. */
 export const FONT_PAIRS: { id: string; label: string; heading: string; body: string }[] = [
@@ -30,32 +31,36 @@ export function fontPairId(heading: string, body: string): string {
 }
 
 /** Standart mağaza menüsü — katalog sayfalarına dinamik bağlanır (Çok Satanlar/Yeni/Fırsat). */
-export function defaultMenu(): MenuItem[] {
+export function defaultMenu(language?: string): MenuItem[] {
+  const t = uiStrings(language);
   return [
-    { title: "Ana Sayfa", url: "/" },
-    { title: "Çok Satanlar", slug: "cok-satanlar" },
-    { title: "Yeni Ürünler", slug: "yeni-urunler" },
-    { title: "Fırsat Ürünleri", slug: "firsat-urunleri" },
-    { title: "Mağaza", slug: "magaza" },
+    { title: t.menuHome, url: "/" },
+    { title: t.menuBest, slug: "cok-satanlar" },
+    { title: t.menuNew, slug: "yeni-urunler" },
+    { title: t.menuDeals, slug: "firsat-urunleri" },
+    { title: t.menuShop, slug: "magaza" },
   ];
 }
 
-export function defaultHeader(): StoreHeader {
-  return { sticky: true, showSearch: true, menu: defaultMenu() };
+export function defaultHeader(language?: string): StoreHeader {
+  return { sticky: true, showSearch: true, menu: defaultMenu(language) };
 }
 
 export function defaultFooter(bp: StoreBlueprint): StoreFooter {
+  const t = uiStrings(bp.language);
+  const rights = uiStrings(bp.language).pageShop === "Shop" ? "All rights reserved." : "Tüm hakları saklıdır.";
   return {
     about: bp.plan.tagline || bp.plan.about?.body?.slice(0, 160) || "",
     links: [
-      { title: "Hakkımızda", slug: "hakkimizda" },
-      { title: "İletişim", slug: "iletisim" },
-      { title: "Mesafeli Satış Sözleşmesi", slug: "mesafeli-satis-sozlesmesi" },
-      { title: "Gizlilik & KVKK", slug: "gizlilik-politikasi" },
-      { title: "İade ve İptal", slug: "iade-ve-iptal-kosullari" },
+      // Hakkımızda/İletişim dile duyarlı; TR-mevzuat linkleri Türkçe (içerik Türk hukuku).
+      { title: t.topAbout, slug: "hakkimizda" },
+      { title: t.topContact, slug: "iletisim" },
+      { title: TR_LEGAL_LABELS.distanceSales, slug: "mesafeli-satis-sozlesmesi" },
+      { title: TR_LEGAL_LABELS.privacy, slug: "gizlilik-politikasi" },
+      { title: TR_LEGAL_LABELS.cancelRefund, slug: "iade-ve-iptal-kosullari" },
     ],
     social: [],
-    copyright: `© ${bp.plan.storeName} — Tüm hakları saklıdır.`,
+    copyright: `© ${bp.plan.storeName} — ${rights}`,
   };
 }
 
@@ -67,7 +72,7 @@ export function defaultWc(): StoreWcSettings {
 export function withStoreDefaults(bp: StoreBlueprint): StoreBlueprint {
   return {
     ...bp,
-    header: bp.header ?? defaultHeader(),
+    header: bp.header ?? defaultHeader(bp.language),
     footer: bp.footer ?? defaultFooter(bp),
     wc: bp.wc ?? defaultWc(),
   };

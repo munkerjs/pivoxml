@@ -2,6 +2,7 @@
 // Tenant'ın kendi AI yapılandırmasını kullanır (getActiveAiConfigForTenant → generateText → extractJson).
 import { getActiveAiConfigForTenant, getBrandCategoryFacets } from "@velocity/db";
 import { generateText, extractJson } from "./generate";
+import { uiStrings } from "@/lib/storefront/i18n";
 import type { StoreBlueprint, StoreCompany, StoreDesign, StorePlan, StoreUsp } from "@/lib/storefront/types";
 
 export interface StoreBuilderInput {
@@ -48,11 +49,11 @@ function userPrompt(input: StoreBuilderInput, facets: { brands: string[]; catego
           storeName: "",
           tagline: "",
           niche: "",
-          hero: { heading: "", sub: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },
+          hero: { heading: "", sub: "", ctaText: "", ctaUrl: "/magaza" },
           usps: [{ icon: "fas fa-truck", title: "", text: "" }],
-          productBlocks: [{ heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' }],
+          productBlocks: [{ heading: "", shortcode: '[best_selling_products limit="8" columns="4"]' }],
           categoryBand: { heading: "", text: "", ctaText: "", ctaUrl: "/magaza" },
-          about: { heading: "Hakkımızda", body: "" },
+          about: { heading: "", body: "" },
           cta: { heading: "", text: "", ctaText: "", ctaUrl: "/magaza" },
           faq: [{ q: "", a: "" }],
         },
@@ -86,7 +87,7 @@ function safeShortcode(v: unknown): string {
   return "";
 }
 
-function normUsps(v: unknown): StoreUsp[] {
+function normUsps(v: unknown, language?: string): StoreUsp[] {
   const arr = Array.isArray(v) ? v : [];
   const out: StoreUsp[] = [];
   for (const u of arr.slice(0, 4)) {
@@ -95,10 +96,12 @@ function normUsps(v: unknown): StoreUsp[] {
     if (!title) continue;
     out.push({ icon: /^fa[srlbd]? fa-[a-z0-9-]+$/.test(String(o?.icon ?? "")) ? String(o.icon) : "fas fa-check", title, text: str(o?.text) });
   }
-  return out.length ? out : [
-    { icon: "fas fa-truck", title: "Hızlı Kargo", text: "Aynı gün kargo imkânı" },
-    { icon: "fas fa-lock", title: "Güvenli Ödeme", text: "256-bit SSL ile korunur" },
-    { icon: "fas fa-undo", title: "Kolay İade", text: "14 gün içinde koşulsuz iade" },
+  if (out.length) return out;
+  const t = uiStrings(language);
+  return [
+    { icon: "fas fa-truck", title: t.uspFastShipTitle, text: t.uspFastShipText },
+    { icon: "fas fa-lock", title: t.uspSecurePayTitle, text: t.uspSecurePayText },
+    { icon: "fas fa-undo", title: t.uspEasyReturnTitle, text: t.uspEasyReturnText },
   ];
 }
 
@@ -116,7 +119,8 @@ function normDesign(v: unknown): StoreDesign {
   };
 }
 
-function normPlan(v: unknown, storeName: string): StorePlan {
+function normPlan(v: unknown, storeName: string, language?: string): StorePlan {
+  const t = uiStrings(language);
   const p = (v ?? {}) as Record<string, unknown>;
   const hero = (p.hero ?? {}) as Record<string, unknown>;
   const about = (p.about ?? {}) as Record<string, unknown>;
@@ -126,10 +130,10 @@ function normPlan(v: unknown, storeName: string): StorePlan {
   const blocksRaw = Array.isArray(p.productBlocks) ? p.productBlocks : [];
   const productBlocks = blocksRaw
     .slice(0, 4)
-    .map((b) => ({ heading: str((b as Record<string, unknown>)?.heading, "Ürünler"), shortcode: safeShortcode((b as Record<string, unknown>)?.shortcode) }))
+    .map((b) => ({ heading: str((b as Record<string, unknown>)?.heading, t.menuShop), shortcode: safeShortcode((b as Record<string, unknown>)?.shortcode) }))
     .filter((b) => b.shortcode !== "");
   if (!productBlocks.length) {
-    productBlocks.push({ heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' }, { heading: "Yeni Gelenler", shortcode: '[recent_products limit="8" columns="4"]' });
+    productBlocks.push({ heading: t.blockBest, shortcode: '[best_selling_products limit="8" columns="4"]' }, { heading: t.blockNew, shortcode: '[recent_products limit="8" columns="4"]' });
   }
 
   const faqRaw = Array.isArray(p.faq) ? p.faq : [];
@@ -145,14 +149,14 @@ function normPlan(v: unknown, storeName: string): StorePlan {
     hero: {
       heading: str(hero.heading, storeName),
       sub: str(hero.sub, ""),
-      ctaText: str(hero.ctaText, "Alışverişe Başla"),
+      ctaText: str(hero.ctaText, t.ctaShopNow),
       ctaUrl: safePath(hero.ctaUrl),
     },
-    usps: normUsps(p.usps),
+    usps: normUsps(p.usps, language),
     productBlocks,
-    categoryBand: band.heading ? { heading: str(band.heading), text: str(band.text), ctaText: str(band.ctaText, "Keşfet"), ctaUrl: safePath(band.ctaUrl) } : undefined,
-    about: { heading: str(about.heading, "Hakkımızda"), body: str(about.body, "") },
-    cta: { heading: str(cta.heading, "Fırsatları Kaçırma"), text: str(cta.text, ""), ctaText: str(cta.ctaText, "Alışverişe Başla"), ctaUrl: safePath(cta.ctaUrl) },
+    categoryBand: band.heading ? { heading: str(band.heading), text: str(band.text), ctaText: str(band.ctaText, t.ctaDiscover), ctaUrl: safePath(band.ctaUrl) } : undefined,
+    about: { heading: str(about.heading, t.aboutHeading), body: str(about.body, "") },
+    cta: { heading: str(cta.heading, t.ctaHeading), text: str(cta.text, ""), ctaText: str(cta.ctaText, t.ctaShopNow), ctaUrl: safePath(cta.ctaUrl) },
     faq: faq.length ? faq : undefined,
   };
 }
@@ -192,7 +196,7 @@ function normCompany(input: StoreBuilderInput, storeName: string): StoreCompany 
 
 /** AI çıktısını güvenli/tam bir StoreBlueprint'e normalize et (eksikleri doldur, zararlıyı ayıkla). */
 export function normalizeBlueprint(parsed: Partial<StoreBlueprint>, input: StoreBuilderInput, facets: { brands: string[]; categories: string[] }): StoreBlueprint {
-  const plan = normPlan(parsed.plan, input.storeName || str((parsed.plan as StorePlan | undefined)?.storeName, "Mağazam"));
+  const plan = normPlan(parsed.plan, input.storeName || str((parsed.plan as StorePlan | undefined)?.storeName, "Mağazam"), input.language);
   return {
     design: normDesign(parsed.design),
     plan,

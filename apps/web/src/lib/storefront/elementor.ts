@@ -176,8 +176,13 @@ function googleMap(query: string, height = 440): ElNode {
 
 /** WhatsApp kayan destek butonu (wa.me/<sadece rakam>). Numara boşsa null → çağıran atlar. */
 function whatsappButton(number: string | undefined, label: string): ElNode | null {
-  const digits = String(number ?? "").replace(/\D/g, "");
+  let digits = String(number ?? "").replace(/\D/g, "");
   if (!digits) return null;
+  // wa.me ülke kodlu numara ister. TR yerel formatlarını normalize et:
+  digits = digits.replace(/^00/, "");            // 0090… → 90…
+  if (digits.startsWith("90")) { /* zaten ülke kodlu */ }
+  else if (digits.startsWith("0")) digits = "90" + digits.slice(1); // 0555… → 90555…
+  else if (digits.length === 10) digits = "90" + digits;            // 555… (10 hane) → 90555…
   const href = `https://wa.me/${digits}`;
   return html(
     `<a href="${href}" target="_blank" rel="noopener nofollow" aria-label="${escHtml(label)}" ` +
@@ -285,7 +290,8 @@ type ContactLabels = {
 
 /** Dil paketi — en azından tr/en (WP locale prefix'ine göre). Diğer diller güvenli TR'a düşer. */
 function contactLabels(language?: string): ContactLabels {
-  const en = String(language ?? "").toLowerCase().startsWith("en");
+  // tr_* → Türkçe; diğer TÜM diller (en/de/fr/ru/ar) → İngilizce (evrensel yedek, Türkçe sızmaz).
+  const en = !String(language ?? "tr").toLowerCase().startsWith("tr");
   return en
     ? {
         pageTitle: "Get in Touch", subtitle: "Reach us through the channels below, or fill in the form and we'll get back to you.",
@@ -487,7 +493,7 @@ export function buildContactPage(company: StoreCompany, opts: ContactPageOptions
   const out: ElNode[] = [twoCol];
 
   // Harita: mapQuery ?? adres+şehir. Hiçbiri yoksa harita basma.
-  const mapQuery = (company.mapQuery ?? [company.address, company.city].filter(Boolean).join(", ")).trim();
+  const mapQuery = (company.mapQuery || [company.address, company.city].filter(Boolean).join(", ")).trim();
   if (mapQuery) {
     out.push(section([column([googleMap(mapQuery)])], { background_background: "classic", background_color: "#ffffff", padding: gap(0, 72), content_width: "boxed" }));
   }
