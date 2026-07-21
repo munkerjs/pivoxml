@@ -99,7 +99,12 @@ function vt_account_dropdown( $wc, $account_url ) {
 		$items = array( 'dashboard' => __( 'My Account', 'velocity-theme' ), 'customer-logout' => __( 'Log out', 'velocity-theme' ) );
 	}
 	foreach ( $items as $endpoint => $label ) {
-		$url = ( $wc && function_exists( 'wc_get_account_endpoint_url' ) ) ? wc_get_account_endpoint_url( $endpoint ) : $account_url;
+		if ( 'customer-logout' === $endpoint ) {
+			// WooCommerce yokken de çıkış çalışsın (aksi halde hesap sayfasına giden ölü bağlantı).
+			$url = ( $wc && function_exists( 'wc_logout_url' ) ) ? wc_logout_url() : wp_logout_url();
+		} else {
+			$url = ( $wc && function_exists( 'wc_get_account_endpoint_url' ) ) ? wc_get_account_endpoint_url( $endpoint ) : $account_url;
+		}
 		echo '<a href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
 	}
 	echo '</div>';
@@ -110,7 +115,9 @@ function vt_topbar_fallback( $items ) {
 	$out = '';
 	foreach ( $items as $label => $slug ) {
 		$page = get_page_by_path( $slug, OBJECT, 'page' );
-		if ( ! $page ) {
+		// get_page_by_path post_status'e BAKMAZ → taslak/özel sayfayı da döndürür; yalnız yayınlanmışa
+		// link basıyoruz, yoksa ziyaretçi 404 alırdı.
+		if ( ! $page || 'publish' !== $page->post_status ) {
 			continue;
 		}
 		$out .= '<li><a href="' . esc_url( get_permalink( $page ) ) . '">' . esc_html( $label ) . '</a></li>';

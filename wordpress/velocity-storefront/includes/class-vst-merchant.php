@@ -57,7 +57,7 @@ class VST_Merchant {
 		if ( ! is_array( $data ) ) {
 			$data = array();
 		}
-		return wp_parse_args(
+		$cfg = wp_parse_args(
 			$data,
 			array(
 				'token'            => '',
@@ -68,6 +68,22 @@ class VST_Merchant {
 				'google_category'  => '',
 			)
 		);
+		// enabled/brand_fallback/google_category satıcı tarafından Velocity panelinde (vst_settings
+		// > Merchant sekmesi) düzenlenir → token dışındaki alanlar için ORASI kaynaktır. Token gizli
+		// kalması için yalnız bu option'da tutulur.
+		$set = get_option( 'vst_settings', array() );
+		if ( is_array( $set ) ) {
+			if ( isset( $set['merchant_enabled'] ) ) {
+				$cfg['enabled'] = (bool) $set['merchant_enabled'];
+			}
+			if ( ! empty( $set['merchant_brand_fallback'] ) ) {
+				$cfg['brand_fallback'] = (string) $set['merchant_brand_fallback'];
+			}
+			if ( ! empty( $set['merchant_google_category'] ) ) {
+				$cfg['google_category'] = (string) $set['merchant_google_category'];
+			}
+		}
+		return $cfg;
 	}
 
 	/** Token'ı döndürür; yoksa üretip kaydeder. */

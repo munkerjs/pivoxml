@@ -294,10 +294,24 @@ class VST_Builder {
 				$menu_item['menu-item-object-id'] = (int) $page->ID;
 			} elseif ( ! empty( $item['term_id'] ) || ! empty( $item['category'] ) ) {
 				// Ürün kategorisi öğesi (Kategoriler mega-menüsü buradan kurulur).
-				$tax  = isset( $item['taxonomy'] ) ? sanitize_key( (string) $item['taxonomy'] ) : 'product_cat';
-				$term = ! empty( $item['term_id'] )
-					? get_term( (int) $item['term_id'], $tax )
-					: get_term_by( 'name', sanitize_text_field( (string) $item['category'] ), $tax );
+				$tax = isset( $item['taxonomy'] ) ? sanitize_key( (string) $item['taxonomy'] ) : 'product_cat';
+				if ( ! taxonomy_exists( $tax ) ) {
+					continue;
+				}
+				if ( ! empty( $item['term_id'] ) ) {
+					$term = get_term( (int) $item['term_id'], $tax );
+				} else {
+					$cat_name = sanitize_text_field( (string) $item['category'] );
+					$term     = get_term_by( 'name', $cat_name, $tax );
+					// Term YOKSA oluştur → menü boş kalmaz (ürünler henüz bu kategoriye atanmamış olsa
+					// bile satıcı kategoriyi görür; ürün ataması ayrı akıştan gelir).
+					if ( ! $term || is_wp_error( $term ) ) {
+						$created = wp_insert_term( $cat_name, $tax );
+						if ( ! is_wp_error( $created ) && ! empty( $created['term_id'] ) ) {
+							$term = get_term( (int) $created['term_id'], $tax );
+						}
+					}
+				}
 				if ( ! $term || is_wp_error( $term ) ) {
 					continue;
 				}
@@ -330,7 +344,9 @@ class VST_Builder {
 		$registered = array_keys( (array) get_registered_nav_menus() );
 		// Tema bu konumu KAYDETMİYORSA atama YAPMA — yoksa "ilk konuma düş" mantığı footer menüsünü
 		// header (primary) konumuna atayıp header menüsünü ezerdi. Menü yine oluşur; sadece atanmaz.
-		$assigned = in_array( $location, $registered, true );
+		// Menüde HİÇ öğe yoksa konuma atama: boş menü, temanın otomatik kategori-ağacı yedeğini bastırır
+		// ve mega-menü bomboş render olurdu (has_nav_menu true ama wp_nav_menu boş çıkar).
+		$assigned = 0 < $added && in_array( $location, $registered, true );
 		if ( $assigned ) {
 			$locations = get_theme_mod( 'nav_menu_locations' );
 			$locations = is_array( $locations ) ? $locations : array();

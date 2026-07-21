@@ -386,7 +386,13 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     } else body.sale_price = "";
   }
   if (want("stock")) { body.manage_stock = true; body.stock_quantity = totalStock; }
-  if (want("category") && s.categoryId) body.categories = [{ id: s.categoryId }];
+  // Kategori: seçili id varsa onu; yoksa MSC'nin kategori ADINDAN Woo'da çöz/oluştur. Böylece toplu
+  // yayında (categoryId göndermeyen bulkPublishManual) ürünler "Uncategorized" kalmaz → ürün detayı,
+  // kategori sayfaları ve Kategoriler mega-menüsü gerçek kategorilerle dolar.
+  if (want("category")) {
+    const catId = s.categoryId ?? (msc.category ? await ensureWooCategory(c, msc.category) : null);
+    if (catId) body.categories = [{ id: catId }];
+  }
   if (want("brand") && s.brandId) body.brands = [{ id: s.brandId }];
   // Boyut: en=genişlik, boy=uzunluk, yükseklik=height. Değer yoksa boş → Woo o boyutu temizler.
   if (want("dimensions")) {
@@ -474,6 +480,28 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
     return { ok: true, wooProductId: Number(j.id) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Woo'da kategoriyi ADIYLA bul; yoksa oluştur. Yayın anında ürün→kategori atamasını sağlar.
+ *  Bulunamaz/oluşturulamazsa null (kategori atlanır, yayın yine sürer). */
+async function ensureWooCategory(c: ChannelCredentials, name: string): Promise<number | null> {
+  const q = name.trim();
+  if (!q) return null;
+  try {
+    const r = await wooRequest(c, `/products/categories?search=${encodeURIComponent(q)}&per_page=100`);
+    if (r.ok) {
+      const arr = (await r.json()) as { id?: number; name?: string }[];
+      const norm = (x: string) => x.toLocaleLowerCase("tr").trim();
+      const hit = arr.find((t) => norm(t.name ?? "") === norm(q));
+      if (hit?.id) return hit.id;
+    }
+    // Yoksa oluştur. Yarış/duplike durumunda Woo "term_exists" + mevcut id döndürür.
+    const cr = await wooRequest(c, "/products/categories", { method: "POST", body: JSON.stringify({ name: q }) });
+    const j = (await cr.json().catch(() => ({}))) as { id?: number; data?: { resource_id?: number } };
+    if (cr.ok && j.id) return j.id;
+    if (j.data?.resource_id) return j.data.resource_id; // term_exists → mevcut id
+  } catch { /* kategori atanamadı; yayın bozulmasın */ }
+  return null;
 }
 
 /** MSC kaydedilince (marj/fiyat değişmiş olabilir) yayındaki tüm sitelerde fiyat + stoğu günceller. */

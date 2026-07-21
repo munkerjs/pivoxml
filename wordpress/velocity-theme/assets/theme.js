@@ -86,25 +86,27 @@
 			$(document.body).trigger("vt:list-changed", [key, list]);
 		}
 		// Sayfa açılışında mevcut durumu yansıt
+		var T = (window.VT && VT.i18n) || {};
 		$(".vt-wish-add, .vt-compare-add").each(function () {
 			var $b = $(this), key = $b.hasClass("vt-wish-add") ? "vt_wishlist" : "vt_compare";
-			if (LS.get(key).indexOf(String($b.data("id"))) > -1) $b.addClass("is-on");
+			if (LS.get(key).indexOf(String($b.data("id"))) > -1) $b.addClass("is-on").find("span").text(T.inList || "In list");
 		});
-		var T = (window.VT && VT.i18n) || {};
 		$body.on("click", ".vt-wish-add", function () {
 			toggleList("vt_wishlist", String($(this).data("id")), $(this), T.inList || "In list", T.wish || "Add to Wishlist");
 		});
 		$body.on("click", ".vt-compare-add", function () {
 			toggleList("vt_compare", String($(this).data("id")), $(this), T.inList || "In list", T.compare || "Compare");
 		});
-		$body.on("click", ".vt-copy-link", function () {
-			var url = $(this).data("url");
-			if (navigator.clipboard) navigator.clipboard.writeText(url);
-		});
+		function vtCopy(text, $btn) {
+			var done = function () { if ($btn) { $btn.addClass("is-copied"); setTimeout(function () { $btn.removeClass("is-copied"); }, 1400); } };
+			if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done).catch(function () { vtExec(text, done); }); }
+			else { vtExec(text, done); } // https dışı / eski tarayıcı yedeği
+		}
+		function vtExec(text, done) {
+			try { var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); done(); } catch (e) { /* kopyalanamadı */ }
+		}
+		$body.on("click", ".vt-copy-link", function () { vtCopy($(this).data("url"), $(this)); });
 		// Gemini hazır soru kabul etmiyor → soruyu panoya kopyalayıp Gemini'yi aç.
-		$body.on("click", ".vt-ai-btn[data-copy]", function () {
-			var t = $(this).data("copy");
-			if (navigator.clipboard) navigator.clipboard.writeText(t);
-		});
+		$body.on("click", ".vt-ai-btn[data-copy]", function () { vtCopy($(this).data("copy"), $(this)); });
 	});
 })(jQuery);

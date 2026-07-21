@@ -186,18 +186,20 @@ class VST_Schema {
 			return $this->offer( $base );
 		}
 
-		$children = $product->get_children();
-		$payloads = array();
+		$children   = $product->get_children();
+		$payloads   = array(); // ≤25 durumunda tek tek Offer için (kesilebilir)
+		$all_prices = array(); // AggregateOffer min/max için TÜM varyasyon fiyatları (KESİLMEZ)
 		foreach ( $children as $child_id ) {
-			if ( count( $payloads ) >= self::MAX_OFFERS ) {
-				break;
-			}
 			$variation = wc_get_product( $child_id );
 			if ( ! $variation ) {
 				continue;
 			}
 			$data = VST_Merchant::product_payload( $variation );
-			if ( $data && '' !== $data['price'] ) {
+			if ( ! $data || '' === $data['price'] ) {
+				continue;
+			}
+			$all_prices[] = (float) ( '' !== $data['sale_price'] ? $data['sale_price'] : $data['price'] );
+			if ( count( $payloads ) < self::MAX_OFFERS ) {
 				$payloads[] = $data;
 			}
 		}
@@ -207,17 +209,15 @@ class VST_Schema {
 		}
 
 		// Çok varyasyonlu üründe tek tek Offer listelemek şişkin olur → AggregateOffer.
+		// min/max TÜM varyasyonlardan hesaplanır (yalnız ilk 25'ten DEĞİL); aksi halde en ucuz/pahalı
+		// varyasyon 25'ten sonraysa fiyat aralığı yanlış olur ve feed ↔ sayfa uyuşmazlığı doğardı.
 		if ( count( $children ) > self::MAX_OFFERS ) {
-			$prices = array();
-			foreach ( $payloads as $data ) {
-				$prices[] = (float) ( '' !== $data['sale_price'] ? $data['sale_price'] : $data['price'] );
-			}
 			return array(
 				'@type'         => 'AggregateOffer',
 				'priceCurrency' => $base['currency'],
-				'lowPrice'      => number_format( min( $prices ), 2, '.', '' ),
-				'highPrice'     => number_format( max( $prices ), 2, '.', '' ),
-				'offerCount'    => count( $children ),
+				'lowPrice'      => number_format( min( $all_prices ), 2, '.', '' ),
+				'highPrice'     => number_format( max( $all_prices ), 2, '.', '' ),
+				'offerCount'    => count( $all_prices ),
 				'url'           => $product->get_permalink(),
 				'availability'  => $this->availability( $base['availability'] ),
 			);

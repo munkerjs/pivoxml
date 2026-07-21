@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.24.0
+Stable tag: 0.24.1
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.24.1 =
+* Dogrulama turu duzeltmeleri: Merchant paneli ayarlari artik feed-e baglaniyor (vst_settings.merchant_* okunur); Kategoriler menusu ogesi term yoksa OLUSTURUR + bos menu konuma ATANMAZ (mega-menu bos kalmaz); AggregateOffer fiyat araligi TUM varyasyonlardan (ilk 25 degil); ust serit yedegi yalniz yayinlanmis sayfaya link; WooCommerce yokken "Cikis Yap" calisir. Urunler artik kategori ADINDAN Woo-da cozulup atanir (Uncategorized kalmaz).
 
 = 0.24.0 =
 * Google Merchant Center XML akisi (VST_Merchant): public token-lu uc, GMC sartnamesine uygun alanlar, varyasyon basina item + item_group_id; sayfali dolasim (buyuk katalogda bellek dostu).
