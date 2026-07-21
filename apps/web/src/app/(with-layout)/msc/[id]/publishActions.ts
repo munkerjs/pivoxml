@@ -408,9 +408,9 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     if (msc.sefUrl) body.slug = msc.sefUrl;
   }
 
-  // Görseller: oluşturmada hep; güncellemede yalnız "images" seçiliyse. body.images galeriyi TAM olarak değiştirir
-  // (boş liste = galeriyi temizle). Önce MSC görselleri; boşsa kaynak feed ürünü.
+  // Görseller: oluşturmada hep; güncellemede yalnız "images" seçiliyse. Önce MSC görselleri; boşsa kaynak feed ürünü.
   const sendImages = want("images");
+  let imagesSent = false; // body.images GERÇEKTEN gönderildi mi (orphan temizliği + kayıt buna bağlı)
   if (sendImages) {
     let imgs = (msc.images ?? []).slice(0, 10);
     if (imgs.length === 0 && msc.sourceFeedProductId) {
@@ -419,7 +419,14 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     }
     // WooCommerce görseli URL'den çeker → sadece mutlak/erişilebilir URL'ler gönderilir.
     const abs = imgs.map(toAbsoluteImage).filter((u): u is string => !!u);
-    body.images = abs.map((srcUrl) => ({ src: srcUrl })); // boş dizi galeriyi boşaltır
+    // GÜVENLİK: yalnız çözülmüş görsel VARKEN galeriyi değiştir. Boş liste (`images: []`) göndermek
+    // WooCommerce'de galeriyi TAMAMEN SİLER; MSC görselsizken ya da URL çözülemezken (relatif URL +
+    // BASE_URL yok, data: URI vb.) her yayın/kaydetme sitedeki görselleri yok ediyordu. Galeriyi
+    // kasıtlı boşaltmak sessiz bir yan etki değil, ayrı ve açık bir işlem olmalı.
+    if (abs.length > 0) {
+      body.images = abs.map((srcUrl) => ({ src: srcUrl }));
+      imagesSent = true;
+    }
   }
 
   // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
@@ -456,12 +463,14 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     }
     const newMediaIds = ((j.images ?? []) as { id?: number }[]).map((i) => Number(i.id)).filter(Boolean);
     // Galeri güncellendiyse: artık üründe olmayan eski medyaları WP medya kütüphanesinden de sil (orphan temizliği).
-    if (existingId && sendImages && pub) {
+    // GERÇEKTEN yeni galeri gönderdiysek (imagesSent). Aksi halde j.images mevcut galeriyi döndürür ve
+    // kayıtlı id'lerle eşleşmezse hâlâ kullanımda olan medyayı yanlışlıkla silerdik.
+    if (existingId && imagesSent && pub) {
       const orphans = (pub.mediaIds ?? []).filter((id) => !newMediaIds.includes(id));
       for (const mid of orphans) { try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ } }
     }
     // Galeri gönderildiyse yeni medya id'lerini sakla; gönderilmediyse eskiyi koru.
-    const storedMediaIds = sendImages ? newMediaIds : (pub?.mediaIds ?? []);
+    const storedMediaIds = imagesSent ? newMediaIds : (pub?.mediaIds ?? []);
     if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
     return { ok: true, wooProductId: Number(j.id) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }

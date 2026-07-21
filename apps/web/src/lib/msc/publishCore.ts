@@ -261,7 +261,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       if (contentFields.includes("weight")) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
       if (contentFields.includes("images")) {
         const abs = (msc.images ?? []).slice(0, 10).map(toAbsoluteImage).filter((u): u is string => !!u);
-        body.images = abs.map((src) => ({ src })); // boş dizi galeriyi temizler — XML görselleri kalktıysa doğru davranış
+        // Yalnız çözülmüş görsel VARKEN galeriyi değiştir — boş liste WooCommerce'de galeriyi TAMAMEN
+        // siler; MSC görselsizken/URL çözülemezken sitedeki görselleri yok ediyordu.
+        if (abs.length > 0) body.images = abs.map((src) => ({ src }));
       }
       if (contentFields.includes("metaTitle") || contentFields.includes("metaDescription")) {
         // SEO meta yalnız kanalda eklenti seçiliyse gidebilir (anahtar adları eklentiye göre).
@@ -304,7 +306,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // PUT'ta harici görselleri yeniden indirip YENİ attachment üretir; defter güncellenmezse mismatch
           // yolunda her backoff denemesi galerinin tam bir kopyasını WP medyaya bırakır (L5). newMediaIds
           // boşsa (yanıtta görsel yok) orphan silme YAPILMAZ — yoksa tüm mevcut medya yanlışlıkla silinir.
-          if (contentPending && contentFields.includes("images")) {
+          if (contentPending && contentFields.includes("images") && "images" in body) {
             const newMediaIds = (((j as { images?: { id?: number }[] }).images ?? [])).map((i) => Number(i.id)).filter(Boolean);
             if (newMediaIds.length) {
               const orphans = (pub.mediaIds ?? []).filter((mid) => !newMediaIds.includes(mid));
