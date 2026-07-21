@@ -230,3 +230,87 @@ msgstr ""
 #: sidebar-shop.php:19
 msgid "Product filters"
 msgstr ""
+
+#: velocity-theme
+msgid "Account menu"
+msgstr ""
+
+#: velocity-theme
+msgid "Add to Wishlist"
+msgstr ""
+
+#: velocity-theme
+msgid "Ask AI about this product"
+msgstr ""
+
+#: velocity-theme
+msgid "Bulk Orders"
+msgstr ""
+
+#: velocity-theme
+msgid "Cancellation & Refund"
+msgstr ""
+
+#: velocity-theme
+msgid "Cancellation & Returns"
+msgstr ""
+
+#: velocity-theme
+msgid "Categories"
+msgstr ""
+
+#: velocity-theme
+msgid "Categories (mega menu)"
+msgstr ""
+
+#: velocity-theme
+msgid "Copy link"
+msgstr ""
+
+#: velocity-theme
+msgid "Create Account"
+msgstr ""
+
+#: velocity-theme
+msgid "Filter by price"
+msgstr ""
+
+#: velocity-theme
+msgid "Filter by rating"
+msgstr ""
+
+#: velocity-theme
+msgid "In list"
+msgstr ""
+
+#: velocity-theme
+msgid "Link copied"
+msgstr ""
+
+#: velocity-theme
+msgid "Log out"
+msgstr ""
+
+#: velocity-theme
+msgid "Order Tracking"
+msgstr ""
+
+#: velocity-theme
+msgid "Share:"
+msgstr ""
+
+#: velocity-theme
+msgid "Shipping & Delivery"
+msgstr ""
+
+#: velocity-theme
+msgid "Tell me about this product and whether it fits my needs: %1$s — %2$s"
+msgstr ""
+
+#: velocity-theme
+msgid "Top Bar — Left"
+msgstr ""
+
+#: velocity-theme
+msgid "Top Bar — Right"
+msgstr ""

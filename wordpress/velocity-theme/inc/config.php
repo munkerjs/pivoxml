@@ -97,6 +97,18 @@ function vt_contrast( $hex ) {
 /** Basit inline SVG ikon seti (font bağımlılığı yok). */
 function vt_icon( $name ) {
 	$svg = array(
+		'whatsapp'  => '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.7 15L2 22l5.2-1.4A10 10 0 1 0 12 2zm5.6 14.2c-.2.7-1.2 1.3-1.9 1.4-.5.1-1.1.1-1.8-.1-.4-.1-1-.3-1.7-.6-3-1.3-4.9-4.3-5.1-4.5-.1-.2-1.2-1.5-1.2-2.9s.7-2 1-2.3c.2-.3.5-.4.7-.4h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1.9 2 1.2 2.3 1.4.3.1.4.1.6-.1l.9-1c.2-.2.4-.2.6-.1l2 .9c.2.1.4.2.4.3.1.2.1.7-.1 1.5z"/></svg>',
+		'x'         => '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M18.2 2H21l-6.6 7.6L22 22h-6.2l-4.8-6.3L5.4 22H2.6l7-8L2 2h6.3l4.4 5.8L18.2 2zm-1 18h1.6L7.9 3.7H6.2L17.2 20z"/></svg>',
+		'facebook'  => '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M13.5 22v-8h2.7l.4-3.1h-3.1V8.9c0-.9.3-1.5 1.6-1.5h1.6V4.6c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.4H7.8V14h2.7v8h3z"/></svg>',
+		'mail'      => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+		'link'      => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>',
+		'sparkles'  => '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2l1.8 4.9L19 8.7l-4.9 1.8L12 15.4l-1.8-4.9L5.3 8.7l4.9-1.8L12 2zm6.5 11l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4zM5.5 14l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8L3 16.5l1.8-.7.7-1.8z"/></svg>',
+		'truck'     => '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>',
+		'box'       => '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>',
+		'refresh'   => '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg>',
+		'shield'    => '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg>',
+		'card'      => '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>',
+		'headset'   => '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><path d="M4 13h3v6H5a1 1 0 0 1-1-1v-5zm16 0h-3v6h2a1 1 0 0 0 1-1v-5z"/></svg>',
 		'search'    => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4-4"/></svg>',
 		'user'      => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>',
 		'heart'     => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s-7-4.5-9.5-9C1 9 2.5 5.5 6 5.5c2 0 3.2 1.2 4 2.3.8-1.1 2-2.3 4-2.3 3.5 0 5 3.5 3.5 6.5C19 16.5 12 21 12 21z"/></svg>',
@@ -112,4 +124,71 @@ function vt_icon( $name ) {
 		'clock'     => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
 	);
 	return isset( $svg[ $name ] ) ? $svg[ $name ] : '';
+}
+
+/**
+ * Ürün detayındaki hizmet/avantaj kartları (`vst_settings.services` — Velocity panelinden ya da SaaS'ten).
+ * Biçim: [ {icon, title, text}, ... ]. Ayar yoksa HİÇBİR ŞEY basılmaz (uydurma vaat yok).
+ */
+function vt_services_conf() {
+	$set = get_option( 'vst_settings', array() );
+	$raw = ( is_array( $set ) && isset( $set['services'] ) && is_array( $set['services'] ) ) ? $set['services'] : array();
+	if ( ! $raw ) {
+		return array();
+	}
+	$allowed = array( 'truck', 'box', 'refresh', 'shield', 'card', 'headset', 'heart', 'cart' );
+	$out     = array();
+	foreach ( $raw as $it ) {
+		if ( ! is_array( $it ) || empty( $it['title'] ) ) {
+			continue;
+		}
+		$icon  = isset( $it['icon'] ) ? (string) $it['icon'] : 'truck';
+		$out[] = array(
+			'icon'  => in_array( $icon, $allowed, true ) ? $icon : 'truck',
+			'title' => (string) $it['title'],
+			'text'  => isset( $it['text'] ) ? (string) $it['text'] : '',
+		);
+	}
+	return array_slice( $out, 0, 6 );
+}
+
+/**
+ * Şirket prosedürü sekmeleri (`vst_settings.policy_tabs` — SaaS'te AI ile doldurulur).
+ * Biçim: { shipping: {title, content}, returns: {...}, bulk: {...} }
+ */
+function vt_policy_tabs_conf() {
+	$set = get_option( 'vst_settings', array() );
+	$raw = ( is_array( $set ) && isset( $set['policy_tabs'] ) && is_array( $set['policy_tabs'] ) ) ? $set['policy_tabs'] : array();
+	$keys = array(
+		'shipping' => __( 'Shipping & Delivery', 'velocity-theme' ),
+		'returns'  => __( 'Cancellation & Returns', 'velocity-theme' ),
+		'bulk'     => __( 'Bulk Orders', 'velocity-theme' ),
+	);
+	$out = array();
+	foreach ( $keys as $k => $default_title ) {
+		$t = isset( $raw[ $k ] ) && is_array( $raw[ $k ] ) ? $raw[ $k ] : array();
+		$out[ $k ] = array(
+			'title'   => ! empty( $t['title'] ) ? (string) $t['title'] : $default_title,
+			'content' => isset( $t['content'] ) ? (string) $t['content'] : '',
+		);
+	}
+	return $out;
+}
+
+/**
+ * Katalog sütun sayıları — eklenti ayarından (`vst_settings`): masaüstü/tablet/mobil ayrı ayrı.
+ * Satıcı Velocity panelinden yönetir; ayar yoksa makul varsayılanlar.
+ */
+function vt_columns_conf() {
+	$s = get_option( 'vst_settings', array() );
+	$s = is_array( $s ) ? $s : array();
+	$clamp = static function ( $v, $fb ) {
+		$n = (int) $v;
+		return ( $n >= 1 && $n <= 6 ) ? $n : $fb;
+	};
+	return array(
+		'desktop' => $clamp( $s['columns_desktop'] ?? 0, 4 ),
+		'tablet'  => $clamp( $s['columns_tablet'] ?? 0, 3 ),
+		'mobile'  => $clamp( $s['columns_mobile'] ?? 0, 2 ),
+	);
 }

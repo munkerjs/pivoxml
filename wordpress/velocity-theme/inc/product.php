@@ -1,0 +1,142 @@
+<?php
+/**
+ * Ürün detay zenginleştirmeleri: aksiyon çubuğu (karşılaştır/favori/paylaş + YZ'ye sor),
+ * hizmet avantaj kartları ve şirket prosedürü sekmeleri (kargo/iade/toplu alım).
+ *
+ * Tasarım kararı: WooCommerce şablonları override EDİLMEZ; her şey hook ile eklenir.
+ * Sekme İÇERİKLERİ site geneli ayardır (`vst_settings.policy_tabs`) — SaaS tarafında AI ile
+ * doldurulup eklentiye yazılır; boşsa sekme hiç basılmaz (boş sekme göstermeyiz).
+ *
+ * @package VelocityTheme
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/* ------------------------------------------------------------------ aksiyon çubuğu */
+
+// Sepete ekle formu 30. önceliktedir → aksiyonlar hemen ALTINA (35), avantaj kartları sonra (45).
+add_action( 'woocommerce_single_product_summary', 'vt_product_actions', 35 );
+function vt_product_actions() {
+	global $product;
+	if ( ! $product instanceof WC_Product ) {
+		return;
+	}
+	$url   = get_permalink( $product->get_id() );
+	$title = $product->get_name();
+
+	echo '<div class="vt-pactions">';
+
+	// Karşılaştır / Favori — tema-içi (localStorage); harici eklenti gerekmez.
+	echo '<button type="button" class="vt-pact vt-compare-add" data-id="' . esc_attr( $product->get_id() ) . '">'
+		. vt_icon( 'compare' ) . '<span>' . esc_html__( 'Compare', 'velocity-theme' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<button type="button" class="vt-pact vt-wish-add" data-id="' . esc_attr( $product->get_id() ) . '">'
+		. vt_icon( 'heart' ) . '<span>' . esc_html__( 'Add to Wishlist', 'velocity-theme' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+
+	// Paylaş
+	echo '<div class="vt-share">';
+	echo '<span class="vt-share-label">' . esc_html__( 'Share:', 'velocity-theme' ) . '</span>';
+	$share = array(
+		'whatsapp' => 'https://wa.me/?text=' . rawurlencode( $title . ' ' . $url ),
+		'x'        => 'https://twitter.com/intent/tweet?text=' . rawurlencode( $title ) . '&url=' . rawurlencode( $url ),
+		'facebook' => 'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode( $url ),
+		'mail'     => 'mailto:?subject=' . rawurlencode( $title ) . '&body=' . rawurlencode( $url ),
+	);
+	foreach ( $share as $key => $href ) {
+		echo '<a class="vt-share-btn" href="' . esc_url( $href ) . '" target="_blank" rel="noopener nofollow" aria-label="' . esc_attr( $key ) . '">' . vt_icon( $key ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '<button type="button" class="vt-share-btn vt-copy-link" data-url="' . esc_url( $url ) . '" aria-label="' . esc_attr__( 'Copy link', 'velocity-theme' ) . '">' . vt_icon( 'link' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '</div>';
+
+	echo '</div>';
+
+	vt_product_ai_ask( $title, $url );
+}
+
+/**
+ * "Yapay zekâya sor" — ürünü ChatGPT / Gemini / Claude / Perplexity'de sorgulatır.
+ * ChatGPT, Claude ve Perplexity `?q=` ile hazır soru kabul eder; Gemini etmediği için
+ * soruyu panoya kopyalayıp Gemini'yi açarız (JS tarafı, bkz. theme.js).
+ */
+function vt_product_ai_ask( $title, $url ) {
+	$q = sprintf(
+		/* translators: 1: ürün adı, 2: ürün adresi */
+		__( 'Tell me about this product and whether it fits my needs: %1$s — %2$s', 'velocity-theme' ),
+		$title,
+		$url
+	);
+	$enc = rawurlencode( $q );
+
+	$tools = array(
+		'chatgpt'    => array( 'ChatGPT', 'https://chatgpt.com/?q=' . $enc ),
+		'claude'     => array( 'Claude', 'https://claude.ai/new?q=' . $enc ),
+		'perplexity' => array( 'Perplexity', 'https://www.perplexity.ai/search?q=' . $enc ),
+		'gemini'     => array( 'Gemini', 'https://gemini.google.com/app' ),
+	);
+
+	echo '<div class="vt-ai-ask">';
+	echo '<span class="vt-ai-label">' . vt_icon( 'sparkles' ) . esc_html__( 'Ask AI about this product', 'velocity-theme' ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<div class="vt-ai-btns">';
+	foreach ( $tools as $key => $t ) {
+		$copy = 'gemini' === $key ? ' data-copy="' . esc_attr( $q ) . '"' : '';
+		echo '<a class="vt-ai-btn vt-ai-btn--' . esc_attr( $key ) . '" href="' . esc_url( $t[1] ) . '" target="_blank" rel="noopener nofollow"' . $copy . '>' . esc_html( $t[0] ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</div></div>';
+}
+
+/* ------------------------------------------------------------------ avantaj kartları */
+
+add_action( 'woocommerce_single_product_summary', 'vt_product_services', 45 );
+function vt_product_services() {
+	$items = vt_services_conf();
+	if ( ! $items ) {
+		return;
+	}
+	echo '<div class="vt-services">';
+	foreach ( $items as $it ) {
+		echo '<div class="vt-service">';
+		echo '<span class="vt-service-ic">' . vt_icon( $it['icon'] ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<span class="vt-service-t">' . esc_html( $it['title'] ) . '</span>';
+		if ( ! empty( $it['text'] ) ) {
+			echo '<span class="vt-service-x">' . esc_html( $it['text'] ) . '</span>';
+		}
+		echo '</div>';
+	}
+	echo '</div>';
+}
+
+/* ------------------------------------------------------------------ prosedür sekmeleri */
+
+/**
+ * Şirket prosedürü sekmeleri — TÜM ürünlerde aynıdır (kargo/iade/toplu alım).
+ * İçerik `vst_settings.policy_tabs`'ından gelir: { shipping: {title, content}, returns: {...}, bulk: {...} }
+ * İçeriği olmayan sekme BASILMAZ.
+ */
+add_filter( 'woocommerce_product_tabs', 'vt_policy_tabs', 20 );
+function vt_policy_tabs( $tabs ) {
+	$conf = vt_policy_tabs_conf();
+	$prio = 40;
+	foreach ( $conf as $key => $tab ) {
+		if ( '' === trim( (string) $tab['content'] ) ) {
+			continue;
+		}
+		$tabs[ 'vt_' . $key ] = array(
+			'title'    => $tab['title'],
+			'priority' => $prio,
+			'callback' => 'vt_policy_tab_content',
+		);
+		$prio += 10;
+	}
+	return $tabs;
+}
+
+function vt_policy_tab_content( $key ) {
+	$conf = vt_policy_tabs_conf();
+	$slug = preg_replace( '/^vt_/', '', (string) $key );
+	if ( empty( $conf[ $slug ] ) ) {
+		return;
+	}
+	echo '<h2>' . esc_html( $conf[ $slug ]['title'] ) . '</h2>';
+	echo wp_kses_post( wpautop( $conf[ $slug ]['content'] ) );
+}

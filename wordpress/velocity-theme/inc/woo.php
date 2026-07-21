@@ -19,10 +19,15 @@ remove_action( 'woocommerce_after_main_content', 'woocommerce_output_content_wra
  * Yalnız ürün arşivlerinde ve satıcı oraya gerçekten bir widget koyduysa (filtre/katmanlı gezinme).
  */
 function vt_shop_has_sidebar() {
-	if ( ! is_active_sidebar( 'shop-sidebar' ) || ! function_exists( 'is_shop' ) ) {
+	if ( ! function_exists( 'is_shop' ) ) {
 		return false;
 	}
-	return is_shop() || is_product_taxonomy();
+	if ( ! ( is_shop() || is_product_taxonomy() ) ) {
+		return false;
+	}
+	// Satıcının widget'ı varsa onu; yoksa WooCommerce'in kendi filtre widget'larını basarız
+	// (bkz. sidebar-shop.php) → sütun her hâlükârda dolu.
+	return is_active_sidebar( 'shop-sidebar' ) || class_exists( 'WC_Widget_Price_Filter' );
 }
 
 add_action( 'woocommerce_before_main_content', 'vt_woo_wrapper_start', 10 );
@@ -45,10 +50,11 @@ function vt_woo_wrapper_end() {
  */
 remove_action( 'woocommerce_sidebar', 'woocommerce_get_sidebar', 10 );
 
-/** Arşivde varsayılan 4 sütun. */
+/** Arşiv sütun sayısı — Velocity ayarından (masaüstü değeri; tablet/mobil CSS değişkeniyle). */
 add_filter( 'loop_shop_columns', 'vt_loop_columns' );
 function vt_loop_columns() {
-	return 4;
+	$c = vt_columns_conf();
+	return $c['desktop'];
 }
 
 /** Ürün kartına "Sepete Ekle" dışında hover aksiyon alanı için sarmalayıcı sınıf. */

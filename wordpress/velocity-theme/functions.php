@@ -26,4 +26,5 @@ require_once VT_DIR . '/inc/config.php';
 require_once VT_DIR . '/inc/header.php';
 require_once VT_DIR . '/inc/footer.php';
 require_once VT_DIR . '/inc/woo.php';
+require_once VT_DIR . '/inc/product.php';
 require_once VT_DIR . '/inc/compat.php';

@@ -230,3 +230,87 @@ msgstr "İçerik bulunamadı."
 #: sidebar-shop.php:19
 msgid "Product filters"
 msgstr "Ürün filtreleri"
+
+#: velocity-theme
+msgid "Account menu"
+msgstr "Hesap menüsü"
+
+#: velocity-theme
+msgid "Add to Wishlist"
+msgstr "Favorilere ekle"
+
+#: velocity-theme
+msgid "Ask AI about this product"
+msgstr "Bu ürünü yapay zekâya sor"
+
+#: velocity-theme
+msgid "Bulk Orders"
+msgstr "Toplu Alım"
+
+#: velocity-theme
+msgid "Cancellation & Refund"
+msgstr "İptal ve İade Koşulları"
+
+#: velocity-theme
+msgid "Cancellation & Returns"
+msgstr "İptal ve İade"
+
+#: velocity-theme
+msgid "Categories"
+msgstr "Kategoriler"
+
+#: velocity-theme
+msgid "Categories (mega menu)"
+msgstr "Kategoriler (mega menü)"
+
+#: velocity-theme
+msgid "Copy link"
+msgstr "Bağlantıyı kopyala"
+
+#: velocity-theme
+msgid "Create Account"
+msgstr "Hesap Oluştur"
+
+#: velocity-theme
+msgid "Filter by price"
+msgstr "Fiyata göre filtrele"
+
+#: velocity-theme
+msgid "Filter by rating"
+msgstr "Puana göre filtrele"
+
+#: velocity-theme
+msgid "In list"
+msgstr "Listede"
+
+#: velocity-theme
+msgid "Link copied"
+msgstr "Bağlantı kopyalandı"
+
+#: velocity-theme
+msgid "Log out"
+msgstr "Çıkış Yap"
+
+#: velocity-theme
+msgid "Order Tracking"
+msgstr "Sipariş Takip"
+
+#: velocity-theme
+msgid "Share:"
+msgstr "Paylaş:"
+
+#: velocity-theme
+msgid "Shipping & Delivery"
+msgstr "Kargo ve Teslimat"
+
+#: velocity-theme
+msgid "Tell me about this product and whether it fits my needs: %1$s — %2$s"
+msgstr "Bu ürünü anlatır mısın, ihtiyacıma uygun mu: %1$s — %2$s"
+
+#: velocity-theme
+msgid "Top Bar — Left"
+msgstr "Üst Şerit — Sol"
+
+#: velocity-theme
+msgid "Top Bar — Right"
+msgstr "Üst Şerit — Sağ"

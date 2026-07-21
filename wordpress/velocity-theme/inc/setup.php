@@ -34,9 +34,11 @@ function vt_setup() {
 	add_theme_support( 'wc-product-gallery-slider' );
 
 	register_nav_menus( array(
-		'primary'     => __( 'Primary Menu (header)', 'velocity-theme' ),
-		'topbar'      => __( 'Top Bar Menu', 'velocity-theme' ),
-		'footer_menu' => __( 'Footer Menu', 'velocity-theme' ),
+		'primary'       => __( 'Primary Menu (header)', 'velocity-theme' ),
+		'categories'    => __( 'Categories (mega menu)', 'velocity-theme' ),
+		'topbar'        => __( 'Top Bar — Left', 'velocity-theme' ),
+		'topbar_right'  => __( 'Top Bar — Right', 'velocity-theme' ),
+		'footer_menu'   => __( 'Footer Menu', 'velocity-theme' ),
 	) );
 }
 

@@ -270,6 +270,7 @@ class VST_Builder {
 		}
 
 		$added = 0;
+		$keyed = array(); // 'key' => menü öğesi id (alt öğeleri bağlamak için)
 		foreach ( $items as $item ) {
 			$title = isset( $item['title'] ) ? sanitize_text_field( (string) $item['title'] ) : '';
 			if ( '' === $title ) {
@@ -291,15 +292,34 @@ class VST_Builder {
 				$menu_item['menu-item-type']      = 'post_type';
 				$menu_item['menu-item-object']    = 'page';
 				$menu_item['menu-item-object-id'] = (int) $page->ID;
+			} elseif ( ! empty( $item['term_id'] ) || ! empty( $item['category'] ) ) {
+				// Ürün kategorisi öğesi (Kategoriler mega-menüsü buradan kurulur).
+				$tax  = isset( $item['taxonomy'] ) ? sanitize_key( (string) $item['taxonomy'] ) : 'product_cat';
+				$term = ! empty( $item['term_id'] )
+					? get_term( (int) $item['term_id'], $tax )
+					: get_term_by( 'name', sanitize_text_field( (string) $item['category'] ), $tax );
+				if ( ! $term || is_wp_error( $term ) ) {
+					continue;
+				}
+				$menu_item['menu-item-type']      = 'taxonomy';
+				$menu_item['menu-item-object']    = $tax;
+				$menu_item['menu-item-object-id'] = (int) $term->term_id;
 			} elseif ( ! empty( $item['url'] ) ) {
 				$menu_item['menu-item-type'] = 'custom';
 				$menu_item['menu-item-url']  = esc_url_raw( (string) $item['url'] );
 			} else {
 				continue;
 			}
+			// Alt öğe: üst öğenin bu turda oluşturulan id'si (SaaS 'parent_key' ile eşler).
+			if ( ! empty( $item['parent_key'] ) && isset( $keyed[ (string) $item['parent_key'] ] ) ) {
+				$menu_item['menu-item-parent-id'] = (int) $keyed[ (string) $item['parent_key'] ];
+			}
 			$res = wp_update_nav_menu_item( $menu_id, 0, $menu_item );
 			if ( ! is_wp_error( $res ) ) {
 				++$added;
+				if ( ! empty( $item['key'] ) ) {
+					$keyed[ (string) $item['key'] ] = (int) $res;
+				}
 			}
 		}
 

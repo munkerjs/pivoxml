@@ -30,6 +30,13 @@ function vt_enqueue() {
 	wp_localize_script( 'vt-theme', 'VT', array(
 		'cartUrl'  => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/sepet' ),
 		'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
+		// JS'te metin SABİTLEMEYİZ: tema çevirilidir, etiketler buradan gider.
+		'i18n'     => array(
+			'inList'  => __( 'In list', 'velocity-theme' ),
+			'wish'    => __( 'Add to Wishlist', 'velocity-theme' ),
+			'compare' => __( 'Compare', 'velocity-theme' ),
+			'copied'  => __( 'Link copied', 'velocity-theme' ),
+		),
 	) );
 
 	if ( is_singular() && comments_open() && get_option( 'thread_comments' ) ) {
@@ -39,8 +46,8 @@ function vt_enqueue() {
 
 /** Marka renkleri + tipografi → CSS değişkenleri. */
 function vt_css_vars() {
-	$b = vt_brand();
-	return sprintf(
+	$b   = vt_brand();
+	$css = sprintf(
 		':root{--vt-accent:%1$s;--vt-accent-ink:%2$s;--vt-primary:%3$s;--vt-primary-ink:%4$s;--vt-bg:%5$s;--vt-text:%6$s;--vt-font-h:%7$s;--vt-font-b:%8$s;}',
 		esc_attr( $b['accent'] ),
 		esc_attr( vt_contrast( $b['accent'] ) ),
@@ -51,6 +58,16 @@ function vt_css_vars() {
 		"'" . esc_attr( $b['heading_font'] ) . "',system-ui,sans-serif",
 		"'" . esc_attr( $b['body_font'] ) . "',system-ui,sans-serif"
 	);
+	// Katalog sütun sayıları CSS değişkeni olarak: grid'i tek yerden, kırılım başına yönetiriz
+	// (eskiden CSS'te repeat(4,…) SABİTTİ ve loop_shop_columns filtresinin görsel etkisi yoktu).
+	$c   = vt_columns_conf();
+	$css .= sprintf(
+		':root{--vt-cols:%d;--vt-cols-tablet:%d;--vt-cols-mobile:%d;}',
+		$c['desktop'],
+		$c['tablet'],
+		$c['mobile']
+	);
+	return $css;
 }
 
 /** Editör tarafında da aynı stil (blok editör). */

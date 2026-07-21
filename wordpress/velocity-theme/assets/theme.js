@@ -72,5 +72,39 @@
 				.fail(function () { window.location.reload(); })
 				.always(function () { $btn.removeClass("loading").prop("disabled", false); });
 		});
+
+		/* ---- Ürün aksiyonları: favori / karşılaştır (localStorage) + link kopyala ---- */
+		var LS = {
+			get: function (k) { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } },
+			set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* kota dolu */ } }
+		};
+		function toggleList(key, id, $btn, onLabel, offLabel) {
+			var list = LS.get(key), i = list.indexOf(id);
+			if (i > -1) { list.splice(i, 1); $btn.removeClass("is-on").find("span").text(offLabel); }
+			else { list.push(id); $btn.addClass("is-on").find("span").text(onLabel); }
+			LS.set(key, list);
+			$(document.body).trigger("vt:list-changed", [key, list]);
+		}
+		// Sayfa açılışında mevcut durumu yansıt
+		$(".vt-wish-add, .vt-compare-add").each(function () {
+			var $b = $(this), key = $b.hasClass("vt-wish-add") ? "vt_wishlist" : "vt_compare";
+			if (LS.get(key).indexOf(String($b.data("id"))) > -1) $b.addClass("is-on");
+		});
+		var T = (window.VT && VT.i18n) || {};
+		$body.on("click", ".vt-wish-add", function () {
+			toggleList("vt_wishlist", String($(this).data("id")), $(this), T.inList || "In list", T.wish || "Add to Wishlist");
+		});
+		$body.on("click", ".vt-compare-add", function () {
+			toggleList("vt_compare", String($(this).data("id")), $(this), T.inList || "In list", T.compare || "Compare");
+		});
+		$body.on("click", ".vt-copy-link", function () {
+			var url = $(this).data("url");
+			if (navigator.clipboard) navigator.clipboard.writeText(url);
+		});
+		// Gemini hazır soru kabul etmiyor → soruyu panoya kopyalayıp Gemini'yi aç.
+		$body.on("click", ".vt-ai-btn[data-copy]", function () {
+			var t = $(this).data("copy");
+			if (navigator.clipboard) navigator.clipboard.writeText(t);
+		});
 	});
 })(jQuery);

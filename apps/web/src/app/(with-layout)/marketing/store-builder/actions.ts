@@ -7,6 +7,7 @@ import { buildHomepage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
+import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
 import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
 import { unpublishFromChannel } from "../../msc/[id]/publishActions";
@@ -241,7 +242,13 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
       });
     }
     await runStep("Marka kiti uygulandı", async () => {
-      await vst("/settings", { brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text } });
+      await vst("/settings", {
+        brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text },
+        // Ürün detayındaki avantaj kartları + prosedür sekmeleri (kargo/iade/toplu alım).
+        // Yalnız sihirbazdaki gerçek verilerden üretilir; satıcı panelden düzenleyebilir.
+        services: buildServiceCards(bp),
+        policy_tabs: buildPolicyTabs(bp),
+      });
       // provision ile SeoPress kurduysak kanalın SEO eklentisini seopress yap → ürün yayınında SEO meta (başlık/
       // açıklama/odak kelime) doğru meta anahtarlarıyla gider. (Mevcut siteye dokunmamak için yalnız provision'da.)
       await setChannelSettings(tid, channelId, {
@@ -300,6 +307,39 @@ export async function runBuildPhase(channelId: string, blueprint: StoreBlueprint
 
     await runStep("Menü oluşturuldu", async () => {
       await vst("/menu", { name: "Ana Menü", location: "primary", items: menuOut(bp.header?.menu ?? []) });
+    });
+
+    // "Kategoriler" menüsü — tema mega-menüyü (Tüm Kategoriler) BU menüden render eder; menü yoksa
+    // ürün kategorilerinden otomatik ağaç çizer. Menü olarak kurunca satıcı sırayı/adları WP'den
+    // düzenleyebilir. Yayınlanan ürünlerin kategorileri kullanılır (site gerçekten neyi satıyorsa o).
+    const catNames = [...new Set([
+      ...Object.values(bp.productSelection.catById ?? {}),
+      ...bp.productSelection.categories,
+    ].map((c) => (c ?? "").trim()).filter(Boolean))];
+    if (catNames.length) {
+      await runStep("Kategoriler menüsü oluşturuldu", async () => {
+        await vst("/menu", {
+          name: "Kategoriler",
+          location: "categories",
+          items: catNames.slice(0, 40).map((c) => ({ title: c, category: c })),
+        });
+        return `${catNames.length} kategori`;
+      });
+    }
+
+    // Üst şerit menüleri (tema topbar sol/sağ) — yalnız gerçekten üretilmiş sayfalara link verir;
+    // eklenti var olmayan slug'ı atlar.
+    await runStep("Üst şerit menüleri oluşturuldu", async () => {
+      await vst("/menu", { name: "Üst Şerit Sol", location: "topbar", items: [
+        { title: "Sipariş Takip", slug: "siparis-takip" },
+        { title: "Hakkımızda", slug: "hakkimizda" },
+        { title: "İletişim", slug: "iletisim" },
+      ] });
+      await vst("/menu", { name: "Üst Şerit Sağ", location: "topbar_right", items: [
+        { title: "İptal ve İade Koşulları", slug: "iade-ve-iptal-kosullari" },
+        { title: "Ödeme ve Teslimat", slug: "odeme-ve-teslimat" },
+        { title: "Çerez Politikası", slug: "cerez-politikasi" },
+      ] });
     });
 
     if (bp.footer?.links?.length) {

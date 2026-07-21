@@ -4,7 +4,7 @@
 :root {
   --vt-accent: #e11d48; --vt-accent-ink: #fff; --vt-primary: #1f2937; --vt-primary-ink: #fff;
   --vt-bg: #fff; --vt-text: #111827; --vt-font-h: system-ui, sans-serif; --vt-font-b: system-ui, sans-serif;
-  --vt-muted: #6b7280; --vt-line: #e9ebee; --vt-soft: #f5f6f7; --vt-radius: 10px;
+  --vt-muted: #6b7280; --vt-line: #e9ebee; --vt-soft: #f5f6f7; --vt-radius: 8px; --vt-wrap: 1450px; --vt-card: #fff;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--vt-bg); color: var(--vt-text); font-family: var(--vt-font-b); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
@@ -15,7 +15,7 @@ img { max-width: 100%; height: auto; }
 .vt-skip:focus { left: 8px; top: 8px; background: #fff; padding: 10px 14px; z-index: 10002; }
 
 /* ---------- Kaplar ---------- */
-.vt-wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+.vt-wrap { max-width: var(--vt-wrap); margin: 0 auto; padding: 0 24px; }
 .vt-main { min-width: 0; padding: 28px 0 48px; }
 .vt-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 32px; }
 body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: minmax(0,1fr) 280px; }
@@ -26,19 +26,26 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 
 .vt-btn, .vt-content .vt-btn { display: inline-block; background: var(--vt-accent); color: var(--vt-accent-ink); padding: 12px 22px; border-radius: 8px; font-weight: 700; text-decoration: none; }
 
+/* Hesabım açılır menüsü (hover + klavye odağı) */
+.vt-acc { position: relative; }
+.vt-acc-menu { position: absolute; top: 100%; right: 0; min-width: 210px; background: var(--vt-card); border: 1px solid var(--vt-line); border-radius: var(--vt-radius); box-shadow: 0 14px 36px rgba(0,0,0,.13); padding: 6px; opacity: 0; visibility: hidden; transform: translateY(6px); transition: .15s; z-index: 1200; }
+.vt-acc:hover .vt-acc-menu, .vt-acc:focus-within .vt-acc-menu { opacity: 1; visibility: visible; transform: none; }
+.vt-acc-menu a { display: block; padding: 9px 12px; border-radius: 6px; font-size: 14px; text-decoration: none; color: var(--vt-text); }
+.vt-acc-menu a:hover { background: var(--vt-soft); color: var(--vt-accent); }
+
 /* ================= HEADER ================= */
 .vt-hdr { background: #fff; border-bottom: 1px solid var(--vt-line); }
 .vt-hdr--sticky { position: sticky; top: 0; z-index: 999; box-shadow: 0 1px 10px rgba(0,0,0,.05); }
 
 /* topbar */
 .vt-topbar { background: var(--vt-primary); color: var(--vt-primary-ink); font-size: 13px; }
-.vt-topbar .vt-wrap { display: flex; align-items: center; gap: 20px; min-height: 40px; }
+.vt-topbar .vt-wrap { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 42px; }
+.vt-topbar-side { display: flex; align-items: center; gap: 20px; min-width: 0; }
 .vt-topbar-promo { font-weight: 600; }
-.vt-topbar-menu { list-style: none; display: flex; gap: 18px; margin: 0; padding: 0; margin-left: auto; }
-.vt-topbar-menu a { text-decoration: none; opacity: .9; }
-.vt-topbar-menu a:hover { opacity: 1; }
-.vt-topbar-social { display: flex; gap: 10px; margin-left: auto; }
-.vt-topbar-menu + .vt-topbar-social { margin-left: 0; }
+.vt-topbar-menu { list-style: none; display: flex; flex-wrap: wrap; gap: 18px; margin: 0; padding: 0; }
+.vt-topbar-menu a { text-decoration: none; opacity: .88; }
+.vt-topbar-menu a:hover { opacity: 1; text-decoration: underline; }
+.vt-topbar-social { display: flex; gap: 10px; }
 
 /* ana satır */
 .vt-hdr-main .vt-wrap { display: flex; align-items: center; gap: 28px; padding-top: 16px; padding-bottom: 16px; }
@@ -48,7 +55,6 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 
 .vt-search { flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; max-width: 760px; border: 2px solid var(--vt-line); border-radius: var(--vt-radius); overflow: hidden; background: #fff; }
 .vt-search-input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 12px 16px; font-size: 15px; background: transparent; font-family: inherit; }
-.vt-search-cat { border: 0; border-left: 1px solid var(--vt-line); background: transparent; padding: 0 12px; font-size: 14px; color: var(--vt-muted); outline: 0; max-width: 190px; font-family: inherit; }
 .vt-search-btn { border: 0; background: var(--vt-accent); color: var(--vt-accent-ink); padding: 0 22px; cursor: pointer; display: inline-flex; align-items: center; }
 .vt-search-btn:hover { filter: brightness(.93); }
 
@@ -104,7 +110,7 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 .woocommerce .button.alt, .woocommerce button.button.alt { background: var(--vt-accent); color: var(--vt-accent-ink); }
 
 /* ürün kartları */
-.woocommerce ul.products { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 22px; margin: 0; padding: 0; }
+.woocommerce ul.products { display: grid; grid-template-columns: repeat(var(--vt-cols, 4), minmax(0,1fr)); gap: 22px; margin: 0; padding: 0; }
 .woocommerce ul.products::before, .woocommerce ul.products::after { display: none; }
 .woocommerce ul.products li.product { width: auto !important; margin: 0 !important; float: none !important; background: #fff; border: 1px solid var(--vt-line); border-radius: 12px; padding: 14px; text-align: center; position: relative; transition: box-shadow .2s, transform .2s; }
 .woocommerce ul.products li.product:hover { box-shadow: 0 14px 34px rgba(0,0,0,.09); transform: translateY(-3px); }
@@ -128,7 +134,16 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 .single-product div.product .stock { display: inline-flex; align-items: center; gap: 6px; background: #dcfce7; color: #15803d; font-weight: 700; font-size: 13px; padding: 6px 12px; border-radius: 999px; }
 .single-product div.product .stock.out-of-stock { background: #fee2e2; color: #b91c1c; }
 .single-product .star-rating span { color: #f59e0b; }
-.single-product div.product form.cart { display: flex; align-items: stretch; gap: 12px; margin: 22px 0 14px; }
+/* Sepete-ekle formu: SARAN flex. Eklentinin adet-paketi widget'ı forma
+   `woocommerce_before_add_to_cart_button` ile girdiği için tek satırda kalınca butonun YANINA
+   düşüyordu; artık tam genişlik kaplayıp EN ÜSTE geçiyor, adet+buton onun ALTINDA kalıyor. */
+.single-product div.product form.cart { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; margin: 22px 0 14px; }
+.single-product div.product form.cart > .vst-bundle,
+.single-product div.product form.cart > .vst-bundle-wrap { flex: 1 0 100%; order: -1; margin: 0 0 4px; }
+.single-product div.product form.cart .quantity { order: 1; }
+.single-product div.product form.cart .single_add_to_cart_button { order: 2; }
+/* Paket seçiliyken eklenti adet alanını gizler → buton tam genişlik kalsın. */
+.single-product div.product form.cart .quantity[style*="none"] + .single_add_to_cart_button { flex: 1 0 100%; }
 .single-product .quantity input.qty { width: 68px; height: 52px; text-align: center; border: 1px solid var(--vt-line); border-radius: 8px; font-size: 16px; font-family: inherit; }
 .single-product div.product form.cart .single_add_to_cart_button { flex: 1; height: 52px; font-size: 16px; }
 .single-product .woocommerce-product-details__short-description { color: #4b5563; font-size: 15px; line-height: 1.65; margin-top: 16px; }
@@ -192,6 +207,50 @@ body.vt-cart-open .vt-cart-drawer { transform: none; visibility: visible; }
 .vt-pagination .page-numbers { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid var(--vt-line); border-radius: 8px; margin-right: 6px; text-decoration: none; }
 .vt-pagination .page-numbers.current { background: var(--vt-accent); color: var(--vt-accent-ink); border-color: var(--vt-accent); }
 
+/* ---------- Ürün detay: aksiyonlar, YZ'ye sor, avantaj kartları ---------- */
+.vt-pactions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 14px 0; border-top: 1px solid var(--vt-line); border-bottom: 1px solid var(--vt-line); margin: 6px 0 14px; }
+.vt-pact { display: inline-flex; align-items: center; gap: 7px; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 14px; color: var(--vt-text); cursor: pointer; }
+.vt-pact:hover { color: var(--vt-accent); }
+.vt-pact svg { width: 18px; height: 18px; }
+.vt-pact.is-on { color: var(--vt-accent); font-weight: 600; }
+.vt-share { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.vt-share-label { font-size: 13px; color: var(--vt-muted); }
+.vt-share-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--vt-line); background: var(--vt-card); color: var(--vt-text); cursor: pointer; padding: 0; }
+.vt-share-btn:hover { background: var(--vt-accent); border-color: var(--vt-accent); color: var(--vt-accent-ink); }
+
+.vt-ai-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--vt-line); border-radius: var(--vt-radius); background: var(--vt-soft); }
+.vt-ai-label { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--vt-primary); }
+.vt-ai-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.vt-ai-btn { display: inline-block; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--vt-line); background: var(--vt-card); font-size: 13px; font-weight: 600; text-decoration: none; color: var(--vt-text); }
+.vt-ai-btn:hover { border-color: var(--vt-accent); color: var(--vt-accent); }
+
+.vt-services { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 4px 0 8px; }
+.vt-service { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 16px 12px; border: 1px solid var(--vt-line); border-radius: var(--vt-radius); background: var(--vt-card); }
+.vt-service-ic { color: var(--vt-accent); line-height: 0; }
+.vt-service-t { font-family: var(--vt-font-h); font-size: 14px; font-weight: 700; color: var(--vt-primary); }
+.vt-service-x { font-size: 12.5px; color: var(--vt-muted); line-height: 1.45; }
+
+/* ---------- Beyaz konteyner standardı (#1, #13) ----------
+   Ürün özeti, sekmeler, hesabım, ilgili ürünler… hepsi BEYAZ zeminli kart; köşe 8px.
+   Sayfa arka planı marka renginden geldiği için kartların zemini sabit beyaz olmalı. */
+.woocommerce div.product .summary,
+.woocommerce div.product .woocommerce-tabs,
+.woocommerce div.product .related,
+.woocommerce div.product .upsells,
+.woocommerce-account .woocommerce,
+.woocommerce-cart .woocommerce,
+.woocommerce-checkout .woocommerce,
+.vt-panel {
+  background: var(--vt-card);
+  border: 1px solid var(--vt-line);
+  border-radius: var(--vt-radius);
+  padding: 24px;
+}
+.woocommerce div.product .woocommerce-tabs { padding-top: 0; }
+.woocommerce-account .woocommerce { display: flow-root; }
+/* İç içe kart görünümünü engelle: kartın içindeki bölümler kendi çerçevesini çizmesin. */
+.woocommerce div.product .summary > *:first-child { margin-top: 0; }
+
 /* ================= FOOTER ================= */
 .vt-footer { background: var(--vt-soft); color: #374151; margin-top: 48px; }
 .vt-footer-cols .vt-wrap { display: grid; grid-template-columns: 1fr 1.1fr 1fr 1.25fr 1.5fr; gap: 32px; padding-top: 52px; padding-bottom: 44px; }
@@ -216,10 +275,11 @@ body.vt-cart-open .vt-cart-drawer { transform: none; visibility: visible; }
 /* ================= Mobil ================= */
 
 /* ---- mağaza kenar çubuğu (ürün arşivi filtreleri) — satıcı widget koyduysa 2 sütun ---- */
-.vt-woo-wrap.vt-has-sidebar { display: grid; grid-template-columns: 280px minmax(0,1fr); gap: 30px; align-items: start; }
+/* Kategori/mağaza: solda filtre, sağda içerik — 12'lik ızgarada 4/8. */
+.vt-woo-wrap.vt-has-sidebar { display: grid; grid-template-columns: minmax(0,4fr) minmax(0,8fr); gap: 30px; align-items: start; }
 .vt-woo-wrap.vt-has-sidebar .vt-main { order: 2; min-width: 0; }
 .vt-shop-sidebar { order: 1; padding: 28px 0; }
-.vt-has-sidebar ul.products { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.vt-has-sidebar ul.products { grid-template-columns: repeat(var(--vt-cols-sidebar, 3), minmax(0,1fr)); }
 .vt-widget ul { list-style: none; margin: 0; padding: 0; }
 .vt-widget li { padding: 6px 0; font-size: 14.5px; }
 .vt-widget a { text-decoration: none; }
@@ -229,17 +289,19 @@ body.vt-cart-open .vt-cart-drawer { transform: none; visibility: visible; }
   .vt-woo-wrap.vt-has-sidebar { grid-template-columns: minmax(0,1fr); }
   .vt-woo-wrap.vt-has-sidebar .vt-main { order: 1; }
   .vt-shop-sidebar { order: 2; padding-top: 0; }
-  .vt-has-sidebar ul.products { grid-template-columns: repeat(3, minmax(0,1fr)); }
-  .woocommerce ul.products { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .vt-has-sidebar ul.products { grid-template-columns: repeat(var(--vt-cols-tablet, 3), minmax(0,1fr)); }
+  .woocommerce ul.products { grid-template-columns: repeat(var(--vt-cols-tablet, 3), minmax(0,1fr)); }
   body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: minmax(0,1fr); }
   .vt-sidebar { padding-top: 0; }
 }
 @media (max-width: 900px) {
   .vt-hdr-main .vt-wrap { flex-wrap: wrap; gap: 14px; }
   .vt-search { order: 3; flex-basis: 100%; max-width: none; }
-  .vt-search-cat { display: none; }
   .vt-ic--account .vt-ic-label, .vt-cart-total { display: none; }
   .vt-topbar-promo { display: none; }
+  .vt-topbar .vt-wrap { flex-direction: column; gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .vt-topbar-side { justify-content: center; flex-wrap: wrap; gap: 12px; }
+  .vt-topbar-menu { justify-content: center; gap: 12px; font-size: 12.5px; }
   .vt-hdr-nav .vt-wrap { position: relative; }
   .vt-cats-btn { min-width: 0; padding: 13px 16px; }
   .vt-cats-btn span { display: none; }
@@ -248,7 +310,7 @@ body.vt-cart-open .vt-cart-drawer { transform: none; visibility: visible; }
   .vt-nav-menu { flex-direction: column; align-items: stretch; gap: 0; padding: 8px 0; }
   .vt-nav-menu a { padding: 12px 20px; }
   .vt-mobile-toggle { display: inline-flex; }
-  .woocommerce ul.products { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+  .woocommerce ul.products { grid-template-columns: repeat(var(--vt-cols-mobile, 2), minmax(0,1fr)); gap: 14px; }
   .single-product div.product { grid-template-columns: 1fr; }
   .vt-footer-cols .vt-wrap { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .vt-footer-contact { grid-column: 1 / -1; }
