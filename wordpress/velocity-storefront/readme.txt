@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.12.0
+Stable tag: 0.16.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
@@ -27,6 +27,9 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 (adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
 
 == Changelog ==
+
+= 0.16.0 =
+* Fix: /page artik page_template=default ile kaydeder (onceki kurulumdan kalan Elementor sablonu "Invalid page template" 500 hatasi vermez); sablon yalniz KAYITLIysa uygulanir. Yeni /reset ucu: kurucunun olusturdugu sayfalari + menuleri siler (temiz kurulum).
 
 = 0.15.0 =
 * Sihirbaz incelemesi fix: /menu artık tema o konumu kaydetmiyorsa ATAMA yapmaz (footer menüsünün header menüsünü ezmesi engellendi); /store-setup coming_soon parametresini onurlandırır (sihirbaz "Çok Yakında" tercihi).

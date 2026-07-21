@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults } from "@/lib/storefront/design";
-import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin } from "./actions";
+import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery } from "@/lib/storefront/types";
 import type { MscFacets } from "@velocity/db";
@@ -87,6 +87,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [opts, setOpts] = React.useState<BuildOptions>({ provision: true, setupStore: true, publishProducts: true, createPages: true });
   const [building, setBuilding] = React.useState(false);
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
+  const [resetFirst, setResetFirst] = React.useState(false);
   const [picker, setPicker] = React.useState<null | "logo" | "hero">(null);
   const [channelList, setChannelList] = React.useState(channels);
   const [checkingPlugin, setCheckingPlugin] = React.useState(false);
@@ -139,8 +140,13 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!channelId) { toast.error("Kurulacak siteyi seçin (Başlangıç adımı)."); setStep(0); return; }
     if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
-    if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak. Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
+    if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak.${resetFirst ? " ÖNCE mevcut kurucu sayfaları + menüler SİLİNECEK." : ""} Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
     setBuilding(true); setSteps([]);
+    // Temiz kurulum: önce önceki artefaktları sil (kullanıcı istediyse).
+    if (resetFirst) {
+      const rr = await resetStore(channelId).catch(() => ({ ok: false, error: "bağlantı hatası", pages: 0, menus: 0 }));
+      setSteps((prev) => [...(prev ?? []), { step: "Önceki kurulum sıfırlandı", ok: rr.ok, detail: rr.ok ? `${rr.pages ?? 0} sayfa, ${rr.menus ?? 0} menü silindi` : rr.error }]);
+    }
     // Fazları AYRI (kısa) isteklerle sırayla çalıştır → tek uzun istek nginx 504'ü önlenir; canlı ilerleme akar.
     const phases: BuildPhase[] = ["provision", "store", "products", "pages"];
     let hadError = false;
@@ -503,6 +509,9 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             <Toggle label="Ürünleri yayınla" checked={opts.publishProducts} onChange={(v) => setOpts({ ...opts, publishProducts: v })} />
             <Toggle label="Sayfalar + menü oluştur" checked={opts.createPages} onChange={(v) => setOpts({ ...opts, createPages: v })} />
           </div>
+          <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5 text-sm">
+            <Switch checked={resetFirst} onCheckedChange={setResetFirst} /> <span>Önce mevcut kurulumu <strong>sıfırla</strong> (kurucunun oluşturduğu sayfalar + menüler silinir; ürünlere dokunulmaz) — temiz kur için önerilir</span>
+          </label>
           {selChannel && !pluginReady && <Warn danger>{!selChannel.appPassword ? "Seçili site App Password ile bağlı değil" : "Seçili sitede Velocity Storefront eklentisi kurulu değil"} — kurulum başlatılamaz. Başlangıç adımından düzeltip &quot;Eklentiyi Kontrol Et&quot;e basın.</Warn>}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button onClick={runBuild} disabled={building || !channelId || !pluginReady}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>

@@ -18,6 +18,21 @@ export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean
   return generateStoreBlueprint(tid, input);
 }
 
+/** Temiz kurulum: kurucunun önceden oluşturduğu sayfaları + menüleri sil (ürünlere dokunmaz). */
+export async function resetStore(channelId: string): Promise<{ ok: boolean; pages?: number; menus?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const cred = await getChannelCredentials(tid, channelId);
+  if (!cred || cred.type !== "woocommerce") return { ok: false, error: "WooCommerce sitesi bulunamadı." };
+  if (cred.authMethod !== "app_password") return { ok: false, error: "App Password gerekir." };
+  try {
+    const res = await vstRequest(cred, "/reset", { method: "POST", body: JSON.stringify({}) });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const j = (await res.json().catch(() => ({}))) as { pages?: number; menus?: number };
+    return { ok: true, pages: Number(j.pages ?? 0), menus: Number(j.menus ?? 0) };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 /** Seçilen sitede eklentiyi TAZE kontrol et (kullanıcı az önce kurmuş olabilir) + kanal ayarlarına yaz. */
 export async function recheckPlugin(channelId: string): Promise<{ installed: boolean; version?: string; appPassword: boolean; wcActive?: boolean; error?: string }> {
   const tid = await currentTenantId();

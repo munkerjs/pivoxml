@@ -38,6 +38,43 @@ class VST_Builder {
 		register_rest_route( VST_REST_NS, '/page', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'upsert_page' ) ) ) ) );
 		register_rest_route( VST_REST_NS, '/menu', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'set_menu' ) ) ) ) );
 		register_rest_route( VST_REST_NS, '/store-setup', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'store_setup' ) ) ) ) );
+		register_rest_route( VST_REST_NS, '/reset', array( array_merge( $args, array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'reset_store' ) ) ) ) );
+	}
+
+	/* ============================================================ /reset */
+
+	/**
+	 * Kurucunun oluşturduğu sayfaları + menüleri SİL — temiz kurulum için. Body: {slugs?: string[]}.
+	 * Yalnız kurucu-slug'ları hedefler; ürünlere/WooCommerce ayarlarına dokunmaz.
+	 */
+	public function reset_store( WP_REST_Request $r ) {
+		$slugs = $r->get_param( 'slugs' );
+		$default = array( 'ana-sayfa', 'magaza', 'hakkimizda', 'iletisim', 'mesafeli-satis-sozlesmesi', 'on-bilgilendirme', 'gizlilik-politikasi', 'iade-ve-iptal-kosullari' );
+		$slugs = ( is_array( $slugs ) && $slugs ) ? array_map( 'sanitize_title', $slugs ) : $default;
+
+		$pages = 0;
+		foreach ( array_unique( $slugs ) as $slug ) {
+			$page = get_page_by_path( $slug, OBJECT, 'page' );
+			if ( $page instanceof WP_Post ) {
+				wp_delete_post( $page->ID, true ); // kalıcı sil (çöpe değil) → slug yeniden kullanılabilir
+				++$pages;
+			}
+		}
+
+		$menus = 0;
+		foreach ( array( 'Ana Menü', 'Footer' ) as $name ) {
+			$term = get_term_by( 'name', $name, 'nav_menu' );
+			if ( $term && ! is_wp_error( $term ) ) {
+				wp_delete_nav_menu( $term->term_id );
+				++$menus;
+			}
+		}
+
+		// Ana sayfa ayarını sıfırla (silinen sayfaya işaret etmesin) — yeni kurulum tekrar atar.
+		update_option( 'show_on_front', 'posts' );
+		VST_Cache::purge_all();
+
+		return rest_ensure_response( array( 'ok' => true, 'pages' => $pages, 'menus' => $menus ) );
 	}
 
 	/* ============================================================ /page */
@@ -74,6 +111,10 @@ class VST_Builder {
 			'post_title'   => $title,
 			'post_status'  => $status,
 			'post_content' => wp_kses_post( $content ),
+			// page_template='default' ZORUNLU: wp_update_post mevcut sayfanın _wp_page_template'ini (ör. önceki
+			// kurulumdan elementor_header_footer.php) merge edip DOĞRULAR; o şablon o an kayıtlı değilse
+			// "Invalid page template" (500) döner. 'default' ile doğrulama atlanır; gerçek şablonu apply_template yazar.
+			'page_template' => 'default',
 		);
 		if ( $existing instanceof WP_Post ) {
 			$postarr['ID'] = $existing->ID;
@@ -118,7 +159,9 @@ class VST_Builder {
 		);
 	}
 
-	/** Sayfa şablonu (Elementor Canvas / Header-Footer / tema). */
+	/** Sayfa şablonu (Elementor Canvas / Header-Footer / tema). Yalnız tema/Elementor'un KAYITLI sunduğu
+	 *  şablonu uygular; kayıtlı değilse varsayılana düşer (geçersiz şablon hatası + boş render önlenir —
+	 *  Elementor içeriği the_content ile yine render eder). */
 	private function apply_template( $page_id, $template ) {
 		$map = array(
 			'canvas'        => 'elementor_canvas.php',
@@ -129,10 +172,16 @@ class VST_Builder {
 		if ( '' === $template || ! isset( $map[ $template ] ) ) {
 			return;
 		}
-		if ( '' === $map[ $template ] ) {
+		$tpl = $map[ $template ];
+		if ( '' === $tpl ) {
 			delete_post_meta( $page_id, '_wp_page_template' );
+			return;
+		}
+		$available = wp_get_theme()->get_page_templates( get_post( $page_id ), 'page' );
+		if ( is_array( $available ) && isset( $available[ $tpl ] ) ) {
+			update_post_meta( $page_id, '_wp_page_template', $tpl );
 		} else {
-			update_post_meta( $page_id, '_wp_page_template', $map[ $template ] );
+			delete_post_meta( $page_id, '_wp_page_template' ); // kayıtlı değil → varsayılan (Elementor yine render eder)
 		}
 	}
 
