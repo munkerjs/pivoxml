@@ -13,6 +13,7 @@ import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
 import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
+import { DEFAULT_CARD } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
 import { unpublishFromChannel } from "../../msc/[id]/publishActions";
 
@@ -333,6 +334,8 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     await runStep("Marka kiti uygulandı", async () => {
       await vst("/settings", {
         brand_kit: { accent: design.accent, primary: design.primary, bg: design.bg, text: design.text },
+        // Ürün kartı tasarım deseni (grid/carousel/kategori aynı) — sihirbazdaki seçim.
+        card_design: design.card ?? DEFAULT_CARD,
         // Ürün detayındaki avantaj kartları + prosedür sekmeleri (kargo/iade/toplu alım).
         // Yalnız sihirbazdaki gerçek verilerden üretilir; satıcı panelden düzenleyebilir.
         services: buildServiceCards(bp),

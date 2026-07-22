@@ -46,7 +46,7 @@
 		$body.on("click", ".vt-filters-toggle", function (e) { e.preventDefault(); $body.addClass("vt-filters-open"); });
 		$body.on("click", ".vt-filters-close, .vt-filters-overlay", function () { closeFilters(); });
 
-		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); closeFilters(); $(".vt-cats").removeClass("open"); } });
+		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); closeFilters(); setWish(false); $(".vt-cats").removeClass("open"); } });
 
 		// AJAX sepete-ekleme sonrası drawer aç (arşiv + tekil)
 		$body.on("added_to_cart", function () { openCart(); });
@@ -191,15 +191,64 @@
 		}
 		// Sayfa açılışında mevcut durumu yansıt
 		var T = (window.VT && VT.i18n) || {};
-		$(".vt-wish-add, .vt-compare-add").each(function () {
-			var $b = $(this), key = $b.hasClass("vt-wish-add") ? "vt_wishlist" : "vt_compare";
-			if (LS.get(key).indexOf(String($b.data("id"))) > -1) $b.addClass("is-on").find("span").text(T.inList || "In list");
+
+		/* ---- Favoriler: zengin nesne listesi {id,name,url,img,price}; sağdan offcanvas. ---- */
+		function wishGet() {
+			// rev6 öncesi salt-id (string) kayıtlar ad/url içermez → boş kart olarak render olurdu; onları ele
+			// (kullanıcı sonraki toggle'da LS.set ile temizlenir). Yalnız render edilebilir (adı/url'i olan) kayıtlar.
+			return LS.get("vt_wishlist").map(function (it) {
+				return (it && typeof it === "object") ? it : { id: String(it) };
+			}).filter(function (it) { return it && it.id != null && (it.name || it.url); });
+		}
+		function wishIndex(list, id) { for (var i = 0; i < list.length; i++) { if (String(list[i].id) === String(id)) return i; } return -1; }
+		function wishSyncCount() { var n = wishGet().length; $(".vt-wish-count").text(n > 0 ? n : ""); }
+		function renderWishlist() {
+			var $list = $(".vt-wish-list"); if (!$list.length) return;
+			var list = wishGet();
+			$(".vt-wish-empty").toggle(list.length === 0);
+			$list.empty();
+			list.forEach(function (it) {
+				var $li = $('<li class="vt-wish-item"></li>').attr("data-id", it.id);
+				var $a = $('<a class="vt-wi-img"></a>').attr("href", it.url || "#");
+				if (it.img) $a.append($("<img>").attr("src", it.img).attr("alt", it.name || ""));
+				var $info = $('<div class="vt-wi-info"></div>');
+				$('<a class="vt-wi-name"></a>').attr("href", it.url || "#").text(it.name || "").appendTo($info);
+				if (it.price) $('<div class="vt-wi-price"></div>').text(it.price).appendTo($info);
+				var $rm = $('<button type="button" class="vt-wi-remove"></button>').attr("aria-label", T.remove || "Remove").html("&times;");
+				$li.append($a, $info, $rm);
+				$list.append($li);
+			});
+		}
+		$(".vt-wish-add").each(function () {
+			var $b = $(this);
+			if (wishIndex(wishGet(), $b.data("id")) > -1) $b.addClass("is-on").find("span").text(T.inList || "In list");
+		});
+		$(".vt-compare-add").each(function () {
+			var $b = $(this);
+			if (LS.get("vt_compare").indexOf(String($b.data("id"))) > -1) $b.addClass("is-on").find("span").text(T.inList || "In list");
 		});
 		$body.on("click", ".vt-wish-add", function () {
-			toggleList("vt_wishlist", String($(this).data("id")), $(this), T.inList || "In list", T.wish || "Add to Wishlist");
+			var $b = $(this), list = wishGet(), i = wishIndex(list, $b.data("id"));
+			if (i > -1) { list.splice(i, 1); $b.removeClass("is-on").find("span").text(T.wish || "Add to Wishlist"); }
+			else {
+				list.push({ id: String($b.data("id")), name: $b.attr("data-name") || "", url: $b.attr("data-url") || "", img: $b.attr("data-img") || "", price: $b.attr("data-price") || "" });
+				$b.addClass("is-on").find("span").text(T.inList || "In list");
+			}
+			LS.set("vt_wishlist", list); wishSyncCount(); renderWishlist();
 		});
 		$body.on("click", ".vt-compare-add", function () {
 			toggleList("vt_compare", String($(this).data("id")), $(this), T.inList || "In list", T.compare || "Compare");
+		});
+		// Favoriler offcanvas: sayaç + aç/kapa/sil
+		wishSyncCount();
+		function setWish(open) { $body.toggleClass("vt-wish-open", open); var a = document.querySelector(".vt-wish-drawer"); if (a) a.setAttribute("aria-hidden", open ? "false" : "true"); }
+		$body.on("click", ".vt-wishlist-toggle", function (e) { e.preventDefault(); renderWishlist(); setWish(true); });
+		$body.on("click", ".vt-wish-close, .vt-wish-overlay", function () { setWish(false); });
+		$body.on("click", ".vt-wi-remove", function () {
+			var id = $(this).closest(".vt-wish-item").data("id");
+			LS.set("vt_wishlist", wishGet().filter(function (it) { return String(it.id) !== String(id); }));
+			wishSyncCount(); renderWishlist();
+			$('.vt-wish-add[data-id="' + id + '"]').removeClass("is-on").find("span").text(T.wish || "Add to Wishlist");
 		});
 		function vtCopy(text, $btn) {
 			var done = function () { if ($btn) { $btn.addClass("is-copied"); setTimeout(function () { $btn.removeClass("is-copied"); }, 1400); } };
@@ -219,10 +268,103 @@
 		$body.on("change keyup", ".vt-qval", function () {
 			var v = parseInt($(this).val(), 10) || 1;
 			// Kart içindeki sepete-ekle bağlantısının adedini güncelle.
-			$(this).closest("li.product").find("a.add_to_cart_button").attr("data-quantity", v);
+			// WooCommerce add-to-cart.js adedi $button.data() ile okur; jQuery .data() önbelleği ilk okumada
+			// dolar ve .attr() değişikliklerini GÖRMEZ → 2. eklemede eski adet giderdi. .data() ile önbelleği güncelle.
+			$(this).closest("li.product").find("a.add_to_cart_button").attr("data-quantity", v).data("quantity", v);
 		});
 		$body.on("click", ".vt-copy-link", function () { vtCopy($(this).data("url"), $(this)); });
 		// Gemini hazır soru kabul etmiyor → soruyu panoya kopyalayıp Gemini'yi aç.
 		$body.on("click", ".vt-ai-btn[data-copy]", function () { vtCopy($(this).data("copy"), $(this)); });
+
+		/* ---- Tekil ürün: sepete-ekle adet input'una +/- butonu (WC .quantity input.qty sarılır) ---- */
+		function vtSingleQty() {
+			$(".single-product form.cart .quantity").each(function () {
+				var $q = $(this);
+				if ($q.hasClass("vt-qty-enh")) return;
+				if (!$q.find("input.qty").length) return;
+				$q.addClass("vt-qty-enh");
+				$('<button type="button" class="vt-qtybtn vt-qtyminus" tabindex="-1" aria-label="' + (T.qtyMinus || "Decrease") + '">−</button>').prependTo($q);
+				$('<button type="button" class="vt-qtybtn vt-qtyplus" tabindex="-1" aria-label="' + (T.qtyPlus || "Increase") + '">+</button>').appendTo($q);
+			});
+		}
+		vtSingleQty();
+		$body.on("click", ".vt-qtyplus, .vt-qtyminus", function () {
+			var $inp = $(this).closest(".quantity").find("input.qty"); if (!$inp.length) return;
+			var step = parseFloat($inp.attr("step")) || 1;
+			var mn = $inp.attr("min"), mx = $inp.attr("max");
+			var min = (mn !== undefined && mn !== "") ? parseFloat(mn) : 1;
+			var max = (mx !== undefined && mx !== "") ? parseFloat(mx) : Infinity;
+			var v = parseFloat($inp.val()); if (isNaN(v)) v = min;
+			v = $(this).hasClass("vt-qtyplus") ? v + step : v - step;
+			if (v < min) v = min;
+			if (v > max) v = max;
+			$inp.val(v).trigger("change");
+		});
+
+		/* ---- Ürün detay sekmeleri: mobilde dikey accordion (her panel kendi başlığıyla açılır) ---- */
+		function vtMobileTabs() {
+			var $wrap = $(".woocommerce-tabs"); if (!$wrap.length) return;
+			var mobile = window.matchMedia("(max-width: 782px)").matches;
+			if (mobile && !$wrap.hasClass("vt-tabs-acc")) {
+				$wrap.addClass("vt-tabs-acc");
+				var first = true;
+				$wrap.find("ul.tabs > li > a").each(function () {
+					var $a = $(this), target = $a.attr("href");
+					if (!target || target.charAt(0) !== "#") return;
+					var $panel = $wrap.find(target); if (!$panel.length) return;
+					var $h = $('<button type="button" class="vt-tab-acc-h"></button>').text(($a.text() || "").trim()).attr("data-target", target);
+					$panel.before($h);
+					if (first) { $h.addClass("is-open"); $panel.show(); first = false; } else { $panel.hide(); }
+				});
+			} else if (!mobile && $wrap.hasClass("vt-tabs-acc")) {
+				$wrap.removeClass("vt-tabs-acc");
+				$wrap.find(".vt-tab-acc-h").remove();
+				// Masaüstüne dönüşte WC varsayılan sekme durumuna dön: yalnız İLK panel görünür (aksi halde
+				// display:'' TÜM panelleri açardı; WC'nin tabs JS'i resize dinlemediği için hepsi yığılı kalırdı).
+				var $panels = $wrap.find(".panel, .woocommerce-Tabs-panel");
+				$panels.css("display", "none").first().css("display", "");
+				$wrap.find("ul.tabs > li").removeClass("active").first().addClass("active");
+			}
+		}
+		$body.on("click", ".vt-tab-acc-h", function () {
+			var $h = $(this), target = $h.attr("data-target"), open = !$h.hasClass("is-open");
+			$h.toggleClass("is-open", open);
+			$(target).slideToggle(180);
+		});
+		vtMobileTabs();
+
+		/* ---- Sıralama (orderby): mobilde native select yerine alt-sayfa popup ---- */
+		function vtOrderingMobile() {
+			var mobile = window.matchMedia("(max-width: 600px)").matches;
+			$(".woocommerce-ordering").each(function () {
+				var $form = $(this), $sel = $form.find("select.orderby"); if (!$sel.length) return;
+				if (mobile && !$form.hasClass("vt-ord-enh")) {
+					$form.addClass("vt-ord-enh");
+					$('<button type="button" class="vt-ord-trigger"></button>').text(($sel.find("option:selected").text() || "").trim()).appendTo($form);
+				} else if (!mobile && $form.hasClass("vt-ord-enh")) {
+					$form.removeClass("vt-ord-enh").find(".vt-ord-trigger").remove();
+				}
+			});
+		}
+		vtOrderingMobile();
+		$body.on("click", ".vt-ord-trigger", function () {
+			var $sel = $(this).closest(".woocommerce-ordering").find("select.orderby"); if (!$sel.length) return;
+			var $ov = $('<div class="vt-ord-pop-ov"></div>'), $pop = $('<div class="vt-ord-pop"></div>');
+			$('<div class="vt-ord-pop-h"></div>').text(T.sortTitle || "Sort").appendTo($pop);
+			$sel.find("option").each(function () {
+				var $o = $(this), $b = $('<button type="button" class="vt-ord-opt"></button>').text(($o.text() || "").trim()).attr("data-val", $o.attr("value"));
+				if ($o.is(":selected")) $b.addClass("is-sel");
+				$pop.append($b);
+			});
+			$ov.append($pop); $("body").append($ov);
+			window.requestAnimationFrame(function () { $ov.addClass("is-open"); });
+			function close() { $ov.removeClass("is-open"); setTimeout(function () { $ov.remove(); }, 220); }
+			$ov.on("click", function (e) { if (e.target === $ov[0]) close(); });
+			$pop.on("click", ".vt-ord-opt", function () { $sel.val($(this).attr("data-val")).trigger("change"); close(); });
+		});
+
+		// Kırılım değişince mobil bileşenleri yeniden değerlendir.
+		var vtRt;
+		$(window).on("resize", function () { clearTimeout(vtRt); vtRt = setTimeout(function () { vtMobileTabs(); vtOrderingMobile(); }, 200); });
 	});
 })(jQuery);

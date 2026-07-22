@@ -226,3 +226,28 @@ function vt_widths_conf() {
 		'header'  => $clamp( $s['header_max_width'] ?? 0, $content ),
 	);
 }
+
+/**
+ * Ürün kartı tasarım deseni → CSS değişken değerleri. Eklenti ayarından (vst_settings.card_design:
+ * {preset, imageFit, align, button}); yoksa "çerçeveli" varsayılan (mevcut görünüm). Grid/carousel/kategori
+ * her yere aynı uygulanır (theme.css --vt-card-* değişkenleri).
+ */
+function vt_card_conf() {
+	$s = get_option( 'vst_settings', array() );
+	$c = ( is_array( $s ) && isset( $s['card_design'] ) && is_array( $s['card_design'] ) ) ? $s['card_design'] : array();
+
+	$preset = in_array( ( $c['preset'] ?? '' ), array( 'bordered', 'shadow', 'minimal', 'boxed' ), true ) ? $c['preset'] : 'bordered';
+	$presets = array(
+		'bordered' => array( 'bg' => '#fff',           'border' => '1px solid var(--vt-line)', 'shadow' => 'none',                       'radius' => '12px', 'pad' => '14px' ),
+		'shadow'   => array( 'bg' => '#fff',           'border' => '0',                        'shadow' => '0 8px 24px rgba(0,0,0,.08)', 'radius' => '12px', 'pad' => '14px' ),
+		'minimal'  => array( 'bg' => 'transparent',    'border' => '0',                        'shadow' => 'none',                       'radius' => '8px',  'pad' => '8px'  ),
+		'boxed'    => array( 'bg' => 'var(--vt-soft)', 'border' => '0',                        'shadow' => 'none',                       'radius' => '12px', 'pad' => '14px' ),
+	);
+	$p = $presets[ $preset ];
+	$p['img_fit'] = ( ( $c['imageFit'] ?? '' ) === 'cover' ) ? 'cover' : 'contain';
+	$p['align']   = ( ( $c['align'] ?? '' ) === 'center' ) ? 'center' : 'left';
+	$p['btn_op']  = ( ( $c['button'] ?? '' ) === 'hover' ) ? '0' : '1';
+	// Sabit-genişlikli yıldız bloğu text-align:center ile ortalanmaz → merkez hizada margin-inline:auto ile ortala.
+	$p['star_mi'] = ( 'center' === $p['align'] ) ? 'auto' : '0';
+	return $p;
+}

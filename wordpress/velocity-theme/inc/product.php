@@ -25,13 +25,18 @@ function vt_product_actions() {
 	}
 	$url   = get_permalink( $product->get_id() );
 	$title = $product->get_name();
+	// Favoriler offcanvas'ı localStorage'dan render ettiği için ürün verisini butona iliştiriyoruz.
+	$img   = $product->get_image_id() ? wp_get_attachment_image_url( $product->get_image_id(), 'woocommerce_thumbnail' ) : '';
+	$price = wp_strip_all_tags( $product->get_price_html() );
 
 	echo '<div class="vt-pactions">';
 
 	// Karşılaştır / Favori — tema-içi (localStorage); harici eklenti gerekmez.
 	echo '<button type="button" class="vt-pact vt-compare-add" data-id="' . esc_attr( $product->get_id() ) . '">'
 		. vt_icon( 'compare' ) . '<span>' . esc_html__( 'Compare', 'velocity-theme' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
-	echo '<button type="button" class="vt-pact vt-wish-add" data-id="' . esc_attr( $product->get_id() ) . '">'
+	echo '<button type="button" class="vt-pact vt-wish-add" data-id="' . esc_attr( $product->get_id() ) . '"'
+		. ' data-name="' . esc_attr( $title ) . '" data-url="' . esc_url( $url ) . '"'
+		. ' data-img="' . esc_url( $img ) . '" data-price="' . esc_attr( $price ) . '">'
 		. vt_icon( 'heart' ) . '<span>' . esc_html__( 'Add to Wishlist', 'velocity-theme' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
 	// Paylaş

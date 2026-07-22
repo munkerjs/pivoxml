@@ -111,6 +111,8 @@ class VST_Settings {
 				// Konteyner genişlikleri (px): içerik+footer ve header. Varsayılan ikisi de 1450 (hizalı).
 				'content_max_width'        => 1450,
 				'header_max_width'         => 1450,
+				// Ürün kartı tasarım deseni (grid/carousel/kategori aynı). Varsayılan = mevcut görünüm.
+				'card_design'              => array( 'preset' => 'bordered', 'imageFit' => 'contain', 'align' => 'left', 'button' => 'always' ),
 				// Ürün kartında adet +/- inputu gösterilsin mi (arşiv/kategori).
 				'card_qty'                 => false,
 				// Merchant feed (feed'in kendi verisi ayrı option'da: vst_merchant).
@@ -155,6 +157,20 @@ class VST_Settings {
 			return (int) $default;
 		}
 		return max( self::MIN_WIDTH, min( self::MAX_WIDTH, absint( $value ) ) );
+	}
+
+	/** Ürün kartı tasarım deseni: yalnız beyaz-liste enum değerleri; geçersiz alan varsayılana düşer. */
+	public static function sanitize_card_design( $raw ) {
+		$raw = is_array( $raw ) ? $raw : array();
+		$pick = static function ( $val, $allowed, $default ) {
+			return in_array( $val, $allowed, true ) ? $val : $default;
+		};
+		return array(
+			'preset'   => $pick( $raw['preset'] ?? '', array( 'bordered', 'shadow', 'minimal', 'boxed' ), 'bordered' ),
+			'imageFit' => $pick( $raw['imageFit'] ?? '', array( 'contain', 'cover' ), 'contain' ),
+			'align'    => $pick( $raw['align'] ?? '', array( 'left', 'center' ), 'left' ),
+			'button'   => $pick( $raw['button'] ?? '', array( 'always', 'hover' ), 'always' ),
+		);
 	}
 
 	/**
@@ -398,6 +414,10 @@ class VST_Settings {
 			if ( null !== $request->get_param( $key ) ) {
 				$cur[ $key ] = self::sanitize_px( $request->get_param( $key ), 1450 );
 			}
+		}
+		// --- Ürün kartı tasarım deseni (enum beyaz-liste) ---
+		if ( null !== $request->get_param( 'card_design' ) ) {
+			$cur['card_design'] = self::sanitize_card_design( $request->get_param( 'card_design' ) );
 		}
 		if ( null !== $request->get_param( 'card_qty' ) ) {
 			$cur['card_qty'] = (bool) $request->get_param( 'card_qty' );

@@ -210,11 +210,10 @@ function vt_header_main( $c, $wc ) {
 	vt_account_dropdown( $wc, $account );
 	echo '</div>';
 
-	// Favoriler yalnız GERÇEK bir hedef varsa (YITH sayfası veya /favorilerim) gösterilir; aksi halde
-	// ana sayfaya giden, sayacı hep "0" kalan ölü bir ikon olurdu.
-	$wishlist = vt_wishlist_url();
-	if ( ! empty( $c['show_wishlist'] ) && $wishlist ) {
-		echo '<a class="vt-ic" href="' . esc_url( $wishlist ) . '" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	// Favoriler — sağdan offcanvas açar (tema-içi localStorage listesi; harici eklenti gerekmez).
+	// Hesabım ile Sepetim arasında; sayaç JS ile localStorage'dan doldurulur (boşken CSS gizler).
+	if ( ! empty( $c['show_wishlist'] ) ) {
+		echo '<button type="button" class="vt-ic vt-wishlist-toggle" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">' . vt_icon( 'heart' ) . '<span class="vt-ic-count vt-wish-count"></span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	if ( ! empty( $c['show_compare'] ) ) {
 		echo '<a class="vt-ic" href="#" aria-label="' . esc_attr__( 'Compare', 'velocity-theme' ) . '">' . vt_icon( 'compare' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput

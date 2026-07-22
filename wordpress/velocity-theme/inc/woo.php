@@ -106,6 +106,17 @@ function vt_upsells_heading() {
 	return __( 'You May Also Like', 'velocity-theme' );
 }
 
+/**
+ * Benzer ürünler ürün detay altında SLIDER (yatay kaydırma, 6 yan yana — CSS). Kaydıracak ürün olsun
+ * diye adet 12'ye, sütun 6'ya çıkarılır (CSS zaten flex slider'a çeviriyor).
+ */
+add_filter( 'woocommerce_output_related_products_args', 'vt_related_args' );
+function vt_related_args( $args ) {
+	$args['posts_per_page'] = 12;
+	$args['columns']        = 6;
+	return $args;
+}
+
 /* ---------------------------------------------- kart adet inputu (parametrik) */
 
 /**
@@ -146,6 +157,16 @@ function vt_force_ajax_add( $value ) {
 }
 
 /**
+ * Stok SAYISINI ön yüzde ASLA gösterme (istek): "12 adet stokta" yerine yalnız "Stokta var/yok".
+ * WooCommerce'in stok gösterim biçimini ön yüzde 'no_amount'a zorlarız (yönetimde satıcının seçtiği
+ * değer korunur → ayar arayüzü yalan söylemez). vt_force_ajax_add ile aynı desen.
+ */
+add_filter( 'pre_option_woocommerce_stock_format', 'vt_force_stock_no_amount' );
+function vt_force_stock_no_amount( $value ) {
+	return is_admin() ? $value : 'no_amount';
+}
+
+/**
  * Basit ürünler (arşiv + tekil) AJAX ile eklenir → sağdan drawer açılır, WooCommerce zaten "sepete
  * eklendi" notice'ı BASMAZ (AJAX yolunda notice üretilmez). Bu yüzden notice'ı GLOBAL bastırmıyoruz:
  * varyasyonlu/gruplu ürünler tam-sayfa POST ile eklenir (drawer açılmaz) → orada WC notice TEK geri
@@ -166,7 +187,6 @@ function vt_mobile_tabbar() {
 	$shop  = $wc ? wc_get_page_permalink( 'shop' ) : home_url( '/magaza' );
 	$acc   = $wc ? wc_get_page_permalink( 'myaccount' ) : wp_login_url();
 	$cart  = $wc && function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/sepet' );
-	$wish  = function_exists( 'vt_wishlist_url' ) ? vt_wishlist_url() : '';
 	$count = ( $wc && WC()->cart ) ? WC()->cart->get_cart_contents_count() : 0;
 
 	echo '<nav class="vt-mobtabs" aria-label="' . esc_attr__( 'Mobile navigation', 'velocity-theme' ) . '">';
@@ -174,9 +194,8 @@ function vt_mobile_tabbar() {
 	if ( $wc ) {
 		echo '<a class="vt-mobtab vt-cart-toggle" href="' . esc_url( $cart ) . '">' . vt_icon( 'cart' ) . '<span class="vt-mobtab-count">' . esc_html( $count ) . '</span><span>' . esc_html__( 'Cart', 'velocity-theme' ) . '</span></a>';
 	}
-	if ( $wish ) {
-		echo '<a class="vt-mobtab" href="' . esc_url( $wish ) . '">' . vt_icon( 'heart' ) . '<span>' . esc_html__( 'Wishlist', 'velocity-theme' ) . '</span></a>';
-	}
+	// Favoriler = tema-içi localStorage offcanvas (header kalbiyle AYNI) → sunucu sayfasına GİTMEZ, sağdan açar.
+	echo '<a class="vt-mobtab vt-wishlist-toggle" href="#">' . vt_icon( 'heart' ) . '<span class="vt-mobtab-count vt-wish-count"></span><span>' . esc_html__( 'Wishlist', 'velocity-theme' ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '<a class="vt-mobtab" href="' . esc_url( $acc ) . '">' . vt_icon( 'user' ) . '<span>' . esc_html__( 'Account', 'velocity-theme' ) . '</span></a>';
 	echo '</nav>';
 }
@@ -194,6 +213,26 @@ function vt_cart_drawer() {
 	echo '<button type="button" class="vt-cart-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo vt_cart_body_html(); // phpcs:ignore WordPress.Security.EscapeOutput
 	echo vt_cart_foot_html(); // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '</aside>';
+}
+
+/**
+ * Favoriler (wishlist) offcanvas — sağdan açılır, tema-içi localStorage listesinden JS ile doldurulur.
+ * WC gerekmez (localStorage). İçerik JS tarafında basılır (bkz. theme.js: renderWishlist).
+ */
+add_action( 'wp_footer', 'vt_wish_drawer' );
+function vt_wish_drawer() {
+	if ( is_admin() ) {
+		return;
+	}
+	echo '<div class="vt-wish-overlay"></div>';
+	echo '<aside class="vt-wish-drawer" aria-hidden="true" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">';
+	echo '<div class="vt-wish-head"><span>' . esc_html__( 'My Wishlist', 'velocity-theme' ) . '</span>';
+	echo '<button type="button" class="vt-wish-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<div class="vt-wish-body">';
+	echo '<p class="vt-cart-empty vt-wish-empty">' . esc_html__( 'Your wishlist is empty.', 'velocity-theme' ) . '</p>';
+	echo '<ul class="vt-wish-list"></ul>';
+	echo '</div>';
 	echo '</aside>';
 }
 

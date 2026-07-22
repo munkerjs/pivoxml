@@ -39,6 +39,10 @@ function vt_enqueue() {
 			'compare'   => __( 'Compare', 'velocity-theme' ),
 			'copied'    => __( 'Link copied', 'velocity-theme' ),
 			'cartError' => __( 'Could not update the cart. Please try again.', 'velocity-theme' ),
+			'remove'    => __( 'Remove item', 'velocity-theme' ),
+			'qtyMinus'  => __( 'Decrease quantity', 'velocity-theme' ),
+			'qtyPlus'   => __( 'Increase quantity', 'velocity-theme' ),
+			'sortTitle' => __( 'Sort products', 'velocity-theme' ),
 		),
 	) );
 
@@ -76,6 +80,12 @@ function vt_css_vars() {
 	// Konteyner genişlikleri (panelden ayarlanabilir): içerik+footer (--vt-wrap) ve header (--vt-hdr-wrap).
 	$w    = vt_widths_conf();
 	$css .= sprintf( ':root{--vt-wrap:%dpx;--vt-hdr-wrap:%dpx;}', $w['content'], $w['header'] );
+	// Ürün kartı tasarım deseni (grid/carousel/kategori aynı). Değerler sabit preset/enum haritasından → güvenli.
+	$card = vt_card_conf();
+	$css .= sprintf(
+		':root{--vt-card-bg:%s;--vt-card-border:%s;--vt-card-shadow:%s;--vt-card-radius:%s;--vt-card-pad:%s;--vt-card-img-fit:%s;--vt-card-align:%s;--vt-card-btn-op:%s;--vt-card-star-mi:%s;}',
+		$card['bg'], $card['border'], $card['shadow'], $card['radius'], $card['pad'], $card['img_fit'], $card['align'], $card['btn_op'], $card['star_mi']
+	);
 	return $css;
 }
 

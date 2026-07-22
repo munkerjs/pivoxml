@@ -14,8 +14,8 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
-import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
-import { STORE_LANGUAGES, STORE_CURRENCIES } from "@/lib/storefront/types";
+import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
+import { STORE_LANGUAGES, STORE_CURRENCIES, DEFAULT_CARD } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc } from "@/lib/storefront/design";
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint } from "./actions";
 import { LivePreview } from "./LivePreview";
@@ -417,6 +417,24 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             <div className="mt-3"><Field label="Şablon Karakteri">
               <SearchSelect value={d.template} onChange={(v) => uDesign({ template: v as StoreDesign["template"] })} options={[{ value: "modern", label: "Modern" }, { value: "minimal", label: "Minimal" }, { value: "bold", label: "Cesur / Büyük" }]} />
             </Field></div>
+          </Card>
+
+          <Card title="Ürün Kartı" desc="Kart tasarımı grid, carousel ve kategorilerde AYNI görünür. Sağdaki önizlemeye anında yansır.">
+            {(() => { const card = d.card ?? DEFAULT_CARD; const uCard = (p: Partial<StoreCard>) => uDesign({ card: { ...card, ...p } }); return (
+              <>
+                <div className="grid gap-2 sm:grid-cols-4">
+                  {([{ id: "bordered", label: "Çerçeveli" }, { id: "shadow", label: "Gölgeli" }, { id: "minimal", label: "Sade" }, { id: "boxed", label: "Kutulu" }] as const).map((pr) => (
+                    <button key={pr.id} onClick={() => uCard({ preset: pr.id })}
+                      className={cn("rounded-lg border p-3 text-sm font-semibold", card.preset === pr.id && "ring-2 ring-primary")}>{pr.label}</button>
+                  ))}
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <Field label="Görsel Oturma"><SearchSelect value={card.imageFit} onChange={(v) => uCard({ imageFit: (v as StoreCard["imageFit"]) || "contain" })} options={[{ value: "contain", label: "İçe sığdır (kırpmaz)" }, { value: "cover", label: "Doldur (kırpar)" }]} /></Field>
+                  <Field label="Metin Hizası"><SearchSelect value={card.align} onChange={(v) => uCard({ align: (v as StoreCard["align"]) || "left" })} options={[{ value: "left", label: "Sol" }, { value: "center", label: "Orta" }]} /></Field>
+                  <Field label="Sepete Ekle Butonu"><SearchSelect value={card.button} onChange={(v) => uCard({ button: (v as StoreCard["button"]) || "always" })} options={[{ value: "always", label: "Hep görünür" }, { value: "hover", label: "Hover'da beliren" }]} /></Field>
+                </div>
+              </>
+            ); })()}
           </Card>
         </div>
       );
@@ -932,7 +950,7 @@ function CategoryTreeEditor({ bp, setB, autoCats }: { bp: StoreBlueprint; setB: 
 
 function blankBlueprint(name: string): StoreBlueprint {
   return {
-    design: { accent: "#e11d48", primary: "#1f2937", bg: "#ffffff", text: "#111827", headingFont: "Poppins", bodyFont: "Inter", template: "modern" },
+    design: { accent: "#e11d48", primary: "#1f2937", bg: "#ffffff", text: "#111827", headingFont: "Poppins", bodyFont: "Inter", template: "modern", card: DEFAULT_CARD },
     plan: {
       storeName: name, tagline: "", niche: "",
       hero: { heading: name, sub: "", ctaText: "Alışverişe Başla", ctaUrl: "/magaza" },

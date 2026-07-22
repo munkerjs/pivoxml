@@ -10,6 +10,18 @@ export interface KitColors {
   text: string; // metin
 }
 
+/** Ürün kartı tasarım deseni — grid/carousel/kategori HER YERE aynı uygulanır (tema CSS değişkenleri).
+ *  preset = hazır başlangıç; imageFit/align/button = deseni ezen ince ayarlar. */
+export interface StoreCard {
+  preset: "bordered" | "shadow" | "minimal" | "boxed";
+  imageFit: "contain" | "cover"; // görsel: içe sığdır (kırpmaz) / doldur (kırpar)
+  align: "left" | "center";      // metin hizası
+  button: "always" | "hover";    // sepete-ekle butonu: hep görünür / hover'da beliren
+}
+
+/** Ürün kartı varsayılanı = mevcut görünüm (çerçeveli/contain/sol/hep-görünür) → hiçbir mağaza bozulmaz. */
+export const DEFAULT_CARD: StoreCard = { preset: "bordered", imageFit: "contain", align: "left", button: "always" };
+
 /** Mağaza tasarımı: renk + tipografi + şablon karakteri. AI üretir, kullanıcı düzenler, üretici uygular. */
 export interface StoreDesign extends KitColors {
   headingFont: string; // ör. "Poppins"
@@ -19,6 +31,7 @@ export interface StoreDesign extends KitColors {
   logoMediaId?: number;
   faviconUrl?: string; // WP medya URL'i (tarayıcı sekme ikonu — site_icon)
   faviconMediaId?: number;
+  card?: StoreCard; // ürün kartı tasarım deseni (yoksa DEFAULT_CARD)
 }
 
 /** Menü öğesi (header/footer). slug = site sayfası; url = serbest bağlantı. */

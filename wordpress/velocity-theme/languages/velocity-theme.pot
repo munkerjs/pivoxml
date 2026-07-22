@@ -402,3 +402,11 @@ msgstr ""
 #: inc/enqueue.php
 msgid "Could not update the cart. Please try again."
 msgstr ""
+
+#: inc/woo.php
+msgid "Your wishlist is empty."
+msgstr ""
+
+#: inc/enqueue.php
+msgid "Sort products"
+msgstr ""

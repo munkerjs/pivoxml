@@ -5,6 +5,9 @@
   --vt-accent: #e11d48; --vt-accent-ink: #fff; --vt-primary: #1f2937; --vt-primary-ink: #fff;
   --vt-bg: #fff; --vt-text: #111827; --vt-font-h: system-ui, sans-serif; --vt-font-b: system-ui, sans-serif;
   --vt-muted: #6b7280; --vt-line: #e9ebee; --vt-soft: #f5f6f7; --vt-radius: 8px; --vt-wrap: 1450px; --vt-card: #fff;
+  /* Ürün kartı tasarım deseni — varsayılan = "çerçeveli"; inc/enqueue.php card_design'dan ezilir. */
+  --vt-card-bg: #fff; --vt-card-border: 1px solid var(--vt-line); --vt-card-radius: 12px; --vt-card-pad: 14px;
+  --vt-card-shadow: none; --vt-card-img-fit: contain; --vt-card-align: left; --vt-card-btn-op: 1;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--vt-bg); color: var(--vt-text); font-family: var(--vt-font-b); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
@@ -76,7 +79,8 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .vt-topbar-social { display: flex; gap: 10px; }
 
 /* ana satır */
-.vt-hdr-main .vt-wrap { display: flex; align-items: center; gap: 28px; padding-top: 16px; padding-bottom: 16px; }
+/* gap geniş ekranda büyür (istek: ~150px) ama dar masaüstünde taşmasın diye clamp; mobil ızgara override'ı korunur. */
+.vt-hdr-main .vt-wrap { display: flex; align-items: center; gap: clamp(24px, 7vw, 150px); padding-top: 16px; padding-bottom: 16px; }
 .vt-logo { flex-shrink: 0; display: inline-flex; align-items: center; text-decoration: none; }
 .vt-logo img { max-height: 48px; width: auto; display: block; }
 .vt-logo-text { font-family: var(--vt-font-h); font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: var(--vt-primary); }
@@ -153,16 +157,37 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .woocommerce ul.products { display: grid; grid-template-columns: repeat(var(--vt-cols, 4), minmax(0,1fr)); gap: 22px; margin: 0; padding: 0; }
 .woocommerce ul.products::before, .woocommerce ul.products::after { display: none; }
 /* Kart: flex sütun → içerik yükseklik farkı olsa da fiyat+buton HER kartta aynı hizada (mt-auto). */
-.woocommerce ul.products li.product { display: flex; flex-direction: column; width: auto !important; margin: 0 !important; float: none !important; background: var(--vt-card); border: 1px solid var(--vt-line); border-radius: 12px; padding: 14px; text-align: center; position: relative; transition: box-shadow .2s, transform .2s; }
-.woocommerce ul.products li.product:hover { box-shadow: 0 14px 34px rgba(0,0,0,.09); transform: translateY(-3px); }
-/* Görsel 1x1 kare, KALİTE BOZULMADAN (contain + beyaz zemin) — düşük/farklı çözünürlüklü görseller kırpılmaz. */
-.woocommerce ul.products li.product a img { aspect-ratio: 1 / 1; width: 100%; height: auto; object-fit: contain; background: #fff; border-radius: 8px; margin: 0 0 12px; }
+/* Kart chrome tasarım deseninden (--vt-card-*). Seçici HEM grid HEM carousel'i kapsar → ana sayfa carousel'i
+   (.woocommerce sarmalayıcısı olmasa da) kategori kartlarıyla BİREBİR aynı hizalanır (bozuk-kart fix). */
+.woocommerce ul.products li.product,
+.vst-carousel-track > li.product, .vst-carousel-track > .product {
+  display: flex; flex-direction: column; width: auto !important; margin: 0 !important; float: none !important;
+  background: var(--vt-card-bg, #fff); border: var(--vt-card-border, 1px solid var(--vt-line));
+  border-radius: var(--vt-card-radius, 12px); padding: var(--vt-card-pad, 14px); box-shadow: var(--vt-card-shadow, none);
+  text-align: var(--vt-card-align, left); position: relative; transition: box-shadow .2s, transform .2s; }
+.woocommerce ul.products li.product:hover, .vst-carousel-track > li.product:hover { box-shadow: 0 14px 34px rgba(0,0,0,.12); transform: translateY(-3px); }
+/* Görsel 1x1 kare; oturma deseni (contain=kırpmaz / cover=doldur). */
+.woocommerce ul.products li.product a img,
+.vst-carousel-track > li.product a img, .vst-carousel-track > .product a img { aspect-ratio: 1 / 1; width: 100%; height: auto; object-fit: var(--vt-card-img-fit, contain); background: #fff; border-radius: 8px; margin: 0 0 12px; }
 /* Ürün adı TAM 2 satır (line-clamp) → tüm kartlar aynı yükseklikte başlar. */
-.woocommerce ul.products li.product .woocommerce-loop-product__title { font-family: var(--vt-font-b); font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--vt-text); padding: 0; margin: 0 0 6px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: calc(1.4em * 2); }
-.woocommerce ul.products li.product .price { color: var(--vt-accent); font-weight: 800; font-size: 17px; display: block; margin: auto 0 10px; } /* margin-top:auto → fiyat+buton dibe hizalı */
-.woocommerce ul.products li.product .price del { color: var(--vt-muted); font-weight: 500; font-size: 14px; }
-.woocommerce ul.products li.product .star-rating { margin: 0 auto 8px; font-size: 13px; }
-.woocommerce ul.products li.product .button { width: 100%; margin-top: 0; }
+.woocommerce ul.products li.product .woocommerce-loop-product__title,
+.vst-carousel-track li.product .woocommerce-loop-product__title { font-family: var(--vt-font-b); font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--vt-text); padding: 0; margin: 0 0 6px; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: calc(1.4em * 2); }
+.woocommerce ul.products li.product .price,
+.vst-carousel-track li.product .price { color: var(--vt-accent); font-weight: 800; font-size: 17px; display: block; margin: auto 0 10px; } /* margin-top:auto → fiyat+buton dibe hizalı */
+.woocommerce ul.products li.product .price del,
+.vst-carousel-track li.product .price del { color: var(--vt-muted); font-weight: 500; font-size: 14px; }
+.woocommerce ul.products li.product .star-rating,
+.vst-carousel-track li.product .star-rating { margin: 0 0 8px; margin-inline: var(--vt-card-star-mi, 0); font-size: 13px; }
+/* Buton varsayılan HEP GÖRÜNÜR (opacity yer kaplar → hiza kaymaz). "Hover'da beliren" YALNIZ hover-yetenekli
+   cihazlarda uygulanır — dokunmatikte :hover tetiklenmediği için buton kaybolmasın (CTA her zaman görünür). */
+.woocommerce ul.products li.product .button,
+.vst-carousel-track li.product .button { width: 100%; margin-top: 0; opacity: 1; transition: opacity .2s; }
+@media (hover: hover) {
+  .woocommerce ul.products li.product .button,
+  .vst-carousel-track li.product .button { opacity: var(--vt-card-btn-op, 1); }
+  .woocommerce ul.products li.product:hover .button, .woocommerce ul.products li.product:focus-within .button,
+  .vst-carousel-track li.product:hover .button, .vst-carousel-track li.product:focus-within .button { opacity: 1; }
+}
 /* rozetler */
 .woocommerce span.onsale { position: absolute; top: 12px; left: 12px; background: var(--vt-accent); color: var(--vt-accent-ink); border-radius: 999px; min-width: 48px; height: 48px; line-height: 48px; padding: 0 10px; font-weight: 800; font-size: 13px; margin: 0; z-index: 2; }
 
@@ -180,8 +205,10 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .single-product div.product .woocommerce-product-gallery__image a,
 .single-product div.product .woocommerce-product-gallery__image img { display: block; width: 100%; height: 100%; }
 .single-product div.product .woocommerce-product-gallery__image img { object-fit: contain; background: #fff; border-radius: 10px; cursor: zoom-in; }
-/* Küçük resim şeridi (varsa) de kare + contain. */
-.single-product div.product .flex-control-thumbs li img { aspect-ratio: 1 / 1; object-fit: contain; background: #fff; }
+/* Küçük resim şeridi (2./3./… görsel) de kare + contain + belirgin çerçeve (istek: border + 8px radius). */
+.single-product div.product .flex-control-thumbs li img { aspect-ratio: 1 / 1; object-fit: contain; background: #fff; border: 1px solid var(--vt-line); border-radius: 8px; padding: 4px; cursor: pointer; }
+.single-product div.product .flex-control-thumbs li img:hover,
+.single-product div.product .flex-control-thumbs li.flex-active img { border-color: var(--vt-accent); }
 /* Büyüteç ikonu görselin köşesinde kalsın. */
 .single-product div.product .woocommerce-product-gallery__trigger { z-index: 3; }
 .single-product div.product .summary { width: 100% !important; float: none !important; margin: 0; background: #fff; border: 1px solid var(--vt-line); border-radius: 14px; padding: 28px; }
@@ -416,7 +443,9 @@ body.admin-bar .vt-cart-overlay { top: 32px; }
   body.vt-filters-open .vt-filters-overlay { opacity: 1; visibility: visible; pointer-events: auto; }
   body.vt-filters-open { overflow: hidden; }
   .vt-woo-wrap.vt-has-sidebar .vt-shop-sidebar { position: fixed; top: 0; left: 0; height: 100%; width: 320px; max-width: 86vw; background: #fff; z-index: 10001; transform: translateX(-100%); transition: transform .28s cubic-bezier(.4,0,.2,1), visibility .28s; visibility: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 0 24px; box-shadow: 8px 0 30px rgba(0,0,0,.16); }
-  body.vt-filters-open .vt-shop-sidebar { transform: none; visibility: visible; }
+  /* Açık kural, kapalı-durum kuralından (.vt-woo-wrap.vt-has-sidebar .vt-shop-sidebar = 0,3,0) DAHA
+     spesifik olmalı — aksi halde translateX(-100%) kazanır, sidebar hiç kaymaz, yalnız perde kararır. */
+  body.vt-filters-open .vt-woo-wrap.vt-has-sidebar .vt-shop-sidebar { transform: none; visibility: visible; }
   .vt-filters-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--vt-line); font-family: var(--vt-font-h); font-weight: 800; font-size: 16px; position: sticky; top: 0; background: #fff; z-index: 1; }
   .vt-filters-close { background: none; border: 0; cursor: pointer; color: var(--vt-text); padding: 4px; line-height: 0; }
   .vt-shop-sidebar .vt-widget { border: 0; border-radius: 0; margin: 0; padding: 14px 18px; }
@@ -447,6 +476,7 @@ body.admin-bar .vt-cart-overlay { top: 32px; }
   .vt-mobtab svg { width: 22px; height: 22px; }
   .vt-mobtab:active, .vt-mobtab:hover { color: var(--vt-accent); }
   .vt-mobtab .vt-mobtab-count { display: block; position: absolute; top: 4px; right: 50%; margin-right: -22px; min-width: 16px; height: 16px; line-height: 16px; text-align: center; font-size: 10px; font-weight: 800; border-radius: 999px; background: var(--vt-accent); color: var(--vt-accent-ink); padding: 0 4px; }
+  .vt-mobtab .vt-mobtab-count:empty { display: none; } /* wishlist sayacı boşken (0) badge gösterme */
   body { padding-bottom: 62px; }
   .vt-topbar .vt-wrap { flex-direction: column; gap: 6px; padding-top: 8px; padding-bottom: 8px; }
   .vt-topbar-side { justify-content: center; flex-wrap: wrap; gap: 12px; }
@@ -476,4 +506,98 @@ body.admin-bar .vt-cart-overlay { top: 32px; }
   .vt-filters-toggle { flex: 1; justify-content: center; }
   .woocommerce .vt-shop-toolbar .woocommerce-ordering { flex: 1; }
   .woocommerce .vt-shop-toolbar .woocommerce-ordering select { width: 100%; }
+}
+
+/* ================= rev6: favoriler offcanvas · qty +/- · benzer slider · tab accordion · meta/actions · sıralama popup ================= */
+
+/* Header ikonları: <button> olarak da .vt-ic (sıfırlama) + boş sayaç gizli */
+button.vt-ic { background: none; border: 0; cursor: pointer; font: inherit; }
+.vt-ic-count:empty { display: none; }
+
+/* ---- D1: Favoriler offcanvas (sağdan, sepet drawer'ıyla aynı desen) ---- */
+.vt-wish-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 10000; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility .2s; }
+.vt-wish-drawer { position: fixed; top: 0; right: 0; height: 100%; width: 390px; max-width: 92vw; background: #fff; z-index: 10001; transform: translateX(100%); transition: transform .28s cubic-bezier(.4,0,.2,1), visibility .28s; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0,0,0,.16); visibility: hidden; }
+body.vt-wish-open { overflow: hidden; }
+body.vt-wish-open .vt-wish-overlay { opacity: 1; visibility: visible; pointer-events: auto; }
+body.vt-wish-open .vt-wish-drawer { transform: none; visibility: visible; }
+body.admin-bar .vt-wish-drawer { top: 32px; height: calc(100% - 32px); }
+body.admin-bar .vt-wish-overlay { top: 32px; }
+@media screen and (max-width: 782px) {
+  body.admin-bar .vt-wish-drawer { top: 46px; height: calc(100% - 46px); }
+  body.admin-bar .vt-wish-overlay { top: 46px; }
+}
+.vt-wish-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--vt-line); font-size: 17px; font-weight: 800; font-family: var(--vt-font-h); }
+.vt-wish-close { background: none; border: 0; cursor: pointer; color: #555; display: inline-flex; }
+.vt-wish-close:hover { color: var(--vt-accent); }
+.vt-wish-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 18px; }
+.vt-wish-list { list-style: none; margin: 0; padding: 0; }
+.vt-wish-item { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--vt-soft); }
+.vt-wi-img { flex-shrink: 0; width: 64px; display: block; }
+.vt-wi-img img { width: 64px; height: 64px; object-fit: contain; background: #fff; border: 1px solid var(--vt-line); border-radius: 8px; display: block; }
+.vt-wi-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.vt-wi-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--vt-text); text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.vt-wi-name:hover { color: var(--vt-accent); }
+.vt-wi-price { font-size: 14px; font-weight: 800; color: var(--vt-accent); }
+.vt-wi-remove { flex-shrink: 0; background: none; border: 0; padding: 2px 4px; color: #c0c4cc; cursor: pointer; font-size: 18px; line-height: 1; }
+.vt-wi-remove:hover { color: var(--vt-accent); }
+
+/* ---- D2: Tekil ürün sepete-ekle adet input'u +/- ---- */
+.single-product form.cart .quantity.vt-qty-enh { display: inline-flex; align-items: stretch; }
+.vt-qtybtn { width: 40px; height: 52px; border: 1px solid var(--vt-line); background: var(--vt-soft); color: var(--vt-text); font-size: 20px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.vt-qtyminus { border-radius: 8px 0 0 8px; border-right: 0; }
+.vt-qtyplus { border-radius: 0 8px 8px 0; border-left: 0; }
+.vt-qtybtn:hover { background: var(--vt-accent); color: var(--vt-accent-ink); border-color: var(--vt-accent); }
+.single-product .quantity.vt-qty-enh input.qty { border-radius: 0; width: 54px; }
+
+/* ---- D3: Ürün detay altı benzer ürünler SLIDER (6 yan yana, yatay kaydırma) ---- */
+.single-product .related.products ul.products,
+.single-product .upsells.products ul.products {
+  display: flex; grid-template-columns: none; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch; padding: 4px 0 12px; margin: 0; scrollbar-width: thin;
+}
+.single-product .related.products ul.products li.product,
+.single-product .upsells.products ul.products li.product {
+  flex: 0 0 calc((100% - 5 * 18px) / 6); min-width: 190px; scroll-snap-align: start;
+}
+@media (max-width: 1024px) {
+  .single-product .related.products ul.products li.product,
+  .single-product .upsells.products ul.products li.product { flex-basis: calc((100% - 2 * 18px) / 3); }
+}
+@media (max-width: 600px) {
+  .single-product .related.products ul.products li.product,
+  .single-product .upsells.products ul.products li.product { flex-basis: 46%; min-width: 150px; }
+}
+
+/* ---- M5: Sıralama (orderby) mobil popup ---- */
+.vt-ord-trigger { display: none; }
+@media (max-width: 600px) {
+  .woocommerce-ordering.vt-ord-enh select.orderby { display: none; }
+  .vt-ord-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; background: #fff; border: 1px solid var(--vt-line); border-radius: 8px; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 600; color: var(--vt-primary); cursor: pointer; }
+  .vt-ord-trigger::after { content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-top: -3px; flex-shrink: 0; }
+}
+.vt-ord-pop-ov { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 10050; display: flex; align-items: flex-end; opacity: 0; transition: opacity .2s; }
+.vt-ord-pop-ov.is-open { opacity: 1; }
+.vt-ord-pop { width: 100%; background: #fff; border-radius: 16px 16px 0 0; padding: 0 0 calc(8px + env(safe-area-inset-bottom, 0px)); transform: translateY(100%); transition: transform .25s cubic-bezier(.4,0,.2,1); max-height: 72vh; overflow-y: auto; }
+.vt-ord-pop-ov.is-open .vt-ord-pop { transform: none; }
+.vt-ord-pop-h { font-family: var(--vt-font-h); font-weight: 800; font-size: 16px; padding: 16px 20px; border-bottom: 1px solid var(--vt-line); }
+.vt-ord-opt { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 15px 20px; font: inherit; font-size: 15px; color: var(--vt-text); cursor: pointer; }
+.vt-ord-opt:hover { background: var(--vt-soft); }
+.vt-ord-opt.is-sel { color: var(--vt-accent); font-weight: 700; }
+
+/* ---- M1: Ürün detay sekmeleri mobilde dikey accordion ---- */
+.vt-tab-acc-h { display: block; width: 100%; text-align: left; background: var(--vt-soft); border: 0; border-radius: 8px; margin: 0 0 8px; padding: 14px 44px 14px 16px; font-family: var(--vt-font-h); font-weight: 700; font-size: 15px; color: var(--vt-primary); cursor: pointer; position: relative; }
+.vt-tab-acc-h::after { content: ""; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-70%) rotate(45deg); transition: transform .2s; }
+.vt-tab-acc-h.is-open { color: var(--vt-accent); }
+.vt-tab-acc-h.is-open::after { transform: translateY(-30%) rotate(-135deg); }
+@media (max-width: 782px) {
+  .woocommerce-tabs.vt-tabs-acc ul.tabs { display: none; }
+  .woocommerce-tabs.vt-tabs-acc .panel { margin: 0 0 10px; }
+  /* M6: WooCommerce butonları mobilde küçük font (istek: 11px) */
+  .woocommerce a.button, .woocommerce button.button, .woocommerce .button, .woocommerce #respond input#submit, .woocommerce input.button { font-size: 11px; }
+  /* M2: SKU / Kategori (product_meta) alt alta */
+  .single-product div.product .product_meta { display: flex; flex-direction: column; gap: 6px; }
+  .single-product div.product .product_meta > span { display: block; }
+  /* M3: Karşılaştır / Favori / Paylaş alt alta, sola dayalı */
+  .vt-pactions { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .vt-share { margin-left: 0; }
 }

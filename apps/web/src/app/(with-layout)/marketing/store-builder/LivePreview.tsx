@@ -2,6 +2,7 @@
 import React from "react";
 import { Search, ShoppingCart, Star, User, Heart, Menu, ChevronDown, Camera, ThumbsUp, Play, AtSign, MessageCircle, Music2 } from "lucide-react";
 import type { StoreBlueprint } from "@/lib/storefront/types";
+import { DEFAULT_CARD } from "@/lib/storefront/types";
 
 /* Sosyal ağ → lucide ikonu (gerçek temanın topbar sosyal ikonları). Bu lucide sürümünde marka
    ikonları kaldırıldığı için en yakın genel ikonlar kullanılır. */
@@ -164,20 +165,36 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
         </div>
       )}
 
-      {/* Ürün ızgarası (placeholder) */}
+      {/* Ürün ızgarası — GERÇEK kart deseni (design.card). Tema vt_card_conf preset haritasını yansıtır. */}
       <div className="px-6 py-6">
         <h2 className="mb-3 text-lg font-bold" style={{ ...H }}>{p.productBlocks[0]?.heading || "Çok Satanlar"}</h2>
-        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${mobile ? 2 : 4}, 1fr)` }}>
-          {Array.from({ length: mobile ? 2 : 4 }).map((_, i) => (
-            <div key={i} className="overflow-hidden rounded-lg border" style={{ borderColor: "#00000012", background: "#fff" }}>
-              <div className="aspect-square" style={{ background: `linear-gradient(135deg, ${d.accent}18, ${d.primary}12)` }} />
-              <div className="p-2">
-                <div className="h-2 w-3/4 rounded" style={{ background: "#e5e7eb" }} />
-                <div className="mt-1.5 text-xs font-bold" style={{ color: d.accent }}>₺{(i + 1) * 149},90</div>
-              </div>
+        {(() => {
+          const card = d.card ?? DEFAULT_CARD;
+          // Tema vt_card_conf presetleriyle aynı izlenim (önizleme küçük ölçek → pad orantılı).
+          const CP: Record<string, { bg: string; border: string; shadow: string; radius: number; pad: number }> = {
+            bordered: { bg: "#fff", border: "1px solid #e9ebee", shadow: "none", radius: 12, pad: 12 },
+            shadow: { bg: "#fff", border: "1px solid transparent", shadow: "0 8px 24px rgba(0,0,0,.08)", radius: 12, pad: 12 },
+            minimal: { bg: "transparent", border: "1px solid transparent", shadow: "none", radius: 8, pad: 6 },
+            boxed: { bg: "#f5f6f7", border: "1px solid transparent", shadow: "none", radius: 12, pad: 12 },
+          };
+          const cp = CP[card.preset] ?? CP.bordered;
+          const samples: [string, number][] = [["Uni Poster Markörü Posca Pc-5m 1.8-2.5 Metalik Mavi", 128.52], ["Uni Jel Kalem Jetstream Sxn-150s/3d 1.0 36 Lı Set", 2419.20], ["Uni Jel Kalem Signo Um-120/4d 0.7 48 Li Set", 2488.32], ["Uni Versatil Kalem Shaka M5-617gg 0.5", 455.76]];
+          const align = card.align === "center" ? "center" : "left";
+          return (
+            <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${mobile ? 2 : 4}, 1fr)` }}>
+              {samples.slice(0, mobile ? 2 : 4).map(([name, price], i) => (
+                <div key={i} className="group flex flex-col transition-transform hover:-translate-y-0.5" style={{ background: cp.bg, border: cp.border, boxShadow: cp.shadow, borderRadius: cp.radius, padding: cp.pad, textAlign: align }}>
+                  <div className="mb-2 flex aspect-square items-center justify-center overflow-hidden rounded-lg" style={{ background: "#f3f4f6" }}>
+                    <div style={{ background: `linear-gradient(135deg, ${d.accent}, ${d.primary})`, borderRadius: 4, width: card.imageFit === "cover" ? "100%" : "70%", height: card.imageFit === "cover" ? "100%" : "48%" }} />
+                  </div>
+                  <div className="text-[11px] font-semibold leading-tight" style={{ color: d.text, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", minHeight: "2.6em" }}>{name}</div>
+                  <div className="mt-auto pt-1.5 text-sm font-extrabold" style={{ color: d.accent }}>₺{price.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</div>
+                  <button className={`mt-1.5 w-full rounded-md py-1.5 text-[11px] font-bold transition-opacity ${card.button === "hover" ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`} style={{ background: d.accent, color: accentTx }}>{tr ? "Sepete Ekle" : "Add to Cart"}</button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          );
+        })()}
       </div>
 
       {/* CTA bandı */}
