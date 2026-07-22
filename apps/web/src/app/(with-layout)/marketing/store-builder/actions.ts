@@ -1,8 +1,10 @@
 "use server";
-import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, listChannelWooToMsc, type MscFilters } from "@velocity/db";
+import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, listChannelWooToMsc, listMscsByIdsOrSkus, type MscFilters } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { vstRequest, getVstStatus } from "@/lib/woo/client";
+import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
+import { suggestCategoryTree } from "@/lib/ai/categoryTree";
+import type { CategoryTree } from "@/lib/storefront/types";
 import { buildHomepage, buildContactPage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { generateLegalPages } from "@/lib/ai/legalContent";
@@ -87,6 +89,17 @@ export async function searchWizardProducts(q: WizardProductQuery): Promise<{ ite
   };
 }
 
+/** Seçili ürünlerden AI kategori ağacı öner (kullanıcı editörde düzenler). */
+export async function suggestStoreCategories(productIds: string[], language?: string): Promise<{ ok: boolean; tree?: CategoryTree; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!productIds.length) return { ok: false, error: "Önce ürün seçin." };
+  const rows = await listMscsByIdsOrSkus(tid, productIds, []).catch(() => []);
+  const products = rows.map((r) => ({ id: r.id, name: r.name, category: r.category ?? undefined }));
+  const tree = await suggestCategoryTree(tid, { products, language });
+  return { ok: true, tree };
+}
+
 /** Kurulacak hedef WooCommerce siteleri (eklenti kurulu mu bilgisiyle). */
 export async function listBuilderChannels(): Promise<{ id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean }[]> {
   const tid = await currentTenantId();
@@ -101,6 +114,41 @@ export async function listBuilderChannels(): Promise<{ id: string; name: string;
 /* ------------------------------------------------------------------ build (live) */
 
 /** Havuzdan blueprint kriterine uyan MSC id'lerini seç (kategori/marka/anahtar kelime). */
+/**
+ * Kategori ağacını WooCommerce'de hiyerarşik oluştur (kökler + parent'lı çocuklar). WooCommerce REST
+ * ile: term adla bulunur, yoksa oluşturulur (parent id ile). @returns nodeKey → {id, name}.
+ */
+async function ensureWooCategoryTree(cred: NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>, tree: CategoryTree): Promise<Map<string, { id: number; name: string }>> {
+  const map = new Map<string, { id: number; name: string }>();
+  const ensure = async (name: string, parentId: number): Promise<{ id: number; name: string } | null> => {
+    const q = name.trim();
+    if (!q) return null;
+    try {
+      const sr = await wooRequest(cred, `/products/categories?search=${encodeURIComponent(q)}&per_page=100`);
+      if (sr.ok) {
+        const arr = (await sr.json()) as { id?: number; name?: string; parent?: number }[];
+        const hit = arr.find((t) => (t.name ?? "").toLocaleLowerCase("tr") === q.toLocaleLowerCase("tr") && Number(t.parent ?? 0) === parentId);
+        if (hit?.id) return { id: Number(hit.id), name: q };
+      }
+      const cr = await wooRequest(cred, "/products/categories", { method: "POST", body: JSON.stringify({ name: q, parent: parentId }) });
+      const j = (await cr.json().catch(() => ({}))) as { id?: number; data?: { resource_id?: number } };
+      if (cr.ok && j.id) return { id: j.id, name: q };
+      if (j.data?.resource_id) return { id: j.data.resource_id, name: q }; // term_exists
+    } catch { /* atla */ }
+    return null;
+  };
+  for (const root of tree.nodes.filter((n) => !n.parentKey)) {
+    const t = await ensure(root.name, 0);
+    if (t) map.set(root.key, t);
+  }
+  for (const node of tree.nodes.filter((n) => n.parentKey)) {
+    const parent = node.parentKey ? map.get(node.parentKey) : undefined;
+    const t = await ensure(node.name, parent?.id ?? 0);
+    if (t) map.set(node.key, t);
+  }
+  return map;
+}
+
 async function selectPoolProducts(tid: string, sel: StoreBlueprint["productSelection"]): Promise<string[]> {
   const ids = new Set<string>();
   const cats = sel.categories.length ? sel.categories : [""];
@@ -279,12 +327,30 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
 
   // ---- Faz 3: Ürünler ----
   if (phase === "products") {
+    // Kategori ağacı varsa önce Woo'da hiyerarşik oluştur → ürünler doğru (parent'lı) kategoriye girsin.
+    const tree = bp.categoryTree;
+    if (tree?.nodes?.length) {
+      await runStep("Kategori ağacı oluşturuldu (WooCommerce)", async () => {
+        const map = await ensureWooCategoryTree(cred, tree);
+        return `${map.size}/${tree.nodes.length} kategori`;
+      });
+    }
     if (opts.publishProducts) {
       await runStep("Ürünler yayınlandı", async () => {
         const picked = bp.productSelection.selectedIds ?? [];
         const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
         if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
-        const r = await bulkPublishManual(productIds, channelId);
+        // Ağaç ataması: ürün MSC id → atandığı düğümün ADI (publishToChannel bu adı Woo'da bulur).
+        let catByMsc: Record<string, string> | undefined;
+        if (tree?.nodes?.length && tree.assign) {
+          const nameByKey = new Map(tree.nodes.map((n) => [n.key, n.name]));
+          catByMsc = {};
+          for (const [pid, key] of Object.entries(tree.assign)) {
+            const nm = nameByKey.get(key);
+            if (nm) catByMsc[pid] = nm;
+          }
+        }
+        const r = await bulkPublishManual(productIds, channelId, catByMsc);
         return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`;
       });
     }
@@ -358,19 +424,35 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     // "Kategoriler" menüsü — tema mega-menüyü (Tüm Kategoriler) BU menüden render eder; menü yoksa
     // ürün kategorilerinden otomatik ağaç çizer. Menü olarak kurunca satıcı sırayı/adları WP'den
     // düzenleyebilir. Yayınlanan ürünlerin kategorileri kullanılır (site gerçekten neyi satıyorsa o).
-    const catNames = [...new Set([
-      ...Object.values(bp.productSelection.catById ?? {}),
-      ...bp.productSelection.categories,
-    ].map((c) => (c ?? "").trim()).filter(Boolean))];
-    if (catNames.length) {
-      await runStep("Kategoriler menüsü oluşturuldu", async () => {
-        await vst("/menu", {
-          name: "Kategoriler",
-          location: "categories",
-          items: catNames.slice(0, 40).map((c) => ({ title: c, category: c })),
-        });
-        return `${catNames.length} kategori`;
+    // Kategoriler menüsü — düzenlenmiş ağaç varsa HİYERARŞİK (parent_key ile alt kategoriler); yoksa
+    // yayınlanan ürünlerin düz kategorilerinden.
+    const tree = bp.categoryTree;
+    if (tree?.nodes?.length) {
+      await runStep("Kategoriler menüsü oluşturuldu (ağaç)", async () => {
+        // key/parent_key ile hiyerarşi: eklenti /menu bunları taksonomi öğesi olarak bağlar.
+        // Kökler ÖNCE (eklenti sırayla bağlar; parent_key işlenirken üst öğe kayıtlı olmalı).
+        const ordered = [...tree.nodes.filter((n) => !n.parentKey), ...tree.nodes.filter((n) => n.parentKey)];
+        const items = ordered.slice(0, 60).map((n) => ({
+          title: n.name, category: n.name, key: n.key, ...(n.parentKey ? { parent_key: n.parentKey } : {}),
+        }));
+        await vst("/menu", { name: "Kategoriler", location: "categories", items });
+        return `${tree.nodes.length} kategori (hiyerarşik)`;
       });
+    } else {
+      const catNames = [...new Set([
+        ...Object.values(bp.productSelection.catById ?? {}),
+        ...bp.productSelection.categories,
+      ].map((c) => (c ?? "").trim()).filter(Boolean))];
+      if (catNames.length) {
+        await runStep("Kategoriler menüsü oluşturuldu", async () => {
+          await vst("/menu", {
+            name: "Kategoriler",
+            location: "categories",
+            items: catNames.slice(0, 40).map((c) => ({ title: c, category: c })),
+          });
+          return `${catNames.length} kategori`;
+        });
+      }
     }
 
     // Üst şerit menüleri (tema topbar sol/sağ) — yalnız gerçekten üretilmiş sayfalara link verir;

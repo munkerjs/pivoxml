@@ -17,9 +17,9 @@ import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { STORE_LANGUAGES } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc } from "@/lib/storefront/design";
-import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore } from "./actions";
+import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories } from "./actions";
 import { LivePreview } from "./LivePreview";
-import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery } from "@/lib/storefront/types";
+import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode } from "@/lib/storefront/types";
 import type { StoreThemeChoice } from "@/lib/storefront/theme";
 import type { MscFacets } from "@velocity/db";
 
@@ -705,11 +705,7 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
         )}
       </Card>
 
-      {autoCats.length > 0 && (
-        <Card title="Otomatik Algılanan Kategoriler" desc="Seçilen ürünlerden — yayında WooCommerce ürün kategorisi olarak oluşturulur.">
-          <div className="flex flex-wrap gap-2">{autoCats.map((c) => <span key={c} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{c}</span>)}</div>
-        </Card>
-      )}
+      {selected.length > 0 && <CategoryTreeEditor bp={bp} setB={setB} autoCats={autoCats} />}
       {selected.length === 0 && <Warn>Elle ürün seçmezseniz, kurulumda AI kriterine göre otomatik seçilir.</Warn>}
 
       <Offcanvas
@@ -742,6 +738,124 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
 }
 
 /* Boş (manuel) blueprint. */
+/* ------------------------------------------------------------------ Kategori ağacı editörü */
+function CategoryTreeEditor({ bp, setB, autoCats }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlueprint) => StoreBlueprint) => void; autoCats: string[] }) {
+  const tree = bp.categoryTree;
+  const selected = bp.productSelection.selectedIds ?? [];
+  const [busy, setBusy] = React.useState(false);
+  const [dragId, setDragId] = React.useState<string | null>(null);
+
+  const setTree = (t: CategoryTree | undefined) => setB((b) => ({ ...b, categoryTree: t }));
+  const uid = () => `c${Math.random().toString(36).slice(2, 8)}`;
+
+  const suggest = async () => {
+    setBusy(true);
+    try {
+      const r = await suggestStoreCategories(selected, bp.language);
+      if (r.ok && r.tree) { setTree(r.tree); toast.success("Kategori ağacı önerildi — düzenleyebilirsiniz."); }
+      else toast.error(r.error ?? "Öneri alınamadı.");
+    } catch { toast.error("Bağlantı hatası."); }
+    finally { setBusy(false); }
+  };
+
+  // Otomatik kategorilerden düz ağaç kur (AI olmadan başlangıç).
+  const seedFromAuto = () => {
+    const nodes: CategoryNode[] = [];
+    const byName = new Map<string, string>();
+    const assign: Record<string, string> = {};
+    for (const [pid, name] of Object.entries(bp.productSelection.catById ?? {})) {
+      const nm = (name ?? "").trim() || "Genel";
+      let key = byName.get(nm.toLowerCase());
+      if (!key) { key = uid(); byName.set(nm.toLowerCase(), key); nodes.push({ key, name: nm }); }
+      assign[pid] = key;
+    }
+    setTree({ nodes: nodes.length ? nodes : [{ key: uid(), name: "Genel" }], assign });
+  };
+
+  const roots = (tree?.nodes ?? []).filter((n) => !n.parentKey);
+  const childrenOf = (k: string) => (tree?.nodes ?? []).filter((n) => n.parentKey === k);
+  const countIn = (k: string) => Object.values(tree?.assign ?? {}).filter((v) => v === k).length;
+
+  const addRoot = () => { const t = tree ?? { nodes: [], assign: {} }; setTree({ ...t, nodes: [...t.nodes, { key: uid(), name: "Yeni Kategori" }] }); };
+  const addChild = (parentKey: string) => { const t = tree!; setTree({ ...t, nodes: [...t.nodes, { key: uid(), name: "Alt Kategori", parentKey }] }); };
+  const rename = (key: string, name: string) => { const t = tree!; setTree({ ...t, nodes: t.nodes.map((n) => (n.key === key ? { ...n, name } : n)) }); };
+  const remove = (key: string) => {
+    const t = tree!;
+    const kill = new Set([key, ...childrenOf(key).map((c) => c.key)]);
+    const assign = { ...t.assign };
+    for (const [pid, v] of Object.entries(assign)) if (kill.has(v)) delete assign[pid];
+    setTree({ ...t, nodes: t.nodes.filter((n) => !kill.has(n.key)), assign });
+  };
+  const assignTo = (pid: string, key: string) => { const t = tree!; setTree({ ...t, assign: { ...t.assign, [pid]: key } }); };
+
+
+  if (!tree) {
+    return (
+      <Card title="Kategori Ağacı" desc="Seçtiğiniz ürünler için kategori ağacı oluşturun — AI önersin ya da otomatik algılanan kategorilerden başlayın. Yayında WooCommerce kategorileri + mega-menü buradan kurulur.">
+        {autoCats.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{autoCats.map((c) => <span key={c} className="rounded-full bg-primary/10 px-2.5 py-1 text-xs text-primary">{c}</span>)}</div>}
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={suggest} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Kategori Ağacı Öner</Button>
+          <Button variant="outline" onClick={seedFromAuto}>Otomatik Kategorilerle Başla</Button>
+        </div>
+      </Card>
+    );
+  }
+
+  // Atanmamış ürünler (havuz).
+  const assignedIds = new Set(Object.keys(tree.assign));
+  const unassigned = selected.filter((id) => !assignedIds.has(id));
+
+  return (
+    <Card title="Kategori Ağacı" desc="Kategorileri düzenleyin; ürünleri sürükleyip bırakın veya alttan atayın. Kurulumda WooCommerce kategorileri (hiyerarşik) + Kategoriler mega-menüsü bundan oluşturulur.">
+      <div className="mb-3 flex flex-wrap gap-2">
+        <Button size="sm" onClick={suggest} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Yeniden Öner</Button>
+        <Button size="sm" variant="outline" onClick={addRoot}><Plus className="size-4" /> Kategori Ekle</Button>
+        <span className="ml-auto self-center text-xs text-muted-foreground">{tree.nodes.length} kategori · {Object.keys(tree.assign).length}/{selected.length} ürün atandı</span>
+      </div>
+
+      <div className="space-y-2">
+        {roots.map((root) => (
+          <div key={root.key} className="rounded-lg border" onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragId) { assignTo(dragId, root.key); setDragId(null); } }}>
+            <div className="flex items-center gap-2 border-b bg-muted/40 p-2">
+              <Input value={root.name} onChange={(e) => rename(root.key, e.target.value)} className="h-8 max-w-xs font-medium" />
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">{countIn(root.key)}</span>
+              <Button size="sm" variant="ghost" onClick={() => addChild(root.key)}><Plus className="size-3.5" /> Alt</Button>
+              <Button size="sm" variant="ghost" className="text-destructive" onClick={() => remove(root.key)}><Trash2 className="size-3.5" /></Button>
+            </div>
+            {childrenOf(root.key).length > 0 && (
+              <div className="space-y-1 p-2 pl-6">
+                {childrenOf(root.key).map((c) => (
+                  <div key={c.key} className="flex items-center gap-2 rounded border bg-background p-1.5" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.stopPropagation(); if (dragId) { assignTo(dragId, c.key); setDragId(null); } }}>
+                    <Input value={c.name} onChange={(e) => rename(c.key, e.target.value)} className="h-7 max-w-[220px] text-sm" />
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{countIn(c.key)}</span>
+                    <Button size="sm" variant="ghost" className="ml-auto text-destructive" onClick={() => remove(c.key)}><Trash2 className="size-3.5" /></Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Atanmamış ürün havuzu — sürükleyin ya da dropdown ile atayın */}
+      {unassigned.length > 0 && (
+        <div className="mt-3 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2">
+          <div className="mb-1.5 text-xs font-medium text-amber-700">{unassigned.length} ürün henüz atanmadı — sürükleyip bir kategoriye bırakın:</div>
+          <div className="flex flex-wrap gap-1.5">
+            {unassigned.slice(0, 60).map((id) => (
+              <span key={id} draggable onDragStart={() => setDragId(id)} onDragEnd={() => setDragId(null)}
+                className="cursor-grab rounded border bg-background px-2 py-1 text-[11px]" title="Sürükleyip bir kategoriye bırakın">
+                {(bp.productSelection.catById?.[id] || "ürün")}·{id.slice(0, 4)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-muted-foreground">İpucu: sürükle-bırak masaüstünde çalışır. Ürün adları kurulumda gerçek kategoriye yazılır; atanmamış ürünler otomatik algılanan kategorilerine düşer.</p>
+    </Card>
+  );
+}
+
 function blankBlueprint(name: string): StoreBlueprint {
   return {
     design: { accent: "#e11d48", primary: "#1f2937", bg: "#ffffff", text: "#111827", headingFont: "Poppins", bodyFont: "Inter", template: "modern" },

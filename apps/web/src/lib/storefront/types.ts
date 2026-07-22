@@ -159,4 +159,21 @@ export interface StoreBlueprint {
   /** Site dili (WP locale, ör. tr_TR). AI içerik üretimi + yasal/kurumsal sayfalar + tema bunu kullanır.
    *  wc.language ile aynı tutulur; blueprint kök seviyesinde de bulunur ki üreticiler kolay okusun. */
   language?: string;
+  /** Kategori ağacı (kullanıcı düzenler): hiyerarşik product_cat'ler + ürün atamaları.
+   *  Boşsa productSelection.catById'deki otomatik (düz) kategoriler kullanılır (geri uyumlu). */
+  categoryTree?: CategoryTree;
+}
+
+/** Kategori ağacı düğümü — düz liste + parentKey ile 2 seviyeli hiyerarşi. */
+export interface CategoryNode {
+  key: string;        // istemci-üretimi benzersiz kimlik (WP term id DEĞİL)
+  name: string;
+  parentKey?: string; // üst düğümün key'i (kök düğümde yok)
+}
+
+/** Düzenlenmiş kategori ağacı: düğümler + ürün→düğüm ataması. */
+export interface CategoryTree {
+  nodes: CategoryNode[];
+  /** ürün MSC id → CategoryNode.key. Atanmamış ürünler otomatik kategoriye (catById) düşer. */
+  assign: Record<string, string>;
 }

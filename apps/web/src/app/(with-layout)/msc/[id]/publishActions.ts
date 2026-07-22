@@ -390,7 +390,9 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   // yayında (categoryId göndermeyen bulkPublishManual) ürünler "Uncategorized" kalmaz → ürün detayı,
   // kategori sayfaları ve Kategoriler mega-menüsü gerçek kategorilerle dolar.
   if (want("category")) {
-    const catId = s.categoryId ?? (msc.category ? await ensureWooCategory(c, msc.category) : null);
+    // Öncelik: seçili kategori id > ağaç/override kategori ADI (s.categoryName) > MSC'nin kendi kategorisi.
+    const catName = (s.categoryName ?? "").trim() || msc.category;
+    const catId = s.categoryId ?? (catName ? await ensureWooCategory(c, catName) : null);
     if (catId) body.categories = [{ id: catId }];
   }
   if (want("brand") && s.brandId) body.brands = [{ id: s.brandId }];
