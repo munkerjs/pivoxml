@@ -355,6 +355,8 @@ export interface FeedProductFilters {
   priceMin?: number; priceMax?: number; vat?: string; stockMin?: number; stockMax?: number;
   currency?: string; minOrder?: number; stockUnit?: string; status?: "active" | "passive";
   msc?: "converted" | "not"; // MSC'ye çevrilmiş / çevrilmemiş
+  /** Tedarikçi fiyatı en son FARKLI değere göre: artan / azalan / değişen (herhangi). */
+  priceChange?: "drop" | "rise" | "any";
 }
 export interface FeedProductsPageQuery {
   pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: FeedProductFilters;
@@ -505,6 +507,13 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
   if (f.feedId) conds.push(eq(p.feedId, f.feedId));
   if (f.supplierId) conds.push(eq(sf.supplierId, f.supplierId));
   if (f.sourceType) conds.push(eq(sf.sourceType, f.sourceType));
+  // Tedarikçi fiyat değişimi (havuz): feed ürününün mevcut fiyatı (p.price) ile geçmişteki EN SON FARKLI fiyatı.
+  if (f.priceChange) {
+    const prevPrice = sql`(select h.price from feed_product_history h where h.product_id = ${p.id} and h.price is distinct from ${p.price} order by h.recorded_at desc limit 1)`;
+    if (f.priceChange === "rise") conds.push(sql`${p.price} > ${prevPrice}`);
+    else if (f.priceChange === "drop") conds.push(sql`${p.price} < ${prevPrice}`);
+    else conds.push(sql`${prevPrice} is not null`); // "any" = fiyatı değişmiş
+  }
   const m = schema.masterStockCards;
   if (f.msc === "converted") conds.push(sql`${m.id} IS NOT NULL`);
   if (f.msc === "not") conds.push(sql`${m.id} IS NULL`);

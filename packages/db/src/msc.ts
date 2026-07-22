@@ -483,9 +483,14 @@ export async function purgeMscs(tenantId: string, ids: string[]): Promise<{ purg
   });
 }
 
-/** İşlem Bekleyenler'den "İşleme Al"ı geri alır: feed-kaynaklı + YAYINLANMAMIŞ + çöpte-olmayan kartı
+/** İşlem Bekleyenler'den "İşleme Al"ı geri alır: feed-kaynaklı + CANLI YAYINI OLMAYAN + çöpte-olmayan kartı
  *  KALICI kaldırır → kaynak feed ürünü Bekleme Havuzu'nda yeniden görünür (havuz join'i source_feed_product_id
- *  üzerinden, silinen kart unique slot'u da boşaltır → yeniden çevrilebilir). Yayında/manuel kartlar atlanır. */
+ *  üzerinden, silinen kart unique slot'u da boşaltır → yeniden çevrilebilir).
+ *
+ *  NOT: Yayından kaldırılan (unpublish) kartların msc_publications kaydı DRAFT olarak KALIR (status='draft',
+ *  Woo'da woo_product_id=null). Eski koşul "hiç yayın kaydı yok" olduğu için bu kartlar havuza dönemiyor,
+ *  İşlem Bekleyenler'de kilitli kalıyordu. Artık yalnız CANLI yayın (PUB_LIVE) engeller; draft kayıtlar
+ *  MSC silinince FK cascade ile (msc_publications.msc_id ON DELETE CASCADE) temizlenir. */
 export async function revertMscsToPool(tenantId: string, ids: string[]): Promise<{ reverted: number }> {
   if (ids.length === 0) return { reverted: 0 };
   return withTenant(tenantId, async (tx) => {
@@ -494,7 +499,7 @@ export async function revertMscsToPool(tenantId: string, ids: string[]): Promise
         inArray(schema.masterStockCards.id, ids),
         sql`${schema.masterStockCards.deletedAt} is null`,
         sql`${schema.masterStockCards.sourceFeedProductId} is not null`,
-        sql`not exists (select 1 from msc_publications p where p.msc_id = ${schema.masterStockCards.id})`,
+        sql`not exists (select 1 from msc_publications p where p.msc_id = ${schema.masterStockCards.id} and (p.woo_product_id is not null or (p.external_sku is not null and p.status = 'published')))`,
       ))
       .returning({ id: schema.masterStockCards.id });
     return { reverted: r.length };
@@ -766,8 +771,11 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     if (f.noSku) conds.push(sql`coalesce(trim(${c.sku}), '') = ''`);
     if (f.noPrice) conds.push(sql`coalesce(nullif(trim(${c.listPrice}::text), ''), '0')::numeric = 0`);
     if (f.noStock) conds.push(sql`coalesce(${c.stock}, 0) <= 0`);
-    // Tedarikçi fiyat değişimi: kaynak feed ürününün son okunan fiyatı (list_price) ile bir önceki geçmiş kaydı karşılaştırılır.
-    const prevPrice = sql`(select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id order by h.recorded_at desc offset 1 limit 1)`;
+    // Tedarikçi fiyat değişimi: kaynak feed ürününün mevcut fiyatı (list_price) ile geçmişteki EN SON FARKLI
+    // fiyatı karşılaştırılır. (Eski "offset 1" = 2. en yeni kayıt yanlıştı: son feed değişikliği fiyat DEĞİL de
+    // ör. stok/ad ise 2. kaydın fiyatı da aynı çıkıp ürün hiç eşleşmezdi. `is distinct from list_price` → fiyatı
+    // gerçekten değişmiş her ürünü yakalar; ürünün fiyatı hiç değişmediyse null döner, doğru şekilde elenir.)
+    const prevPrice = sql`(select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id and h.price is distinct from ${c.listPrice} order by h.recorded_at desc limit 1)`;
     const lastChangeAt = sql`(select max(h.recorded_at) from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id)`;
     if (f.priceDrop) conds.push(sql`${c.listPrice} < ${prevPrice}`);
     if (f.priceChange === "drop") conds.push(sql`${c.listPrice} < ${prevPrice}`);
@@ -818,8 +826,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const rows = await tx.select({
       ...getTableColumns(c),
       publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`,
-      // Kaynak feed ürününün BİR ÖNCEKİ okunan fiyatı (fiyat geçmişi 2. en yeni kayıt) → grid'de düştü/arttı göstergesi.
-      prevListPrice: sql<string | null>`(select h.price::text from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id order by h.recorded_at desc offset 1 limit 1)`,
+      // Kaynak feed ürününün EN SON FARKLI fiyatı (mevcut list_price'tan farklı en yeni kayıt) → grid'de düştü/arttı göstergesi. Filtreyle aynı mantık.
+      prevListPrice: sql<string | null>`(select h.price::text from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id and h.price is distinct from ${c.listPrice} order by h.recorded_at desc limit 1)`,
     }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
     return { rows: rows as unknown as MscRow[], total };
   });
