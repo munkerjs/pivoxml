@@ -131,6 +131,9 @@ function vt_topbar_fallback( $items ) {
 function vt_header_main( $c, $wc ) {
 	echo '<div class="vt-hdr-main"><div class="vt-wrap">';
 
+	// Mobil burger (yalnız mobilde görünür — CSS). Nav barındaki burger mobilde gizlenir.
+	echo '<button type="button" class="vt-mobile-toggle vt-mobile-toggle--main" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">' . vt_icon( 'menu' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+
 	// Logo
 	echo '<a class="vt-logo" href="' . esc_url( home_url( '/' ) ) . '">';
 	$logo_id  = (int) get_theme_mod( 'custom_logo' );

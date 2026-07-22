@@ -1,7 +1,17 @@
 "use client";
 import React from "react";
-import { Search, ShoppingCart, Star } from "lucide-react";
+import { Search, ShoppingCart, Star, User, Heart, Menu, ChevronDown, Camera, ThumbsUp, Play, AtSign, MessageCircle, Music2 } from "lucide-react";
 import type { StoreBlueprint } from "@/lib/storefront/types";
+
+/* Sosyal ağ → lucide ikonu (gerçek temanın topbar sosyal ikonları). Bu lucide sürümünde marka
+   ikonları kaldırıldığı için en yakın genel ikonlar kullanılır. */
+const SOCIAL_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+  instagram: Camera, facebook: ThumbsUp, youtube: Play, x: AtSign, whatsapp: MessageCircle, tiktok: Music2,
+};
+/* Para birimi simgesi (sepet tutarı için). */
+const CUR_SYMBOL: Record<string, string> = {
+  TRY: "₺", USD: "$", EUR: "€", GBP: "£", RUB: "₽", SAR: "﷼", AED: "د.إ", AZN: "₼", UAH: "₴", CNY: "¥", JPY: "¥", CHF: "Fr",
+};
 
 /* Kontrast: arka plana göre okunur metin (WCAG relative luminance). */
 function lum(hex: string): number {
@@ -34,22 +44,96 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
   const B = { fontFamily: `'${d.bodyFont}', sans-serif` };
   const accentTx = onColor(d.accent);
   const primaryTx = onColor(d.primary);
+  const primarySoft = soft(d.primary);
   const mobile = device === "mobile";
+
+  // Dil (basit tr/en) → topbar/menü etiketleri. Plan varsayılanı TR.
+  const tr = !(bp.language ?? "tr").toLowerCase().startsWith("en");
+  const L = tr
+    ? { cats: "Tüm Kategoriler", search: "Ürün ara...", account: "Hesabım",
+        left: ["Sipariş Takip", "Hakkımızda", "İletişim"],
+        right: ["İade ve İptal", "Ödeme & Teslimat", "Çerez Politikası"] }
+    : { cats: "All Categories", search: "Search products", account: "My Account",
+        left: ["Order Tracking", "About Us", "Contact"],
+        right: ["Cancellation & Refund", "Payment & Delivery", "Cookie Policy"] };
+
+  const menu = bp.header?.menu ?? [];
+  // Kategori barı linkleri: kategori ağacının köklerinden (varsa), yoksa header menüsünden.
+  const roots = (bp.categoryTree?.nodes ?? []).filter((n) => !n.parentKey).map((n) => n.name);
+  const navLinks = (roots.length ? roots : menu.map((m) => m.title)).slice(0, 7);
+  const social = (bp.footer?.social ?? []).filter((s) => s.url).slice(0, 4);
+  const cartTotal = `${CUR_SYMBOL[bp.wc?.currency ?? "TRY"] ?? bp.wc?.currency ?? "₺"}0,00`;
+
+  // Salt görsel arama kutusu (tema: 2px açık kenarlık + accent buton).
+  const SearchBox = ({ full = false }: { full?: boolean }) => (
+    <div className="flex items-stretch overflow-hidden rounded-lg" style={{ border: "2px solid #e5e7eb", background: "#fff", flex: full ? "1 1 100%" : "1 1 auto", maxWidth: full ? undefined : 620, minWidth: 0 }}>
+      <span className="flex-1 truncate px-3.5 py-2.5 text-sm" style={{ color: "#9ca3af" }}>{L.search}</span>
+      <span className="flex items-center px-4" style={{ background: d.accent, color: accentTx }}><Search className="size-4" /></span>
+    </div>
+  );
 
   return (
     <div className="mx-auto overflow-hidden rounded-xl border shadow-sm" style={{ background: d.bg, color: d.text, width: mobile ? 390 : "100%", ...B }}>
-      {/* Header */}
-      <div className="flex items-center justify-between border-b px-4 py-3" style={{ background: "#fff", borderColor: "#00000010" }}>
-        {d.logoUrl ? <img src={d.logoUrl} alt="logo" className="h-6 object-contain" /> : <span className="text-base font-bold" style={{ ...H, color: d.primary }}>{p.storeName || "Mağazam"}</span>}
+      {/* Header — gerçek Velocity Storefront teması (3 katman: topbar + ana satır + kategori barı) */}
+      <div style={{ ...B }}>
+        {/* 1) Topbar — mobilde gizli (tema ile aynı) */}
         {!mobile && (
-          <nav className="flex items-center gap-4 text-xs" style={{ color: d.text }}>
-            {(bp.header?.menu ?? []).slice(0, 5).map((m, i) => <span key={i}>{m.title}</span>)}
-          </nav>
+          <div className="flex items-center justify-between gap-4 px-5 text-[12px]" style={{ background: d.primary, color: primaryTx, minHeight: 40 }}>
+            <div className="flex items-center gap-5" style={{ color: primarySoft }}>
+              {L.left.map((t, i) => <span key={i}>{t}</span>)}
+            </div>
+            <div className="flex items-center gap-5" style={{ color: primarySoft }}>
+              {L.right.map((t, i) => <span key={i} className="hidden lg:inline">{t}</span>)}
+              {social.length > 0 && (
+                <span className="flex items-center gap-2.5">
+                  {social.map((s, i) => { const Ic = SOCIAL_ICON[s.type] ?? AtSign; return <Ic key={i} className="size-3.5" />; })}
+                </span>
+              )}
+            </div>
+          </div>
         )}
-        <div className="flex items-center gap-3" style={{ color: d.text }}>
-          {bp.header?.showSearch !== false && <Search className="size-4" />}
-          <ShoppingCart className="size-4" />
+
+        {/* 2) Ana satır — logo | büyük arama | hesap/favori/sepet */}
+        <div className="border-b px-5 py-4" style={{ background: "#fff", borderColor: "#00000010" }}>
+          {mobile ? (
+            <>
+              <div className="flex items-center gap-3">
+                <Menu className="size-5" style={{ color: d.primary }} />
+                {d.logoUrl ? <img src={d.logoUrl} alt="logo" className="h-6 object-contain" /> : <span className="text-lg font-extrabold" style={{ ...H, color: d.primary }}>{p.storeName || "Mağazam"}</span>}
+                <div className="ml-auto flex items-center gap-4" style={{ color: d.primary }}>
+                  <User className="size-5" /><Heart className="size-5" />
+                  <span className="relative"><ShoppingCart className="size-5" /><span className="absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full text-[10px] font-bold" style={{ background: d.accent, color: accentTx }}>0</span></span>
+                </div>
+              </div>
+              <div className="mt-3 flex"><SearchBox full /></div>
+            </>
+          ) : (
+            <div className="flex items-center gap-6">
+              {d.logoUrl ? <img src={d.logoUrl} alt="logo" className="h-9 shrink-0 object-contain" /> : <span className="shrink-0 text-2xl font-extrabold tracking-tight" style={{ ...H, color: d.primary }}>{p.storeName || "Mağazam"}</span>}
+              <SearchBox />
+              <div className="flex shrink-0 items-center gap-5" style={{ color: d.primary }}>
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold"><User className="size-5" /><span className="hidden 2xl:inline">{L.account}</span></span>
+                <Heart className="size-5" />
+                <span className="flex items-center gap-1.5">
+                  <span className="relative"><ShoppingCart className="size-5" /><span className="absolute -right-2 -top-2 flex size-[18px] items-center justify-center rounded-full text-[10px] font-bold" style={{ background: d.accent, color: accentTx }}>0</span></span>
+                  <span className="text-[13px] font-bold">{cartTotal}</span>
+                </span>
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* 3) Kategori barı — mobilde gizli; SOL accent "Tüm Kategoriler" + SAĞ menü linkleri */}
+        {!mobile && (
+          <div className="flex items-stretch" style={{ background: "#fff", borderBottom: "1px solid #00000010" }}>
+            <span className="flex items-center gap-2.5 px-5 py-3.5 text-sm font-bold" style={{ background: d.accent, color: accentTx, minWidth: 230 }}>
+              <Menu className="size-4" /><span className="flex-1">{L.cats}</span><ChevronDown className="size-4" />
+            </span>
+            <nav className="flex flex-1 items-center gap-7 overflow-hidden px-6 text-[13px] font-bold" style={{ color: d.primary }}>
+              {navLinks.map((t, i) => <span key={i} className="whitespace-nowrap">{t}</span>)}
+            </nav>
+          </div>
+        )}
       </div>
 
       {/* Hero */}

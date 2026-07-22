@@ -322,3 +322,31 @@ msgstr ""
 #: velocity-theme
 msgid "You May Also Like"
 msgstr ""
+
+#: velocity-theme
+msgid "Account"
+msgstr ""
+
+#: velocity-theme
+msgid "Cart"
+msgstr ""
+
+#: velocity-theme
+msgid "Decrease"
+msgstr ""
+
+#: velocity-theme
+msgid "Increase"
+msgstr ""
+
+#: velocity-theme
+msgid "Mobile navigation"
+msgstr ""
+
+#: velocity-theme
+msgid "Quantity"
+msgstr ""
+
+#: velocity-theme
+msgid "Wishlist"
+msgstr ""

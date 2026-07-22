@@ -15,7 +15,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
-import { STORE_LANGUAGES } from "@/lib/storefront/types";
+import { STORE_LANGUAGES, STORE_CURRENCIES } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc } from "@/lib/storefront/design";
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories } from "./actions";
 import { LivePreview } from "./LivePreview";
@@ -30,6 +30,7 @@ const THEME_CHOICES: { value: StoreThemeChoice; label: string; hint: string }[] 
   { value: "velocity", label: "Velocity Storefront (önerilen)", hint: "Kendi temamız — WoodMart tarzı header/mega-menü, sağdan sepet, ürün detayı; marka renkleriniz otomatik uygulanır." },
   { value: "astra", label: "Astra", hint: "Klasik seçenek. Header/footer/sepet görünümünü eklenti üstlenir." },
 ];
+const PHASE_LABEL: Record<BuildPhase, string> = { provision: "Stack kurulumu", store: "Mağaza ayarları", products: "Ürünler + kategoriler", pages: "Sayfalar + menü" };
 const STEPS = [
   { id: "start", label: "Başlangıç", icon: Sparkles },
   { id: "design", label: "Tasarım", icon: Palette },
@@ -97,7 +98,8 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [building, setBuilding] = React.useState(false);
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
   const [resetFirst, setResetFirst] = React.useState(false);
-  const [picker, setPicker] = React.useState<null | "logo" | "hero">(null);
+  const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
+  const [picker, setPicker] = React.useState<null | "logo" | "hero" | "favicon">(null);
   const [channelList, setChannelList] = React.useState(channels);
   const [checkingPlugin, setCheckingPlugin] = React.useState(false);
 
@@ -151,7 +153,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
     if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak.${resetFirst ? " ÖNCE mevcut kurucu sayfaları + menüler SİLİNECEK." : ""} Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
-    setBuilding(true); setSteps([]);
+    setBuilding(true); setSteps([]); setFailedPhases([]);
     // Temiz kurulum: önce önceki artefaktları sil (kullanıcı istediyse).
     if (resetFirst) {
       const rr = await resetStore(channelId).catch(() => ({ ok: false, error: "bağlantı hatası", pages: 0, menus: 0, products: 0 }));
@@ -166,16 +168,33 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
         if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps]);
         if (!r.ok) {
           hadError = true;
+          setFailedPhases((prev) => [...new Set([...prev, ph])]);
           if (r.error) { toast.error(r.error); if (r.steps.length === 0) break; } // örn. eklenti yok → dur
         }
       } catch {
         hadError = true;
-        setSteps((prev) => [...(prev ?? []), { step: `${ph} fazı`, ok: false, detail: "İstek zaman aşımı / bağlantı hatası" }]);
+        setFailedPhases((prev) => [...new Set([...prev, ph])]);
+        setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı`, ok: false, detail: "İstek zaman aşımı — sağdaki 'Tekrar Dene' ile yalnız bu fazı yeniden çalıştırın" }]);
       }
     }
     setBuilding(false);
     if (!hadError) toast.success("Mağaza kuruldu 🎉");
     else toast.error("Kurulum tamamlandı, bazı adımlar başarısız — listeye bakın.");
+  };
+
+  /** Yalnız BAŞARISIZ bir fazı yeniden çalıştır — tüm kurulumu baştan yapmadan (fazlar idempotent). */
+  const retryPhase = async (ph: BuildPhase) => {
+    if (!bp || !channelId) return;
+    setBuilding(true);
+    try {
+      const r = await runBuildPhase(channelId, bp, opts, ph);
+      if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps]);
+      if (r.ok) { setFailedPhases((prev) => prev.filter((p) => p !== ph)); toast.success(`${PHASE_LABEL[ph]} tamamlandı`); }
+      else { toast.error(r.error ?? `${PHASE_LABEL[ph]} yine başarısız`); }
+    } catch {
+      setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı (tekrar)`, ok: false, detail: "Yine zaman aşımı" }]);
+      toast.error(`${PHASE_LABEL[ph]} yine zaman aşımına uğradı`);
+    } finally { setBuilding(false); }
   };
 
   const canPreview = !!bp;
@@ -219,7 +238,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <Button variant="ghost" size="sm" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}><ArrowLeft className="size-4" /> Geri</Button>
               {step < STEPS.length - 1
                 ? <Button size="sm" onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}>İleri <ArrowRight className="size-4" /></Button>
-                : <Button size="sm" disabled={building || !channelId || !pluginReady} onClick={runBuild}>{building ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Mağazayı Kur</Button>}
+                : <span className="text-xs text-muted-foreground">Kurulum aşağıdaki <strong>Mağazayı Kur</strong> ile başlar</span>}
             </div>
           )}
         </div>
@@ -252,6 +271,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
           onClose={() => setPicker(null)}
           onUploaded={({ sourceUrl, mediaId }) => {
             if (picker === "logo") uDesign({ logoUrl: sourceUrl, logoMediaId: mediaId });
+            else if (picker === "favicon") uDesign({ faviconUrl: sourceUrl, faviconMediaId: mediaId });
             else uHero({ image: sourceUrl, imageMediaId: mediaId, overlay: bp?.plan.hero.overlay ?? 45 });
             setPicker(null);
           }}
@@ -313,11 +333,20 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       const d = bp.design;
       return (
         <div className="space-y-4">
-          <Card title="Logo" desc="Header ve site kimliğinde kullanılır.">
-            <div className="flex items-center gap-3">
-              {d.logoUrl ? <img src={d.logoUrl} alt="logo" className="h-10 rounded border bg-white object-contain p-1" /> : <div className="flex h-10 w-24 items-center justify-center rounded border text-xs text-muted-foreground">Logo yok</div>}
-              <Button variant="outline" size="sm" onClick={() => channelId ? setPicker("logo") : toast.error("Önce hedef siteyi seçin (Başlangıç).")}><ImageIcon className="size-4" /> Logo Seç / Yükle</Button>
-              {d.logoUrl && <Button variant="ghost" size="sm" onClick={() => uDesign({ logoUrl: undefined, logoMediaId: undefined })}>Kaldır</Button>}
+          <Card title="Logo & Favicon" desc="Logo header'da; favicon tarayıcı sekmesinde görünür. İkisi de AI ile üretilebilir (görsel seçicide 'AI').">
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <span className="w-16 text-xs text-muted-foreground">Logo</span>
+                {d.logoUrl ? <img src={d.logoUrl} alt="logo" className="h-10 rounded border bg-white object-contain p-1" /> : <div className="flex h-10 w-24 items-center justify-center rounded border text-xs text-muted-foreground">Logo yok</div>}
+                <Button variant="outline" size="sm" onClick={() => channelId ? setPicker("logo") : toast.error("Önce hedef siteyi seçin (Başlangıç).")}><ImageIcon className="size-4" /> Logo Seç / Üret</Button>
+                {d.logoUrl && <Button variant="ghost" size="sm" onClick={() => uDesign({ logoUrl: undefined, logoMediaId: undefined })}>Kaldır</Button>}
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="w-16 text-xs text-muted-foreground">Favicon</span>
+                {d.faviconUrl ? <img src={d.faviconUrl} alt="favicon" className="size-10 rounded border bg-white object-contain p-1" /> : <div className="flex size-10 items-center justify-center rounded border text-[10px] text-muted-foreground">yok</div>}
+                <Button variant="outline" size="sm" onClick={() => channelId ? setPicker("favicon") : toast.error("Önce hedef siteyi seçin (Başlangıç).")}><ImageIcon className="size-4" /> Favicon Seç / Üret</Button>
+                {d.faviconUrl && <Button variant="ghost" size="sm" onClick={() => uDesign({ faviconUrl: undefined, faviconMediaId: undefined })}>Kaldır</Button>}
+              </div>
             </div>
           </Card>
 
@@ -500,8 +529,12 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                   {STORE_LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </Field>
-              <Field label="Para Birimi"><Input value={w.currency} onChange={(e) => uWc({ currency: e.target.value })} /></Field>
-              <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><Switch checked={w.taxIncluded} onCheckedChange={(v) => uWc({ taxIncluded: v })} /> Fiyatlara KDV dahil</label></div>
+              <Field label="Para Birimi">
+                <select value={w.currency || "TRY"} onChange={(e) => uWc({ currency: e.target.value })} className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {STORE_CURRENCIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              </Field>
+              <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><Switch checked={w.taxIncluded ?? true} onCheckedChange={(v) => uWc({ taxIncluded: v })} /> Fiyatlara KDV dahil</label></div>
               <Field label="Sabit Kargo (₺)" hint="boş = yok"><Input value={w.flatShipping} onChange={(e) => uWc({ flatShipping: e.target.value })} /></Field>
               <Field label="Ücretsiz Kargo Eşiği (₺)" hint="boş = yok"><Input value={w.freeShippingMin} onChange={(e) => uWc({ freeShippingMin: e.target.value })} /></Field>
             </div>
@@ -575,7 +608,17 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                 </li>
               ))}
             </ul>
-            {selChannel && steps.length > 0 && steps.every((s) => s.ok) && (
+            {failedPhases.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
+                <span className="text-xs text-muted-foreground">Başarısız fazı baştan yapmadan tekrar dene:</span>
+                {failedPhases.map((ph) => (
+                  <Button key={ph} size="sm" variant="outline" disabled={building} onClick={() => retryPhase(ph)}>
+                    {building ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} {PHASE_LABEL[ph]}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {selChannel && steps.length > 0 && failedPhases.length === 0 && steps.every((s) => s.ok) && (
               <a href={selChannel.storeUrl} target="_blank" rel="noopener" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ExternalLink className="size-4" /> Siteyi Görüntüle</a>
             )}
           </Card>

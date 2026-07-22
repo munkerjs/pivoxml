@@ -5,52 +5,55 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.25.0
+Stable tag: 0.26.0
 License: GPLv2 or later
 
-Velocity SaaS companion eklentisi — niş WooCommerce mağazalarını uzaktan yönetir.
+Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
 
 == Description ==
 
-Velocity Storefront, Velocity SaaS'in bir WooCommerce sitesini uçtan uca uzaktan
-yönetmesini sağlayan companion eklentidir. Faz 0 kapsamı:
+Velocity Storefront, Velocity SaaS'in bir WooCommerce sitesini uÃ§tan uca uzaktan
+yÃ¶netmesini saÄlayan companion eklentidir. Faz 0 kapsamÄ±:
 
-* **Elementor REST meta kaydı** — `_elementor_data` vb. korumalı meta'yı REST'e açar; SaaS
-  app-password ile tam tasarımlı Elementor sayfaları üretebilir.
-* **Özel sipariş statüleri** — "Üretimde", "Kargoya Verildi" (kargo takip alanlı) + SaaS'ten
-  eklenebilen özel statüler. HPOS uyumlu.
-* **Kargo takip** — takip no / firma / URL; admin sipariş ekranında girilir veya REST'ten yazılır;
-  müşteri sipariş detayında + e-postada görür.
-* **REST API (velocity/v1)** — /status, /order-statuses, /orders/{id}/shipment.
+* **Elementor REST meta kaydÄ±** â `_elementor_data` vb. korumalÄ± meta'yÄ± REST'e aÃ§ar; SaaS
+  app-password ile tam tasarÄ±mlÄ± Elementor sayfalarÄ± Ã¼retebilir.
+* **Ãzel sipariÅ statÃ¼leri** â "Ãretimde", "Kargoya Verildi" (kargo takip alanlÄ±) + SaaS'ten
+  eklenebilen Ã¶zel statÃ¼ler. HPOS uyumlu.
+* **Kargo takip** â takip no / firma / URL; admin sipariÅ ekranÄ±nda girilir veya REST'ten yazÄ±lÄ±r;
+  mÃ¼Återi sipariÅ detayÄ±nda + e-postada gÃ¶rÃ¼r.
+* **REST API (velocity/v1)** â /status, /order-statuses, /orders/{id}/shipment.
 
-Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), dönüşüm widget'ları
-(adet-paketi, hediye, min adet), tam AI site kurulum yapılandırması.
+YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme, kargo SMS), dÃ¶nÃ¼ÅÃ¼m widget'larÄ±
+(adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
 
+= 0.26.0 =
+* Ödeme rozetleri yönetilebilir (vst_settings.payment_badges): PayTR/İyzico/Visa/Mastercard/Troy/AMEX/PayPal/Stripe — panel "Görü}" sekmesinden aç/kapa + özel görsel. Favicon: /store-setup favicon_media_id → site_icon.
+
 = 0.25.0 =
-* Katalog ayarlari: duzen orani (3-9 varsayilan veya 4-8) + urun kartinda adet +/- inputu (card_qty) — panel + AI kurucu.
+* Katalog ayarlari: duzen orani (3-9 varsayilan veya 4-8) + urun kartinda adet +/- inputu (card_qty) â panel + AI kurucu.
 
 = 0.24.1 =
 * Dogrulama turu duzeltmeleri: Merchant paneli ayarlari artik feed-e baglaniyor (vst_settings.merchant_* okunur); Kategoriler menusu ogesi term yoksa OLUSTURUR + bos menu konuma ATANMAZ (mega-menu bos kalmaz); AggregateOffer fiyat araligi TUM varyasyonlardan (ilk 25 degil); ust serit yedegi yalniz yayinlanmis sayfaya link; WooCommerce yokken "Cikis Yap" calisir. Urunler artik kategori ADINDAN Woo-da cozulup atanir (Uncategorized kalmaz).
 
 = 0.24.0 =
 * Google Merchant Center XML akisi (VST_Merchant): public token-lu uc, GMC sartnamesine uygun alanlar, varyasyon basina item + item_group_id; sayfali dolasim (buyuk katalogda bellek dostu).
-* Urun JSON-LD (VST_Schema): veriyi Merchant ile AYNI kaynaktan alir (feed <-> sayfa uyusmazligi = GMC askiya alma sebebi #1). WooCommerce'in kendi urun semasi bosaltilir → cift sema yok.
-* Siparis Takip sayfasi: [velocity_order_tracking] — WooCommerce'in kendi dogrulamasi + GERCEK siparis durumuna bagli zaman cizelgesi + kargo takip butonu.
+* Urun JSON-LD (VST_Schema): veriyi Merchant ile AYNI kaynaktan alir (feed <-> sayfa uyusmazligi = GMC askiya alma sebebi #1). WooCommerce'in kendi urun semasi bosaltilir â cift sema yok.
+* Siparis Takip sayfasi: [velocity_order_tracking] â WooCommerce'in kendi dogrulamasi + GERCEK siparis durumuna bagli zaman cizelgesi + kargo takip butonu.
 * Yonetim paneli yeniden tasarlandi: durum kartlari + sekmeler (Genel/Gorunum/Icerik/Merchant/Kurulum). Yeni ayarlar: katalog sutun sayilari (masaustu/tablet/mobil), hizmet kartlari, prosedur sekmeleri (kargo/iade/toplu alim), Merchant ayarlari.
-* /menu artik taksonomi ogesi (urun kategorisi) ve alt-oge kabul ediyor → Kategoriler mega-menusu WP menusu olarak kurulur.
+* /menu artik taksonomi ogesi (urun kategorisi) ve alt-oge kabul ediyor â Kategoriler mega-menusu WP menusu olarak kurulur.
 
 = 0.23.0 =
-* SITE DILI: /store-setup artik `language` (WP locale) kabul eder — cekirdek dil paketini indirir, WPLANG yazar, ardindan eklenti/tema (WooCommerce dahil) ceviri paketlerini gunceller. Boylece "Add to cart/in stock" yerine secilen dil cikar. WooCommerce varsayilan "Uncategorized" kategorisi TR kurulumda "Genel" olarak yeniden adlandirilir (slug korunur).
+* SITE DILI: /store-setup artik `language` (WP locale) kabul eder â cekirdek dil paketini indirir, WPLANG yazar, ardindan eklenti/tema (WooCommerce dahil) ceviri paketlerini gunceller. Boylece "Add to cart/in stock" yerine secilen dil cikar. WooCommerce varsayilan "Uncategorized" kategorisi TR kurulumda "Genel" olarak yeniden adlandirilir (slug korunur).
 * force_ajax_add yonetimde ve Velocity temasi aktifken zorlamiyor.
 
 = 0.22.1 =
-* Dogrulama turu duzeltmeleri: (1) tema kurtarma nobetcisinin yedek-tema dali OLU koddu (WP_DEFAULT_THEME setup_theme aninda tanimli degil) — kurtarilamayan takas kalici bos sayfa birakirdi; artik WP_Theme::get_core_default_theme + kurulu herhangi bir tema, kurtarilamazsa niyet kaydi SILINMEZ (sonraki istek yeniden dener). (2) storefront.js varyasyonlu/gruplu urunu AJAX-a ceviriyordu → urun sepete girmiyordu (temada duzeltilmisti, eklentide unutulmustu). (3) force_ajax_add artik yonetimde ve tema aktifken zorlamiyor. (4) Admin: basarisiz kurulumda sayfa yenilenince yesil "tamamlandi" bildirimi cikiyordu. (5) Kapali sepet cekmecesi Tab ile odaklanabiliyordu.
+* Dogrulama turu duzeltmeleri: (1) tema kurtarma nobetcisinin yedek-tema dali OLU koddu (WP_DEFAULT_THEME setup_theme aninda tanimli degil) â kurtarilamayan takas kalici bos sayfa birakirdi; artik WP_Theme::get_core_default_theme + kurulu herhangi bir tema, kurtarilamazsa niyet kaydi SILINMEZ (sonraki istek yeniden dener). (2) storefront.js varyasyonlu/gruplu urunu AJAX-a ceviriyordu â urun sepete girmiyordu (temada duzeltilmisti, eklentide unutulmustu). (3) force_ajax_add artik yonetimde ve tema aktifken zorlamiyor. (4) Admin: basarisiz kurulumda sayfa yenilenince yesil "tamamlandi" bildirimi cikiyordu. (5) Kapali sepet cekmecesi Tab ile odaklanabiliyordu.
 
 = 0.22.0 =
-* KRITIK: sagdan sepet kapandiktan sonra perde katmani tum tiklamalari yutuyordu (site kullanilamaz hale geliyordu) — gorunurluk artik yalniz body sinifiyla yonetiliyor. Mega-menude alt kategoriler panelin tepesine yapisiyordu.
-* Tema guncelleme yolu YENIDEN YAZILDI: Theme_Upgrader::install() clear_destination argumanini okumadigi icin ilk kurulumdan sonra HICBIR guncelleme uygulanmiyordu (folder_exists). Artik indir → dogrula → iki rename ile takas; hata aninda geri alinir, surec olurse setup_theme nobetcisi siteyi kurtarir (beyaz ekran yok).
+* KRITIK: sagdan sepet kapandiktan sonra perde katmani tum tiklamalari yutuyordu (site kullanilamaz hale geliyordu) â gorunurluk artik yalniz body sinifiyla yonetiliyor. Mega-menude alt kategoriler panelin tepesine yapisiyordu.
+* Tema guncelleme yolu YENIDEN YAZILDI: Theme_Upgrader::install() clear_destination argumanini okumadigi icin ilk kurulumdan sonra HICBIR guncelleme uygulanmiyordu (folder_exists). Artik indir â dogrula â iki rename ile takas; hata aninda geri alinir, surec olurse setup_theme nobetcisi siteyi kurtarir (beyaz ekran yok).
 * /provision artik gercek sonucu doner (ok/errors): tema veya eklenti kurulumu patlarsa SaaS adimi ARTIK yesil gostermiyor. Admin "Stack Kur" da hatalari listeliyor; durum kutusu aktif temayi dogru raporluyor.
 
 = 0.21.0 =
@@ -72,54 +75,54 @@ Yakında: Türk checkout (TC/vergi, İl/İlçe/Mahalle, sözleşme, kargo SMS), 
 * Fix: /page artik page_template=default ile kaydeder (onceki kurulumdan kalan Elementor sablonu "Invalid page template" 500 hatasi vermez); sablon yalniz KAYITLIysa uygulanir. Yeni /reset ucu: kurucunun olusturdugu sayfalari + menuleri siler (temiz kurulum).
 
 = 0.15.0 =
-* Sihirbaz incelemesi fix: /menu artık tema o konumu kaydetmiyorsa ATAMA yapmaz (footer menüsünün header menüsünü ezmesi engellendi); /store-setup coming_soon parametresini onurlandırır (sihirbaz "Çok Yakında" tercihi).
+* Sihirbaz incelemesi fix: /menu artÄ±k tema o konumu kaydetmiyorsa ATAMA yapmaz (footer menÃ¼sÃ¼nÃ¼n header menÃ¼sÃ¼nÃ¼ ezmesi engellendi); /store-setup coming_soon parametresini onurlandÄ±rÄ±r (sihirbaz "Ãok YakÄ±nda" tercihi).
 
 = 0.14.0 =
-* /store-setup artık site logosu (custom_logo theme-mod), para birimi, KDV-dahil ve kargo değerlerini SaaS sihirbazından alır. /page hero görselini (background_image + perde) Elementor'a yazar. Footer menü (Astra footer_menu konumu) desteği.
+* /store-setup artÄ±k site logosu (custom_logo theme-mod), para birimi, KDV-dahil ve kargo deÄerlerini SaaS sihirbazÄ±ndan alÄ±r. /page hero gÃ¶rselini (background_image + perde) Elementor'a yazar. Footer menÃ¼ (Astra footer_menu konumu) desteÄi.
 
 = 0.13.0 =
-* Mağaza Kurucu iyileştirmeleri: /page `hide_title` (Astra sayfa başlığını gizler → Elementor ana sayfada çift-H1 olmaz); /store-setup WooCommerce "Çok Yakında" modunu kapatır (woocommerce_coming_soon=no → ürünler görünür). SaaS tarafı: buton/başlık renkleri arka plana göre otomatik kontrast (görünmez buton düzeltmesi); yasal sayfa içeriğinden başlık-tekrarı kaldırıldı.
+* MaÄaza Kurucu iyileÅtirmeleri: /page `hide_title` (Astra sayfa baÅlÄ±ÄÄ±nÄ± gizler â Elementor ana sayfada Ã§ift-H1 olmaz); /store-setup WooCommerce "Ãok YakÄ±nda" modunu kapatÄ±r (woocommerce_coming_soon=no â Ã¼rÃ¼nler gÃ¶rÃ¼nÃ¼r). SaaS tarafÄ±: buton/baÅlÄ±k renkleri arka plana gÃ¶re otomatik kontrast (gÃ¶rÃ¼nmez buton dÃ¼zeltmesi); yasal sayfa iÃ§eriÄinden baÅlÄ±k-tekrarÄ± kaldÄ±rÄ±ldÄ±.
 
 = 0.12.0 =
-* Mağaza Kurucu REST uçları (VST_Builder): POST /page (slug ile idempotent sayfa upsert + Elementor _elementor_data + ana-sayfa/şablon/WC-sayfa atama), POST /menu (birincil menü oluştur/ata), POST /store-setup (TR para/vergi/kargo + WC sayfa atama). AI Niş Mağaza Kurucu bu uçlarla siteyi uçtan uca kurar.
-* Güvenlik/sağlamlaştırma: _elementor_data REST yazımı artık unfiltered_html ister (Shop Manager/Author stored-XSS engellendi); kargo yöntemi güncellemesi artık uygulanıyor (yalnız-ekle değil); ProElements kurulumu idempotent; adet-paketi sepette adet kilidi + sunucu-tarafı fiyat clamp; ensure_classic_pages özel içeriği korur; /shipment WC yokken 409; statü çakışma guard'ı çekirdek WC statülerini de kapsar.
+* MaÄaza Kurucu REST uÃ§larÄ± (VST_Builder): POST /page (slug ile idempotent sayfa upsert + Elementor _elementor_data + ana-sayfa/Åablon/WC-sayfa atama), POST /menu (birincil menÃ¼ oluÅtur/ata), POST /store-setup (TR para/vergi/kargo + WC sayfa atama). AI NiÅ MaÄaza Kurucu bu uÃ§larla siteyi uÃ§tan uca kurar.
+* GÃ¼venlik/saÄlamlaÅtÄ±rma: _elementor_data REST yazÄ±mÄ± artÄ±k unfiltered_html ister (Shop Manager/Author stored-XSS engellendi); kargo yÃ¶ntemi gÃ¼ncellemesi artÄ±k uygulanÄ±yor (yalnÄ±z-ekle deÄil); ProElements kurulumu idempotent; adet-paketi sepette adet kilidi + sunucu-tarafÄ± fiyat clamp; ensure_classic_pages Ã¶zel iÃ§eriÄi korur; /shipment WC yokken 409; statÃ¼ Ã§akÄ±Åma guard'Ä± Ã§ekirdek WC statÃ¼lerini de kapsar.
 
 = 0.11.0 =
-* Adet-paketi: Türkçe karakter düzeltmesi (JSON_UNESCAPED_UNICODE); paket varken adet (+/-) alanı gizlenir (müşteri paketi bozamaz); min adet = step (Adet Artış Miktarı katları). SaaS orderIncrement'i min_qty olarak push eder.
+* Adet-paketi: TÃ¼rkÃ§e karakter dÃ¼zeltmesi (JSON_UNESCAPED_UNICODE); paket varken adet (+/-) alanÄ± gizlenir (mÃ¼Återi paketi bozamaz); min adet = step (Adet ArtÄ±Å MiktarÄ± katlarÄ±). SaaS orderIncrement'i min_qty olarak push eder.
 
 = 0.10.0 =
-* Marka kiti: SaaS'ten gelen palet (accent/primary/bg/text) ön yüzde CSS değişkenine yayılır (--vst-accent vb.); /settings brand_kit kabul eder.
+* Marka kiti: SaaS'ten gelen palet (accent/primary/bg/text) Ã¶n yÃ¼zde CSS deÄiÅkenine yayÄ±lÄ±r (--vst-accent vb.); /settings brand_kit kabul eder.
 
 = 0.9.0 =
-* /status ucu public yapıldı: SaaS eklentiyi her kimlik yönteminde (ck/cs dahil) tespit edebilir. Yalnız yetenek/sürüm döner.
+* /status ucu public yapÄ±ldÄ±: SaaS eklentiyi her kimlik yÃ¶nteminde (ck/cs dahil) tespit edebilir. YalnÄ±z yetenek/sÃ¼rÃ¼m dÃ¶ner.
 
 = 0.8.0 =
-* Klasik şablonları zorla (varsayılan açık): blok ürün/kategori/sepet/checkout şablonlarını klasiğe çevirir → adet-paketi widget'ı + Türk checkout varsayılan sayfalarda da çalışır. Provision'da sepet/checkout sayfaları klasik shortcode olur. Setting: force_classic (REST + admin toggle).
+* Klasik ÅablonlarÄ± zorla (varsayÄ±lan aÃ§Ä±k): blok Ã¼rÃ¼n/kategori/sepet/checkout ÅablonlarÄ±nÄ± klasiÄe Ã§evirir â adet-paketi widget'Ä± + TÃ¼rk checkout varsayÄ±lan sayfalarda da Ã§alÄ±ÅÄ±r. Provision'da sepet/checkout sayfalarÄ± klasik shortcode olur. Setting: force_classic (REST + admin toggle).
 
 = 0.7.0 =
-* Cache temizleme: SaaS bir config push edince (paket/ayar/provision) LiteSpeed + yaygın cache eklentileri otomatik purge; velocity/v1/purge REST ucu.
+* Cache temizleme: SaaS bir config push edince (paket/ayar/provision) LiteSpeed + yaygÄ±n cache eklentileri otomatik purge; velocity/v1/purge REST ucu.
 
 = 0.6.0 =
-* Site-genel ayarlar (SaaS source-of-truth): velocity/v1/settings REST — minimum sipariş adedi + minimum sepet tutarı, SaaS'ten site-bağımsız beslenir. Min adet per-ürün override > global. Admin panelde de düzenlenebilir.
+* Site-genel ayarlar (SaaS source-of-truth): velocity/v1/settings REST â minimum sipariÅ adedi + minimum sepet tutarÄ±, SaaS'ten site-baÄÄ±msÄ±z beslenir. Min adet per-Ã¼rÃ¼n override > global. Admin panelde de dÃ¼zenlenebilir.
 
 = 0.5.0 =
-* Dönüşüm widget'ı: adet-paketi teklifi (kademeli fiyat + eski fiyat + rozet + hediye ürün) ürün detayında; seçilen kademe sepete adet+paket fiyatıyla eklenir, hediye 0₺. Minimum sepet adedi. Ürün ekranı metabox + REST (/products/{id}/bundle).
+* DÃ¶nÃ¼ÅÃ¼m widget'Ä±: adet-paketi teklifi (kademeli fiyat + eski fiyat + rozet + hediye Ã¼rÃ¼n) Ã¼rÃ¼n detayÄ±nda; seÃ§ilen kademe sepete adet+paket fiyatÄ±yla eklenir, hediye 0âº. Minimum sepet adedi. ÃrÃ¼n ekranÄ± metabox + REST (/products/{id}/bundle).
 
 = 0.4.0 =
-* Türk checkout (Hezarfen yerine): fatura tipi (bireysel/kurumsal), TC Kimlik No (algoritma doğrulamalı) / Vergi Dairesi+No, İl+İlçe (bağımlı dropdown, 81 il/973 ilçe) + Mahalle, Ön Bilgilendirme + Mesafeli Satış Sözleşmesi onayları; admin + müşteri gösterimi.
+* TÃ¼rk checkout (Hezarfen yerine): fatura tipi (bireysel/kurumsal), TC Kimlik No (algoritma doÄrulamalÄ±) / Vergi Dairesi+No, Ä°l+Ä°lÃ§e (baÄÄ±mlÄ± dropdown, 81 il/973 ilÃ§e) + Mahalle, Ãn Bilgilendirme + Mesafeli SatÄ±Å SÃ¶zleÅmesi onaylarÄ±; admin + mÃ¼Återi gÃ¶sterimi.
 
 = 0.3.1 =
-* Düzeltme: admin paneli + REST manage_options yetkisine geçti (boş sitede — WooCommerce yokken — menü görünmüyordu).
+* DÃ¼zeltme: admin paneli + REST manage_options yetkisine geÃ§ti (boÅ sitede â WooCommerce yokken â menÃ¼ gÃ¶rÃ¼nmÃ¼yordu).
 
 = 0.3.0 =
-* Admin paneli (WP menü "Velocity"): mağaza adres/para birimi/vergi/kargo ayarları + Türkiye varsayılanları + Stack Kur butonu.
-* ProElements otomatik URL çözümü (proelements.org'dan güncel pro-elements.zip; fallback v4.1.0).
+* Admin paneli (WP menÃ¼ "Velocity"): maÄaza adres/para birimi/vergi/kargo ayarlarÄ± + TÃ¼rkiye varsayÄ±lanlarÄ± + Stack Kur butonu.
+* ProElements otomatik URL Ã§Ã¶zÃ¼mÃ¼ (proelements.org'dan gÃ¼ncel pro-elements.zip; fallback v4.1.0).
 
 = 0.2.1 =
-* Provisioning'e WooCommerce eklendi (boş sitelerde temel gereksinim).
+* Provisioning'e WooCommerce eklendi (boÅ sitelerde temel gereksinim).
 
 = 0.2.0 =
-* Provisioning: gerekli eklenti/tema stack'ini (Elementor, SeoPress, Classic Editor, Astra + ProElements ZIP) otomatik kurma/etkinleştirme (velocity/v1/provision).
+* Provisioning: gerekli eklenti/tema stack'ini (Elementor, SeoPress, Classic Editor, Astra + ProElements ZIP) otomatik kurma/etkinleÅtirme (velocity/v1/provision).
 
 = 0.1.0 =
-* İlk sürüm: Elementor REST meta kaydı, özel sipariş statüleri + kargo takip, velocity/v1 REST.
+* Ä°lk sÃ¼rÃ¼m: Elementor REST meta kaydÄ±, Ã¶zel sipariÅ statÃ¼leri + kargo takip, velocity/v1 REST.

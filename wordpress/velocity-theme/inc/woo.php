@@ -115,6 +115,34 @@ function vt_force_ajax_add( $value ) {
 	return is_admin() ? $value : 'yes';
 }
 
+/* ---------------------------------------------- mobil alt sabit menü */
+
+/** Mobilde altta sabit sekme çubuğu: Mağaza · Sepet · Favoriler · Hesabım. Sepet sekmesi
+ *  .vt-cart-toggle sınıfıyla mevcut drawer'ı açar (yeni JS gerekmez). Favoriler hedefi yoksa atlanır. */
+add_action( 'wp_footer', 'vt_mobile_tabbar' );
+function vt_mobile_tabbar() {
+	if ( is_admin() ) {
+		return;
+	}
+	$wc    = class_exists( 'WooCommerce' );
+	$shop  = $wc ? wc_get_page_permalink( 'shop' ) : home_url( '/magaza' );
+	$acc   = $wc ? wc_get_page_permalink( 'myaccount' ) : wp_login_url();
+	$cart  = $wc && function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/sepet' );
+	$wish  = function_exists( 'vt_wishlist_url' ) ? vt_wishlist_url() : '';
+	$count = ( $wc && WC()->cart ) ? WC()->cart->get_cart_contents_count() : 0;
+
+	echo '<nav class="vt-mobtabs" aria-label="' . esc_attr__( 'Mobile navigation', 'velocity-theme' ) . '">';
+	echo '<a class="vt-mobtab" href="' . esc_url( $shop ) . '">' . vt_icon( 'menu' ) . '<span>' . esc_html__( 'Shop', 'velocity-theme' ) . '</span></a>';
+	if ( $wc ) {
+		echo '<a class="vt-mobtab vt-cart-toggle" href="' . esc_url( $cart ) . '">' . vt_icon( 'cart' ) . '<span class="vt-mobtab-count">' . esc_html( $count ) . '</span><span>' . esc_html__( 'Cart', 'velocity-theme' ) . '</span></a>';
+	}
+	if ( $wish ) {
+		echo '<a class="vt-mobtab" href="' . esc_url( $wish ) . '">' . vt_icon( 'heart' ) . '<span>' . esc_html__( 'Wishlist', 'velocity-theme' ) . '</span></a>';
+	}
+	echo '<a class="vt-mobtab" href="' . esc_url( $acc ) . '">' . vt_icon( 'user' ) . '<span>' . esc_html__( 'Account', 'velocity-theme' ) . '</span></a>';
+	echo '</nav>';
+}
+
 add_action( 'wp_footer', 'vt_cart_drawer' );
 function vt_cart_drawer() {
 	if ( ! class_exists( 'WooCommerce' ) || is_admin() ) {
@@ -141,6 +169,8 @@ function vt_cart_fragments( $fragments ) {
 
 	$fragments['span.vt-cart-count'] = '<span class="vt-ic-count vt-cart-count">' . esc_html( $count ) . '</span>';
 	$fragments['span.vt-cart-total'] = '<span class="vt-cart-total">' . wp_kses_post( $total ) . '</span>';
+	// Mobil alt bar rozeti (header sayacından AYRI sınıf — header stili taşınmasın).
+	$fragments['span.vt-mobtab-count'] = '<span class="vt-mobtab-count">' . esc_html( $count ) . '</span>';
 
 	ob_start();
 	echo '<div class="vt-cart-body">';

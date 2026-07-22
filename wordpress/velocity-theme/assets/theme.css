@@ -33,8 +33,15 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 .vt-acc-menu a { display: block; padding: 9px 12px; border-radius: 6px; font-size: 14px; text-decoration: none; color: var(--vt-text); }
 .vt-acc-menu a:hover { background: var(--vt-soft); color: var(--vt-accent); }
 
+/* ---------- Mobil alt sabit sekme çubuğu ---------- */
+.vt-mobtabs { display: none; }
+.vt-mobile-toggle--main { display: none; }
+.vt-mobtab-count { display: none; }
+
 /* ================= HEADER ================= */
 .vt-hdr { background: #fff; border-bottom: 1px solid var(--vt-line); }
+/* Header içeriği gövdeden DAHA GENİŞ bir kolonda (gövde 1450px kalır ama header geniş ekranda yarıda kalmaz). */
+.vt-hdr .vt-wrap, .vt-topbar .vt-wrap { max-width: var(--vt-hdr-wrap, 1720px); }
 .vt-hdr--sticky { position: sticky; top: 0; z-index: 999; box-shadow: 0 1px 10px rgba(0,0,0,.05); }
 
 /* topbar */
@@ -132,7 +139,11 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 /* Ana galeri görseli 1x1 kare, KALİTE BOZULMADAN: contain → farklı çözünürlükler kırpılmadan kareye
    sığar, beyaz zemin doldurur. WC lightbox/zoom (setup.php) korunur; görsele tıklayınca popup açılır. */
 .single-product div.product .woocommerce-product-gallery__wrapper { margin: 0; }
-.single-product div.product .woocommerce-product-gallery__image { aspect-ratio: 1 / 1; }
+/* FlexSlider inline height'ı aspect-ratio ile çakışıp taşıyordu (alttaki sekmelere biniyordu).
+   Galeri + viewport'u OVERFLOW ile hapset; slider init olmasa bile ilk görsel dışı gizlenir. */
+.single-product div.product .woocommerce-product-gallery { overflow: hidden; }
+.single-product div.product .woocommerce-product-gallery .flex-viewport { overflow: hidden; border-radius: 10px; }
+.single-product div.product .woocommerce-product-gallery__image { position: relative; aspect-ratio: 1 / 1; overflow: hidden; }
 .single-product div.product .woocommerce-product-gallery__image a,
 .single-product div.product .woocommerce-product-gallery__image img { display: block; width: 100%; height: 100%; }
 .single-product div.product .woocommerce-product-gallery__image img { object-fit: contain; background: #fff; border-radius: 10px; cursor: zoom-in; }
@@ -162,13 +173,17 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 .single-product .woocommerce-product-details__short-description { color: #4b5563; font-size: 15px; line-height: 1.65; margin-top: 16px; }
 .single-product div.product .product_meta { margin-top: 18px; color: var(--vt-muted); font-size: 13px; }
 /* sekmeler */
-.single-product .woocommerce-tabs { grid-column: 1 / -1; margin-top: 10px; }
-.single-product .woocommerce-tabs ul.tabs { border-bottom: 2px solid var(--vt-line); padding: 0; margin: 0 0 22px; display: flex; gap: 6px; }
-.single-product .woocommerce-tabs ul.tabs::before { display: none; }
-.single-product .woocommerce-tabs ul.tabs li { background: none; border: 0; border-radius: 0; margin: 0; padding: 0; }
+/* Modern segment/pill sekmeler (WoodMart-vari): yumuşak zeminli bar, aktif sekme beyaz kabartma. */
+.single-product .woocommerce-tabs { grid-column: 1 / -1; clear: both; margin-top: 34px; }
+.single-product .woocommerce-tabs ul.tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; margin: 0 0 24px; border: 0; background: var(--vt-soft); border-radius: 12px; overflow-x: auto; }
+.single-product .woocommerce-tabs ul.tabs::before, .single-product .woocommerce-tabs ul.tabs::after { display: none; }
+.single-product .woocommerce-tabs ul.tabs li { background: none; border: 0; border-radius: 0; margin: 0; padding: 0; white-space: nowrap; }
 .single-product .woocommerce-tabs ul.tabs li::before, .single-product .woocommerce-tabs ul.tabs li::after { display: none; }
-.single-product .woocommerce-tabs ul.tabs li a { padding: 12px 18px; font-weight: 700; color: var(--vt-muted); border-bottom: 2px solid transparent; margin-bottom: -2px; display: inline-block; }
-.single-product .woocommerce-tabs ul.tabs li.active a { color: var(--vt-accent); border-bottom-color: var(--vt-accent); }
+.single-product .woocommerce-tabs ul.tabs li a { display: inline-block; padding: 10px 20px; border-radius: 8px; font-family: var(--vt-font-h); font-weight: 700; font-size: 14.5px; color: var(--vt-muted); border: 0; transition: background .15s, color .15s, box-shadow .15s; }
+.single-product .woocommerce-tabs ul.tabs li a:hover { color: var(--vt-primary); background: rgba(0,0,0,.045); }
+.single-product .woocommerce-tabs ul.tabs li.active a { background: var(--vt-card); color: var(--vt-accent); box-shadow: 0 2px 10px rgba(0,0,0,.09); }
+.single-product .woocommerce-tabs .panel { background: var(--vt-card); border: 1px solid var(--vt-line); border-radius: var(--vt-radius); padding: 26px; margin: 0; }
+.single-product .woocommerce-tabs .panel > h2:first-child { margin-top: 0; }
 .single-product .related.products, .single-product .upsells.products { grid-column: 1 / -1; }
 .single-product .related.products > h2, .single-product .upsells.products > h2 { font-size: 22px; font-weight: 800; margin: 12px 0 18px; }
 
@@ -187,6 +202,15 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 body.vt-cart-open { overflow: hidden; }
 body.vt-cart-open .vt-cart-overlay { opacity: 1; visibility: visible; pointer-events: auto; }
 body.vt-cart-open .vt-cart-drawer { transform: none; visibility: visible; }
+/* WordPress admin bar (giriş yapmış kullanıcı) drawer başlığını/sticky header'ı örtmesin. */
+body.admin-bar .vt-cart-drawer { top: 32px; height: calc(100% - 32px); }
+body.admin-bar .vt-cart-overlay { top: 32px; }
+body.admin-bar .vt-hdr--sticky { top: 32px; }
+@media screen and (max-width: 782px) {
+  body.admin-bar .vt-cart-drawer { top: 46px; height: calc(100% - 46px); }
+  body.admin-bar .vt-cart-overlay { top: 46px; }
+  body.admin-bar .vt-hdr--sticky { top: 46px; }
+}
 .vt-cart-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--vt-line); font-size: 17px; font-weight: 800; font-family: var(--vt-font-h); }
 .vt-cart-close { background: none; border: 0; cursor: pointer; color: #555; display: inline-flex; }
 .vt-cart-close:hover { color: var(--vt-accent); }
@@ -315,6 +339,20 @@ body.vt-cart-open .vt-cart-drawer { transform: none; visibility: visible; }
   .vt-search { order: 3; flex-basis: 100%; max-width: none; }
   .vt-ic--account .vt-ic-label, .vt-cart-total { display: none; }
   .vt-topbar-promo { display: none; }
+  /* Mobil ana satır: burger SOL · logo ORTA · sepet+hesabım SAĞ. Arama alt satır tam genişlik. */
+  .vt-hdr-main .vt-wrap { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+  .vt-mobile-toggle--main { display: inline-flex; }
+  .vt-hdr-nav .vt-mobile-toggle { display: none; }
+  .vt-logo { justify-self: center; }
+  .vt-hdr-icons { justify-self: end; }
+  .vt-search { grid-column: 1 / -1; order: 3; }
+  /* Alt sabit sekme çubuğu görünür + içerik alt barın altında kalmasın */
+  .vt-mobtabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9990; background: #fff; border-top: 1px solid var(--vt-line); box-shadow: 0 -4px 16px rgba(0,0,0,.06); padding-bottom: env(safe-area-inset-bottom, 0); }
+  .vt-mobtab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px 7px; font-size: 11px; font-weight: 600; text-decoration: none; color: var(--vt-muted); position: relative; }
+  .vt-mobtab svg { width: 22px; height: 22px; }
+  .vt-mobtab:active, .vt-mobtab:hover { color: var(--vt-accent); }
+  .vt-mobtab .vt-mobtab-count { display: block; position: absolute; top: 4px; right: 50%; margin-right: -22px; min-width: 16px; height: 16px; line-height: 16px; text-align: center; font-size: 10px; font-weight: 800; border-radius: 999px; background: var(--vt-accent); color: var(--vt-accent-ink); padding: 0 4px; }
+  body { padding-bottom: 62px; }
   .vt-topbar .vt-wrap { flex-direction: column; gap: 6px; padding-top: 8px; padding-bottom: 8px; }
   .vt-topbar-side { justify-content: center; flex-wrap: wrap; gap: 12px; }
   .vt-topbar-menu { justify-content: center; gap: 12px; font-size: 12.5px; }

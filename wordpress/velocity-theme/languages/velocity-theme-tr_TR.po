@@ -322,3 +322,31 @@ msgstr "Benzer Ürünler"
 #: velocity-theme
 msgid "You May Also Like"
 msgstr "Bunları da Beğenebilirsiniz"
+
+#: velocity-theme
+msgid "Account"
+msgstr "Hesabım"
+
+#: velocity-theme
+msgid "Cart"
+msgstr "Sepet"
+
+#: velocity-theme
+msgid "Decrease"
+msgstr "Azalt"
+
+#: velocity-theme
+msgid "Increase"
+msgstr "Artır"
+
+#: velocity-theme
+msgid "Mobile navigation"
+msgstr "Mobil menü"
+
+#: velocity-theme
+msgid "Quantity"
+msgstr "Adet"
+
+#: velocity-theme
+msgid "Wishlist"
+msgstr "Favoriler"

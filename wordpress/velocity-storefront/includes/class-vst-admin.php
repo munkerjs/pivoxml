@@ -67,6 +67,52 @@ class VST_Admin {
 		}
 		wp_enqueue_style( 'vst-admin', VST_URL . 'assets/admin.css', array(), VST_VERSION );
 		wp_enqueue_script( 'vst-admin', VST_URL . 'assets/admin.js', array(), VST_VERSION, true );
+		// Ödeme rozeti görsel seçici — WP medya çerçevesi + basit vanilla JS (jQuery gerekmez).
+		wp_enqueue_media();
+		wp_add_inline_script( 'vst-admin', $this->payment_media_js() );
+	}
+
+	/** Ödeme rozeti görsel seçici JS (medya çerçevesini açar, gizli media_id + önizlemeyi günceller). */
+	private function payment_media_js() {
+		return <<<'JS'
+(function(){
+	document.addEventListener('click', function(e){
+		var pick = e.target.closest ? e.target.closest('.vst-pay-pick') : null;
+		if ( pick ) {
+			e.preventDefault();
+			var wrap = pick.closest('.vst-pay-badge');
+			if ( ! wrap || typeof wp === 'undefined' || ! wp.media ) { return; }
+			var frame = wp.media({ title: pick.getAttribute('data-title') || '', button: { text: pick.getAttribute('data-title') || 'Sec' }, multiple: false });
+			frame.on('select', function(){
+				var att = frame.state().get('selection').first().toJSON();
+				var input = wrap.querySelector('.vst-pay-media-id');
+				var prev  = wrap.querySelector('.vst-pay-preview');
+				if ( input ) { input.value = att.id; }
+				if ( prev ) {
+					var url = ( att.sizes && att.sizes.thumbnail ) ? att.sizes.thumbnail.url : att.url;
+					var img = document.createElement('img');
+					img.src = url; img.alt = '';
+					prev.innerHTML = '';
+					prev.appendChild(img);
+				}
+			});
+			frame.open();
+			return;
+		}
+		var rem = e.target.closest ? e.target.closest('.vst-pay-remove') : null;
+		if ( rem ) {
+			e.preventDefault();
+			var w = rem.closest('.vst-pay-badge');
+			if ( w ) {
+				var i = w.querySelector('.vst-pay-media-id');
+				var p = w.querySelector('.vst-pay-preview');
+				if ( i ) { i.value = '0'; }
+				if ( p ) { p.innerHTML = ''; }
+			}
+		}
+	});
+})();
+JS;
 	}
 
 	private function redirect( $args ) {
@@ -335,6 +381,7 @@ class VST_Admin {
 		$settings = ( $plugin && $plugin->settings ) ? $plugin->settings : null;
 		$cols     = $settings ? $settings->columns() : array( 'desktop' => 4, 'tablet' => 3, 'mobile' => 2 );
 		$services = $settings ? $settings->services() : array();
+		$badges   = $settings ? $settings->payment_badges() : VST_Settings::default_payment_badges();
 
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'vst_save_appearance' );
@@ -387,10 +434,77 @@ class VST_Admin {
 		echo '</div>';
 		$this->card_close();
 
+		// --- Ödeme rozetleri ---
+		$by_key = array();
+		foreach ( $badges as $b ) {
+			if ( ! empty( $b['key'] ) ) {
+				$by_key[ $b['key'] ] = $b;
+			}
+		}
+		$pay_labels = $this->payment_labels();
+
+		$this->card_open(
+			__( 'Ödeme Rozetleri', 'velocity-storefront' ),
+			__( 'Footer alt barında gösterilen ödeme yöntemi rozetleri. İstediklerinizi açın; kendi görselinizi (kart/sağlayıcı logosu) yükleyebilirsiniz. Görsel seçmezseniz marka-yaklaşık metin rozet gösterilir.', 'velocity-storefront' )
+		);
+		echo '<div class="vst-pay-badges">';
+		foreach ( VST_Settings::PAYMENT_KEYS as $key ) {
+			$b        = isset( $by_key[ $key ] ) ? $by_key[ $key ] : array( 'enabled' => false, 'media_id' => 0 );
+			$enabled  = ! empty( $b['enabled'] );
+			$media_id = isset( $b['media_id'] ) ? (int) $b['media_id'] : 0;
+			$label    = isset( $pay_labels[ $key ] ) ? $pay_labels[ $key ] : $key;
+
+			echo '<div class="vst-pay-badge" data-key="' . esc_attr( $key ) . '" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0;padding:6px 0;border-bottom:1px solid #f0f0f1">';
+			printf(
+				'<label class="vst-pay-badge__on" style="min-width:170px"><input type="checkbox" name="vst_payment_badges[%1$s][enabled]" value="1"%2$s> <strong>%3$s</strong></label>',
+				esc_attr( $key ),
+				checked( $enabled, true, false ),
+				esc_html( $label )
+			);
+			echo '<span class="vst-pay-preview" style="display:inline-flex;align-items:center;min-width:48px;min-height:32px">';
+			if ( $media_id > 0 ) {
+				echo wp_get_attachment_image( $media_id, 'thumbnail', false, array( 'alt' => $label, 'style' => 'max-height:32px;width:auto' ) ); // phpcs:ignore WordPress.Security.EscapeOutput -- WP çıktı kaçışlı
+			}
+			echo '</span>';
+			printf(
+				'<input type="number" class="small-text vst-pay-media-id" name="vst_payment_badges[%1$s][media_id]" value="%2$d" min="0" step="1" aria-label="%3$s">',
+				esc_attr( $key ),
+				$media_id,
+				esc_attr__( 'Görsel kimliği (media ID)', 'velocity-storefront' )
+			);
+			printf(
+				'<button type="button" class="button vst-pay-pick" data-title="%1$s">%2$s</button>',
+				esc_attr( sprintf( /* translators: %s: rozet adı */ __( '%s görseli seç', 'velocity-storefront' ), $label ) ),
+				esc_html__( 'Görsel Seç', 'velocity-storefront' )
+			);
+			printf(
+				'<button type="button" class="button-link vst-pay-remove">%s</button>',
+				esc_html__( 'Kaldır', 'velocity-storefront' )
+			);
+			echo '</div>';
+		}
+		echo '</div>';
+		echo '<p class="description">' . esc_html__( 'Görsel için "Görsel Seç" ile medya kütüphanesinden seçin; boşaltmak için "Kaldır"a basın. Görsel kimliğini elle de girebilirsiniz. Görsel yoksa metin rozet gösterilir.', 'velocity-storefront' ) . '</p>';
+		$this->card_close();
+
 		submit_button( __( 'Görünümü Kaydet', 'velocity-storefront' ) );
 		echo '</form>';
 
 		echo '</div>'; // panel
+	}
+
+	/** Ödeme rozeti anahtarı => görünen etiket (admin + footer aynı adları kullanır). */
+	private function payment_labels() {
+		return array(
+			'paytr'      => 'PayTR',
+			'iyzico'     => 'iyzico',
+			'mastercard' => 'Mastercard',
+			'visa'       => 'Visa',
+			'amex'       => 'American Express',
+			'troy'       => 'Troy',
+			'paypal'     => 'PayPal',
+			'stripe'     => 'Stripe',
+		);
 	}
 
 	/** İkon anahtarı => Türkçe etiket. */
@@ -681,6 +795,10 @@ class VST_Admin {
 			// Ham dizi doğrudan sanitizasyona gider; boş satırlar orada elenir.
 			$raw            = isset( $_POST['vst_services'] ) ? wp_unslash( $_POST['vst_services'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_services içinde alan alan temizleniyor.
 			$st['services'] = VST_Settings::sanitize_services( $raw );
+
+			// Ödeme rozetleri — ham dizi sanitize_payment_badges içinde beyaz-liste/absint ile temizlenir.
+			$raw_badges           = isset( $_POST['vst_payment_badges'] ) ? wp_unslash( $_POST['vst_payment_badges'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_payment_badges içinde temizleniyor.
+			$st['payment_badges'] = VST_Settings::sanitize_payment_badges( $raw_badges );
 
 			update_option( VST_Settings::OPTION, $st, false );
 			if ( class_exists( 'VST_Cache' ) ) {

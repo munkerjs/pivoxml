@@ -17,6 +17,8 @@ export interface StoreDesign extends KitColors {
   template: "modern" | "minimal" | "bold";
   logoUrl?: string; // WP medya URL'i (header + site kimliği)
   logoMediaId?: number;
+  faviconUrl?: string; // WP medya URL'i (tarayıcı sekme ikonu — site_icon)
+  faviconMediaId?: number;
 }
 
 /** Menü öğesi (header/footer). slug = site sayfası; url = serbest bağlantı. */
@@ -59,8 +61,42 @@ export const STORE_LANGUAGES: { value: string; label: string }[] = [
   { value: "en_US", label: "English" },
   { value: "de_DE", label: "Deutsch" },
   { value: "fr_FR", label: "Français" },
+  { value: "es_ES", label: "Español" },
+  { value: "it_IT", label: "Italiano" },
+  { value: "pt_PT", label: "Português" },
+  { value: "nl_NL", label: "Nederlands" },
+  { value: "pl_PL", label: "Polski" },
   { value: "ar", label: "العربية" },
   { value: "ru_RU", label: "Русский" },
+  { value: "uk", label: "Українська" },
+  { value: "fa_IR", label: "فارسی" },
+  { value: "az", label: "Azərbaycanca" },
+  { value: "el", label: "Ελληνικά" },
+  { value: "ro_RO", label: "Română" },
+  { value: "bg_BG", label: "Български" },
+  { value: "sr_RS", label: "Српски" },
+  { value: "he_IL", label: "עברית" },
+  { value: "hi_IN", label: "हिन्दी" },
+  { value: "id_ID", label: "Bahasa Indonesia" },
+  { value: "zh_CN", label: "中文 (简体)" },
+  { value: "ja", label: "日本語" },
+  { value: "ko_KR", label: "한국어" },
+];
+
+/** Mağaza para birimleri (WooCommerce kodları). */
+export const STORE_CURRENCIES: { value: string; label: string }[] = [
+  { value: "TRY", label: "₺ Türk Lirası (TRY)" },
+  { value: "USD", label: "$ ABD Doları (USD)" },
+  { value: "EUR", label: "€ Euro (EUR)" },
+  { value: "GBP", label: "£ İngiliz Sterlini (GBP)" },
+  { value: "RUB", label: "₽ Rus Rublesi (RUB)" },
+  { value: "SAR", label: "﷼ Suudi Riyali (SAR)" },
+  { value: "AED", label: "د.إ BAE Dirhemi (AED)" },
+  { value: "AZN", label: "₼ Azerbaycan Manatı (AZN)" },
+  { value: "UAH", label: "₴ Ukrayna Grivnası (UAH)" },
+  { value: "CNY", label: "¥ Çin Yuanı (CNY)" },
+  { value: "JPY", label: "¥ Japon Yeni (JPY)" },
+  { value: "CHF", label: "Fr İsviçre Frangı (CHF)" },
 ];
 
 /** Tek bir avantaj/USP (ücretsiz kargo, güvenli ödeme, ...). */

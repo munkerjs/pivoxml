@@ -90,7 +90,7 @@ class VST_Footer {
 			echo '<span>' . esc_html( get_bloginfo( 'name' ) ) . '</span>';
 		}
 		echo '</div>';
-		echo '<div class="vst-footer-pay">' . $this->payments( $c['payments'] ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<div class="vst-footer-pay">' . $this->payments( $c['payments'] ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- payments() esc_* ile üretir
 		echo '</div></div>';
 
 		echo '</footer>';
@@ -202,14 +202,65 @@ class VST_Footer {
 		return $out . '</div>';
 	}
 
-	/** Ödeme rozetleri (basit, marka-yaklaşık metin kartları). */
-	private function payments( $list ) {
-		$labels = array( 'paytr' => 'PayTR', 'mastercard' => 'mastercard', 'visa' => 'VISA', 'amex' => 'AMEX', 'troy' => 'troy' );
+	/**
+	 * Ödeme rozetleri — `vst_settings.payment_badges` (görsel destekli) öncelikli; yoksa eski
+	 * `vst_footer.payments` (string dizisi) yedeği. media_id varsa görsel, yoksa metin/CSS rozet.
+	 *
+	 * @param array $fallback Eski string anahtar dizisi (settings yoksa kullanılır).
+	 */
+	private function payments( $fallback ) {
+		$labels = array(
+			'paytr'      => 'PayTR',
+			'iyzico'     => 'iyzico',
+			'mastercard' => 'mastercard',
+			'visa'       => 'VISA',
+			'amex'       => 'AMEX',
+			'troy'       => 'troy',
+			'paypal'     => 'PayPal',
+			'stripe'     => 'Stripe',
+		);
 		$out = '';
-		foreach ( (array) $list as $key ) {
+		foreach ( $this->payment_badges( $fallback ) as $key => $media_id ) {
 			$key = sanitize_key( $key );
-			if ( isset( $labels[ $key ] ) ) {
-				$out .= '<span class="vst-pay vst-pay--' . esc_attr( $key ) . '">' . esc_html( $labels[ $key ] ) . '</span>';
+			if ( ! isset( $labels[ $key ] ) ) {
+				continue;
+			}
+			if ( $media_id > 0 ) {
+				$img = wp_get_attachment_image( $media_id, 'medium', false, array( 'class' => 'vst-pay-img', 'alt' => $labels[ $key ] ) );
+				if ( $img ) {
+					$out .= '<span class="vst-pay vst-pay--img vst-pay--' . esc_attr( $key ) . '">' . wp_kses_post( $img ) . '</span>';
+					continue;
+				}
+			}
+			$out .= '<span class="vst-pay vst-pay--' . esc_attr( $key ) . '">' . esc_html( $labels[ $key ] ) . '</span>';
+		}
+		return $out;
+	}
+
+	/**
+	 * Render edilecek rozetleri {key => media_id} olarak döndür.
+	 * `vst_settings.payment_badges` varsa yalnız açık olanları; yoksa eski string dizisini kullan.
+	 *
+	 * @param array $fallback Eski string anahtar dizisi.
+	 * @return array<string,int>
+	 */
+	private function payment_badges( $fallback ) {
+		$plugin = class_exists( 'VST_Plugin' ) ? VST_Plugin::instance() : null;
+		if ( $plugin && ! empty( $plugin->settings ) && method_exists( $plugin->settings, 'payment_badges' ) ) {
+			$out = array();
+			foreach ( $plugin->settings->payment_badges() as $b ) {
+				if ( ! empty( $b['enabled'] ) && ! empty( $b['key'] ) ) {
+					$out[ sanitize_key( $b['key'] ) ] = isset( $b['media_id'] ) ? (int) $b['media_id'] : 0;
+				}
+			}
+			return $out;
+		}
+		// Yedek: eski vst_footer.payments (string dizisi), görsel yok.
+		$out = array();
+		foreach ( (array) $fallback as $k ) {
+			$k = sanitize_key( $k );
+			if ( '' !== $k ) {
+				$out[ $k ] = 0;
 			}
 		}
 		return $out;

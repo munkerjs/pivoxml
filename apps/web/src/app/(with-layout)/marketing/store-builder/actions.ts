@@ -300,6 +300,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
             header: { sticky: bp.header?.sticky ?? true, cats_label: "Tüm Kategoriler", search_placeholder: "Ürünleri ara" },
           } : {}),
           ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
+          ...(design.faviconMediaId ? { favicon_media_id: design.faviconMediaId } : {}), // WP site_icon (sekme ikonu)
         },
         // Dil seçildiyse eklenti çekirdek + WooCommerce çeviri paketlerini İNDİRİR (MB'larca, yavaş
         // sunucularda dakikayı bulabilir) → bu faza da geniş bütçe ver, yoksa istek yarıda kesilir.

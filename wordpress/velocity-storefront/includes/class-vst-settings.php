@@ -16,6 +16,7 @@
  *   - merchant_brand_fallback  : markası boş ürünler için yedek marka
  *   - services                 : ürün detayındaki hizmet kartları [{icon,title,text}] (en fazla 6)
  *   - policy_tabs              : prosedür sekmeleri {shipping,returns,bulk} => {title,content}
+ *   - payment_badges           : footer ödeme rozetleri [{key,enabled,media_id}] (key sabit beyaz-listeden)
  *
  * YENİ AYAR EKLERKEN ÜÇ YER: all() varsayılanları, rest_set() beyaz-listesi, VST_Admin formu.
  *
@@ -42,6 +43,12 @@ class VST_Settings {
 	/** Prosedür sekmesi anahtarları. */
 	const POLICY_KEYS = array( 'shipping', 'returns', 'bulk' );
 
+	/** Ödeme rozeti anahtarları — sabit beyaz-liste (footer alt barı bunlara göre render eder). */
+	const PAYMENT_KEYS = array( 'paytr', 'iyzico', 'mastercard', 'visa', 'amex', 'troy', 'paypal', 'stripe' );
+
+	/** Varsayılan olarak açık gelen ödeme rozetleri (kullanıcı isteği: iyzico dahil). */
+	const PAYMENT_DEFAULT_ON = array( 'paytr', 'iyzico', 'mastercard', 'visa', 'troy' );
+
 	/** Katalog sütun sayısı sınırları. */
 	const MIN_COLUMNS = 1;
 	const MAX_COLUMNS = 6;
@@ -62,6 +69,19 @@ class VST_Settings {
 				'content' => '',
 			),
 		);
+	}
+
+	/** @return array Ödeme rozetlerinin varsayılanı — tam liste (sabit sırayla), 5 tanesi açık. */
+	public static function default_payment_badges() {
+		$out = array();
+		foreach ( self::PAYMENT_KEYS as $key ) {
+			$out[] = array(
+				'key'      => $key,
+				'enabled'  => in_array( $key, self::PAYMENT_DEFAULT_ON, true ),
+				'media_id' => 0,
+			);
+		}
+		return $out;
 	}
 
 	/** @return array Varsayılanlarla birleşik ayarlar. */
@@ -94,6 +114,8 @@ class VST_Settings {
 				'services'                 => array(),
 				// Prosedür sekmeleri (kargo/iade/toplu alım).
 				'policy_tabs'              => self::default_policy_tabs(),
+				// Footer ödeme rozetleri (görsel destekli).
+				'payment_badges'           => self::default_payment_badges(),
 			)
 		);
 	}
@@ -190,6 +212,43 @@ class VST_Settings {
 		return $out;
 	}
 
+	/**
+	 * Ödeme rozetleri: [{key,enabled,media_id}] — key sabit beyaz-listeden (dışı atlanır),
+	 * enabled bool, media_id absint (0 = görsel yok → metin/CSS rozete düşer). Çıktı sabit
+	 * sıralı ve tam listedir; gönderilmeyen anahtar kapalı sayılır. Anahtar hem satırın
+	 * 'key' alanından hem de dizi anahtarından okunabilir (admin formu ikincisini kullanır).
+	 * Ham/boş girdide varsayılana döner (kaza sonucu tüm rozetlerin silinmesini önler).
+	 */
+	public static function sanitize_payment_badges( $raw ) {
+		if ( ! is_array( $raw ) || empty( $raw ) ) {
+			return self::default_payment_badges();
+		}
+		$submitted = array();
+		foreach ( $raw as $row_key => $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$key = isset( $row['key'] ) && is_scalar( $row['key'] )
+				? sanitize_key( (string) $row['key'] )
+				: sanitize_key( (string) $row_key );
+			if ( '' === $key || ! in_array( $key, self::PAYMENT_KEYS, true ) ) {
+				continue; // beyaz-liste dışı → atla
+			}
+			$submitted[ $key ] = array(
+				'key'      => $key,
+				'enabled'  => ! empty( $row['enabled'] ),
+				'media_id' => isset( $row['media_id'] ) ? absint( $row['media_id'] ) : 0,
+			);
+		}
+		$out = array();
+		foreach ( self::PAYMENT_KEYS as $key ) {
+			$out[] = isset( $submitted[ $key ] )
+				? $submitted[ $key ]
+				: array( 'key' => $key, 'enabled' => false, 'media_id' => 0 );
+		}
+		return $out;
+	}
+
 	/* ---------------------------------------------------------------------
 	 * Okuma kolaylıkları (ön yüz bunları kullanır).
 	 * ------------------------------------------------------------------- */
@@ -223,6 +282,11 @@ class VST_Settings {
 	/** @return array Normalize edilmiş prosedür sekmeleri (üç anahtar da garanti). */
 	public function policy_tabs() {
 		return self::sanitize_policy_tabs( $this->get( 'policy_tabs' ), self::default_policy_tabs() );
+	}
+
+	/** @return array Normalize edilmiş ödeme rozetleri ([{key,enabled,media_id}], tam liste). */
+	public function payment_badges() {
+		return self::sanitize_payment_badges( $this->get( 'payment_badges' ) );
 	}
 
 	public function hooks() {
@@ -336,6 +400,12 @@ class VST_Settings {
 		$tabs = $request->get_param( 'policy_tabs' );
 		if ( is_array( $tabs ) ) {
 			$cur['policy_tabs'] = self::sanitize_policy_tabs( $tabs, isset( $cur['policy_tabs'] ) ? $cur['policy_tabs'] : array() );
+		}
+
+		// --- Ödeme rozetleri (tam liste; beyaz-liste dışı atılır) ---
+		$badges = $request->get_param( 'payment_badges' );
+		if ( is_array( $badges ) ) {
+			$cur['payment_badges'] = self::sanitize_payment_badges( $badges );
 		}
 
 		update_option( self::OPTION, $cur, false );

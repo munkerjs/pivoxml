@@ -15,7 +15,10 @@ export interface StoreBuilderInput {
 
 /** WP locale → AI'nın yazacağı dilin insan-okur adı (İngilizce; prompt'a gömülür). */
 const LANG_NAME: Record<string, string> = {
-  tr_TR: "Turkish", en_US: "English", de_DE: "German", fr_FR: "French", ar: "Arabic", ru_RU: "Russian",
+  tr_TR: "Turkish", en_US: "English", de_DE: "German", fr_FR: "French", es_ES: "Spanish", it_IT: "Italian",
+  pt_PT: "Portuguese", nl_NL: "Dutch", pl_PL: "Polish", ar: "Arabic", ru_RU: "Russian", uk: "Ukrainian",
+  fa_IR: "Persian", az: "Azerbaijani", el: "Greek", ro_RO: "Romanian", bg_BG: "Bulgarian", sr_RS: "Serbian",
+  he_IL: "Hebrew", hi_IN: "Hindi", id_ID: "Indonesian", zh_CN: "Chinese (Simplified)", ja: "Japanese", ko_KR: "Korean",
 };
 function langName(locale?: string): string {
   return LANG_NAME[(locale ?? "tr_TR")] ?? "Turkish";

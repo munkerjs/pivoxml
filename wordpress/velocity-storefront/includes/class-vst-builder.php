@@ -460,7 +460,8 @@ class VST_Builder {
 	 * WooCommerce mağaza ayarları + kargo + WC sayfa atama (tek çağrı).
 	 *
 	 * Body: {tr_defaults?, currency?, currency_pos?, country?, state?, address?, city?, postcode?,
-	 *        calc_taxes?, prices_include_tax?, shipping?:{flat_cost, free_min}, wc_pages?:{shop,cart,checkout,myaccount,terms}}
+	 *        calc_taxes?, prices_include_tax?, shipping?:{flat_cost, free_min}, wc_pages?:{shop,cart,checkout,myaccount,terms},
+	 *        logo_media_id?, favicon_media_id?}
 	 */
 	public function store_setup( WP_REST_Request $r ) {
 		$applied = array();
@@ -503,6 +504,14 @@ class VST_Builder {
 		if ( $logo_id > 0 && get_post( $logo_id ) ) {
 			set_theme_mod( 'custom_logo', $logo_id );
 			$applied[] = 'logo';
+		}
+
+		// Site faviconu (WP çekirdek `site_icon` option → tarayıcı sekmesi + ana ekran ikonu).
+		// Geçersiz/0 ise mevcut ikona dokunmayız.
+		$favicon_id = (int) $r->get_param( 'favicon_media_id' );
+		if ( $favicon_id > 0 && get_post( $favicon_id ) ) {
+			update_option( 'site_icon', $favicon_id );
+			$applied[] = 'favicon';
 		}
 
 		if ( $r->get_param( 'tr_defaults' ) ) {

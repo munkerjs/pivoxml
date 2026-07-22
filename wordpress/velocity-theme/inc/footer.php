@@ -132,13 +132,64 @@ function vt_f_contact( $c ) {
 	return $out . '</div>';
 }
 
+/**
+ * Ödeme rozetleri — eklentinin `vst_settings.payment_badges` ayarını (görsel destekli) okur;
+ * ayar yoksa eski string dizisi ($list) yedeğine düşer. media_id varsa görsel, yoksa metin rozet.
+ * Tema eklentiden bağımsız çalışabildiği için ayar option'dan doğrudan okunur (sınıf bağımlılığı yok).
+ */
 function vt_f_payments( $list ) {
-	$labels = array( 'paytr' => 'PayTR', 'mastercard' => 'mastercard', 'visa' => 'VISA', 'amex' => 'AMEX', 'troy' => 'troy' );
-	$out    = '';
-	foreach ( (array) $list as $k ) {
+	$labels = array(
+		'paytr'      => 'PayTR',
+		'iyzico'     => 'iyzico',
+		'mastercard' => 'mastercard',
+		'visa'       => 'VISA',
+		'amex'       => 'AMEX',
+		'troy'       => 'troy',
+		'paypal'     => 'PayPal',
+		'stripe'     => 'Stripe',
+	);
+	$out = '';
+	foreach ( vt_f_payment_badges( $list ) as $key => $media_id ) {
+		$key = sanitize_key( $key );
+		if ( ! isset( $labels[ $key ] ) ) {
+			continue;
+		}
+		if ( $media_id > 0 && function_exists( 'wp_get_attachment_image' ) ) {
+			$img = wp_get_attachment_image( $media_id, 'medium', false, array( 'class' => 'vt-pay-img', 'alt' => $labels[ $key ] ) );
+			if ( $img ) {
+				$out .= '<span class="vt-pay vt-pay--img vt-pay--' . esc_attr( $key ) . '">' . wp_kses_post( $img ) . '</span>';
+				continue;
+			}
+		}
+		$out .= '<span class="vt-pay vt-pay--' . esc_attr( $key ) . '">' . esc_html( $labels[ $key ] ) . '</span>';
+	}
+	return $out;
+}
+
+/**
+ * Render edilecek rozetleri {key => media_id} olarak döndür.
+ * `vst_settings.payment_badges` varsa yalnız açık olanları; yoksa eski string dizisini ($list) kullan.
+ *
+ * @param array $fallback Eski string anahtar dizisi.
+ * @return array<string,int>
+ */
+function vt_f_payment_badges( $fallback ) {
+	$settings = get_option( 'vst_settings', array() );
+	if ( is_array( $settings ) && isset( $settings['payment_badges'] ) && is_array( $settings['payment_badges'] ) ) {
+		$out = array();
+		foreach ( $settings['payment_badges'] as $b ) {
+			if ( is_array( $b ) && ! empty( $b['enabled'] ) && ! empty( $b['key'] ) ) {
+				$out[ sanitize_key( $b['key'] ) ] = isset( $b['media_id'] ) ? (int) $b['media_id'] : 0;
+			}
+		}
+		return $out;
+	}
+	// Yedek: eski string dizisi, görsel yok.
+	$out = array();
+	foreach ( (array) $fallback as $k ) {
 		$k = sanitize_key( $k );
-		if ( isset( $labels[ $k ] ) ) {
-			$out .= '<span class="vt-pay vt-pay--' . esc_attr( $k ) . '">' . esc_html( $labels[ $k ] ) . '</span>';
+		if ( '' !== $k ) {
+			$out[ $k ] = 0;
 		}
 	}
 	return $out;
