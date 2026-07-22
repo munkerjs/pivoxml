@@ -35,7 +35,7 @@ function cmpVer(a: string, b: string): number {
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] ?? 0) - (pb[i] ?? 0); if (d) return d < 0 ? -1 : 1; }
   return 0;
 }
-const PHASE_LABEL: Record<BuildPhase, string> = { provision: "Stack kurulumu", store: "Mağaza ayarları", products: "Ürünler + kategoriler", pages: "Sayfalar + menü" };
+const PHASE_LABEL: Record<BuildPhase, string> = { provision: "Stack kurulumu", store: "Mağaza ayarları", products: "Ürünler + kategoriler", legal: "Yasal + kurumsal sayfalar", pages: "Ana sayfa + katalog", menus: "Menüler" };
 const STEPS = [
   { id: "start", label: "Başlangıç", icon: Sparkles },
   { id: "design", label: "Tasarım", icon: Palette },
@@ -171,7 +171,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       setSteps((prev) => [...(prev ?? []), { step: "Önceki kurulum sıfırlandı", ok: rr.ok, detail: rr.ok ? `${rr.pages ?? 0} sayfa, ${rr.menus ?? 0} menü, ${(rr as { products?: number }).products ?? 0} ürün siteden kaldırıldı` : rr.error }]);
     }
     // Fazları AYRI (kısa) isteklerle sırayla çalıştır → tek uzun istek nginx 504'ü önlenir; canlı ilerleme akar.
-    const phases: BuildPhase[] = ["provision", "store", "products", "pages"];
+    const phases: BuildPhase[] = ["provision", "store", "products", "legal", "pages", "menus"];
     let hadError = false;
     for (const ph of phases) {
       try {
@@ -334,9 +334,14 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             </div>
           </Card>
 
-          <Card title="Hedef Site" desc="Kurulum yapılacak WooCommerce sitesi — Application Password + Velocity Storefront eklentisi zorunlu.">
+          <Card title="Hedef Site" desc="Kurulum yapılacak WooCommerce sitesi — Application Password + Velocity Storefront eklentisi zorunlu. Yanlış siteye kurulum içeriği bozabilir, bu yüzden yalnız eklentili siteler önerilir.">
+            {/* Eklentili siteler ÖNCE (kuruluma hazır); eklentisizler net ⚠ etiketiyle en altta — kurulum
+                zaten yalnız eklentili+App Password sitelerde başlar (pluginReady). */}
             <SearchSelect value={channelId} onChange={setChannelId} allLabel="— Site seçin —" placeholder="WooCommerce sitesi"
-              options={channelList.map((c) => ({ value: c.id, label: `${c.name}${c.appPassword ? "" : " (ck/cs)"}` }))} />
+              options={[...channelList].sort((a, b) => Number(b.pluginInstalled) - Number(a.pluginInstalled)).map((c) => ({
+                value: c.id,
+                label: `${c.pluginInstalled ? "✓ " : "⚠ "}${c.name}${!c.appPassword ? " · ck/cs" : ""}${!c.pluginInstalled ? " · eklenti yok" : ""}`,
+              }))} />
             {selChannel && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {pluginReady

@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.26.0
+Stable tag: 0.27.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
@@ -27,6 +27,9 @@ YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme
 (adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
+
+= 0.27.0 =
+* Urun carousel vitrini: [velocity_carousel] shortcode (title/source/ids/limit/columns) — yatay kayan urun slideri, masaustu 6/tablet 3/mobil 2. Ana sayfa vitrinleri Elementor-da carousel olarak basilir (duzenlenebilir).
 
 = 0.26.0 =
 * Ödeme rozetleri yönetilebilir (vst_settings.payment_badges): PayTR/İyzico/Visa/Mastercard/Troy/AMEX/PayPal/Stripe — panel "Görü}" sekmesinden aç/kapa + özel görsel. Favicon: /store-setup favicon_media_id → site_icon.

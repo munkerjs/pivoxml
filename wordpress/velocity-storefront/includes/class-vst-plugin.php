@@ -68,6 +68,9 @@ final class VST_Plugin {
 	/** @var VST_Tracking */
 	public $tracking;
 
+	/** @var VST_Carousel */
+	public $carousel;
+
 	/** @return VST_Plugin */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -96,6 +99,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-merchant.php';
 		require_once VST_DIR . 'includes/class-vst-schema.php';
 		require_once VST_DIR . 'includes/class-vst-tracking.php';
+		require_once VST_DIR . 'includes/class-vst-carousel.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
 		$this->order_statuses = new VST_Order_Statuses();
@@ -113,6 +117,7 @@ final class VST_Plugin {
 		$this->merchant       = new VST_Merchant();
 		$this->schema         = new VST_Schema();
 		$this->tracking       = new VST_Tracking();
+		$this->carousel       = new VST_Carousel();
 
 		$this->elementor_meta->hooks();
 		$this->order_statuses->hooks();
@@ -130,6 +135,7 @@ final class VST_Plugin {
 		$this->merchant->hooks();
 		$this->schema->hooks();
 		$this->tracking->hooks();
+		$this->carousel->hooks();
 
 		if ( is_admin() ) {
 			require_once VST_DIR . 'includes/class-vst-admin.php';

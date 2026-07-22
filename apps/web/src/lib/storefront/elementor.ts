@@ -3,7 +3,7 @@
 // (Elementor Pro/ProElements Woo widget'larına bağımlı DEĞİL → her kurulumda render eder).
 //
 // Çıktı: plugin'in POST /velocity/v1/page ucuna `elementor_data` olarak geçilecek section dizisi.
-import type { StoreCompany, StoreDesign, StorePlan, StoreUsp } from "./types";
+import type { StoreCompany, StoreDesign, StorePlan, StoreProductBlock, StoreUsp } from "./types";
 
 /* ------------------------------------------------------------------ primitives */
 
@@ -403,18 +403,63 @@ function proContactForm(t: ContactLabels, email: string, accent: string, onAccen
   });
 }
 
+/* ------------------------------------------------- ana sayfa ürün vitrini (carousel shortcode)
+ * Ana sayfada ürün blokları eklentinin `[velocity_carousel]` shortcode'u ile basılır: seçili
+ * ürünler yatay kayan bir şeritte (masaüstü 6 / tablet 3 / mobil 2). Shortcode kendi başlığını
+ * ve tema ürün kartlarını render eder; Elementor'da tek bir "shortcode" widget'ı olarak düzenlenir. */
+
+/** Shortcode attribute değerini güvene al: köşeli ayraç/tırnak shortcode ayrıştırıcısını bozar. */
+function scAttr(v: string): string {
+  return String(v).replace(/[[\]"]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** Ana sayfa ürün bloğunu `[velocity_carousel]` shortcode'una çevir (mevcut source/limit korunur). */
+function carouselShortcodeFrom(block: StoreProductBlock): string {
+  const sc = String(block.shortcode || "");
+  // Kaynak eşlemesi: WooCommerce shortcode adı/parametresi → carousel source.
+  let source: "best_selling" | "recent" | "featured" | "sale" | "ids" = "best_selling";
+  if (block.productIds?.length) source = "ids";
+  else if (/best_selling_products/.test(sc) || /orderby=["']?popularity/.test(sc)) source = "best_selling";
+  else if (/recent_products/.test(sc) || /orderby=["']?date/.test(sc)) source = "recent";
+  else if (/featured_products/.test(sc) || /\bfeatured=["']?(true|1|yes)/.test(sc)) source = "featured";
+  else if (/sale_products/.test(sc) || /\bon_sale=["']?(true|1|yes)/.test(sc)) source = "sale";
+  else if (/\bids=["']/.test(sc)) source = "ids";
+
+  // Limit korunur (varsa); sütun HER ZAMAN 6 (masaüstü vitrin yoğunluğu — CSS 6/3/2 uygular).
+  const limitMatch = sc.match(/\blimit=["']?(\d+)/);
+  const limit = limitMatch ? Math.max(1, Math.min(48, parseInt(limitMatch[1], 10))) : 12;
+
+  const parts = [`title="${scAttr(block.heading || "")}"`, `source="${source}"`, `limit="${limit}"`, `columns="6"`];
+  if (source === "ids") {
+    const raw = block.productIds?.length ? block.productIds : (sc.match(/\bids=["']([\d,\s]+)["']/)?.[1] ?? "").split(",");
+    const ids = raw.map((x) => String(x).trim()).filter((x) => /^\d+$/.test(x));
+    parts.push(`ids="${ids.join(",")}"`);
+  }
+  return `[velocity_carousel ${parts.join(" ")}]`;
+}
+
+/** Ana sayfa ürün vitrini bölümü — carousel shortcode (kendi başlığını + kartlarını render eder). */
+function carouselBlockSection(block: StoreProductBlock, d: StoreDesign, bg: string): ElNode {
+  return section([column([shortcode(carouselShortcodeFrom(block))])], {
+    background_background: "classic",
+    background_color: bg,
+    padding: gap(64, 64),
+    content_width: "boxed",
+  });
+}
+
 /* ------------------------------------------------------------------ public API */
 
 /**
  * Satışa hazır ana sayfa layout'u (Elementor _elementor_data dizisi).
- * Sıra: Hero → USP şeridi → ürün blokları (dönüşümlü arka plan) → kategori/hakkımızda → CTA bandı.
+ * Sıra: Hero → USP şeridi → ürün vitrinleri (carousel, dönüşümlü arka plan) → kategori/hakkımızda → CTA bandı.
  */
 export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
   const sections: ElNode[] = [heroSection(plan, design)];
   if (plan.usps?.length) sections.push(uspSection(plan.usps, design));
 
   const blocks = plan.productBlocks?.length ? plan.productBlocks : [{ heading: "Çok Satanlar", shortcode: '[products limit="8" columns="4" orderby="popularity"]' }];
-  blocks.forEach((b, i) => sections.push(productBlockSection(b.heading, b.shortcode, design, i % 2 === 0 ? "#ffffff" : design.bg)));
+  blocks.forEach((b, i) => sections.push(carouselBlockSection(b, design, i % 2 === 0 ? "#ffffff" : design.bg)));
 
   sections.push(aboutSnippetSection(plan, design));
   if (plan.faq?.length) sections.push(faqSection(plan.faq, design));

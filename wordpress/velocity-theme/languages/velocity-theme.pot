@@ -350,3 +350,7 @@ msgstr ""
 #: velocity-theme
 msgid "Wishlist"
 msgstr ""
+
+#: velocity-theme
+msgid "Pages"
+msgstr ""

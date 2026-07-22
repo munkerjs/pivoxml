@@ -110,6 +110,8 @@ export interface StoreUsp {
 export interface StoreProductBlock {
   heading: string;
   shortcode: string; // ör. [products limit="8" columns="4" orderby="popularity"]
+  /** Opsiyonel: ana sayfa carousel'inde bu bloğu belirli ürün id'leriyle doldur (source="ids"). */
+  productIds?: string[];
 }
 
 /** İletişim / kurumsal bilgiler — yasal sayfalarda + iletişim sayfasında kullanılır. */
@@ -174,7 +176,7 @@ export interface BuildStep {
 }
 
 /** Kurulum fazları — istemci her fazı ayrı (kısa) istekle çağırır (nginx 504'ünü önlemek için). */
-export type BuildPhase = "provision" | "store" | "products" | "pages";
+export type BuildPhase = "provision" | "store" | "products" | "legal" | "pages" | "menus";
 
 /** Kurucunun tam çıktısı: tasarım + plan + şirket + ürün seçim kriteri + header/footer/wc. */
 export interface StoreBlueprint {

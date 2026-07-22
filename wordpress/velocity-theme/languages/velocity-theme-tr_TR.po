@@ -350,3 +350,7 @@ msgstr "Adet"
 #: velocity-theme
 msgid "Wishlist"
 msgstr "Favoriler"
+
+#: velocity-theme
+msgid "Pages"
+msgstr "Sayfalar"

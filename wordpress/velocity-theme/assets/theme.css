@@ -33,6 +33,26 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 .vt-acc-menu a { display: block; padding: 9px 12px; border-radius: 6px; font-size: 14px; text-decoration: none; color: var(--vt-text); }
 .vt-acc-menu a:hover { background: var(--vt-soft); color: var(--vt-accent); }
 
+/* ---------- Mobil sol offcanvas menü (Kategoriler / Sayfalar) ---------- */
+.vt-mmenu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 10000; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, visibility .2s; }
+.vt-mmenu { position: fixed; top: 0; left: 0; height: 100%; width: 330px; max-width: 86vw; background: #fff; z-index: 10001; transform: translateX(-100%); transition: transform .28s cubic-bezier(.4,0,.2,1), visibility .28s; visibility: hidden; display: flex; flex-direction: column; box-shadow: 8px 0 30px rgba(0,0,0,.16); }
+body.vt-mmenu-open .vt-mmenu-overlay { opacity: 1; visibility: visible; pointer-events: auto; }
+body.vt-mmenu-open .vt-mmenu { transform: none; visibility: visible; }
+.vt-mmenu-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--vt-line); font-family: var(--vt-font-h); font-weight: 800; font-size: 16px; }
+.vt-mmenu-close { background: none; border: 0; cursor: pointer; color: var(--vt-text); padding: 4px; line-height: 0; }
+.vt-mmenu-tabs { display: flex; border-bottom: 1px solid var(--vt-line); }
+.vt-mmenu-tab { flex: 1; background: none; border: 0; padding: 13px 8px; font-family: var(--vt-font-h); font-weight: 700; font-size: 14px; color: var(--vt-muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.vt-mmenu-tab.is-active { color: var(--vt-accent); border-bottom-color: var(--vt-accent); }
+.vt-mmenu-panel { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 0 24px; }
+.vt-mmenu-list, .vt-mmenu-cats .vt-cats-list, .vt-mmenu-cats .vt-subcats { list-style: none; margin: 0; padding: 0; }
+.vt-mmenu-list li, .vt-mmenu-cats li { border-bottom: 1px solid var(--vt-soft); }
+.vt-mmenu-list a, .vt-mmenu-cats a { display: block; padding: 13px 20px; text-decoration: none; font-size: 15px; color: var(--vt-text); }
+.vt-mmenu-list a:hover, .vt-mmenu-cats a:hover { background: var(--vt-soft); color: var(--vt-accent); }
+.vt-mmenu-cats .vt-subcats a, .vt-mmenu-list .sub-menu a { padding-left: 38px; font-size: 14px; color: var(--vt-muted); }
+.vt-mmenu-cats .vt-cats-empty { padding: 20px; color: var(--vt-muted); }
+body.admin-bar .vt-mmenu { top: 46px; height: calc(100% - 46px); }
+body.admin-bar .vt-mmenu-overlay { top: 46px; }
+
 /* ---------- Mobil alt sabit sekme çubuğu ---------- */
 .vt-mobtabs { display: none; }
 .vt-mobile-toggle--main { display: none; }
@@ -339,6 +359,10 @@ body.admin-bar .vt-hdr--sticky { top: 32px; }
   .vt-search { order: 3; flex-basis: 100%; max-width: none; }
   .vt-ic--account .vt-ic-label, .vt-cart-total { display: none; }
   .vt-topbar-promo { display: none; }
+  /* Mobilde GRİ TOPBAR ve kategori/menü barı GİZLİ → tüm menü sol offcanvas'ta (burger). Bug: üstteki
+     boşluk topbar'dan geliyordu; kaldırınca kayarken arka plan görünmez. */
+  .vt-topbar { display: none; }
+  .vt-hdr-nav { display: none; }
   /* Mobil ana satır: burger SOL · logo ORTA · sepet+hesabım SAĞ. Arama alt satır tam genişlik. */
   .vt-hdr-main .vt-wrap { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
   .vt-mobile-toggle--main { display: inline-flex; }
@@ -359,10 +383,6 @@ body.admin-bar .vt-hdr--sticky { top: 32px; }
   .vt-hdr-nav .vt-wrap { position: relative; }
   .vt-cats-btn { min-width: 0; padding: 13px 16px; }
   .vt-cats-btn span { display: none; }
-  .vt-nav { display: none; position: absolute; top: 100%; left: 0; right: 0; background: #fff; border-top: 1px solid var(--vt-line); box-shadow: 0 14px 26px rgba(0,0,0,.1); z-index: 998; }
-  body.vt-menu-open .vt-nav { display: block; }
-  .vt-nav-menu { flex-direction: column; align-items: stretch; gap: 0; padding: 8px 0; }
-  .vt-nav-menu a { padding: 12px 20px; }
   .vt-mobile-toggle { display: inline-flex; }
   .woocommerce ul.products { grid-template-columns: repeat(var(--vt-cols-mobile, 2), minmax(0,1fr)); gap: 14px; }
   .single-product div.product { grid-template-columns: 1fr; }

@@ -1,0 +1,143 @@
+/* Velocity Storefront — ürün VİTRİNİ carousel'i (yatay kayan şerit).
+   Masaüstü 6, tablet 3, mobil 2 ürün yan yana. Marka rengi: --vst-accent.
+   Tema ürün kartı stili korunur (ul.products li.product şablonu kullanılır);
+   burada yalnız yerleşim (flex + scroll-snap) ve ok butonları ele alınır. */
+
+.vst-carousel {
+	/* Sütun sayısı: masaüstü inline --vst-cols-desktop'tan gelir; tablet/mobil
+	   media query ile EZİLİR (inline değil, stil sayfasında set edilir ki media kazansın). */
+	--cols: var(--vst-cols-desktop, 6);
+	--gap: 16px;
+	position: relative;
+	margin: 0;
+}
+
+/* Başlık + ok butonları (WoodMart tarzı: başlık solda, oklar sağ üstte). */
+.vst-carousel-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 20px;
+}
+
+.vst-carousel-title {
+	margin: 0;
+	font-weight: 700;
+	line-height: 1.2;
+	/* Boyut/renk temadan/başlıktan gelsin; yalnız güvenli varsayılan. */
+}
+
+.vst-carousel-nav {
+	display: inline-flex;
+	gap: 8px;
+	flex: none;
+}
+
+.vst-carousel-btn {
+	width: 42px;
+	height: 42px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--vst-accent, #e11d48);
+	border-radius: 50%;
+	background: #fff;
+	color: var(--vst-accent, #e11d48);
+	cursor: pointer;
+	padding: 0;
+	line-height: 0;
+	transition: background-color .18s ease, color .18s ease, opacity .18s ease;
+}
+
+.vst-carousel-btn:hover {
+	background: var(--vst-accent, #e11d48);
+	color: #fff;
+}
+
+.vst-carousel-btn:focus-visible {
+	outline: 2px solid var(--vst-accent, #e11d48);
+	outline-offset: 2px;
+}
+
+.vst-carousel-btn:disabled {
+	opacity: .35;
+	cursor: default;
+	background: #fff;
+	color: var(--vst-accent, #e11d48);
+}
+
+/* Yatay kayan şerit — ul.products'ın tema ızgarasını flex'e çevir. */
+.vst-carousel-track {
+	display: flex !important;
+	flex-wrap: nowrap !important;
+	gap: var(--gap);
+	margin: 0 !important;
+	padding: 4px 0 !important;
+	list-style: none !important;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scroll-snap-type: x mandatory;
+	scroll-behavior: smooth;
+	-webkit-overflow-scrolling: touch;
+	/* Kaydırma çubuğunu gizle (oklar affordance sağlar). */
+	scrollbar-width: none;
+}
+
+.vst-carousel-track::-webkit-scrollbar {
+	display: none;
+}
+
+/* Bazı temaların ul.products clearfix pseudo-elementleri flex'i bozmasın. */
+.vst-carousel-track::before,
+.vst-carousel-track::after {
+	display: none !important;
+	content: none !important;
+}
+
+/* Her ürün kartı: sabit genişlik (tema width/float/margin'ini ez). */
+.vst-carousel-track > li.product,
+.vst-carousel-track > .product {
+	flex: 0 0 calc(100% / var(--cols) - var(--gap));
+	max-width: calc(100% / var(--cols) - var(--gap));
+	width: auto !important;
+	margin: 0 !important;
+	float: none !important;
+	clear: none !important;
+	scroll-snap-align: start;
+	box-sizing: border-box;
+}
+
+/* Kart içi görsel taşmasın. */
+.vst-carousel-track > li.product img,
+.vst-carousel-track > .product img {
+	max-width: 100%;
+	height: auto;
+}
+
+/* Tablet: 3 sütun. */
+@media (max-width: 1024px) {
+	.vst-carousel {
+		--cols: 3;
+	}
+}
+
+/* Mobil: 2 sütun. */
+@media (max-width: 600px) {
+	.vst-carousel {
+		--cols: 2;
+		--gap: 12px;
+	}
+
+	.vst-carousel-btn {
+		width: 38px;
+		height: 38px;
+	}
+}
+
+/* Hareket duyarlılığı: yumuşak kaydırmayı kapat. */
+@media (prefers-reduced-motion: reduce) {
+	.vst-carousel-track {
+		scroll-behavior: auto;
+	}
+}

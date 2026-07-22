@@ -21,6 +21,46 @@ function vt_header() {
 	echo '</header>';
 }
 
+/**
+ * Mobil sol offcanvas menü (WoodMart mantığı): burger → soldan kayar; 2 sekme — Kategoriler
+ * (mega-menü ağacı) + Sayfalar (birincil menü). wp_footer'da basılır; masaüstünde CSS ile gizli.
+ */
+add_action( 'wp_footer', 'vt_mobile_menu' );
+function vt_mobile_menu() {
+	if ( is_admin() ) {
+		return;
+	}
+	echo '<div class="vt-mmenu-overlay" hidden></div>';
+	echo '<aside class="vt-mmenu" aria-hidden="true" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">';
+	echo '<div class="vt-mmenu-head"><span>' . esc_html__( 'Menu', 'velocity-theme' ) . '</span>';
+	echo '<button type="button" class="vt-mmenu-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+
+	echo '<div class="vt-mmenu-tabs" role="tablist">';
+	echo '<button type="button" class="vt-mmenu-tab is-active" data-tab="cats">' . esc_html__( 'Categories', 'velocity-theme' ) . '</button>';
+	echo '<button type="button" class="vt-mmenu-tab" data-tab="pages">' . esc_html__( 'Pages', 'velocity-theme' ) . '</button>';
+	echo '</div>';
+
+	// Kategoriler sekmesi — mega-menü ağacı (categories menüsü ya da ürün kategorileri).
+	echo '<div class="vt-mmenu-panel vt-mmenu-cats" data-panel="cats">';
+	if ( has_nav_menu( 'categories' ) ) {
+		wp_nav_menu( array( 'theme_location' => 'categories', 'container' => false, 'menu_class' => 'vt-mmenu-list', 'depth' => 2, 'fallback_cb' => false ) );
+	} else {
+		echo vt_category_tree(); // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</div>';
+
+	// Sayfalar sekmesi — birincil menü (yoksa katalog yedeği).
+	echo '<div class="vt-mmenu-panel vt-mmenu-pages" data-panel="pages" hidden>';
+	if ( has_nav_menu( 'primary' ) ) {
+		wp_nav_menu( array( 'theme_location' => 'primary', 'container' => false, 'menu_class' => 'vt-mmenu-list', 'depth' => 2, 'fallback_cb' => false ) );
+	} else {
+		echo vt_fallback_menu(); // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</div>';
+
+	echo '</aside>';
+}
+
 /* ------------------------------------------------------------------ topbar */
 
 /**

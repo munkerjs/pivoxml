@@ -24,12 +24,23 @@
 		});
 
 		// Mobil menü
-		$(".vt-mobile-toggle").on("click", function (e) { e.preventDefault(); $body.toggleClass("vt-menu-open"); });
+		// Mobil sol offcanvas menü (Kategoriler/Sayfalar). Burger açar, overlay/kapat kapatır.
+		function openMmenu() { $body.addClass("vt-mmenu-open"); var a = document.querySelector(".vt-mmenu"); if (a) a.setAttribute("aria-hidden", "false"); }
+		function closeMmenu() { $body.removeClass("vt-mmenu-open"); var a = document.querySelector(".vt-mmenu"); if (a) a.setAttribute("aria-hidden", "true"); }
+		$body.on("click", ".vt-mobile-toggle", function (e) { e.preventDefault(); openMmenu(); });
+		$body.on("click", ".vt-mmenu-close, .vt-mmenu-overlay", function () { closeMmenu(); });
+		// Sekme geçişi (Kategoriler / Sayfalar)
+		$body.on("click", ".vt-mmenu-tab", function () {
+			var tab = $(this).data("tab");
+			$(".vt-mmenu-tab").removeClass("is-active");
+			$(this).addClass("is-active");
+			$(".vt-mmenu-panel").each(function () { this.hidden = $(this).data("panel") !== tab; });
+		});
 
 		// Sepet drawer
 		$body.on("click", ".vt-cart-toggle", function (e) { e.preventDefault(); openCart(); });
 		$body.on("click", ".vt-cart-close, .vt-cart-overlay", function () { closeCart(); });
-		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); $(".vt-cats").removeClass("open"); } });
+		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); $(".vt-cats").removeClass("open"); } });
 
 		// AJAX sepete-ekleme sonrası drawer aç (arşiv + tekil)
 		$body.on("added_to_cart", function () { openCart(); });

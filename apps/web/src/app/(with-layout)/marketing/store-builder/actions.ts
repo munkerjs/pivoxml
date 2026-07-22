@@ -382,41 +382,49 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     return done();
   }
 
-  // ---- Faz 4: Sayfalar + menü ----
-  if (opts.createPages) {
-    // UI etiketleri seçilen dile göre (TR mevzuat sayfaları/linkleri ayrıca Türkçe kalır).
-    const uiLang = bp.language ?? wc?.language ?? "tr_TR";
-    const t = uiStrings(uiLang);
-    await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: t.pageShop, status: "publish", wc_page: "shop" }); });
+  // NOT: Eski tek "pages" fazı AI yasal üretim (yavaş, 3 paralel çağrı) + Elementor + menüleri TEK
+  // istekte yapıyordu → nginx 300s'yi aşıp "Sayfalar+menü fazı zaman aşımı" veriyordu. Artık ÜÇ ayrı
+  // faz: legal (AI ağır) / pages (Elementor) / menus. Her biri kendi kısa isteğinde; biri patlarsa
+  // yalnız o faz "Tekrar Dene" ile yenilenir.
 
-    // Yasal/kurumsal sayfalar: AI ile UZUN + ÖZGÜN + dile duyarlı (Google için); AI yoksa statik şablon.
-    // TR mevzuat sayfaları (mesafeli satış/KVKK/iade/çerez) dil ne olursa olsun Türkçe kalır (legalContent içinde).
-    const legalLang = uiLang;
-    const aiLegal = await generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, legalLang).catch(() => null);
-    const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: legalLang, aiContent: aiLegal ?? undefined });
-    // "iletisim" statik sürümünü ATLA — aşağıda zengin Elementor sürümü (form+harita+WhatsApp) basılır.
-    const nonContact = pages.filter((pg) => pg.slug !== "iletisim");
-    await runStep(`Yasal + kurumsal sayfalar (${nonContact.length})`, async () => {
-      for (const pg of nonContact) {
-        await vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) });
-      }
-    });
+  const uiLang = bp.language ?? wc?.language ?? "tr_TR";
+  const t = uiStrings(uiLang);
 
-    // İletişim sayfası — Elementor: 2 sütun (bilgi kartı + form) + Google Haritalar + WhatsApp butonu.
-    await runStep("İletişim sayfası üretildi (Elementor)", async () => {
-      // Pro form yalnız ProElements kurulduğunda (provision) güvenilir → aksi halde html/mailto yedeği.
-      const contactData = buildContactPage(bp.company, { language: legalLang, design, social: bp.footer?.social, proForm: opts.provision });
-      const fallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
-      await vst("/page", { slug: "iletisim", title: t.pageContact, content: fallback, template: "header_footer", elementor_data: contactData, status: "publish", hide_title: true });
-    });
+  // ---- Faz 4a: Yasal + kurumsal sayfalar (AI — en yavaş faz, kendi isteğinde) ----
+  if (phase === "legal") {
+    if (opts.createPages) {
+      await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: t.pageShop, status: "publish", wc_page: "shop" }, 60_000); });
 
-    // Sipariş Takip — eklentinin shortcode'u (WooCommerce'in kendi doğrulaması + gerçek durum
-    // zaman çizelgesi). Shortcode 0.24.0'da geldi; eski eklentide sayfa düz metin basar → o sürümde
-    // ATLA (kullanıcı zaten "Eklenti doğrulandı" adımında güncelleme uyarısını görür).
+      // AI yasal üretimi ZAMAN SINIRLI (150s): dönmezse statik şablona düşer, kurulum takılmaz.
+      const aiLegal = await Promise.race([
+        generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, uiLang).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 150_000)),
+      ]);
+      const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined });
+      const nonContact = pages.filter((pg) => pg.slug !== "iletisim"); // iletişim Elementor sürümüyle basılır
+      await runStep(`Yasal + kurumsal sayfalar (${nonContact.length})${aiLegal ? " · AI" : " · şablon"}`, async () => {
+        for (const pg of nonContact) {
+          await vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) }, 60_000);
+        }
+      });
+
+      // İletişim — Elementor (2 sütun + Google Haritalar + WhatsApp).
+      await runStep("İletişim sayfası üretildi (Elementor)", async () => {
+        const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, proForm: opts.provision });
+        const fallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
+        await vst("/page", { slug: "iletisim", title: t.pageContact, content: fallback, template: "header_footer", elementor_data: contactData, status: "publish", hide_title: true }, 60_000);
+      });
+    }
+    return done();
+  }
+
+  // ---- Faz 4b: Ana sayfa + katalog + Sipariş Takip ----
+  if (phase === "pages") {
+    if (opts.createPages) {
     const trackStatus = await getVstStatus(cred).catch(() => ({ version: undefined as string | undefined }));
     if (!trackStatus.version || cmpVersion(trackStatus.version, "0.24.0") >= 0) {
       await runStep("Sipariş Takip sayfası", async () => {
-        await vst("/page", { slug: "siparis-takip", title: t.pageTracking, content: "[velocity_order_tracking]", status: "publish" });
+        await vst("/page", { slug: "siparis-takip", title: t.pageTracking, content: "[velocity_order_tracking]", status: "publish" }, 60_000);
       });
     } else {
       steps.push({ step: "Sipariş Takip sayfası atlandı", ok: false, detail: `eklenti v${trackStatus.version} — güncelleyip tekrar kurun` });
@@ -438,10 +446,16 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         { slug: "firsat-urunleri", title: t.catDeals, sc: '[featured_products limit="24" columns="4" paginate="true"]' },
       ];
       for (const c of cats) {
-        await vst("/page", { slug: c.slug, title: c.title, content: c.sc, status: "publish" });
+        await vst("/page", { slug: c.slug, title: c.title, content: c.sc, status: "publish" }, 60_000);
       }
     });
+    }
+    return done();
+  }
 
+  // ---- Faz 4c: Menüler (ana + kategoriler + üst şerit + footer) ----
+  if (phase === "menus") {
+    if (opts.createPages) {
     await runStep("Menü oluşturuldu", async () => {
       await vst("/menu", { name: "Ana Menü", location: "primary", items: menuOut(bp.header?.menu ?? []) });
     });
@@ -508,7 +522,10 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         await vst("/menu", { name: "Footer", location: "footer_menu", items: menuOut(bp.footer!.links) });
       });
     }
+    }
+    return done();
   }
+
   return done();
 }
 
