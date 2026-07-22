@@ -231,7 +231,11 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
           sef_url          = CASE WHEN m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
           weight           = CASE WHEN m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
           unit             = CASE WHEN m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
-          images           = CASE WHEN m.locked_fields ? 'images'           THEN m.images           ELSE p.images END,
+          -- Feed BOŞ görsel verirse (geçici XML hiccup / kısmi ingest) MSC görselini KORU. Aksi halde
+          -- p.images = '[]' mevcut görselleri silerdi (feed_products.images NOT NULL DEFAULT '[]').
+          images           = CASE WHEN m.locked_fields ? 'images'           THEN m.images
+                                  WHEN jsonb_array_length(COALESCE(p.images,'[]'::jsonb)) = 0 THEN m.images
+                                  ELSE p.images END,
           custom_values = COALESCE(m.custom_values, '{}'::jsonb) || COALESCE(p.custom_values, '{}'::jsonb),
           updated_at = now()
         FROM feed_products p

@@ -344,8 +344,10 @@ export async function refreshFromSupplier(id: string): Promise<{ ok: boolean; sy
   try {
     // 1) Kaynak feed ürününü (feed_products, son çekim) MSC'ye yeniden uygula — kilitli alanlara dokunmaz.
     await propagateFeedToMscs(tid, msc.feedId, id);
-    // 2) Yayındaki sitelere ZORLA gönder (forceContent=true → görsel dahil tüm içerik + fiyat/stok).
+    // 2) Yayındaki sitelere içeriği ZORLA gönder (forceContent=true → görsel dahil içerik).
     const sync = await resyncPublishedFull(id, true);
+    // Push BAŞARISIZ olsa bile "başarılı" dememeli (buton zaten kırık galeriyi kurtarmak için basılıyor).
+    if (sync.failed > 0) return { ok: false, synced: sync.updated, error: `${sync.failed} sitede güncelleme başarısız (site erişilemez / API anahtarı?).` };
     return { ok: true, synced: sync.updated };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

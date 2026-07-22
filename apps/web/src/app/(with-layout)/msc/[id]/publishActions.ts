@@ -523,6 +523,9 @@ export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products:
 
 /** MSC kaydedilince / AI içerik üretince: yayındaki TÜM sitelerde seçili updateFields'lerin TAMAMINI (fiyat, stok,
  *  ad, açıklamalar, SEO, görsel, kategori, marka…) yeniden gönderir. Her yayın kendi kayıtlı ayarlarıyla. */
+/** forceContent'te KOŞULSUZ gönderilen içerik alanları (fiyat/stok/kategori HARİÇ — yayın filtresinde). */
+const FORCE_CONTENT_FIELDS = ["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images"];
+
 export async function resyncPublishedFull(mscId: string, forceContent = false): Promise<{ ok: boolean; updated: number; failed: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, updated: 0, failed: 0 };
@@ -560,9 +563,13 @@ export async function resyncPublishedFull(mscId: string, forceContent = false): 
       saleEnabled: pub.saleEnabled, salePercent: pub.salePercent ?? "",
       saleFrom: pub.saleFrom ? new Date(pub.saleFrom).toISOString() : "", saleTo: pub.saleTo ? new Date(pub.saleTo).toISOString() : "",
       externalSku: pub.externalSku, quantityUnitId: pub.quantityUnitId, taxCategoryId: pub.taxCategoryId,
-      // forceContent: yayının seçili alan filtresini yok say → görsel dahil TÜM içerik gider
-      // ("Tedarikçiden Anında Güncelle": sitedeki eksik/bozuk görseli feed'den geri getirmek için).
-      updateFields: forceContent ? null : pub.updateFields,
+      // forceContent: İÇERİK alanlarını (görsel/açıklama/ad/ağırlık/SEO) GARANTİ gönder, ama fiyat/stok/
+      // kategori/marka gibi yayına-özel alanları yayının kendi filtresine BIRAK — kullanıcı bir sitede
+      // fiyatı manuel yönetiyorsa "Tedarikçiden Güncelle" onu ezmesin (footgun). updateFields null ise
+      // (hepsi) null kalır.
+      updateFields: forceContent
+        ? (pub.updateFields === null ? null : [...new Set([...pub.updateFields, ...FORCE_CONTENT_FIELDS])])
+        : pub.updateFields,
     };
     const r = await publishToChannel(mscId, pub.channelId, s);
     if (r.ok) updated++; else failed++;
