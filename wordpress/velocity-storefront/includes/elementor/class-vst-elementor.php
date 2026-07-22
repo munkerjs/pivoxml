@@ -27,10 +27,22 @@ class VST_Elementor {
 	/** Modern kayıt API'sinin geldiği minimum Elementor sürümü. */
 	const MIN_ELEMENTOR = '3.5.0';
 
+	/** Paylaşılan widget stili (Kategori Vitrini/Fayda Kutuları/Banner). Widget'lar get_style_depends ile ister. */
+	const HANDLE = 'vst-widgets';
+
 	public function hooks() {
 		// Bu kancalar YALNIZ Elementor aktifken tetiklenir → Elementor yoksa sessizce hiçbir şey yapılmaz.
 		add_action( 'elementor/elements/categories_registered', array( $this, 'register_category' ) );
 		add_action( 'elementor/widgets/register', array( $this, 'register_widgets' ) );
+		// Stil handle'ı her zaman kayıtlı olsun (Elementor get_style_depends ile enqueue eder).
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'register_assets' ) );
+	}
+
+	/** Paylaşılan widget stilini kaydet (idempotent). */
+	public static function register_assets() {
+		if ( ! wp_style_is( self::HANDLE, 'registered' ) ) {
+			wp_register_style( self::HANDLE, VST_URL . 'assets/widgets.css', array(), VST_VERSION );
+		}
 	}
 
 	/**
@@ -55,8 +67,17 @@ class VST_Elementor {
 	 */
 	public function register_widgets( $widgets_manager ) {
 		require_once VST_DIR . 'includes/elementor/class-vst-widget-base.php';
-		require_once VST_DIR . 'includes/elementor/widgets/class-vst-widget-products.php';
 
-		$widgets_manager->register( new VST_Widget_Products() );
+		$widgets = array(
+			'class-vst-widget-products.php'   => 'VST_Widget_Products',
+			'class-vst-widget-categories.php' => 'VST_Widget_Categories',
+			'class-vst-widget-infobox.php'    => 'VST_Widget_Infobox',
+			'class-vst-widget-banner.php'     => 'VST_Widget_Banner',
+		);
+
+		foreach ( $widgets as $file => $class ) {
+			require_once VST_DIR . 'includes/elementor/widgets/' . $file;
+			$widgets_manager->register( new $class() );
+		}
 	}
 }

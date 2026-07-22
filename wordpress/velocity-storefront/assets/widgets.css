@@ -1,0 +1,193 @@
+/* Velocity Storefront — native Elementor widget'larının ortak stili.
+   Marka renkleri/çizgi/yumuşak zemin temanın global CSS değişkenlerinden (--vt-*) gelir;
+   tema yoksa güvenli fallback'ler kullanılır. Sütun sayısı --cols (Elementor responsive
+   kontrolü {{WRAPPER}} seçicisiyle her kırılıma set eder). */
+
+/* ============================================================ Kategori Vitrini */
+.vst-cats {
+	display: grid;
+	grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+	gap: 16px;
+	margin: 0;
+	padding: 0;
+}
+
+.vst-cat-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 10px;
+	padding: 16px;
+	background: #fff;
+	border: 1px solid var(--vt-line, #e5e7eb);
+	border-radius: var(--vt-radius, 12px);
+	text-decoration: none;
+	transition: box-shadow .2s ease, transform .2s ease;
+}
+
+.vst-cat-card:hover {
+	box-shadow: 0 14px 34px rgba(0, 0, 0, .10);
+	transform: translateY(-3px);
+}
+
+.vst-cat-card img {
+	width: 100%;
+	aspect-ratio: 1 / 1;
+	object-fit: contain;
+	background: #fff;
+	border-radius: 8px;
+}
+
+.vst-cat-name {
+	font-family: var(--vt-font-b, inherit);
+	font-weight: 600;
+	font-size: 15px;
+	line-height: 1.3;
+	color: var(--vt-text, #1f2937);
+}
+
+.vst-cat-count {
+	font-size: 13px;
+	color: var(--vt-muted, #6b7280);
+}
+
+/* ============================================================ Fayda Kutuları */
+.vst-infoboxes {
+	display: grid;
+	grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+	gap: 20px;
+}
+
+.vst-infobox {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 22px;
+	background: var(--vt-soft, #f5f7f8);
+	border-radius: var(--vt-radius, 12px);
+}
+
+.vst-infoboxes[data-align="center"] .vst-infobox {
+	align-items: center;
+	text-align: center;
+}
+
+.vst-infobox-icon {
+	font-size: 34px;
+	line-height: 1;
+	color: var(--vt-accent, #2c428b);
+}
+
+.vst-infobox-icon svg {
+	width: 36px;
+	height: 36px;
+	fill: currentColor;
+}
+
+.vst-infobox-icon img {
+	width: 40px;
+	height: 40px;
+	object-fit: contain;
+}
+
+.vst-infobox-title {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--vt-text, #1f2937);
+}
+
+.vst-infobox-text {
+	font-size: 14px;
+	line-height: 1.6;
+	color: var(--vt-muted, #6b7280);
+}
+
+/* ============================================================ Banner */
+.vst-banner {
+	position: relative;
+	display: flex;
+	min-height: 320px;
+	padding: 40px;
+	background-size: cover;
+	background-position: center;
+	background-repeat: no-repeat;
+	border-radius: var(--vt-radius, 12px);
+	overflow: hidden;
+}
+
+.vst-banner-ov {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .12));
+}
+
+.vst-banner-in {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-width: 560px;
+	color: #fff;
+}
+
+/* Yatay hizalama */
+.vst-banner[data-halign="center"] { justify-content: center; }
+.vst-banner[data-halign="center"] .vst-banner-in { align-items: center; text-align: center; }
+.vst-banner[data-halign="right"] { justify-content: flex-end; }
+.vst-banner[data-halign="right"] .vst-banner-in { align-items: flex-end; text-align: right; }
+
+/* Dikey hizalama */
+.vst-banner[data-valign="top"] { align-items: flex-start; }
+.vst-banner[data-valign="middle"] { align-items: center; }
+.vst-banner[data-valign="bottom"] { align-items: flex-end; }
+
+.vst-banner-eyebrow {
+	text-transform: uppercase;
+	letter-spacing: .08em;
+	font-size: 13px;
+	font-weight: 600;
+	opacity: .9;
+}
+
+.vst-banner-heading {
+	margin: 0;
+	font-size: 30px;
+	font-weight: 800;
+	line-height: 1.15;
+}
+
+.vst-banner-text {
+	font-size: 16px;
+	line-height: 1.55;
+	opacity: .95;
+}
+
+.vst-banner-btn {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
+	padding: 12px 22px;
+	background: var(--vt-accent, #2c428b);
+	color: #fff;
+	font-weight: 600;
+	border-radius: 999px;
+	text-decoration: none;
+	transition: opacity .2s ease;
+}
+
+.vst-banner-btn:hover { opacity: .9; }
+.vst-banner[data-halign="center"] .vst-banner-btn { align-self: center; }
+.vst-banner[data-halign="right"] .vst-banner-btn { align-self: flex-end; }
+
+@media (max-width: 600px) {
+	/* min-height mobil değeri widget'ın responsive kontrolünden gelir (Elementor yüksek özgüllüklü
+	   kural üretir); burada tekrar etmek ölü kural olurdu. Yalnız Elementor'un dokunmadıkları: */
+	.vst-banner { padding: 28px; }
+	.vst-banner-heading { font-size: 24px; }
+}
