@@ -115,6 +115,27 @@
 	height: auto;
 }
 
+/* Izgara düzeni (layout="grid"): kayan şerit yerine sabit ızgara — ok yok, snap yok.
+   Kart chrome'u (kenarlık/görsel/başlık/fiyat/buton) yine temadan gelir. */
+.vst-carousel .vst-carousel-track.is-grid {
+	display: grid !important;
+	/* Özgüllük (0,3,0) + !important: track `products` sınıfını da taşıdığından, bir `.woocommerce`
+	   atası varsa tema ızgara kuralı `.woocommerce ul.products` (0,2,1) sütun/gap'i ezerdi
+	   (--cols yerine --vt-cols okurdu → kullanıcının sütun ayarı yok sayılırdı). Bunu engelle. */
+	grid-template-columns: repeat(var(--cols), minmax(0, 1fr)) !important;
+	gap: var(--gap) !important;
+	overflow: visible;
+	scroll-snap-type: none;
+	padding: 4px 0 !important;
+}
+
+.vst-carousel-track.is-grid > li.product,
+.vst-carousel-track.is-grid > .product {
+	flex: none;
+	max-width: none;
+	scroll-snap-align: none;
+}
+
 /* Tablet: 3 sütun. */
 @media (max-width: 1024px) {
 	.vst-carousel {
