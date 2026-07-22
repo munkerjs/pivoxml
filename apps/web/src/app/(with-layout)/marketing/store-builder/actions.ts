@@ -65,6 +65,29 @@ export async function recheckPlugin(channelId: string): Promise<{ installed: boo
   return { installed: st.installed, version: st.version, appPassword: cred.authMethod === "app_password", wcActive: st.wcActive, error: st.error };
 }
 
+/** Sihirbaz yapılandırmasını (blueprint) siteye KAYDET — sonradan dönüp tema rengi/font/menü vb.
+ *  düzenleyip yeniden uygulanabilsin. Kurulumdan sonra otomatik çağrılır. */
+export async function saveStoreBlueprint(channelId: string, blueprint: StoreBlueprint): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  try {
+    await setChannelSettings(tid, channelId, { storeBlueprint: blueprint, storeBlueprintAt: new Date().toISOString() });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Siteye kayıtlı son yapılandırmayı yükle (varsa) — sihirbaza kaldığı yerden dönmek için. */
+export async function getStoreBlueprint(channelId: string): Promise<{ ok: boolean; blueprint?: StoreBlueprint; savedAt?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false };
+  try {
+    const { rows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site" });
+    const ch = rows.find((r) => r.id === channelId);
+    const bp = ch?.settings?.storeBlueprint as StoreBlueprint | undefined;
+    return { ok: !!bp, blueprint: bp, savedAt: ch?.settings?.storeBlueprintAt as string | undefined };
+  } catch { return { ok: false }; }
+}
+
 /** Ürünler adımı: "Yayınlanan Ürünler" gridindeki gibi detaylı filtreyle ürün ara.
  *  Yalnız YAYINLANMIŞ (sold) + İŞLEM BEKLEYEN (sold:no) ürünler; çöptekiler HARİÇ (trashed sabit hariç). */
 export async function searchWizardProducts(q: WizardProductQuery): Promise<{ items: WizardProduct[]; total: number }> {

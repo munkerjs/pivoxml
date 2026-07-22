@@ -31,6 +31,10 @@ export interface ChannelSettings {
   velocityPlugin?: { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; theme?: string; checkedAt?: string };
   /** Site tasarımı: seçili marka kiti (palet id) + şablon stili + özelleştirilmiş renkler. */
   brandKit?: { kitId?: string; template?: string; accent?: string; primary?: string; bg?: string; text?: string };
+  /** AI Mağaza Kurucu'da bu siteye uygulanan son yapılandırma (blueprint JSON) — sihirbaza dönüp
+   *  tema rengi/font/menü vb. düzenlenip yeniden uygulanabilir. `unknown`: db bağımlılığı SaaS tipine sızmasın. */
+  storeBlueprint?: unknown;
+  storeBlueprintAt?: string;
 }
 
 export interface ChannelRow {

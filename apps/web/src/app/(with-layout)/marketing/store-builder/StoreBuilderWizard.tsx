@@ -17,7 +17,7 @@ import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { STORE_LANGUAGES, STORE_CURRENCIES } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc } from "@/lib/storefront/design";
-import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories } from "./actions";
+import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode } from "@/lib/storefront/types";
 import type { StoreThemeChoice } from "@/lib/storefront/theme";
@@ -30,6 +30,11 @@ const THEME_CHOICES: { value: StoreThemeChoice; label: string; hint: string }[] 
   { value: "velocity", label: "Velocity Storefront (önerilen)", hint: "Kendi temamız — WoodMart tarzı header/mega-menü, sağdan sepet, ürün detayı; marka renkleriniz otomatik uygulanır." },
   { value: "astra", label: "Astra", hint: "Klasik seçenek. Header/footer/sepet görünümünü eklenti üstlenir." },
 ];
+function cmpVer(a: string, b: string): number {
+  const pa = a.split(".").map((x) => parseInt(x, 10) || 0), pb = b.split(".").map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) { const d = (pa[i] ?? 0) - (pb[i] ?? 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
 const PHASE_LABEL: Record<BuildPhase, string> = { provision: "Stack kurulumu", store: "Mağaza ayarları", products: "Ürünler + kategoriler", pages: "Sayfalar + menü" };
 const STEPS = [
   { id: "start", label: "Başlangıç", icon: Sparkles },
@@ -153,6 +158,12 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
     if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak.${resetFirst ? " ÖNCE mevcut kurucu sayfaları + menüler SİLİNECEK." : ""} Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
+    // Eklenti sürüm kapısı: tema kurulumu (ensure_theme_from_zip) + yeni ayarlar 0.24.0'da geldi.
+    // Daha eski eklentide tema WordPress Theme_Upgrader ile kurulur → "style.css eksik" hatası verir.
+    const st = await recheckPlugin(channelId).catch(() => null);
+    if (st?.version && cmpVer(st.version, "0.24.0") < 0) {
+      if (!(await confirmDialog({ title: "Eklenti güncel değil", text: `Bu sitede Velocity Storefront v${st.version} kurulu. Tema kurulumu ve yeni özellikler için en az v0.24.0 gerekir (eski sürüm "style.css eksik" hatası verir). Önce eklentiyi güncelleyin. Yine de devam edilsin mi?`, confirmText: "Yine de dene" }))) return;
+    }
     setBuilding(true); setSteps([]); setFailedPhases([]);
     // Temiz kurulum: önce önceki artefaktları sil (kullanıcı istediyse).
     if (resetFirst) {
@@ -178,8 +189,18 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       }
     }
     setBuilding(false);
+    // Yapılandırmayı siteye kaydet → sonradan sihirbaza dönüp tema rengi/font/menü düzenlenebilir.
+    saveStoreBlueprint(channelId, bp).catch(() => {});
     if (!hadError) toast.success("Mağaza kuruldu 🎉");
     else toast.error("Kurulum tamamlandı, bazı adımlar başarısız — listeye bakın.");
+  };
+
+  /** Bu siteye kayıtlı son yapılandırmayı yükle (tema rengi/font/menü vb. düzenlemek için). */
+  const loadSaved = async () => {
+    if (!channelId) { toast.error("Önce site seçin."); return; }
+    const r = await getStoreBlueprint(channelId);
+    if (r.ok && r.blueprint) { setBp(withStoreDefaults(r.blueprint)); setStep(1); toast.success("Kayıtlı yapılandırma yüklendi — düzenleyip yeniden kurabilirsiniz."); }
+    else toast.error("Bu site için kayıtlı yapılandırma yok.");
   };
 
   /** Yalnız BAŞARISIZ bir fazı yeniden çalıştır — tüm kurulumu baştan yapmadan (fazlar idempotent). */
@@ -322,6 +343,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                   ? <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600"><Check className="size-3.5" /> Eklenti kurulu — kuruluma hazır</span>
                   : <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive"><AlertTriangle className="size-3.5" /> {selChannel.appPassword ? "Eklenti tespit edilmedi" : "App Password değil"}</span>}
                 <Button variant="outline" size="sm" onClick={recheck} disabled={checkingPlugin}>{checkingPlugin ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Eklentiyi Kontrol Et</Button>
+                <Button variant="outline" size="sm" onClick={loadSaved} title="Bu siteye daha önce uygulanmış yapılandırmayı yükle (tema rengi/font/menü vb. düzenlemek için)"><Settings2 className="size-4" /> Kayıtlı Yapılandırmayı Yükle</Button>
               </div>
             )}
             {selChannel && !selChannel.appPassword && <Warn danger>Bu site ck/cs (WooCommerce API) ile bağlı. Kurucu özel REST uçlarını yalnız <strong>Application Password</strong> ile çalıştırabilir — siteyi App Password ile yeniden bağlayın.</Warn>}
