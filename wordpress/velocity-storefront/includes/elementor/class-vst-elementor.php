@@ -38,10 +38,14 @@ class VST_Elementor {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'register_assets' ) );
 	}
 
-	/** Paylaşılan widget stilini kaydet (idempotent). */
+	/** Paylaşılan widget stili + JS'ini kaydet (idempotent). Aynı 'vst-widgets' handle'ı stil VE
+	 *  script için ayrı registry'lerde kullanılır (Geri Sayım tik'i + Sekmeli Ürünler geçişi). */
 	public static function register_assets() {
 		if ( ! wp_style_is( self::HANDLE, 'registered' ) ) {
 			wp_register_style( self::HANDLE, VST_URL . 'assets/widgets.css', array(), VST_VERSION );
+		}
+		if ( ! wp_script_is( self::HANDLE, 'registered' ) ) {
+			wp_register_script( self::HANDLE, VST_URL . 'assets/widgets.js', array(), VST_VERSION, true );
 		}
 	}
 
@@ -69,10 +73,12 @@ class VST_Elementor {
 		require_once VST_DIR . 'includes/elementor/class-vst-widget-base.php';
 
 		$widgets = array(
-			'class-vst-widget-products.php'   => 'VST_Widget_Products',
-			'class-vst-widget-categories.php' => 'VST_Widget_Categories',
-			'class-vst-widget-infobox.php'    => 'VST_Widget_Infobox',
-			'class-vst-widget-banner.php'     => 'VST_Widget_Banner',
+			'class-vst-widget-products.php'       => 'VST_Widget_Products',
+			'class-vst-widget-categories.php'     => 'VST_Widget_Categories',
+			'class-vst-widget-infobox.php'        => 'VST_Widget_Infobox',
+			'class-vst-widget-banner.php'         => 'VST_Widget_Banner',
+			'class-vst-widget-countdown.php'      => 'VST_Widget_Countdown',
+			'class-vst-widget-products-tabs.php'  => 'VST_Widget_Products_Tabs',
 		);
 
 		foreach ( $widgets as $file => $class ) {

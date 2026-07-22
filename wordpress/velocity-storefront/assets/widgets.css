@@ -191,3 +191,95 @@
 	.vst-banner { padding: 28px; }
 	.vst-banner-heading { font-size: 24px; }
 }
+
+/* ============================================================ Geri Sayım */
+.vst-cd-title {
+	margin: 0 0 12px;
+	font-size: 18px;
+	font-weight: 700;
+	color: var(--vt-text, #1f2937);
+}
+
+.vst-countdown {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.vst-countdown[data-align="center"] {
+	justify-content: center;
+}
+
+.vst-cd-unit {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 66px;
+	padding: 12px 10px;
+	background: var(--vt-soft, #f5f7f8);
+	border-radius: var(--vt-radius, 12px);
+}
+
+.vst-cd-num {
+	font-size: 30px;
+	font-weight: 800;
+	line-height: 1;
+	color: var(--vt-accent, #2c428b);
+	font-variant-numeric: tabular-nums;
+}
+
+.vst-cd-lbl {
+	margin-top: 4px;
+	font-size: 12px;
+	text-transform: uppercase;
+	letter-spacing: .04em;
+	color: var(--vt-muted, #6b7280);
+}
+
+.vst-cd-expired {
+	font-size: 18px;
+	font-weight: 600;
+	color: var(--vt-text, #1f2937);
+}
+
+/* ============================================================ Sekmeli Ürünler */
+.vst-ptabs-nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 18px;
+	border-bottom: 1px solid var(--vt-line, #e5e7eb);
+}
+
+.vst-ptabs-tab {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	padding: 10px 14px;
+	margin-bottom: -1px;
+	font-family: inherit;
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--vt-muted, #6b7280);
+	cursor: pointer;
+	border-bottom: 2px solid transparent;
+	transition: color .15s ease, border-color .15s ease;
+}
+
+.vst-ptabs-tab:hover {
+	color: var(--vt-text, #1f2937);
+}
+
+.vst-ptabs-tab.is-active {
+	color: var(--vt-accent, #2c428b);
+	border-bottom-color: var(--vt-accent, #2c428b);
+}
+
+/* JS yoksa ilk panel görünür (progressive enhancement); JS varsa aktif panel. */
+.vst-ptabs-panel {
+	display: none;
+}
+
+.vst-ptabs-panel.is-active {
+	display: block;
+}
