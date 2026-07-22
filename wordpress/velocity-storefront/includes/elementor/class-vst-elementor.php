@@ -79,6 +79,9 @@ class VST_Elementor {
 			'class-vst-widget-banner.php'         => 'VST_Widget_Banner',
 			'class-vst-widget-countdown.php'      => 'VST_Widget_Countdown',
 			'class-vst-widget-products-tabs.php'  => 'VST_Widget_Products_Tabs',
+			'class-vst-widget-slider.php'         => 'VST_Widget_Slider',
+			'class-vst-widget-brands.php'         => 'VST_Widget_Brands',
+			'class-vst-widget-size-guide.php'     => 'VST_Widget_Size_Guide',
 		);
 
 		foreach ( $widgets as $file => $class ) {

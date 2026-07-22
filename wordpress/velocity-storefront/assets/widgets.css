@@ -283,3 +283,81 @@
 .vst-ptabs-panel.is-active {
 	display: block;
 }
+
+/* ============================================================ Hero Slider */
+.vst-slider { position: relative; overflow: hidden; border-radius: var(--vt-radius-lg, 14px); }
+.vst-slider-track { display: flex; transition: transform .5s cubic-bezier(.4, 0, .2, 1); will-change: transform; }
+.vst-slide {
+	position: relative; flex: 0 0 100%; min-width: 100%; min-height: 460px; display: flex; padding: 48px;
+	background-size: cover; background-position: center; background-repeat: no-repeat;
+}
+.vst-slide-ov { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .12)); }
+.vst-slide-in { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px; max-width: 560px; color: #fff; }
+.vst-slide[data-halign="center"] { justify-content: center; }
+.vst-slide[data-halign="center"] .vst-slide-in { align-items: center; text-align: center; }
+.vst-slide[data-halign="right"] { justify-content: flex-end; }
+.vst-slide[data-halign="right"] .vst-slide-in { align-items: flex-end; text-align: right; }
+.vst-slide[data-valign="top"] { align-items: flex-start; }
+.vst-slide[data-valign="middle"] { align-items: center; }
+.vst-slide[data-valign="bottom"] { align-items: flex-end; }
+.vst-slide-eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 14px; font-weight: 600; opacity: .92; }
+.vst-slide-heading { margin: 0; font-size: 40px; font-weight: 800; line-height: 1.1; }
+.vst-slide-text { margin: 0; font-size: 17px; line-height: 1.5; opacity: .95; }
+.vst-slide-btn {
+	align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 13px 26px;
+	background: var(--vt-accent, #2c428b); color: #fff; font-weight: 600; border-radius: var(--vt-radius-pill, 999px);
+	text-decoration: none; transition: filter var(--vt-transition, .2s ease), transform var(--vt-transition, .2s ease);
+}
+.vst-slide-btn:hover { filter: brightness(.94); transform: translateY(-1px); }
+.vst-slide[data-halign="center"] .vst-slide-btn { align-self: center; }
+.vst-slide[data-halign="right"] .vst-slide-btn { align-self: flex-end; }
+.vst-slider-arrow {
+	position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: inline-flex;
+	align-items: center; justify-content: center; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .9);
+	color: #111827; cursor: pointer; box-shadow: var(--vt-shadow-md, 0 6px 18px rgba(17, 24, 39, .08));
+	transition: background-color var(--vt-transition, .2s ease); z-index: 2;
+}
+.vst-slider-arrow:hover { background: #fff; }
+.vst-slider-arrow[data-dir="prev"] { left: 16px; }
+.vst-slider-arrow[data-dir="next"] { right: 16px; }
+.vst-slider-dots { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 2; }
+.vst-slider-dot { width: 10px; height: 10px; padding: 0; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .55); cursor: pointer; transition: background-color var(--vt-transition, .2s ease); }
+.vst-slider-dot.is-active { background: #fff; }
+@media (max-width: 600px) {
+	.vst-slide { padding: 28px; }
+	.vst-slide-heading { font-size: 28px; }
+	.vst-slide-text { font-size: 15px; }
+}
+
+/* ============================================================ Markalar */
+.vst-brands { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 14px; }
+.vst-brand {
+	display: flex; align-items: center; justify-content: center; padding: 18px; background: #fff;
+	border: 1px solid var(--vt-line, #e5e7eb); border-radius: var(--vt-radius, 10px);
+	transition: box-shadow var(--vt-transition, .2s ease), transform var(--vt-transition, .2s ease);
+}
+.vst-brand:hover { box-shadow: var(--vt-shadow-md, 0 6px 18px rgba(17, 24, 39, .08)); transform: translateY(-2px); }
+.vst-brand img { max-width: 100%; max-height: 54px; width: auto; object-fit: contain; }
+.vst-brands.is-grayscale .vst-brand img { filter: grayscale(1); opacity: .7; transition: filter var(--vt-transition, .2s ease), opacity var(--vt-transition, .2s ease); }
+.vst-brands.is-grayscale .vst-brand:hover img { filter: grayscale(0); opacity: 1; }
+
+/* ============================================================ Beden Rehberi + Modal */
+.vst-sg-btn {
+	display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; background: var(--vt-soft, #f5f7f8);
+	border: 1px solid var(--vt-line, #e5e7eb); border-radius: var(--vt-radius, 10px); font: inherit; font-weight: 600;
+	color: var(--vt-text, #1f2937); cursor: pointer;
+	transition: border-color var(--vt-transition, .2s ease), color var(--vt-transition, .2s ease);
+}
+.vst-sg-btn:hover { border-color: var(--vt-accent, #2c428b); color: var(--vt-accent, #2c428b); }
+
+.vst-modal { position: fixed; inset: 0; z-index: 100000; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(17, 24, 39, .55); }
+.vst-modal.is-open { display: flex; }
+.vst-modal-box { background: #fff; border-radius: var(--vt-radius-lg, 14px); box-shadow: var(--vt-shadow-lg, 0 16px 40px rgba(17, 24, 39, .12)); max-width: 640px; width: 100%; max-height: 85vh; overflow: auto; }
+.vst-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--vt-line, #e5e7eb); position: sticky; top: 0; background: #fff; }
+.vst-modal-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--vt-text, #1f2937); }
+.vst-modal-close { margin-left: auto; background: none; border: 0; color: var(--vt-muted, #6b7280); cursor: pointer; padding: 4px; line-height: 0; border-radius: var(--vt-radius-sm, 6px); }
+.vst-modal-close:hover { color: var(--vt-text, #1f2937); background: var(--vt-soft, #f5f7f8); }
+.vst-modal-body { padding: 22px; }
+.vst-sg-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.vst-sg-table th, .vst-sg-table td { border: 1px solid var(--vt-line, #e5e7eb); padding: 10px 12px; text-align: center; }
+.vst-sg-table thead th { background: var(--vt-soft, #f5f7f8); font-weight: 700; }
