@@ -167,8 +167,12 @@ class VST_Carousel {
 			wc_set_loop_prop( 'is_paginated', false );
 		}
 
-		// Global $post'u koru; loop bittikten sonra geri yükle.
-		$orig_post = isset( $GLOBALS['post'] ) ? $GLOBALS['post'] : null;
+		// Global $post VE $product'ı koru; loop bittikten sonra geri yükle. ($product'ı da geri
+		// yüklemezsek carousel'in SON ürününe takılı kalır; shortcode ürün açıklamasına konursa
+		// woocommerce_output_related_products/upsell $GLOBALS['product']'ı okuyup yanlış ürüne göre hesaplar.
+		// wp_reset_postdata() global $product'a DOKUNMAZ.)
+		$orig_post    = isset( $GLOBALS['post'] ) ? $GLOBALS['post'] : null;
+		$orig_product = isset( $GLOBALS['product'] ) ? $GLOBALS['product'] : null;
 
 		ob_start();
 		?>
@@ -208,7 +212,8 @@ class VST_Carousel {
 		<?php
 
 		// Global durumu geri yükle (sayfanın kalanını bozmamak için).
-		$GLOBALS['post'] = $orig_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['post']    = $orig_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$GLOBALS['product'] = $orig_product; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		wp_reset_postdata();
 		if ( function_exists( 'wc_reset_loop' ) ) {
 			wc_reset_loop();

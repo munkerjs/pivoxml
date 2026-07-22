@@ -30,7 +30,10 @@ function vt_mobile_menu() {
 	if ( is_admin() ) {
 		return;
 	}
-	echo '<div class="vt-mmenu-overlay" hidden></div>';
+	// Perde görünürlüğü CSS'te body.vt-mmenu-open ile yönetilir — `hidden` KULLANILMAZ (aksi halde
+	// [hidden]{display:none} yüzünden karartma hiç görünmez + dışarı-tıklayarak-kapatma ölü kalırdı;
+	// sepet perdesindeki aynı tuzak). Bkz. vt-cart-overlay.
+	echo '<div class="vt-mmenu-overlay"></div>';
 	echo '<aside class="vt-mmenu" aria-hidden="true" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">';
 	echo '<div class="vt-mmenu-head"><span>' . esc_html__( 'Menu', 'velocity-theme' ) . '</span>';
 	echo '<button type="button" class="vt-mmenu-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
