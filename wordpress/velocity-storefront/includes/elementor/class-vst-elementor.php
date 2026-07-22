@@ -88,6 +88,9 @@ class VST_Elementor {
 			'class-vst-widget-accordion.php'      => 'VST_Widget_Accordion',
 			'class-vst-widget-toggle.php'         => 'VST_Widget_Toggle',
 			'class-vst-widget-content-tabs.php'   => 'VST_Widget_Content_Tabs',
+			'class-vst-widget-testimonials.php'   => 'VST_Widget_Testimonials',
+			'class-vst-widget-pricing.php'        => 'VST_Widget_Pricing',
+			'class-vst-widget-social.php'         => 'VST_Widget_Social',
 		);
 
 		foreach ( $widgets as $file => $class ) {

@@ -408,3 +408,54 @@
 .vst-acc-body { padding: 0 18px 18px; font-size: 14.5px; line-height: 1.7; color: var(--vt-muted, #6b7280); }
 .vst-acc-body > :first-child { margin-top: 0; }
 .vst-acc-body > :last-child { margin-bottom: 0; }
+
+/* ============================================================ Müşteri Yorumları */
+.vst-testimonials { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 20px; }
+.vst-testimonial {
+	display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 24px; background: #fff;
+	border: 1px solid var(--vt-line, #e5e7eb); border-radius: var(--vt-radius-lg, 14px);
+	box-shadow: var(--vt-shadow-sm, 0 1px 2px rgba(17, 24, 39, .05));
+}
+.vst-testimonial-stars { color: #f5a623; font-size: 16px; letter-spacing: 2px; }
+.vst-testimonial-text { margin: 0; font-size: 15px; line-height: 1.6; color: var(--vt-text, #1f2937); }
+.vst-testimonial-foot { display: flex; align-items: center; gap: 12px; margin-top: auto; }
+.vst-testimonial-avatar { width: 44px; height: 44px; border-radius: 999px; object-fit: cover; flex: none; }
+.vst-testimonial-meta { display: flex; flex-direction: column; }
+.vst-testimonial-name { font-weight: 700; font-size: 14.5px; color: var(--vt-text, #1f2937); }
+.vst-testimonial-role { font-size: 13px; color: var(--vt-muted, #6b7280); }
+
+/* ============================================================ Fiyat Tabloları */
+.vst-pricing { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 20px; align-items: start; }
+.vst-price-card {
+	display: flex; flex-direction: column; gap: 16px; padding: 28px 24px; background: #fff; text-align: center;
+	border: 1px solid var(--vt-line, #e5e7eb); border-radius: var(--vt-radius-lg, 14px);
+	transition: box-shadow var(--vt-transition, .2s ease), transform var(--vt-transition, .2s ease);
+}
+.vst-price-card.is-featured { border-color: var(--vt-accent, var(--vst-accent, #2c428b)); box-shadow: var(--vt-shadow-md, 0 6px 18px rgba(17, 24, 39, .08)); }
+.vst-price-title { font-weight: 700; font-size: 17px; color: var(--vt-text, #1f2937); }
+.vst-price-amount { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+.vst-price-num { font-size: 38px; font-weight: 800; line-height: 1; color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-price-period { font-size: 14px; color: var(--vt-muted, #6b7280); }
+.vst-price-feats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.vst-price-feats li { position: relative; padding-left: 26px; font-size: 14.5px; color: var(--vt-muted, #6b7280); }
+.vst-price-feats li::before { content: "✓"; position: absolute; left: 0; font-weight: 800; color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-price-btn {
+	display: inline-block; margin-top: auto; padding: 12px 22px; background: var(--vt-accent, var(--vst-accent, #2c428b));
+	color: #fff; font-weight: 600; border-radius: var(--vt-radius, 10px); text-decoration: none;
+	transition: filter var(--vt-transition, .2s ease), transform var(--vt-transition, .2s ease);
+}
+.vst-price-btn:hover { filter: brightness(.94); transform: translateY(-1px); }
+
+/* ============================================================ Sosyal Butonlar */
+.vst-social { display: flex; flex-wrap: wrap; gap: 10px; }
+.vst-social-btn {
+	display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px;
+	background: var(--vt-soft, #f5f7f8); color: var(--vt-text, #1f2937); text-decoration: none;
+	transition: background-color var(--vt-transition, .2s ease), color var(--vt-transition, .2s ease), transform var(--vt-transition, .2s ease);
+}
+.vst-social-btn:hover { background: var(--vt-accent, var(--vst-accent, #2c428b)); color: #fff; transform: translateY(-2px); }
+.vst-social-btn svg { width: 18px; height: 18px; fill: currentColor; }
+.vst-social-btn i { font-size: 18px; }
+.vst-social--circle .vst-social-btn { border-radius: 999px; }
+.vst-social--rounded .vst-social-btn { border-radius: var(--vt-radius, 10px); }
+.vst-social--square .vst-social-btn { border-radius: 0; }
