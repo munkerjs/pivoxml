@@ -40,10 +40,103 @@
 		// Sepet drawer
 		$body.on("click", ".vt-cart-toggle", function (e) { e.preventDefault(); openCart(); });
 		$body.on("click", ".vt-cart-close, .vt-cart-overlay", function () { closeCart(); });
-		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); $(".vt-cats").removeClass("open"); } });
+
+		// Arşiv filtre offcanvas (mobil): Filtreler butonu açar, perde/kapat kapatır.
+		function closeFilters() { $body.removeClass("vt-filters-open"); }
+		$body.on("click", ".vt-filters-toggle", function (e) { e.preventDefault(); $body.addClass("vt-filters-open"); });
+		$body.on("click", ".vt-filters-close, .vt-filters-overlay", function () { closeFilters(); });
+
+		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); closeFilters(); $(".vt-cats").removeClass("open"); } });
 
 		// AJAX sepete-ekleme sonrası drawer aç (arşiv + tekil)
 		$body.on("added_to_cart", function () { openCart(); });
+
+		// Footer accordion (mobil): başlığa basınca bloğu aç/kapa. Masaüstünde gövde daima açık (CSS).
+		$body.on("click", ".vt-footer-toggle", function () {
+			var $col = $(this).closest(".vt-footer-col"), open = !$col.hasClass("is-open");
+			$col.toggleClass("is-open", open);
+			$(this).attr("aria-expanded", open ? "true" : "false");
+		});
+		// aria-expanded yalnız mobilde anlamlı (masaüstünde gövde daima görünür → durum yanıltıcı olmasın).
+		function syncFooterA11y() {
+			var mobile = window.matchMedia("(max-width: 900px)").matches;
+			$(".vt-footer-toggle").each(function () {
+				if (mobile) { $(this).attr("aria-expanded", $(this).closest(".vt-footer-col").hasClass("is-open") ? "true" : "false"); }
+				else { $(this).removeAttr("aria-expanded"); }
+			});
+		}
+		syncFooterA11y();
+		var footA11yT;
+		$(window).on("resize", function () { clearTimeout(footA11yT); footA11yT = setTimeout(syncFooterA11y, 200); });
+
+		// Sepet drawer içi adet güncelleme / satır silme (AJAX → vt_cart_update; fragment ile tazelenir).
+		// Debounce timer'ı ve bekleyen değer HER SATIR İÇİN AYRI (key'e göre) tutulur — aksi halde bir
+		// satırı düzenleyip 300ms içinde başka satıra dokununca ilkinin gönderimi iptal olurdu (kayıp).
+		// Tek kilit (vtCartBusy): WC sepeti eşzamanlı yazıma güvenli değil → istekler sırayla drenlenir.
+		var vtCartBusy = false, vtCartPending = {}, vtCartTimers = {};
+		function vtCartNotice(msg) {
+			var $d = $(".vt-cart-drawer"); if (!$d.length) return;
+			$d.find(".vt-cart-notice").remove();
+			var $n = $('<div class="vt-cart-notice" role="alert"></div>').text(msg);
+			$d.find(".vt-cart-head").after($n);
+			setTimeout(function () { $n.fadeOut(200, function () { $(this).remove(); }); }, 3500);
+		}
+		function vtCartFlushPending() {
+			var keys = Object.keys(vtCartPending);
+			if (!keys.length) return;
+			var k = keys[0], q = vtCartPending[k];
+			delete vtCartPending[k];
+			vtCartSend(k, q);
+		}
+		function vtCartSend(key, qty) {
+			if (!key) return;
+			if (vtCartBusy) { vtCartPending[key] = qty; return; } // aynı key gelirse son değer kalır (doğru)
+			vtCartBusy = true;
+			$(".vt-cart-drawer").addClass("vt-cart-loading");
+			$.ajax({ url: VT.ajaxUrl, method: "POST", timeout: 12000,
+				data: { action: "vt_cart_update", nonce: VT.cartNonce, key: key, qty: qty } })
+				.done(function (res) {
+					if (res && res.success && res.data && res.data.fragments) {
+						$.each(res.data.fragments, function (sel, val) { $(sel).replaceWith(val); });
+						$body.trigger("wc_fragments_refreshed");
+					} else {
+						vtCartNotice((VT.i18n && VT.i18n.cartError) || "Could not update the cart. Please try again.");
+					}
+				})
+				.fail(function () {
+					vtCartNotice((VT.i18n && VT.i18n.cartError) || "Could not update the cart. Please try again.");
+				})
+				.always(function () {
+					vtCartBusy = false; $(".vt-cart-drawer").removeClass("vt-cart-loading");
+					vtCartFlushPending(); // bekleyen diğer satırları sırayla gönder
+				});
+		}
+		// +/- ve manuel değişiklik: satır-bazlı debounce (300ms) → aynı satırın hızlı tıklamaları birleşir.
+		function vtCartDebounced(key, qty) {
+			if (!key) return;
+			clearTimeout(vtCartTimers[key]);
+			vtCartTimers[key] = setTimeout(function () { delete vtCartTimers[key]; vtCartSend(key, qty); }, 300);
+		}
+		$body.on("click", ".vt-ci-plus, .vt-ci-minus", function () {
+			var $q = $(this).closest(".vt-ci-qty"), $inp = $q.find(".vt-ci-qval");
+			var v = parseInt($inp.val(), 10) || 1;
+			v = $(this).hasClass("vt-ci-plus") ? v + 1 : v - 1;
+			if (v < 1) v = 1;
+			$inp.val(v);
+			vtCartDebounced($q.data("key"), v);
+		});
+		$body.on("change", ".vt-ci-qval", function () {
+			var v = parseInt($(this).val(), 10);
+			if (isNaN(v) || v < 1) v = 1;
+			$(this).val(v);
+			vtCartDebounced($(this).closest(".vt-ci-qty").data("key"), v);
+		});
+		// Silme anında (debounce yok) — beklenen ani tepki; yalnız O satırın bekleyen debounce'unu iptal et.
+		$body.on("click", ".vt-ci-remove", function () {
+			var key = $(this).data("key");
+			if (key != null) { clearTimeout(vtCartTimers[key]); delete vtCartTimers[key]; }
+			vtCartSend(key, 0);
+		});
 
 		// Tekil ürün formunu AJAX'a çevir (WooCommerce tekil sayfada varsayılan olarak sayfa yeniler)
 		$body.on("submit", "form.cart", function (e) {

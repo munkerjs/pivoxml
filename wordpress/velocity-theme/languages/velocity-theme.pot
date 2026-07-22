@@ -354,3 +354,51 @@ msgstr ""
 #: velocity-theme
 msgid "Pages"
 msgstr ""
+
+#: inc/woo.php
+msgid "Filters"
+msgstr ""
+
+#: inc/woo.php
+msgid "Your cart is currently empty."
+msgstr ""
+
+#: inc/woo.php
+msgid "SKU"
+msgstr ""
+
+#: inc/woo.php
+msgid "Decrease quantity"
+msgstr ""
+
+#: inc/woo.php
+msgid "Increase quantity"
+msgstr ""
+
+#: inc/woo.php
+msgid "Remove item"
+msgstr ""
+
+#: inc/woo.php
+msgid "Subtotal"
+msgstr ""
+
+#: inc/woo.php
+msgid "View Cart"
+msgstr ""
+
+#: inc/woo.php
+msgid "Checkout"
+msgstr ""
+
+#: inc/woo.php
+msgid "Add %s more for <strong>free shipping</strong>!"
+msgstr ""
+
+#: inc/woo.php
+msgid "You have unlocked free shipping!"
+msgstr ""
+
+#: inc/enqueue.php
+msgid "Could not update the cart. Please try again."
+msgstr ""

@@ -380,6 +380,8 @@ JS;
 		$plugin   = VST_Plugin::instance();
 		$settings = ( $plugin && $plugin->settings ) ? $plugin->settings : null;
 		$cols     = $settings ? $settings->columns() : array( 'desktop' => 4, 'tablet' => 3, 'mobile' => 2 );
+		$c_width  = $settings ? (int) $settings->get( 'content_max_width' ) : 1450;
+		$h_width  = $settings ? (int) $settings->get( 'header_max_width' ) : 1450;
 		$services = $settings ? $settings->services() : array();
 		$badges   = $settings ? $settings->payment_badges() : VST_Settings::default_payment_badges();
 
@@ -395,6 +397,16 @@ JS;
 		$this->columns_row( __( 'Masaüstü', 'velocity-storefront' ), 'vst_columns_desktop', $cols['desktop'], __( 'Geniş ekran (≥1200px). Önerilen: 4', 'velocity-storefront' ) );
 		$this->columns_row( __( 'Tablet', 'velocity-storefront' ), 'vst_columns_tablet', $cols['tablet'], __( 'Orta ekran (768–1199px). Önerilen: 3', 'velocity-storefront' ) );
 		$this->columns_row( __( 'Mobil', 'velocity-storefront' ), 'vst_columns_mobile', $cols['mobile'], __( 'Dar ekran (<768px). Önerilen: 2', 'velocity-storefront' ) );
+		echo '</tbody></table>';
+		$this->card_close();
+
+		$this->card_open(
+			__( 'Konteyner Genişlikleri', 'velocity-storefront' ),
+			__( 'Header ve içerik/footer alanının maksimum genişliği (piksel). İkisi de varsayılan 1450 — eşit tutmak header ile içeriği aynı hizaya getirir. 960–2200 arası bir değer girin.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
+		$this->width_row( __( 'İçerik + Footer', 'velocity-storefront' ), 'vst_content_max_width', $c_width, __( 'Ürün/sayfa içeriği ve footer genişliği. Önerilen: 1450', 'velocity-storefront' ) );
+		$this->width_row( __( 'Header', 'velocity-storefront' ), 'vst_header_max_width', $h_width, __( 'Üst menü/topbar genişliği. İçerikle eşit önerilir: 1450', 'velocity-storefront' ) );
 		echo '</tbody></table>';
 		$this->card_close();
 
@@ -531,6 +543,21 @@ JS;
 			esc_html( $desc ),
 			(int) VST_Settings::MIN_COLUMNS,
 			(int) VST_Settings::MAX_COLUMNS
+		);
+	}
+
+	/** Konteyner genişliği satırı (px, 960–2200). */
+	private function width_row( $label, $name, $value, $desc ) {
+		printf(
+			'<tr><th><label for="%1$s">%2$s</label></th><td>'
+			. '<input type="number" min="%5$d" max="%6$d" step="10" name="%1$s" id="%1$s" value="%3$s" class="small-text"> px'
+			. ' <span class="description">%4$s</span></td></tr>',
+			esc_attr( $name ),
+			esc_html( $label ),
+			esc_attr( $value ),
+			esc_html( $desc ),
+			(int) VST_Settings::MIN_WIDTH,
+			(int) VST_Settings::MAX_WIDTH
 		);
 	}
 
@@ -791,6 +818,9 @@ JS;
 			$st['columns_desktop'] = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_desktop'] ?? 4 ), 4 );
 			$st['columns_tablet']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_tablet'] ?? 3 ), 3 );
 			$st['columns_mobile']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_mobile'] ?? 2 ), 2 );
+
+			$st['content_max_width'] = VST_Settings::sanitize_px( wp_unslash( $_POST['vst_content_max_width'] ?? 1450 ), 1450 );
+			$st['header_max_width']  = VST_Settings::sanitize_px( wp_unslash( $_POST['vst_header_max_width'] ?? 1450 ), 1450 );
 
 			// Ham dizi doğrudan sanitizasyona gider; boş satırlar orada elenir.
 			$raw            = isset( $_POST['vst_services'] ) ? wp_unslash( $_POST['vst_services'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_services içinde alan alan temizleniyor.

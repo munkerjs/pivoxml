@@ -25,9 +25,9 @@ function vt_shop_has_sidebar() {
 	if ( ! ( is_shop() || is_product_taxonomy() ) ) {
 		return false;
 	}
-	// Satıcının widget'ı varsa onu; yoksa WooCommerce'in kendi filtre widget'larını basarız
-	// (bkz. sidebar-shop.php) → sütun her hâlükârda dolu.
-	return is_active_sidebar( 'shop-sidebar' ) || class_exists( 'WC_Widget_Price_Filter' );
+	// Satıcının widget'ı varsa onu; yoksa WooCommerce'in kategori widget'ını basarız
+	// (bkz. sidebar-shop.php) → sütun her hâlükârda kategorilerle dolu.
+	return is_active_sidebar( 'shop-sidebar' ) || class_exists( 'WC_Widget_Product_Categories' );
 }
 
 add_action( 'woocommerce_before_main_content', 'vt_woo_wrapper_start', 10 );
@@ -38,9 +38,39 @@ add_action( 'woocommerce_after_main_content', 'vt_woo_wrapper_end', 10 );
 function vt_woo_wrapper_end() {
 	echo '</main>';
 	if ( vt_shop_has_sidebar() ) {
+		// Mobilde kenar çubuğu sol offcanvas olur (Filtreler butonu açar) → perde de gerekli.
+		echo '<div class="vt-filters-overlay"></div>';
 		get_sidebar( 'shop' );
 	}
 	echo '</div>';
+}
+
+/* -------- arşiv toolbar (sonuç sayısı + sıralama + Filtreler butonu) --------
+ * WooCommerce sonuç sayısını (öncelik 20) ve sıralamayı (öncelik 30) `woocommerce_before_shop_loop`
+ * ile basar. Bunları tek bir flex sarmalayıcıya alıyoruz → float kaynaklı mobil zıplama biter;
+ * mobilde "Filtreler" butonu sıralamanın yanında, sol offcanvas'ı açar. */
+add_action( 'woocommerce_before_shop_loop', 'vt_shop_toolbar_open', 19 );
+function vt_shop_toolbar_open() {
+	echo '<div class="vt-shop-toolbar">';
+}
+add_action( 'woocommerce_before_shop_loop', 'vt_shop_toolbar_close', 31 );
+function vt_shop_toolbar_close() {
+	if ( vt_shop_has_sidebar() ) {
+		echo '<button type="button" class="vt-filters-toggle">' . vt_icon( 'filter' ) . '<span>' . esc_html__( 'Filters', 'velocity-theme' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '</div>';
+}
+
+/**
+ * Boş arşivde (0 ürün) `woocommerce_before_shop_loop` HİÇ çalışmaz (döngü şablonu koşullu) → toolbar
+ * ve "Filtreler" butonu basılmazdı; mobilde kullanıcı filtreyi açamaz, alt kategoriye geçemezdi.
+ * Bu yüzden ürün-yok durumunda da Filtreler butonunu basıyoruz (masaüstünde CSS ile gizli).
+ */
+add_action( 'woocommerce_no_products_found', 'vt_shop_toolbar_empty', 5 );
+function vt_shop_toolbar_empty() {
+	if ( vt_shop_has_sidebar() ) {
+		echo '<div class="vt-shop-toolbar vt-shop-toolbar--empty"><button type="button" class="vt-filters-toggle">' . vt_icon( 'filter' ) . '<span>' . esc_html__( 'Filters', 'velocity-theme' ) . '</span></button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
 }
 
 /**
@@ -115,6 +145,14 @@ function vt_force_ajax_add( $value ) {
 	return is_admin() ? $value : 'yes';
 }
 
+/**
+ * Basit ürünler (arşiv + tekil) AJAX ile eklenir → sağdan drawer açılır, WooCommerce zaten "sepete
+ * eklendi" notice'ı BASMAZ (AJAX yolunda notice üretilmez). Bu yüzden notice'ı GLOBAL bastırmıyoruz:
+ * varyasyonlu/gruplu ürünler tam-sayfa POST ile eklenir (drawer açılmaz) → orada WC notice TEK geri
+ * bildirimdir, susturursak kullanıcı hiç geri bildirim alamazdı. Karttaki JS-eklemeli "Sepetim/View
+ * cart" linki ise gereksiz (drawer var) → yalnız o theme.css'te gizlenir (.woocommerce a.added_to_cart).
+ */
+
 /* ---------------------------------------------- mobil alt sabit menü */
 
 /** Mobilde altta sabit sekme çubuğu: Mağaza · Sepet · Favoriler · Hesabım. Sepet sekmesi
@@ -154,13 +192,201 @@ function vt_cart_drawer() {
 	echo '<aside class="vt-cart-drawer" aria-hidden="true" aria-label="' . esc_attr__( 'My Cart', 'velocity-theme' ) . '">';
 	echo '<div class="vt-cart-head"><span>' . esc_html__( 'My Cart', 'velocity-theme' ) . '</span>';
 	echo '<button type="button" class="vt-cart-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
-	echo '<div class="vt-cart-body">';
-	woocommerce_mini_cart();
-	echo '</div>';
+	echo vt_cart_body_html(); // phpcs:ignore WordPress.Security.EscapeOutput
+	echo vt_cart_foot_html(); // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '</aside>';
 }
 
-/** AJAX sepete-ekle sonrası tazelenen parçalar: header sayacı/tutarı + drawer gövdesi. */
+/**
+ * Sepet gövdesi — KENDİ flex markup'ımız (WC mini-cart şablonu override edilmez; sarmalayıcı+stil).
+ * Her satır: görsel · (isim + SKU + varyasyon + adet stepper + satır tutarı) · sil. Adet stepper
+ * ve sil, AJAX ile `vt_cart_update` ucuna gider → drawer yeniden basılır, sayfa yenilenmez.
+ */
+function vt_cart_body_html() {
+	$cart = ( function_exists( 'WC' ) && WC()->cart ) ? WC()->cart : null;
+	ob_start();
+	echo '<div class="vt-cart-body">';
+	if ( ! $cart || $cart->is_empty() ) {
+		echo '<p class="vt-cart-empty">' . esc_html__( 'Your cart is currently empty.', 'velocity-theme' ) . '</p>';
+		echo '</div>';
+		return ob_get_clean();
+	}
+	echo '<ul class="vt-cart-list">';
+	foreach ( $cart->get_cart() as $key => $item ) {
+		$product = isset( $item['data'] ) ? $item['data'] : null;
+		if ( ! $product instanceof WC_Product || ! apply_filters( 'woocommerce_widget_cart_item_visible', true, $item, $key ) ) {
+			continue;
+		}
+		$qty       = (int) $item['quantity'];
+		$permalink = $product->is_visible() ? $product->get_permalink( $item ) : '';
+		$thumb     = $product->get_image( 'woocommerce_thumbnail' );
+		$name      = $product->get_name();
+		$sku       = $product->get_sku();
+		$unit      = wc_price( wc_get_price_to_display( $product ) );
+		$line      = apply_filters( 'woocommerce_cart_item_subtotal', $cart->get_product_subtotal( $product, $qty ), $item, $key );
+		$meta      = wc_get_formatted_cart_item_data( $item, true );
+		$tag       = $permalink ? 'a' : 'span';
+		$href      = $permalink ? ' href="' . esc_url( $permalink ) . '"' : '';
+
+		echo '<li class="vt-cart-item" data-key="' . esc_attr( $key ) . '">';
+		echo '<' . $tag . ' class="vt-ci-img"' . $href . '>' . wp_kses_post( $thumb ) . '</' . $tag . '>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<div class="vt-ci-info">';
+		echo '<' . $tag . ' class="vt-ci-name"' . $href . '>' . esc_html( $name ) . '</' . $tag . '>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		if ( $sku ) {
+			echo '<div class="vt-ci-sku">' . esc_html__( 'SKU', 'velocity-theme' ) . ': ' . esc_html( $sku ) . '</div>';
+		}
+		if ( $meta ) {
+			echo '<div class="vt-ci-meta">' . wp_kses_post( $meta ) . '</div>';
+		}
+		echo '<div class="vt-ci-unit">' . wp_kses_post( $unit ) . '</div>';
+		echo '<div class="vt-ci-qtyrow">';
+		if ( $product->is_sold_individually() ) {
+			echo '<span class="vt-ci-qty vt-ci-qty--single">' . esc_html( $qty ) . '×</span>';
+		} else {
+			echo '<div class="vt-ci-qty" data-key="' . esc_attr( $key ) . '">';
+			echo '<button type="button" class="vt-ci-minus" aria-label="' . esc_attr__( 'Decrease quantity', 'velocity-theme' ) . '">−</button>';
+			echo '<input type="text" class="vt-ci-qval" value="' . esc_attr( $qty ) . '" inputmode="numeric" aria-label="' . esc_attr__( 'Quantity', 'velocity-theme' ) . '">';
+			echo '<button type="button" class="vt-ci-plus" aria-label="' . esc_attr__( 'Increase quantity', 'velocity-theme' ) . '">+</button>';
+			echo '</div>';
+		}
+		echo '<span class="vt-ci-line">' . wp_kses_post( $line ) . '</span>';
+		echo '</div>'; // qtyrow
+		echo '</div>'; // info
+		echo '<button type="button" class="vt-ci-remove" data-key="' . esc_attr( $key ) . '" aria-label="' . esc_attr__( 'Remove item', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '</li>';
+	}
+	echo '</ul>';
+	echo '</div>';
+	return ob_get_clean();
+}
+
+/**
+ * Sepet SABİT alt bloğu (drawer'ın 3. flex-child'ı): ücretsiz kargo baremi + ara toplam + butonlar.
+ * Boş sepette `hidden` ile gizlenir ama DOM'da KALIR (fragment ile yerinde değiştirilebilsin diye).
+ */
+function vt_cart_foot_html() {
+	$cart  = ( function_exists( 'WC' ) && WC()->cart ) ? WC()->cart : null;
+	$empty = ! $cart || $cart->is_empty();
+	ob_start();
+	echo '<div class="vt-cart-foot"' . ( $empty ? ' hidden' : '' ) . '>';
+	if ( ! $empty ) {
+		echo vt_cart_shipbar_html( $cart ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<div class="vt-cart-subtotal"><span>' . esc_html__( 'Subtotal', 'velocity-theme' ) . '</span><span class="vt-cart-sub-amt">' . wp_kses_post( $cart->get_cart_subtotal() ) . '</span></div>';
+		echo '<div class="vt-cart-actions">';
+		echo '<a class="vt-cart-view" href="' . esc_url( wc_get_cart_url() ) . '">' . esc_html__( 'View Cart', 'velocity-theme' ) . '</a>';
+		echo '<a class="vt-cart-checkout" href="' . esc_url( wc_get_checkout_url() ) . '">' . esc_html__( 'Checkout', 'velocity-theme' ) . '</a>';
+		echo '</div>';
+	}
+	echo '</div>';
+	return ob_get_clean();
+}
+
+/**
+ * Ücretsiz kargo ilerleme çubuğu (WoodMart tarzı) — sepetin kargo bölgesinde eşik tanımlıysa.
+ * Eşik yoksa boş döner (çubuk basılmaz). İlerleme, WC free_shipping'in kendi karşılaştırmasıyla
+ * (indirim düşülmüş görüntülenen ara toplam) tutarlı hesaplanır.
+ */
+function vt_cart_shipbar_html( $cart ) {
+	$fs        = vt_free_shipping_threshold();
+	$threshold = (float) $fs['amount'];
+	if ( $threshold <= 0 ) {
+		return '';
+	}
+	$total = (float) $cart->get_displayed_subtotal();
+	// WC_Shipping_Free_Shipping::is_available() ile BİREBİR: vergi-dahil gösterimde indirim VERGİSİ her
+	// zaman düşülür (ignore_discounts'tan bağımsız); indirim TUTARI yalnız ignore_discounts=no iken düşülür.
+	if ( $cart->display_prices_including_tax() ) {
+		$total -= (float) $cart->get_discount_tax();
+	}
+	if ( ! $fs['ignore_discounts'] ) {
+		$total -= (float) $cart->get_discount_total();
+	}
+	$total     = round( $total, wc_get_price_decimals() );
+	$remaining = $threshold - $total;
+	$pct       = max( 0, min( 100, ( $total / $threshold ) * 100 ) );
+	ob_start();
+	echo '<div class="vt-cart-shipbar">';
+	if ( $remaining > 0 ) {
+		echo '<p class="vt-shipbar-msg">' . wp_kses_post( sprintf(
+			/* translators: %s: remaining amount for free shipping */
+			__( 'Add %s more for <strong>free shipping</strong>!', 'velocity-theme' ),
+			wc_price( $remaining )
+		) ) . '</p>';
+	} else {
+		echo '<p class="vt-shipbar-msg vt-shipbar-msg--done">' . vt_icon( 'truck' ) . '<span>' . esc_html__( 'You have unlocked free shipping!', 'velocity-theme' ) . '</span></p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+	echo '<div class="vt-shipbar-track"><span class="vt-shipbar-fill" style="width:' . esc_attr( round( $pct ) ) . '%"></span></div>';
+	echo '</div>';
+	return ob_get_clean();
+}
+
+/**
+ * Sepetin kargo bölgesindeki EN DÜŞÜK aktif "free_shipping" eşiği. Döner: ['amount'=>float,
+ * 'ignore_discounts'=>bool]. amount 0 = eşik yok → çubuk gizli. Yalnız min-tutar gerektiren
+ * yöntemleri (requires: min_amount | either) dikkate alır; seçilen yöntemin ignore_discounts
+ * ayarını da taşır (çubuk WC karşılaştırmasını birebir yansıtsın diye).
+ */
+function vt_free_shipping_threshold() {
+	$none = array( 'amount' => 0.0, 'ignore_discounts' => false );
+	if ( ! class_exists( 'WooCommerce' ) || ! WC()->cart || ! function_exists( 'wc_get_shipping_zone' ) ) {
+		return $none;
+	}
+	$packages = WC()->cart->get_shipping_packages();
+	if ( empty( $packages ) ) {
+		return $none;
+	}
+	$zone = wc_get_shipping_zone( reset( $packages ) );
+	if ( ! $zone ) {
+		return $none;
+	}
+	$best = $none;
+	foreach ( $zone->get_shipping_methods( true ) as $method ) {
+		if ( 'free_shipping' !== $method->id ) {
+			continue;
+		}
+		if ( ! in_array( $method->get_option( 'requires' ), array( 'min_amount', 'either' ), true ) ) {
+			continue;
+		}
+		$amount = (float) $method->get_option( 'min_amount' );
+		if ( $amount > 0 && ( $best['amount'] <= 0 || $amount < $best['amount'] ) ) {
+			$best = array(
+				'amount'           => $amount,
+				'ignore_discounts' => 'yes' === $method->get_option( 'ignore_discounts' ),
+			);
+		}
+	}
+	return $best;
+}
+
+/**
+ * Drawer içi adet güncelleme / satır silme (AJAX). qty<=0 → satırı sil. Fragment'leri döndürür
+ * (body + foot + header sayaç/tutar) → drawer sayfa yenilenmeden tazelenir.
+ */
+add_action( 'wp_ajax_vt_cart_update', 'vt_cart_update_ajax' );
+add_action( 'wp_ajax_nopriv_vt_cart_update', 'vt_cart_update_ajax' );
+function vt_cart_update_ajax() {
+	if ( ! class_exists( 'WooCommerce' ) || ! WC()->cart ) {
+		wp_send_json_error( array( 'message' => 'no-cart' ), 400 );
+	}
+	check_ajax_referer( 'vt-cart', 'nonce' );
+	$key = isset( $_POST['key'] ) ? wc_clean( wp_unslash( $_POST['key'] ) ) : '';
+	$qty = isset( $_POST['qty'] ) ? (int) $_POST['qty'] : -1;
+	if ( '' === $key || ! isset( WC()->cart->get_cart()[ $key ] ) ) {
+		wp_send_json_error( array( 'message' => 'bad-key' ), 400 );
+	}
+	if ( $qty <= 0 ) {
+		WC()->cart->remove_cart_item( $key );
+	} else {
+		WC()->cart->set_quantity( $key, $qty, true );
+	}
+	WC()->cart->calculate_totals();
+	wp_send_json_success( array(
+		'fragments' => apply_filters( 'woocommerce_add_to_cart_fragments', array() ),
+		'cart_hash' => WC()->cart->get_cart_hash(),
+	) );
+}
+
+/** AJAX sepete-ekle / adet güncelleme sonrası tazelenen parçalar: header sayaç/tutar + gövde + alt blok. */
 add_filter( 'woocommerce_add_to_cart_fragments', 'vt_cart_fragments' );
 function vt_cart_fragments( $fragments ) {
 	$cart  = ( function_exists( 'WC' ) && WC()->cart ) ? WC()->cart : null;
@@ -171,12 +397,8 @@ function vt_cart_fragments( $fragments ) {
 	$fragments['span.vt-cart-total'] = '<span class="vt-cart-total">' . wp_kses_post( $total ) . '</span>';
 	// Mobil alt bar rozeti (header sayacından AYRI sınıf — header stili taşınmasın).
 	$fragments['span.vt-mobtab-count'] = '<span class="vt-mobtab-count">' . esc_html( $count ) . '</span>';
-
-	ob_start();
-	echo '<div class="vt-cart-body">';
-	woocommerce_mini_cart();
-	echo '</div>';
-	$fragments['div.vt-cart-body'] = ob_get_clean();
+	$fragments['div.vt-cart-body']     = vt_cart_body_html();
+	$fragments['div.vt-cart-foot']     = vt_cart_foot_html();
 
 	return $fragments;
 }

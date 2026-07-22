@@ -354,3 +354,51 @@ msgstr "Favoriler"
 #: velocity-theme
 msgid "Pages"
 msgstr "Sayfalar"
+
+#: inc/woo.php
+msgid "Filters"
+msgstr "Filtreler"
+
+#: inc/woo.php
+msgid "Your cart is currently empty."
+msgstr "Sepetiniz şu anda boş."
+
+#: inc/woo.php
+msgid "SKU"
+msgstr "Stok Kodu"
+
+#: inc/woo.php
+msgid "Decrease quantity"
+msgstr "Adedi azalt"
+
+#: inc/woo.php
+msgid "Increase quantity"
+msgstr "Adedi artır"
+
+#: inc/woo.php
+msgid "Remove item"
+msgstr "Ürünü kaldır"
+
+#: inc/woo.php
+msgid "Subtotal"
+msgstr "Ara Toplam"
+
+#: inc/woo.php
+msgid "View Cart"
+msgstr "Sepetim"
+
+#: inc/woo.php
+msgid "Checkout"
+msgstr "Ödeme"
+
+#: inc/woo.php
+msgid "Add %s more for <strong>free shipping</strong>!"
+msgstr "<strong>Ücretsiz kargo</strong> için %s daha ekleyin!"
+
+#: inc/woo.php
+msgid "You have unlocked free shipping!"
+msgstr "Ücretsiz kargo kazandınız!"
+
+#: inc/enqueue.php
+msgid "Could not update the cart. Please try again."
+msgstr "Sepet güncellenemedi. Lütfen tekrar deneyin."

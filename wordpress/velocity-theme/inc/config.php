@@ -27,9 +27,9 @@ function vt_brand() {
 			return $fb;
 		}
 		$v = ( '#' === $v[0] ) ? $v : '#' . $v;
-		// Yalnız GEÇERLİ uzunluklar: #RGB, #RRGGBB, #RRGGBBAA. Önceki {3,8} aralığı #12345 gibi
+		// Yalnız GEÇERLİ uzunluklar: #RGB, #RGBA, #RRGGBB, #RRGGBBAA. Önceki {3,8} aralığı #12345 gibi
 		// geçersiz değerleri de kabul ediyordu → CSS değişkeni bozulup vurgu renkleri kayboluyordu.
-		return preg_match( '/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $v ) ? $v : $fb;
+		return preg_match( '/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $v ) ? $v : $fb;
 	};
 
 	$cache = array(
@@ -115,6 +115,7 @@ function vt_icon( $name ) {
 		'compare'   => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>',
 		'cart'      => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.6"/><circle cx="18" cy="20" r="1.6"/><path d="M2 3h3l2.5 12.5a2 2 0 0 0 2 1.5h7.5a2 2 0 0 0 2-1.5L22 7H6"/></svg>',
 		'menu'      => '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>',
+			'filter'    => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 5h18M6 12h12M10 19h4"/></svg>',
 		'chevron'   => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>',
 		'chevron-r' => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>',
 		'close'     => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>',
@@ -204,4 +205,24 @@ function vt_catalog_ratio() {
 function vt_card_qty_enabled() {
 	$s = get_option( 'vst_settings', array() );
 	return ! empty( $s['card_qty'] );
+}
+
+/**
+ * Konteyner genişlikleri (px) — eklenti ayarından (`vst_settings.*_max_width`). Panelden değiştirilebilir.
+ * content = içerik+footer (--vt-wrap), header = header/topbar (--vt-hdr-wrap). Varsayılan üçü de 1450
+ * (header ile içerik hizalı gelir). 960–2200 arası kıstlanır; geçersizse varsayılan.
+ */
+function vt_widths_conf() {
+	$s     = get_option( 'vst_settings', array() );
+	$s     = is_array( $s ) ? $s : array();
+	$clamp = static function ( $v, $fb ) {
+		$n = (int) $v;
+		return ( $n >= 960 && $n <= 2200 ) ? $n : $fb;
+	};
+	$content = $clamp( $s['content_max_width'] ?? 0, 1450 );
+	return array(
+		'content' => $content,
+		// Header varsayılanı içerik genişliğine eşit (kullanıcı ayrıca girerse ezer).
+		'header'  => $clamp( $s['header_max_width'] ?? 0, $content ),
+	);
 }

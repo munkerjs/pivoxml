@@ -16,32 +16,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 ?>
 <aside class="vt-sidebar vt-shop-sidebar" aria-label="<?php esc_attr_e( 'Product filters', 'velocity-theme' ); ?>">
+	<div class="vt-filters-head">
+		<span><?php esc_html_e( 'Filters', 'velocity-theme' ); ?></span>
+		<button type="button" class="vt-filters-close" aria-label="<?php esc_attr_e( 'Close', 'velocity-theme' ); ?>"><?php echo vt_icon( 'close' ); // phpcs:ignore WordPress.Security.EscapeOutput ?></button>
+	</div>
 	<?php
 	if ( is_active_sidebar( 'shop-sidebar' ) ) {
 		dynamic_sidebar( 'shop-sidebar' );
-	} else {
-		// Varsayılan filtre seti (yalnız WooCommerce widget sınıfları varsa).
-		if ( class_exists( 'WC_Widget_Product_Categories' ) ) {
-			the_widget(
-				'WC_Widget_Product_Categories',
-				array( 'title' => __( 'Categories', 'velocity-theme' ), 'hierarchical' => 1, 'show_children_only' => 0 ),
-				array( 'before_widget' => '<div class="vt-widget">', 'after_widget' => '</div>', 'before_title' => '<h4 class="vt-widget-title">', 'after_title' => '</h4>' )
-			);
-		}
-		if ( class_exists( 'WC_Widget_Price_Filter' ) ) {
-			the_widget(
-				'WC_Widget_Price_Filter',
-				array( 'title' => __( 'Filter by price', 'velocity-theme' ) ),
-				array( 'before_widget' => '<div class="vt-widget">', 'after_widget' => '</div>', 'before_title' => '<h4 class="vt-widget-title">', 'after_title' => '</h4>' )
-			);
-		}
-		if ( class_exists( 'WC_Widget_Rating_Filter' ) ) {
-			the_widget(
-				'WC_Widget_Rating_Filter',
-				array( 'title' => __( 'Filter by rating', 'velocity-theme' ) ),
-				array( 'before_widget' => '<div class="vt-widget">', 'after_widget' => '</div>', 'before_title' => '<h4 class="vt-widget-title">', 'after_title' => '</h4>' )
-			);
-		}
+	} elseif ( class_exists( 'WC_Widget_Product_Categories' ) ) {
+		// Yalnız kategoriler yeterli — fiyat/puan filtreleri kaldırıldı (istek üzerine).
+		the_widget(
+			'WC_Widget_Product_Categories',
+			array( 'title' => __( 'Categories', 'velocity-theme' ), 'hierarchical' => 1, 'show_children_only' => 0 ),
+			array( 'before_widget' => '<div class="vt-widget">', 'after_widget' => '</div>', 'before_title' => '<h4 class="vt-widget-title">', 'after_title' => '</h4>' )
+		);
 	}
 	?>
 </aside>

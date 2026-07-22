@@ -28,14 +28,17 @@ function vt_enqueue() {
 
 	wp_enqueue_script( 'vt-theme', VT_URI . '/assets/theme.js', array( 'jquery' ), VT_VERSION, true );
 	wp_localize_script( 'vt-theme', 'VT', array(
-		'cartUrl'  => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/sepet' ),
-		'ajaxUrl'  => admin_url( 'admin-ajax.php' ),
+		'cartUrl'   => function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : home_url( '/sepet' ),
+		'ajaxUrl'   => admin_url( 'admin-ajax.php' ),
+		// Drawer içi adet/sil AJAX'ı için nonce (vt_cart_update ucunu doğrular).
+		'cartNonce' => wp_create_nonce( 'vt-cart' ),
 		// JS'te metin SABİTLEMEYİZ: tema çevirilidir, etiketler buradan gider.
-		'i18n'     => array(
-			'inList'  => __( 'In list', 'velocity-theme' ),
-			'wish'    => __( 'Add to Wishlist', 'velocity-theme' ),
-			'compare' => __( 'Compare', 'velocity-theme' ),
-			'copied'  => __( 'Link copied', 'velocity-theme' ),
+		'i18n'      => array(
+			'inList'    => __( 'In list', 'velocity-theme' ),
+			'wish'      => __( 'Add to Wishlist', 'velocity-theme' ),
+			'compare'   => __( 'Compare', 'velocity-theme' ),
+			'copied'    => __( 'Link copied', 'velocity-theme' ),
+			'cartError' => __( 'Could not update the cart. Please try again.', 'velocity-theme' ),
 		),
 	) );
 
@@ -70,6 +73,9 @@ function vt_css_vars() {
 	// Katalog düzen oranı: sidebar/içerik genişlik payı (3-9 veya 4-8).
 	$ratio = vt_catalog_ratio();
 	$css  .= sprintf( ':root{--vt-sidebar-fr:%dfr;--vt-content-fr:%dfr;}', $ratio[0], $ratio[1] );
+	// Konteyner genişlikleri (panelden ayarlanabilir): içerik+footer (--vt-wrap) ve header (--vt-hdr-wrap).
+	$w    = vt_widths_conf();
+	$css .= sprintf( ':root{--vt-wrap:%dpx;--vt-hdr-wrap:%dpx;}', $w['content'], $w['header'] );
 	return $css;
 }
 

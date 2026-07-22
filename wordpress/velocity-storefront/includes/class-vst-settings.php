@@ -53,6 +53,10 @@ class VST_Settings {
 	const MIN_COLUMNS = 1;
 	const MAX_COLUMNS = 6;
 
+	/** Konteyner genişliği sınırları (px) — header/içerik+footer. */
+	const MIN_WIDTH = 960;
+	const MAX_WIDTH = 2200;
+
 	/** @return array Prosedür sekmelerinin varsayılan başlıkları. */
 	public static function default_policy_tabs() {
 		return array(
@@ -104,6 +108,9 @@ class VST_Settings {
 				'columns_mobile'           => 2,
 				// Katalog düzen oranı: '3-9' (solda dar filtre) veya '4-8'.
 				'catalog_ratio'            => '3-9',
+				// Konteyner genişlikleri (px): içerik+footer ve header. Varsayılan ikisi de 1450 (hizalı).
+				'content_max_width'        => 1450,
+				'header_max_width'         => 1450,
 				// Ürün kartında adet +/- inputu gösterilsin mi (arşiv/kategori).
 				'card_qty'                 => false,
 				// Merchant feed (feed'in kendi verisi ayrı option'da: vst_merchant).
@@ -140,6 +147,14 @@ class VST_Settings {
 			return (int) $default;
 		}
 		return max( self::MIN_COLUMNS, min( self::MAX_COLUMNS, absint( $value ) ) );
+	}
+
+	/** Konteyner genişliği (px): tamsayı + 960–2200 aralığına kıstır; sayı değilse varsayılan. */
+	public static function sanitize_px( $value, $default = 1450 ) {
+		if ( ! is_scalar( $value ) || '' === trim( (string) $value ) || ! is_numeric( $value ) ) {
+			return (int) $default;
+		}
+		return max( self::MIN_WIDTH, min( self::MAX_WIDTH, absint( $value ) ) );
 	}
 
 	/**
@@ -305,7 +320,9 @@ class VST_Settings {
 		$map  = array( 'accent' => '--vst-accent', 'primary' => '--vst-primary', 'bg' => '--vst-bg', 'text' => '--vst-text' );
 		foreach ( $map as $key => $cssVar ) {
 			$val = isset( $kit[ $key ] ) ? trim( (string) $kit[ $key ] ) : '';
-			if ( '' !== $val && preg_match( '/^#?[0-9a-fA-F]{3,8}$/', $val ) ) {
+			// Yalnız GEÇERLİ hex uzunlukları: #RGB, #RGBA, #RRGGBB, #RRGGBBAA. Önceki {3,8} aralığı
+			// #12345 (5) / #1234567 (7) gibi geçersiz değerleri de kabul edip bozuk CSS değişkeni basıyordu.
+			if ( '' !== $val && preg_match( '/^#?(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $val ) ) {
 				$vars[] = $cssVar . ':' . ( '#' === $val[0] ? $val : '#' . $val );
 			}
 		}
@@ -375,6 +392,12 @@ class VST_Settings {
 		}
 		if ( null !== $request->get_param( 'catalog_ratio' ) ) {
 			$cur['catalog_ratio'] = in_array( (string) $request->get_param( 'catalog_ratio' ), array( '3-9', '4-8' ), true ) ? (string) $request->get_param( 'catalog_ratio' ) : '3-9';
+		}
+		// --- Konteyner genişlikleri (px, 960–2200) ---
+		foreach ( array( 'content_max_width', 'header_max_width' ) as $key ) {
+			if ( null !== $request->get_param( $key ) ) {
+				$cur[ $key ] = self::sanitize_px( $request->get_param( $key ), 1450 );
+			}
 		}
 		if ( null !== $request->get_param( 'card_qty' ) ) {
 			$cur['card_qty'] = (bool) $request->get_param( 'card_qty' );

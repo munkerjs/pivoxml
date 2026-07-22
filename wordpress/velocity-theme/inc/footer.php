@@ -37,7 +37,12 @@ function vt_footer() {
 }
 
 function vt_f_h( $t ) {
-	return '<h4 class="vt-footer-h">' . esc_html( $t ) . '</h4>';
+	// Accordion başlığı: mobilde başlığa basınca gövde açılır (theme.js); masaüstünde gövde daima açık.
+	return '<h4 class="vt-footer-h"><button type="button" class="vt-footer-toggle" aria-expanded="false"><span>' . esc_html( $t ) . '</span>' . vt_icon( 'chevron' ) . '</button></h4>'; // phpcs:ignore WordPress.Security.EscapeOutput
+}
+/** Bir footer sütunu: <nav> + accordion başlık + gövde sarmalayıcı (mobilde açılır/kapanır). */
+function vt_f_col( $title, $body, $extra = '' ) {
+	return '<nav class="vt-footer-col' . ( $extra ? ' ' . $extra : '' ) . '" aria-label="' . esc_attr( $title ) . '">' . vt_f_h( $title ) . '<div class="vt-footer-body">' . $body . '</div></nav>';
 }
 function vt_f_links( $items ) {
 	$out = '<ul class="vt-footer-links">';
@@ -55,7 +60,6 @@ function vt_f_page( $slug ) {
 }
 
 function vt_f_products() {
-	$out   = '<div class="vt-footer-col">' . vt_f_h( __( 'POPULAR PRODUCTS', 'velocity-theme' ) );
 	$items = array();
 	// Popülerlik sıralaması total_sales meta sorgusudur ve footer HER sayfada render edilir
 	// (sepet/ödeme dahil) → 15 dakikalık önbellek. Liste tazeliği burada kritik değil.
@@ -70,11 +74,11 @@ function vt_f_products() {
 			set_transient( 'vt_footer_popular', $items, 15 * MINUTE_IN_SECONDS );
 		}
 	}
-	return $out . ( $items ? vt_f_links( $items ) : '<p class="vt-footer-muted">—</p>' ) . '</div>';
+	$body = $items ? vt_f_links( $items ) : '<p class="vt-footer-muted">—</p>';
+	return vt_f_col( __( 'POPULAR PRODUCTS', 'velocity-theme' ), $body );
 }
 
 function vt_f_categories() {
-	$out   = '<div class="vt-footer-col">' . vt_f_h( __( 'CATEGORIES', 'velocity-theme' ) );
 	$items = array();
 	if ( taxonomy_exists( 'product_cat' ) ) {
 		$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false, 'number' => 6, 'parent' => 0 ) );
@@ -84,7 +88,8 @@ function vt_f_categories() {
 			}
 		}
 	}
-	return $out . ( $items ? vt_f_links( $items ) : '<p class="vt-footer-muted">—</p>' ) . '</div>';
+	$body = $items ? vt_f_links( $items ) : '<p class="vt-footer-muted">—</p>';
+	return vt_f_col( __( 'CATEGORIES', 'velocity-theme' ), $body );
 }
 
 function vt_f_quick() {
@@ -95,7 +100,7 @@ function vt_f_quick() {
 		__( 'Order & Shipment Tracking', 'velocity-theme' ) => $acct,
 		__( 'Help Center', 'velocity-theme' )               => vt_f_page( 'yardim' ) ?: vt_f_page( 'iletisim' ),
 	);
-	return '<div class="vt-footer-col">' . vt_f_h( __( 'QUICK LINKS', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';
+	return vt_f_col( __( 'QUICK LINKS', 'velocity-theme' ), vt_f_links( $items ) );
 }
 
 function vt_f_policies() {
@@ -108,28 +113,28 @@ function vt_f_policies() {
 		__( 'Payment & Delivery', 'velocity-theme' )          => vt_f_page( 'odeme-ve-teslimat' ) ?: vt_f_page( 'on-bilgilendirme' ),
 		__( 'Personal Data Protection', 'velocity-theme' )    => $giz,
 	);
-	return '<div class="vt-footer-col">' . vt_f_h( __( 'TERMS & POLICIES', 'velocity-theme' ) ) . vt_f_links( $items ) . '</div>';
+	return vt_f_col( __( 'TERMS & POLICIES', 'velocity-theme' ), vt_f_links( $items ) );
 }
 
 function vt_f_contact( $c ) {
-	$out = '<div class="vt-footer-col vt-footer-contact">' . vt_f_h( __( 'Contact Information', 'velocity-theme' ) );
+	$body = '';
 	if ( ! empty( $c['address'] ) ) {
-		$out .= '<p class="vt-ct">' . vt_icon( 'pin' ) . '<span>' . esc_html( $c['address'] ) . '</span></p>';
+		$body .= '<p class="vt-ct">' . vt_icon( 'pin' ) . '<span>' . esc_html( $c['address'] ) . '</span></p>';
 	}
 	foreach ( (array) $c['phones'] as $ph ) {
 		$ph = trim( (string) $ph );
 		if ( '' === $ph ) {
 			continue;
 		}
-		$out .= '<p class="vt-ct">' . vt_icon( 'phone' ) . '<a href="tel:' . esc_attr( preg_replace( '/\s+/', '', $ph ) ) . '">' . esc_html( $ph ) . '</a></p>';
+		$body .= '<p class="vt-ct">' . vt_icon( 'phone' ) . '<a href="tel:' . esc_attr( preg_replace( '/\s+/', '', $ph ) ) . '">' . esc_html( $ph ) . '</a></p>';
 	}
 	if ( ! empty( $c['email'] ) ) {
-		$out .= '<p class="vt-ct">' . vt_icon( 'mail' ) . '<a href="mailto:' . esc_attr( $c['email'] ) . '">' . esc_html( $c['email'] ) . '</a></p>';
+		$body .= '<p class="vt-ct">' . vt_icon( 'mail' ) . '<a href="mailto:' . esc_attr( $c['email'] ) . '">' . esc_html( $c['email'] ) . '</a></p>';
 	}
 	if ( ! empty( $c['hours'] ) ) {
-		$out .= '<p class="vt-ct">' . vt_icon( 'clock' ) . '<span>' . esc_html( $c['hours'] ) . '</span></p>';
+		$body .= '<p class="vt-ct">' . vt_icon( 'clock' ) . '<span>' . esc_html( $c['hours'] ) . '</span></p>';
 	}
-	return $out . '</div>';
+	return vt_f_col( __( 'Contact Information', 'velocity-theme' ), $body, 'vt-footer-contact' );
 }
 
 /**
