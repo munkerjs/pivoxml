@@ -383,14 +383,15 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
 };
 
 /** Seçili ürünleri bir siteye toplu yayınlar (varsayılan ayarlarla; ad/açıklama/fiyat/stok/görsel = MSC). */
-export async function bulkPublishManual(mscIds: string[], channelId: string, catByMsc?: Record<string, string>): Promise<{ ok: boolean; published: number; failed: number; error?: string }> {
+export async function bulkPublishManual(mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>): Promise<{ ok: boolean; published: number; failed: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
   if (!mscIds.length || !channelId) return { ok: false, published: 0, failed: 0, error: "Ürün/kanal seçilmedi." };
   let published = 0, failed = 0;
   for (const id of mscIds) {
-    // Kategori ağacı ataması varsa o kategori ADIYLA yayınla (publishToChannel bunu Woo'da bulur/oluşturur).
-    const settings = catByMsc?.[id] ? { ...BULK_PUBLISH_DEFAULTS, categoryName: catByMsc[id] } : BULK_PUBLISH_DEFAULTS;
+    // Kategori ağacı ataması varsa TERM ID ile yayınla (isim değil — aynı isimli farklı-parent
+    // kategorilerde yanlış term'e gitmesini önler). ID yoksa publishToChannel MSC'nin kendi kategorisine düşer.
+    const settings = catIdByMsc?.[id] ? { ...BULK_PUBLISH_DEFAULTS, categoryId: catIdByMsc[id] } : BULK_PUBLISH_DEFAULTS;
     try { const r = await publishToChannel(id, channelId, settings); if (r.ok) published++; else failed++; }
     catch { failed++; }
   }

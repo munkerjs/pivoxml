@@ -329,10 +329,11 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
   if (phase === "products") {
     // Kategori ağacı varsa önce Woo'da hiyerarşik oluştur → ürünler doğru (parent'lı) kategoriye girsin.
     const tree = bp.categoryTree;
+    let catTreeMap = new Map<string, { id: number; name: string }>(); // nodeKey → Woo term
     if (tree?.nodes?.length) {
       await runStep("Kategori ağacı oluşturuldu (WooCommerce)", async () => {
-        const map = await ensureWooCategoryTree(cred, tree);
-        return `${map.size}/${tree.nodes.length} kategori`;
+        catTreeMap = await ensureWooCategoryTree(cred, tree);
+        return `${catTreeMap.size}/${tree.nodes.length} kategori`;
       });
     }
     if (opts.publishProducts) {
@@ -340,17 +341,17 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         const picked = bp.productSelection.selectedIds ?? [];
         const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
         if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
-        // Ağaç ataması: ürün MSC id → atandığı düğümün ADI (publishToChannel bu adı Woo'da bulur).
-        let catByMsc: Record<string, string> | undefined;
-        if (tree?.nodes?.length && tree.assign) {
-          const nameByKey = new Map(tree.nodes.map((n) => [n.key, n.name]));
-          catByMsc = {};
+        // Ağaç ataması: ürün MSC id → atandığı düğümün TERM ID'si. ID ile atama şart: aynı isimli
+        // iki kategori (Kadın>Aksesuar / Erkek>Aksesuar) ada göre çözülünce yanlış term'e giderdi.
+        let catIdByMsc: Record<string, number> | undefined;
+        if (tree?.assign && catTreeMap.size) {
+          catIdByMsc = {};
           for (const [pid, key] of Object.entries(tree.assign)) {
-            const nm = nameByKey.get(key);
-            if (nm) catByMsc[pid] = nm;
+            const term = catTreeMap.get(key);
+            if (term) catIdByMsc[pid] = term.id;
           }
         }
-        const r = await bulkPublishManual(productIds, channelId, catByMsc);
+        const r = await bulkPublishManual(productIds, channelId, catIdByMsc);
         return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`;
       });
     }
@@ -429,12 +430,19 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     const tree = bp.categoryTree;
     if (tree?.nodes?.length) {
       await runStep("Kategoriler menüsü oluşturuldu (ağaç)", async () => {
-        // key/parent_key ile hiyerarşi: eklenti /menu bunları taksonomi öğesi olarak bağlar.
+        // Term ID'leri TEKRAR çöz (idempotent — products fazında oluşturulanları bulur). Menü öğesine
+        // term_id vermek şart: ada göre çözersek aynı isimli farklı-parent kategoride yanlış term'e linklerdi.
+        const map = await ensureWooCategoryTree(cred, tree);
         // Kökler ÖNCE (eklenti sırayla bağlar; parent_key işlenirken üst öğe kayıtlı olmalı).
         const ordered = [...tree.nodes.filter((n) => !n.parentKey), ...tree.nodes.filter((n) => n.parentKey)];
-        const items = ordered.slice(0, 60).map((n) => ({
-          title: n.name, category: n.name, key: n.key, ...(n.parentKey ? { parent_key: n.parentKey } : {}),
-        }));
+        const items = ordered.slice(0, 60).map((n) => {
+          const term = map.get(n.key);
+          return {
+            title: n.name, key: n.key,
+            ...(term ? { term_id: term.id } : { category: n.name }), // id varsa kesin; yoksa ad-yedeği
+            ...(n.parentKey ? { parent_key: n.parentKey } : {}),
+          };
+        });
         await vst("/menu", { name: "Kategoriler", location: "categories", items });
         return `${tree.nodes.length} kategori (hiyerarşik)`;
       });
