@@ -8,6 +8,14 @@
   /* Ürün kartı tasarım deseni — varsayılan = "çerçeveli"; inc/enqueue.php card_design'dan ezilir. */
   --vt-card-bg: #fff; --vt-card-border: 1px solid var(--vt-line); --vt-card-radius: 12px; --vt-card-pad: 14px;
   --vt-card-shadow: none; --vt-card-img-fit: contain; --vt-card-align: left; --vt-card-btn-op: 1;
+  /* ---- Velocity Design System — boşluk/radius/gölge/geçiş ölçeği (WoodMart-esini; kendi değerlerimiz) ----
+     Amaç: dağınık sabit gölge/geçişleri tek ölçekte toplamak → tutarlı, premium "yumuşak yükseltme" hissi. */
+  --vt-space-xs: 4px; --vt-space-sm: 8px; --vt-space-md: 16px; --vt-space-lg: 24px; --vt-space-xl: 40px; --vt-space-2xl: 64px;
+  --vt-radius-sm: 6px; --vt-radius-lg: 14px; --vt-radius-pill: 999px;
+  --vt-shadow-sm: 0 1px 2px rgba(17,24,39,.05);
+  --vt-shadow-md: 0 6px 18px rgba(17,24,39,.08);
+  --vt-shadow-lg: 0 14px 34px rgba(17,24,39,.12);
+  --vt-transition: .2s cubic-bezier(.4,0,.2,1);
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--vt-bg); color: var(--vt-text); font-family: var(--vt-font-b); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
@@ -27,11 +35,25 @@ body.vt-woo .vt-layout, .vt-layout:has(.vt-sidebar) { grid-template-columns: min
 .vt-widget-title { font-family: var(--vt-font-h); margin: 0 0 12px; padding-bottom: 10px; font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; border-bottom: 2px solid var(--vt-line); }
 .vt-page-title { font-size: 28px; font-weight: 800; margin: 0 0 18px; }
 
-.vt-btn, .vt-content .vt-btn { display: inline-block; background: var(--vt-accent); color: var(--vt-accent-ink); padding: 12px 22px; border-radius: 8px; font-weight: 700; text-decoration: none; }
+.vt-btn, .vt-content .vt-btn { display: inline-block; background: var(--vt-accent); color: var(--vt-accent-ink); padding: 12px 22px; border-radius: 8px; font-weight: 700; text-decoration: none; transition: filter var(--vt-transition), transform var(--vt-transition), box-shadow var(--vt-transition); }
+.vt-btn:hover, .vt-content .vt-btn:hover { filter: brightness(.94); transform: translateY(-1px); box-shadow: var(--vt-shadow-md); }
+.vt-btn:active, .vt-content .vt-btn:active { transform: translateY(0); box-shadow: none; }
+
+/* Klavye odağı — her yerde tutarlı, marka renginde ince halka (premium + erişilebilir).
+   border-radius vermiyoruz: outline modern tarayıcılarda elemanın kendi radius'unu izler; vermek
+   radius'lu input/select köşelerini odakta değiştirirdi. */
+a:focus-visible, button:focus-visible, .vt-btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--vt-accent); outline-offset: 2px; }
+/* Arama kutusu overflow:hidden → çocuk outline'ı kırpardı (görünmez odak). Halkayı kırpılmayan
+   sarmalayıcıya taşı, çocuk outline'larını kaldır → tüm arama kontrolü çevresinde tek görünür halka. */
+.vt-search:focus-within { outline: 2px solid var(--vt-accent); outline-offset: 2px; }
+.vt-search-input:focus-visible, .vt-search-btn:focus-visible { outline: none; }
+/* overflow:hidden kart içindeki tam-kenar linkler (blog thumb): halkayı içeri al ki kırpılmasın. */
+.vt-post-thumb:focus-visible { outline-offset: -2px; }
 
 /* Hesabım açılır menüsü (hover + klavye odağı) */
 .vt-acc { position: relative; }
-.vt-acc-menu { position: absolute; top: 100%; right: 0; min-width: 210px; background: var(--vt-card); border: 1px solid var(--vt-line); border-radius: var(--vt-radius); box-shadow: 0 14px 36px rgba(0,0,0,.13); padding: 6px; opacity: 0; visibility: hidden; transform: translateY(6px); transition: .15s; z-index: 1200; }
+.vt-acc-menu { position: absolute; top: 100%; right: 0; min-width: 210px; background: var(--vt-card); border: 1px solid var(--vt-line); border-radius: var(--vt-radius); box-shadow: var(--vt-shadow-lg); padding: 6px; opacity: 0; visibility: hidden; transform: translateY(6px); transition: .15s; z-index: 1200; }
 .vt-acc:hover .vt-acc-menu, .vt-acc:focus-within .vt-acc-menu { opacity: 1; visibility: visible; transform: none; }
 .vt-acc-menu a { display: block; padding: 9px 12px; border-radius: 6px; font-size: 14px; text-decoration: none; color: var(--vt-text); }
 .vt-acc-menu a:hover { background: var(--vt-soft); color: var(--vt-accent); }
@@ -103,13 +125,13 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .vt-cats { position: relative; flex-shrink: 0; }
 .vt-cats-btn { display: inline-flex; align-items: center; gap: 10px; min-width: 250px; background: var(--vt-accent); color: var(--vt-accent-ink); border: 0; padding: 15px 22px; font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .vt-cats-btn span { flex: 1; text-align: left; }
-.vt-cats-panel { position: absolute; top: 100%; left: 0; min-width: 290px; background: #fff; border: 1px solid var(--vt-line); border-top: 0; box-shadow: 0 14px 36px rgba(0,0,0,.13); opacity: 0; visibility: hidden; transform: translateY(6px); transition: .16s; z-index: 1000; }
+.vt-cats-panel { position: absolute; top: 100%; left: 0; min-width: 290px; background: #fff; border: 1px solid var(--vt-line); border-top: 0; box-shadow: var(--vt-shadow-lg); opacity: 0; visibility: hidden; transform: translateY(6px); transition: .16s; z-index: 1000; }
 .vt-cats:hover .vt-cats-panel, .vt-cats.open .vt-cats-panel { opacity: 1; visibility: visible; transform: none; }
 .vt-cats-list, .vt-subcats { list-style: none; margin: 0; padding: 8px 0; }
 .vt-cat { position: relative; }
 .vt-cat > a { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 20px; text-decoration: none; font-size: 14.5px; }
 .vt-cat > a:hover { background: var(--vt-soft); color: var(--vt-accent); }
-.vt-subcats { position: absolute; left: 100%; top: 0; min-width: 260px; background: #fff; border: 1px solid var(--vt-line); box-shadow: 0 14px 36px rgba(0,0,0,.13); opacity: 0; visibility: hidden; transition: .14s; }
+.vt-subcats { position: absolute; left: 100%; top: 0; min-width: 260px; background: #fff; border: 1px solid var(--vt-line); box-shadow: var(--vt-shadow-lg); opacity: 0; visibility: hidden; transition: .14s; }
 .vt-cat.has-children:hover > .vt-subcats { opacity: 1; visibility: visible; }
 .vt-subcats a { display: block; padding: 9px 20px; text-decoration: none; font-size: 14px; color: #444; }
 .vt-subcats a:hover { background: var(--vt-soft); color: var(--vt-accent); }
@@ -120,7 +142,7 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .vt-nav-menu li { position: relative; }
 .vt-nav-menu a { text-decoration: none; font-size: 15px; font-weight: 700; padding: 15px 0; display: inline-block; color: var(--vt-primary); }
 .vt-nav-menu a:hover { color: var(--vt-accent); }
-.vt-nav-menu .sub-menu { list-style: none; margin: 0; padding: 8px 0; position: absolute; top: 100%; left: 0; min-width: 210px; background: #fff; border: 1px solid var(--vt-line); box-shadow: 0 14px 36px rgba(0,0,0,.13); opacity: 0; visibility: hidden; transition: .14s; z-index: 1000; }
+.vt-nav-menu .sub-menu { list-style: none; margin: 0; padding: 8px 0; position: absolute; top: 100%; left: 0; min-width: 210px; background: #fff; border: 1px solid var(--vt-line); box-shadow: var(--vt-shadow-lg); opacity: 0; visibility: hidden; transition: .14s; z-index: 1000; }
 .vt-nav-menu li:hover > .sub-menu { opacity: 1; visibility: visible; }
 .vt-nav-menu .sub-menu a { padding: 9px 18px; font-weight: 500; font-size: 14px; }
 .vt-mobile-toggle { display: none; margin-left: auto; background: none; border: 0; padding: 12px; cursor: pointer; color: var(--vt-primary); }
@@ -149,8 +171,10 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 
 /* butonlar */
 .woocommerce a.button, .woocommerce button.button, .woocommerce .button, .woocommerce #respond input#submit, .woocommerce input.button {
-  background: var(--vt-accent); color: var(--vt-accent-ink); border: 0; border-radius: 8px; font-weight: 700; padding: 12px 22px; font-family: inherit; transition: filter .15s; }
-.woocommerce a.button:hover, .woocommerce button.button:hover, .woocommerce .button:hover, .woocommerce input.button:hover { background: var(--vt-accent); color: var(--vt-accent-ink); filter: brightness(.93); }
+  background: var(--vt-accent); color: var(--vt-accent-ink); border: 0; border-radius: 8px; font-weight: 700; padding: 12px 22px; font-family: inherit; cursor: pointer;
+  transition: filter var(--vt-transition), transform var(--vt-transition), box-shadow var(--vt-transition); }
+.woocommerce a.button:hover, .woocommerce button.button:hover, .woocommerce .button:hover, .woocommerce input.button:hover { background: var(--vt-accent); color: var(--vt-accent-ink); filter: brightness(.94); transform: translateY(-1px); box-shadow: var(--vt-shadow-md); }
+.woocommerce a.button:active, .woocommerce button.button:active, .woocommerce .button:active, .woocommerce input.button:active { transform: translateY(0); box-shadow: none; filter: brightness(.9); }
 .woocommerce .button.alt, .woocommerce button.button.alt { background: var(--vt-accent); color: var(--vt-accent-ink); }
 
 /* ürün kartları */
@@ -164,8 +188,8 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
   display: flex; flex-direction: column; width: auto !important; margin: 0 !important; float: none !important;
   background: var(--vt-card-bg, #fff); border: var(--vt-card-border, 1px solid var(--vt-line));
   border-radius: var(--vt-card-radius, 12px); padding: var(--vt-card-pad, 14px); box-shadow: var(--vt-card-shadow, none);
-  text-align: var(--vt-card-align, left); position: relative; transition: box-shadow .2s, transform .2s; }
-.woocommerce ul.products li.product:hover, .vst-carousel-track > li.product:hover { box-shadow: 0 14px 34px rgba(0,0,0,.12); transform: translateY(-3px); }
+  text-align: var(--vt-card-align, left); position: relative; transition: box-shadow var(--vt-transition), transform var(--vt-transition); }
+.woocommerce ul.products li.product:hover, .vst-carousel-track > li.product:hover { box-shadow: var(--vt-shadow-lg); transform: translateY(-3px); }
 /* Görsel 1x1 kare; oturma deseni (contain=kırpmaz / cover=doldur). */
 .woocommerce ul.products li.product a img,
 .vst-carousel-track > li.product a img, .vst-carousel-track > .product a img { aspect-ratio: 1 / 1; width: 100%; height: auto; object-fit: var(--vt-card-img-fit, contain); background: #fff; border-radius: 8px; margin: 0 0 12px; }
