@@ -12,7 +12,7 @@ import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
 import { customFieldMeta } from "@/lib/msc/customFieldMeta";
 import {
-  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, marketplaceExVatPrice, marketplaceSalePrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf, toAbsoluteImage,
+  smartFindProduct, smartMatchValue, smartMatchColumn, toPrRules, channelExVatPrice, smartExVatPrice, smartAdditionalShipping, marketplaceExVatPrice, marketplaceSalePrice, channelStock, marketplaceQuantity, fieldGate, mscPricingOf, toAbsoluteImage,
   syncPublishedPricesFor, syncManyPublished,
 } from "@/lib/msc/publishCore";
 import { isMarketplace, getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -21,7 +21,7 @@ import type { MpBatchResult } from "@/lib/marketplace/types";
 /** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
 async function smartFinalPrice(tid: string, c: ChannelCredentials, msc: MscRow, channelId: string): Promise<number> {
   const rules = toPrRules(await listActivePricingRules(tid));
-  const exVat = smartExVatPrice(msc, rules, channelId); // ek kargo fiyata dahil
+  const exVat = smartExVatPrice(msc, rules, channelId); // yalnız ürün fiyatı — ek kargo AYRI (AdditionalShippingCharge)
   const vat = parseFloat(msc.vatRate ?? "") || 0;
   return c.pricesTaxInclusive ? exVat * (1 + vat / 100) : exVat;
 }
@@ -176,7 +176,7 @@ function htmlToText(html: string): string {
  *  API üzerinden gönderdiğimiz güncellenebilir tüm alanları kapsar. */
 const FIELD_TO_SMART: Record<string, string[]> = {
   name: ["Name"],
-  price: ["Price"],
+  price: ["Price", "AdditionalShippingCharge"],
   stock: ["StockQuantity"],
   shortDescription: ["ShortDescription"],
   longDescription: ["FullDescription"],
@@ -253,6 +253,7 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
 
     const fullBody: Record<string, unknown> = {
       Name: msc.name, Sku: targetSku, Price: price, StockQuantity: totalStock, Published: true,
+      AdditionalShippingCharge: smartAdditionalShipping(msc, !!c.pricesTaxInclusive),
       ShortDescription: htmlToText(msc.shortDescription ?? ""), FullDescription: msc.longDescription ?? "",
       ProductTypeId: 1, ManageInventoryMethodId: 1, ProductTemplateId: 1,
       OrderMinimumQuantity: minOrder, OrderMaximumQuantity: totalStock, QuantityStep: 1,
@@ -268,37 +269,36 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     if (num(msc.boy) > 0) fullBody.Length = num(msc.boy);
     if (num(msc.en) > 0) fullBody.Width = num(msc.en);
     if (num(msc.yukseklik) > 0) fullBody.Height = num(msc.yukseklik);
-    // NOT: Ek Kargo Ücreti SmartStore'a AYRI gönderilmez; smartExVatPrice ile ürün fiyatına dahil edilir.
+    // Ek Kargo Ücreti fiyata GÖMÜLMEZ → SmartStore'un kendi AdditionalShippingCharge alanına yazılır (yukarıda).
     if (msc.metaTitle) fullBody.MetaTitle = msc.metaTitle;
     if (msc.metaDescription) fullBody.MetaDescription = msc.metaDescription;
     // NOT: SeName body'de yazılamaz → aşağıda UrlRecord ile ayarlanır.
 
     const linkedId = pub?.wooProductId ?? null;
-    // İLK bağlama: bu kanala henüz bağlanmamış (linkedId yok). Mağazada ürün bulunsa bile ilk seferde
-    // paneldeki TÜM alanları (fiyat dahil) yansıt — "Güncellenecek Alanlar" süzgeci yalnız SONRAKİ
-    // güncellemeleri korur, ilk devralma/eşlemeyi değil.
-    const isFirstPublish = !linkedId;
     const foundId = linkedId ?? await smartFindProduct(c, matchValue);
     let productId: number;
 
-    // Görsel: JSON gövde alanı değil (SaveFiles multipart, ekleme mantığı) → FIELD_TO_SMART dışında ayrı ele alınır.
-    const wantImages = isFirstPublish || !Array.isArray(s.updateFields) || s.updateFields.includes("images");
+    // SmartStore isteği: VARSAYILAN yalnız FİYAT + STOK güncellenir — İLK yayında da. Site stok kodu
+    // (Sku / TM kodu) HİÇBİR zaman yazılmaz: FIELD_TO_SMART'ta "sku" anahtarı yok, dolayısıyla süzgeçli PATCH
+    // Sku'yu asla içermez. Kullanıcı "Güncellenecek Alanlar"dan ek alan (ad/açıklama/görsel…) işaretlerse
+    // onlar da gider. Tam gövde (Name/Sku dahil) YALNIZCA mağazada ürün YOKKEN, yeni ürün oluştururken kullanılır.
+    const gateFields = Array.isArray(s.updateFields) ? s.updateFields : ["price", "stock"];
     if (foundId) {
-      // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi). İlk bağlamada süzgeç uygulanmaz.
-      let patchBody: Record<string, unknown>;
-      if (Array.isArray(s.updateFields) && !isFirstPublish) {
-        patchBody = { Published: true };
-        for (const [key, props] of Object.entries(FIELD_TO_SMART)) {
-          if (s.updateFields.includes(key)) for (const p of props) if (p in fullBody) patchBody[p] = fullBody[p];
-        }
-      } else patchBody = { ...fullBody };
-      const r = await smartRequest(c, `/Products(${foundId})`, { method: "PATCH", body: JSON.stringify(patchBody) });
-      if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
+      // Mevcut ürün → YALNIZCA işaretli alanlar gönderilir (varsayılan fiyat+stok). Sku, ürün adı, açıklama,
+      // görsel ve YAYIN DURUMU (Published) dahil hiçbir başka alan dokunulmaz (yalnız ilgili tik işaretliyse
+      // gider). Böylece müşterinin SmartStore verisi (TM kodu, ad, yayın durumu…) korunur.
+      const patchBody: Record<string, unknown> = {};
+      for (const [key, props] of Object.entries(FIELD_TO_SMART)) {
+        if (gateFields.includes(key)) for (const p of props) if (p in fullBody) patchBody[p] = fullBody[p];
+      }
+      if (Object.keys(patchBody).length) {
+        const r = await smartRequest(c, `/Products(${foundId})`, { method: "PATCH", body: JSON.stringify(patchBody) });
+        if (!r.ok && r.status !== 204) return { ok: false, error: await smartErr(r) };
+      }
       productId = foundId;
-      // Görsel seçiliyse: YIKICI DEĞİL — mevcut mağaza görsellerini silmeden, panelde olup mağazada
-      // olmayan görselleri EKLE (dosya adına göre dedup). Böylece yeni görsel 2. resim olarak eklenir,
-      // devralınan üründeki orijinal görsel korunur.
-      if (wantImages) {
+      // Görsel YALNIZCA "Görseller" işaretliyse: YIKICI DEĞİL — mevcut mağaza görsellerini silmeden, panelde
+      // olup mağazada olmayanları EKLE (dosya adına göre dedup). Devralınan üründeki orijinal görsel korunur.
+      if (gateFields.includes("images")) {
         const imgs = await resolveMscImages(tid, msc);
         if (imgs.length) {
           const existing = await smartExistingImageNames(c, productId);

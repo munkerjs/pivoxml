@@ -87,9 +87,19 @@ export function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: strin
   return applyPricingRules(mscPricingOf(msc).saleExVatTRY, prCtx(msc), rules, channelId).finalExVat;
 }
 
-/** SmartStore KDV-hariç fiyatı: kanal fiyatı + Ek Kargo Ücreti (Smart'ta ayrı gönderilmez, fiyata dahil edilir). */
+/** SmartStore KDV-hariç ÜRÜN fiyatı: yalnız kanal fiyatı. Ek Kargo Ücreti artık fiyata EKLENMEZ —
+ *  SmartStore'un kendi "AdditionalShippingCharge" (Ek Nakliye Ücreti) alanına ayrı gönderilir (bkz. smartAdditionalShipping). */
 export function smartExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
-  return channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
+  return channelExVatPrice(msc, rules, channelId);
+}
+
+/** SmartStore "Ek Nakliye Ücreti" (AdditionalShippingCharge). Ürünün ek kargo tutarı; ürün fiyatıyla AYNI
+ *  KDV muamelesi görür (kanal KDV-dahil ise KDV'li) → müşteriye yansıyan toplam değişmez, sadece kalem ayrılır. */
+export function smartAdditionalShipping(msc: MscRow, pricesTaxInclusive: boolean): number {
+  const ship = parseFloat(msc.extraShipping ?? "") || 0;
+  if (ship <= 0) return 0;
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  return Number((pricesTaxInclusive ? ship * (1 + vat / 100) : ship).toFixed(2));
 }
 
 /** PAZARYERİ KDV-hariç fiyatı: karttaki HAM satış fiyatı — fiyat kuralları ve repricing UYGULANMAZ. */
@@ -204,20 +214,20 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     }
     if (!pub.wooProductId && c.type !== "smartstore") { await clearDead(); continue; } // site yayını ama ürün bağlı değil
     if (c.type === "smartstore") {
-      // Bilerek yayından kaldırılmış (draft) SmartStore ürününü fiyat senkronu YENİDEN YAYINLAMASIN:
-      // gövde Published:true içeriyor ve draft'ta externalSku duruyor — status kontrolü olmadan
-      // smartFindProduct ürünü bulup geri açardı.
+      // Velocity'de yayından kaldırılmış (pub.status != published) yayına fiyat/stok GÖNDERME (senkron dışı).
       if (pub.status !== "published") { await clearDead(); continue; }
-      // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat; ek kargo fiyata dahil; hep pub'daki ürün/SKU güncellenir.
-      const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
+      // SmartStore: KDV dahil/hariç kanal ayarına göre fiyat. YALNIZ fiyat/stok (+ek nakliye) gönderilir;
+      // YAYIN DURUMU (Published) dahil başka hiçbir alan dokunulmaz → müşterinin SmartStore verisi korunur.
+      const priceExOrInc = channelExVatPrice(msc, rules, pub.channelId); // ek kargo fiyata dahil DEĞİL → AdditionalShippingCharge
       const vat = parseFloat(msc.vatRate ?? "") || 0;
       const price = c.pricesTaxInclusive ? priceExOrInc * (1 + vat / 100) : priceExOrInc;
       const id = pub.wooProductId ?? await smartFindProduct(c, smartMatchValue(c, msc, pub.externalSku));
       if (!id) { failed++; continue; }
-      const body: Record<string, unknown> = { Published: true };
+      const body: Record<string, unknown> = {};
       const smartQty = channelStock(msc, pub.manualStock);
       const smartPrice = Number(price.toFixed(2));
-      if (wantPrice) body.Price = smartPrice;
+      // Fiyat güncellemesiyle birlikte Ek Nakliye Ücreti de SmartStore'un kendi alanına yazılır (fiyata gömülmez).
+      if (wantPrice) { body.Price = smartPrice; body.AdditionalShippingCharge = smartAdditionalShipping(msc, c.pricesTaxInclusive); }
       if (wantStock) body.StockQuantity = smartQty;
       const changed = !alreadySynced(pub, wantPrice ? smartPrice : null, wantStock ? smartQty : null);
       if (!force && !changed) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; } // değer zaten doğru → isteksiz temizle

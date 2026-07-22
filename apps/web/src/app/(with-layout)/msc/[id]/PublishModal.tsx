@@ -79,6 +79,10 @@ const SMART_FIELDS = [
   "barcode", "modelNo", "unit", "tax", "minOrder", "maxOrder", "quantityStep", "shipping",
   "metaTitle", "metaDescription", "dimensions",
 ];
+// SmartStore VARSAYILANI: yalnız FİYAT + STOK işaretli gelir (istek). Ürünler TM kodundan gelir; site stok
+// kodu (SKU) ve diğer alanlar korunur. Kullanıcı ek alan işaretlerse yalnız onlar gönderilir. İlk yayında da
+// bu geçerli (SKU asla yazılmaz; publishActions.publishSmart mevcut üründe her zaman süzgeç uygular).
+const SMART_DEFAULT_FIELDS = ["price", "stock"];
 
 /** Var olan ayardan seçili alan kümesini kurar. Seçim yoksa (null) `defaults` (verilmişse) işaretlenir —
  *  ör. Woo'da "Ağırlık" varsayılan pasif kalsın diye WOO_DEFAULT_FIELDS geçilir. */
@@ -125,7 +129,7 @@ export function PublishModal(props: CommonProps) {
 }
 
 // ————————————————————————————————— SmartStore —————————————————————————————————
-function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, mappedFields, existing, onDone }: CommonProps) {
+function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, existing, onDone }: CommonProps) {
   const [loading, setLoading] = React.useState(true);
   const [cats, setCats] = React.useState<SmartTerm[]>([]);
   const [brands, setBrands] = React.useState<SmartTerm[]>([]);
@@ -137,7 +141,7 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, map
   const [unitId, setUnitId] = React.useState(existing?.quantityUnitId ? String(existing.quantityUnitId) : "");
   const [taxId, setTaxId] = React.useState(existing?.taxCategoryId ? String(existing.taxCategoryId) : "");
   const [manualStock, setManualStock] = React.useState(String(existing?.manualStock ?? 0));
-  const [updateFields, setUpdateFields] = React.useState(() => initFields(SMART_FIELDS, existing?.updateFields, undefined, mappedFields));
+  const [updateFields, setUpdateFields] = React.useState(() => initFields(SMART_FIELDS, existing?.updateFields, SMART_DEFAULT_FIELDS));
   const [publishing, setPublishing] = React.useState(false);
   const [sku, setSku] = React.useState<{ status: "idle" | "checking" | "found" | "missing"; name?: string }>({ status: "idle" });
 
