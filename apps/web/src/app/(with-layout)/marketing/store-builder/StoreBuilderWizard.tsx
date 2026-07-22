@@ -165,7 +165,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     for (const ph of phases) {
       try {
         const r = await runBuildPhase(channelId, bp, opts, ph);
-        if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps]);
+        if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps.map((st) => ({ ...st, phase: ph }))]);
         if (!r.ok) {
           hadError = true;
           setFailedPhases((prev) => [...new Set([...prev, ph])]);
@@ -174,7 +174,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       } catch {
         hadError = true;
         setFailedPhases((prev) => [...new Set([...prev, ph])]);
-        setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı`, ok: false, detail: "İstek zaman aşımı — sağdaki 'Tekrar Dene' ile yalnız bu fazı yeniden çalıştırın" }]);
+        setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı`, ok: false, phase: ph, detail: "İstek zaman aşımı — sağdaki 'Tekrar Dene' ile yalnız bu fazı yeniden çalıştırın" }]);
       }
     }
     setBuilding(false);
@@ -186,13 +186,17 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const retryPhase = async (ph: BuildPhase) => {
     if (!bp || !channelId) return;
     setBuilding(true);
+    // O faza ait ESKİ adımları temizle → başarılı retry'de çelişkili "X + ✓" görünümü ve takılı
+    // hata (Siteyi Görüntüle linkinin hiç çıkmaması) olmasın.
+    setSteps((prev) => (prev ?? []).filter((s) => s.phase !== ph));
     try {
       const r = await runBuildPhase(channelId, bp, opts, ph);
-      if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps]);
+      if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps.map((st) => ({ ...st, phase: ph }))]);
       if (r.ok) { setFailedPhases((prev) => prev.filter((p) => p !== ph)); toast.success(`${PHASE_LABEL[ph]} tamamlandı`); }
       else { toast.error(r.error ?? `${PHASE_LABEL[ph]} yine başarısız`); }
     } catch {
-      setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı (tekrar)`, ok: false, detail: "Yine zaman aşımı" }]);
+      setFailedPhases((prev) => [...new Set([...prev, ph])]);
+      setSteps((prev) => [...(prev ?? []), { step: `${PHASE_LABEL[ph]} fazı (tekrar)`, ok: false, phase: ph, detail: "Yine zaman aşımı" }]);
       toast.error(`${PHASE_LABEL[ph]} yine zaman aşımına uğradı`);
     } finally { setBuilding(false); }
   };

@@ -170,6 +170,7 @@ export interface BuildStep {
   step: string;
   ok: boolean;
   detail?: string;
+  phase?: BuildPhase; // hangi faza ait (faz-tekrarında o fazın eski adımlarını temizlemek için)
 }
 
 /** Kurulum fazları — istemci her fazı ayrı (kısa) istekle çağırır (nginx 504'ünü önlemek için). */
