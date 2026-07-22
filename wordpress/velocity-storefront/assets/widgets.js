@@ -180,6 +180,7 @@
 			var map = {
 				"velocity-countdown": initCountdowns,
 				"velocity-products-tabs": initTabs,
+				"velocity-content-tabs": initTabs,
 				"velocity-slider": initSliders,
 				"velocity-size-guide": initModals,
 			};

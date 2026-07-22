@@ -76,7 +76,7 @@
 .vst-infobox-icon {
 	font-size: 34px;
 	line-height: 1;
-	color: var(--vt-accent, #2c428b);
+	color: var(--vt-accent, var(--vst-accent, #2c428b));
 }
 
 .vst-infobox-icon svg {
@@ -173,7 +173,7 @@
 	gap: 6px;
 	margin-top: 6px;
 	padding: 12px 22px;
-	background: var(--vt-accent, #2c428b);
+	background: var(--vt-accent, var(--vst-accent, #2c428b));
 	color: #fff;
 	font-weight: 600;
 	border-radius: 999px;
@@ -224,7 +224,7 @@
 	font-size: 30px;
 	font-weight: 800;
 	line-height: 1;
-	color: var(--vt-accent, #2c428b);
+	color: var(--vt-accent, var(--vst-accent, #2c428b));
 	font-variant-numeric: tabular-nums;
 }
 
@@ -271,8 +271,8 @@
 }
 
 .vst-ptabs-tab.is-active {
-	color: var(--vt-accent, #2c428b);
-	border-bottom-color: var(--vt-accent, #2c428b);
+	color: var(--vt-accent, var(--vst-accent, #2c428b));
+	border-bottom-color: var(--vt-accent, var(--vst-accent, #2c428b));
 }
 
 /* JS yoksa ilk panel görünür (progressive enhancement); JS varsa aktif panel. */
@@ -305,7 +305,7 @@
 .vst-slide-text { margin: 0; font-size: 17px; line-height: 1.5; opacity: .95; }
 .vst-slide-btn {
 	align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 13px 26px;
-	background: var(--vt-accent, #2c428b); color: #fff; font-weight: 600; border-radius: var(--vt-radius-pill, 999px);
+	background: var(--vt-accent, var(--vst-accent, #2c428b)); color: #fff; font-weight: 600; border-radius: var(--vt-radius-pill, 999px);
 	text-decoration: none; transition: filter var(--vt-transition, .2s ease), transform var(--vt-transition, .2s ease);
 }
 .vst-slide-btn:hover { filter: brightness(.94); transform: translateY(-1px); }
@@ -348,7 +348,7 @@
 	color: var(--vt-text, #1f2937); cursor: pointer;
 	transition: border-color var(--vt-transition, .2s ease), color var(--vt-transition, .2s ease);
 }
-.vst-sg-btn:hover { border-color: var(--vt-accent, #2c428b); color: var(--vt-accent, #2c428b); }
+.vst-sg-btn:hover { border-color: var(--vt-accent, var(--vst-accent, #2c428b)); color: var(--vt-accent, var(--vst-accent, #2c428b)); }
 
 .vst-modal { position: fixed; inset: 0; z-index: 100000; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(17, 24, 39, .55); }
 .vst-modal.is-open { display: flex; }
@@ -361,3 +361,50 @@
 .vst-sg-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .vst-sg-table th, .vst-sg-table td { border: 1px solid var(--vt-line, #e5e7eb); padding: 10px 12px; text-align: center; }
 .vst-sg-table thead th { background: var(--vt-soft, #f5f7f8); font-weight: 700; }
+
+/* ============================================================ Başlık */
+.vst-title-heading { margin: 0; }
+.vst-title-sub { margin: 8px 0 0; color: var(--vt-muted, #6b7280); font-size: 16px; line-height: 1.5; }
+.vst-title--underline .vst-title-heading { padding-bottom: 12px; border-bottom: 2px solid var(--vt-line, #e5e7eb); }
+/* inline-block → alt çizgi metin genişliğinde + üst kapsayıcının text-align'ını izler (sol/orta/sağ). */
+.vst-title--accent .vst-title-heading { display: inline-block; padding-bottom: 10px; border-bottom: 3px solid var(--vt-accent, var(--vst-accent, #2c428b)); }
+
+/* ============================================================ Metin Bloğu */
+.vst-text { line-height: 1.7; }
+.vst-text > :first-child { margin-top: 0; }
+.vst-text > :last-child { margin-bottom: 0; }
+.vst-text a { color: var(--vt-accent, var(--vst-accent, #2c428b)); text-decoration: underline; }
+
+/* ============================================================ Buton */
+.vst-el-btn {
+	display: inline-flex; align-items: center; gap: 8px; font-family: inherit; font-weight: 600; text-decoration: none;
+	border-radius: var(--vt-radius, 10px); cursor: pointer; border: 0;
+	transition: filter var(--vt-transition, .2s ease), transform var(--vt-transition, .2s ease), box-shadow var(--vt-transition, .2s ease), background-color var(--vt-transition, .2s ease), color var(--vt-transition, .2s ease);
+}
+.vst-el-btn--fill { background: var(--vt-accent, var(--vst-accent, #2c428b)); color: #fff; }
+.vst-el-btn--fill:hover { filter: brightness(.94); transform: translateY(-1px); box-shadow: var(--vt-shadow-md, 0 6px 18px rgba(17, 24, 39, .08)); }
+.vst-el-btn--outline { background: transparent; color: var(--vt-accent, var(--vst-accent, #2c428b)); box-shadow: inset 0 0 0 2px var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-el-btn--outline:hover { background: var(--vt-accent, var(--vst-accent, #2c428b)); color: #fff; transform: translateY(-1px); }
+.vst-el-btn:active { transform: translateY(0); }
+.vst-el-btn--sm { padding: 8px 16px; font-size: 14px; }
+.vst-el-btn--md { padding: 12px 22px; font-size: 15px; }
+.vst-el-btn--lg { padding: 15px 30px; font-size: 17px; }
+.vst-el-btn--full { display: flex; width: 100%; justify-content: center; }
+.vst-el-btn-icon { display: inline-flex; }
+.vst-el-btn-icon svg { width: 1em; height: 1em; fill: currentColor; }
+
+/* ============================================================ Akordeon / Aç-Kapa (native <details>) */
+.vst-accordion { display: flex; flex-direction: column; gap: 10px; }
+.vst-acc-item { border: 1px solid var(--vt-line, #e5e7eb); border-radius: var(--vt-radius, 10px); background: #fff; overflow: hidden; }
+.vst-acc-head {
+	display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px;
+	font-family: inherit; font-weight: 600; font-size: 15.5px; color: var(--vt-text, #1f2937);
+	cursor: pointer; list-style: none;
+}
+.vst-acc-head::-webkit-details-marker { display: none; }
+.vst-acc-ico { flex: none; color: var(--vt-muted, #6b7280); transition: transform var(--vt-transition, .2s ease); }
+.vst-acc-item[open] > .vst-acc-head .vst-acc-ico { transform: rotate(180deg); }
+.vst-acc-item[open] > .vst-acc-head { color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-acc-body { padding: 0 18px 18px; font-size: 14.5px; line-height: 1.7; color: var(--vt-muted, #6b7280); }
+.vst-acc-body > :first-child { margin-top: 0; }
+.vst-acc-body > :last-child { margin-bottom: 0; }

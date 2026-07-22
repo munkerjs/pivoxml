@@ -82,6 +82,12 @@ class VST_Elementor {
 			'class-vst-widget-slider.php'         => 'VST_Widget_Slider',
 			'class-vst-widget-brands.php'         => 'VST_Widget_Brands',
 			'class-vst-widget-size-guide.php'     => 'VST_Widget_Size_Guide',
+			'class-vst-widget-title.php'          => 'VST_Widget_Title',
+			'class-vst-widget-text.php'           => 'VST_Widget_Text',
+			'class-vst-widget-button.php'         => 'VST_Widget_Button',
+			'class-vst-widget-accordion.php'      => 'VST_Widget_Accordion',
+			'class-vst-widget-toggle.php'         => 'VST_Widget_Toggle',
+			'class-vst-widget-content-tabs.php'   => 'VST_Widget_Content_Tabs',
 		);
 
 		foreach ( $widgets as $file => $class ) {
