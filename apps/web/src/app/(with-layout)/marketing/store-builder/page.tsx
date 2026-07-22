@@ -3,6 +3,7 @@ import { getMscFacets, getBrandCategoryFacets } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { StoreBuilderWizard } from "./StoreBuilderWizard";
+import { DemoInstaller } from "./DemoInstaller";
 import { listBuilderChannels } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function StoreBuilderPage() {
         Tek bir niş yazın → yapay zekâ tasarım (renk/font), içerik (ana sayfa, USP, SSS) ve havuzdan ürün seçim planı üretsin →
         önizleyip onaylayınca WooCommerce siteniz uçtan uca kurulsun (Elementor ana sayfa + Türkçe yasal sayfalar + menü + ürünler).
       </p>
+      <DemoInstaller channels={channels} />
       <StoreBuilderWizard channels={channels} facets={facets} categories={bc.categories} />
     </div>
   );

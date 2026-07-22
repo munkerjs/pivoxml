@@ -179,6 +179,8 @@ export interface BuildOptions {
   setupStore: boolean; // TR ayarları + kargo
   publishProducts: boolean; // havuzdan ürün yayınla
   createPages: boolean; // ana sayfa + yasal + menü
+  /** true ise yasal sayfalar AI YERİNE statik şablonla üretilir (AI kredisi yakmaz — demo kurulumu). */
+  skipAiLegal?: boolean;
 }
 /** Kurulum sırasında tek bir adımın sonucu (canlı ilerleme paneli için). */
 export interface BuildStep {

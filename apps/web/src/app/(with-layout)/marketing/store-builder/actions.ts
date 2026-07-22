@@ -26,6 +26,88 @@ export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean
   return generateStoreBlueprint(tid, input);
 }
 
+/* ------------------------------------------------------------------ demo (AI'sız hızlı kurulum) */
+
+/**
+ * SABİT demo blueprint — AI'ya HİÇ istek atmadan, seçili siteye satışa hazır bir şablon kurmak için.
+ * Demoyu tekrar tekrar denerken AI kredisi tüketilmesin diye planStore/generateLegalPages by-pass edilir
+ * (yasal sayfalar statik şablonla; bkz. runBuildPhase legal fazı + opts.skipAiLegal).
+ * withStoreDefaults header/footer/wc'yi doldurur → burada yalnız çekirdek alanlar.
+ */
+export function demoBlueprint(): StoreBlueprint {
+  return {
+    language: "tr_TR",
+    design: {
+      accent: "#2563eb",
+      primary: "#0f172a",
+      bg: "#f8fafc",
+      text: "#0f172a",
+      headingFont: "Poppins",
+      bodyFont: "Inter",
+      template: "modern",
+      card: DEFAULT_CARD,
+    },
+    company: {
+      legalName: "Velocity Demo Ticaret A.Ş.",
+      email: "demo@velocity.local",
+      phone: "+90 212 000 00 00",
+      whatsapp: "+90 555 000 00 00",
+      address: "Örnek Mah. Demo Cad. No:1, Şişli / İstanbul",
+      city: "İstanbul",
+      mapQuery: "Şişli, İstanbul",
+    },
+    plan: {
+      storeName: "Velocity Demo Mağaza",
+      tagline: "Kaliteli ürünler, hızlı ve güvenli teslimat",
+      niche: "genel e-ticaret (demo)",
+      hero: {
+        heading: "Yeni Sezon Fırsatları",
+        sub: "Seçili ürünlerde %50’ye varan indirim — hızlı kargo, kolay iade, güvenli ödeme.",
+        ctaText: "Alışverişe Başla",
+        ctaUrl: "/magaza",
+      },
+      usps: [
+        { icon: "fas fa-truck", title: "Hızlı Kargo", text: "Siparişleriniz aynı gün kargoda." },
+        { icon: "fas fa-shield-alt", title: "Güvenli Ödeme", text: "256-bit SSL ile korumalı ödeme." },
+        { icon: "fas fa-undo", title: "Kolay İade", text: "14 gün içinde koşulsuz iade." },
+        { icon: "fas fa-headset", title: "7/24 Destek", text: "Müşteri hizmetleri her zaman yanınızda." },
+      ],
+      productBlocks: [
+        { heading: "Çok Satanlar", shortcode: '[best_selling_products limit="8" columns="4"]' },
+        { heading: "Yeni Ürünler", shortcode: '[recent_products limit="8" columns="4"]' },
+        { heading: "Fırsat Ürünleri", shortcode: '[featured_products limit="8" columns="4"]' },
+      ],
+      about: {
+        heading: "Hakkımızda",
+        body: "Velocity Demo Mağaza, kaliteli ürünleri uygun fiyatlarla ve hızlı teslimatla buluşturur. Müşteri memnuniyeti önceliğimizdir; güvenli ödeme ve kolay iade ile keyifli bir alışveriş deneyimi sunarız.",
+      },
+      cta: {
+        heading: "Fırsatları Kaçırma",
+        text: "Yeni sezon ürünleri ve indirimler için hemen alışverişe başla.",
+        ctaText: "Alışverişe Başla",
+        ctaUrl: "/magaza",
+      },
+      faq: [
+        { q: "Kargo ne kadar sürede gelir?", a: "Siparişleriniz aynı gün kargoya verilir, 1-3 iş günü içinde teslim edilir." },
+        { q: "İade koşulları nelerdir?", a: "Ürünü teslim aldıktan sonra 14 gün içinde koşulsuz iade edebilirsiniz." },
+        { q: "Ödeme seçenekleri neler?", a: "Kredi kartı, banka kartı ve kapıda ödeme seçenekleri mevcuttur." },
+      ],
+    },
+    productSelection: { categories: [], brands: [], keywords: [], targetCount: 12 },
+  };
+}
+
+/** Demo kurulum seçenekleri — AI-legal KAPALI (kredi yakmaz). */
+const DEMO_OPTS: BuildOptions = { provision: true, theme: "velocity", setupStore: true, publishProducts: true, createPages: true, skipAiLegal: true };
+
+/**
+ * Demo şablonunu seçili siteye faz faz kur — AI'ya hiç istek ATMADAN. UI her fazı ayrı çağırır
+ * (nginx timeout'u önlemek için, tıpkı runBuildPhase gibi). Sabit demoBlueprint() + DEMO_OPTS kullanır.
+ */
+export async function runDemoBuildPhase(channelId: string, phase: BuildPhase): Promise<{ ok: boolean; steps: BuildStep[]; error?: string }> {
+  return runBuildPhase(channelId, demoBlueprint(), DEMO_OPTS, phase);
+}
+
 /** Temiz kurulum: kurucunun sayfalarını + menülerini siler VE ürünleri siteden kaldırır (yayın
  *  kayıtları temizlenir → MSC detayında bu site artık görünmez). Ürün havuzdaki MSC'ye dokunmaz. */
 export async function resetStore(channelId: string): Promise<{ ok: boolean; pages?: number; menus?: number; products?: number; error?: string }> {
@@ -399,10 +481,13 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
       await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: t.pageShop, status: "publish", wc_page: "shop" }, 60_000); });
 
       // AI yasal üretimi ZAMAN SINIRLI (150s): dönmezse statik şablona düşer, kurulum takılmaz.
-      const aiLegal = await Promise.race([
-        generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, uiLang).catch(() => null),
-        new Promise<null>((r) => setTimeout(() => r(null), 150_000)),
-      ]);
+      // Demo kurulumunda (skipAiLegal) AI HİÇ çağrılmaz → kredi yakılmaz, doğrudan statik şablon.
+      const aiLegal = opts.skipAiLegal
+        ? null
+        : await Promise.race([
+            generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, uiLang).catch(() => null),
+            new Promise<null>((r) => setTimeout(() => r(null), 150_000)),
+          ]);
       const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined });
       const nonContact = pages.filter((pg) => pg.slug !== "iletisim"); // iletişim Elementor sürümüyle basılır
       await runStep(`Yasal + kurumsal sayfalar (${nonContact.length})${aiLegal ? " · AI" : " · şablon"}`, async () => {
