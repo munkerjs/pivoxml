@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock, LineChart } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock, LineChart, DownloadCloud } from "lucide-react";
 import { computeDesi } from "@/lib/shipping/desi";
 import { estimateForDesi } from "../../tools/shipping/actions";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
@@ -22,7 +22,7 @@ import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, BulkSaleCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { useRouter } from "next/navigation";
-import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, type AiFillOptions } from "../actions";
+import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, refreshFromSupplier, type AiFillOptions } from "../actions";
 import { applyPricingRules, ruleMatches, type PrRule } from "@/lib/msc/pricingRules";
 import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications } from "./publishActions";
 import { updateMscFromSite } from "../../channels/[id]/reconcileActions";
@@ -71,6 +71,20 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     const r = await enableFeedDiscounts(msc.feedId);
     if (r.ok) { toast.success("İskontolar etkinleştirildi."); router.refresh(); }
     else toast.error(r.error ?? "Etkinleştirilemedi.");
+  };
+
+  // Tedarikçiden Anında Güncelle — o ürünü feed'den tazele + siteye zorla gönder (görsel dahil).
+  const [supUpdating, setSupUpdating] = React.useState(false);
+  const onRefreshFromSupplier = async () => {
+    setSupUpdating(true);
+    try {
+      const r = await refreshFromSupplier(msc.id);
+      if (r.ok) {
+        toast.success(`Tedarikçiden güncellendi${r.synced ? ` · ${r.synced} sitede yenilendi (görsel dahil)` : ""}.`);
+        setTimeout(() => window.location.reload(), 800);
+      } else toast.error(r.error ?? "Güncellenemedi.");
+    } catch { toast.error("Bağlantı hatası."); }
+    finally { setSupUpdating(false); }
   };
 
   // AI ile Doldur — ilerleme popup'ıyla
@@ -312,6 +326,11 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {!isManual && msc.feedId && (
+            <Button type="button" variant="outline" size="sm" disabled={supUpdating} onClick={onRefreshFromSupplier} title="Bu ürünü tedarikçi feed'inden anında tazele ve siteye gönder (görsel dahil)">
+              {supUpdating ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} Tedarikçiden Güncelle
+            </Button>
+          )}
           {isManual && hasWooPub && (
             <Button type="button" variant="outline" size="sm" disabled={siteUpdating} onClick={onUpdateFromSite} title="Ürünü sitedeki güncel bilgilerle (ad/açıklama/görsel/SEO) güncelle">
               {siteUpdating ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle

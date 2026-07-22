@@ -2,7 +2,7 @@
 import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate } from "@velocity/db";
+import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -328,6 +328,26 @@ export async function updateMsc(id: string, patch: Partial<MscInput>): Promise<{
     }
   } catch { /* loglama hatası kaydı engellemesin */ }
   return { ok: true };
+}
+
+/**
+ * "Tedarikçiden Anında Güncelle" — tek ürünü kaynak feed'den (son çekim) TAZELE + siteye ZORLA gönder.
+ * Feed senkronu yalnız MSC-DEĞİŞTİĞİNDE siteye push eder; sitedeki manuel/hata kaynaklı eksikliği
+ * (ör. silinmiş görsel) görmez. Bu buton MSC'yi feed'den yeniler ve içeriği (görsel dahil) koşulsuz basar.
+ */
+export async function refreshFromSupplier(id: string): Promise<{ ok: boolean; synced?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  const msc = await getMasterStockCard(tid, id);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+  if (!msc.feedId || !msc.sourceFeedProductId) return { ok: false, error: "Bu ürün bir tedarikçi feed'ine bağlı değil (manuel ürün)." };
+  try {
+    // 1) Kaynak feed ürününü (feed_products, son çekim) MSC'ye yeniden uygula — kilitli alanlara dokunmaz.
+    await propagateFeedToMscs(tid, msc.feedId, id);
+    // 2) Yayındaki sitelere ZORLA gönder (forceContent=true → görsel dahil tüm içerik + fiyat/stok).
+    const sync = await resyncPublishedFull(id, true);
+    return { ok: true, synced: sync.updated };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Yayınlanan Ürünler gridinde çift-tık ile hızlı marj düzenleme: marj tipi+değerini güncelle + yayındaki

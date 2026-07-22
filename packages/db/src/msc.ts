@@ -186,8 +186,12 @@ export interface PropagateResult {
  * runEngine dönüşle yayınları "senkron bekliyor" işaretler → site yazma yalnız değişenlere gider
  * (80K okunur, ~değişen kadar gönderilir) ve kalıcı kuyruk + drain sonraki senkrondan önce bitirir.
  */
-export async function propagateFeedToMscs(tenantId: string, feedId: string): Promise<PropagateResult> {
+export async function propagateFeedToMscs(tenantId: string, feedId: string, onlyMscId?: string): Promise<PropagateResult> {
   return withTenant(tenantId, async (tx) => {
+    // Tek ürün tazeleme ("Tedarikçiden Anında Güncelle"): filtreyi HER İKİ CTE'ye ekle. onlyMscId
+    // yoksa boş sql (mevcut toplu davranış birebir korunur).
+    const beforeFilter = onlyMscId ? sql`AND id = ${onlyMscId}` : sql``;
+    const updFilter = onlyMscId ? sql`AND m.id = ${onlyMscId}` : sql``;
     const [feed] = await tx.select({ d: schema.supplierFeeds.discountsEnabled }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
     // İskonto kapalıysa MSC iskonto alanları temizlenir (fiyat hesabına girmesin).
     const discountSet = (feed?.d ?? true)
@@ -200,7 +204,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
       WITH before AS (
         SELECT id, list_price, stock, discount1, discount2, discount3, discount4, discount5, fx_rate, cost_currency,
                name, short_description, long_description, meta_title, meta_description, weight, images
-        FROM master_stock_cards WHERE feed_id = ${feedId}
+        FROM master_stock_cards WHERE feed_id = ${feedId} ${beforeFilter}
       ), upd AS (
         UPDATE master_stock_cards m SET
           list_price = p.price,
@@ -231,7 +235,7 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string): Pro
           custom_values = COALESCE(m.custom_values, '{}'::jsonb) || COALESCE(p.custom_values, '{}'::jsonb),
           updated_at = now()
         FROM feed_products p
-        WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId}
+        WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId} ${updFilter}
         RETURNING m.id, m.list_price, m.stock, m.discount1, m.discount2, m.discount3, m.discount4, m.discount5, m.fx_rate, m.cost_currency,
                   m.name, m.short_description, m.long_description, m.meta_title, m.meta_description, m.weight, m.images
       )

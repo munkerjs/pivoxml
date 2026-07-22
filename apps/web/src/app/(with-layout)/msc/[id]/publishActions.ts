@@ -523,7 +523,7 @@ export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products:
 
 /** MSC kaydedilince / AI içerik üretince: yayındaki TÜM sitelerde seçili updateFields'lerin TAMAMINI (fiyat, stok,
  *  ad, açıklamalar, SEO, görsel, kategori, marka…) yeniden gönderir. Her yayın kendi kayıtlı ayarlarıyla. */
-export async function resyncPublishedFull(mscId: string): Promise<{ ok: boolean; updated: number; failed: number }> {
+export async function resyncPublishedFull(mscId: string, forceContent = false): Promise<{ ok: boolean; updated: number; failed: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, updated: 0, failed: 0 };
   // Site yayınları wooProductId ile, pazaryeri yayınları externalSku (barkod) ile tutulur — ikisi de dahil.
@@ -560,7 +560,9 @@ export async function resyncPublishedFull(mscId: string): Promise<{ ok: boolean;
       saleEnabled: pub.saleEnabled, salePercent: pub.salePercent ?? "",
       saleFrom: pub.saleFrom ? new Date(pub.saleFrom).toISOString() : "", saleTo: pub.saleTo ? new Date(pub.saleTo).toISOString() : "",
       externalSku: pub.externalSku, quantityUnitId: pub.quantityUnitId, taxCategoryId: pub.taxCategoryId,
-      updateFields: pub.updateFields,
+      // forceContent: yayının seçili alan filtresini yok say → görsel dahil TÜM içerik gider
+      // ("Tedarikçiden Anında Güncelle": sitedeki eksik/bozuk görseli feed'den geri getirmek için).
+      updateFields: forceContent ? null : pub.updateFields,
     };
     const r = await publishToChannel(mscId, pub.channelId, s);
     if (r.ok) updated++; else failed++;
