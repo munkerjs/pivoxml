@@ -33,8 +33,10 @@ export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean
  * Demoyu tekrar tekrar denerken AI kredisi tüketilmesin diye planStore/generateLegalPages by-pass edilir
  * (yasal sayfalar statik şablonla; bkz. runBuildPhase legal fazı + opts.skipAiLegal).
  * withStoreDefaults header/footer/wc'yi doldurur → burada yalnız çekirdek alanlar.
+ * NOT export: "use server" dosyasında yalnız async fonksiyonlar export edilebilir; bu modül-içi yardımcı
+ * yalnız runDemoBuildPhase tarafından kullanılır (dışarıdan import EDİLMEZ).
  */
-export function demoBlueprint(): StoreBlueprint {
+function demoBlueprint(): StoreBlueprint {
   return {
     language: "tr_TR",
     design: {
