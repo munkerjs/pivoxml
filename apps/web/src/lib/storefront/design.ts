@@ -65,7 +65,7 @@ export function defaultFooter(bp: StoreBlueprint): StoreFooter {
 }
 
 export function defaultWc(): StoreWcSettings {
-  return { currency: "TRY", taxIncluded: true, flatShipping: "49.90", freeShippingMin: "750", comingSoon: false, language: "tr_TR" };
+  return { currency: "TRY", taxIncluded: true, flatShipping: "49.90", freeShippingMin: "750", comingSoon: false, language: "tr_TR", productsPerPage: 12 };
 }
 
 /** Blueprint'e header/footer/wc yoksa doldur — wizard tüm adımlarda dolu state bekler. */

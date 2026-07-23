@@ -586,6 +586,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <div className="flex items-end"><label className="flex items-center gap-2 text-sm"><Switch checked={w.taxIncluded ?? true} onCheckedChange={(v) => uWc({ taxIncluded: v })} /> Fiyatlara KDV dahil</label></div>
               <Field label="Sabit Kargo (₺)" hint="boş = yok"><Input value={w.flatShipping} onChange={(e) => uWc({ flatShipping: e.target.value })} /></Field>
               <Field label="Ücretsiz Kargo Eşiği (₺)" hint="boş = yok"><Input value={w.freeShippingMin} onChange={(e) => uWc({ freeShippingMin: e.target.value })} /></Field>
+              <Field label="Sayfa Başına Ürün" hint="1–96 · boş = 12"><Input type="number" min={1} max={96} value={w.productsPerPage ?? ""} onChange={(e) => uWc({ productsPerPage: e.target.value ? Math.max(1, Math.min(96, parseInt(e.target.value, 10) || 12)) : undefined })} /></Field>
             </div>
             <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={!w.comingSoon} onCheckedChange={(v) => uWc({ comingSoon: !v })} /> Mağaza herkese açık (Çok Yakında modu kapalı)</label>
           </Card>

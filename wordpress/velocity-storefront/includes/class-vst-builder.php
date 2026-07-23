@@ -581,6 +581,18 @@ class VST_Builder {
 			$applied[] = 'wc_pages';
 		}
 
+		// Sayfa başına ürün (SaaS sihirbazından) → vst_settings.shop_per_page (tema loop_shop_per_page okur).
+		$ppp = $r->get_param( 'products_per_page' );
+		if ( null !== $ppp && '' !== $ppp ) {
+			$vst = get_option( 'vst_settings', array() );
+			if ( ! is_array( $vst ) ) {
+				$vst = array();
+			}
+			$vst['shop_per_page'] = max( 1, min( 96, (int) $ppp ) );
+			update_option( 'vst_settings', $vst );
+			$applied[] = 'per_page';
+		}
+
 		// Footer config (SaaS sihirbazından) → vst_footer option.
 		$footer = $r->get_param( 'footer' );
 		if ( is_array( $footer ) ) {

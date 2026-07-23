@@ -66,6 +66,8 @@ export interface StoreWcSettings {
   /** Site dili (WP locale, ör. tr_TR). Eklenti çeviri paketini indirir → WooCommerce metinleri
    *  ("Sepete ekle", "stokta") bu dilde çıkar. Boş/tanımsız = dokunma. */
   language?: string;
+  /** Kategori/mağaza sayfasında sayfa başına ürün (1–96). Boş/tanımsız = tema/WC varsayılanı (12). */
+  productsPerPage?: number;
 }
 
 /** Kurulabilir site dilleri — WP locale kodları. */

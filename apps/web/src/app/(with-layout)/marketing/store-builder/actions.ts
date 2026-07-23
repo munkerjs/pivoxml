@@ -405,6 +405,8 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
             coming_soon: !!wc?.comingSoon,
             // Site dili: eklenti çeviri paketini indirir → "Add to cart" yerine "Sepete ekle".
             ...(wc?.language ? { language: wc.language } : {}),
+            // Sayfa başına ürün → vst_settings.shop_per_page (tema loop_shop_per_page okur).
+            ...(wc?.productsPerPage ? { products_per_page: wc.productsPerPage } : {}),
             shipping: { flat_cost: wc?.flatShipping ?? "", free_min: wc?.freeShippingMin ?? "" },
             // Footer + header içeriği (özel Velocity footer/header eklenti tarafından render edilir).
             footer: {
