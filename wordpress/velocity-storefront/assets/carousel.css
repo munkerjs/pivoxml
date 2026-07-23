@@ -101,11 +101,13 @@
 	flex: 0 0 calc(100% / var(--cols) - var(--gap));
 	max-width: calc(100% / var(--cols) - var(--gap));
 	width: auto !important;
+	min-width: 0; /* flex varsayılan min-width:auto → büyük görsel öğeyi şişirip track'i taşırıyordu */
 	margin: 0 !important;
 	float: none !important;
 	clear: none !important;
 	scroll-snap-align: start;
 	box-sizing: border-box;
+	overflow: hidden; /* kart içi hiçbir şey (büyük görsel dâhil) kart sınırını taşırmasın */
 }
 
 /* Kart içi görsel taşmasın. */
