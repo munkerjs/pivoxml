@@ -200,20 +200,20 @@ JS;
 			// YENİLENDİĞİNDE ayrıntı kalmaz; bunu yeşil "tamamlandı" sanmayalım (sahte başarı geri gelirdi).
 			$prov_failed = '0' === (string) $_GET['provisioned'];
 			if ( is_array( $prov_errors ) && $prov_errors ) {
-				echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Stack kurulumu tamamlanamadı:', 'velocity-storefront' ) . '</strong></p><ul style="list-style:disc;margin-left:20px">';
+				echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Altyapı kurulumu tamamlanamadı:', 'velocity-storefront' ) . '</strong></p><ul style="list-style:disc;margin-left:20px">';
 				foreach ( $prov_errors as $e ) {
 					echo '<li>' . esc_html( $e ) . '</li>';
 				}
 				echo '</ul></div>';
 			} elseif ( $prov_failed ) {
-				echo '<div class="notice notice-error"><p>' . esc_html__( 'Stack kurulumu tamamlanamadı (ayrıntılar süresi doldu). Aşağıdaki durumu kontrol edip tekrar deneyin.', 'velocity-storefront' ) . '</p></div>';
+				echo '<div class="notice notice-error"><p>' . esc_html__( 'Altyapı kurulumu tamamlanamadı (ayrıntılar süresi doldu). Aşağıdaki durumu kontrol edip tekrar deneyin.', 'velocity-storefront' ) . '</p></div>';
 			} else {
-				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Stack kurulum tamamlandı. Aşağıdaki durumu kontrol edin.', 'velocity-storefront' ) . '</p></div>';
+				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Altyapı kurulumu tamamlandı. Aşağıdaki durumu kontrol edin.', 'velocity-storefront' ) . '</p></div>';
 			}
 		}
 		// phpcs:enable WordPress.Security.NonceVerification.Recommended
 		if ( ! $wc ) {
-			echo '<div class="notice notice-warning"><p>' . esc_html__( 'WooCommerce aktif değil. Mağaza ayarları yazılır ama "Stack Kur" ile WooCommerce\'i kurabilirsiniz.', 'velocity-storefront' ) . '</p></div>';
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'WooCommerce aktif değil. Mağaza ayarları yazılır ama "Altyapı Kur" ile WooCommerce\'i kurabilirsiniz.', 'velocity-storefront' ) . '</p></div>';
 		}
 	}
 
@@ -411,11 +411,11 @@ JS;
 
 		$this->card_open(
 			__( 'Konteyner Genişlikleri', 'velocity-storefront' ),
-			__( 'Header ve içerik/footer alanının maksimum genişliği (piksel). İkisi de varsayılan 1450 — eşit tutmak header ile içeriği aynı hizaya getirir. 960–2200 arası bir değer girin.', 'velocity-storefront' )
+			__( 'Üst menü ve içerik/alt bilgi alanının maksimum genişliği (piksel). İkisi de varsayılan 1450 — eşit tutmak üst menü ile içeriği aynı hizaya getirir. 960–2200 arası bir değer girin.', 'velocity-storefront' )
 		);
 		echo '<table class="form-table" role="presentation"><tbody>';
-		$this->width_row( __( 'İçerik + Footer', 'velocity-storefront' ), 'vst_content_max_width', $c_width, __( 'Ürün/sayfa içeriği ve footer genişliği. Önerilen: 1450', 'velocity-storefront' ) );
-		$this->width_row( __( 'Header', 'velocity-storefront' ), 'vst_header_max_width', $h_width, __( 'Üst menü/topbar genişliği. İçerikle eşit önerilir: 1450', 'velocity-storefront' ) );
+		$this->width_row( __( 'İçerik + Alt Bilgi', 'velocity-storefront' ), 'vst_content_max_width', $c_width, __( 'Ürün/sayfa içeriği ve alt bilgi genişliği. Önerilen: 1450', 'velocity-storefront' ) );
+		$this->width_row( __( 'Üst Menü', 'velocity-storefront' ), 'vst_header_max_width', $h_width, __( 'Üst menü/topbar genişliği. İçerikle eşit önerilir: 1450', 'velocity-storefront' ) );
 		echo '</tbody></table>';
 		$this->card_close();
 
@@ -466,7 +466,7 @@ JS;
 
 		$this->card_open(
 			__( 'Ödeme Rozetleri', 'velocity-storefront' ),
-			__( 'Footer alt barında gösterilen ödeme yöntemi rozetleri. İstediklerinizi açın; kendi görselinizi (kart/sağlayıcı logosu) yükleyebilirsiniz. Görsel seçmezseniz marka-yaklaşık metin rozet gösterilir.', 'velocity-storefront' )
+			__( 'Alt bilgi barında gösterilen ödeme yöntemi rozetleri. İstediklerinizi açın; kendi görselinizi (kart/sağlayıcı logosu) yükleyebilirsiniz. Görsel seçmezseniz marka-yaklaşık metin rozet gösterilir.', 'velocity-storefront' )
 		);
 		echo '<div class="vst-pay-badges">';
 		foreach ( VST_Settings::PAYMENT_KEYS as $key ) {
@@ -654,12 +654,12 @@ JS;
 		echo '<input type="hidden" name="action" value="vst_save_merchant">';
 
 		$this->card_open(
-			__( 'Google Merchant Feed', 'velocity-storefront' ),
+			__( 'Google Merchant Beslemesi', 'velocity-storefront' ),
 			__( 'Ürünlerinizi Google Alışveriş\'e gönderen ürün akışı. Aşağıdaki alanlar, üründe karşılığı boş olduğunda kullanılacak varsayılanlardır.', 'velocity-storefront' )
 		);
 		echo '<table class="form-table" role="presentation"><tbody>';
 
-		echo '<tr><th>' . esc_html__( 'Feed', 'velocity-storefront' ) . '</th><td>';
+		echo '<tr><th>' . esc_html__( 'Besleme', 'velocity-storefront' ) . '</th><td>';
 		printf(
 			'<label><input type="checkbox" name="vst_merchant_enabled" value="1"%s> %s</label>',
 			checked( $on, true, false ),
@@ -674,7 +674,7 @@ JS;
 			. '<p class="description">%s</p></td></tr>',
 			esc_html__( 'Varsayılan Google kategorisi', 'velocity-storefront' ),
 			esc_attr( $gcat ),
-			esc_attr__( 'ör. 469 veya Home & Garden > Kitchen', 'velocity-storefront' ),
+			esc_attr__( 'ör. 469 veya Ev & Bahçe > Mutfak', 'velocity-storefront' ),
 			esc_html__( 'Google ürün taksonomisindeki kategori kimliği ya da tam yolu. Ürününde ayrıca belirtilmemişse bu kullanılır.', 'velocity-storefront' )
 		);
 
@@ -737,7 +737,7 @@ JS;
 		$this->card_close();
 
 		$this->card_open(
-			__( 'Stack Kurulumu', 'velocity-storefront' ),
+			__( 'Altyapı Kurulumu', 'velocity-storefront' ),
 			__( 'Mağazanın çalışması için gereken eklentileri kurar ve etkinleştirir. Yukarıdaki durum kartlarında eksik görünenler tamamlanır.', 'velocity-storefront' )
 		);
 		echo '<p class="description">' . esc_html__( 'WooCommerce + Elementor + ProElements + SeoPress + Classic Editor + Astra kurar/etkinleştirir.', 'velocity-storefront' ) . '</p>';
@@ -745,7 +745,7 @@ JS;
 		wp_nonce_field( 'vst_provision' );
 		echo '<input type="hidden" name="action" value="vst_provision">';
 		echo '<p><label><input type="checkbox" name="switch_theme" value="1" checked> ' . esc_html__( 'Kurulumdan sonra temayı Astra yap', 'velocity-storefront' ) . '</label></p>';
-		submit_button( __( 'Stack\'i Kur', 'velocity-storefront' ), 'primary', 'submit', false );
+		submit_button( __( 'Altyapıyı Kur', 'velocity-storefront' ), 'primary', 'submit', false );
 		echo ' <span class="description">' . esc_html__( 'Birkaç dakika sürebilir (indirme + kurulum).', 'velocity-storefront' ) . '</span>';
 		echo '</form>';
 		$this->card_close();
