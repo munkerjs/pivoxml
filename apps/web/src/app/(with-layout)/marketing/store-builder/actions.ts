@@ -220,6 +220,20 @@ export async function listBuilderChannels(): Promise<{ id: string; name: string;
 /* ------------------------------------------------------------------ build (live) */
 
 /** Havuzdan blueprint kriterine uyan MSC id'lerini seç (kategori/marka/anahtar kelime). */
+/** Kategori düğümlerini derinlik sırasıyla sırala — parent'lar çocuklarından önce (N-seviye güvenli:
+ *  hem WooCommerce term oluşturma hem menü nesting için parent'ın önce gelmesi şart). */
+function orderNodesByDepth(nodes: CategoryTree["nodes"]): CategoryTree["nodes"] {
+  const byKey = new Map(nodes.map((n) => [n.key, n] as const));
+  const depthOf = (n: CategoryTree["nodes"][number]): number => {
+    let d = 0;
+    let cur: CategoryTree["nodes"][number] | undefined = n;
+    const seen = new Set<string>();
+    while (cur?.parentKey && !seen.has(cur.key)) { seen.add(cur.key); cur = byKey.get(cur.parentKey); d++; }
+    return d;
+  };
+  return [...nodes].sort((a, b) => depthOf(a) - depthOf(b));
+}
+
 /**
  * Kategori ağacını WooCommerce'de hiyerarşik oluştur (kökler + parent'lı çocuklar). WooCommerce REST
  * ile: term adla bulunur, yoksa oluşturulur (parent id ile). @returns nodeKey → {id, name}.
@@ -243,11 +257,9 @@ async function ensureWooCategoryTree(cred: NonNullable<Awaited<ReturnType<typeof
     } catch { /* atla */ }
     return null;
   };
-  for (const root of tree.nodes.filter((n) => !n.parentKey)) {
-    const t = await ensure(root.name, 0);
-    if (t) map.set(root.key, t);
-  }
-  for (const node of tree.nodes.filter((n) => n.parentKey)) {
+  // Derinlik sırasıyla oluştur: her düğümün parent'ı ondan ÖNCE gelmeli (N-seviye hiyerarşi;
+  // 2 seviyeyle sınırlı değil — "Yazı Gereçleri > Kalem > Jel Kalem" gibi 3+ seviye de doğru kurulur).
+  for (const node of orderNodesByDepth(tree.nodes)) {
     const parent = node.parentKey ? map.get(node.parentKey) : undefined;
     const t = await ensure(node.name, parent?.id ?? 0);
     if (t) map.set(node.key, t);
@@ -560,7 +572,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         // term_id vermek şart: ada göre çözersek aynı isimli farklı-parent kategoride yanlış term'e linklerdi.
         const map = await ensureWooCategoryTree(cred, tree);
         // Kökler ÖNCE (eklenti sırayla bağlar; parent_key işlenirken üst öğe kayıtlı olmalı).
-        const ordered = [...tree.nodes.filter((n) => !n.parentKey), ...tree.nodes.filter((n) => n.parentKey)];
+        const ordered = orderNodesByDepth(tree.nodes); // derinlik-sıralı: parent'lar önce (N-seviye menü nesting)
         const items = ordered.slice(0, 60).map((n) => {
           const term = map.get(n.key);
           return {

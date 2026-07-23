@@ -49,11 +49,52 @@ function toTree(ai: AiCat[], validIds: Set<string>): CategoryTree {
 }
 
 /**
- * Seçili ürünler → AI kategori ağacı önerisi. AI yoksa/başarısızsa: mevcut kategori adlarından
- * (product.category) düz ağaç kurar (yine de kullanışlı bir başlangıç). Asla null dönmez.
+ * Deterministik: ürün kategorileri virgüllü YOL ise (ör. "Yazı Gereçleri,Kalem,Jel Kalem"),
+ * ortak üst-terimleri paylaşan N-seviye hiyerarşi kurar (AI'sız, tam gruplama). Ürün en DERİN
+ * (yaprak) düğüme atanır. Aynı yol-öneki → aynı düğüm (tekilleştirme) → böylece "Yazı Gereçleri →
+ * Kalem → {Jel/Roller/Versatil}" tek ağaçta toplanır, her varyant ayrı düz kategori olmaz.
+ */
+export function buildCategoryTreeFromPaths(products: { id: string; category?: string }[]): CategoryTree {
+  const nodes: CategoryNode[] = [];
+  const assign: Record<string, string> = {};
+  const keyByPath = new Map<string, string>(); // küçük-harf tam-yol → düğüm key
+  let seq = 0;
+  const norm = (s: string) => s.trim().replace(/\s+/g, " ");
+  for (const p of products) {
+    const segs = (p.category ?? "").split(",").map(norm).filter(Boolean);
+    if (!segs.length) continue;
+    let parentKey: string | undefined;
+    let path = "";
+    for (const seg of segs) {
+      // Ayırıcı: kategori adında bulunamayacak birim-ayırıcı (U+001F) → segment adı ">" içerse bile
+      // yol anahtarı çakışmaz (aksi hâlde "A>B,C" ile "A,B,C" aynı anahtara düşerdi).
+      path = path ? `${path}${seg}` : seg;
+      const pk = path.toLocaleLowerCase("tr");
+      let key = keyByPath.get(pk);
+      if (!key) {
+        key = `p${seq++}`;
+        keyByPath.set(pk, key);
+        nodes.push({ key, name: seg.slice(0, 60), ...(parentKey ? { parentKey } : {}) });
+      }
+      parentKey = key;
+    }
+    if (parentKey && !assign[p.id]) assign[p.id] = parentKey; // en derin (yaprak) düğüme ata
+  }
+  return { nodes, assign };
+}
+
+/**
+ * Seçili ürünler → kategori ağacı önerisi. Kategoriler virgüllü YOL ise deterministik hiyerarşi
+ * (AI'sız). Değilse AI önerir; AI yoksa/başarısızsa mevcut kategori adlarından düz ağaç. Asla null dönmez.
  */
 export async function suggestCategoryTree(tenantId: string, input: CatSuggestInput): Promise<CategoryTree> {
   const validIds = new Set(input.products.map((p) => p.id));
+
+  // Kategoriler virgüllü yol içeriyorsa deterministik grupla (AI harcamadan tam hiyerarşi; #7-10).
+  if (input.products.some((p) => (p.category ?? "").includes(","))) {
+    const pathTree = buildCategoryTreeFromPaths(input.products);
+    if (pathTree.nodes.length) return pathTree;
+  }
   const fallback = (): CategoryTree => {
     // Mevcut kategori adlarından düz ağaç (her benzersiz kategori bir kök düğüm).
     const byName = new Map<string, string>();
