@@ -459,3 +459,29 @@
 .vst-social--circle .vst-social-btn { border-radius: 999px; }
 .vst-social--rounded .vst-social-btn { border-radius: var(--vt-radius, 10px); }
 .vst-social--square .vst-social-btn { border-radius: 0; }
+
+/* ============================================================ Off-Canvas Panel */
+.vst-oc-btn {
+	display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; background: var(--vt-soft, #f5f7f8);
+	border: 1px solid var(--vt-line, #e5e7eb); border-radius: var(--vt-radius, 10px); font: inherit; font-weight: 600;
+	color: var(--vt-text, #1f2937); cursor: pointer;
+	transition: border-color var(--vt-transition, .2s ease), color var(--vt-transition, .2s ease);
+}
+.vst-oc-btn:hover { border-color: var(--vt-accent, var(--vst-accent, #2c428b)); color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-oc-ico { display: inline-flex; }
+.vst-oc-ico svg { width: 16px; height: 16px; fill: currentColor; }
+.vst-oc-ico i { font-size: 16px; }
+
+/* Drawer varyantı — modal mekaniğini (portal/Esc/overlay/scroll-lock) yeniden kullanır, yalnız yandan kayar.
+   Bu blok base .vst-modal kurallarından SONRA gelir → eşit özgüllükte source-order kazanır (display:flex). */
+.vst-modal--drawer { display: flex; padding: 0; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity .25s ease, visibility .25s ease; }
+.vst-modal--drawer.is-open { visibility: visible; opacity: 1; pointer-events: auto; }
+.vst-modal--drawer.vst-modal--left { justify-content: flex-start; }
+.vst-modal--drawer.vst-modal--right { justify-content: flex-end; }
+.vst-modal--drawer .vst-modal-box { width: 400px; max-width: 90vw; height: 100vh; max-height: 100vh; border-radius: 0; transition: transform .28s cubic-bezier(.4, 0, .2, 1); }
+.vst-modal--drawer.vst-modal--left .vst-modal-box { transform: translateX(-100%); }
+.vst-modal--drawer.vst-modal--right .vst-modal-box { transform: translateX(100%); }
+.vst-modal--drawer.is-open .vst-modal-box { transform: none; }
+
+/* ============================================================ Navigasyon Çapası (görünmez hedef) */
+.vst-anchor { display: block; width: 0; height: 0; }

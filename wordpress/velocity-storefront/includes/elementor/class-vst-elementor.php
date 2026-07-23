@@ -92,6 +92,8 @@ class VST_Elementor {
 			'class-vst-widget-pricing.php'        => 'VST_Widget_Pricing',
 			'class-vst-widget-social.php'         => 'VST_Widget_Social',
 			'class-vst-widget-html-block.php'     => 'VST_Widget_Html_Block',
+			'class-vst-widget-offcanvas.php'      => 'VST_Widget_Offcanvas',
+			'class-vst-widget-menu-anchor.php'    => 'VST_Widget_Menu_Anchor',
 		);
 
 		foreach ( $widgets as $file => $class ) {

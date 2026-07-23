@@ -183,6 +183,7 @@
 				"velocity-content-tabs": initTabs,
 				"velocity-slider": initSliders,
 				"velocity-size-guide": initModals,
+				"velocity-offcanvas": initModals,
 			};
 			for (var name in map) {
 				(function (fn) {
