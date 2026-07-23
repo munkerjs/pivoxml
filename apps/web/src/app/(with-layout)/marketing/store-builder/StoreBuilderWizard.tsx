@@ -3,7 +3,7 @@ import React from "react";
 import { toast } from "sonner";
 import {
   Sparkles, Wand2, Palette, LayoutTemplate, Star, PackageSearch, PanelsTopLeft, Settings2, Rocket,
-  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal, GripVertical,
+  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal, GripVertical, ChevronUp, ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,7 +105,8 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [resetFirst, setResetFirst] = React.useState(false);
   const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
   const [picker, setPicker] = React.useState<null | "logo" | "hero" | "favicon" | `banner-${number}`>(null);
-  const [dragBlock, setDragBlock] = React.useState<HomeBlockKey | null>(null); // Ana Sayfa Düzeni sürükleme
+  const [dragBlock, setDragBlock] = React.useState<HomeBlockKey | null>(null); // Ana Sayfa Düzeni sürüklenen blok
+  const [dragOver, setDragOver] = React.useState<HomeBlockKey | null>(null); // sürüklerken üzerine gelinen hedef
   const [channelList, setChannelList] = React.useState(channels);
   const [checkingPlugin, setCheckingPlugin] = React.useState(false);
 
@@ -155,10 +156,19 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const moveBlock = (from: HomeBlockKey, to: HomeBlockKey) => {
     if (from === to) return;
     const rows = [...homeLayout];
-    const fi = rows.findIndex((r) => r.key === from), ti = rows.findIndex((r) => r.key === to);
-    if (fi < 0 || ti < 0) return;
+    const fi = rows.findIndex((r) => r.key === from);
+    if (fi < 0) return;
     const [m] = rows.splice(fi, 1);
-    rows.splice(ti, 0, m);
+    // ti'yi ÇIKARMADAN SONRA hesapla — yoksa fi<ti iken indeksler kayıp blok yanlış yere düşer ("stabil değil").
+    const ti = rows.findIndex((r) => r.key === to);
+    if (ti < 0) rows.push(m); else rows.splice(ti, 0, m);
+    setHomeLayout(rows);
+  };
+  const nudgeBlock = (key: HomeBlockKey, dir: -1 | 1) => {
+    const rows = [...homeLayout];
+    const i = rows.findIndex((r) => r.key === key), j = i + dir;
+    if (i < 0 || j < 0 || j >= rows.length) return;
+    [rows[i], rows[j]] = [rows[j], rows[i]];
     setHomeLayout(rows);
   };
   const toggleBlock = (key: HomeBlockKey) => setHomeLayout(homeLayout.map((r) => (r.key === key ? { ...r, enabled: !r.enabled } : r)));
@@ -483,20 +493,30 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       const p = bp.plan;
       return (
         <div className="space-y-4">
-          <Card title="Ana Sayfa Düzeni" desc="Blokları sürükleyip sırala, anahtardan aç/kapa. Sıra ve görünürlük ana sayfaya birebir uygulanır (içeriği boş bloklar otomatik gizlenir).">
+          <Card title="Ana Sayfa Düzeni" desc="Blokları sürükleyerek ya da ↑/↓ ile sırala, anahtardan aç/kapa. Sıra ve görünürlük ana sayfaya birebir uygulanır (içeriği boş bloklar otomatik gizlenir).">
             <div className="space-y-1.5">
-              {homeLayout.map((row) => {
+              {homeLayout.map((row, idx) => {
                 const meta = HOME_BLOCKS.find((b) => b.key === row.key);
                 if (!meta) return null;
                 return (
-                  <div key={row.key} draggable onDragStart={() => setDragBlock(row.key)} onDragEnd={() => setDragBlock(null)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => { e.preventDefault(); if (dragBlock) { moveBlock(dragBlock, row.key); setDragBlock(null); } }}
-                    className={cn("flex items-center gap-2 rounded-lg border bg-background p-2 transition-opacity", dragBlock === row.key && "opacity-40", !row.enabled && "opacity-60")}>
+                  <div key={row.key} draggable
+                    onDragStart={(e) => { setDragBlock(row.key); e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", row.key); } catch { /* Firefox drag'i başlatsın diye */ } }}
+                    onDragEnd={() => { setDragBlock(null); setDragOver(null); }}
+                    onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dragBlock && dragBlock !== row.key && dragOver !== row.key) setDragOver(row.key); }}
+                    onDragLeave={() => setDragOver((k) => (k === row.key ? null : k))}
+                    onDrop={(e) => { e.preventDefault(); if (dragBlock) moveBlock(dragBlock, row.key); setDragBlock(null); setDragOver(null); }}
+                    className={cn("flex items-center gap-2 rounded-lg border bg-background p-2 transition-all",
+                      dragBlock === row.key && "opacity-40",
+                      dragOver === row.key && "border-primary ring-2 ring-primary/30",
+                      !row.enabled && "opacity-60")}>
                     <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{meta.label}</div>
                       <div className="truncate text-xs text-muted-foreground">{meta.desc}</div>
+                    </div>
+                    <div className="flex shrink-0 flex-col">
+                      <button type="button" disabled={idx === 0} onClick={() => nudgeBlock(row.key, -1)} aria-label="Yukarı taşı" className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25"><ChevronUp className="size-4" /></button>
+                      <button type="button" disabled={idx === homeLayout.length - 1} onClick={() => nudgeBlock(row.key, 1)} aria-label="Aşağı taşı" className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25"><ChevronDown className="size-4" /></button>
                     </div>
                     <Switch checked={row.enabled} onCheckedChange={() => toggleBlock(row.key)} />
                   </div>
