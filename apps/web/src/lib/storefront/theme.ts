@@ -9,7 +9,7 @@
  * Sürüm eklentiye de gönderilir: hedef sitede kurulu sürüm >= ise indirme yapılmaz (idempotent).
  */
 export const VELOCITY_THEME_SLUG = "velocity-theme";
-export const VELOCITY_THEME_VERSION = "1.7.10";
+export const VELOCITY_THEME_VERSION = "1.7.11";
 export const VELOCITY_THEME_NAME = "Velocity Storefront";
 
 /** Sihirbazdaki tema seçimi. */

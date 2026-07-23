@@ -6,10 +6,25 @@
 	 * olur). Daha önce perdenin `hidden` özniteliği açılışta kaldırılıp kapanışta geri konmuyordu →
 	 * kapandıktan sonra saydam ama tıklamaları yutan tam-ekran katman kalıyor, site tıklanamaz
 	 * hale geliyordu. Bu yüzden `hidden` ile oynanmıyor. */
+	/* Erişilebilirlik: drawer açılınca odağı içine taşı (ilk odaklanabilir öğe = kapat butonu), kapanınca
+	 * tetikleyiciye geri döndür. Klavye/ekran-okuyucu kullanıcısı drawer'ın arkasındaki tüm sayfayı
+	 * Tab'lamak zorunda kalmasın. (Tam Tab-tuzağı sonraki tur; bu bile büyük iyileştirme.) */
+	var vtLastFocus = null;
+	function vtDrawerFocus(open, selector) {
+		var el = document.querySelector(selector);
+		if (open) {
+			vtLastFocus = document.activeElement;
+			if (el) { var f = el.querySelector("button, a[href], input, [tabindex]"); if (f) { setTimeout(function () { try { f.focus(); } catch (e) { /* yoksay */ } }, 40); } }
+		} else if (vtLastFocus && vtLastFocus.focus) {
+			var prev = vtLastFocus; vtLastFocus = null; setTimeout(function () { try { prev.focus(); } catch (e) { /* yoksay */ } }, 0);
+		}
+	}
+
 	function setCart(open) {
 		document.body.classList.toggle("vt-cart-open", open);
 		var d = document.querySelector(".vt-cart-drawer");
 		if (d) d.setAttribute("aria-hidden", open ? "false" : "true");
+		vtDrawerFocus(open, ".vt-cart-drawer");
 	}
 	function openCart() { setCart(true); }
 	function closeCart() { setCart(false); }
@@ -18,15 +33,15 @@
 		var $body = $(document.body);
 
 		// Kategori mega-menü (mobilde tıklama şart; masaüstünde CSS hover da var)
-		$(".vt-cats-btn").on("click", function (e) { e.preventDefault(); $(this).closest(".vt-cats").toggleClass("open"); });
+		$(".vt-cats-btn").on("click", function (e) { e.preventDefault(); var open = $(this).closest(".vt-cats").toggleClass("open").hasClass("open"); $(this).attr("aria-expanded", open ? "true" : "false"); });
 		$(document).on("click", function (e) {
-			if (!$(e.target).closest(".vt-cats").length) $(".vt-cats").removeClass("open");
+			if (!$(e.target).closest(".vt-cats").length) { $(".vt-cats").removeClass("open"); $(".vt-cats-btn").attr("aria-expanded", "false"); }
 		});
 
 		// Mobil menü
 		// Mobil sol offcanvas menü (Kategoriler/Sayfalar). Burger açar, overlay/kapat kapatır.
-		function openMmenu() { $body.addClass("vt-mmenu-open"); var a = document.querySelector(".vt-mmenu"); if (a) a.setAttribute("aria-hidden", "false"); }
-		function closeMmenu() { $body.removeClass("vt-mmenu-open"); var a = document.querySelector(".vt-mmenu"); if (a) a.setAttribute("aria-hidden", "true"); }
+		function openMmenu() { $body.addClass("vt-mmenu-open"); var a = document.querySelector(".vt-mmenu"); if (a) a.setAttribute("aria-hidden", "false"); vtDrawerFocus(true, ".vt-mmenu"); }
+		function closeMmenu() { $body.removeClass("vt-mmenu-open"); var a = document.querySelector(".vt-mmenu"); if (a) a.setAttribute("aria-hidden", "true"); vtDrawerFocus(false, ".vt-mmenu"); }
 		$body.on("click", ".vt-mobile-toggle", function (e) { e.preventDefault(); openMmenu(); });
 		$body.on("click", ".vt-mmenu-close, .vt-mmenu-overlay", function () { closeMmenu(); });
 		// Sekme geçişi (Kategoriler / Sayfalar)
@@ -250,7 +265,7 @@
 		});
 		// Favoriler offcanvas: sayaç + aç/kapa/sil
 		wishSyncCount();
-		function setWish(open) { $body.toggleClass("vt-wish-open", open); var a = document.querySelector(".vt-wish-drawer"); if (a) a.setAttribute("aria-hidden", open ? "false" : "true"); }
+		function setWish(open) { $body.toggleClass("vt-wish-open", open); var a = document.querySelector(".vt-wish-drawer"); if (a) a.setAttribute("aria-hidden", open ? "false" : "true"); vtDrawerFocus(open, ".vt-wish-drawer"); }
 		$body.on("click", ".vt-wishlist-toggle", function (e) { e.preventDefault(); renderWishlist(); setWish(true); });
 		$body.on("click", ".vt-wish-close, .vt-wish-overlay", function () { setWish(false); });
 		$body.on("click", ".vt-wi-remove", function () {

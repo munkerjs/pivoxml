@@ -260,7 +260,7 @@ function vt_cart_drawer() {
 	// Perdenin görünürlüğü CSS'te body.vt-cart-open ile yönetilir (bkz. theme.css) — `hidden`
 	// özniteliği KULLANILMAZ; JS onu geri koymayı unutursa site tıklanamaz hale gelirdi.
 	echo '<div class="vt-cart-overlay"></div>';
-	echo '<aside class="vt-cart-drawer" aria-hidden="true" aria-label="' . esc_attr__( 'My Cart', 'velocity-theme' ) . '">';
+	echo '<aside class="vt-cart-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="' . esc_attr__( 'My Cart', 'velocity-theme' ) . '">';
 	echo '<div class="vt-cart-head"><span>' . esc_html__( 'My Cart', 'velocity-theme' ) . '</span>';
 	echo '<button type="button" class="vt-cart-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo vt_cart_body_html(); // phpcs:ignore WordPress.Security.EscapeOutput
@@ -278,7 +278,7 @@ function vt_wish_drawer() {
 		return;
 	}
 	echo '<div class="vt-wish-overlay"></div>';
-	echo '<aside class="vt-wish-drawer" aria-hidden="true" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">';
+	echo '<aside class="vt-wish-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="' . esc_attr__( 'My Wishlist', 'velocity-theme' ) . '">';
 	echo '<div class="vt-wish-head"><span>' . esc_html__( 'My Wishlist', 'velocity-theme' ) . '</span>';
 	echo '<button type="button" class="vt-wish-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '<div class="vt-wish-body">';

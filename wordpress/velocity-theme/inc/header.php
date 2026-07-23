@@ -34,7 +34,7 @@ function vt_mobile_menu() {
 	// [hidden]{display:none} yüzünden karartma hiç görünmez + dışarı-tıklayarak-kapatma ölü kalırdı;
 	// sepet perdesindeki aynı tuzak). Bkz. vt-cart-overlay.
 	echo '<div class="vt-mmenu-overlay"></div>';
-	echo '<aside class="vt-mmenu" aria-hidden="true" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">';
+	echo '<aside class="vt-mmenu" role="dialog" aria-modal="true" aria-hidden="true" aria-label="' . esc_attr__( 'Menu', 'velocity-theme' ) . '">';
 	echo '<div class="vt-mmenu-head"><span>' . esc_html__( 'Menu', 'velocity-theme' ) . '</span>';
 	echo '<button type="button" class="vt-mmenu-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
@@ -194,7 +194,7 @@ function vt_header_main( $c, $wc ) {
 
 	// Arama (kategori seçicili) — standart WooCommerce ürün araması
 	echo '<form role="search" method="get" class="vt-search" action="' . esc_url( home_url( '/' ) ) . '">';
-	echo '<input type="search" name="s" class="vt-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" value="' . get_search_query() . '" autocomplete="off">';
+	echo '<input type="search" name="s" class="vt-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" aria-label="' . esc_attr( $c['search_placeholder'] ) . '" value="' . get_search_query() . '" autocomplete="off">';
 	// Kategori seçici bilinçli olarak YOK: arama yalnız ürünlerde yapılır (sade kutu).
 	if ( $wc ) {
 		echo '<input type="hidden" name="post_type" value="product">';
@@ -235,7 +235,7 @@ function vt_header_nav( $c ) {
 	echo '<div class="vt-hdr-nav"><div class="vt-wrap">';
 
 	echo '<div class="vt-cats">';
-	echo '<button type="button" class="vt-cats-btn">' . vt_icon( 'menu' ) . '<span>' . esc_html( $c['cats_label'] ) . '</span>' . vt_icon( 'chevron' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	echo '<button type="button" class="vt-cats-btn" aria-haspopup="true" aria-expanded="false">' . vt_icon( 'menu' ) . '<span>' . esc_html( $c['cats_label'] ) . '</span>' . vt_icon( 'chevron' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '<div class="vt-cats-panel">';
 	// "Kategoriler" menüsü atanmışsa ONU kullan (satıcı sırayı/başlıkları WP'den yönetebilsin);
 	// atanmamışsa ürün kategorilerinden otomatik ağaç.

@@ -683,3 +683,75 @@ body.admin-bar .vt-wish-overlay { top: 32px; }
 .vt-empty-cart p { margin: 0; font-size: 15px; }
 .woocommerce .cart-empty.woocommerce-info { display: none; } /* WC'nin sade bildirim kutusu (kalırsa) gizli */
 .woocommerce .return-to-shop { text-align: center; margin-top: 20px; }
+
+/* ============================================================ Tamlık/Cila (denetim — 1.7.11) */
+
+/* WooCommerce bildirim kutuları — marka token'ları (soft zemin + renkli sol kenar + radius). WC varsayılanı
+   köşeli/gri çıkıyordu; kupon uygula/kaldır, checkout doğrulama, hesap onayı gibi HER akışta görünür. */
+.woocommerce-message, .woocommerce-info, .woocommerce-error, .woocommerce-noreviews {
+  border: 1px solid var(--vt-line); border-left: 3px solid var(--vt-accent); border-radius: var(--vt-radius);
+  background: var(--vt-soft); color: var(--vt-text); padding: 13px 16px; margin: 0 0 18px; list-style: none;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; font-size: 14.5px; line-height: 1.5; }
+.woocommerce-message::before, .woocommerce-info::before, .woocommerce-error::before { position: static; margin: 0; top: auto; left: auto; font-size: 16px; line-height: 1.5; }
+.woocommerce-message { border-left-color: #16a34a; }
+.woocommerce-message::before { color: #16a34a; }
+.woocommerce-error { border-left-color: #dc2626; background: #fef2f2; }
+.woocommerce-error::before { color: #dc2626; }
+.woocommerce-message a.button, .woocommerce-info a.button { margin-left: auto; }
+
+/* Boş durum (arama sonuç yok / boş arşiv) — ortalı, ferah, markalı. */
+.vt-empty { text-align: center; color: var(--vt-muted); padding: 40px 16px 8px; font-size: 16px; }
+.vt-no-products { text-align: center; padding: 52px 16px; }
+.vt-no-products .vt-np-ic { display: inline-flex; color: var(--vt-accent); opacity: .8; }
+.vt-no-products .vt-np-ic svg { width: 46px; height: 46px; }
+.vt-no-products h2 { font-size: 22px; font-weight: 800; margin: 14px 0 6px; color: var(--vt-text); }
+.vt-no-products p { color: var(--vt-muted); margin: 0 0 18px; }
+.vt-no-products .button { display: inline-block; }
+.woocommerce-no-products-found > .woocommerce-info { justify-content: center; }
+
+/* Arama formu (WP get_search_form / WC ürün arama) — marka input. */
+.search-form, .wp-block-search__inside-wrapper, .woocommerce-product-search { display: flex; gap: 8px; max-width: 480px; margin: 14px auto 0; }
+.search-field, .wp-block-search__input, .woocommerce-product-search input[type="search"] {
+  flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid var(--vt-line); border-radius: var(--vt-radius); background: #fff; font-size: 15px; }
+.search-field:focus, .wp-block-search__input:focus, .woocommerce-product-search input[type="search"]:focus { outline: none; border-color: var(--vt-accent); }
+.search-form .search-submit, .wp-block-search__button, .woocommerce-product-search button { height: 44px; padding: 0 18px; border: 0; border-radius: var(--vt-radius); background: var(--vt-accent); color: var(--vt-accent-ink, #fff); font-weight: 600; cursor: pointer; }
+
+/* Hesabım — gezinme (sidebar) + içerik. */
+.woocommerce-account .woocommerce { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; }
+.woocommerce-MyAccount-navigation ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--vt-line); border-radius: 12px; overflow: hidden; background: #fff; }
+.woocommerce-MyAccount-navigation li { border-bottom: 1px solid var(--vt-line); }
+.woocommerce-MyAccount-navigation li:last-child { border-bottom: 0; }
+.woocommerce-MyAccount-navigation li a { display: block; padding: 12px 16px; color: var(--vt-text); text-decoration: none; font-weight: 500; transition: background var(--vt-transition); }
+.woocommerce-MyAccount-navigation li a:hover { background: var(--vt-soft); }
+.woocommerce-MyAccount-navigation li.is-active a { background: var(--vt-accent); color: var(--vt-accent-ink, #fff); }
+.woocommerce-MyAccount-content { min-width: 0; }
+
+/* Kupon + sepet adet + checkout input'ları + select2 (ülke/il) — marka + 44px. */
+.woocommerce .coupon input.input-text, .woocommerce-cart .quantity input.qty,
+.woocommerce form .form-row input.input-text, .woocommerce form .form-row textarea, .woocommerce form .form-row select {
+  min-height: 44px; border: 1px solid var(--vt-line); border-radius: var(--vt-radius); padding: 10px 12px; background: #fff; font-size: 15px; }
+.woocommerce-cart .quantity input.qty { text-align: center; padding: 10px 4px; }
+.woocommerce form .form-row textarea { min-height: 96px; }
+.select2-container--default .select2-selection--single { height: 44px !important; border: 1px solid var(--vt-line) !important; border-radius: var(--vt-radius) !important; }
+.select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 42px !important; padding-left: 12px; color: var(--vt-text); }
+.select2-container--default .select2-selection--single .select2-selection__arrow { height: 42px !important; }
+.select2-dropdown { border-color: var(--vt-line) !important; border-radius: var(--vt-radius) !important; }
+.woocommerce-checkout #payment, .woocommerce-cart .cart_totals { background: var(--vt-soft); border-radius: 12px; padding: 18px; }
+.woocommerce-checkout #payment ul.payment_methods { border-bottom: 1px solid var(--vt-line); }
+.woocommerce table.shop_table { border: 1px solid var(--vt-line); border-radius: 12px; border-collapse: separate; overflow: hidden; }
+
+/* Erişilebilirlik: hareketi azalt tercihi (çok sayıda transform/transition + jQuery animasyonu). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
+
+/* Dokunma hedefleri (mobil ≥40px) — drawer kapat/adet/sil + paylaş + eylem satırı. */
+@media (max-width: 782px) {
+  .vt-cart-close, .vt-wish-close, .vt-mmenu-close { min-width: 40px; min-height: 40px; padding: 8px; box-sizing: border-box; }
+  .vt-ci-qty button { min-width: 36px; min-height: 40px; }
+  .vt-ci-remove { padding: 10px; margin: -6px; }
+  .vt-share-btn { width: 40px; height: 40px; }
+  .vt-pact { min-height: 40px; }
+  /* Ürün-kart 'Sepete Ekle' font tutarlılığı: carousel butonları da grid ile aynı ölçekte. */
+  .vst-carousel-track li.product .button, .vst-carousel-track .product .button { font-size: 11px; }
+}
