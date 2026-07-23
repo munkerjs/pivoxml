@@ -382,6 +382,7 @@ JS;
 		$cols     = $settings ? $settings->columns() : array( 'desktop' => 4, 'tablet' => 3, 'mobile' => 2 );
 		$c_width  = $settings ? (int) $settings->get( 'content_max_width' ) : 1450;
 		$h_width  = $settings ? (int) $settings->get( 'header_max_width' ) : 1450;
+		$per_page = $settings ? (int) $settings->get( 'shop_per_page' ) : 12;
 		$services = $settings ? $settings->services() : array();
 		$badges   = $settings ? $settings->payment_badges() : VST_Settings::default_payment_badges();
 
@@ -397,6 +398,14 @@ JS;
 		$this->columns_row( __( 'Masaüstü', 'velocity-storefront' ), 'vst_columns_desktop', $cols['desktop'], __( 'Geniş ekran (≥1200px). Önerilen: 4', 'velocity-storefront' ) );
 		$this->columns_row( __( 'Tablet', 'velocity-storefront' ), 'vst_columns_tablet', $cols['tablet'], __( 'Orta ekran (768–1199px). Önerilen: 3', 'velocity-storefront' ) );
 		$this->columns_row( __( 'Mobil', 'velocity-storefront' ), 'vst_columns_mobile', $cols['mobile'], __( 'Dar ekran (<768px). Önerilen: 2', 'velocity-storefront' ) );
+		printf(
+			'<tr><th><label for="vst_shop_per_page">%1$s</label></th><td>'
+			. '<input type="number" min="1" max="96" step="1" name="vst_shop_per_page" id="vst_shop_per_page" value="%2$s" class="small-text">'
+			. ' <span class="description">%3$s</span></td></tr>',
+			esc_html__( 'Sayfa başına ürün', 'velocity-storefront' ),
+			esc_attr( $per_page ),
+			esc_html__( 'Kategori/mağaza sayfasında bir sayfada gösterilecek ürün sayısı (1–96). Önerilen: 12', 'velocity-storefront' )
+		);
 		echo '</tbody></table>';
 		$this->card_close();
 
@@ -818,6 +827,7 @@ JS;
 			$st['columns_desktop'] = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_desktop'] ?? 4 ), 4 );
 			$st['columns_tablet']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_tablet'] ?? 3 ), 3 );
 			$st['columns_mobile']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_mobile'] ?? 2 ), 2 );
+			$st['shop_per_page']   = max( 1, min( 96, (int) wp_unslash( $_POST['vst_shop_per_page'] ?? 12 ) ) );
 
 			$st['content_max_width'] = VST_Settings::sanitize_px( wp_unslash( $_POST['vst_content_max_width'] ?? 1450 ), 1450 );
 			$st['header_max_width']  = VST_Settings::sanitize_px( wp_unslash( $_POST['vst_header_max_width'] ?? 1450 ), 1450 );

@@ -106,6 +106,8 @@ class VST_Settings {
 				'columns_desktop'          => 3,
 				'columns_tablet'           => 2,
 				'columns_mobile'           => 2,
+				// Kategori/mağaza sayfasında sayfa başına ürün (1–96). Tema loop_shop_per_page ile okur.
+				'shop_per_page'            => 12,
 				// Katalog düzen oranı: '3-9' (solda dar filtre) veya '4-8'.
 				'catalog_ratio'            => '3-9',
 				// Konteyner genişlikleri (px): içerik+footer ve header. Varsayılan ikisi de 1450 (hizalı).
