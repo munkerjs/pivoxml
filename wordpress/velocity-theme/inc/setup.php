@@ -13,6 +13,18 @@ add_action( 'after_setup_theme', 'vt_setup' );
 function vt_setup() {
 	load_theme_textdomain( 'velocity-theme', VT_DIR . '/languages' );
 
+	// KRİTİK: load_theme_textdomain, tema klasöründe `{locale}.mo` (ör. tr_TR.mo) arar; biz ise
+	// domain-önekli `velocity-theme-tr_TR.mo` yolluyoruz → klasik yükleme dosyayı BULAMAZ, yalnız
+	// WP 6.7 JIT bulur. Bu yüzden site tr_TR olsa BİLE mağaza yüzü (footer başlıkları, buton adları)
+	// İngilizce çıkabiliyordu — çeviri vardı ama yüklenmiyordu. Gömülü .mo'yu tam yoluyla, mevcut
+	// locale için DOĞRUDAN yükle → her WP sürümünde Türkçe garanti. Multi-dil güvenli: o locale için
+	// .mo yoksa yüklenmez (kaynak İngilizce kalır). load_textdomain idempotent (zaten yüklüyse birleştirir).
+	$vt_locale = determine_locale();
+	$vt_mofile = VT_DIR . '/languages/velocity-theme-' . $vt_locale . '.mo';
+	if ( is_readable( $vt_mofile ) ) {
+		load_textdomain( 'velocity-theme', $vt_mofile, $vt_locale );
+	}
+
 	add_theme_support( 'title-tag' );
 	add_theme_support( 'post-thumbnails' );
 	add_theme_support( 'automatic-feed-links' );
