@@ -214,7 +214,7 @@
 				var $info = $('<div class="vt-wi-info"></div>');
 				$('<a class="vt-wi-name"></a>').attr("href", it.url || "#").text(it.name || "").appendTo($info);
 				if (it.price) $('<div class="vt-wi-price"></div>').text(it.price).appendTo($info);
-				var $rm = $('<button type="button" class="vt-wi-remove"></button>').attr("aria-label", T.remove || "Remove").html("&times;");
+				var $rm = $('<button type="button" class="vt-wi-remove"></button>').attr("aria-label", T.remove || "Ürünü kaldır").html("&times;");
 				$li.append($a, $info, $rm);
 				$list.append($li);
 			});
@@ -229,7 +229,7 @@
 		});
 		$body.on("click", ".vt-wish-add", function () {
 			var $b = $(this), list = wishGet(), i = wishIndex(list, $b.data("id"));
-			if (i > -1) { list.splice(i, 1); $b.removeClass("is-on").find("span").text(T.wish || "Add to Wishlist"); }
+			if (i > -1) { list.splice(i, 1); $b.removeClass("is-on").find("span").text(T.wish || "Favorilere ekle"); }
 			else {
 				list.push({ id: String($b.data("id")), name: $b.attr("data-name") || "", url: $b.attr("data-url") || "", img: $b.attr("data-img") || "", price: $b.attr("data-price") || "" });
 				$b.addClass("is-on").find("span").text(T.inList || "In list");
@@ -237,7 +237,7 @@
 			LS.set("vt_wishlist", list); wishSyncCount(); renderWishlist();
 		});
 		$body.on("click", ".vt-compare-add", function () {
-			toggleList("vt_compare", String($(this).data("id")), $(this), T.inList || "In list", T.compare || "Compare");
+			toggleList("vt_compare", String($(this).data("id")), $(this), T.inList || "In list", T.compare || "Karşılaştır");
 		});
 		// Favoriler offcanvas: sayaç + aç/kapa/sil
 		wishSyncCount();
@@ -248,7 +248,7 @@
 			var id = $(this).closest(".vt-wish-item").data("id");
 			LS.set("vt_wishlist", wishGet().filter(function (it) { return String(it.id) !== String(id); }));
 			wishSyncCount(); renderWishlist();
-			$('.vt-wish-add[data-id="' + id + '"]').removeClass("is-on").find("span").text(T.wish || "Add to Wishlist");
+			$('.vt-wish-add[data-id="' + id + '"]').removeClass("is-on").find("span").text(T.wish || "Favorilere ekle");
 		});
 		function vtCopy(text, $btn) {
 			var done = function () { if ($btn) { $btn.addClass("is-copied"); setTimeout(function () { $btn.removeClass("is-copied"); }, 1400); } };
@@ -350,7 +350,7 @@
 		$body.on("click", ".vt-ord-trigger", function () {
 			var $sel = $(this).closest(".woocommerce-ordering").find("select.orderby"); if (!$sel.length) return;
 			var $ov = $('<div class="vt-ord-pop-ov"></div>'), $pop = $('<div class="vt-ord-pop"></div>');
-			$('<div class="vt-ord-pop-h"></div>').text(T.sortTitle || "Sort").appendTo($pop);
+			$('<div class="vt-ord-pop-h"></div>').text(T.sortTitle || "Sırala").appendTo($pop);
 			$sel.find("option").each(function () {
 				var $o = $(this), $b = $('<button type="button" class="vt-ord-opt"></button>').text(($o.text() || "").trim()).attr("data-val", $o.attr("value"));
 				if ($o.is(":selected")) $b.addClass("is-sel");
