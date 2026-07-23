@@ -152,6 +152,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
   const [pubTarget, setPubTarget] = useState("");
+  // Toplu yayında uygulanacak Ekstra Kâr (marj) + opsiyonel kategori. Boş bırakılırsa kartların
+  // kendi marjı/kategorisi kullanılır (marj değiştirilmez).
+  const [pubMarginType, setPubMarginType] = useState<MarginType>("percent");
+  const [pubMarginValue, setPubMarginValue] = useState("");
+  const [pubCategory, setPubCategory] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler)
   const [bulkFieldOpen, setBulkFieldOpen] = useState(false);
@@ -189,9 +194,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const openBulkPublish = () => { setPubOpen(true); listPublishTargets().then(setTargets).catch(() => {}); };
   const runBulkPublish = async () => {
     if (!pubTarget) { toast.error("Bir site seçin."); return; }
+    const mv = parseFloat(pubMarginValue.replace(",", "."));
+    const hasMargin = pubMarginValue.trim() !== "" && Number.isFinite(mv);
+    if (pubMarginValue.trim() !== "" && !Number.isFinite(mv)) { toast.error("Ekstra Kâr değeri geçersiz."); return; }
     setBulkBusy(true);
     try {
-      const r = await bulkPublishManual(selIds, pubTarget);
+      const opts = {
+        ...(hasMargin ? { marginType: pubMarginType, marginValue: mv } : {}),
+        ...(pubCategory.trim() ? { categoryName: pubCategory.trim() } : {}),
+      };
+      const r = await bulkPublishManual(selIds, pubTarget, undefined, opts);
       if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
       else toast.error(r.error ?? "Yayınlanamadı");
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
@@ -497,6 +509,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Yayınla ({selIds.length})</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkRevert}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />} Havuza Geri Gönder ({selIds.length})</Button>
         </div>
       </div>
@@ -554,8 +567,14 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
 
     <Modal open={pubOpen} onClose={() => !bulkBusy && setPubOpen(false)} title={`Toplu Yayınla (${selIds.length} ürün)`}>
       <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">Seçili ürünler, aşağıda seçtiğiniz siteye varsayılan ayarlarla (ad/açıklama/fiyat/stok/görsel) yayınlanır. Pazaryeri için ürün detayındaki Pazaryeri sekmesini kullanın (kategori/nitelik gerekir).</p>
+        <p className="text-sm text-muted-foreground">Seçili ürünler, seçtiğiniz siteye (ad/açıklama/fiyat/stok/görsel) yayınlanır. Ekstra Kâr girerseniz yayından önce seçili kartlara uygulanır. Pazaryeri için ürün detayındaki Pazaryeri sekmesini kullanın.</p>
         <Field label="Hedef Site"><SearchSelect value={pubTarget} onChange={setPubTarget} options={targets.map((t) => ({ value: t.id, label: `${t.name} (${t.type === "smartstore" ? "SmartStore" : "WooCommerce"})` }))} allLabel="— Site seçin —" placeholder="Site" /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Ekstra Kâr Tipi"><SearchSelect value={pubMarginType} onChange={(v) => setPubMarginType(v as MarginType)} options={[{ value: "percent", label: "Yüzde (%)" }, { value: "fixed", label: "Sabit (₺)" }]} placeholder="Tip" /></Field>
+          <Field label="Ekstra Kâr Değeri"><input type="text" inputMode="decimal" value={pubMarginValue} onChange={(e) => setPubMarginValue(e.target.value)} placeholder="ör. 20 (boş = değiştirme)" className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
+        </div>
+        <Field label="Kategori (opsiyonel)"><input type="text" value={pubCategory} onChange={(e) => setPubCategory(e.target.value)} placeholder="Boş = her ürün kendi kategorisine" className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
+        <p className="text-xs text-muted-foreground">Ekstra Kâr boşsa kartların mevcut marjı korunur; kategori boşsa ürün kendi kategorisine gider (yeni kategori adı girilirse sitede otomatik oluşturulur).</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setPubOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
           <Button onClick={runBulkPublish} disabled={bulkBusy || !pubTarget}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Yayınla</Button>

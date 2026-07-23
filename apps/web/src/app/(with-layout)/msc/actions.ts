@@ -404,11 +404,27 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
   externalSku: null, quantityUnitId: null, taxCategoryId: null, updateFields: null,
 };
 
-/** Seçili ürünleri bir siteye toplu yayınlar (varsayılan ayarlarla; ad/açıklama/fiyat/stok/görsel = MSC). */
-export async function bulkPublishManual(mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
+/**
+ * Seçili ürünleri bir siteye toplu yayınlar (ad/açıklama/fiyat/stok/görsel = MSC).
+ * opts.marginType+marginValue: Ekstra Kâr — yayından ÖNCE seçili kartlara uygulanır (fiyat yansısın).
+ * opts.categoryName: tüm ürünler bu kategoriye (sitede yoksa oluşturulur); catIdByMsc (term id) önceliklidir.
+ */
+export async function bulkPublishManual(
+  mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>,
+  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string },
+): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
   if (!mscIds.length || !channelId) return { ok: false, published: 0, failed: 0, error: "Ürün/kanal seçilmedi." };
+  // Ekstra Kâr (marj) verildiyse yayından ÖNCE seçili kartlara uygula → yayınlanan fiyat yeni marjı yansıtır.
+  // marginType bulk-alan mekanizmasında yok (yalnız marginValue), o yüzden updateMasterStockCard ile (10'lu paralel).
+  if (opts?.marginType && Number.isFinite(opts.marginValue)) {
+    const mVal = String(opts.marginValue);
+    for (let i = 0; i < mscIds.length; i += 10) {
+      await Promise.all(mscIds.slice(i, i + 10).map((id) => updateMasterStockCard(tid, id, { marginType: opts.marginType!, marginValue: mVal }).catch(() => {})));
+    }
+  }
+  const baseSettings: PublishSettings = opts?.categoryName ? { ...BULK_PUBLISH_DEFAULTS, categoryName: opts.categoryName } : BULK_PUBLISH_DEFAULTS;
   let published = 0, failed = 0;
   // NEDENİ topla: eskiden sessizce yalnız sayı dönüyordu ("5 başarısız") → satıcı NEDEN olduğunu
   // bilemiyordu. Her başarısız ürünün sebebini biriktir, çağıran özetleyip göstersin.
@@ -419,7 +435,7 @@ export async function bulkPublishManual(mscIds: string[], channelId: string, cat
   const pub1 = async (id: string): Promise<{ ok: true } | { ok: false; id: string; reason: string }> => {
     // Kategori ağacı ataması varsa TERM ID ile yayınla (isim değil — aynı isimli farklı-parent
     // kategorilerde yanlış term'e gitmesini önler). ID yoksa publishToChannel MSC'nin kendi kategorisine düşer.
-    const settings = catIdByMsc?.[id] ? { ...BULK_PUBLISH_DEFAULTS, categoryId: catIdByMsc[id] } : BULK_PUBLISH_DEFAULTS;
+    const settings = catIdByMsc?.[id] ? { ...baseSettings, categoryId: catIdByMsc[id] } : baseSettings;
     try {
       const r = await publishToChannel(id, channelId, settings);
       return r.ok ? { ok: true } : { ok: false, id, reason: (r as { error?: string }).error || "bilinmeyen hata" };
