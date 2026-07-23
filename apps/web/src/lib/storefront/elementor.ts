@@ -253,12 +253,14 @@ function promoBannerSection(banners: PromoBanner[], d: StoreDesign): ElNode {
       if (b.heading?.trim()) items.push(heading(b.heading, { size: "h3", color: "#ffffff", align: "left", fontSize: 26, weight: "800", font: d.headingFont }));
       if (b.sub?.trim()) items.push(text(b.sub, { color: "#ffffffe6", align: "left", fontSize: 14, font: d.bodyFont }));
     }
-    items.push(spacer(b.textMode === "overlay" ? 96 : 200)); // butonu tile'ın altına iter (min_height'e bağımlı kalmadan)
+    // Buton tema CSS'iyle (.vst-promo-tile) tile'ın alt-soluna SABİTLENİR (absolute) → eşit-yükseklik
+    // esnemesinde kaymaz; metin üstte akar. Spacer'a gerek yok.
     items.push(button(b.ctaText?.trim() || "Ürünleri İncele", b.ctaUrl?.trim() || "#", { bg: d.accent, size: "md", align: "left" }));
 
     const s: Record<string, unknown> = {
       _column_size: size,
       _inline_size: size,
+      _css_classes: "vst-promo-tile",
       background_background: "classic",
       background_size: "cover",
       background_position: "center center",

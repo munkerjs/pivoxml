@@ -187,8 +187,10 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 
 /* Elementor "boxed" bölüm konteynerini tema genişliğiyle (1450) hizala → ana sayfa vitrinleri de tam genişlik.
    (Elementor eski `.elementor-section-boxed` + yeni `.e-con-boxed` yapıları.) */
-.elementor-section.elementor-section-boxed > .elementor-container { max-width: var(--vt-wrap, 1450px); }
-.e-con-boxed > .e-con-inner { max-width: var(--vt-wrap, 1450px); }
+/* Elementor'un varsayılan 1140px konteyner genişliğini içerik konteynerimizle (1450) EŞİTLE. Elementor
+   kendi kuralını sonradan yüklüyor → !important şart, yoksa sağ/solda gereksiz boşluk kalıyor. */
+.elementor-section.elementor-section-boxed > .elementor-container { max-width: var(--vt-wrap, 1450px) !important; }
+.e-con-boxed > .e-con-inner { max-width: var(--vt-wrap, 1450px) !important; }
 
 /* ürün kartları */
 .woocommerce ul.products { display: grid; grid-template-columns: repeat(var(--vt-cols, 4), minmax(0,1fr)); gap: 22px; margin: 0; padding: 0; }
@@ -376,9 +378,24 @@ body.admin-bar .vt-cart-overlay { top: 32px; }
 .vt-404 { text-align: center; padding: 60px 0 80px; }
 .vt-404-code { font-size: 84px; font-weight: 800; color: var(--vt-accent); margin: 0; line-height: 1; }
 .vt-404-text { color: var(--vt-muted); max-width: 520px; margin: 8px auto 20px; }
-.vt-pagination { margin-top: 28px; }
-.vt-pagination .page-numbers { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid var(--vt-line); border-radius: 8px; margin-right: 6px; text-decoration: none; }
-.vt-pagination .page-numbers.current { background: var(--vt-accent); color: var(--vt-accent-ink); border-color: var(--vt-accent); }
+/* Sayfalama — hem tema `.vt-pagination` hem WooCommerce'in KENDİ `.woocommerce-pagination` çıktısı
+   (arşivlerde bu kullanılır). Temiz yuvarlak kutular, marka renkli aktif, "…" ve ok sade. */
+.vt-pagination, .woocommerce-pagination, nav.woocommerce-pagination { margin-top: 28px; text-align: center; }
+.woocommerce-pagination ul.page-numbers { list-style: none; margin: 0; padding: 0; display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; border: 0; }
+.woocommerce-pagination ul.page-numbers li { margin: 0; display: inline-flex; }
+.vt-pagination .page-numbers, .woocommerce-pagination .page-numbers { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; padding: 0 12px; border: 1px solid var(--vt-line); border-radius: 8px; margin: 0 6px 0 0; font-weight: 600; color: var(--vt-text); background: #fff; text-decoration: none; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.woocommerce-pagination .page-numbers { margin: 0; }
+.vt-pagination .page-numbers:hover, .woocommerce-pagination .page-numbers:not(.current):not(.dots):hover { border-color: var(--vt-accent); color: var(--vt-accent); }
+.vt-pagination .page-numbers.current, .woocommerce-pagination .page-numbers.current { background: var(--vt-accent); color: var(--vt-accent-ink, #fff); border-color: var(--vt-accent); }
+.woocommerce-pagination .page-numbers.dots { border: 0; background: none; min-width: 24px; font-weight: 700; color: var(--vt-muted); }
+
+/* Promo banner tile (store-builder 3'lü şerit) — buton her modda alt-solda SABİT (Elementor eşit-yükseklik
+   esnemesinde spacer kaymasını çözer); metin üstte akar. .vst-promo-tile sınıfı SaaS emit eder. */
+.vst-promo-tile { position: relative; }
+.vst-promo-tile > .elementor-widget-wrap, .vst-promo-tile > .elementor-element-populated { min-height: 320px; padding-bottom: 84px !important; }
+.vst-promo-tile .elementor-widget-button { position: absolute; left: 28px; right: 28px; bottom: 28px; }
+.vst-promo-tile .elementor-widget-button .elementor-button-wrapper { text-align: left; }
+@media (max-width: 767px) { .vst-promo-tile > .elementor-widget-wrap, .vst-promo-tile > .elementor-element-populated { min-height: 220px; } }
 
 /* ---------- Ürün detay: aksiyonlar, YZ'ye sor, avantaj kartları ---------- */
 .vt-pactions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 14px 0; border-top: 1px solid var(--vt-line); border-bottom: 1px solid var(--vt-line); margin: 6px 0 14px; }

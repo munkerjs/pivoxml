@@ -259,12 +259,30 @@ async function ensureWooCategoryTree(cred: NonNullable<Awaited<ReturnType<typeof
     } catch { /* atla */ }
     return null;
   };
-  // Derinlik sırasıyla oluştur: her düğümün parent'ı ondan ÖNCE gelmeli (N-seviye hiyerarşi;
-  // 2 seviyeyle sınırlı değil — "Yazı Gereçleri > Kalem > Jel Kalem" gibi 3+ seviye de doğru kurulur).
-  for (const node of orderNodesByDepth(tree.nodes)) {
-    const parent = node.parentKey ? map.get(node.parentKey) : undefined;
-    const t = await ensure(node.name, parent?.id ?? 0);
-    if (t) map.set(node.key, t);
+  // Derinlik sırasıyla oluştur: her düğümün parent'ı ondan ÖNCE gelmeli (N-seviye hiyerarşi). Ama SERİ
+  // oluşturma çok kategoride yavaş → aynı derinlikteki KARDEŞLERİ 5'li PARALEL oluştur (parent'lar bir
+  // önceki derinlikte zaten hazır). Böylece faz nginx 300s'ye takılmaz.
+  const byKey = new Map(tree.nodes.map((x) => [x.key, x]));
+  const depthOf = (key: string): number => {
+    let d = 0, cur: string | undefined = byKey.get(key)?.parentKey;
+    while (cur) { d++; cur = byKey.get(cur)?.parentKey; if (d > 20) break; }
+    return d;
+  };
+  const levels = new Map<number, typeof tree.nodes>();
+  for (const node of tree.nodes) {
+    const d = depthOf(node.key);
+    (levels.get(d) ?? levels.set(d, []).get(d)!).push(node);
+  }
+  const CONCURRENCY = 5;
+  for (const depth of [...levels.keys()].sort((a, b) => a - b)) {
+    const nodes = levels.get(depth)!;
+    for (let i = 0; i < nodes.length; i += CONCURRENCY) {
+      await Promise.all(nodes.slice(i, i + CONCURRENCY).map(async (node) => {
+        const parent = node.parentKey ? map.get(node.parentKey) : undefined;
+        const t = await ensure(node.name, parent?.id ?? 0);
+        if (t) map.set(node.key, t);
+      }));
+    }
   }
   return map;
 }
@@ -508,20 +526,20 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
     if (opts.createPages) {
       await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: t.pageShop, status: "publish", wc_page: "shop" }, 60_000); });
 
-      // AI yasal üretimi ZAMAN SINIRLI (150s): dönmezse statik şablona düşer, kurulum takılmaz.
+      // AI yasal üretimi ZAMAN SINIRLI (90s): dönmezse statik şablona düşer, kurulum takılmaz. Eskiden
+      // 150s'ti — yavaş/tıkalı AI sağlayıcısında faz tek başına 150s+yazımlarla nginx 300s'ye yaklaşıyordu.
       // Demo kurulumunda (skipAiLegal) AI HİÇ çağrılmaz → kredi yakılmaz, doğrudan statik şablon.
       const aiLegal = opts.skipAiLegal
         ? null
         : await Promise.race([
             generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, uiLang).catch(() => null),
-            new Promise<null>((r) => setTimeout(() => r(null), 150_000)),
+            new Promise<null>((r) => setTimeout(() => r(null), 90_000)),
           ]);
       const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined });
       const nonContact = pages.filter((pg) => pg.slug !== "iletisim"); // iletişim Elementor sürümüyle basılır
       await runStep(`Yasal + kurumsal sayfalar (${nonContact.length})${aiLegal ? " · AI" : " · şablon"}`, async () => {
-        for (const pg of nonContact) {
-          await vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) }, 60_000);
-        }
+        // PARALEL yaz — sayfalar bağımsız; seri yazım yavaş WP hostunda fazı uzatıyordu.
+        await Promise.all(nonContact.map((pg) => vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) }, 60_000)));
       });
 
       // İletişim — Elementor (2 sütun + Google Haritalar + WhatsApp).

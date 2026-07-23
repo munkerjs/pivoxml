@@ -413,16 +413,23 @@ export async function bulkPublishManual(mscIds: string[], channelId: string, cat
   // NEDENİ topla: eskiden sessizce yalnız sayı dönüyordu ("5 başarısız") → satıcı NEDEN olduğunu
   // bilemiyordu. Her başarısız ürünün sebebini biriktir, çağıran özetleyip göstersin.
   const failures: { id: string; reason: string }[] = [];
-  for (const id of mscIds) {
+  // PARALEL yayınla (5'li eşzamanlı): seri döngü çok üründe dakikaları buluyor ve mağaza-kurucu
+  // fazını nginx 300s'ye takıyordu. Eşzamanlılık düşük tutulur ki zayıf WP hostları boğulmasın.
+  const CONCURRENCY = 5;
+  const pub1 = async (id: string): Promise<{ ok: true } | { ok: false; id: string; reason: string }> => {
     // Kategori ağacı ataması varsa TERM ID ile yayınla (isim değil — aynı isimli farklı-parent
     // kategorilerde yanlış term'e gitmesini önler). ID yoksa publishToChannel MSC'nin kendi kategorisine düşer.
     const settings = catIdByMsc?.[id] ? { ...BULK_PUBLISH_DEFAULTS, categoryId: catIdByMsc[id] } : BULK_PUBLISH_DEFAULTS;
     try {
       const r = await publishToChannel(id, channelId, settings);
-      if (r.ok) { published++; }
-      else { failed++; failures.push({ id, reason: (r as { error?: string }).error || "bilinmeyen hata" }); }
+      return r.ok ? { ok: true } : { ok: false, id, reason: (r as { error?: string }).error || "bilinmeyen hata" };
+    } catch (e) { return { ok: false, id, reason: (e as Error).message || "beklenmeyen hata" }; }
+  };
+  for (let i = 0; i < mscIds.length; i += CONCURRENCY) {
+    const results = await Promise.all(mscIds.slice(i, i + CONCURRENCY).map(pub1));
+    for (const r of results) {
+      if (r.ok) { published++; } else { failed++; failures.push({ id: r.id, reason: r.reason }); }
     }
-    catch (e) { failed++; failures.push({ id, reason: (e as Error).message || "beklenmeyen hata" }); }
   }
   return { ok: true, published, failed, failures };
 }
