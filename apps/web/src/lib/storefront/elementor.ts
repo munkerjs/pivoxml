@@ -3,7 +3,7 @@
 // (Elementor Pro/ProElements Woo widget'larına bağımlı DEĞİL → her kurulumda render eder).
 //
 // Çıktı: plugin'in POST /velocity/v1/page ucuna `elementor_data` olarak geçilecek section dizisi.
-import type { StoreCompany, StoreDesign, StorePlan, StoreProductBlock, StoreUsp } from "./types";
+import type { PromoBanner, StoreCompany, StoreDesign, StorePlan, StoreProductBlock, StoreUsp } from "./types";
 
 /* ------------------------------------------------------------------ primitives */
 
@@ -238,6 +238,46 @@ function uspSection(usps: StoreUsp[], d: StoreDesign): ElNode {
   return section(cols, { background_background: "classic", background_color: d.bg, padding: gap(56, 56), gap: "extended" });
 }
 
+/**
+ * 3'lü promo banner şeridi (hero altında — ekran görüntüsündeki gibi). Her banner: arka plan görseli +
+ * kategori linkli "Ürünleri İncele" butonu. overlay modunda başlık/alt-metin görselin ÜSTÜNE bindirilir
+ * (okunurluk için ProElements column overlay); embed modunda metin görsele gömülü olduğundan üstüne yazı basılmaz.
+ * Bloğu content-yüksekliği ayakta tutar (spacer) → min_height honor edilmese de görsel görünür.
+ */
+function promoBannerSection(banners: PromoBanner[], d: StoreDesign): ElNode {
+  const list = banners.slice(0, 3).filter((b) => (b.image && b.image.trim()) || (b.heading && b.heading.trim()));
+  const size = Math.floor(100 / Math.max(1, list.length));
+  const cols = list.map((b) => {
+    const items: ElNode[] = [];
+    if (b.textMode === "overlay") {
+      if (b.heading?.trim()) items.push(heading(b.heading, { size: "h3", color: "#ffffff", align: "left", fontSize: 26, weight: "800", font: d.headingFont }));
+      if (b.sub?.trim()) items.push(text(b.sub, { color: "#ffffffe6", align: "left", fontSize: 14, font: d.bodyFont }));
+    }
+    items.push(spacer(b.textMode === "overlay" ? 96 : 200)); // butonu tile'ın altına iter (min_height'e bağımlı kalmadan)
+    items.push(button(b.ctaText?.trim() || "Ürünleri İncele", b.ctaUrl?.trim() || "#", { bg: d.accent, size: "md", align: "left" }));
+
+    const s: Record<string, unknown> = {
+      _column_size: size,
+      _inline_size: size,
+      background_background: "classic",
+      background_size: "cover",
+      background_position: "center center",
+      border_radius: radius(16),
+      min_height: px(360),
+      padding: gap(28, 28, 28, 28),
+    };
+    if (b.image?.trim()) s.background_image = { url: b.image, id: b.imageMediaId ?? "" };
+    if (b.textMode === "overlay") {
+      s.background_overlay_background = "classic";
+      s.background_overlay_color = "#000000";
+      s.background_overlay_opacity = { unit: "px", size: 0.34, sizes: [] };
+      s.background_overlay_border_radius = radius(16);
+    }
+    return column(items, s);
+  });
+  return section(cols, { background_background: "classic", background_color: "#f3f4f6", padding: gap(40, 40), gap: "extended", content_width: "boxed" });
+}
+
 function productBlockSection(headingText: string, sc: string, d: StoreDesign, bg: string): ElNode {
   return section(
     [column([heading(headingText, { size: "h2", color: d.text, fontSize: 30, weight: "700", font: d.headingFont }), spacer(8), shortcode(sc)])],
@@ -457,6 +497,10 @@ function carouselBlockSection(block: StoreProductBlock, d: StoreDesign, bg: stri
 export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
   const sections: ElNode[] = [heroSection(plan, design)];
   if (plan.usps?.length) sections.push(uspSection(plan.usps, design));
+  // 3'lü promo banner şeridi (hero altında, ürün vitrinlerinin üstünde) — en az bir bannerda görsel/başlık varsa.
+  if (plan.promoBanners?.some((b) => (b.image && b.image.trim()) || (b.heading && b.heading.trim()))) {
+    sections.push(promoBannerSection(plan.promoBanners, design));
+  }
 
   const blocks = plan.productBlocks?.length ? plan.productBlocks : [{ heading: "Çok Satanlar", shortcode: '[products limit="8" columns="4" orderby="popularity"]' }];
   blocks.forEach((b, i) => sections.push(carouselBlockSection(b, design, i % 2 === 0 ? "#ffffff" : design.bg)));

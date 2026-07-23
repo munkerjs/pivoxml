@@ -30,6 +30,38 @@ export function fontPairId(heading: string, body: string): string {
   return FONT_PAIRS.find((f) => f.heading === heading && f.body === body)?.id ?? "custom";
 }
 
+/** Hazır promo banner kalıbı. promptHint = AI görsel üretiminde ön-doldurulacak arka plan tarifi (overlay için metinsiz). */
+export interface PromoPreset {
+  id: string;
+  name: string;
+  banners: { heading: string; sub: string; ctaText: string; textMode: "overlay" | "embed"; promptHint: string }[];
+}
+
+/**
+ * "Kalıp Uygula" ile 3 bannerı tek tıkla dolduran hazır kalıplar. Görselleri kullanıcı AI/Pexels/yükle ile
+ * ekler (promptHint ImagePicker'a ön-doldurulur); kategori linkleri mağazanın kategorilerinden atanır.
+ */
+export const PROMO_PRESETS: PromoPreset[] = [
+  {
+    id: "value-props",
+    name: "Değer Önerileri (kalite • fiyat • kargo)",
+    banners: [
+      { heading: "KALİTE GARANTİSİ", sub: "Orijinal ürün • Güvenli alışveriş", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "modern minimalist e-ticaret banner arka planı, premium ürün kalitesi teması, koyu profesyonel ton, sol tarafta metin için boşluk, fotogerçekçi, yüksek çözünürlük" },
+      { heading: "TOPTAN FİYAT AVANTAJI", sub: "Daha fazla al • Daha az öde", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "depo / toptan satış temalı banner arka planı, istiflenmiş kutular ve raflar, koyu profesyonel ton, sol tarafta metin boşluğu, fotogerçekçi" },
+      { heading: "AYNI GÜN KARGO", sub: "Hızlı gönderim • Güvenli teslimat", ctaText: "Ürünleri İncele", textMode: "overlay", promptHint: "kargo / lojistik temalı banner arka planı, konveyör bant üzerinde koliler, hız ve hareket hissi, koyu ton, fotogerçekçi" },
+    ],
+  },
+  {
+    id: "campaign",
+    name: "Kampanya (indirim • yeni • çok satan)",
+    banners: [
+      { heading: "BÜYÜK İNDİRİM", sub: "Sınırlı süre • Kaçırma", ctaText: "Fırsatları Gör", textMode: "overlay", promptHint: "canlı renkli kampanya/indirim banner arka planı, enerjik atmosfer, sol tarafta metin boşluğu, fotogerçekçi" },
+      { heading: "YENİ SEZON", sub: "Taze koleksiyon", ctaText: "Yenileri Keşfet", textMode: "overlay", promptHint: "modern yeni sezon vitrin banner arka planı, ferah aydınlık kompozisyon, sol tarafta metin boşluğu, fotogerçekçi" },
+      { heading: "ÇOK SATANLAR", sub: "Herkesin tercihi", ctaText: "İncele", textMode: "overlay", promptHint: "popüler ürünler / trend temalı banner arka planı, dikkat çekici, sol tarafta metin boşluğu, fotogerçekçi" },
+    ],
+  },
+];
+
 /** Standart mağaza menüsü — katalog sayfalarına dinamik bağlanır (Çok Satanlar/Yeni/Fırsat). */
 export function defaultMenu(language?: string): MenuItem[] {
   const t = uiStrings(language);

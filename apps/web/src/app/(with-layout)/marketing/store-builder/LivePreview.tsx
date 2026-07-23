@@ -165,6 +165,23 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
         </div>
       )}
 
+      {/* Promo bannerlar (3'lü şerit) — hero altında; en az bir bannerda görsel/başlık varsa */}
+      {(p.promoBanners ?? []).some((b) => b.image || b.heading) && (
+        <div className="grid gap-3 px-6 py-6" style={{ gridTemplateColumns: `repeat(${mobile ? 1 : Math.min(3, (p.promoBanners ?? []).filter((b) => b.image || b.heading).length)}, 1fr)`, background: "#f3f4f6" }}>
+          {(p.promoBanners ?? []).filter((b) => b.image || b.heading).slice(0, 3).map((b, i) => (
+            <div key={i} className="relative flex min-h-[130px] flex-col justify-between overflow-hidden rounded-xl p-3" style={{ background: b.image ? undefined : d.primary }}>
+              {b.image && <img src={b.image} alt="" className="absolute inset-0 size-full object-cover" />}
+              {b.image && b.textMode === "overlay" && <div className="absolute inset-0" style={{ background: "rgba(0,0,0,.34)" }} />}
+              <div className="relative">
+                {b.textMode === "overlay" && b.heading && <div className="text-sm font-extrabold leading-tight text-white" style={{ ...H }}>{b.heading}</div>}
+                {b.textMode === "overlay" && b.sub && <div className="text-[11px] text-white/90">{b.sub}</div>}
+              </div>
+              <button className="relative mt-2 self-start rounded-full px-3 py-1 text-[11px] font-semibold" style={{ background: d.accent, color: accentTx }}>{b.ctaText || "Ürünleri İncele"}</button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Ürün ızgarası — GERÇEK kart deseni (design.card). Tema vt_card_conf preset haritasını yansıtır. */}
       <div className="px-6 py-6">
         <h2 className="mb-3 text-lg font-bold" style={{ ...H }}>{p.productBlocks[0]?.heading || "Çok Satanlar"}</h2>

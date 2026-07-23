@@ -121,6 +121,21 @@ export interface StoreUsp {
   text: string;
 }
 
+/**
+ * Ana sayfa promo bannerı (3'lü hero şeridi). Görsel + kategori linki + "Ürünleri İncele" butonu.
+ * textMode: "overlay" = başlık/alt-metin HTML olarak görselin ÜSTÜNE bindirilir (sonradan düzenlenebilir,
+ * keskin kalır, çok dilli); "embed" = metin AI ile görselin İÇİNE çizilmiş, üstüne yazı basılmaz.
+ */
+export interface PromoBanner {
+  image?: string; // WP medya URL'i (arka plan)
+  imageMediaId?: number;
+  textMode: "overlay" | "embed";
+  heading: string;
+  sub: string;
+  ctaText: string;
+  ctaUrl: string; // kategori linki (ör. /urun-kategori/bantlar) veya tam URL
+}
+
 /** Ana sayfadaki bir ürün bloğu — WooCommerce shortcode ile render edilir (Pro widget gerekmez). */
 export interface StoreProductBlock {
   heading: string;
@@ -156,6 +171,8 @@ export interface StorePlan {
     overlay?: number; // 0-80: görsel üstünde koyu perde (metin okunurluğu)
   };
   usps: StoreUsp[];
+  /** Ana sayfa 3'lü promo banner şeridi (hero altında; ekran görüntüsündeki gibi). Opsiyonel. */
+  promoBanners?: PromoBanner[];
   productBlocks: StoreProductBlock[];
   categoryBand?: { heading: string; text: string; ctaText: string; ctaUrl: string };
   about: { heading: string; body: string }; // hem ana sayfada özet hem Hakkımızda sayfası

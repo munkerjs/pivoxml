@@ -16,10 +16,10 @@ import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { STORE_LANGUAGES, STORE_CURRENCIES, DEFAULT_CARD } from "@/lib/storefront/types";
-import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc } from "@/lib/storefront/design";
+import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESETS, type PromoPreset } from "@/lib/storefront/design";
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint } from "./actions";
 import { LivePreview } from "./LivePreview";
-import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode } from "@/lib/storefront/types";
+import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner } from "@/lib/storefront/types";
 import type { StoreThemeChoice } from "@/lib/storefront/theme";
 import type { MscFacets } from "@velocity/db";
 
@@ -79,10 +79,10 @@ function Field({ label, children, hint }: { label: string; children: React.React
 function Area(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className="w-full resize-y rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />;
 }
-function Card({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
+function Card({ title, desc, children }: { title?: string; desc?: string; children: React.ReactNode }) {
   return (
     <div className="rounded-xl border bg-card p-4">
-      <div className="mb-3"><h3 className="text-sm font-semibold">{title}</h3>{desc && <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>}</div>
+      {title && <div className="mb-3"><h3 className="text-sm font-semibold">{title}</h3>{desc && <p className="mt-0.5 text-xs text-muted-foreground">{desc}</p>}</div>}
       {children}
     </div>
   );
@@ -104,7 +104,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
   const [resetFirst, setResetFirst] = React.useState(false);
   const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
-  const [picker, setPicker] = React.useState<null | "logo" | "hero" | "favicon">(null);
+  const [picker, setPicker] = React.useState<null | "logo" | "hero" | "favicon" | `banner-${number}`>(null);
   const [channelList, setChannelList] = React.useState(channels);
   const [checkingPlugin, setCheckingPlugin] = React.useState(false);
 
@@ -129,6 +129,25 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const uDesign = (p: Partial<StoreDesign>) => setB((b) => ({ ...b, design: { ...b.design, ...p } }));
   const uPlan = (p: Partial<StorePlan>) => setB((b) => ({ ...b, plan: { ...b.plan, ...p } }));
   const uHero = (p: Partial<StorePlan["hero"]>) => setB((b) => ({ ...b, plan: { ...b.plan, hero: { ...b.plan.hero, ...p } } }));
+  // Promo banner (3'lü şerit) — index'e göre kısmi güncelle; eksik index'leri boş bannerla doldurur.
+  const emptyBanner = (): PromoBanner => ({ textMode: "overlay", heading: "", sub: "", ctaText: "Ürünleri İncele", ctaUrl: "/magaza" });
+  const uBanner = (i: number, p: Partial<PromoBanner>) => setB((b) => {
+    const arr = [...(b.plan.promoBanners ?? [])];
+    while (arr.length <= i) arr.push(emptyBanner());
+    arr[i] = { ...arr[i], ...p };
+    return { ...b, plan: { ...b.plan, promoBanners: arr } };
+  });
+  const rmBanner = (i: number) => setB((b) => ({ ...b, plan: { ...b.plan, promoBanners: (b.plan.promoBanners ?? []).filter((_, j) => j !== i) } }));
+  // Türkçe-güvenli slug (WP sanitize_title'e yakın) — kategori linki üretimi için.
+  const trSlug = (s: string) => s.toLowerCase().replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ş/g, "s").replace(/ü/g, "u").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const applyPromoPreset = (preset: PromoPreset) => setB((b) => {
+    const tops = (b.categoryTree?.nodes ?? []).filter((n) => !n.parentKey).slice(0, 3); // kök kategoriler → linkler
+    const banners: PromoBanner[] = preset.banners.map((pb, i) => ({
+      textMode: pb.textMode, heading: pb.heading, sub: pb.sub, ctaText: pb.ctaText,
+      ctaUrl: tops[i] ? `/urun-kategori/${trSlug(tops[i].name)}` : "/magaza",
+    }));
+    return { ...b, plan: { ...b.plan, promoBanners: banners } };
+  });
   const uHeader = (p: Partial<StoreHeader>) => setB((b) => ({ ...b, header: { ...(b.header as StoreHeader), ...p } }));
   const uFooter = (p: Partial<StoreFooter>) => setB((b) => ({ ...b, footer: { ...(b.footer as StoreFooter), ...p } }));
   const uWc = (p: Partial<StoreWcSettings>) => setB((b) => ({ ...b, wc: { ...(b.wc as StoreWcSettings), ...p } }));
@@ -292,11 +311,16 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
         <ImagePicker
           open
           channelId={channelId}
-          defaultQuery={bp?.plan.niche || bp?.plan.storeName || ""}
+          defaultQuery={
+            typeof picker === "string" && picker.startsWith("banner-")
+              ? `${bp?.plan.promoBanners?.[Number(picker.slice(7))]?.heading || bp?.plan.niche || "mağaza"} — e-ticaret banner arka planı, koyu profesyonel ton, sol tarafta metin için boşluk, fotogerçekçi, yüksek çözünürlük`
+              : (bp?.plan.niche || bp?.plan.storeName || "")
+          }
           onClose={() => setPicker(null)}
           onUploaded={({ sourceUrl, mediaId }) => {
             if (picker === "logo") uDesign({ logoUrl: sourceUrl, logoMediaId: mediaId });
             else if (picker === "favicon") uDesign({ faviconUrl: sourceUrl, faviconMediaId: mediaId });
+            else if (typeof picker === "string" && picker.startsWith("banner-")) uBanner(Number(picker.slice(7)), { image: sourceUrl, imageMediaId: mediaId });
             else uHero({ image: sourceUrl, imageMediaId: mediaId, overlay: bp?.plan.hero.overlay ?? 45 });
             setPicker(null);
           }}
@@ -458,6 +482,57 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                 {p.hero.image && <><Button variant="ghost" size="sm" onClick={() => uHero({ image: undefined, imageMediaId: undefined })}>Kaldır (düz renk)</Button>
                   <span className="text-xs text-muted-foreground">Perde:</span>
                   <input type="range" min={0} max={80} value={p.hero.overlay ?? 45} onChange={(e) => uHero({ overlay: Number(e.target.value) })} className="w-28" /></>}
+              </div>
+            </div>
+          </Card>
+
+          <Card title="Promo Bannerlar (3'lü şerit)" desc="Hero'nun altında görünür — görsel + kategori linkli bloklar. Hazır kalıp seç ya da tek tek doldur; boş bırakırsan gösterilmez.">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2">
+                <span className="text-xs font-medium text-muted-foreground">Hazır kalıp:</span>
+                {PROMO_PRESETS.map((pr) => (
+                  <Button key={pr.id} variant="outline" size="sm" onClick={() => applyPromoPreset(pr)}>{pr.name}</Button>
+                ))}
+                {(p.promoBanners?.length ?? 0) > 0 && <Button variant="ghost" size="sm" onClick={() => uPlan({ promoBanners: [] })}>Temizle</Button>}
+              </div>
+              <div className="grid gap-3 lg:grid-cols-3">
+                {[0, 1, 2].map((i) => {
+                  const bn = p.promoBanners?.[i];
+                  const mode = bn?.textMode ?? "overlay";
+                  return (
+                    <div key={i} className="space-y-2 rounded-lg border p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-semibold">Banner {i + 1}</span>
+                        {bn && <Button variant="ghost" size="sm" onClick={() => rmBanner(i)}>Sil</Button>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {bn?.image ? <img src={bn.image} alt="" className="h-14 w-20 shrink-0 rounded border object-cover" /> : <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded border text-[10px] text-muted-foreground">görsel yok</div>}
+                        <Button variant="outline" size="sm" onClick={() => channelId ? setPicker(`banner-${i}`) : toast.error("Önce hedef siteyi seçin (Başlangıç).")}><ImageIcon className="size-4" /> {bn?.image ? "Değiştir" : "Görsel (AI/Pexels)"}</Button>
+                      </div>
+                      <div className="flex gap-1 rounded-md border p-0.5 text-xs">
+                        <button type="button" onClick={() => uBanner(i, { textMode: "overlay" })} className={cn("flex-1 rounded px-2 py-1", mode === "overlay" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>Üzerine yaz</button>
+                        <button type="button" onClick={() => uBanner(i, { textMode: "embed" })} className={cn("flex-1 rounded px-2 py-1", mode === "embed" ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>Görsele göm</button>
+                      </div>
+                      {mode === "overlay" ? (
+                        <>
+                          <Input value={bn?.heading ?? ""} onChange={(e) => uBanner(i, { heading: e.target.value })} placeholder="Başlık (ör. AYNI GÜN KARGO)" />
+                          <Input value={bn?.sub ?? ""} onChange={(e) => uBanner(i, { sub: e.target.value })} placeholder="Alt metin (ör. Hızlı gönderim)" />
+                        </>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground">Metin görsele gömülü — AI ile üretirken prompt&apos;a yazıyı da ekle (ör. &quot;üzerinde AYNI GÜN KARGO yazsın&quot;).</p>
+                      )}
+                      <Input value={bn?.ctaText ?? ""} onChange={(e) => uBanner(i, { ctaText: e.target.value })} placeholder="Buton (Ürünleri İncele)" />
+                      <Input value={bn?.ctaUrl ?? ""} onChange={(e) => uBanner(i, { ctaUrl: e.target.value })} placeholder="/urun-kategori/... veya /magaza" />
+                      <select className="w-full rounded-md border bg-background px-2 py-1.5 text-xs" value="" onChange={(e) => { if (e.target.value) uBanner(i, { ctaUrl: e.target.value }); }}>
+                        <option value="">↳ Kategoriden link seç…</option>
+                        <option value="/magaza">Tüm Ürünler (/magaza)</option>
+                        {(bp?.categoryTree?.nodes ?? []).filter((n) => !n.parentKey).map((n) => (
+                          <option key={n.key} value={`/urun-kategori/${trSlug(n.name)}`}>{n.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </Card>
