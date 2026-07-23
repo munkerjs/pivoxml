@@ -34,6 +34,15 @@ add_action( 'woocommerce_before_main_content', 'vt_woo_wrapper_start', 10 );
 function vt_woo_wrapper_start() {
 	echo '<div class="vt-wrap vt-woo-wrap' . ( vt_shop_has_sidebar() ? ' vt-has-sidebar' : '' ) . '"><main id="main" class="vt-main">';
 }
+// Kategori/arşiv ürün görseli: kırpılmış `woocommerce_thumbnail` (WC hard-crop → ör. 252x400, ürünün
+// yarısı kesik) yerine ürün detayındaki KIRPILMAMIŞ `woocommerce_single`'ı kullan. Kart CSS'i
+// (object-fit:contain) kare alana sığdırır → detayla AYNI görsel, kırpma yok. srcset korunur, mevcut
+// ürünler için yeniden-üretim (regenerate) gerekmez (single görseli zaten var).
+add_filter( 'single_product_archive_thumbnail_size', 'vt_archive_thumb_size' );
+function vt_archive_thumb_size( $size ) {
+	return 'woocommerce_single';
+}
+
 add_action( 'woocommerce_after_main_content', 'vt_woo_wrapper_end', 10 );
 function vt_woo_wrapper_end() {
 	echo '</main>';

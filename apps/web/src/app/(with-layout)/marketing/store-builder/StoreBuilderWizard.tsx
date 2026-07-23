@@ -881,7 +881,8 @@ function ListEditor<T>({ items, onChange, render, empty, addLabel, max }: {
 /* ------------------------------------------------------------------ Ürünler adımı */
 function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; setB: (fn: (b: StoreBlueprint) => StoreBlueprint) => void; facets: MscFacets; categories: string[] }) {
   const [searchText, setSearchText] = React.useState("");
-  const [filters, setFilters] = React.useState<Omit<WizardProductQuery, "search" | "page">>({ status: "all" });
+  // Varsayılan: YALNIZ yayınlanmış ürünler (kullanıcı isteği). İşlem bekleyenler ayrı tab'da.
+  const [filters, setFilters] = React.useState<Omit<WizardProductQuery, "search" | "page">>({ status: "sold" });
   const [page, setPage] = React.useState(0);
   const [reload, setReload] = React.useState(0);
   const [data, setData] = React.useState<{ items: WizardProduct[]; total: number }>({ items: [], total: 0 });
@@ -890,9 +891,9 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
 
   const selected = bp.productSelection.selectedIds ?? [];
   const autoCats = [...new Set(Object.values(bp.productSelection.catById ?? {}).filter(Boolean))];
+  // status artık tab (rozet sayma), diğer filtreler offcanvas rozetinde sayılır.
   const activeCount =
-    [filters.supplierId, filters.brand, filters.category, filters.unit, filters.vat, filters.currency, filters.priceMin, filters.priceMax, filters.stockMin, filters.stockMax].filter((v) => v !== undefined && v !== "" && v !== null).length +
-    (filters.status && filters.status !== "all" ? 1 : 0);
+    [filters.supplierId, filters.brand, filters.category, filters.unit, filters.vat, filters.currency, filters.priceMin, filters.priceMax, filters.stockMin, filters.stockMax].filter((v) => v !== undefined && v !== "" && v !== null).length;
 
   React.useEffect(() => {
     let cancel = false;
@@ -916,6 +917,14 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
     if (cur.has(id)) { cur.delete(id); delete cat[id]; } else { cur.add(id); cat[id] = category; }
     return { ...b, productSelection: { ...b.productSelection, selectedIds: [...cur], catById: cat } };
   });
+  // Ekranda görünen (bu sayfadaki) tüm ürünleri seçime EKLE (kaldırmaz — kümülatif).
+  const selectAllVisible = () => setB((b) => {
+    const cur = new Set(b.productSelection.selectedIds ?? []);
+    const cat = { ...(b.productSelection.catById ?? {}) };
+    for (const h of data.items) { cur.add(h.id); cat[h.id] = h.category; }
+    return { ...b, productSelection: { ...b.productSelection, selectedIds: [...cur], catById: cat } };
+  });
+  const visibleAllSelected = data.items.length > 0 && data.items.every((h) => selected.includes(h.id));
 
   const sel = (label: string, value: string | undefined, onChange: (v: string) => void, options: { value: string; label: string }[]) => (
     <div className="space-y-1"><Label className="text-xs">{label}</Label><SearchSelect value={value ?? ""} onChange={onChange} allLabel="Tümü" options={options} /></div>
@@ -923,7 +932,16 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
 
   return (
     <div className="space-y-4">
-      <Card title="Ürün Seçimi" desc="'Yayınlanan Ürünler' gridindeki gibi filtreleyin. Yalnız yayınlanmış + işlem bekleyen ürünler listelenir (çöptekiler hariç).">
+      <Card title="Ürün Seçimi" desc="Yayınlanmış ürünlerden seçin; İşlem Bekleyenler ayrı sekmede. 'Ekrandakileri Seç' ile o sayfadaki tümünü ekleyebilirsiniz.">
+        {/* Sekme: Yayınlanan / İşlem Bekleyen (durum artık tab, filtre değil) */}
+        <div className="mb-3 flex gap-1 rounded-lg border bg-muted/40 p-1">
+          {([{ v: "sold", l: "Yayınlanan Ürünler" }, { v: "pending", l: "İşlem Bekleyen" }] as const).map((t) => (
+            <button key={t.v} type="button" onClick={() => setFilter({ status: t.v })}
+              className={cn("flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors", (filters.status ?? "sold") === t.v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+              {t.l}
+            </button>
+          ))}
+        </div>
         {/* Arama + Filtreler (detaylı filtreler offcanvas'ta — yer kaplamasın) */}
         <div className="flex flex-wrap items-center gap-2">
           <Input value={searchText} onChange={(e) => setSearchText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySearch()} placeholder="Ürün adı / SKU / barkod ara" className="min-w-[200px] flex-1" />
@@ -931,10 +949,13 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
           <Button variant="outline" onClick={applySearch} disabled={searching}>{searching ? <Loader2 className="size-4 animate-spin" /> : <PackageSearch className="size-4" />} Ara</Button>
         </div>
 
-        {/* Seçim özeti */}
-        <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+        {/* Seçim özeti + ekrandakileri seç */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span><strong className="text-foreground">{selected.length}</strong> seçili · <strong className="text-foreground">{data.total.toLocaleString("tr-TR")}</strong> sonuç</span>
-          {selected.length > 0 && <button className="hover:underline" onClick={() => setB((b) => ({ ...b, productSelection: { ...b.productSelection, selectedIds: [], catById: {} } }))}>Seçimi temizle</button>}
+          <div className="flex items-center gap-3">
+            {data.items.length > 0 && <button className="font-medium text-primary hover:underline" onClick={selectAllVisible} disabled={visibleAllSelected}>{visibleAllSelected ? "Ekrandakiler seçili" : `Ekrandakileri Seç (${data.items.length})`}</button>}
+            {selected.length > 0 && <button className="hover:underline" onClick={() => setB((b) => ({ ...b, productSelection: { ...b.productSelection, selectedIds: [], catById: {} } }))}>Seçimi temizle</button>}
+          </div>
         </div>
 
         {/* Izgara */}
@@ -974,15 +995,12 @@ function ProductStep({ bp, setB, facets, categories }: { bp: StoreBlueprint; set
         title="Filtreler"
         footer={
           <div className="flex justify-between gap-2">
-            <Button variant="outline" onClick={() => { setFilters({ status: "all" }); setPage(0); setReload((r) => r + 1); }}>Temizle</Button>
+            <Button variant="outline" onClick={() => { setFilters((f) => ({ status: f.status ?? "sold" })); setPage(0); setReload((r) => r + 1); }}>Temizle</Button>
             <Button onClick={() => setFiltersOpen(false)}>Sonuçları Gör ({data.total.toLocaleString("tr-TR")})</Button>
           </div>
         }
       >
         <div className="space-y-3">
-          <div className="space-y-1"><Label className="text-xs">Durum</Label>
-            <SearchSelect value={filters.status ?? "all"} onChange={(v) => setFilter({ status: (v || "all") as WizardProductQuery["status"] })} options={[{ value: "all", label: "Tümü (yayında + bekleyen)" }, { value: "sold", label: "Yalnız Yayında" }, { value: "pending", label: "Yalnız İşlem Bekleyen" }]} />
-          </div>
           {sel("Tedarikçi", filters.supplierId, (v) => setFilter({ supplierId: v }), facets.suppliers.map((s) => ({ value: s.id, label: s.name })))}
           {sel("Marka", filters.brand, (v) => setFilter({ brand: v }), facets.brands.map((b) => ({ value: b, label: b })))}
           {sel("Kategori", filters.category, (v) => setFilter({ category: v }), categories.map((c) => ({ value: c, label: c })))}
