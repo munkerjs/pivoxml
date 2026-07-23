@@ -163,7 +163,90 @@
 		});
 	}
 
-	function initAll(root) { initCountdowns(root); initTabs(root); initSliders(root); initModals(root); }
+	/* ------------------------------------------------------------ Sayı Sayacı + İlerleme Çubuğu */
+	// Görünür olunca bir kez animasyon (IntersectionObserver; yoksa hemen doldur).
+	function animateCount(el) {
+		var to = parseFloat(el.getAttribute("data-to") || "0");
+		var dur = parseInt(el.getAttribute("data-dur") || "1600", 10);
+		var dec = parseInt(el.getAttribute("data-dec") || "0", 10);
+		var startTs = null;
+		function fmt(v) {
+			var n = dec > 0 ? v.toFixed(dec) : String(Math.round(v));
+			var parts = n.split(".");
+			parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, "."); // binlik ayıracı (nokta)
+			return dec > 0 ? parts.join(",") : parts[0]; // ondalık ayıracı (virgül) — TR
+		}
+		function frame(ts) {
+			if (startTs === null) { startTs = ts; }
+			var p = Math.min((ts - startTs) / (dur || 1), 1);
+			var eased = 1 - Math.pow(1 - p, 3); // easeOutCubic
+			el.textContent = fmt(to * eased);
+			if (p < 1) { requestAnimationFrame(frame); } else { el.textContent = fmt(to); }
+		}
+		requestAnimationFrame(frame);
+	}
+	function reveal(el) {
+		if (el.classList.contains("vst-counter-num")) { animateCount(el); }
+		else if (el.classList.contains("vst-progress-bar")) { el.style.width = (parseFloat(el.getAttribute("data-pct") || "0")) + "%"; }
+	}
+	function initReveal(root) {
+		var els = (root || document).querySelectorAll(".vst-counter-num[data-to], .vst-progress-bar[data-pct]");
+		if (!els.length) { return; }
+		var io = ("IntersectionObserver" in window) ? new IntersectionObserver(function (entries, obs) {
+			each(entries, function (en) {
+				if (!en.isIntersecting) { return; }
+				obs.unobserve(en.target);
+				reveal(en.target);
+			});
+		}, { threshold: 0.35 }) : null;
+		each(els, function (el) {
+			if (el.__vstReveal) { return; }
+			el.__vstReveal = true;
+			if (io) { io.observe(el); } else { reveal(el); }
+		});
+	}
+
+	/* ------------------------------------------------------------ Görsel Galeri lightbox (kütüphanesiz) */
+	function galleryLightbox(full, alt) {
+		var ov = document.createElement("div");
+		ov.className = "vst-lb";
+		var btn = document.createElement("button");
+		btn.type = "button"; btn.className = "vst-lb-close"; btn.setAttribute("aria-label", "Kapat"); btn.innerHTML = "&times;";
+		var img = document.createElement("img");
+		img.src = full; img.alt = alt || "";
+		ov.appendChild(btn); ov.appendChild(img);
+		document.body.appendChild(ov);
+		document.documentElement.style.overflow = "hidden";
+		requestAnimationFrame(function () { ov.classList.add("is-open"); });
+		function close() {
+			ov.classList.remove("is-open");
+			document.documentElement.style.overflow = "";
+			setTimeout(function () { if (ov.parentNode) { ov.parentNode.removeChild(ov); } }, 200);
+			document.removeEventListener("keydown", onKey);
+		}
+		function onKey(e) { if (e.key === "Escape") { close(); } }
+		ov.addEventListener("click", function (e) {
+			if (e.target === ov || (e.target.closest && e.target.closest(".vst-lb-close"))) { close(); }
+		});
+		document.addEventListener("keydown", onKey);
+	}
+	function initGallery(root) {
+		each((root || document).querySelectorAll('.vst-gallery[data-lightbox="yes"]'), function (g) {
+			if (g.__vstGallery) { return; }
+			g.__vstGallery = true;
+			g.addEventListener("click", function (e) {
+				var item = e.target.closest ? e.target.closest(".vst-gallery-item") : null;
+				if (!item || !g.contains(item)) { return; }
+				var full = item.getAttribute("data-full");
+				if (!full) { return; }
+				e.preventDefault();
+				var im = item.querySelector("img");
+				galleryLightbox(full, im ? im.getAttribute("alt") : "");
+			});
+		});
+	}
+
+	function initAll(root) { initCountdowns(root); initTabs(root); initSliders(root); initModals(root); initReveal(root); initGallery(root); }
 
 	if (document.readyState !== "loading") { initAll(); }
 	else { document.addEventListener("DOMContentLoaded", function () { initAll(); }); }
@@ -184,6 +267,9 @@
 				"velocity-slider": initSliders,
 				"velocity-size-guide": initModals,
 				"velocity-offcanvas": initModals,
+				"velocity-counter": initReveal,
+				"velocity-progress": initReveal,
+				"velocity-gallery": initGallery,
 			};
 			for (var name in map) {
 				(function (fn) {

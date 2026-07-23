@@ -485,3 +485,43 @@
 
 /* ============================================================ Navigasyon Çapası (görünmez hedef) */
 .vst-anchor { display: block; width: 0; height: 0; }
+
+/* ============================================================ Sayı Sayacı (Wave 7) */
+.vst-counters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.vst-counter { text-align: center; padding: 8px; }
+.vst-counter-icon { display: inline-flex; font-size: 30px; line-height: 1; margin-bottom: 10px; color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-counter-icon svg { width: 1em; height: 1em; fill: currentColor; }
+.vst-counter-value { display: inline-flex; align-items: baseline; gap: 1px; font-weight: 800; font-size: clamp(28px, 4vw, 44px); line-height: 1.05; color: var(--vt-text, #111827); }
+.vst-counter-affix { color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-counter-label { margin-top: 6px; font-size: 14px; color: var(--vt-muted, #6b7280); }
+
+/* ============================================================ İlerleme Çubuğu (Wave 7) */
+.vst-progress-list { display: flex; flex-direction: column; gap: 16px; }
+.vst-progress-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+.vst-progress-label { font-weight: 600; font-size: 14px; color: var(--vt-text, #111827); }
+.vst-progress-pct { font-weight: 700; font-size: 13px; color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-progress-track { height: 10px; border-radius: var(--vt-radius-pill, 999px); background: var(--vt-line, #e9ebee); overflow: hidden; }
+.vst-progress-bar { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--vt-accent, var(--vst-accent, #2c428b)); transition: width 1.1s cubic-bezier(.4, 0, .2, 1); }
+
+/* ============================================================ Liste — ikonlu (Wave 7) */
+.vst-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 12px; }
+.vst-list-item { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; line-height: 1.5; }
+.vst-list--divided .vst-list-item { padding-bottom: 12px; border-bottom: 1px solid var(--vt-line, #e9ebee); }
+.vst-list-icon { display: inline-flex; flex-shrink: 0; margin-top: 2px; font-size: 16px; color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+.vst-list-icon svg { width: 1em; height: 1em; fill: currentColor; }
+.vst-list-text, .vst-list a { color: inherit; }
+.vst-list a { text-decoration: none; transition: color var(--vt-transition, .18s ease); }
+.vst-list a:hover { color: var(--vt-accent, var(--vst-accent, #2c428b)); }
+
+/* ============================================================ Görsel Galeri + lightbox (Wave 7) */
+.vst-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.vst-gallery-item { display: block; margin: 0; padding: 0; border: 0; background: none; cursor: default; overflow: hidden; border-radius: var(--vt-radius-lg, 14px); aspect-ratio: 1; }
+.vst-gallery[data-lightbox="yes"] .vst-gallery-item { cursor: zoom-in; }
+.vst-gallery-item img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .4s ease; }
+.vst-gallery-item:hover img { transform: scale(1.06); }
+.vst-lb { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(17, 24, 39, .88); opacity: 0; transition: opacity .2s ease; }
+.vst-lb.is-open { opacity: 1; }
+.vst-lb img { max-width: 92vw; max-height: 88vh; border-radius: 8px; box-shadow: var(--vt-shadow-lg, 0 16px 40px rgba(0, 0, 0, .4)); }
+.vst-lb-close { position: absolute; top: 18px; right: 22px; width: 42px; height: 42px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; transition: background .18s ease; }
+.vst-lb-close:hover { background: rgba(255, 255, 255, .28); }
+@media (max-width: 767px) { .vst-counters { gap: 10px; } }
