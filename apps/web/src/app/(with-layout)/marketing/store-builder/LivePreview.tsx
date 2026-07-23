@@ -1,7 +1,8 @@
 "use client";
 import React from "react";
 import { Search, ShoppingCart, Star, User, Heart, Menu, ChevronDown, Camera, ThumbsUp, Play, AtSign, MessageCircle, Music2 } from "lucide-react";
-import type { StoreBlueprint } from "@/lib/storefront/types";
+import type { StoreBlueprint, HomeBlockKey } from "@/lib/storefront/types";
+import { normalizeHomeLayout } from "@/lib/storefront/design";
 import { DEFAULT_CARD } from "@/lib/storefront/types";
 
 /* Sosyal ağ → lucide ikonu (gerçek temanın topbar sosyal ikonları). Bu lucide sürümünde marka
@@ -47,6 +48,10 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
   const primaryTx = onColor(d.primary);
   const primarySoft = soft(d.primary);
   const mobile = device === "mobile";
+  // Ana Sayfa Düzeni: blok görünürlüğü + sırası. Sıra CSS `order` ile (bloklar flex-col sarmalayıcıda).
+  const homeLayout = normalizeHomeLayout(p.homepageLayout);
+  const blkEnabled = (k: HomeBlockKey) => homeLayout.find((r) => r.key === k)?.enabled ?? true;
+  const blkOrder = (k: HomeBlockKey) => { const i = homeLayout.findIndex((r) => r.key === k); return i < 0 ? 99 : i; };
 
   // Dil (basit tr/en) → topbar/menü etiketleri. Plan varsayılanı TR.
   const tr = !(bp.language ?? "tr").toLowerCase().startsWith("en");
@@ -137,8 +142,10 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
         )}
       </div>
 
+      {/* Ana sayfa blokları — Ana Sayfa Düzeni sırasına (CSS order) + görünürlüğüne göre */}
+      <div className="flex flex-col">
       {/* Hero */}
-      <div className="relative px-6 py-12 text-center" style={{ background: p.hero.image ? undefined : d.primary }}>
+      <div className="relative px-6 py-12 text-center" style={{ order: blkOrder("hero"), display: blkEnabled("hero") ? undefined : "none", background: p.hero.image ? undefined : d.primary }}>
         {p.hero.image && (
           <>
             <img src={p.hero.image} alt="" className="absolute inset-0 size-full object-cover" />
@@ -154,7 +161,7 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
 
       {/* USP */}
       {p.usps.length > 0 && (
-        <div className="grid gap-3 px-6 py-6" style={{ gridTemplateColumns: `repeat(${Math.min(mobile ? 1 : 4, p.usps.length)}, 1fr)`, background: "#fff" }}>
+        <div className="grid gap-3 px-6 py-6" style={{ order: blkOrder("usp"), display: blkEnabled("usp") ? undefined : "none", gridTemplateColumns: `repeat(${Math.min(mobile ? 1 : 4, p.usps.length)}, 1fr)`, background: "#fff" }}>
           {p.usps.slice(0, mobile ? 2 : 4).map((u, i) => (
             <div key={i} className="text-center">
               <div className="mx-auto mb-1 flex size-9 items-center justify-center rounded-full" style={{ background: d.accent + "22", color: d.accent }}><Star className="size-4" /></div>
@@ -167,7 +174,7 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
 
       {/* Promo bannerlar (3'lü şerit) — hero altında; en az bir bannerda görsel/başlık varsa */}
       {(p.promoBanners ?? []).some((b) => b.image || b.heading) && (
-        <div className="grid gap-3 px-6 py-6" style={{ gridTemplateColumns: `repeat(${mobile ? 1 : Math.min(3, (p.promoBanners ?? []).filter((b) => b.image || b.heading).length)}, 1fr)`, background: "#f3f4f6" }}>
+        <div className="grid gap-3 px-6 py-6" style={{ order: blkOrder("promo"), display: blkEnabled("promo") ? undefined : "none", gridTemplateColumns: `repeat(${mobile ? 1 : Math.min(3, (p.promoBanners ?? []).filter((b) => b.image || b.heading).length)}, 1fr)`, background: "#f3f4f6" }}>
           {(p.promoBanners ?? []).filter((b) => b.image || b.heading).slice(0, 3).map((b, i) => (
             <div key={i} className="relative flex min-h-[130px] flex-col justify-between overflow-hidden rounded-xl p-3" style={{ background: b.image ? undefined : d.primary }}>
               {b.image && <img src={b.image} alt="" className="absolute inset-0 size-full object-cover" />}
@@ -183,7 +190,7 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
       )}
 
       {/* Ürün ızgarası — GERÇEK kart deseni (design.card). Tema vt_card_conf preset haritasını yansıtır. */}
-      <div className="px-6 py-6">
+      <div className="px-6 py-6" style={{ order: blkOrder("products"), display: blkEnabled("products") ? undefined : "none" }}>
         <h2 className="mb-3 text-lg font-bold" style={{ ...H }}>{p.productBlocks[0]?.heading || "Çok Satanlar"}</h2>
         {(() => {
           const card = d.card ?? DEFAULT_CARD;
@@ -215,11 +222,12 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
       </div>
 
       {/* CTA bandı */}
-      <div className="px-6 py-10 text-center" style={{ background: d.accent }}>
+      <div className="px-6 py-10 text-center" style={{ order: blkOrder("cta"), display: blkEnabled("cta") ? undefined : "none", background: d.accent }}>
         <h2 className="text-xl font-bold" style={{ ...H, color: accentTx }}>{p.cta.heading || "Fırsatları Kaçırma"}</h2>
         <p className="mx-auto mt-1 max-w-sm text-sm" style={{ color: soft(d.accent) }}>{p.cta.text}</p>
         <button className="mt-4 rounded-lg px-5 py-2.5 text-sm font-semibold" style={{ background: accentTx === "#ffffff" ? "#fff" : "#111827", color: accentTx === "#ffffff" ? d.accent : "#fff" }}>{p.cta.ctaText || "Keşfet"}</button>
       </div>
+      </div>{/* /ana sayfa blokları (flex-col, order'lı) */}
 
       {/* Footer */}
       <div className="px-6 py-6 text-xs" style={{ background: d.primary, color: soft(d.primary) }}>

@@ -3,7 +3,8 @@
 // (Elementor Pro/ProElements Woo widget'larına bağımlı DEĞİL → her kurulumda render eder).
 //
 // Çıktı: plugin'in POST /velocity/v1/page ucuna `elementor_data` olarak geçilecek section dizisi.
-import type { PromoBanner, StoreCompany, StoreDesign, StorePlan, StoreProductBlock, StoreUsp } from "./types";
+import type { HomeBlockKey, PromoBanner, StoreCompany, StoreDesign, StorePlan, StoreProductBlock, StoreUsp } from "./types";
+import { normalizeHomeLayout } from "./design";
 
 /* ------------------------------------------------------------------ primitives */
 
@@ -497,19 +498,23 @@ function carouselBlockSection(block: StoreProductBlock, d: StoreDesign, bg: stri
  * Sıra: Hero → USP şeridi → ürün vitrinleri (carousel, dönüşümlü arka plan) → kategori/hakkımızda → CTA bandı.
  */
 export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
-  const sections: ElNode[] = [heroSection(plan, design)];
-  if (plan.usps?.length) sections.push(uspSection(plan.usps, design));
-  // 3'lü promo banner şeridi (hero altında, ürün vitrinlerinin üstünde) — en az bir bannerda görsel/başlık varsa.
-  if (plan.promoBanners?.some((b) => (b.image && b.image.trim()) || (b.heading && b.heading.trim()))) {
-    sections.push(promoBannerSection(plan.promoBanners, design));
+  // Blok düzeni (sıralı + aç-kapa). Kaydedilmiş düzen yoksa varsayılan kanonik sıra + hepsi açık.
+  const layout = normalizeHomeLayout(plan.homepageLayout);
+  const productBlocks = plan.productBlocks?.length ? plan.productBlocks : [{ heading: "Çok Satanlar", shortcode: '[products limit="8" columns="4" orderby="popularity"]' }];
+  const hasPromo = plan.promoBanners?.some((b) => (b.image && b.image.trim()) || (b.heading && b.heading.trim()));
+  const builders: Record<HomeBlockKey, () => ElNode[]> = {
+    hero: () => [heroSection(plan, design)],
+    usp: () => (plan.usps?.length ? [uspSection(plan.usps, design)] : []),
+    promo: () => (hasPromo ? [promoBannerSection(plan.promoBanners!, design)] : []),
+    products: () => productBlocks.map((b, i) => carouselBlockSection(b, design, i % 2 === 0 ? "#ffffff" : design.bg)),
+    about: () => [aboutSnippetSection(plan, design)],
+    faq: () => (plan.faq?.length ? [faqSection(plan.faq, design)] : []),
+    cta: () => [ctaBandSection(plan, design)],
+  };
+  const sections: ElNode[] = [];
+  for (const row of layout) {
+    if (row.enabled) sections.push(...builders[row.key]());
   }
-
-  const blocks = plan.productBlocks?.length ? plan.productBlocks : [{ heading: "Çok Satanlar", shortcode: '[products limit="8" columns="4" orderby="popularity"]' }];
-  blocks.forEach((b, i) => sections.push(carouselBlockSection(b, design, i % 2 === 0 ? "#ffffff" : design.bg)));
-
-  sections.push(aboutSnippetSection(plan, design));
-  if (plan.faq?.length) sections.push(faqSection(plan.faq, design));
-  sections.push(ctaBandSection(plan, design));
   return sections;
 }
 

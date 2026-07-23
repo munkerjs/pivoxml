@@ -1,5 +1,5 @@
 // Sihirbaz tasarım sabitleri: font çiftleri, palet presetleri + blueprint varsayılan doldurucular.
-import type { StoreBlueprint, StoreFooter, StoreHeader, StoreWcSettings, MenuItem } from "./types";
+import type { StoreBlueprint, StoreFooter, StoreHeader, StoreWcSettings, MenuItem, HomeBlockKey, HomeBlockRow } from "./types";
 import { uiStrings, TR_LEGAL_LABELS } from "./i18n";
 
 /** Küratörlü Google Fonts çiftleri (başlık + gövde). Wizard'da tek tıkla seçilir. */
@@ -28,6 +28,34 @@ export const WIZARD_PALETTES: { id: string; name: string; accent: string; primar
 
 export function fontPairId(heading: string, body: string): string {
   return FONT_PAIRS.find((f) => f.heading === heading && f.body === body)?.id ?? "custom";
+}
+
+/** Ana sayfa blok kataloğu — etiket + kısa açıklama (store-builder Ana Sayfa Düzeni listesi). */
+export const HOME_BLOCKS: { key: HomeBlockKey; label: string; desc: string }[] = [
+  { key: "hero", label: "Hero (Vitrin)", desc: "En üst — başlık + görsel + buton" },
+  { key: "usp", label: "Avantajlar / Rozetler", desc: "İkon + kısa metin şeridi" },
+  { key: "promo", label: "Promo Bannerlar", desc: "3'lü görsel + kategori linki" },
+  { key: "products", label: "Ürün Blokları", desc: "Çok satan/yeni/fırsat vitrinleri" },
+  { key: "about", label: "Hakkımızda (özet)", desc: "Kısa tanıtım metni" },
+  { key: "faq", label: "Sık Sorulanlar", desc: "Soru-cevap akordeon" },
+  { key: "cta", label: "Çağrı Bandı (CTA)", desc: "Alt eylem çağrısı bandı" },
+];
+
+/** Varsayılan ana sayfa düzeni: kanonik sıra, hepsi açık. */
+export function defaultHomeLayout(): HomeBlockRow[] {
+  return HOME_BLOCKS.map((b) => ({ key: b.key, enabled: true }));
+}
+
+/** Kaydedilmiş düzeni normalize et: eksik blokları sona ekle, geçersizleri at (ileri/geri uyum). */
+export function normalizeHomeLayout(layout?: HomeBlockRow[]): HomeBlockRow[] {
+  const valid = new Set(HOME_BLOCKS.map((b) => b.key));
+  const seen = new Set<HomeBlockKey>();
+  const out: HomeBlockRow[] = [];
+  for (const row of layout ?? []) {
+    if (valid.has(row.key) && !seen.has(row.key)) { out.push({ key: row.key, enabled: row.enabled !== false }); seen.add(row.key); }
+  }
+  for (const b of HOME_BLOCKS) if (!seen.has(b.key)) out.push({ key: b.key, enabled: true });
+  return out;
 }
 
 /** Hazır promo banner kalıbı. promptHint = AI görsel üretiminde ön-doldurulacak arka plan tarifi (overlay için metinsiz). */

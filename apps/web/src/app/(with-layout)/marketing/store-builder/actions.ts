@@ -441,6 +441,8 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
           } : {}),
           ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
           ...(design.faviconMediaId ? { favicon_media_id: design.faviconMediaId } : {}), // WP site_icon (sekme ikonu)
+          ...(typeof bp.customCss === "string" ? { custom_css: bp.customCss } : {}), // site-bazı özel CSS → wp_head
+          // Ana sayfa blok düzeni sırayla üretilir (buildHomepage okur); bilgi amaçlı gönder (plugin yok sayar).
         },
         // Dil seçildiyse eklenti çekirdek + WooCommerce çeviri paketlerini İNDİRİR (MB'larca, yavaş
         // sunucularda dakikayı bulabilir) → bu faza da geniş bütçe ver, yoksa istek yarıda kesilir.

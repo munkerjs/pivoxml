@@ -136,6 +136,13 @@ export interface PromoBanner {
   ctaUrl: string; // kategori linki (ör. /urun-kategori/bantlar) veya tam URL
 }
 
+/** Ana sayfa blokları — sürükle-sırala + aç-kapa (store-builder Ana Sayfa Düzeni). */
+export type HomeBlockKey = "hero" | "usp" | "promo" | "products" | "about" | "faq" | "cta";
+export interface HomeBlockRow {
+  key: HomeBlockKey;
+  enabled: boolean;
+}
+
 /** Ana sayfadaki bir ürün bloğu — WooCommerce shortcode ile render edilir (Pro widget gerekmez). */
 export interface StoreProductBlock {
   heading: string;
@@ -174,6 +181,8 @@ export interface StorePlan {
   /** Ana sayfa 3'lü promo banner şeridi (hero altında; ekran görüntüsündeki gibi). Opsiyonel. */
   promoBanners?: PromoBanner[];
   productBlocks: StoreProductBlock[];
+  /** Ana sayfa blok düzeni: sıralı + aç-kapa. Boşsa varsayılan sıra/hepsi açık (geri uyumlu). */
+  homepageLayout?: HomeBlockRow[];
   categoryBand?: { heading: string; text: string; ctaText: string; ctaUrl: string };
   about: { heading: string; body: string }; // hem ana sayfada özet hem Hakkımızda sayfası
   cta: { heading: string; text: string; ctaText: string; ctaUrl: string };
@@ -235,6 +244,8 @@ export interface StoreBlueprint {
   /** Kategori ağacı (kullanıcı düzenler): hiyerarşik product_cat'ler + ürün atamaları.
    *  Boşsa productSelection.catById'deki otomatik (düz) kategoriler kullanılır (geri uyumlu). */
   categoryTree?: CategoryTree;
+  /** Site-bazı özel CSS — mağazanın wp_head'ine enjekte edilir (satıcı ince ayar müdahalesi). */
+  customCss?: string;
 }
 
 /** Kategori ağacı düğümü — düz liste + parentKey ile 2 seviyeli hiyerarşi. */

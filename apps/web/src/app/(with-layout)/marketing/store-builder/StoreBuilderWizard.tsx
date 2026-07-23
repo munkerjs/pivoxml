@@ -3,7 +3,7 @@ import React from "react";
 import { toast } from "sonner";
 import {
   Sparkles, Wand2, Palette, LayoutTemplate, Star, PackageSearch, PanelsTopLeft, Settings2, Rocket,
-  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal,
+  Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal, GripVertical,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,10 +16,10 @@ import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { STORE_LANGUAGES, STORE_CURRENCIES, DEFAULT_CARD } from "@/lib/storefront/types";
-import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESETS, type PromoPreset } from "@/lib/storefront/design";
+import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESETS, type PromoPreset, HOME_BLOCKS, normalizeHomeLayout } from "@/lib/storefront/design";
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint } from "./actions";
 import { LivePreview } from "./LivePreview";
-import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner } from "@/lib/storefront/types";
+import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner, HomeBlockKey, HomeBlockRow } from "@/lib/storefront/types";
 import type { StoreThemeChoice } from "@/lib/storefront/theme";
 import type { MscFacets } from "@velocity/db";
 
@@ -105,6 +105,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [resetFirst, setResetFirst] = React.useState(false);
   const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
   const [picker, setPicker] = React.useState<null | "logo" | "hero" | "favicon" | `banner-${number}`>(null);
+  const [dragBlock, setDragBlock] = React.useState<HomeBlockKey | null>(null); // Ana Sayfa Düzeni sürükleme
   const [channelList, setChannelList] = React.useState(channels);
   const [checkingPlugin, setCheckingPlugin] = React.useState(false);
 
@@ -148,6 +149,19 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     }));
     return { ...b, plan: { ...b.plan, promoBanners: banners } };
   });
+  // Ana Sayfa Düzeni — sürükle-sırala + aç-kapa. Boşsa varsayılan (hepsi açık, kanonik sıra).
+  const homeLayout = normalizeHomeLayout(bp?.plan.homepageLayout);
+  const setHomeLayout = (rows: HomeBlockRow[]) => uPlan({ homepageLayout: rows });
+  const moveBlock = (from: HomeBlockKey, to: HomeBlockKey) => {
+    if (from === to) return;
+    const rows = [...homeLayout];
+    const fi = rows.findIndex((r) => r.key === from), ti = rows.findIndex((r) => r.key === to);
+    if (fi < 0 || ti < 0) return;
+    const [m] = rows.splice(fi, 1);
+    rows.splice(ti, 0, m);
+    setHomeLayout(rows);
+  };
+  const toggleBlock = (key: HomeBlockKey) => setHomeLayout(homeLayout.map((r) => (r.key === key ? { ...r, enabled: !r.enabled } : r)));
   const uHeader = (p: Partial<StoreHeader>) => setB((b) => ({ ...b, header: { ...(b.header as StoreHeader), ...p } }));
   const uFooter = (p: Partial<StoreFooter>) => setB((b) => ({ ...b, footer: { ...(b.footer as StoreFooter), ...p } }));
   const uWc = (p: Partial<StoreWcSettings>) => setB((b) => ({ ...b, wc: { ...(b.wc as StoreWcSettings), ...p } }));
@@ -469,6 +483,29 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       const p = bp.plan;
       return (
         <div className="space-y-4">
+          <Card title="Ana Sayfa Düzeni" desc="Blokları sürükleyip sırala, anahtardan aç/kapa. Sıra ve görünürlük ana sayfaya birebir uygulanır (içeriği boş bloklar otomatik gizlenir).">
+            <div className="space-y-1.5">
+              {homeLayout.map((row) => {
+                const meta = HOME_BLOCKS.find((b) => b.key === row.key);
+                if (!meta) return null;
+                return (
+                  <div key={row.key} draggable onDragStart={() => setDragBlock(row.key)} onDragEnd={() => setDragBlock(null)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => { e.preventDefault(); if (dragBlock) { moveBlock(dragBlock, row.key); setDragBlock(null); } }}
+                    className={cn("flex items-center gap-2 rounded-lg border bg-background p-2 transition-opacity", dragBlock === row.key && "opacity-40", !row.enabled && "opacity-60")}>
+                    <GripVertical className="size-4 shrink-0 cursor-grab text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium">{meta.label}</div>
+                      <div className="truncate text-xs text-muted-foreground">{meta.desc}</div>
+                    </div>
+                    <Switch checked={row.enabled} onCheckedChange={() => toggleBlock(row.key)} />
+                  </div>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">İçerikleri aşağıdaki kartlardan (Avantajlar adımı dahil) düzenle. Sağdaki önizleme sırayı anında yansıtır.</p>
+          </Card>
+
           <Card title="Hero (Vitrin)" desc="Ana sayfanın en üstü — ilk izlenim.">
             <div className="space-y-3">
               <Field label="Başlık"><Input value={p.hero.heading} onChange={(e) => uHero({ heading: e.target.value })} /></Field>
@@ -675,6 +712,13 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <div className="sm:col-span-2"><Field label="Adres"><Input value={c.address ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, address: e.target.value } }))} /></Field></div>
               <div className="sm:col-span-2"><Field label="Haritada göster" hint="iletişim sayfasındaki Google Haritalar için — boşsa adres kullanılır"><Input value={c.mapQuery ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, mapQuery: e.target.value } }))} placeholder="işletme adı veya tam adres" /></Field></div>
             </div>
+          </Card>
+
+          <Card title="Özel CSS (site-bazı)" desc="Mağazanın <head>'ine enjekte edilir. Elementor'a girmeden ince ayar/marka müdahalesi.">
+            <textarea value={bp.customCss ?? ""} onChange={(e) => setB((b) => ({ ...b, customCss: e.target.value }))} rows={7} spellCheck={false}
+              placeholder={".site-header { ... }\n.woocommerce ul.products li.product { border-radius: 12px; }"}
+              className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs leading-relaxed" />
+            <p className="mt-1 text-xs text-muted-foreground">Kurulumda siteye uygulanır; sonradan sihirbazdan güncelleyebilirsin. Yalnız CSS yaz — &lt;style&gt; etiketi ekleme.</p>
           </Card>
         </div>
       );

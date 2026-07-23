@@ -592,6 +592,19 @@ class VST_Builder {
 			$applied[] = 'per_page';
 		}
 
+		// Site-bazı Özel CSS → vst_settings.custom_css (wp_head'e basılır). Boş string = temizle.
+		$ccss = $r->get_param( 'custom_css' );
+		if ( null !== $ccss ) {
+			$vst = get_option( 'vst_settings', array() );
+			if ( ! is_array( $vst ) ) {
+				$vst = array();
+			}
+			// <style> kaçışını engelle (CSS'te < nadir); esc_html KULLANMA — tırnak/&'i bozar. 60KB tavan.
+			$vst['custom_css'] = substr( wp_strip_all_tags( (string) $ccss ), 0, 60000 );
+			update_option( 'vst_settings', $vst );
+			$applied[] = 'custom_css';
+		}
+
 		// Footer config (SaaS sihirbazından) → vst_footer option.
 		$footer = $r->get_param( 'footer' );
 		if ( is_array( $footer ) ) {

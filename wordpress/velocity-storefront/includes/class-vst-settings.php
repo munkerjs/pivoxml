@@ -347,6 +347,15 @@ class VST_Settings {
 		if ( $vars ) {
 			echo "\n<style id=\"vst-brand\">:root{" . esc_html( implode( ';', $vars ) ) . "}</style>\n";
 		}
+
+		// Site-bazı Özel CSS (store-builder Ayarlar > Özel CSS) — en sonda basılır ki her şeyi ezebilsin.
+		$opt = get_option( 'vst_settings', array() );
+		$css = ( is_array( $opt ) && isset( $opt['custom_css'] ) ) ? (string) $opt['custom_css'] : '';
+		if ( '' !== trim( $css ) ) {
+			// </style> kaçışına karşı çift güvenlik (kaydederken de wp_strip_all_tags yapıldı). CSS ham basılır.
+			$safe = preg_replace( '#</\s*style#i', '', $css );
+			echo "\n<style id=\"vst-custom-css\">\n" . $safe . "\n</style>\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSS içerik; </style> kaçışı temizlendi
+		}
 	}
 
 	public function routes() {
