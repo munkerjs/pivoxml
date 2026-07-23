@@ -90,7 +90,7 @@ class VST_Widget_Counter extends VST_Widget_Base {
 			'default' => '4',
 			'tablet_default' => '2',
 			'mobile_default' => '2',
-			'selectors' => array( '{{WRAPPER}} .vst-counters' => 'grid-template-columns: repeat({{VALUE}}, 1fr);' ),
+			'selectors' => array( '{{WRAPPER}} .vst-counters' => 'grid-template-columns: repeat({{VALUE}}, minmax(0, 1fr));' ),
 		) );
 		$this->add_control( 'decimals', array(
 			'label'   => __( 'Ondalık basamak', 'velocity-storefront' ),

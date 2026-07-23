@@ -487,7 +487,7 @@
 .vst-anchor { display: block; width: 0; height: 0; }
 
 /* ============================================================ Sayı Sayacı (Wave 7) */
-.vst-counters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.vst-counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .vst-counter { text-align: center; padding: 8px; }
 .vst-counter-icon { display: inline-flex; font-size: 30px; line-height: 1; margin-bottom: 10px; color: var(--vt-accent, var(--vst-accent, #2c428b)); }
 .vst-counter-icon svg { width: 1em; height: 1em; fill: currentColor; }
@@ -506,7 +506,7 @@
 /* ============================================================ Liste — ikonlu (Wave 7) */
 .vst-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 12px; }
 .vst-list-item { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; line-height: 1.5; }
-.vst-list--divided .vst-list-item { padding-bottom: 12px; border-bottom: 1px solid var(--vt-line, #e9ebee); }
+.vst-list--divided .vst-list-item:not(:last-child) { padding-bottom: 12px; border-bottom: 1px solid var(--vt-line, #e9ebee); }
 .vst-list-icon { display: inline-flex; flex-shrink: 0; margin-top: 2px; font-size: 16px; color: var(--vt-accent, var(--vst-accent, #2c428b)); }
 .vst-list-icon svg { width: 1em; height: 1em; fill: currentColor; }
 .vst-list-text, .vst-list a { color: inherit; }
