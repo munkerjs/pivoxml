@@ -87,6 +87,32 @@ function vt_loop_columns() {
 	return $c['desktop'];
 }
 
+/** Sayfa başına ürün — Velocity ayarından (vst_settings.shop_per_page, 1-96). Ayar yoksa WC varsayılanı
+ *  korunur (AI Mağaza Kurucu + Velocity ayarları bu değeri yazar). */
+add_filter( 'loop_shop_per_page', 'vt_shop_per_page', 20 );
+function vt_shop_per_page( $per_page ) {
+	$s = get_option( 'vst_settings', array() );
+	$n = is_array( $s ) ? (int) ( $s['shop_per_page'] ?? 0 ) : 0;
+	return ( $n >= 1 && $n <= 96 ) ? $n : $per_page;
+}
+
+/**
+ * Kategori/arşiv açıklamasını ürünlerin + SAYFALAMANIN SONRASINA taşı (WC varsayılanı: döngüden ÖNCE).
+ * WC'nin üstteki iki açıklama kancasını kaldır, `woocommerce_after_shop_loop`'ta (sayfalama=10 sonrası) bas.
+ */
+remove_action( 'woocommerce_archive_description', 'woocommerce_taxonomy_archive_description', 10 );
+remove_action( 'woocommerce_archive_description', 'woocommerce_product_archive_description', 10 );
+add_action( 'woocommerce_after_shop_loop', 'vt_archive_description_after', 20 );
+function vt_archive_description_after() {
+	if ( ! is_shop() && ! is_product_taxonomy() ) {
+		return;
+	}
+	echo '<div class="vt-archive-desc">';
+	woocommerce_taxonomy_archive_description(); // kategori/etiket terim açıklaması (koşulu içeride)
+	woocommerce_product_archive_description();   // mağaza (shop) sayfası açıklaması (koşulu içeride)
+	echo '</div>';
+}
+
 /** Ürün kartına "Sepete Ekle" dışında hover aksiyon alanı için sarmalayıcı sınıf. */
 add_filter( 'woocommerce_post_class', 'vt_product_class', 10, 2 );
 function vt_product_class( $classes ) {
