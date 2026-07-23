@@ -179,29 +179,21 @@ class VST_Carousel {
 		$orig_product = isset( $GLOBALS['product'] ) ? $GLOBALS['product'] : null;
 
 		$track_class = 'products vst-carousel-track' . ( $is_grid ? ' is-grid' : '' );
-		$show_head   = ( ! $is_grid ) || ( '' !== $title ); // ızgara + başlıksız → head yok
+		$show_head   = ( '' !== $title ); // head artık YALNIZ başlık; oklar body'de (kartların yanında)
 
 		ob_start();
 		?>
 		<section class="vst-carousel<?php echo $is_grid ? ' vst-carousel--grid' : ''; ?>" style="--vst-cols-desktop:<?php echo esc_attr( (string) $columns ); ?>">
 			<?php if ( $show_head ) : ?>
 			<div class="vst-carousel-head">
-				<?php if ( '' !== $title ) : ?>
-					<h2 class="vst-carousel-title"><?php echo esc_html( $title ); ?></h2>
-				<?php else : ?>
-					<span class="vst-carousel-title"></span>
-				<?php endif; ?>
-				<?php if ( ! $is_grid ) : ?>
-				<div class="vst-carousel-nav">
-					<button type="button" class="vst-carousel-btn" data-dir="prev" aria-label="<?php esc_attr_e( 'Önceki', 'velocity-storefront' ); ?>">
-						<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-					</button>
-					<button type="button" class="vst-carousel-btn" data-dir="next" aria-label="<?php esc_attr_e( 'Sonraki', 'velocity-storefront' ); ?>">
-						<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-					</button>
-				</div>
-				<?php endif; ?>
+				<h2 class="vst-carousel-title"><?php echo esc_html( $title ); ?></h2>
 			</div>
+			<?php endif; ?>
+			<?php if ( ! $is_grid ) : ?>
+			<div class="vst-carousel-body">
+				<button type="button" class="vst-carousel-btn" data-dir="prev" aria-label="<?php esc_attr_e( 'Önceki', 'velocity-storefront' ); ?>">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+				</button>
 			<?php endif; ?>
 			<ul class="<?php echo esc_attr( $track_class ); ?>">
 				<?php
@@ -221,6 +213,12 @@ class VST_Carousel {
 				}
 				?>
 			</ul>
+			<?php if ( ! $is_grid ) : ?>
+				<button type="button" class="vst-carousel-btn" data-dir="next" aria-label="<?php esc_attr_e( 'Sonraki', 'velocity-storefront' ); ?>">
+					<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+				</button>
+			</div>
+			<?php endif; ?>
 		</section>
 		<?php
 

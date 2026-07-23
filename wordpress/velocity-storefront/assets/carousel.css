@@ -28,30 +28,37 @@
 	/* Boyut/renk temadan/başlıktan gelsin; yalnız güvenli varsayılan. */
 }
 
-.vst-carousel-nav {
-	display: inline-flex;
-	gap: 8px;
-	flex: none;
-}
+/* Ok butonları kartların SAĞ/SOL yanında, dikey ortada (başlığın yanında değil). */
+.vst-carousel-body { position: relative; }
+.vst-carousel-nav { display: inline-flex; gap: 8px; flex: none; } /* eski konum — kullanılmıyor, geriye uyum */
 
 .vst-carousel-btn {
+	position: absolute;
+	top: 50%;
+	transform: translateY(-50%);
+	z-index: 3;
 	width: 42px;
 	height: 42px;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	border: 1px solid var(--vst-accent, #e11d48);
+	border: 0;
 	border-radius: 50%;
 	background: #fff;
-	color: var(--vst-accent, #e11d48);
+	color: var(--vt-text, #1f2937);
 	cursor: pointer;
 	padding: 0;
 	line-height: 0;
-	transition: background-color .18s ease, color .18s ease, opacity .18s ease;
+	box-shadow: var(--vt-shadow-md, 0 6px 18px rgba(17, 24, 39, .10));
+	transition: background-color .18s ease, color .18s ease, opacity .18s ease, box-shadow .18s ease;
 }
 
+/* Kartların iç-kenarına hafif binerek (dışarı taşıp yatay-kaydırma yaratmadan) yanlarda dururlar. */
+.vst-carousel-btn[data-dir="prev"] { left: 4px; }
+.vst-carousel-btn[data-dir="next"] { right: 4px; }
+
 .vst-carousel-btn:hover {
-	background: var(--vst-accent, #e11d48);
+	background: var(--vt-accent, var(--vst-accent, #e11d48));
 	color: #fff;
 }
 
@@ -107,7 +114,8 @@
 	clear: none !important;
 	scroll-snap-align: start;
 	box-sizing: border-box;
-	overflow: hidden; /* kart içi hiçbir şey (büyük görsel dâhil) kart sınırını taşırmasın */
+	/* overflow:hidden KALDIRILDI: büyük/uzun görseli kırpıp "yarıda kesiyordu". Görsel zaten
+	   aspect-ratio:1/1 + object-fit:contain ile kare kutuya sığar (ne kesme ne şişirme). */
 }
 
 /* Kart içi görsel taşmasın. */

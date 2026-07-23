@@ -177,6 +177,19 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .woocommerce a.button:active, .woocommerce button.button:active, .woocommerce .button:active, .woocommerce input.button:active { transform: translateY(0); box-shadow: none; filter: brightness(.9); }
 .woocommerce .button.alt, .woocommerce button.button.alt { background: var(--vt-accent); color: var(--vt-accent-ink); }
 
+/* Carousel/vitrin ana sayfada .woocommerce sarmalayıcısı YOK → sepete-ekle "a" linki butonsuz kalıyordu.
+   Buton görselini bu bağlama da taşı (kart .button'ı zaten width:100% + dip hizası veriyor). */
+.vst-carousel-track a.button, .vst-carousel-track .button {
+  background: var(--vt-accent); color: var(--vt-accent-ink); border: 0; border-radius: 8px; font-weight: 700;
+  padding: 12px 18px; font-family: inherit; cursor: pointer; text-align: center; text-decoration: none; display: block;
+  transition: filter var(--vt-transition), transform var(--vt-transition), box-shadow var(--vt-transition); }
+.vst-carousel-track a.button:hover, .vst-carousel-track .button:hover { filter: brightness(.94); transform: translateY(-1px); box-shadow: var(--vt-shadow-md); }
+
+/* Elementor "boxed" bölüm konteynerini tema genişliğiyle (1450) hizala → ana sayfa vitrinleri de tam genişlik.
+   (Elementor eski `.elementor-section-boxed` + yeni `.e-con-boxed` yapıları.) */
+.elementor-section.elementor-section-boxed > .elementor-container { max-width: var(--vt-wrap, 1450px); }
+.e-con-boxed > .e-con-inner { max-width: var(--vt-wrap, 1450px); }
+
 /* ürün kartları */
 .woocommerce ul.products { display: grid; grid-template-columns: repeat(var(--vt-cols, 4), minmax(0,1fr)); gap: 22px; margin: 0; padding: 0; }
 .woocommerce ul.products::before, .woocommerce ul.products::after { display: none; }
@@ -200,6 +213,8 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .vst-carousel-track li.product .price { color: var(--vt-accent); font-weight: 800; font-size: 17px; display: block; margin: auto 0 10px; } /* margin-top:auto → fiyat+buton dibe hizalı */
 .woocommerce ul.products li.product .price del,
 .vst-carousel-track li.product .price del { color: var(--vt-muted); font-weight: 500; font-size: 14px; }
+/* KDV Dahil vb. fiyat eki (WC price_display_suffix) → fiyatın yanında küçük, sönük, satır kaydırmasız. */
+.woocommerce-price-suffix { font-size: 11px; font-weight: 500; color: var(--vt-muted); margin-left: 4px; white-space: nowrap; }
 .woocommerce ul.products li.product .star-rating,
 .vst-carousel-track li.product .star-rating { margin: 0 0 8px; margin-inline: var(--vt-card-star-mi, 0); font-size: 13px; }
 /* Buton varsayılan HEP GÖRÜNÜR (opacity yer kaplar → hiza kaymaz). "Hover'da beliren" YALNIZ hover-yetenekli
