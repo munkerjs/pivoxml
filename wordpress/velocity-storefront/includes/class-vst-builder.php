@@ -395,13 +395,17 @@ class VST_Builder {
 	/**
 	 * Site dilini ayarla + çeviri paketlerini indir.
 	 *
-	 * Yalnız `WPLANG`'i yazmak YETMEZ: taze bir WP kurulumunda o dilin çeviri dosyaları diskte
-	 * yoktur, site yine İngilizce görünür. Bu yüzden önce çekirdek dil paketi indirilir, WPLANG
-	 * yazılır, sonra eklenti/tema (WooCommerce dahil) çeviri paketleri güncellenir — sıralama
-	 * önemli: çeviri API'si hangi dili indireceğini WPLANG'den okur.
+	 * Çekirdek dil paketi indirilir, WPLANG yazılır, sonra eklenti/tema (WooCommerce dahil) çeviri
+	 * paketleri güncellenir — sıralama önemli: çeviri API'si hangi dili indireceğini WPLANG'den okur.
+	 *
+	 * KRİTİK: Paket indirilemese bile WPLANG YİNE yazılır. Aksi halde ("indirilemedi → return ''")
+	 * site `en_US` kalıyordu ve temamızın kendi tr_TR.mo'su ZIP'e GÖMÜLÜ olmasına rağmen yüklenmiyordu
+	 * → footer başlıkları/buton adları dahil tüm mağaza İngilizce görünüyordu. WPLANG=tr_TR olunca
+	 * gömülü tema .mo'su yüklenir (tema Türkçe); WooCommerce çekirdeği için temada gettext güvenlik-ağı
+	 * var. Çekirdek/WC paketleri ayrıca indirilmeye çalışılır ama başarısızlık İngilizceye düşürmez.
 	 *
 	 * @param string $locale Örn. tr_TR. 'en_US' → WPLANG boşaltılır (çekirdek varsayılanı).
-	 * @return string Uygulanan yerel ad; uygulanamadıysa ''.
+	 * @return string Uygulanan yerel ad; geçersiz locale ise ''.
 	 */
 	private function apply_language( $locale ) {
 		$locale = preg_replace( '/[^A-Za-z_]/', '', $locale );
@@ -411,15 +415,10 @@ class VST_Builder {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/translation-install.php';
 
-		if ( 'en_US' !== $locale && ! in_array( $locale, get_available_languages(), true ) ) {
-			if ( function_exists( 'wp_can_install_language_pack' ) && wp_can_install_language_pack() ) {
-				$dl = wp_download_language_pack( $locale );
-				if ( ! $dl ) {
-					return ''; // dil paketi yok/indirilemedi → WPLANG'i BOZMA (site İngilizce ama tutarlı kalır)
-				}
-			} else {
-				return '';
-			}
+		// Çekirdek dil paketini indirmeyi DENE — başarısızlığı YUT (WPLANG yine yazılır, aşağıya bak).
+		if ( 'en_US' !== $locale && ! in_array( $locale, get_available_languages(), true )
+			&& function_exists( 'wp_can_install_language_pack' ) && wp_can_install_language_pack() ) {
+			wp_download_language_pack( $locale );
 		}
 
 		update_option( 'WPLANG', 'en_US' === $locale ? '' : $locale );

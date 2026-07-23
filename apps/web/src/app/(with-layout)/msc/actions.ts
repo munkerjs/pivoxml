@@ -405,19 +405,26 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
 };
 
 /** Seçili ürünleri bir siteye toplu yayınlar (varsayılan ayarlarla; ad/açıklama/fiyat/stok/görsel = MSC). */
-export async function bulkPublishManual(mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>): Promise<{ ok: boolean; published: number; failed: number; error?: string }> {
+export async function bulkPublishManual(mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
   if (!mscIds.length || !channelId) return { ok: false, published: 0, failed: 0, error: "Ürün/kanal seçilmedi." };
   let published = 0, failed = 0;
+  // NEDENİ topla: eskiden sessizce yalnız sayı dönüyordu ("5 başarısız") → satıcı NEDEN olduğunu
+  // bilemiyordu. Her başarısız ürünün sebebini biriktir, çağıran özetleyip göstersin.
+  const failures: { id: string; reason: string }[] = [];
   for (const id of mscIds) {
     // Kategori ağacı ataması varsa TERM ID ile yayınla (isim değil — aynı isimli farklı-parent
     // kategorilerde yanlış term'e gitmesini önler). ID yoksa publishToChannel MSC'nin kendi kategorisine düşer.
     const settings = catIdByMsc?.[id] ? { ...BULK_PUBLISH_DEFAULTS, categoryId: catIdByMsc[id] } : BULK_PUBLISH_DEFAULTS;
-    try { const r = await publishToChannel(id, channelId, settings); if (r.ok) published++; else failed++; }
-    catch { failed++; }
+    try {
+      const r = await publishToChannel(id, channelId, settings);
+      if (r.ok) { published++; }
+      else { failed++; failures.push({ id, reason: (r as { error?: string }).error || "bilinmeyen hata" }); }
+    }
+    catch (e) { failed++; failures.push({ id, reason: (e as Error).message || "beklenmeyen hata" }); }
   }
-  return { ok: true, published, failed };
+  return { ok: true, published, failed, failures };
 }
 
 /** Seçili (feed'siz) ürünleri sitedeki güncel bilgiyle toplu günceller (bağlı Woo yayınından). */

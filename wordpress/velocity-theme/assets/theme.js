@@ -48,8 +48,9 @@
 
 		$(document).on("keyup", function (e) { if (e.key === "Escape") { closeCart(); closeMmenu(); closeFilters(); setWish(false); $(".vt-cats").removeClass("open"); } });
 
-		// AJAX sepete-ekleme sonrası drawer aç (arşiv + tekil)
-		$body.on("added_to_cart", function () { openCart(); });
+		// AJAX sepete-ekleme sonrası drawer aç (arşiv + tekil). Favori drawer'ından eklenmişse ÖNCE onu
+		// kapat → iki drawer üst üste binmesin (favorideki ürünü sepete atınca favori kapanır, sepet açılır).
+		$body.on("added_to_cart", function () { setWish(false); openCart(); });
 
 		// Footer accordion (mobil): başlığa basınca bloğu aç/kapa. Masaüstünde gövde daima açık (CSS).
 		$body.on("click", ".vt-footer-toggle", function () {

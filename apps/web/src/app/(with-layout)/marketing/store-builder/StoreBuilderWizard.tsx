@@ -648,6 +648,37 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             {!pluginReady && channelId && <span className="text-xs text-destructive">Eklenti kurulu değil — Başlangıç adımından kontrol edin.</span>}
           </div>
         </Card>
+        {/* Kurulum-sonu ÖZET + Siteyi Ziyaret Et — kurulum bittiğinde (site ayağa kalktıysa kısmi başarıda da) belirgin görünür. */}
+        {!building && steps && steps.length > 0 && (() => {
+          const okCount = steps.filter((s) => s.ok).length;
+          const failCount = steps.length - okCount;
+          const siteUp = !failedPhases.includes("provision"); // stack kurulduysa site ziyaret edilebilir
+          const prod = steps.find((s) => s.step.startsWith("Ürünler yayınlandı"))?.detail;
+          const pageCount = steps.filter((s) => s.ok && /sayfa/i.test(s.step)).length;
+          return (
+            <Card>
+              <div className="flex flex-col items-center gap-3 py-3 text-center">
+                <div className={cn("flex size-12 items-center justify-center rounded-full text-2xl", failCount === 0 ? "bg-emerald-500/15" : "bg-amber-500/15")}>
+                  {failCount === 0 ? "🎉" : "✅"}
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold">{siteUp ? (failCount === 0 ? "Mağazanız yayında!" : "Mağazanız kuruldu") : "Kurulum tamamlandı"}</h3>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {okCount} adım başarılı{failCount > 0 ? `, ${failCount} adımda sorun` : ""}.
+                    {prod ? ` ${prod}.` : ""}{pageCount ? ` ${pageCount} sayfa oluşturuldu.` : ""}
+                  </p>
+                </div>
+                {siteUp && selChannel && (
+                  <a href={selChannel.storeUrl} target="_blank" rel="noopener"
+                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
+                    <ExternalLink className="size-4" /> Siteyi Ziyaret Et
+                  </a>
+                )}
+                {failCount > 0 && <p className="text-xs text-muted-foreground">Eksik adımları aşağıdaki listeden <strong>Tekrar Dene</strong> ile tamamlayabilirsiniz.</p>}
+              </div>
+            </Card>
+          );
+        })()}
         {steps && steps.length > 0 && (
           <Card title="Kurulum İlerlemesi">
             <ul className="space-y-1.5">
@@ -667,9 +698,6 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                   </Button>
                 ))}
               </div>
-            )}
-            {selChannel && steps.length > 0 && failedPhases.length === 0 && steps.every((s) => s.ok) && (
-              <a href={selChannel.storeUrl} target="_blank" rel="noopener" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"><ExternalLink className="size-4" /> Siteyi Görüntüle</a>
             )}
           </Card>
         )}

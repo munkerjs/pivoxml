@@ -477,7 +477,19 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
           }
         }
         const r = await bulkPublishManual(productIds, channelId, catIdByMsc);
-        return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`;
+        // Başarısızların SEBEBİNİ özetle (aynı sebepten çoğu ürün → tekilleştir + say, en sık 3 sebep).
+        const reasons = (() => {
+          const fs = r.failures ?? [];
+          if (!fs.length) return "";
+          const by = new Map<string, number>();
+          for (const f of fs) by.set(f.reason, (by.get(f.reason) ?? 0) + 1);
+          return [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([msg, n]) => `${n}× ${msg}`).join("; ");
+        })();
+        // Tümü başarısızsa fazı KIRMIZI yap (Tekrar Dene çıksın); kısmi başarıda yeşil ama sebep detayda.
+        if (r.published === 0 && r.failed > 0) {
+          throw new Error(`${r.failed} ürünün tümü yayınlanamadı — ${reasons}`);
+        }
+        return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız — ${reasons}` : ""}`;
       });
     }
     return done();
