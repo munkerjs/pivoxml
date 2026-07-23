@@ -74,6 +74,9 @@ final class VST_Plugin {
 	/** @var VST_Elementor */
 	public $elementor;
 
+	/** @var VST_Blocks */
+	public $blocks;
+
 	/** @return VST_Plugin */
 	public static function instance() {
 		if ( null === self::$instance ) {
@@ -103,6 +106,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-schema.php';
 		require_once VST_DIR . 'includes/class-vst-tracking.php';
 		require_once VST_DIR . 'includes/class-vst-carousel.php';
+		require_once VST_DIR . 'includes/class-vst-blocks.php';
 		require_once VST_DIR . 'includes/elementor/class-vst-elementor.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
@@ -122,6 +126,7 @@ final class VST_Plugin {
 		$this->schema         = new VST_Schema();
 		$this->tracking       = new VST_Tracking();
 		$this->carousel       = new VST_Carousel();
+		$this->blocks         = new VST_Blocks();
 		$this->elementor      = new VST_Elementor();
 
 		$this->elementor_meta->hooks();
@@ -141,6 +146,7 @@ final class VST_Plugin {
 		$this->schema->hooks();
 		$this->tracking->hooks();
 		$this->carousel->hooks();
+		$this->blocks->hooks();
 		$this->elementor->hooks();
 
 		if ( is_admin() ) {

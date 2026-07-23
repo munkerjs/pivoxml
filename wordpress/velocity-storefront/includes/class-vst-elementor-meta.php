@@ -35,7 +35,7 @@ class VST_Elementor_Meta {
 	);
 
 	/** @var string[] Meta'nın açılacağı gönderi tipleri. */
-	const POST_TYPES = array( 'page', 'post', 'product' );
+	const POST_TYPES = array( 'page', 'post', 'product', 'vst_block' );
 
 	public function hooks() {
 		// Öncelik 20: Elementor kendi kayıtlarından SONRA çalış (üzerine yazma yarışını önle).
