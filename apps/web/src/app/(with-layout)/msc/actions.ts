@@ -411,7 +411,7 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
  */
 export async function bulkPublishManual(
   mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>,
-  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string },
+  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number },
 ): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
@@ -424,7 +424,13 @@ export async function bulkPublishManual(
       await Promise.all(mscIds.slice(i, i + 10).map((id) => updateMasterStockCard(tid, id, { marginType: opts.marginType!, marginValue: mVal }).catch(() => {})));
     }
   }
-  const baseSettings: PublishSettings = opts?.categoryName ? { ...BULK_PUBLISH_DEFAULTS, categoryName: opts.categoryName } : BULK_PUBLISH_DEFAULTS;
+  // Kategori: id verildiyse KESİN eşleşme (aynı isimli farklı-parent kategorilerde doğru term), yoksa
+  // ada göre (publishToChannel ensureWooCategory ile çözer), o da yoksa ürünün kendi kategorisi.
+  const baseSettings: PublishSettings = opts?.categoryId
+    ? { ...BULK_PUBLISH_DEFAULTS, categoryId: opts.categoryId, categoryName: opts.categoryName ?? null }
+    : opts?.categoryName
+      ? { ...BULK_PUBLISH_DEFAULTS, categoryName: opts.categoryName }
+      : BULK_PUBLISH_DEFAULTS;
   let published = 0, failed = 0;
   // NEDENİ topla: eskiden sessizce yalnız sayı dönüyordu ("5 başarısız") → satıcı NEDEN olduğunu
   // bilemiyordu. Her başarısız ürünün sebebini biriktir, çağıran özetleyip göstersin.

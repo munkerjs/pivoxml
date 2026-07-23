@@ -20,6 +20,15 @@ import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, bulkUpdateMscFields, listPublishTargets } from "./actions";
+import { listWooCategories, type WooCat } from "../channels/[id]/taxonomyActions";
+
+/** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için. */
+function catLabel(c: WooCat, all: WooCat[]): string {
+  const parts = [c.name];
+  let p = c.parent, guard = 0;
+  while (p && guard++ < 10) { const par = all.find((x) => x.id === p); if (!par) break; parts.unshift(par.name); p = par.parent; }
+  return parts.join(" › ");
+}
 
 /** Toplu alan düzenleme seçenekleri (Yayınlanan Ürünler). */
 const BULK_FIELDS: { value: MscBulkField; label: string; type: "text" | "number" }[] = [
@@ -156,8 +165,19 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   // kendi marjı/kategorisi kullanılır (marj değiştirilmez).
   const [pubMarginType, setPubMarginType] = useState<MarginType>("percent");
   const [pubMarginValue, setPubMarginValue] = useState("");
-  const [pubCategory, setPubCategory] = useState("");
+  const [pubCategoryId, setPubCategoryId] = useState(""); // seçili sitenin kategori TERM id'si (boş = ürünün kendi kategorisi)
+  const [siteCats, setSiteCats] = useState<WooCat[]>([]);
+  const [siteCatsLoading, setSiteCatsLoading] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  // Site (pubTarget) seçilince o sitenin kategorilerini çek → kategori açılır menüsü gerçek kategorileri gösterir.
+  useEffect(() => {
+    if (!pubOpen || !pubTarget) { setSiteCats([]); setPubCategoryId(""); return; }
+    setSiteCatsLoading(true); setPubCategoryId("");
+    listWooCategories(pubTarget)
+      .then((r) => setSiteCats(r.ok ? (r.items ?? []) : []))
+      .catch(() => setSiteCats([]))
+      .finally(() => setSiteCatsLoading(false));
+  }, [pubOpen, pubTarget]);
   // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler)
   const [bulkFieldOpen, setBulkFieldOpen] = useState(false);
   const [bulkRows, setBulkRows] = useState<BulkFieldRow[]>([{ field: "brand", value: "", lock: false }]);
@@ -199,9 +219,10 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     if (pubMarginValue.trim() !== "" && !Number.isFinite(mv)) { toast.error("Ekstra Kâr değeri geçersiz."); return; }
     setBulkBusy(true);
     try {
+      const cat = siteCats.find((c) => String(c.id) === pubCategoryId);
       const opts = {
         ...(hasMargin ? { marginType: pubMarginType, marginValue: mv } : {}),
-        ...(pubCategory.trim() ? { categoryName: pubCategory.trim() } : {}),
+        ...(cat ? { categoryId: cat.id, categoryName: cat.name } : {}),
       };
       const r = await bulkPublishManual(selIds, pubTarget, undefined, opts);
       if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
@@ -573,8 +594,13 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
           <Field label="Ekstra Kâr Tipi"><SearchSelect value={pubMarginType} onChange={(v) => setPubMarginType(v as MarginType)} options={[{ value: "percent", label: "Yüzde (%)" }, { value: "fixed", label: "Sabit (₺)" }]} placeholder="Tip" /></Field>
           <Field label="Ekstra Kâr Değeri"><input type="text" inputMode="decimal" value={pubMarginValue} onChange={(e) => setPubMarginValue(e.target.value)} placeholder="ör. 20 (boş = değiştirme)" className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
         </div>
-        <Field label="Kategori (opsiyonel)"><input type="text" value={pubCategory} onChange={(e) => setPubCategory(e.target.value)} placeholder="Boş = her ürün kendi kategorisine" className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
-        <p className="text-xs text-muted-foreground">Ekstra Kâr boşsa kartların mevcut marjı korunur; kategori boşsa ürün kendi kategorisine gider (yeni kategori adı girilirse sitede otomatik oluşturulur).</p>
+        <Field label="Kategori (opsiyonel)">
+          <SearchSelect value={pubCategoryId} onChange={setPubCategoryId}
+            options={siteCats.map((c) => ({ value: String(c.id), label: catLabel(c, siteCats) }))}
+            allLabel={siteCatsLoading ? "Kategoriler yükleniyor…" : (siteCats.length ? "— Ürünün kendi kategorisi —" : (pubTarget ? "Bu sitede kategori yok" : "Önce site seçin"))}
+            placeholder="Kategori" />
+        </Field>
+        <p className="text-xs text-muted-foreground">Ekstra Kâr boşsa kartların mevcut marjı korunur; kategori boşsa ürün kendi kategorisine gider. Kategoriler seçili siteden çekilir.</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setPubOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
           <Button onClick={runBulkPublish} disabled={bulkBusy || !pubTarget}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Yayınla</Button>
