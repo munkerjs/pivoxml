@@ -214,6 +214,14 @@
 				var $info = $('<div class="vt-wi-info"></div>');
 				$('<a class="vt-wi-name"></a>').attr("href", it.url || "#").text(it.name || "").appendTo($info);
 				if (it.price) $('<div class="vt-wi-price"></div>').text(it.price).appendTo($info);
+				// Sepete Ekle — WC'nin kendi AJAX add-to-cart'ını yeniden kullanır (ajax_add_to_cart sınıfı;
+				// WC JS yoksa href="?add-to-cart=ID" ile sayfa-yenilemeli ekleme → nazik degrade).
+				$('<a class="button add_to_cart_button ajax_add_to_cart vt-wi-cart" rel="nofollow"></a>')
+					.attr("href", "?add-to-cart=" + encodeURIComponent(it.id))
+					.attr("data-product_id", String(it.id))
+					.attr("data-quantity", "1")
+					.text(T.addCart || "Sepete Ekle")
+					.appendTo($info);
 				var $rm = $('<button type="button" class="vt-wi-remove"></button>').attr("aria-label", T.remove || "Ürünü kaldır").html("&times;");
 				$li.append($a, $info, $rm);
 				$list.append($li);

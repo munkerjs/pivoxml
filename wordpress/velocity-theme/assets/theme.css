@@ -646,3 +646,17 @@ body.admin-bar .vt-wish-overlay { top: 32px; }
 .vt-archive-desc:empty { display: none; }
 .vt-archive-desc > :first-child { margin-top: 0; }
 .vt-archive-desc h1, .vt-archive-desc h2, .vt-archive-desc h3, .vt-archive-desc h4 { color: var(--vt-primary); }
+
+/* Favoriler drawer'ında "Sepete Ekle" — drawer .woocommerce dışında olduğundan buton stili buraya. */
+.vt-wi-cart { align-self: flex-start; display: inline-block; margin-top: 4px; padding: 7px 14px; background: var(--vt-accent); color: var(--vt-accent-ink); border: 0; border-radius: 8px; font-size: 12.5px; font-weight: 700; text-decoration: none; cursor: pointer; transition: filter var(--vt-transition, .2s ease); }
+.vt-wi-cart:hover { filter: brightness(.94); }
+.vt-wi-cart.loading { opacity: .6; pointer-events: none; }
+.vt-wi-info .added_to_cart { display: none; } /* WC'nin AJAX sonrası eklediği "Sepeti Gör" linki drawer'da gizli */
+
+/* Boş sepet zengin durumu (ikon + başlık + metin + WC'nin Mağazaya-dön butonu). */
+.vt-empty-cart { text-align: center; padding: 48px 20px 8px; color: var(--vt-muted); }
+.vt-empty-cart svg { color: var(--vt-line); margin-bottom: 12px; }
+.vt-empty-cart h2 { margin: 0 0 8px; font-size: 22px; font-weight: 800; color: var(--vt-primary); }
+.vt-empty-cart p { margin: 0; font-size: 15px; }
+.woocommerce .cart-empty.woocommerce-info { display: none; } /* WC'nin sade bildirim kutusu (kalırsa) gizli */
+.woocommerce .return-to-shop { text-align: center; margin-top: 20px; }

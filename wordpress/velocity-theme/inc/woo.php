@@ -113,6 +113,23 @@ function vt_archive_description_after() {
 	echo '</div>';
 }
 
+/**
+ * Boş sepet — WC'nin sade "Sepetiniz şu anda boş" bildirimini ikon + başlık + metin + "Alışverişe Başla"
+ * ile zengin bir boş-durum'a çevirir. (WC'nin kendi "Mağazaya dön" butonu cart-empty.php'de kalır, temada
+ * stillenir.) NOT: mağaza "Çok Yakında" modundaysa WC coming-soon sayfası çıkar; o ayrı (comingSoon ayarı).
+ */
+remove_action( 'woocommerce_cart_is_empty', 'wc_empty_cart_message', 10 );
+add_action( 'woocommerce_cart_is_empty', 'vt_empty_cart', 10 );
+function vt_empty_cart() {
+	?>
+	<div class="vt-empty-cart">
+		<svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/></svg>
+		<h2><?php esc_html_e( 'Your cart is empty', 'velocity-theme' ); ?></h2>
+		<p><?php esc_html_e( 'Your cart has no products yet. Time to explore!', 'velocity-theme' ); ?></p>
+	</div>
+	<?php
+}
+
 /** Ürün kartına "Sepete Ekle" dışında hover aksiyon alanı için sarmalayıcı sınıf. */
 add_filter( 'woocommerce_post_class', 'vt_product_class', 10, 2 );
 function vt_product_class( $classes ) {

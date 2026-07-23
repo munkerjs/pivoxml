@@ -36,6 +36,7 @@ function vt_enqueue() {
 		'i18n'      => array(
 			'inList'    => __( 'In list', 'velocity-theme' ),
 			'wish'      => __( 'Add to Wishlist', 'velocity-theme' ),
+			'addCart'   => __( 'Add to cart', 'velocity-theme' ),
 			'compare'   => __( 'Compare', 'velocity-theme' ),
 			'copied'    => __( 'Link copied', 'velocity-theme' ),
 			'cartError' => __( 'Could not update the cart. Please try again.', 'velocity-theme' ),

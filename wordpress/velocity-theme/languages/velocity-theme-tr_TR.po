@@ -410,3 +410,12 @@ msgstr "Favori listeniz boş."
 #: inc/enqueue.php
 msgid "Sort products"
 msgstr "Ürünleri sırala"
+
+msgid "Add to cart"
+msgstr "Sepete Ekle"
+
+msgid "Your cart is empty"
+msgstr "Sepetiniz boş"
+
+msgid "Your cart has no products yet. Time to explore!"
+msgstr "Sepetinizde henüz ürün yok. Ürünleri keşfetmenin tam zamanı!"
