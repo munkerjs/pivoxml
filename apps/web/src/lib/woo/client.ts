@@ -30,6 +30,47 @@ export async function wpV2Request(cred: ChannelCredentials, path: string, init?:
   });
 }
 
+// Tarayıcı gibi görün: birçok tedarikçi görsel sunucusu WP'nin varsayılan UA'sına / referer'sız isteğe
+// 403 (hotlink koruması) döner → Woo görseli indiremeyip ürün yayınını komple düşürüyordu.
+const IMG_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+/**
+ * Tedarikçi görsellerini BİZ indirip (tarayıcı UA + Referer ile hotlink 403'ünü aşarak) WordPress medyaya
+ * yükler ve attachment id'lerini döndürür. Woo'ya URL yerine bu id'ler verilince Woo görseli YENİDEN İNDİRMEZ
+ * → tedarikçi 403'ü hiç yaşanmaz. Best-effort: her görsel bağımsız, başarısız olan atlanır (ürün görselsiz de
+ * olsa yayınlanabilsin). WP medya yükleme yalnız Application Password kimliğinde güvenilir çalışır; ck/cs
+ * kanalında 401 dönebilir → boş liste (çağıran URL'e düşer). Sıra korunur.
+ */
+export async function wooSideloadImages(cred: ChannelCredentials, urls: string[]): Promise<number[]> {
+  const ids: number[] = [];
+  for (const url of urls.slice(0, 10)) {
+    try {
+      let referer: string | undefined;
+      try { referer = new URL(url).origin + "/"; } catch { referer = undefined; }
+      const res = await safeFetch(url, {
+        headers: { "User-Agent": IMG_UA, Accept: "image/avif,image/webp,image/*,*/*;q=0.8", ...(referer ? { Referer: referer } : {}) },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length === 0) continue;
+      const ct = res.headers.get("content-type")?.split(";")[0].trim() || "image/jpeg";
+      const raw = ((url.split("/").pop() || "gorsel").split("?")[0] || "gorsel").replace(/[^\w.\-]/g, "_") || "gorsel";
+      const fname = /\.(jpe?g|png|webp|gif|avif)$/i.test(raw) ? raw : raw + ".jpg";
+      const up = await wpV2Request(cred, "/media", {
+        method: "POST",
+        headers: { "Content-Type": ct, "Content-Disposition": `attachment; filename="${fname}"` },
+        body: buf,
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!up.ok) continue;
+      const j = (await up.json()) as { id?: number };
+      if (j.id) ids.push(Number(j.id));
+    } catch { /* bu görseli atla */ }
+  }
+  return ids;
+}
+
 /** Velocity Storefront eklentisi REST kökü: <mağaza>/wp-json/velocity/v1 */
 export async function vstRequest(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
   const base = cred.storeUrl.replace(/\/+$/, "") + "/wp-json/velocity/v1";

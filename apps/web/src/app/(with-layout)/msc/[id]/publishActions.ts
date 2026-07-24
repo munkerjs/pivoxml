@@ -6,7 +6,7 @@ import {
   type PublicationRow, type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { wooRequest, wpV2Request } from "@/lib/woo/client";
+import { wooRequest, wpV2Request, wooSideloadImages } from "@/lib/woo/client";
 import { smartRequest } from "@/lib/smartstore/client";
 import { channelSeoPlugin } from "@/lib/channels/seoPlugin";
 import { wooSeoMeta } from "@/lib/msc/seoMeta";
@@ -424,6 +424,7 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   // Görseller: oluşturmada hep; güncellemede yalnız "images" seçiliyse. Önce MSC görselleri; boşsa kaynak feed ürünü.
   const sendImages = want("images");
   let imagesSent = false; // body.images GERÇEKTEN gönderildi mi (orphan temizliği + kayıt buna bağlı)
+  let usedMediaIds = false; // görseller WP medyaya bizce yüklendi mi (media id) — URL'e düşmediysek retry gereksiz
   if (sendImages) {
     let imgs = (msc.images ?? []).slice(0, 10);
     if (imgs.length === 0 && msc.sourceFeedProductId) {
@@ -437,8 +438,12 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     // BASE_URL yok, data: URI vb.) her yayın/kaydetme sitedeki görselleri yok ediyordu. Galeriyi
     // kasıtlı boşaltmak sessiz bir yan etki değil, ayrı ve açık bir işlem olmalı.
     if (abs.length > 0) {
-      body.images = abs.map((srcUrl) => ({ src: srcUrl }));
-      imagesSent = true;
+      // ÖNCE görselleri BİZ indirip WP medyaya yükle (tarayıcı başlıkları → tedarikçi hotlink 403'ünü aşar) →
+      // Woo'ya media id ver; Woo görseli yeniden İNDİRMEZ, "ürün yayınlanmadı" hatası biter. WP medya yüklenemezse
+      // (ck/cs kanalı / app-password yok) URL'e düş — Woo indirmeyi dener (o durumda aşağıdaki görselsiz-retry devreye girer).
+      const mediaIds = await wooSideloadImages(c, abs);
+      if (mediaIds.length > 0) { body.images = mediaIds.map((id) => ({ id })); imagesSent = true; usedMediaIds = true; }
+      else { body.images = abs.map((srcUrl) => ({ src: srcUrl })); imagesSent = true; }
     }
   }
 
@@ -459,10 +464,25 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   if (metaData.length) body.meta_data = metaData;
 
   try {
-    const res = existingId
-      ? await wooRequest(c, `/products/${existingId}`, { method: "PUT", body: JSON.stringify(body) })
-      : await wooRequest(c, "/products", { method: "POST", body: JSON.stringify(body) });
-    if (!res.ok) return { ok: false, error: await errMsg(res) };
+    const doReq = (b: Record<string, unknown>) => existingId
+      ? wooRequest(c, `/products/${existingId}`, { method: "PUT", body: JSON.stringify(b) })
+      : wooRequest(c, "/products", { method: "POST", body: JSON.stringify(b) });
+    let res = await doReq(body);
+    // Görseli Woo'nun indirmesine BIRAKTIYSAK (media id kullanmadık) ve istek düştüyse: neredeyse kesin
+    // tedarikçi görseline 403 (hotlink) → ürün en azından OLUŞSUN diye görselsiz TEK sefer yeniden dene.
+    if (!res.ok && imagesSent && !usedMediaIds) {
+      const firstErr = await errMsg(res);
+      const noImg = { ...body }; delete noImg.images;
+      const res2 = await doReq(noImg);
+      if (res2.ok) {
+        res = res2; imagesSent = false;
+        await insertSyncLogs(tid, [{ channelId, mscId: msc.id, sku: msc.sku ?? "", action: "error", source: "publish", note: `Görseller alınamadı (${firstErr}); ürün görselsiz yayınlandı — WP medya/app-password erişimini kontrol edin` }]).catch(() => {});
+      } else {
+        return { ok: false, error: firstErr };
+      }
+    } else if (!res.ok) {
+      return { ok: false, error: await errMsg(res) };
+    }
     const j = (await res.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
     // YAZ-DOĞRULA (Kaydet/tam yayın yolu): fiyat gönderildiyse Woo'nun yanıtta GERÇEKTEN kaydettiği
     // regular_price ile kıyasla. Woo 200 deyip fiyatı işlemeyebiliyor (bkz. publishCore aynı koruma);

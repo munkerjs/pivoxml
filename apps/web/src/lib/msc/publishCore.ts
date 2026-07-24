@@ -17,7 +17,7 @@ function alreadySynced(pub: PublicationRow, price: number | null, stock: number 
   return true;
 }
 // NOT: worker (tsx) `@/` alias'ını çözmüyor → bu zincirde relative import kullan.
-import { wooRequest, wpV2Request } from "../woo/client";
+import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "./seoMeta";
 import { smartRequest } from "../smartstore/client";
@@ -279,7 +279,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         const abs = (msc.images ?? []).slice(0, 10).map(toAbsoluteImage).filter((u): u is string => !!u);
         // Yalnız çözülmüş görsel VARKEN galeriyi değiştir — boş liste WooCommerce'de galeriyi TAMAMEN
         // siler; MSC görselsizken/URL çözülemezken sitedeki görselleri yok ediyordu.
-        if (abs.length > 0) body.images = abs.map((src) => ({ src }));
+        if (abs.length > 0) {
+          // Görselleri BİZ indirip WP medyaya yükle (tarayıcı başlıkları → tedarikçi hotlink 403'ünü aşar) →
+          // Woo'ya media id ver; Woo yeniden indirmez. WP medya yüklenemezse URL'e düş (eski davranış).
+          const mediaIds = await wooSideloadImages(c, abs);
+          body.images = mediaIds.length > 0 ? mediaIds.map((id) => ({ id })) : abs.map((src) => ({ src }));
+        }
       }
       if (contentFields.includes("metaTitle") || contentFields.includes("metaDescription")) {
         // SEO meta yalnız kanalda eklenti seçiliyse gidebilir (anahtar adları eklentiye göre).
