@@ -3,6 +3,7 @@
 	'use strict';
 	var DATA     = ( window.VST_CHECKOUT && VST_CHECKOUT.districts ) || {};
 	var SELECTED = ( window.VST_CHECKOUT && VST_CHECKOUT.selected_ilce ) || '';
+	var vstConsent = {}; // sözleşme onay kutuları #payment fragment'inde → re-render'da JS ile korunur
 
 	// İl (billing_state) seçimine göre İlçe dropdown'unu doldur.
 	function fillDistricts() {
@@ -42,6 +43,9 @@
 		fillDistricts();
 		toggleFatura();
 		vknHint();
+		// Onay kutuları fragment ile UNCHECKED yeniden çizilir → tutulan durumu geri uygula (yoksa adet değişince onay sıfırlanıp sipariş engellenir).
+		$.each( vstConsent, function ( id, on ) { $( '#' + id ).prop( 'checked', !! on ); } );
+		closeDoc(); // açık modal fragment ile değişirse body kilidi (overflow) kalmasın
 	} );
 	// Vergi No 10 hane = Şirket, 11 hane = Şahıs şirketi — canlı bilgilendirme (istek).
 	function vknHint() {
@@ -62,5 +66,6 @@
 	$( document ).on( 'click', '[data-doc-close]', function ( e ) { e.preventDefault(); closeDoc(); } );
 	$( document ).on( 'keyup', function ( e ) { if ( 'Escape' === e.key ) { closeDoc(); } } );
 	// Telefon: yalnız rakam + boşluk (harf engelle); biçim placeholder ile yönlendirilir, sunucu ≥10 hane doğrular.
+	$( document ).on( 'change', '#vst_sozlesme_onbilgi, #vst_sozlesme_mesafeli', function () { vstConsent[ this.id ] = this.checked; } );
 	$( document ).on( 'input', '#billing_phone', function () { this.value = ( this.value || '' ).replace( /[^\d ]/g, '' ); } );
 }( jQuery ) );

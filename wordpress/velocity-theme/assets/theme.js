@@ -158,7 +158,7 @@
 			// vt_cart_update sepet adedini set eder; yanıtı yok sayıp `update_checkout` tetikleriz → WC review-order'ı
 			// (bizim override) gerçek sepetle yeniden çizer. Handler'lar $body'ye delege → re-render sonrası da çalışır.
 			if ($(".woocommerce-checkout").length) {
-				var vtCoTimer;
+				var vtCoTimers = {};
 				var vtCoSend = function (key, qty) {
 					if (!key || qty < 1) return;
 					$(".vt-co-table").addClass("vt-co-busy");
@@ -170,7 +170,7 @@
 					var v = parseInt($inp.val(), 10) || 1;
 					v = $(this).hasClass("vt-co-plus") ? v + 1 : Math.max(1, v - 1);
 					$inp.val(v);
-					clearTimeout(vtCoTimer); vtCoTimer = setTimeout(function () { vtCoSend($inp.data("key"), v); }, 350);
+					var vtCoKey = $inp.data("key"); clearTimeout(vtCoTimers[vtCoKey]); vtCoTimers[vtCoKey] = setTimeout(function () { vtCoSend(vtCoKey, v); }, 350);
 				});
 				$body.on("change", ".vt-co-qty", function () {
 					var v = Math.max(1, parseInt($(this).val(), 10) || 1);
