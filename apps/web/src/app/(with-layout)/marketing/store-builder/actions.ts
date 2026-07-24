@@ -13,7 +13,7 @@ import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
-import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct } from "@/lib/storefront/types";
+import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct, StoreSmtp } from "@/lib/storefront/types";
 import { DEFAULT_CARD } from "@/lib/storefront/types";
 import { bulkPublishManual } from "../../msc/actions";
 import { unpublishFromChannel } from "../../msc/[id]/publishActions";
@@ -144,6 +144,28 @@ export async function resetStore(channelId: string): Promise<{ ok: boolean; page
     } catch { /* yayın kaldırma hatası reset'i bozmasın */ }
 
     return { ok: true, pages: Number(j.pages ?? 0), menus: Number(j.menus ?? 0), products };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** SMTP ayarını siteye yaz + test e-postası gönder (sihirbaz "Test Gönder" butonu). */
+export async function testStoreSmtp(channelId: string, smtp: StoreSmtp, to: string): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const cred = await getChannelCredentials(tid, channelId);
+  if (!cred || cred.type !== "woocommerce") return { ok: false, error: "WooCommerce sitesi bulunamadı." };
+  if (cred.authMethod !== "app_password") return { ok: false, error: "App Password gerekir." };
+  if (!smtp.host.trim()) return { ok: false, error: "SMTP sunucu adresi gerekli." };
+  if (!to.trim()) return { ok: false, error: "Test için hedef e-posta girin." };
+  try {
+    const save = await vstRequest(cred, "/smtp", { method: "POST", body: JSON.stringify({
+      enabled: true, host: smtp.host.trim(), port: smtp.port || 587, secure: smtp.secure || "tls",
+      auth: true, user: smtp.user, pass: smtp.pass, from_email: smtp.fromEmail.trim(), from_name: smtp.fromName,
+    }), signal: AbortSignal.timeout(20_000) });
+    if (!save.ok) return { ok: false, error: `SMTP ayarı yazılamadı (HTTP ${save.status}) — eklenti 0.42.0+ gerekir.` };
+    const res = await vstRequest(cred, "/smtp/test", { method: "POST", body: JSON.stringify({ to: to.trim() }), signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) { const tx = await res.text().catch(() => ""); return { ok: false, error: `Gönderilemedi (HTTP ${res.status}) ${tx.slice(0, 120)}` }; }
+    const j = (await res.json().catch(() => ({}))) as { ok?: boolean };
+    return j.ok ? { ok: true } : { ok: false, error: "Test e-postası gönderilemedi — sunucu/port/kullanıcı/şifre kontrol edin." };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
@@ -477,6 +499,16 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
       }).catch(() => {});
       return `${design.template} · ${design.accent}`;
     });
+    // SMTP: WooCommerce sipariş/üyelik + iletişim formu mailleri güvenilir gitsin (eklenti phpmailer_init).
+    if (opts.setupStore && bp.smtp?.enabled && bp.smtp.host.trim()) {
+      await runStep("SMTP e-posta ayarları", async () => {
+        await vst("/smtp", {
+          enabled: true, host: bp.smtp!.host.trim(), port: bp.smtp!.port || 587, secure: bp.smtp!.secure || "tls",
+          auth: true, user: bp.smtp!.user, pass: bp.smtp!.pass,
+          from_email: (bp.smtp!.fromEmail || bp.company.email || "").trim(), from_name: bp.smtp!.fromName || plan.storeName,
+        }, 30_000);
+      });
+    }
     return done();
   }
 

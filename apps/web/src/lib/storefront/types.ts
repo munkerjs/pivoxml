@@ -248,6 +248,20 @@ export interface StoreBlueprint {
   categoryTree?: CategoryTree;
   /** Site-bazı özel CSS — mağazanın wp_head'ine enjekte edilir (satıcı ince ayar müdahalesi). */
   customCss?: string;
+  /** SMTP e-posta gönderimi (WooCommerce sipariş/üyelik + iletişim formu mailleri güvenilir gitsin). */
+  smtp?: StoreSmtp;
+}
+
+/** SMTP e-posta ayarları — eklenti phpmailer_init ile tüm wp_mail'e uygular. Şifre yalnız kurulumda iletilir. */
+export interface StoreSmtp {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: "ssl" | "tls" | "none";
+  user: string;
+  pass: string;
+  fromEmail: string;
+  fromName: string;
 }
 
 /** Kategori ağacı düğümü — düz liste + parentKey ile 2 seviyeli hiyerarşi. */

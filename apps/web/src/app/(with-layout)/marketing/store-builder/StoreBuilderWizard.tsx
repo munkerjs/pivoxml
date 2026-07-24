@@ -14,14 +14,16 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
-import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
+import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem, StoreSmtp } from "@/lib/storefront/types";
 import { STORE_LANGUAGES, STORE_CURRENCIES, DEFAULT_CARD } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESETS, type PromoPreset, HOME_BLOCKS, normalizeHomeLayout } from "@/lib/storefront/design";
-import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint, generateHeroVariations } from "./actions";
+import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint, generateHeroVariations, testStoreSmtp } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner, HomeBlockKey, HomeBlockRow } from "@/lib/storefront/types";
 import type { StoreThemeChoice } from "@/lib/storefront/theme";
 import type { MscFacets } from "@velocity/db";
+
+const DEFAULT_SMTP: StoreSmtp = { enabled: false, host: "", port: 587, secure: "tls", user: "", pass: "", fromEmail: "", fromName: "" };
 
 type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
 
@@ -102,6 +104,8 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [opts, setOpts] = React.useState<BuildOptions>({ provision: true, theme: "velocity", setupStore: true, publishProducts: true, createPages: true });
   const [building, setBuilding] = React.useState(false);
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
+  const [smtpTestTo, setSmtpTestTo] = React.useState("");
+  const [smtpTesting, setSmtpTesting] = React.useState(false);
   const [resetFirst, setResetFirst] = React.useState(false);
   const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
   const [picker, setPicker] = React.useState<null | "logo" | "hero" | "hero-add" | "favicon" | `banner-${number}`>(null);
@@ -187,6 +191,16 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const uHeader = (p: Partial<StoreHeader>) => setB((b) => ({ ...b, header: { ...(b.header as StoreHeader), ...p } }));
   const uFooter = (p: Partial<StoreFooter>) => setB((b) => ({ ...b, footer: { ...(b.footer as StoreFooter), ...p } }));
   const uWc = (p: Partial<StoreWcSettings>) => setB((b) => ({ ...b, wc: { ...(b.wc as StoreWcSettings), ...p } }));
+  const uSmtp = (p: Partial<StoreSmtp>) => setB((b) => ({ ...b, smtp: { ...DEFAULT_SMTP, ...b.smtp, ...p } }));
+  const runSmtpTest = async () => {
+    const sm = bp?.smtp ?? DEFAULT_SMTP;
+    if (!sm.host.trim()) { toast.error("Önce SMTP sunucu adresini girin."); return; }
+    if (!smtpTestTo.trim()) { toast.error("Test için hedef e-posta girin."); return; }
+    setSmtpTesting(true);
+    const r = await testStoreSmtp(channelId, sm, smtpTestTo.trim()).catch((e) => ({ ok: false, error: (e as Error).message }));
+    setSmtpTesting(false);
+    if (r.ok) toast.success("Test e-postası gönderildi — gelen kutunuzu (ve spam) kontrol edin."); else toast.error(r.error ?? "Gönderilemedi");
+  };
 
   // ---- AI plan / manuel başlat
   const runPlan = async () => {
@@ -748,7 +762,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
 
     // 6) Ayarlar (WC + şirket)
     if (step === 6) {
-      const w = bp.wc as StoreWcSettings; const c = bp.company;
+      const w = bp.wc as StoreWcSettings; const c = bp.company; const sm = bp.smtp ?? DEFAULT_SMTP;
       return (
         <div className="space-y-4">
           <Card title="Mağaza / WooCommerce Ayarları" desc="Kurulumda siteye uygulanır.">
@@ -780,6 +794,30 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <div className="sm:col-span-2"><Field label="Adres"><Input value={c.address ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, address: e.target.value } }))} /></Field></div>
               <div className="sm:col-span-2"><Field label="Haritada göster" hint="iletişim sayfasındaki Google Haritalar için — boşsa adres kullanılır"><Input value={c.mapQuery ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, mapQuery: e.target.value } }))} placeholder="işletme adı veya tam adres" /></Field></div>
             </div>
+          </Card>
+
+          <Card title="E-posta Gönderimi (SMTP)" desc="WooCommerce sipariş/üyelik + iletişim formu mailleri güvenilir gitsin. Kapalıysa sunucunun varsayılan e-postası kullanılır (çoğu VPS'te spam'e düşer veya hiç gitmez).">
+            <label className="flex items-center gap-2 text-sm"><Switch checked={sm.enabled} onCheckedChange={(v) => uSmtp({ enabled: v })} /> SMTP ile gönder</label>
+            {sm.enabled && (
+              <div className="mt-3 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="SMTP Sunucu" hint="ör. smtp.yandex.com"><Input value={sm.host} onChange={(e) => uSmtp({ host: e.target.value })} placeholder="smtp.sunucu.com" /></Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Port" hint="465=SSL · 587=TLS"><Input type="number" value={sm.port || 587} onChange={(e) => uSmtp({ port: parseInt(e.target.value, 10) || 587 })} /></Field>
+                    <Field label="Güvenlik"><select value={sm.secure} onChange={(e) => uSmtp({ secure: e.target.value as StoreSmtp["secure"] })} className="h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><option value="tls">TLS</option><option value="ssl">SSL</option><option value="none">Yok</option></select></Field>
+                  </div>
+                  <Field label="Kullanıcı" hint="genelde e-posta adresi"><Input value={sm.user} onChange={(e) => uSmtp({ user: e.target.value })} autoComplete="off" /></Field>
+                  <Field label="Şifre" hint="uygulama şifresi önerilir"><Input type="password" value={sm.pass} onChange={(e) => uSmtp({ pass: e.target.value })} autoComplete="new-password" /></Field>
+                  <Field label="Gönderen E-posta" hint="boş = şirket e-postası"><Input value={sm.fromEmail} onChange={(e) => uSmtp({ fromEmail: e.target.value })} placeholder={c.email || "info@magaza.com"} /></Field>
+                  <Field label="Gönderen Ad" hint="boş = mağaza adı"><Input value={sm.fromName} onChange={(e) => uSmtp({ fromName: e.target.value })} placeholder={bp.plan.storeName} /></Field>
+                </div>
+                <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/40 p-3">
+                  <div className="flex-1 min-w-[180px]"><Field label="Test e-postası" hint="ayarları kaydedip bu adrese deneme gönderir"><Input value={smtpTestTo} onChange={(e) => setSmtpTestTo(e.target.value)} placeholder="ornek@eposta.com" /></Field></div>
+                  <Button type="button" variant="outline" disabled={smtpTesting} onClick={runSmtpTest}>{smtpTesting ? "Gönderiliyor…" : "Test Gönder"}</Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Kurulum + test eklenti <strong>0.42.0+</strong> gerektirir. İletişim formu da bu SMTP&apos;den gönderir.</p>
+              </div>
+            )}
           </Card>
 
           <Card title="Özel CSS (site-bazı)" desc="Mağazanın <head>'ine enjekte edilir. Elementor'a girmeden ince ayar/marka müdahalesi.">
