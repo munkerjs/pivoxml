@@ -211,7 +211,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
     finally { setBulkBusy(false); }
   };
-  const openBulkPublish = () => { setPubOpen(true); listPublishTargets().then(setTargets).catch(() => {}); };
+  // Toplu yayın YALNIZ WooCommerce siteleri için — SmartStore hedef listesinde gösterilmez (SEO/URL hassas + SKU
+  // eşleşmeli katalog → toplu oluşturma uymuyor; SmartStore yayını ürün detayından yapılır).
+  const openBulkPublish = () => { setPubOpen(true); listPublishTargets().then((t) => setTargets(t.filter((x) => x.type !== "smartstore"))).catch(() => {}); };
   const runBulkPublish = async () => {
     if (!pubTarget) { toast.error("Bir site seçin."); return; }
     const mv = parseFloat(pubMarginValue.replace(",", "."));
@@ -588,7 +590,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
 
     <Modal open={pubOpen} onClose={() => !bulkBusy && setPubOpen(false)} title={`Toplu Yayınla (${selIds.length} ürün)`}>
       <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">Seçili ürünler, seçtiğiniz siteye (ad/açıklama/fiyat/stok/görsel) yayınlanır. Ekstra Kâr girerseniz yayından önce seçili kartlara uygulanır. Pazaryeri için ürün detayındaki Pazaryeri sekmesini kullanın.</p>
+        <p className="text-sm text-muted-foreground">Seçili ürünler, seçtiğiniz siteye (ad/açıklama/fiyat/stok/görsel) yayınlanır. Ekstra Kâr girerseniz yayından önce seçili kartlara uygulanır. Toplu yayın yalnız WooCommerce siteleri içindir; <strong>SmartStore ve pazaryeri</strong> için ürün detayındaki ilgili yayın sekmesini kullanın.</p>
         <Field label="Hedef Site"><SearchSelect value={pubTarget} onChange={setPubTarget} options={targets.map((t) => ({ value: t.id, label: `${t.name} (${t.type === "smartstore" ? "SmartStore" : "WooCommerce"})` }))} allLabel="— Site seçin —" placeholder="Site" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Ekstra Kâr Tipi"><SearchSelect value={pubMarginType} onChange={(v) => setPubMarginType(v as MarginType)} options={[{ value: "percent", label: "Yüzde (%)" }, { value: "fixed", label: "Sabit (₺)" }]} placeholder="Tip" /></Field>

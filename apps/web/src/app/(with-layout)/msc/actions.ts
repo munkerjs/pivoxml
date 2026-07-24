@@ -416,6 +416,13 @@ export async function bulkPublishManual(
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
   if (!mscIds.length || !channelId) return { ok: false, published: 0, failed: 0, error: "Ürün/kanal seçilmedi." };
+  // SmartStore toplu yayına KAPALI (istek): SmartStore ürünleri müşterinin KENDİ kataloğu — SKU ile eşleşir ve
+  // SEO/URL hassastır (SmartStore her save'de slug'ı addan yeniden üretir). Toplu "oluştur/yayınla" modeli buna
+  // uymaz → SmartStore için ürün detayındaki SmartStore yayınını kullan. UI de smartstore hedefi göstermez.
+  const { rows: siteRows } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100, kind: "site" });
+  if (siteRows.find((r) => r.id === channelId)?.type === "smartstore") {
+    return { ok: false, published: 0, failed: 0, error: "Toplu yayın SmartStore'da kullanılamaz — ürün detayındaki SmartStore yayınını kullanın." };
+  }
   // Ekstra Kâr (marj) verildiyse yayından ÖNCE seçili kartlara uygula → yayınlanan fiyat yeni marjı yansıtır.
   // marginType bulk-alan mekanizmasında yok (yalnız marginValue), o yüzden updateMasterStockCard ile (10'lu paralel).
   if (opts?.marginType && Number.isFinite(opts.marginValue)) {
