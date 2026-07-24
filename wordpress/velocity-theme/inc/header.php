@@ -10,6 +10,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 function vt_header() {
+	// Theme Builder (opt-in): eklenti bir header ŞABLONU atadıysa onu bas, varsayılanı atla. Atanmazsa
+	// filtre '' döner → aşağıdaki varsayılan header render edilir (hiçbir şey değişmez, güvenli geri-düşüş).
+	$vt_custom_header = apply_filters( 'velocity_custom_header', '' );
+	if ( is_string( $vt_custom_header ) && '' !== trim( $vt_custom_header ) ) {
+		echo $vt_custom_header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor şablon çıktısı (site kendi içeriği)
+		return;
+	}
 	$c   = vt_header_conf();
 	$wc  = class_exists( 'WooCommerce' );
 	$cls = 'vt-hdr' . ( ! empty( $c['sticky'] ) ? ' vt-hdr--sticky' : '' );

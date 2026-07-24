@@ -107,6 +107,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-tracking.php';
 		require_once VST_DIR . 'includes/class-vst-carousel.php';
 		require_once VST_DIR . 'includes/class-vst-blocks.php';
+		require_once VST_DIR . 'includes/class-vst-theme-builder.php';
 		require_once VST_DIR . 'includes/elementor/class-vst-elementor.php';
 
 		$this->elementor_meta = new VST_Elementor_Meta();
@@ -127,6 +128,7 @@ final class VST_Plugin {
 		$this->tracking       = new VST_Tracking();
 		$this->carousel       = new VST_Carousel();
 		$this->blocks         = new VST_Blocks();
+		new VST_Theme_Builder();
 		$this->elementor      = new VST_Elementor();
 
 		$this->elementor_meta->hooks();

@@ -11,6 +11,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 function vt_footer() {
+	// Theme Builder (opt-in): eklenti bir footer ŞABLONU atadıysa onu bas, varsayılanı atla. Atanmazsa
+	// filtre '' döner → varsayılan footer (güvenli geri-düşüş, hiçbir şey değişmez).
+	$vt_custom_footer = apply_filters( 'velocity_custom_footer', '' );
+	if ( is_string( $vt_custom_footer ) && '' !== trim( $vt_custom_footer ) ) {
+		echo $vt_custom_footer; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Elementor şablon çıktısı (site kendi içeriği)
+		return;
+	}
 	$c = vt_footer_conf();
 
 	echo '<footer class="vt-footer">';
