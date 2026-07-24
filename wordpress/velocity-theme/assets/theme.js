@@ -154,6 +154,31 @@
 			vtCartSend(key, 0);
 		});
 
+			// ---- Checkout: sağ sütun "Siparişiniz" özetinde ADET düzenleme → sepeti güncelle + WC özetini tazele.
+			// vt_cart_update sepet adedini set eder; yanıtı yok sayıp `update_checkout` tetikleriz → WC review-order'ı
+			// (bizim override) gerçek sepetle yeniden çizer. Handler'lar $body'ye delege → re-render sonrası da çalışır.
+			if ($(".woocommerce-checkout").length) {
+				var vtCoTimer;
+				var vtCoSend = function (key, qty) {
+					if (!key || qty < 1) return;
+					$(".vt-co-table").addClass("vt-co-busy");
+					$.ajax({ url: VT.ajaxUrl, method: "POST", timeout: 12000, data: { action: "vt_cart_update", nonce: VT.cartNonce, key: key, qty: qty } })
+						.always(function () { $body.trigger("update_checkout"); });
+				};
+				$body.on("click", ".vt-co-plus, .vt-co-minus", function () {
+					var $inp = $(this).closest(".vt-co-qtybox").find(".vt-co-qty");
+					var v = parseInt($inp.val(), 10) || 1;
+					v = $(this).hasClass("vt-co-plus") ? v + 1 : Math.max(1, v - 1);
+					$inp.val(v);
+					clearTimeout(vtCoTimer); vtCoTimer = setTimeout(function () { vtCoSend($inp.data("key"), v); }, 350);
+				});
+				$body.on("change", ".vt-co-qty", function () {
+					var v = Math.max(1, parseInt($(this).val(), 10) || 1);
+					$(this).val(v);
+					vtCoSend($(this).data("key"), v);
+				});
+			}
+
 		// Tekil ürün formunu AJAX'a çevir (WooCommerce tekil sayfada varsayılan olarak sayfa yeniler)
 		$body.on("submit", "form.cart", function (e) {
 			var $form = $(this);

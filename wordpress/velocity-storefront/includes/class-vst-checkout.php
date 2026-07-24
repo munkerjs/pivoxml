@@ -107,6 +107,19 @@ class VST_Checkout {
 			$b['billing_city']['priority'] = 62;
 		}
 
+		// Posta kodu KALDIR (TR'de gerekmiyor — istek) — hem fatura hem teslimat.
+		unset( $b['billing_postcode'] );
+		if ( isset( $fields['shipping']['shipping_postcode'] ) ) {
+			unset( $fields['shipping']['shipping_postcode'] );
+		}
+		// Telefon ZORUNLU + TR formatı (maske checkout.js'te; sunucu doğrulaması validate()'te).
+		if ( isset( $b['billing_phone'] ) ) {
+			$b['billing_phone']['required']          = true;
+			$b['billing_phone']['priority']          = 24;
+			$b['billing_phone']['placeholder']       = __( '05xx xxx xx xx', 'velocity-storefront' );
+			$b['billing_phone']['custom_attributes'] = array( 'inputmode' => 'tel', 'maxlength' => '20', 'autocomplete' => 'tel' );
+		}
+
 		$fields['billing'] = $b;
 		return $fields;
 	}
@@ -128,34 +141,41 @@ class VST_Checkout {
 		);
 	}
 
-	/** Sözleşme onay kutuları (submit'ten önce). */
+	/** Sözleşme onay kutuları (submit'ten önce) + içerik POPUP'ları (yeni sekme _blank yerine modal). */
 	public function sozlesme_checkboxes() {
-		$onbilgi  = $this->page_link( 'on-bilgilendirme', __( 'Ön Bilgilendirme Formu', 'velocity-storefront' ) );
-		$mesafeli = $this->page_link( 'mesafeli-satis-sozlesmesi', __( 'Mesafeli Satış Sözleşmesi', 'velocity-storefront' ) );
+		$docs = array(
+			'onbilgi'  => array( 'slug' => 'on-bilgilendirme', 'title' => __( 'Ön Bilgilendirme Formu', 'velocity-storefront' ), 'field' => 'vst_sozlesme_onbilgi', 'label' => __( "%s'nu okudum, onaylıyorum.", 'velocity-storefront' ) ),
+			'mesafeli' => array( 'slug' => 'mesafeli-satis-sozlesmesi', 'title' => __( 'Mesafeli Satış Sözleşmesi', 'velocity-storefront' ), 'field' => 'vst_sozlesme_mesafeli', 'label' => __( "%s'ni okudum, onaylıyorum.", 'velocity-storefront' ) ),
+		);
+
 		echo '<div class="vst-sozlesme">';
-		woocommerce_form_field(
-			'vst_sozlesme_onbilgi',
-			array(
-				'type'     => 'checkbox',
-				'required' => true,
-				'class'    => array( 'form-row-wide' ),
-				// translators: %s: sayfa linki
-				'label'    => sprintf( __( '%s\'nu okudum, onaylıyorum.', 'velocity-storefront' ), $onbilgi ),
-			),
-			WC()->checkout()->get_value( 'vst_sozlesme_onbilgi' )
-		);
-		woocommerce_form_field(
-			'vst_sozlesme_mesafeli',
-			array(
-				'type'     => 'checkbox',
-				'required' => true,
-				'class'    => array( 'form-row-wide' ),
-				// translators: %s: sayfa linki
-				'label'    => sprintf( __( '%s\'ni okudum, onaylıyorum.', 'velocity-storefront' ), $mesafeli ),
-			),
-			WC()->checkout()->get_value( 'vst_sozlesme_mesafeli' )
-		);
+		foreach ( $docs as $key => $d ) {
+			$link = '<button type="button" class="vst-doc-open" data-doc="' . esc_attr( $key ) . '">' . esc_html( $d['title'] ) . '</button>';
+			woocommerce_form_field(
+				$d['field'],
+				array(
+					'type'     => 'checkbox',
+					'required' => true,
+					'class'    => array( 'form-row-wide' ),
+					// translators: %s: sözleşmeyi POPUP'ta açan bağlantı.
+					'label'    => sprintf( $d['label'], $link ),
+				),
+				WC()->checkout()->get_value( $d['field'] )
+			);
+		}
 		echo '</div>';
+
+		// İçerik POPUP'ları — sözleşme metni gömülü; "oku" tıklanınca MODAL açılır (yeni sekme YOK). checkout.js açar/kapar.
+		foreach ( $docs as $key => $d ) {
+			$page    = get_page_by_path( $d['slug'] );
+			$content = $page ? apply_filters( 'the_content', $page->post_content ) : '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
+			echo '<div class="vst-doc-modal" id="vst-doc-' . esc_attr( $key ) . '" hidden>';
+			echo '<div class="vst-doc-backdrop" data-doc-close></div>';
+			echo '<div class="vst-doc-box" role="dialog" aria-modal="true" aria-label="' . esc_attr( $d['title'] ) . '">';
+			echo '<div class="vst-doc-head"><strong>' . esc_html( $d['title'] ) . '</strong><button type="button" class="vst-doc-close" data-doc-close aria-label="' . esc_attr__( 'Kapat', 'velocity-storefront' ) . '">&times;</button></div>';
+			echo '<div class="vst-doc-body">' . wp_kses_post( $content ) . '</div>';
+			echo '</div></div>';
+		}
 	}
 
 	/** Sayfa varsa link, yoksa düz metin döndür. */
@@ -189,6 +209,10 @@ class VST_Checkout {
 
 		if ( empty( $_POST['billing_ilce'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			wc_add_notice( __( 'Lütfen İlçe seçin.', 'velocity-storefront' ), 'error' );
+		}
+		$phone = isset( $_POST['billing_phone'] ) ? preg_replace( '/\D/', '', (string) wp_unslash( $_POST['billing_phone'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		if ( strlen( $phone ) < 10 ) {
+			wc_add_notice( __( 'Geçerli bir telefon numarası girin (en az 10 hane).', 'velocity-storefront' ), 'error' );
 		}
 		if ( empty( $_POST['vst_sozlesme_onbilgi'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			wc_add_notice( __( 'Ön Bilgilendirme Formu\'nu onaylamalısınız.', 'velocity-storefront' ), 'error' );

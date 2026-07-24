@@ -33,6 +33,7 @@
 	$( function () {
 		fillDistricts();
 		toggleFatura();
+		vknHint();
 	} );
 	// Woo checkout AJAX ile alanları yeniden çizebilir → delege dinleyiciler.
 	$( document ).on( 'change', '#billing_state', fillDistricts );
@@ -40,5 +41,26 @@
 	$( document.body ).on( 'updated_checkout', function () {
 		fillDistricts();
 		toggleFatura();
+		vknHint();
 	} );
+	// Vergi No 10 hane = Şirket, 11 hane = Şahıs şirketi — canlı bilgilendirme (istek).
+	function vknHint() {
+		var $f = $( '#billing_vergi_no' );
+		if ( ! $f.length ) { return; }
+		var $row = $f.closest( '.form-row' );
+		var $h = $row.find( '.vst-vkn-hint' );
+		if ( ! $h.length ) { $h = $( '<small class="vst-vkn-hint"></small>' ).appendTo( $row ); }
+		var n = ( $f.val() || '' ).replace( /\D/g, '' );
+		if ( 10 === n.length ) { $h.text( 'Şirket (10 haneli vergi no).' ).show(); }
+		else if ( 11 === n.length ) { $h.text( 'Şahıs şirketi (11 haneli).' ).show(); }
+		else { $h.hide(); }
+	}
+	// Sözleşme POPUP: "oku" → modal (yeni sekme YOK). Buton label içinde → checkbox toggle'ını engelle.
+	function closeDoc() { $( '.vst-doc-modal' ).prop( 'hidden', true ); $( 'body' ).removeClass( 'vst-doc-lock' ); }
+	$( document ).on( 'input', '#billing_vergi_no', vknHint );
+	$( document ).on( 'click', '.vst-doc-open', function ( e ) { e.preventDefault(); e.stopPropagation(); var $m = $( '#vst-doc-' + $( this ).data( 'doc' ) ); if ( $m.length ) { $m.prop( 'hidden', false ); $( 'body' ).addClass( 'vst-doc-lock' ); } } );
+	$( document ).on( 'click', '[data-doc-close]', function ( e ) { e.preventDefault(); closeDoc(); } );
+	$( document ).on( 'keyup', function ( e ) { if ( 'Escape' === e.key ) { closeDoc(); } } );
+	// Telefon: yalnız rakam + boşluk (harf engelle); biçim placeholder ile yönlendirilir, sunucu ≥10 hane doğrular.
+	$( document ).on( 'input', '#billing_phone', function () { this.value = ( this.value || '' ).replace( /[^\d ]/g, '' ); } );
 }( jQuery ) );
