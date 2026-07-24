@@ -536,30 +536,32 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
   // ---- Faz 4a: Yasal + kurumsal sayfalar (AI — en yavaş faz, kendi isteğinde) ----
   if (phase === "legal") {
     if (opts.createPages) {
-      await runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: t.pageShop, status: "publish", wc_page: "shop" }, 60_000); });
-
-      // AI yasal üretimi ZAMAN SINIRLI (90s): dönmezse statik şablona düşer, kurulum takılmaz. Eskiden
-      // 150s'ti — yavaş/tıkalı AI sağlayıcısında faz tek başına 150s+yazımlarla nginx 300s'ye yaklaşıyordu.
-      // Demo kurulumunda (skipAiLegal) AI HİÇ çağrılmaz → kredi yakılmaz, doğrudan statik şablon.
-      const aiLegal = opts.skipAiLegal
-        ? null
-        : await Promise.race([
+      // TIMEOUT ÖNLEME: eskiden shop → AI(90s) → yasal yazım → iletişim SERİydi (~270s, nginx 300s'ye çok
+      // yakın; yavaş AI/WP'de aşıp 504 veriyordu, retry hızlı olduğu için "tekrar deyince oluyor"du). Şimdi
+      // BAĞIMSIZ işler PARALEL: (shop ∥ AI), sonra (yasal sayfalar ∥ iletişim) → en kötü ~135s.
+      const shopStep = runStep("Mağaza (shop) sayfası", async () => { await vst("/page", { slug: "magaza", title: t.pageShop, status: "publish", wc_page: "shop" }, 60_000); });
+      // AI yasal üretimi ZAMAN SINIRLI (75s): dönmezse statik şablona düşer, kurulum takılmaz. skipAiLegal (demo) → hiç çağrılmaz.
+      const aiLegalP: Promise<Awaited<ReturnType<typeof generateLegalPages>> | null> = opts.skipAiLegal
+        ? Promise.resolve(null)
+        : Promise.race([
             generateLegalPages(tid, { storeName: plan.storeName, storeUrl: cred.storeUrl, niche: plan.niche, company: bp.company }, uiLang).catch(() => null),
-            new Promise<null>((r) => setTimeout(() => r(null), 90_000)),
+            new Promise<null>((r) => setTimeout(() => r(null), 75_000)),
           ]);
+      const [, aiLegal] = await Promise.all([shopStep, aiLegalP]);
+
       const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined });
       const nonContact = pages.filter((pg) => pg.slug !== "iletisim"); // iletişim Elementor sürümüyle basılır
-      await runStep(`Yasal + kurumsal sayfalar (${nonContact.length})${aiLegal ? " · AI" : " · şablon"}`, async () => {
-        // PARALEL yaz — sayfalar bağımsız; seri yazım yavaş WP hostunda fazı uzatıyordu.
-        await Promise.all(nonContact.map((pg) => vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) }, 60_000)));
-      });
-
-      // İletişim — Elementor (2 sütun + Google Haritalar + WhatsApp).
-      await runStep("İletişim sayfası üretildi (Elementor)", async () => {
-        const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, proForm: opts.provision });
-        const fallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
-        await vst("/page", { slug: "iletisim", title: t.pageContact, content: fallback, template: "header_footer", elementor_data: contactData, status: "publish", hide_title: true }, 60_000);
-      });
+      const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, proForm: opts.provision });
+      const contactFallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
+      // Yasal sayfalar (paralel) + İletişim (Elementor) TÜMÜ PARALEL yazılır.
+      await Promise.all([
+        runStep(`Yasal + kurumsal sayfalar (${nonContact.length})${aiLegal ? " · AI" : " · şablon"}`, async () => {
+          await Promise.all(nonContact.map((pg) => vst("/page", { slug: pg.slug, title: pg.title, content: pg.content, status: "publish", ...(pg.wcPage ? { wc_page: pg.wcPage } : {}) }, 60_000)));
+        }),
+        runStep("İletişim sayfası üretildi (Elementor)", async () => {
+          await vst("/page", { slug: "iletisim", title: t.pageContact, content: contactFallback, template: "header_footer", elementor_data: contactData, status: "publish", hide_title: true }, 60_000);
+        }),
+      ]);
     }
     return done();
   }

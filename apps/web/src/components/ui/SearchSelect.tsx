@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { ChevronsUpDown, Search, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export interface SelectOption { value: string; label: string }
+export interface SelectOption { value: string; label: string; /** Arama METNİ (verilmezse label). Ör. hiyerarşik kategori etiketinde yalnız YAPRAK adıyla eşleşmek için. */ search?: string }
 
 /** Aranabilir tekli seçim (select2 benzeri). Açılır liste body'ye portal + fixed konumlanır —
  *  modal/popup içinde ne yüksekliği iter ne de overflow tarafından kırpılır. */
@@ -26,7 +26,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   // allowCustom: seçili değer listede yoksa ham değeri göster (placeholder'a düşme).
   const displayLabel = selected ? selected.label : (allowCustom && value ? value : placeholder);
   const hasValue = !!selected || (allowCustom && !!value);
-  const filtered = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
+  const filtered = q ? options.filter((o) => (o.search ?? o.label).toLowerCase().includes(q.toLowerCase())) : options;
   // Çok uzun listelerde (ör. binlerce WooCommerce kategorisi) tümünü render etmek açılışı kilitler.
   // Arama TÜM sette çalışır; yalnızca gösterim ilk N ile sınırlanır (daraltınca hepsi bulunur).
   const RENDER_CAP = 300;
