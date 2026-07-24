@@ -48,8 +48,10 @@ function vt_product_actions() {
 		'facebook' => 'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode( $url ),
 		'mail'     => 'mailto:?subject=' . rawurlencode( $title ) . '&body=' . rawurlencode( $url ),
 	);
+	$share_labels = array( 'whatsapp' => 'WhatsApp', 'x' => 'X', 'facebook' => 'Facebook', 'mail' => __( 'E-posta', 'velocity-theme' ) );
 	foreach ( $share as $key => $href ) {
-		echo '<a class="vt-share-btn" href="' . esc_url( $href ) . '" target="_blank" rel="noopener nofollow" aria-label="' . esc_attr( $key ) . '">' . vt_icon( $key ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		$plabel = isset( $share_labels[ $key ] ) ? $share_labels[ $key ] : ucfirst( $key );
+		echo '<a class="vt-share-btn" href="' . esc_url( $href ) . '" target="_blank" rel="noopener nofollow" aria-label="' . esc_attr( sprintf( __( '%s ile paylaş', 'velocity-theme' ), $plabel ) ) . '">' . vt_icon( $key ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 	echo '<button type="button" class="vt-share-btn vt-copy-link" data-url="' . esc_url( $url ) . '" aria-label="' . esc_attr__( 'Copy link', 'velocity-theme' ) . '">' . vt_icon( 'link' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
 	echo '</div>';

@@ -17,7 +17,7 @@ import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem } from "@/lib/storefront/types";
 import { STORE_LANGUAGES, STORE_CURRENCIES, DEFAULT_CARD } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESETS, type PromoPreset, HOME_BLOCKS, normalizeHomeLayout } from "@/lib/storefront/design";
-import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint } from "./actions";
+import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint, generateHeroVariations } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner, HomeBlockKey, HomeBlockRow } from "@/lib/storefront/types";
 import type { StoreThemeChoice } from "@/lib/storefront/theme";
@@ -104,7 +104,8 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [steps, setSteps] = React.useState<BuildStep[] | null>(null);
   const [resetFirst, setResetFirst] = React.useState(false);
   const [failedPhases, setFailedPhases] = React.useState<BuildPhase[]>([]); // timeout/hata alan fazlar (tek tık tekrar)
-  const [picker, setPicker] = React.useState<null | "logo" | "hero" | "favicon" | `banner-${number}`>(null);
+  const [picker, setPicker] = React.useState<null | "logo" | "hero" | "hero-add" | "favicon" | `banner-${number}`>(null);
+  const [heroGen, setHeroGen] = React.useState(false);
   const [dragBlock, setDragBlock] = React.useState<HomeBlockKey | null>(null); // Ana Sayfa Düzeni sürüklenen blok
   const [dragOver, setDragOver] = React.useState<HomeBlockKey | null>(null); // sürüklerken üzerine gelinen hedef
   const [channelList, setChannelList] = React.useState(channels);
@@ -131,6 +132,16 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const uDesign = (p: Partial<StoreDesign>) => setB((b) => ({ ...b, design: { ...b.design, ...p } }));
   const uPlan = (p: Partial<StorePlan>) => setB((b) => ({ ...b, plan: { ...b.plan, ...p } }));
   const uHero = (p: Partial<StorePlan["hero"]>) => setB((b) => ({ ...b, plan: { ...b.plan, hero: { ...b.plan.hero, ...p } } }));
+  const rmHeroImage = (i: number) => uHero({ images: (bp?.plan.hero.images ?? []).filter((_, j) => j !== i) });
+  const genHeroVariations = async () => {
+    if (!channelId) { toast.error("Önce hedef siteyi seçin (Başlangıç)."); return; }
+    const prompt = `${bp?.plan.hero.heading || bp?.plan.niche || "mağaza"} — e-ticaret hero banner arka planı, geniş yatay kompozisyon, sol tarafta metin için boşluk, fotogerçekçi, yüksek çözünürlük`;
+    setHeroGen(true);
+    const r = await generateHeroVariations(channelId, prompt, 3).catch(() => ({ ok: false as const, error: "bağlantı hatası" }));
+    setHeroGen(false);
+    if (r.ok && r.images?.length) { uHero({ images: [...(bp?.plan.hero.images ?? []), ...r.images.map((im) => ({ url: im.url, mediaId: im.mediaId }))] }); toast.success(`${r.images.length} varyasyon eklendi — hero artık slider`); }
+    else toast.error((r as { error?: string }).error ?? "Üretilemedi");
+  };
   // Promo banner (3'lü şerit) — index'e göre kısmi güncelle; eksik index'leri boş bannerla doldurur.
   const emptyBanner = (): PromoBanner => ({ textMode: "overlay", heading: "", sub: "", ctaText: "Ürünleri İncele", ctaUrl: "/magaza" });
   const uBanner = (i: number, p: Partial<PromoBanner>) => setB((b) => {
@@ -297,7 +308,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       </aside>
 
       {/* İçerik + önizleme */}
-      <div className="min-w-0 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
+      <div className="min-w-0 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
         <div className="min-w-0 space-y-4">
           {renderStep()}
           {/* Gezinme */}
@@ -345,6 +356,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             if (picker === "logo") uDesign({ logoUrl: sourceUrl, logoMediaId: mediaId });
             else if (picker === "favicon") uDesign({ faviconUrl: sourceUrl, faviconMediaId: mediaId });
             else if (typeof picker === "string" && picker.startsWith("banner-")) uBanner(Number(picker.slice(7)), { image: sourceUrl, imageMediaId: mediaId });
+            else if (picker === "hero-add") uHero({ images: [...(bp?.plan.hero.images ?? []), { url: sourceUrl, mediaId }] });
             else uHero({ image: sourceUrl, imageMediaId: mediaId, overlay: bp?.plan.hero.overlay ?? 45 });
             setPicker(null);
           }}
@@ -539,6 +551,26 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                 {p.hero.image && <><Button variant="ghost" size="sm" onClick={() => uHero({ image: undefined, imageMediaId: undefined })}>Kaldır (düz renk)</Button>
                   <span className="text-xs text-muted-foreground">Perde:</span>
                   <input type="range" min={0} max={80} value={p.hero.overlay ?? 45} onChange={(e) => uHero({ overlay: Number(e.target.value) })} className="w-28" /></>}
+              </div>
+              {/* Slider görselleri: 2+ görsel → hero kayan slider olur (metin/buton ortak). */}
+              <div className="rounded-lg border p-2.5">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium">Slider görselleri <span className="text-muted-foreground">(2+ = kayan hero)</span></span>
+                  <div className="flex gap-1.5">
+                    <Button variant="outline" size="sm" onClick={() => channelId ? setPicker("hero-add") : toast.error("Önce hedef siteyi seçin (Başlangıç).")}><Plus className="size-3.5" /> Görsel</Button>
+                    <Button variant="outline" size="sm" disabled={heroGen} onClick={genHeroVariations}>{heroGen ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI 3 Varyasyon</Button>
+                  </div>
+                </div>
+                {(p.hero.images?.length ?? 0) > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {p.hero.images!.map((im, i) => (
+                      <div key={i} className="relative">
+                        <img src={im.url} alt="" className="h-14 w-24 rounded border object-cover" />
+                        <button type="button" onClick={() => rmHeroImage(i)} aria-label="Kaldır" className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow"><X className="size-3" /></button>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="text-[11px] text-muted-foreground">Boş = tek görsel hero. 2+ görsel eklersen hero otomatik <strong>kayan slider</strong> olur (başlık/alt/buton tüm slaytlarda ortak).</p>}
               </div>
             </div>
           </Card>

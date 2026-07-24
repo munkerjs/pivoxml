@@ -145,16 +145,17 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
       {/* Ana sayfa blokları — Ana Sayfa Düzeni sırasına (CSS order) + görünürlüğüne göre */}
       <div className="flex flex-col">
       {/* Hero */}
-      <div className="relative px-6 py-12 text-center" style={{ order: blkOrder("hero"), display: blkEnabled("hero") ? undefined : "none", background: p.hero.image ? undefined : d.primary }}>
-        {p.hero.image && (
+      <div className="relative px-6 py-12 text-center" style={{ order: blkOrder("hero"), display: blkEnabled("hero") ? undefined : "none", background: (p.hero.image || p.hero.images?.[0]?.url) ? undefined : d.primary }}>
+        {(p.hero.image || p.hero.images?.[0]?.url) && (
           <>
-            <img src={p.hero.image} alt="" className="absolute inset-0 size-full object-cover" />
+            <img src={p.hero.image || p.hero.images?.[0]?.url} alt="" className="absolute inset-0 size-full object-cover" />
             <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${(p.hero.overlay ?? 45) / 100})` }} />
+            {(p.hero.images?.length ?? 0) >= 2 && <span className="absolute right-2 top-2 rounded bg-black/50 px-1.5 py-0.5 text-[10px] font-medium text-white">Slider · {p.hero.images!.length}</span>}
           </>
         )}
         <div className="relative">
-          <h1 className="mx-auto max-w-md text-2xl font-bold leading-tight" style={{ ...H, color: p.hero.image ? "#fff" : primaryTx }}>{p.hero.heading || "Kampanya Başlığı"}</h1>
-          <p className="mx-auto mt-2 max-w-sm text-sm" style={{ color: p.hero.image ? "#ffffffcc" : soft(d.primary) }}>{p.hero.sub || "Alt başlık metni burada görünür."}</p>
+          <h1 className="mx-auto max-w-md text-2xl font-bold leading-tight" style={{ ...H, color: (p.hero.image || p.hero.images?.[0]?.url) ? "#fff" : primaryTx }}>{p.hero.heading || "Kampanya Başlığı"}</h1>
+          <p className="mx-auto mt-2 max-w-sm text-sm" style={{ color: (p.hero.image || p.hero.images?.[0]?.url) ? "#ffffffcc" : soft(d.primary) }}>{p.hero.sub || "Alt başlık metni burada görünür."}</p>
           <button className="mt-5 rounded-lg px-5 py-2.5 text-sm font-semibold" style={{ background: d.accent, color: accentTx }}>{p.hero.ctaText || "Alışverişe Başla"}</button>
         </div>
       </div>

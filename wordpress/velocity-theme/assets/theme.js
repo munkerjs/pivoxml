@@ -47,8 +47,8 @@
 		// Sekme geçişi (Kategoriler / Sayfalar)
 		$body.on("click", ".vt-mmenu-tab", function () {
 			var tab = $(this).data("tab");
-			$(".vt-mmenu-tab").removeClass("is-active");
-			$(this).addClass("is-active");
+			$(".vt-mmenu-tab").removeClass("is-active").attr("aria-selected", "false");
+			$(this).addClass("is-active").attr("aria-selected", "true");
 			$(".vt-mmenu-panel").each(function () { this.hidden = $(this).data("panel") !== tab; });
 		});
 

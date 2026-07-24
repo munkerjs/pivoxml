@@ -229,6 +229,36 @@ function heroSection(plan: StorePlan, d: StoreDesign): ElNode {
   );
 }
 
+/**
+ * Hero SLIDER (2+ görsel) — velocity-slider widget'ı emit eder. Metin/buton tüm slaytlarda ORTAK
+ * (görseller aynı hero'nun varyasyonları). Tek görselde heroSection kullanılır.
+ */
+function heroSliderSection(plan: StorePlan, d: StoreDesign): ElNode {
+  const imgs = plan.hero.images ?? [];
+  const slides = imgs.map((im) => ({
+    _id: eid(),
+    image: { url: im.url, id: im.mediaId ?? "" },
+    eyebrow: "",
+    heading: plan.hero.heading,
+    text: plan.hero.sub,
+    button_text: plan.hero.ctaText,
+    button_link: { url: plan.hero.ctaUrl, is_external: "", nofollow: "" },
+  }));
+  return section(
+    [column([widget("velocity-slider", {
+      slides,
+      overlay: "yes",
+      halign: "left",
+      valign: "middle",
+      autoplay: "yes",
+      interval: 5000,
+      arrows: "yes",
+      dots: "yes",
+    })])],
+    { background_background: "classic", background_color: d.primary, padding: gap(0, 0), content_width: "boxed" },
+  );
+}
+
 function uspSection(usps: StoreUsp[], d: StoreDesign): ElNode {
   const cols = usps.slice(0, 4).map((u) =>
     column(
@@ -503,7 +533,7 @@ export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
   const productBlocks = plan.productBlocks?.length ? plan.productBlocks : [{ heading: "Çok Satanlar", shortcode: '[products limit="8" columns="4" orderby="popularity"]' }];
   const hasPromo = plan.promoBanners?.some((b) => (b.image && b.image.trim()) || (b.heading && b.heading.trim()));
   const builders: Record<HomeBlockKey, () => ElNode[]> = {
-    hero: () => [heroSection(plan, design)],
+    hero: () => [(plan.hero.images && plan.hero.images.length >= 2) ? heroSliderSection(plan, design) : heroSection(plan, design)],
     usp: () => (plan.usps?.length ? [uspSection(plan.usps, design)] : []),
     promo: () => (hasPromo ? [promoBannerSection(plan.promoBanners!, design)] : []),
     products: () => productBlocks.map((b, i) => carouselBlockSection(b, design, i % 2 === 0 ? "#ffffff" : design.bg)),

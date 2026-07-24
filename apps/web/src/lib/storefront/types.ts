@@ -173,9 +173,11 @@ export interface StorePlan {
     sub: string;
     ctaText: string;
     ctaUrl: string;
-    image?: string; // WP medya URL'i (hero arka planı)
+    image?: string; // WP medya URL'i (hero arka planı — tek görsel)
     imageMediaId?: number;
     overlay?: number; // 0-80: görsel üstünde koyu perde (metin okunurluğu)
+    /** 2+ görsel varsa hero SLIDER olur (velocity-slider widget); metin/buton tüm slaytlarda ortak. */
+    images?: { url: string; mediaId?: number }[];
   };
   usps: StoreUsp[];
   /** Ana sayfa 3'lü promo banner şeridi (hero altında; ekran görüntüsündeki gibi). Opsiyonel. */

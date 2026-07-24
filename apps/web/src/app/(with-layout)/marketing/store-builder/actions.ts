@@ -8,6 +8,7 @@ import type { CategoryTree } from "@/lib/storefront/types";
 import { buildHomepage, buildContactPage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { generateLegalPages } from "@/lib/ai/legalContent";
+import { generateContentImages } from "../../channels/[id]/blogActions";
 import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
 import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
@@ -20,6 +21,15 @@ import { unpublishFromChannel } from "../../msc/[id]/publishActions";
 /* ------------------------------------------------------------------ plan (dry-run) */
 
 /** Niş → mağaza planı (AI). Canlıya DOKUNMAZ; kullanıcı önizler, sonra kurar. */
+/** AI ile çoklu hero görsel varyasyonu üret (hero slider için) — Gemini; WP medyaya yükler. */
+export async function generateHeroVariations(channelId: string, prompt: string, count = 3): Promise<{ ok: boolean; images?: { url: string; mediaId: number }[]; error?: string }> {
+  if (!channelId) return { ok: false, error: "Site seçilmedi." };
+  if (!prompt.trim()) return { ok: false, error: "Görsel açıklaması girin." };
+  const r = await generateContentImages(channelId, prompt.trim(), prompt.trim(), Math.max(2, Math.min(4, count)));
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, images: (r.images ?? []).map((i) => ({ url: i.sourceUrl, mediaId: i.mediaId })) };
+}
+
 export async function planStore(input: StoreBuilderInput): Promise<{ ok: boolean; blueprint?: StoreBlueprint; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };

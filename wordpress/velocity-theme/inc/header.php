@@ -39,12 +39,12 @@ function vt_mobile_menu() {
 	echo '<button type="button" class="vt-mmenu-close" aria-label="' . esc_attr__( 'Close', 'velocity-theme' ) . '">' . vt_icon( 'close' ) . '</button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
 	echo '<div class="vt-mmenu-tabs" role="tablist">';
-	echo '<button type="button" class="vt-mmenu-tab is-active" data-tab="cats">' . esc_html__( 'Categories', 'velocity-theme' ) . '</button>';
-	echo '<button type="button" class="vt-mmenu-tab" data-tab="pages">' . esc_html__( 'Pages', 'velocity-theme' ) . '</button>';
+	echo '<button type="button" class="vt-mmenu-tab is-active" data-tab="cats" role="tab" id="vt-mtab-cats" aria-selected="true" aria-controls="vt-mpanel-cats">' . esc_html__( 'Categories', 'velocity-theme' ) . '</button>';
+	echo '<button type="button" class="vt-mmenu-tab" data-tab="pages" role="tab" id="vt-mtab-pages" aria-selected="false" aria-controls="vt-mpanel-pages">' . esc_html__( 'Pages', 'velocity-theme' ) . '</button>';
 	echo '</div>';
 
 	// Kategoriler sekmesi — mega-menü ağacı (categories menüsü ya da ürün kategorileri).
-	echo '<div class="vt-mmenu-panel vt-mmenu-cats" data-panel="cats">';
+	echo '<div class="vt-mmenu-panel vt-mmenu-cats" data-panel="cats" role="tabpanel" id="vt-mpanel-cats" aria-labelledby="vt-mtab-cats">';
 	if ( has_nav_menu( 'categories' ) ) {
 		wp_nav_menu( array( 'theme_location' => 'categories', 'container' => false, 'menu_class' => 'vt-mmenu-list', 'depth' => 2, 'fallback_cb' => false ) );
 	} else {
@@ -53,7 +53,7 @@ function vt_mobile_menu() {
 	echo '</div>';
 
 	// Sayfalar sekmesi — birincil menü (yoksa katalog yedeği).
-	echo '<div class="vt-mmenu-panel vt-mmenu-pages" data-panel="pages" hidden>';
+	echo '<div class="vt-mmenu-panel vt-mmenu-pages" data-panel="pages" role="tabpanel" id="vt-mpanel-pages" aria-labelledby="vt-mtab-pages" hidden>';
 	if ( has_nav_menu( 'primary' ) ) {
 		wp_nav_menu( array( 'theme_location' => 'primary', 'container' => false, 'menu_class' => 'vt-mmenu-list', 'depth' => 2, 'fallback_cb' => false ) );
 	} else {
@@ -110,7 +110,11 @@ function vt_header_topbar( $c ) {
 			if ( empty( $sc['url'] ) ) {
 				continue;
 			}
-			echo '<a href="' . esc_url( $sc['url'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr( $sc['type'] ?? '' ) . '">' . vt_icon( 'chevron-r' ) . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			$sctype = ! empty( $sc['type'] ) ? strtolower( (string) $sc['type'] ) : '';
+			$scicon = $sctype ? vt_icon( $sctype ) : '';
+			if ( '' === $scicon ) { $scicon = vt_icon( 'chevron-r' ); } // bilinmeyen tip → nötr
+			$sclabel = $sctype ? sprintf( __( 'Bizi %s hesabımızda takip edin', 'velocity-theme' ), ucfirst( $sctype ) ) : __( 'Sosyal medya', 'velocity-theme' );
+			echo '<a href="' . esc_url( $sc['url'] ) . '" target="_blank" rel="noopener" aria-label="' . esc_attr( $sclabel ) . '">' . $scicon . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 		echo '</div>';
 	}
