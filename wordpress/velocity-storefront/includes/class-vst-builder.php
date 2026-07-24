@@ -465,17 +465,35 @@ class VST_Builder {
 	public function store_setup( WP_REST_Request $r ) {
 		$applied = array();
 
-		// Kalıcı bağlantılar: taze WP 'Plain' gelir → /magaza gibi sayfa/ürün URL'leri 404 verir. Plain ise
-		// /%postname%/ yap + kuralları temizle (mevcut ÖZEL yapı korunur). WooCommerce'den bağımsız (WP-level).
-		if ( '' === trim( (string) get_option( 'permalink_structure' ) ) ) {
-			global $wp_rewrite;
+		// Kalıcı bağlantılar (istek — TR SEO-dostu, idempotent her kurulumda sabitlenir):
+		//   • WP yapısı: "Yazı adı" (/%postname%/) — taze WP 'Plain' gelir, /magaza gibi URL'ler 404 olur.
+		//   • Blog kategori/etiket tabanı: blog-kategori / blog-etiket (ürün taksonomisiyle çakışmasın).
+		//   • WooCommerce: ürün tabanı /urun, ürün kategori tabanı 'kategori', ürün etiket tabanı 'etiket'.
+		// Sonda tek sefer flush → yeni tabanlar sonraki isteklerde 404 vermeden çalışır.
+		global $wp_rewrite;
+		if ( '/%postname%/' !== (string) get_option( 'permalink_structure' ) ) {
 			update_option( 'permalink_structure', '/%postname%/' );
-			if ( $wp_rewrite instanceof WP_Rewrite ) {
-				$wp_rewrite->set_permalink_structure( '/%postname%/' );
-				$wp_rewrite->flush_rules( false );
-			}
-			$applied[] = 'permalinks';
 		}
+		update_option( 'category_base', 'blog-kategori' );
+		update_option( 'tag_base', 'blog-etiket' );
+		if ( class_exists( 'WooCommerce' ) ) {
+			// Alt yapı Türkçe → ürün tabanı 'urun'. category/tag base başında '/' YOK (WC ön ek eklemez → /kategori/... yerine düz).
+			update_option( 'woocommerce_permalinks', array(
+				'product_base'           => '/urun',
+				'category_base'          => 'kategori',
+				'tag_base'               => 'etiket',
+				'attribute_base'         => '',
+				'use_verbose_page_rules' => false,
+			) );
+			$applied[] = 'wc_permalinks';
+		}
+		if ( $wp_rewrite instanceof WP_Rewrite ) {
+			$wp_rewrite->set_permalink_structure( '/%postname%/' );
+			$wp_rewrite->flush_rules( false );
+		} else {
+			flush_rewrite_rules( false );
+		}
+		$applied[] = 'permalinks';
 
 		// Site dili — WooCommerce/çekirdek metinleri ("Add to cart", "in stock"…) seçilen dilde çıksın.
 		// WP-seviyesi; WooCommerce pasifken de uygulanır.
