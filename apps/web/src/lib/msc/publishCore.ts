@@ -189,7 +189,11 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     const uf = pub.updateFields;
     const wantPrice = !Array.isArray(uf) || uf.includes("price");
     const wantStock = !Array.isArray(uf) || uf.includes("stock");
-    if (!wantPrice && !wantStock) { await clearDead(); continue; }
+    // Ek Nakliye Ücreti (SmartStore AdditionalShippingCharge) AYRI kapı: fiyattan bağımsız, YALNIZ açıkça
+    // "Ek Kargo Ücreti" seçiliyse gider. null/varsayılan (yalnız fiyat+stok) → GİTMEZ; müşterinin SmartStore'daki
+    // kendi ek nakliye değeri seçilmedikçe ezilmez. (SmartStore'a özel; Woo'da ek kargo fiyata gömülür.)
+    const wantExtraShipping = Array.isArray(uf) && uf.includes("additionalShipping");
+    if (!wantPrice && !wantStock && !wantExtraShipping) { await clearDead(); continue; }
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) { await clearDead(); continue; }
@@ -227,7 +231,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       const smartQty = channelStock(msc, pub.manualStock);
       const smartPrice = Number(price.toFixed(2));
       // Fiyat güncellemesiyle birlikte Ek Nakliye Ücreti de SmartStore'un kendi alanına yazılır (fiyata gömülmez).
-      if (wantPrice) { body.Price = smartPrice; body.AdditionalShippingCharge = smartAdditionalShipping(msc, c.pricesTaxInclusive); }
+      if (wantPrice) body.Price = smartPrice;
+      // Ek Nakliye Ücreti fiyata gömülmez → yalnız "Ek Kargo Ücreti" seçiliyse SmartStore'un kendi alanına yazılır.
+      if (wantExtraShipping) body.AdditionalShippingCharge = smartAdditionalShipping(msc, c.pricesTaxInclusive);
       if (wantStock) body.StockQuantity = smartQty;
       const changed = !alreadySynced(pub, wantPrice ? smartPrice : null, wantStock ? smartQty : null);
       if (!force && !changed) { await clearPublicationPending(tid, pub.id, pend).catch(() => {}); continue; } // değer zaten doğru → isteksiz temizle

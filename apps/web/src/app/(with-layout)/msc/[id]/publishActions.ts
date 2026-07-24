@@ -176,7 +176,8 @@ function htmlToText(html: string): string {
  *  API üzerinden gönderdiğimiz güncellenebilir tüm alanları kapsar. */
 const FIELD_TO_SMART: Record<string, string[]> = {
   name: ["Name"],
-  price: ["Price", "AdditionalShippingCharge"],
+  price: ["Price"],
+  additionalShipping: ["AdditionalShippingCharge"], // AYRI kapı: yalnız "Ek Kargo Ücreti" seçiliyse gider (fiyattan bağımsız)
   stock: ["StockQuantity"],
   shortDescription: ["ShortDescription"],
   longDescription: ["FullDescription"],
@@ -284,9 +285,13 @@ async function publishSmart(tid: string, c: ChannelCredentials, msc: MscRow, pub
     // onlar da gider. Tam gövde (Name/Sku dahil) YALNIZCA mağazada ürün YOKKEN, yeni ürün oluştururken kullanılır.
     const gateFields = Array.isArray(s.updateFields) ? s.updateFields : ["price", "stock"];
     if (foundId) {
-      // Mevcut ürün → YALNIZCA işaretli alanlar gönderilir (varsayılan fiyat+stok). Sku, ürün adı, açıklama,
-      // görsel ve YAYIN DURUMU (Published) dahil hiçbir başka alan dokunulmaz (yalnız ilgili tik işaretliyse
-      // gider). Böylece müşterinin SmartStore verisi (TM kodu, ad, yayın durumu…) korunur.
+      // Gövde = kullanıcının "Güncellenecek Alanlar" seçimi (varsayılan yalnız fiyat+stok). Seçilmeyen alan
+      // GİTMEZ → müşterinin SmartStore verisi (ad/URL, açıklama, TM kodu/Sku, yayın durumu…) olduğu gibi korunur.
+      // Kullanıcı "Ürün Adı"nı BİLEREK işaretlerse ad da gider (kendi tercihi). ⚠️ SmartStore ürün adından
+      // SeName'i (SEO URL slug) yeniden üretir → ad seçili DEĞİLSE gönderilmez ve mevcut ürünün URL'i sabit
+      // kalır (SEO korunur). Sku hiçbir zaman gitmez (FIELD_TO_SMART'ta "sku" anahtarı yok). NOT: Kısmi
+      // güncelleme PATCH iledir — OData'da PUT tüm entity'yi değiştirir (belirtilmeyen alanları sıfırlar) →
+      // PUT DEĞİL, PATCH doğru olan.
       const patchBody: Record<string, unknown> = {};
       for (const [key, props] of Object.entries(FIELD_TO_SMART)) {
         if (gateFields.includes(key)) for (const p of props) if (p in fullBody) patchBody[p] = fullBody[p];
@@ -567,7 +572,14 @@ export async function resyncPublishedFull(mscId: string, forceContent = false): 
       // kategori/marka gibi yayına-özel alanları yayının kendi filtresine BIRAK — kullanıcı bir sitede
       // fiyatı manuel yönetiyorsa "Tedarikçiden Güncelle" onu ezmesin (footgun). updateFields null ise
       // (hepsi) null kalır.
-      updateFields: forceContent
+      // ⛔ SmartStore İSTİSNASI: force içerik gönderimi YOK — gövde HER ZAMAN yayının kendi "Güncellenecek
+      // Alanlar" seçimidir (ad seçili değilse ad GİTMEZ). Çünkü SmartStore adı değişince ürünün SEO URL'ini
+      // (SeName) yeniden üretir → "Tedarikçiden Güncelle" sessizce müşterinin URL'ini/SEO'sunu ezmesin.
+      // Woo'da ad post_name slug'ını değiştirmez → force güvenli, oraya dokunulmaz.
+      // Force-add YALNIZ BİLİNEN, smartstore-DIŞI tip için. c null (kanal silinmiş) ise tip bilinmez → force-add
+      // YAPMA (aksi halde `c?.type !== "smartstore"` null'da true olup SmartStore pub'ına ad ekler; şimdilik
+      // publishToChannel zaten "Site bulunamadı" ile durduruyor ama kaynağı da güvenli tutuyoruz).
+      updateFields: (forceContent && !!c?.type && c.type !== "smartstore")
         ? (pub.updateFields === null ? null : [...new Set([...pub.updateFields, ...FORCE_CONTENT_FIELDS])])
         : pub.updateFields,
     };

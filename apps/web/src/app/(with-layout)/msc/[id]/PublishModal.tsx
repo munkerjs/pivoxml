@@ -58,7 +58,7 @@ interface CommonProps {
 
 // ————————————————————————————————— Güncellenecek Alanlar —————————————————————————————————
 const FIELD_LABELS: Record<string, string> = {
-  name: "Ürün Adı", price: "Fiyat", stock: "Stok",
+  name: "Ürün Adı", price: "Fiyat", stock: "Stok", additionalShipping: "Ek Kargo Ücreti",
   shortDescription: "Kısa Açıklama", longDescription: "Açıklama",
   category: "Kategori", brand: "Marka", images: "Görseller",
   barcode: "Barkod (GTIN)", modelNo: "Model No (MPN)",
@@ -74,8 +74,11 @@ const WOO_FIELDS = ["name", "price", "stock", "shortDescription", "longDescripti
 // Seçim yokken tikli gelen alanlar. Ağırlık dahil: kullanıcı Woo "Ağırlık" alanını min. sepet
 // miktarı olarak kullanıyor ve panelden yönetiyor (panelde boş/0 ise zaten gönderilmez).
 const WOO_DEFAULT_FIELDS = WOO_FIELDS;
+// "Ürün Adı" seçilebilir ama VARSAYILAN KAPALI — kullanıcı bilerek işaretlemedikçe gönderilmez. ⚠️ SmartStore
+// ürün adından SeName'i (SEO URL slug) yeniden üretir → mevcut üründe adı gönderirsek URL değişir, SEO kırılır
+// (aşağıda "name" seçiliyken uyarı gösterilir). publishActions.publishSmart yalnız işaretli alanları PATCH eder.
 const SMART_FIELDS = [
-  "name", "price", "stock", "shortDescription", "longDescription", "images",
+  "name", "price", "stock", "additionalShipping", "shortDescription", "longDescription", "images",
   "barcode", "modelNo", "unit", "tax", "minOrder", "maxOrder", "quantityStep", "shipping",
   "metaTitle", "metaDescription", "dimensions",
 ];
@@ -228,6 +231,12 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
       </div>
 
       <UpdateFieldsSection fields={SMART_FIELDS} value={updateFields} onChange={setUpdateFields} />
+      {found && updateFields.has("name") && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <span><strong>Dikkat — SEO:</strong> &quot;Ürün Adı&quot; işaretli. SmartStore ürün adından <strong>URL&apos;yi (SeName) yeniden üretir</strong>; mevcut ürünün adını değiştirmek <strong>URL&apos;sini değiştirir ve SEO&apos;yu bozar</strong> (eski bağlantılar/indeks kırılır). Yalnız gerçekten adı değiştirmek istiyorsan işaretli bırak; aksi halde tik&apos;i kaldır.</span>
+        </div>
+      )}
 
       <div className="flex justify-end gap-2 border-t pt-4">
         <Button type="button" variant="outline" onClick={onDone}>Vazgeç</Button>
