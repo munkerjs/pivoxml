@@ -796,6 +796,50 @@ body.vst-doc-lock { overflow: hidden; }
 .vst-doc-body h1, .vst-doc-body h2, .vst-doc-body h3 { margin: 1.1em 0 .4em; font-family: var(--vt-font-h); }
 .vst-doc-body p { margin: 0 0 .8em; }
 
+/* ===== Sipariş Alındı (order-received / thankyou) sayfası ===== */
+.vt-thankyou { max-width: 860px; margin: 0 auto; }
+.vt-ty-hero { text-align: center; padding: 10px 0 24px; }
+.vt-ty-badge { display: inline-grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; margin-bottom: 14px; font-size: 34px; font-weight: 800; }
+.vt-ty-badge svg { width: 38px; height: 38px; }
+.vt-ty-badge--ok { background: #dcfce7; color: #16a34a; }
+.vt-ty-badge--fail { background: #fee2e2; color: #dc2626; }
+.vt-ty-badge--muted { background: var(--vt-soft); color: #6b7280; }
+.vt-ty-title { font-family: var(--vt-font-h); font-size: 28px; font-weight: 800; margin: 0 0 8px; }
+.vt-ty-sub { color: #4b5563; font-size: 15px; margin: 0 auto; max-width: 560px; }
+/* Özet kartları */
+.vt-ty-overview { list-style: none; margin: 22px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; border: 0; }
+.vt-ty-overview li { background: #fff; border: 1px solid var(--vt-line); border-radius: 12px; padding: 14px 16px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.vt-ty-ov-k { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: #6b7280; }
+.vt-ty-overview li strong { font-size: 15px; font-weight: 700; color: var(--vt-text); }
+/* Durum zaman çizelgesi (süreçler) */
+.vt-ty-steps { display: grid; grid-template-columns: repeat(4, 1fr); position: relative; margin: 10px 0 30px; }
+.vt-ty-steps::before { content: ""; position: absolute; top: 23px; left: 12.5%; right: 12.5%; height: 3px; background: var(--vt-line); border-radius: 2px; }
+.vt-ty-steps::after { content: ""; position: absolute; top: 23px; left: 12.5%; width: calc(75% * var(--vt-ty-pct, 0) / 100); height: 3px; background: #16a34a; border-radius: 2px; transition: width .45s ease; }
+.vt-ty-step { display: flex; flex-direction: column; align-items: center; gap: 8px; position: relative; z-index: 1; text-align: center; padding: 0 4px; }
+.vt-ty-dot { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #fff; border: 3px solid var(--vt-line); color: #9ca3af; }
+.vt-ty-dot svg { width: 20px; height: 20px; }
+.vt-ty-step.is-done .vt-ty-dot { border-color: #16a34a; background: #16a34a; color: #fff; }
+.vt-ty-step.is-current .vt-ty-dot { border-color: var(--vt-accent); color: var(--vt-accent); box-shadow: 0 0 0 4px var(--vt-soft); }
+.vt-ty-step-l { font-size: 13px; font-weight: 600; color: var(--vt-text); line-height: 1.25; }
+.vt-ty-step.is-todo .vt-ty-step-l { color: #9ca3af; font-weight: 500; }
+/* Sonraki adımlar + aksiyonlar */
+.vt-ty-next { text-align: center; margin: 4px 0 30px; }
+.vt-ty-note { background: var(--vt-soft); border-radius: 12px; padding: 14px 18px; color: #374151; font-size: 14px; margin: 0 0 16px; }
+.vt-ty-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.vt-btn { display: inline-flex; align-items: center; justify-content: center; background: var(--vt-accent); color: var(--vt-accent-ink); padding: 12px 24px; border-radius: 10px; font-weight: 700; text-decoration: none; }
+.vt-btn:hover { filter: brightness(.94); }
+.vt-btn--soft { background: var(--vt-soft); color: var(--vt-text); }
+.vt-btn--soft:hover { background: var(--vt-line); filter: none; }
+/* Alttaki WC sipariş detayı + adresler */
+.vt-thankyou .woocommerce-order-details, .vt-thankyou .woocommerce-customer-details { margin-top: 30px; }
+.vt-thankyou .woocommerce-order-details__title, .vt-thankyou .woocommerce-column__title { font-family: var(--vt-font-h); font-size: 18px; font-weight: 800; margin: 0 0 14px; }
+@media (max-width: 600px) {
+  .vt-ty-title { font-size: 23px; }
+  .vt-ty-step-l { font-size: 11px; }
+  .vt-ty-dot { width: 42px; height: 42px; }
+  .vt-ty-steps::before, .vt-ty-steps::after { top: 20px; }
+}
+
 /* Erişilebilirlik: hareketi azalt tercihi (çok sayıda transform/transition + jQuery animasyonu). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
