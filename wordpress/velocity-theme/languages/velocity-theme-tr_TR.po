@@ -419,3 +419,6 @@ msgstr "Sepetiniz boş"
 
 msgid "Your cart has no products yet. Time to explore!"
 msgstr "Sepetinizde henüz ürün yok. Ürünleri keşfetmenin tam zamanı!"
+
+msgid "(incl. VAT)"
+msgstr "(KDV Dahil)"

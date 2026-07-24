@@ -329,7 +329,11 @@ function vt_cart_body_html() {
 		if ( $meta ) {
 			echo '<div class="vt-ci-meta">' . wp_kses_post( $meta ) . '</div>';
 		}
-		echo '<div class="vt-ci-unit">' . wp_kses_post( $unit ) . '</div>';
+		echo '<div class="vt-ci-unit">' . wp_kses_post( $unit ); // phpcs:ignore WordPress.Security.EscapeOutput
+		if ( $cart->display_prices_including_tax() ) {
+			echo ' <small class="vt-ci-tax">' . esc_html__( '(incl. VAT)', 'velocity-theme' ) . '</small>';
+		}
+		echo '</div>';
 		echo '<div class="vt-ci-qtyrow">';
 		if ( $product->is_sold_individually() ) {
 			echo '<span class="vt-ci-qty vt-ci-qty--single">' . esc_html( $qty ) . '×</span>';
@@ -444,6 +448,14 @@ function vt_free_shipping_threshold() {
 				'amount'           => $amount,
 				'ignore_discounts' => 'yes' === $method->get_option( 'ignore_discounts' ),
 			);
+		}
+	}
+	// WC'de min-tutarlı free_shipping yöntemi YOKSA tema ayarına düş: `vt_free_shipping_threshold` opsiyonu
+	// (mağaza kurucu/eklenti veya admin ayarlar). Böylece kargo yöntemi kurulmamış olsa da bar gösterilebilir.
+	if ( $best['amount'] <= 0 ) {
+		$manual = (float) get_option( 'vt_free_shipping_threshold', 0 );
+		if ( $manual > 0 ) {
+			$best = array( 'amount' => $manual, 'ignore_discounts' => false );
 		}
 	}
 	return $best;
