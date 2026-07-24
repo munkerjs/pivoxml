@@ -108,6 +108,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const [heroGen, setHeroGen] = React.useState(false);
   const [dragBlock, setDragBlock] = React.useState<HomeBlockKey | null>(null); // Ana Sayfa Düzeni sürüklenen blok
   const [dragOver, setDragOver] = React.useState<HomeBlockKey | null>(null); // sürüklerken üzerine gelinen hedef
+  const [blockPanel, setBlockPanel] = React.useState<HomeBlockKey | null>(null); // ⚙ ile açılan blok ayar paneli
   const [channelList, setChannelList] = React.useState(channels);
   const [checkingPlugin, setCheckingPlugin] = React.useState(false);
 
@@ -530,14 +531,18 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                       <button type="button" disabled={idx === 0} onClick={() => nudgeBlock(row.key, -1)} aria-label="Yukarı taşı" className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25"><ChevronUp className="size-4" /></button>
                       <button type="button" disabled={idx === homeLayout.length - 1} onClick={() => nudgeBlock(row.key, 1)} aria-label="Aşağı taşı" className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-25"><ChevronDown className="size-4" /></button>
                     </div>
+                    <button type="button" onClick={() => (row.key === "usp" ? setStep(3) : setBlockPanel((k) => (k === row.key ? null : row.key)))} aria-label="Ayarla" title={row.key === "usp" ? "Avantajlar adımında düzenle" : "Ayarları aç"} className={cn("shrink-0 rounded p-1 transition-colors hover:bg-muted", blockPanel === row.key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}><Settings2 className="size-4" /></button>
                     <Switch checked={row.enabled} onCheckedChange={() => toggleBlock(row.key)} />
                   </div>
                 );
               })}
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">İçerikleri aşağıdaki kartlardan (Avantajlar adımı dahil) düzenle. Sağdaki önizleme sırayı anında yansıtır.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Sırala/aç-kapa yukarıdan; bir bloğun <strong>⚙</strong> butonuyla ayarlarını aç. Sağdaki önizleme anında yansıtır.</p>
           </Card>
 
+          {!blockPanel && <Card><p className="flex flex-wrap items-center justify-center gap-1.5 py-6 text-center text-sm text-muted-foreground">Düzenlemek için yukarıdan bir bloğun <Settings2 className="size-4" /> butonuna bas — ayarları burada açılır.</p></Card>}
+
+          {blockPanel === "hero" && (
           <Card title="Hero (Vitrin)" desc="Ana sayfanın en üstü — ilk izlenim.">
             <div className="space-y-3">
               <Field label="Başlık"><Input value={p.hero.heading} onChange={(e) => uHero({ heading: e.target.value })} /></Field>
@@ -574,7 +579,9 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               </div>
             </div>
           </Card>
+          )}
 
+          {blockPanel === "promo" && (
           <Card title="Promo Bannerlar (3'lü şerit)" desc="Hero'nun altında görünür — görsel + kategori linkli bloklar. Hazır kalıp seç ya da tek tek doldur; boş bırakırsan gösterilmez.">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2">
@@ -625,7 +632,9 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               </div>
             </div>
           </Card>
+          )}
 
+          {blockPanel === "products" && (
           <Card title="Ürün Blokları" desc="Ana sayfada gösterilecek ürün listeleri.">
             <ListEditor items={p.productBlocks} onChange={(v) => uPlan({ productBlocks: v })} empty={{ heading: "Yeni Blok", shortcode: PRODUCT_SOURCES[0].value }} addLabel="Blok Ekle"
               render={(it, set) => (
@@ -635,12 +644,16 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                 </div>
               )} />
           </Card>
+          )}
 
+          {blockPanel === "about" && (
           <Card title="Hakkımızda (özet)" desc="Ana sayfa + Hakkımızda sayfasında kullanılır.">
             <Field label="Başlık"><Input value={p.about.heading} onChange={(e) => uPlan({ about: { ...p.about, heading: e.target.value } })} /></Field>
             <div className="mt-2"><Field label="Metin"><Area rows={3} value={p.about.body} onChange={(e) => uPlan({ about: { ...p.about, body: e.target.value } })} /></Field></div>
           </Card>
+          )}
 
+          {blockPanel === "faq" && (
           <Card title="Sık Sorulan Sorular" desc="Ana sayfada accordion olarak gösterilir.">
             <ListEditor items={p.faq ?? []} onChange={(v) => uPlan({ faq: v })} empty={{ q: "", a: "" }} addLabel="Soru Ekle"
               render={(it, set) => (
@@ -650,7 +663,9 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                 </div>
               )} />
           </Card>
+          )}
 
+          {blockPanel === "cta" && (
           <Card title="Dönüşüm Bandı (CTA)" desc="Ana sayfa sonundaki renkli çağrı bandı.">
             <Field label="Başlık"><Input value={p.cta.heading} onChange={(e) => uPlan({ cta: { ...p.cta, heading: e.target.value } })} /></Field>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -658,6 +673,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <Field label="Buton"><Input value={p.cta.ctaText} onChange={(e) => uPlan({ cta: { ...p.cta, ctaText: e.target.value } })} /></Field>
             </div>
           </Card>
+          )}
         </div>
       );
     }
