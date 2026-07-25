@@ -27,6 +27,9 @@ class VST_Checkout {
 
 	public function hooks() {
 		add_filter( 'woocommerce_checkout_fields', array( $this, 'modify_fields' ) );
+		add_filter( 'woocommerce_states', array( $this, 'reorder_tr_states' ) );
+		add_filter( 'default_checkout_billing_country', array( $this, 'default_tr_country' ) );
+		add_filter( 'default_checkout_shipping_country', array( $this, 'default_tr_country' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ) );
 		add_action( 'woocommerce_review_order_before_submit', array( $this, 'sozlesme_checkboxes' ) );
 		add_action( 'woocommerce_checkout_process', array( $this, 'validate' ) );
@@ -45,16 +48,76 @@ class VST_Checkout {
 		return $this->provinces;
 	}
 
-	/** Checkout alanlarını Türkiye'ye göre düzenle. */
+	/**
+	 * Checkout alanlarını Türkiye'ye göre düzenle — SIRA + rename + gizle (istek):
+	 * Ad(10)/Soyad(20) · E-posta(22) · Telefon(24, zorunlu) · [Ülke gizli 30] · İl(40) · İlçe(45) ·
+	 * [Mahalle/Semt gizli, ilçeden dolar 46] · Açık Adres(50) · Fatura Tipi(60) · TC opsiyonel(62) · Kurumsal(64-68).
+	 */
 	public function modify_fields( $fields ) {
 		$b = isset( $fields['billing'] ) ? $fields['billing'] : array();
 
+		if ( isset( $b['billing_first_name'] ) ) { $b['billing_first_name']['priority'] = 10; }
+		if ( isset( $b['billing_last_name'] ) ) { $b['billing_last_name']['priority'] = 20; }
+		if ( isset( $b['billing_email'] ) ) {
+			$b['billing_email']['priority'] = 22;
+			$b['billing_email']['class']    = array( 'form-row-wide' );
+		}
+		// Telefon ZORUNLU + TR format (maske checkout.js; sunucu validate()'te ≥10 hane).
+		if ( isset( $b['billing_phone'] ) ) {
+			$b['billing_phone']['required']          = true;
+			$b['billing_phone']['priority']          = 24;
+			$b['billing_phone']['class']             = array( 'form-row-wide' );
+			$b['billing_phone']['placeholder']       = __( '05xx xxx xx xx', 'velocity-storefront' );
+			$b['billing_phone']['custom_attributes'] = array( 'inputmode' => 'tel', 'maxlength' => '20', 'autocomplete' => 'tel' );
+		}
+		// Ülke GİZLE (TR sabit — default_checkout_billing_country filtresi). Alan KALIR (WC vergi/kargo/state için gerekir), CSS gizler.
+		if ( isset( $b['billing_country'] ) ) {
+			$b['billing_country']['priority'] = 30;
+			$b['billing_country']['class']    = array( 'form-row-wide', 'vst-hidden-field' );
+		}
+		// İl = native billing_state (TR eyaletleri; büyük şehirler başa → reorder_tr_states).
+		if ( isset( $b['billing_state'] ) ) {
+			$b['billing_state']['label']    = __( 'İl', 'velocity-storefront' );
+			$b['billing_state']['priority'] = 40;
+			$b['billing_state']['class']    = array( 'form-row-first', 'address-field' );
+		}
+		// İlçe = bağımlı dropdown (kendi verimiz).
+		$b['billing_ilce'] = array(
+			'type'     => 'select',
+			'label'    => __( 'İlçe', 'velocity-storefront' ),
+			'required' => true,
+			'class'    => array( 'form-row-last', 'address-field' ),
+			'priority' => 45,
+			'options'  => array( '' => __( 'İlçe seçin…', 'velocity-storefront' ) ),
+		);
+		// Mahalle/Semt (billing_city) GÖRÜNMEZ yapılır — İl+İlçe+Açık Adres yeter (istek). Değeri İLÇE'den JS ile
+		// doldurulur (checkout.js) → WC adresinde şehir boş kalmaz, ama kullanıcı ayrı alan doldurmaz.
+		if ( isset( $b['billing_city'] ) ) {
+			$b['billing_city']['required'] = false;
+			$b['billing_city']['priority'] = 46;
+			$b['billing_city']['class']    = array( 'form-row-wide', 'vst-hidden-field' );
+		}
+		// Açık Adres (Sokak → Açık Adres) + ikinci adres satırını kaldır (sadeleştir).
+		if ( isset( $b['billing_address_1'] ) ) {
+			$b['billing_address_1']['label']       = __( 'Açık Adres', 'velocity-storefront' );
+			$b['billing_address_1']['placeholder']  = __( 'Mahalle, cadde/sokak, bina/daire no', 'velocity-storefront' );
+			$b['billing_address_1']['priority']    = 50;
+			$b['billing_address_1']['class']       = array( 'form-row-wide', 'address-field' );
+		}
+		unset( $b['billing_address_2'] );
+		// Posta kodu KALDIR (fatura + teslimat) + teslimat ülkesini gizle (postcode zaten yok).
+		unset( $b['billing_postcode'] );
+		if ( isset( $fields['shipping']['shipping_postcode'] ) ) { unset( $fields['shipping']['shipping_postcode'] ); }
+		if ( isset( $fields['shipping']['shipping_country'] ) ) { $fields['shipping']['shipping_country']['class'] = array( 'form-row-wide', 'vst-hidden-field' ); }
+
+		// Fatura tipi + kimlik/vergi (SONDA). NOT: firma/vergi alanları required=false — çünkü WC statik-required'ı
+		// bireysel'de de zorlar; kurumsal zorunluluğu SUNUCU validate()'te uygulanır (checkout.js göster/gizle).
 		$b['billing_fatura_tipi'] = array(
 			'type'     => 'select',
 			'label'    => __( 'Fatura Tipi', 'velocity-storefront' ),
 			'required' => true,
 			'class'    => array( 'form-row-wide' ),
-			'priority' => 25,
+			'priority' => 60,
 			'options'  => array(
 				'bireysel' => __( 'Bireysel', 'velocity-storefront' ),
 				'kurumsal' => __( 'Kurumsal', 'velocity-storefront' ),
@@ -63,65 +126,63 @@ class VST_Checkout {
 		);
 		$b['billing_tckn'] = array(
 			'type'              => 'text',
-			'label'             => __( 'TC Kimlik No', 'velocity-storefront' ),
-			'required'          => true,
+			'label'             => __( 'TC Kimlik No (opsiyonel)', 'velocity-storefront' ),
+			'required'          => false,
 			'class'             => array( 'form-row-wide', 'vst-bireysel' ),
-			'priority'          => 26,
+			'priority'          => 62,
 			'custom_attributes' => array( 'maxlength' => '11', 'inputmode' => 'numeric' ),
 		);
 		$b['billing_firma'] = array(
 			'type'     => 'text',
 			'label'    => __( 'Firma Ünvanı', 'velocity-storefront' ),
+			'required' => false,
 			'class'    => array( 'form-row-wide', 'vst-kurumsal' ),
-			'priority' => 27,
+			'priority' => 64,
 		);
 		$b['billing_vergi_dairesi'] = array(
 			'type'     => 'text',
 			'label'    => __( 'Vergi Dairesi', 'velocity-storefront' ),
+			'required' => false,
 			'class'    => array( 'form-row-first', 'vst-kurumsal' ),
-			'priority' => 28,
+			'priority' => 66,
 		);
 		$b['billing_vergi_no'] = array(
 			'type'              => 'text',
 			'label'             => __( 'Vergi No', 'velocity-storefront' ),
+			'required'          => false,
 			'class'             => array( 'form-row-last', 'vst-kurumsal' ),
-			'priority'          => 29,
+			'priority'          => 68,
 			'custom_attributes' => array( 'maxlength' => '11', 'inputmode' => 'numeric' ),
 		);
 
-		// İl = native billing_state (WooCommerce TR eyaletleri). İlçe = kendi bağımlı dropdown'umuz.
-		if ( isset( $b['billing_state'] ) ) {
-			$b['billing_state']['label']    = __( 'İl', 'velocity-storefront' );
-			$b['billing_state']['priority'] = 60;
-		}
-		$b['billing_ilce'] = array(
-			'type'     => 'select',
-			'label'    => __( 'İlçe', 'velocity-storefront' ),
-			'required' => true,
-			'class'    => array( 'form-row-wide', 'address-field' ),
-			'priority' => 61,
-			'options'  => array( '' => __( 'İlçe seçin…', 'velocity-storefront' ) ),
-		);
-		if ( isset( $b['billing_city'] ) ) {
-			$b['billing_city']['label']    = __( 'Mahalle / Semt', 'velocity-storefront' );
-			$b['billing_city']['priority'] = 62;
-		}
-
-		// Posta kodu KALDIR (TR'de gerekmiyor — istek) — hem fatura hem teslimat.
-		unset( $b['billing_postcode'] );
-		if ( isset( $fields['shipping']['shipping_postcode'] ) ) {
-			unset( $fields['shipping']['shipping_postcode'] );
-		}
-		// Telefon ZORUNLU + TR formatı (maske checkout.js'te; sunucu doğrulaması validate()'te).
-		if ( isset( $b['billing_phone'] ) ) {
-			$b['billing_phone']['required']          = true;
-			$b['billing_phone']['priority']          = 24;
-			$b['billing_phone']['placeholder']       = __( '05xx xxx xx xx', 'velocity-storefront' );
-			$b['billing_phone']['custom_attributes'] = array( 'inputmode' => 'tel', 'maxlength' => '20', 'autocomplete' => 'tel' );
-		}
-
 		$fields['billing'] = $b;
 		return $fields;
+	}
+
+	/** İl (TR eyaletleri) dropdown'unda büyük şehirleri başa al (İstanbul, Ankara, İzmir). */
+	public function reorder_tr_states( $states ) {
+		if ( ! isset( $states['TR'] ) || ! is_array( $states['TR'] ) ) {
+			return $states;
+		}
+		$tr  = $states['TR'];
+		$new = array();
+		foreach ( array( 'TR34', 'TR06', 'TR35' ) as $code ) { // İstanbul, Ankara, İzmir
+			if ( isset( $tr[ $code ] ) ) {
+				$new[ $code ] = $tr[ $code ];
+			}
+		}
+		foreach ( $tr as $code => $name ) {
+			if ( ! isset( $new[ $code ] ) ) {
+				$new[ $code ] = $name;
+			}
+		}
+		$states['TR'] = $new;
+		return $states;
+	}
+
+	/** Fatura + (aynıysa) teslimat ülkesini TR'ye sabitle (alan gizli). */
+	public function default_tr_country() {
+		return 'TR';
 	}
 
 	/** Checkout JS + il/ilçe verisi. */
@@ -202,8 +263,9 @@ class VST_Checkout {
 			}
 		} else {
 			$tc = isset( $_POST['billing_tckn'] ) ? preg_replace( '/\D/', '', (string) wp_unslash( $_POST['billing_tckn'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-			if ( ! $this->valid_tckn( $tc ) ) {
-				wc_add_notice( __( 'Geçerli bir TC Kimlik No girin (11 hane).', 'velocity-storefront' ), 'error' );
+			// TC opsiyonel (istek): yalnız GİRİLDİYSE doğrula; boşsa geç.
+			if ( '' !== $tc && ! $this->valid_tckn( $tc ) ) {
+				wc_add_notice( __( 'Geçerli bir TC Kimlik No girin (11 hane) veya alanı boş bırakın.', 'velocity-storefront' ), 'error' );
 			}
 		}
 

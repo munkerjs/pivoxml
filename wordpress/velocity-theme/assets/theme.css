@@ -863,6 +863,14 @@ body.vst-doc-lock { overflow: hidden; }
   .woocommerce-cart .woocommerce > .cart-collaterals { grid-column: 2; position: sticky; top: 90px; width: 100%; float: none; margin: 0; }
   .woocommerce-cart .cart-collaterals .cart_totals { width: 100%; float: none; }
 }
+/* ===== Checkout: gizli alanlar (Ülke/Mahalle) + geri link + farklı adres bloğu ===== */
+.woocommerce-checkout .vst-hidden-field { display: none !important; }
+.vt-checkout-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 18px; color: var(--vt-text); text-decoration: none; font-weight: 600; font-size: 14px; }
+.vt-checkout-back:hover { color: var(--vt-accent); }
+/* "Farklı adrese gönderilsin mi?" — fatura detaylarının hemen altında belirgin blok */
+.woocommerce-checkout #ship-to-different-address { margin: 8px 0 16px; padding: 12px 14px; background: var(--vt-soft); border-radius: 10px; }
+.woocommerce-checkout #ship-to-different-address label { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; font-weight: 600; font-size: 15px; }
+.woocommerce-checkout #ship-to-different-address input { margin: 0; width: auto; }
 
 /* Erişilebilirlik: hareketi azalt tercihi (çok sayıda transform/transition + jQuery animasyonu). */
 @media (prefers-reduced-motion: reduce) {

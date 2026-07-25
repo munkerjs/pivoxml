@@ -534,6 +534,18 @@ function vt_free_shipping_only( $rates, $package ) {
 /** Sepet "kargo hesapla" (adres tahmini) aracını gizle — tek ülke (TR); gönderim bedeli hesaplama kapalı (istek). */
 add_filter( 'woocommerce_enable_shipping_calc', '__return_false' );
 
+/** Checkout'un EN ÜSTÜNE "← Sepete Dön" geri linki (istek). */
+add_action( 'woocommerce_before_checkout_form', 'vt_checkout_back_link', 5 );
+function vt_checkout_back_link() {
+	$cart_url = function_exists( 'wc_get_cart_url' ) ? wc_get_cart_url() : '';
+	if ( ! $cart_url ) {
+		return;
+	}
+	echo '<a class="vt-checkout-back" href="' . esc_url( $cart_url ) . '">'
+		. '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>'
+		. '<span>' . esc_html__( 'Sepete Dön', 'velocity-theme' ) . '</span></a>';
+}
+
 /* ---------------------------------------------- eklenti çakışması
  * NOT: Velocity Storefront EKLENTİSİ, `function_exists('vt_header')` ile bu temayı çalışma anında
  * tespit edip kendi header/footer/side-cart render'ını ATLAR (option'a dokunulmaz → tema değişince
