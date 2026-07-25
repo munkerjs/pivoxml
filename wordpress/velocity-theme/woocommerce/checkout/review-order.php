@@ -34,13 +34,16 @@ defined( 'ABSPATH' ) || exit;
 				?>
 				<tr class="<?php echo esc_attr( apply_filters( 'woocommerce_cart_item_class', 'cart_item', $cart_item, $cart_item_key ) ); ?>">
 					<td class="product-name vt-co-name">
-						<span class="vt-co-thumb"><?php echo wp_kses_post( $_product->get_image( 'woocommerce_gallery_thumbnail' ) ); ?></span>
+						<?php if ( ! function_exists( 'vt_display' ) || vt_display( 'checkout_show_image', true ) ) : ?>
+							<span class="vt-co-thumb"><?php echo wp_kses_post( $_product->get_image( 'woocommerce_gallery_thumbnail' ) ); ?></span>
+						<?php endif; ?>
 						<span class="vt-co-info">
 							<span class="vt-co-title"><?php echo wp_kses_post( $vt_name ); ?></span>
-							<?php if ( $vt_sku ) : ?>
+							<?php if ( $vt_sku && ( ! function_exists( 'vt_display' ) || vt_display( 'checkout_show_sku', true ) ) ) : ?>
 								<span class="vt-co-sku"><?php esc_html_e( 'SKU', 'velocity-theme' ); ?>: <?php echo esc_html( $vt_sku ); ?></span>
 							<?php endif; ?>
 							<?php echo wc_get_formatted_cart_item_data( $cart_item ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
+							<?php if ( ! function_exists( 'vt_display' ) || vt_display( 'checkout_show_qty', true ) ) : ?>
 							<span class="vt-co-qtyrow">
 								<?php if ( $_product->is_sold_individually() ) : ?>
 									<span class="vt-co-qty-fixed"><?php echo esc_html( sprintf( /* translators: %d: adet */ __( 'Adet: %d', 'velocity-theme' ), $vt_qty ) ); ?></span>
@@ -52,6 +55,9 @@ defined( 'ABSPATH' ) || exit;
 									</span>
 								<?php endif; ?>
 							</span>
+							<?php else : ?>
+								<span class="vt-co-qty-fixed"><?php echo esc_html( sprintf( /* translators: %d: adet */ __( 'Adet: %d', 'velocity-theme' ), $vt_qty ) ); ?></span>
+							<?php endif; ?>
 						</span>
 					</td>
 					<td class="product-total">

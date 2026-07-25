@@ -14,7 +14,7 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { confirmDialog } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
-import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem, StoreSmtp } from "@/lib/storefront/types";
+import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem, StoreSmtp, StoreDisplay } from "@/lib/storefront/types";
 import { STORE_LANGUAGES, STORE_CURRENCIES, DEFAULT_CARD } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESETS, type PromoPreset, HOME_BLOCKS, normalizeHomeLayout } from "@/lib/storefront/design";
 import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint, generateHeroVariations, testStoreSmtp } from "./actions";
@@ -24,6 +24,7 @@ import type { StoreThemeChoice } from "@/lib/storefront/theme";
 import type { MscFacets } from "@velocity/db";
 
 const DEFAULT_SMTP: StoreSmtp = { enabled: false, host: "", port: 587, secure: "tls", user: "", pass: "", fromEmail: "", fromName: "" };
+const DEFAULT_DISPLAY: StoreDisplay = { cartPromo: true, cartPromoHeading: "Bu Fırsatı Kaçırma!", cartSku: true, cartDesc: false, checkoutQty: true, checkoutSku: true, checkoutImage: true };
 
 type Channel = { id: string; name: string; storeUrl: string; pluginInstalled: boolean; appPassword: boolean };
 
@@ -193,6 +194,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
   const uFooter = (p: Partial<StoreFooter>) => setB((b) => ({ ...b, footer: { ...(b.footer as StoreFooter), ...p } }));
   const uWc = (p: Partial<StoreWcSettings>) => setB((b) => ({ ...b, wc: { ...(b.wc as StoreWcSettings), ...p } }));
   const uSmtp = (p: Partial<StoreSmtp>) => setB((b) => ({ ...b, smtp: { ...DEFAULT_SMTP, ...b.smtp, ...p } }));
+  const uDisplay = (p: Partial<StoreDisplay>) => setB((b) => ({ ...b, display: { ...DEFAULT_DISPLAY, ...b.display, ...p } }));
   const runSmtpTest = async () => {
     const sm = bp?.smtp ?? DEFAULT_SMTP;
     if (!sm.host.trim()) { toast.error("Önce SMTP sunucu adresini girin."); return; }
@@ -763,7 +765,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
 
     // 6) Ayarlar (WC + şirket)
     if (step === 6) {
-      const w = bp.wc as StoreWcSettings; const c = bp.company; const sm = bp.smtp ?? DEFAULT_SMTP;
+      const w = bp.wc as StoreWcSettings; const c = bp.company; const dsp = bp.display ?? DEFAULT_DISPLAY;
       return (
         <div className="space-y-4">
           <Card title="Mağaza / WooCommerce Ayarları" desc="Kurulumda siteye uygulanır.">
@@ -795,6 +797,20 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <div className="sm:col-span-2"><Field label="Adres"><Input value={c.address ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, address: e.target.value } }))} /></Field></div>
               <div className="sm:col-span-2"><Field label="Haritada göster" hint="iletişim sayfasındaki Google Haritalar için — boşsa adres kullanılır"><Input value={c.mapQuery ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, mapQuery: e.target.value } }))} placeholder="işletme adı veya tam adres" /></Field></div>
             </div>
+          </Card>
+
+          <Card title="Vitrin Görünümü" desc="Sepet ve ödeme sayfasında neyin görüneceği. Kurulumdan sonra Velocity eklenti panelinden de değiştirilebilir.">
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <label className="flex items-center gap-2 text-sm"><Switch checked={dsp.checkoutImage} onCheckedChange={(v) => uDisplay({ checkoutImage: v })} /> Ödeme özetinde ürün görseli</label>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={dsp.checkoutSku} onCheckedChange={(v) => uDisplay({ checkoutSku: v })} /> Ödeme özetinde SKU</label>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={dsp.checkoutQty} onCheckedChange={(v) => uDisplay({ checkoutQty: v })} /> Ödeme özetinde adet inputu</label>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={dsp.cartSku} onCheckedChange={(v) => uDisplay({ cartSku: v })} /> Sepette SKU kodu</label>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={dsp.cartDesc} onCheckedChange={(v) => uDisplay({ cartDesc: v })} /> Sepette kısa açıklama</label>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={dsp.cartPromo} onCheckedChange={(v) => uDisplay({ cartPromo: v })} /> Sepet altında öne çıkan ürünler</label>
+            </div>
+            {dsp.cartPromo && (
+              <div className="mt-3"><Field label="Sepet altı başlık" hint="öne çıkan ürünler bölümünün başlığı"><Input value={dsp.cartPromoHeading} onChange={(e) => uDisplay({ cartPromoHeading: e.target.value })} placeholder="Bu Fırsatı Kaçırma!" /></Field></div>
+            )}
           </Card>
 
           <Card title="Özel CSS (site-bazı)" desc="Mağazanın <head>'ine enjekte edilir. Elementor'a girmeden ince ayar/marka müdahalesi.">

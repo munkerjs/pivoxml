@@ -493,6 +493,14 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         // Yalnız sihirbazdaki gerçek verilerden üretilir; satıcı panelden düzenleyebilir.
         services: buildServiceCards(bp),
         policy_tabs: buildPolicyTabs(bp),
+        // Vitrin görünüm ayarları (sepet altı promo + sepet/checkout SKU/açıklama/görsel/adet).
+        cart_promo_enabled: bp.display?.cartPromo ?? true,
+        cart_promo_heading: (bp.display?.cartPromoHeading || "").trim() || "Bu Fırsatı Kaçırma!",
+        cart_show_sku: bp.display?.cartSku ?? true,
+        cart_show_desc: bp.display?.cartDesc ?? false,
+        checkout_show_qty: bp.display?.checkoutQty ?? true,
+        checkout_show_sku: bp.display?.checkoutSku ?? true,
+        checkout_show_image: bp.display?.checkoutImage ?? true,
       });
       // provision ile SeoPress kurduysak kanalın SEO eklentisini seopress yap → ürün yayınında SEO meta (başlık/
       // açıklama/odak kelime) doğru meta anahtarlarıyla gider. (Mevcut siteye dokunmamak için yalnız provision'da.)

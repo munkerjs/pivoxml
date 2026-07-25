@@ -462,6 +462,16 @@ class VST_Settings {
 			$cur['payment_badges'] = self::sanitize_payment_badges( $badges );
 		}
 
+		// --- Vitrin görünüm ayarları (sepet/checkout SKU/açıklama/görsel/adet + sepet altı promo) ---
+		foreach ( array( 'cart_promo_enabled', 'cart_show_sku', 'cart_show_desc', 'checkout_show_qty', 'checkout_show_sku', 'checkout_show_image' ) as $bkey ) {
+			if ( null !== $request->get_param( $bkey ) ) {
+				$cur[ $bkey ] = (bool) $request->get_param( $bkey );
+			}
+		}
+		if ( null !== $request->get_param( 'cart_promo_heading' ) && is_scalar( $request->get_param( 'cart_promo_heading' ) ) ) {
+			$cur['cart_promo_heading'] = sanitize_text_field( (string) $request->get_param( 'cart_promo_heading' ) );
+		}
+
 		update_option( self::OPTION, $cur, false );
 		VST_Cache::purge_all(); // ayar değişimi tüm sayfaları etkileyebilir
 		return rest_ensure_response(

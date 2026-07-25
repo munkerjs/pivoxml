@@ -83,6 +83,19 @@ function vt_footer_conf() {
 	return $c;
 }
 
+/** Vitrin görünüm bayrağı (eklenti: vst_settings). Sepet/checkout SKU/açıklama/görsel/adet + sepet promo. */
+function vt_display( $key, $default = true ) {
+	$s = get_option( 'vst_settings', array() );
+	return ( is_array( $s ) && isset( $s[ $key ] ) ) ? (bool) $s[ $key ] : $default;
+}
+
+/** Sepet altı "Bu Fırsatı Kaçırma" promo başlığı (ayarlanabilir; boşsa varsayılan). */
+function vt_cart_promo_heading() {
+	$s = get_option( 'vst_settings', array() );
+	$h = ( is_array( $s ) && isset( $s['cart_promo_heading'] ) ) ? trim( (string) $s['cart_promo_heading'] ) : '';
+	return '' !== $h ? $h : __( 'Bu Fırsatı Kaçırma!', 'velocity-theme' );
+}
+
 /** Arka plana göre okunur metin rengi (WCAG luminance) — buton/başlık kontrastı. */
 function vt_contrast( $hex ) {
 	$h = ltrim( (string) $hex, '#' );

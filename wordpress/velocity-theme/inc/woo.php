@@ -323,8 +323,14 @@ function vt_cart_body_html() {
 		echo '<' . $tag . ' class="vt-ci-img"' . $href . '>' . wp_kses_post( $thumb ) . '</' . $tag . '>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '<div class="vt-ci-info">';
 		echo '<' . $tag . ' class="vt-ci-name"' . $href . '>' . esc_html( $name ) . '</' . $tag . '>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		if ( $sku ) {
+		if ( $sku && vt_display( 'cart_show_sku', true ) ) {
 			echo '<div class="vt-ci-sku">' . esc_html__( 'SKU', 'velocity-theme' ) . ': ' . esc_html( $sku ) . '</div>';
+		}
+		if ( vt_display( 'cart_show_desc', false ) && $product instanceof WC_Product ) {
+			$sd = trim( wp_strip_all_tags( (string) $product->get_short_description() ) );
+			if ( '' !== $sd ) {
+				echo '<div class="vt-ci-desc">' . esc_html( wp_trim_words( $sd, 14 ) ) . '</div>';
+			}
 		}
 		if ( $meta ) {
 			echo '<div class="vt-ci-meta">' . wp_kses_post( $meta ) . '</div>';
@@ -544,6 +550,38 @@ function vt_checkout_back_link() {
 	echo '<a class="vt-checkout-back" href="' . esc_url( $cart_url ) . '">'
 		. '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>'
 		. '<span>' . esc_html__( 'Sepete Dön', 'velocity-theme' ) . '</span></a>';
+}
+
+/** Sepet altı "Bu Fırsatı Kaçırma" — ÖNE ÇIKAN (featured) ürünler (max 12). Ayar: cart_promo_enabled (varsayılan açık). */
+add_action( 'woocommerce_after_cart', 'vt_cart_promo', 20 );
+function vt_cart_promo() {
+	if ( ! function_exists( 'vt_display' ) || ! vt_display( 'cart_promo_enabled', true ) ) {
+		return;
+	}
+	$ids = function_exists( 'wc_get_featured_product_ids' ) ? wc_get_featured_product_ids() : array();
+	if ( empty( $ids ) ) {
+		return;
+	}
+	$q = new WP_Query( array(
+		'post_type'           => 'product',
+		'post__in'            => array_slice( array_map( 'intval', $ids ), 0, 12 ),
+		'orderby'             => 'post__in',
+		'posts_per_page'      => 12,
+		'post_status'         => 'publish',
+		'ignore_sticky_posts' => true,
+	) );
+	if ( ! $q->have_posts() ) {
+		wp_reset_postdata();
+		return;
+	}
+	echo '<section class="vt-cart-promo"><h2 class="vt-cart-promo-h">' . esc_html( vt_cart_promo_heading() ) . '</h2>';
+	echo '<ul class="products columns-4">';
+	while ( $q->have_posts() ) {
+		$q->the_post();
+		wc_get_template_part( 'content', 'product' );
+	}
+	echo '</ul></section>';
+	wp_reset_postdata();
 }
 
 /* ---------------------------------------------- eklenti çakışması

@@ -857,8 +857,14 @@ body.vst-doc-lock { overflow: hidden; }
 /* Ödeme butonu primary (marka) + tam genişlik */
 .woocommerce-cart .wc-proceed-to-checkout a.checkout-button { display: block; background: var(--vt-accent) !important; color: var(--vt-accent-ink) !important; font-weight: 700; font-size: 16px; padding: 14px; text-align: center; border-radius: 10px; }
 .woocommerce-cart .wc-proceed-to-checkout a.checkout-button:hover { filter: brightness(.94); }
-/* Varsayılan cross-sells gizle (sepet altı öne çıkan ürünler ayrı eklenecek). */
+/* Varsayılan cross-sells gizle (sepet altı öne çıkan ürünler ayrı eklendi). */
 .woocommerce-cart .cart-collaterals .cross-sells { display: none; }
+/* Sepet altı "Bu Fırsatı Kaçırma" — öne çıkan ürünler (tam genişlik) */
+.vt-cart-promo { grid-column: 1 / -1; margin-top: 44px; clear: both; }
+.vt-cart-promo-h { font-family: var(--vt-font-h); font-size: 22px; font-weight: 800; margin: 0 0 20px; }
+.vt-cart-promo ul.products { margin: 0; }
+/* Sepet drawer ürün kısa açıklaması (opsiyonel — cart_show_desc) */
+.vt-ci-desc { font-size: 12px; color: #6b7280; line-height: 1.35; margin-top: 2px; }
 @media (min-width: 981px) {
   /* Ürünler sol (9), toplamlar sağ (3) — sticky. */
   .woocommerce-cart .woocommerce:has(.woocommerce-cart-form) { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, 1fr); gap: 30px; align-items: start; }

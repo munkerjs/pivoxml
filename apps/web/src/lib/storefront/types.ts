@@ -250,6 +250,19 @@ export interface StoreBlueprint {
   customCss?: string;
   /** SMTP e-posta gönderimi (WooCommerce sipariş/üyelik + iletişim formu mailleri güvenilir gitsin). */
   smtp?: StoreSmtp;
+  /** Vitrin görünüm ayarları (sepet/checkout SKU/açıklama/görsel/adet + sepet altı öne çıkan ürünler). */
+  display?: StoreDisplay;
+}
+
+/** Vitrin görünüm ayarları — sepet/checkout SKU/açıklama/görsel/adet + sepet altı öne çıkan ürünler. */
+export interface StoreDisplay {
+  cartPromo: boolean;
+  cartPromoHeading: string;
+  cartSku: boolean;
+  cartDesc: boolean;
+  checkoutQty: boolean;
+  checkoutSku: boolean;
+  checkoutImage: boolean;
 }
 
 /** SMTP e-posta ayarları — eklenti phpmailer_init ile tüm wp_mail'e uygular. Şifre yalnız kurulumda iletilir. */
