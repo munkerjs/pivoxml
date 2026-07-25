@@ -506,6 +506,34 @@ function vt_cart_fragments( $fragments ) {
 	return $fragments;
 }
 
+/* ============================================================ Sepet (cart) sayfası ============================================================ */
+
+/** Ücretsiz kargo ilerleme barını SEPET sayfasının EN ÜSTÜNE bas (drawer'daki ile aynı — istek). */
+add_action( 'woocommerce_before_cart', 'vt_cart_page_shipbar', 5 );
+function vt_cart_page_shipbar() {
+	if ( function_exists( 'WC' ) && WC()->cart ) {
+		echo '<div class="vt-cart-page-shipbar">' . vt_cart_shipbar_html( WC()->cart ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
+}
+
+/**
+ * Ücretsiz kargo eşiği GEÇİLDİYSE: paketteki free_shipping DIŞINDAKİ tüm yöntemleri gizle → yalnız
+ * "Kargo Ücretsiz" görünür ve otomatik seçilir (istek). Eşik geçilmediyse yöntemlere dokunma.
+ */
+add_filter( 'woocommerce_package_rates', 'vt_free_shipping_only', 100, 2 );
+function vt_free_shipping_only( $rates, $package ) {
+	$free = array();
+	foreach ( $rates as $id => $rate ) {
+		if ( 'free_shipping' === $rate->method_id ) {
+			$free[ $id ] = $rate;
+		}
+	}
+	return ! empty( $free ) ? $free : $rates;
+}
+
+/** Sepet "kargo hesapla" (adres tahmini) aracını gizle — tek ülke (TR); gönderim bedeli hesaplama kapalı (istek). */
+add_filter( 'woocommerce_enable_shipping_calc', '__return_false' );
+
 /* ---------------------------------------------- eklenti çakışması
  * NOT: Velocity Storefront EKLENTİSİ, `function_exists('vt_header')` ile bu temayı çalışma anında
  * tespit edip kendi header/footer/side-cart render'ını ATLAR (option'a dokunulmaz → tema değişince

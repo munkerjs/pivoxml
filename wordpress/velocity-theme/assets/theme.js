@@ -179,7 +179,18 @@
 				});
 			}
 
-		// Tekil ürün formunu AJAX'a çevir (WooCommerce tekil sayfada varsayılan olarak sayfa yeniler)
+					// ---- Sepet sayfası: adet değişince gizli "Sepeti Güncelle" butonunu OTOMATİK tetikle (buton kaldırıldı, istek).
+			if ($(".woocommerce-cart .woocommerce-cart-form").length) {
+				var vtCartUpdTimer;
+				$body.on("change input", ".woocommerce-cart-form .qty", function () {
+					clearTimeout(vtCartUpdTimer);
+					vtCartUpdTimer = setTimeout(function () {
+						var $b = $("button[name='update_cart']");
+						if ($b.length) { $b.prop("disabled", false).trigger("click"); }
+					}, 700);
+				});
+			}
+			// Tekil ürün formunu AJAX'a çevir (WooCommerce tekil sayfada varsayılan olarak sayfa yeniler)
 		$body.on("submit", "form.cart", function (e) {
 			var $form = $(this);
 			// SADECE basit ürünleri AJAX'a çeviriyoruz. `wc-ajax=add_to_cart` ucu tek bir product_id +

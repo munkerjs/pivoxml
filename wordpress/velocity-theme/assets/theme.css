@@ -840,6 +840,30 @@ body.vst-doc-lock { overflow: hidden; }
   .vt-ty-steps::before, .vt-ty-steps::after { top: 20px; }
 }
 
+/* ===== Sepet (cart) sayfası: 9/3 düzen + otomatik güncelle + geniş kupon + ücretsiz kargo barı ===== */
+.woocommerce-cart .vt-cart-page-shipbar { margin: 0 0 20px; }
+.woocommerce-cart .vt-cart-page-shipbar .vt-cart-shipbar { margin: 0; background: #fff; border: 1px solid var(--vt-line); border-radius: 12px; padding: 16px 18px; }
+/* "Sepeti Güncelle" butonu GİZLE — adet değişince otomatik güncellenir (theme.js). */
+.woocommerce-cart .woocommerce-cart-form button[name="update_cart"] { display: none !important; }
+/* Kupon inputu geniş/okunur (dar çıkıyordu). */
+.woocommerce-cart .woocommerce-cart-form .coupon { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.woocommerce-cart .woocommerce-cart-form .coupon input#coupon_code { min-width: 220px; flex: 1 1 220px; height: 46px; }
+.woocommerce-cart .woocommerce-cart-form .coupon .button { height: 46px; }
+/* Ödeme butonu primary (marka) + tam genişlik */
+.woocommerce-cart .wc-proceed-to-checkout a.checkout-button { display: block; background: var(--vt-accent) !important; color: var(--vt-accent-ink) !important; font-weight: 700; font-size: 16px; padding: 14px; text-align: center; border-radius: 10px; }
+.woocommerce-cart .wc-proceed-to-checkout a.checkout-button:hover { filter: brightness(.94); }
+/* Varsayılan cross-sells gizle (sepet altı öne çıkan ürünler ayrı eklenecek). */
+.woocommerce-cart .cart-collaterals .cross-sells { display: none; }
+@media (min-width: 981px) {
+  /* Ürünler sol (9), toplamlar sağ (3) — sticky. */
+  .woocommerce-cart .woocommerce:has(.woocommerce-cart-form) { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(0, 1fr); gap: 30px; align-items: start; }
+  .woocommerce-cart .woocommerce > .vt-cart-page-shipbar,
+  .woocommerce-cart .woocommerce > .woocommerce-notices-wrapper { grid-column: 1 / -1; }
+  .woocommerce-cart .woocommerce > form.woocommerce-cart-form { grid-column: 1; min-width: 0; }
+  .woocommerce-cart .woocommerce > .cart-collaterals { grid-column: 2; position: sticky; top: 90px; width: 100%; float: none; margin: 0; }
+  .woocommerce-cart .cart-collaterals .cart_totals { width: 100%; float: none; }
+}
+
 /* Erişilebilirlik: hareketi azalt tercihi (çok sayıda transform/transition + jQuery animasyonu). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
