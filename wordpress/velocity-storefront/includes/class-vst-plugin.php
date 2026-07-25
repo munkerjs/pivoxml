@@ -50,6 +50,7 @@ final class VST_Plugin {
 	/** @var VST_Builder */
 	public $builder;
 	public $mail;
+	public $contracts;
 
 	/** @var VST_Header */
 	public $header;
@@ -101,6 +102,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-bundle.php';
 		require_once VST_DIR . 'includes/class-vst-builder.php';
 		require_once VST_DIR . 'includes/class-vst-mail.php';
+		require_once VST_DIR . 'includes/class-vst-contracts.php';
 		require_once VST_DIR . 'includes/class-vst-header.php';
 		require_once VST_DIR . 'includes/class-vst-sidecart.php';
 		require_once VST_DIR . 'includes/class-vst-footer.php';
@@ -123,6 +125,7 @@ final class VST_Plugin {
 		$this->bundle         = new VST_Bundle();
 		$this->builder        = new VST_Builder();
 		$this->mail           = new VST_Mail();
+		$this->contracts      = new VST_Contracts();
 		$this->header         = new VST_Header();
 		$this->sidecart       = new VST_SideCart();
 		$this->footer         = new VST_Footer();
@@ -145,6 +148,7 @@ final class VST_Plugin {
 		$this->bundle->hooks();
 		$this->builder->hooks();
 		$this->mail->hooks();
+		$this->contracts->hooks();
 		$this->header->hooks();
 		$this->sidecart->hooks();
 		$this->footer->hooks();
