@@ -32,18 +32,36 @@
 		$( '.vst-bireysel' ).toggle( ! kurumsal );
 	}
 
+	// WooCommerce address-i18n JS'i locale alanlarını (İl/Şehir/Telefon) YÜKLEME/ülke değişimi sonrası wrapper
+	// SONUNA re-append eder ve data-priority'ye göre YENİDEN SIRALAMAZ → sunucunun DOĞRU sırası bozulur
+	// ("bir an doğru, sonra bozuluyor"). Her grubu data-priority'ye göre yeniden sırala (idempotent, WC'nin kendi mantığı).
+	function sortFields() {
+		$( '.woocommerce-billing-fields__field-wrapper, .woocommerce-shipping-fields__field-wrapper, .woocommerce-additional-fields__field-wrapper' ).each( function () {
+			var $w   = $( this );
+			var rows = $w.children( '.form-row' ).get();
+			rows.sort( function ( a, b ) {
+				return ( parseInt( a.getAttribute( 'data-priority' ), 10 ) || 9999 ) - ( parseInt( b.getAttribute( 'data-priority' ), 10 ) || 9999 );
+			} );
+			$.each( rows, function ( i, r ) { $w.append( r ); } );
+		} );
+	}
+
 	$( function () {
 		fillDistricts();
 		toggleFatura();
 		vknHint();
+		setTimeout( sortFields, 0 ); // WC init re-append'inden SONRA sırala
 	} );
 	// Woo checkout AJAX ile alanları yeniden çizebilir → delege dinleyiciler.
 	$( document ).on( 'change', '#billing_state', fillDistricts );
 	$( document ).on( 'change', '#billing_fatura_tipi', toggleFatura );
+	// WC locale işleyicisi ülke değişiminde alanları yeniden dizer → SONRASINDA (setTimeout 0) yeniden sırala.
+	$( document.body ).on( 'country_to_state_changed', function () { setTimeout( sortFields, 0 ); } );
 	$( document.body ).on( 'updated_checkout', function () {
 		fillDistricts();
 		toggleFatura();
 		vknHint();
+		sortFields();
 		// Onay kutuları fragment ile UNCHECKED yeniden çizilir → tutulan durumu geri uygula (yoksa adet değişince onay sıfırlanıp sipariş engellenir).
 		$.each( vstConsent, function ( id, on ) { $( '#' + id ).prop( 'checked', !! on ); } );
 		closeDoc(); // açık modal fragment ile değişirse body kilidi (overflow) kalmasın
