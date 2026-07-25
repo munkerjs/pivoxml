@@ -105,6 +105,7 @@ class VST_Checkout {
 			$b['billing_address_1']['class']       = array( 'form-row-wide', 'address-field' );
 		}
 		unset( $b['billing_address_2'] );
+		unset( $b['billing_company'] ); // Kurumsal 'Firma Ünvanı'nı (billing_firma) kullanıyoruz → yerel Firma alanını kaldır (tekrarı önle).
 		// Posta kodu KALDIR (fatura + teslimat) + teslimat ülkesini gizle (postcode zaten yok).
 		unset( $b['billing_postcode'] );
 		if ( isset( $fields['shipping']['shipping_postcode'] ) ) { unset( $fields['shipping']['shipping_postcode'] ); }
@@ -191,6 +192,10 @@ class VST_Checkout {
 			return;
 		}
 		wp_enqueue_script( 'vst-checkout', VST_URL . 'assets/checkout.js', array( 'jquery' ), VST_VERSION, true );
+		// Gizli alan (Ülke/Şehir) kuralını EKLENTİDEN gönder → tema velocity-theme değilse (Astra) de gizlensin.
+		wp_register_style( 'vst-checkout-inline', false, array(), VST_VERSION );
+		wp_enqueue_style( 'vst-checkout-inline' );
+		wp_add_inline_style( 'vst-checkout-inline', '.woocommerce-checkout .vst-hidden-field{display:none!important}' );
 		wp_localize_script(
 			'vst-checkout',
 			'VST_CHECKOUT',
@@ -291,6 +296,10 @@ class VST_Checkout {
 			if ( isset( $_POST[ $k ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 				$order->update_meta_data( '_' . $k, sanitize_text_field( wp_unslash( $_POST[ $k ] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 			}
+		}
+		// Kurumsal 'Firma Ünvanı' → yerel billing_company (WC admin/e-posta/fatura + {{fatura_sirket}} sözleşme değişkeni).
+		if ( isset( $_POST['billing_fatura_tipi'] ) && 'kurumsal' === sanitize_text_field( wp_unslash( $_POST['billing_fatura_tipi'] ) ) && ! empty( $_POST['billing_firma'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$order->set_billing_company( sanitize_text_field( wp_unslash( $_POST['billing_firma'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		}
 		$order->update_meta_data( '_vst_sozlesme_onay', current_time( 'mysql' ) );
 	}

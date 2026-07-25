@@ -182,7 +182,7 @@
 					// ---- Sepet sayfası: adet değişince gizli "Sepeti Güncelle" butonunu OTOMATİK tetikle (buton kaldırıldı, istek).
 			if ($(".woocommerce-cart .woocommerce-cart-form").length) {
 				var vtCartUpdTimer;
-				$body.on("change input", ".woocommerce-cart-form .qty", function () {
+				$body.on("change", ".woocommerce-cart-form .qty", function () {
 					clearTimeout(vtCartUpdTimer);
 					vtCartUpdTimer = setTimeout(function () {
 						var $b = $("button[name='update_cart']");

@@ -22,7 +22,7 @@
 		if ( cur && list.indexOf( cur ) >= 0 ) {
 			$ilce.val( cur );
 		}
-		$( '#billing_city' ).val( $ilce.val() || '' ); // Mahalle/Semt gizli → değeri İLÇE'den doldur.
+		$( '#billing_city' ).val( name ); // Mahalle/Semt gizli → billing_city = İL (şehir); ilçe billing_ilce'de tutulur.
 	}
 
 	// Fatura tipine göre bireysel/kurumsal alanlarını göster/gizle.
@@ -67,7 +67,7 @@
 	$( document ).on( 'click', '[data-doc-close]', function ( e ) { e.preventDefault(); closeDoc(); } );
 	$( document ).on( 'keyup', function ( e ) { if ( 'Escape' === e.key ) { closeDoc(); } } );
 	// Telefon: yalnız rakam + boşluk (harf engelle); biçim placeholder ile yönlendirilir, sunucu ≥10 hane doğrular.
-	$( document ).on( 'change', '#billing_ilce', function () { $( '#billing_city' ).val( $( this ).val() ); } );
+	$( document ).on( 'change', '#billing_ilce', function () { var il = $.trim( $( '#billing_state' ).find( 'option:selected' ).text() ); if ( il ) { $( '#billing_city' ).val( il ); } } );
 	$( document ).on( 'change', '#vst_sozlesme_onbilgi, #vst_sozlesme_mesafeli', function () { vstConsent[ this.id ] = this.checked; } );
 	$( document ).on( 'input', '#billing_phone', function () { this.value = ( this.value || '' ).replace( /[^\d ]/g, '' ); } );
 }( jQuery ) );

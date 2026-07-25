@@ -57,6 +57,10 @@ class VST_Contracts {
 			$list = ( WC()->countries ) ? WC()->countries->get_countries() : array();
 			return isset( $list[ $code ] ) ? $list[ $code ] : $code;
 		};
+		$state   = static function ( $code ) {
+			$list = ( WC()->countries ) ? WC()->countries->get_states( 'TR' ) : array();
+			return ( '' !== (string) $code && isset( $list[ $code ] ) ) ? $list[ $code ] : (string) $code;
+		};
 
 		// Ürün listesi (HTML — {{urunler}}).
 		$rows = array();
@@ -90,6 +94,7 @@ class VST_Contracts {
 			'fatura_adres_1'     => $order->get_billing_address_1(),
 			'fatura_adres_2'     => $order->get_billing_address_2(),
 			'fatura_ilce'        => $meta( '_billing_ilce' ),
+			'fatura_il'          => $state( $order->get_billing_state() ),
 			'fatura_sehir'       => $order->get_billing_city(),
 			'fatura_posta_kodu'  => $order->get_billing_postcode(),
 			'fatura_ulke'        => $country( $order->get_billing_country() ),
@@ -101,7 +106,8 @@ class VST_Contracts {
 			'teslimat_sirket'    => $order->get_shipping_company() ?: $order->get_billing_company(),
 			'teslimat_adres_1'   => $order->get_shipping_address_1() ?: $order->get_billing_address_1(),
 			'teslimat_adres_2'   => $order->get_shipping_address_2() ?: $order->get_billing_address_2(),
-			'teslimat_ilce'      => $meta( '_shipping_ilce' ) ?: $meta( '_billing_ilce' ),
+			'teslimat_ilce'      => $meta( '_shipping_ilce' ) ?: ( $order->get_shipping_address_1() ? '' : $meta( '_billing_ilce' ) ),
+			'teslimat_il'        => $state( $order->get_shipping_state() ?: $order->get_billing_state() ),
 			'teslimat_sehir'     => $order->get_shipping_city() ?: $order->get_billing_city(),
 			'teslimat_posta_kodu' => $order->get_shipping_postcode() ?: $order->get_billing_postcode(),
 			'teslimat_ulke'      => $country( $order->get_shipping_country() ?: $order->get_billing_country() ),

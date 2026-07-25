@@ -29,7 +29,7 @@ class VST_Footer {
 		if ( ! is_array( $data ) ) {
 			$data = array();
 		}
-		return wp_parse_args(
+		$c = wp_parse_args(
 			$data,
 			array(
 				'enabled'   => true,
@@ -43,6 +43,14 @@ class VST_Footer {
 				'payments'  => array( 'paytr', 'mastercard', 'visa', 'amex', 'troy' ),
 			)
 		);
+		// wp_parse_args yalnız EKSİK anahtarı doldurur, BOŞ değeri değil → adres/e-posta boşsa mağaza ayarına düş (Astra footer).
+		if ( empty( $c['address'] ) ) {
+			$c['address'] = trim( get_option( 'woocommerce_store_address', '' ) . ' ' . get_option( 'woocommerce_store_city', '' ) );
+		}
+		if ( empty( $c['email'] ) ) {
+			$c['email'] = get_option( 'admin_email' );
+		}
+		return $c;
 	}
 
 	private function enabled() {
