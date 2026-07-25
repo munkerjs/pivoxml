@@ -2,7 +2,7 @@
 import React from "react";
 import { toast } from "sonner";
 import {
-  Sparkles, Wand2, Palette, LayoutTemplate, Star, PackageSearch, PanelsTopLeft, Settings2, Rocket,
+  Sparkles, Wand2, Palette, LayoutTemplate, Star, PackageSearch, PanelsTopLeft, Settings2, Rocket, Mail,
   Loader2, Check, X, Plus, Trash2, ImageIcon, ArrowRight, ArrowLeft, RefreshCw, AlertTriangle, Monitor, Smartphone, Store, ExternalLink, SlidersHorizontal, GripVertical, ChevronUp, ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ const STEPS = [
   { id: "products", label: "Ürünler", icon: PackageSearch },
   { id: "layout", label: "Header/Footer", icon: PanelsTopLeft },
   { id: "settings", label: "Ayarlar", icon: Settings2 },
+  { id: "email", label: "E-posta", icon: Mail },
   { id: "build", label: "Önizle & Kur", icon: Rocket },
 ] as const;
 
@@ -796,6 +797,21 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
             </div>
           </Card>
 
+          <Card title="Özel CSS (site-bazı)" desc="Mağazanın <head>'ine enjekte edilir. Elementor'a girmeden ince ayar/marka müdahalesi.">
+            <textarea value={bp.customCss ?? ""} onChange={(e) => setB((b) => ({ ...b, customCss: e.target.value }))} rows={7} spellCheck={false}
+              placeholder={".site-header { ... }\n.woocommerce ul.products li.product { border-radius: 12px; }"}
+              className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs leading-relaxed" />
+            <p className="mt-1 text-xs text-muted-foreground">Kurulumda siteye uygulanır; sonradan sihirbazdan güncelleyebilirsin. Yalnız CSS yaz — &lt;style&gt; etiketi ekleme.</p>
+          </Card>
+        </div>
+      );
+    }
+
+    // 7) E-posta (SMTP) — ayrı sekme (Ayarlar'dan çıkarıldı).
+    if (step === 7) {
+      const c = bp.company; const sm = bp.smtp ?? DEFAULT_SMTP;
+      return (
+        <div className="space-y-4">
           <Card title="E-posta Gönderimi (SMTP)" desc="WooCommerce sipariş/üyelik + iletişim formu mailleri güvenilir gitsin. Kapalıysa sunucunun varsayılan e-postası kullanılır (çoğu VPS'te spam'e düşer veya hiç gitmez).">
             <label className="flex items-center gap-2 text-sm"><Switch checked={sm.enabled} onCheckedChange={(v) => uSmtp({ enabled: v })} /> SMTP ile gönder</label>
             {sm.enabled && (
@@ -819,18 +835,11 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               </div>
             )}
           </Card>
-
-          <Card title="Özel CSS (site-bazı)" desc="Mağazanın <head>'ine enjekte edilir. Elementor'a girmeden ince ayar/marka müdahalesi.">
-            <textarea value={bp.customCss ?? ""} onChange={(e) => setB((b) => ({ ...b, customCss: e.target.value }))} rows={7} spellCheck={false}
-              placeholder={".site-header { ... }\n.woocommerce ul.products li.product { border-radius: 12px; }"}
-              className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs leading-relaxed" />
-            <p className="mt-1 text-xs text-muted-foreground">Kurulumda siteye uygulanır; sonradan sihirbazdan güncelleyebilirsin. Yalnız CSS yaz — &lt;style&gt; etiketi ekleme.</p>
-          </Card>
         </div>
       );
     }
 
-    // 7) Önizle & Kur
+    // 8) Önizle & Kur
     return (
       <div className="space-y-4">
         <Card title="Kurulum Adımları">
