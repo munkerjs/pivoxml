@@ -454,6 +454,9 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
             currency: wc?.currency || "TRY",
             calc_taxes: true,
             prices_include_tax: wc?.taxIncluded ?? true,
+            // Mağaza adresi (WC store address = kargo çıkış noktası + footer iletişim yedeği).
+            address: bp.company.address ?? "",
+            city: bp.company.city ?? "",
             coming_soon: !!wc?.comingSoon,
             // Site dili: eklenti çeviri paketini indirir → "Add to cart" yerine "Sepete ekle".
             ...(wc?.language ? { language: wc.language } : {}),

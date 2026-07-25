@@ -299,6 +299,11 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 .single-product .woocommerce-tabs ul.tabs li.active a { background: var(--vt-card); color: var(--vt-accent); box-shadow: 0 2px 10px rgba(0,0,0,.09); }
 .single-product .woocommerce-tabs .panel { background: var(--vt-card); border: 1px solid var(--vt-line); border-radius: var(--vt-radius); padding: 26px; margin: 0; }
 .single-product .woocommerce-tabs .panel > h2:first-child { margin-top: 0; }
+/* MASAÜSTÜ: dış .woocommerce-tabs kartını KALDIR — yoksa dış kart + iç .panel kartı = İÇ İÇE container.
+   (Mobilde ≤782px accordion dış kart içinde iyi görünüyor; yalnız masaüstünü düzeltiyoruz.) */
+@media (min-width: 783px) {
+  .woocommerce div.product .woocommerce-tabs { background: none; border: 0; border-radius: 0; padding: 0; }
+}
 .single-product .related.products, .single-product .upsells.products { grid-column: 1 / -1; }
 .single-product .related.products > h2, .single-product .upsells.products > h2 { font-size: 22px; font-weight: 800; margin: 12px 0 18px; }
 

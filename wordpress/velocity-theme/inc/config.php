@@ -62,7 +62,7 @@ function vt_header_conf() {
 function vt_footer_conf() {
 	$c = get_option( 'vst_footer', array() );
 	$c = is_array( $c ) ? $c : array();
-	return wp_parse_args( $c, array(
+	$c = wp_parse_args( $c, array(
 		'about'     => get_bloginfo( 'description' ),
 		'address'   => get_option( 'woocommerce_store_address', '' ),
 		'phones'    => array(),
@@ -72,6 +72,15 @@ function vt_footer_conf() {
 		'social'    => array(),
 		'payments'  => array( 'paytr', 'mastercard', 'visa', 'amex', 'troy' ),
 	) );
+	// wp_parse_args yalnız EKSİK anahtarı doldurur; BOŞ string'i değil. SaaS adres/e-postayı boş da olsa
+	// gönderdiği için footer boş kalıyordu → boşsa WooCommerce mağaza adresine / admin e-postasına düş.
+	if ( empty( $c['address'] ) ) {
+		$c['address'] = trim( get_option( 'woocommerce_store_address', '' ) . ' ' . get_option( 'woocommerce_store_city', '' ) );
+	}
+	if ( empty( $c['email'] ) ) {
+		$c['email'] = get_option( 'admin_email' );
+	}
+	return $c;
 }
 
 /** Arka plana göre okunur metin rengi (WCAG luminance) — buton/başlık kontrastı. */
