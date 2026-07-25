@@ -11,7 +11,7 @@ import { generateLegalPages } from "@/lib/ai/legalContent";
 import { generateContentImages } from "../../channels/[id]/blogActions";
 import { uiStrings, TR_LEGAL_LABELS } from "@/lib/storefront/i18n";
 import { withStoreDefaults } from "@/lib/storefront/design";
-import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME } from "@/lib/storefront/theme";
+import { velocityThemeZipUrl, VELOCITY_THEME_SLUG, VELOCITY_THEME_VERSION, VELOCITY_THEME_NAME, velocityPluginZipUrl, VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
 import { buildServiceCards, buildPolicyTabs } from "@/lib/storefront/policyTabs";
 import type { StoreBlueprint, BuildOptions, BuildStep, BuildPhase, MenuItem, WizardProductQuery, WizardProduct, StoreSmtp } from "@/lib/storefront/types";
 import { DEFAULT_CARD } from "@/lib/storefront/types";
@@ -180,6 +180,50 @@ export async function recheckPlugin(channelId: string): Promise<{ installed: boo
     velocityPlugin: { installed: st.installed, version: st.version, wcActive: st.wcActive, elementor: st.elementor, theme: st.theme, checkedAt: new Date().toISOString() },
   }).catch(() => {});
   return { installed: st.installed, version: st.version, appPassword: cred.authMethod === "app_password", wcActive: st.wcActive, error: st.error };
+}
+
+/**
+ * Seçili sitede Velocity EKLENTİSİ + TEMASINI en son sürüme çek (sürüm-kapılı, idempotent).
+ * "Plan oluştur" anında ve kurulumdan hemen önce çağrılır → mağaza hep güncel eklenti/tema ile kurulur;
+ * kullanıcı her sürümde manuel zip yüklemek zorunda kalmaz. Yalnız https uygulama adresinde çalışır
+ * (lokal/http'de indirilecek zip yok → sessizce atlar). Eski eklentide /self-update yoktur (404) → atlanır.
+ */
+export async function ensureSiteLatest(channelId: string): Promise<{ ok: boolean; skipped?: boolean; plugin?: string; theme?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const cred = await getChannelCredentials(tid, channelId);
+  if (!cred || cred.type !== "woocommerce") return { ok: false, error: "WooCommerce sitesi bulunamadı." };
+  if (cred.authMethod !== "app_password") return { ok: false, error: "App Password gerekir." };
+  const pluginZip = velocityPluginZipUrl();
+  const themeZip = velocityThemeZipUrl();
+  if (!pluginZip && !themeZip) return { ok: true, skipped: true }; // lokal/https yok → indirilecek zip yok
+  try {
+    const res = await vstRequest(cred, "/self-update", {
+      method: "POST",
+      body: JSON.stringify({
+        ...(pluginZip ? { plugin_zip: pluginZip, plugin_version: VELOCITY_PLUGIN_VERSION } : {}),
+        ...(themeZip ? { theme_zip: themeZip, theme_version: VELOCITY_THEME_VERSION } : {}),
+      }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    // Eski eklentide /self-update rotası yok (404) → akışı bozma, sessiz geç (kullanıcı manuel güncelleyebilir).
+    if (res.status === 404) return { ok: true, skipped: true };
+    if (!res.ok) return { ok: false, error: `Güncelleme başarısız (HTTP ${res.status})` };
+    const j = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      skipped?: boolean;
+      errors?: Record<string, string>;
+      results?: { plugin?: { version?: string }; theme?: { version?: string } };
+    };
+    if (j.skipped) return { ok: true, skipped: true }; // ör. eşzamanlı kilit → başka bir çağrı hallediyor
+    if (j.ok === false) {
+      const msg = j.errors ? Object.entries(j.errors).map(([k, v]) => `${k}: ${v}`).join("; ") : "güncellenemedi";
+      return { ok: false, error: msg };
+    }
+    return { ok: true, plugin: j.results?.plugin?.version, theme: j.results?.theme?.version };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
 }
 
 /** Sihirbaz yapılandırmasını (blueprint) siteye KAYDET — sonradan dönüp tema rengi/font/menü vb.

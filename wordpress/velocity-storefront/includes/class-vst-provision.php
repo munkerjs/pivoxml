@@ -35,6 +35,12 @@ class VST_Provision {
 	/** Tema takası "niyet kaydı" — yarıda kalan güncellemeyi kurtarmak için (bkz. maybe_recover_theme). */
 	const SWAP_OPTION = 'vst_theme_swap';
 
+	/** Kendi eklentimizin dizin adı (SaaS zip'ten kendini günceller). */
+	const VS_PLUGIN_SLUG = 'velocity-storefront';
+
+	/** Eklenti (kendini) takas niyet kaydı — bkz. maybe_recover_plugin. */
+	const SWAP_PLUGIN_OPTION = 'vst_plugin_swap';
+
 	/** wordpress.org eklenti slug'ları (dizin adı = slug varsayımı). WooCommerce temel; ilk sırada. @var string[] */
 	private $wporg_plugins = array( 'woocommerce', 'elementor', 'wp-seopress', 'classic-editor' );
 
@@ -42,6 +48,9 @@ class VST_Provision {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
 		// Tema dosyaları yüklenmeden önce: yarıda kalmış bir tema takası varsa siteyi kurtar.
 		add_action( 'setup_theme', array( $this, 'maybe_recover_theme' ), 0 );
+		// Eklenti (kendini) güncellemesi yarıda kaldıysa toparla. 'init'te (plugins_loaded'DAN SONRA çalışır) —
+		// bu kancayı plugins_loaded@10 İÇİNDEN ekliyoruz; aynı kancaya prio 0 eklemek çalışmazdı (işaretçi geçmiş olur).
+		add_action( 'init', array( $this, 'maybe_recover_plugin' ), 0 );
 	}
 
 	public function permission() {
@@ -63,6 +72,16 @@ class VST_Provision {
 					'callback'            => array( $this, 'do_provision' ),
 					'permission_callback' => array( $this, 'permission' ),
 				),
+			)
+		);
+		// Hafif güncelleme: SADECE Velocity eklentisi + teması en son sürüme (tam stack provision DEĞİL).
+		register_rest_route(
+			VST_REST_NS,
+			'/self-update',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'do_self_update' ),
+				'permission_callback' => array( $this, 'permission' ),
 			)
 		);
 	}
@@ -565,5 +584,180 @@ class VST_Provision {
 				'results' => $results,
 			)
 		);
+	}
+
+	/** REST: /self-update — SADECE Velocity eklentisi + teması en son sürüme (sürüm-kapılı, idempotent). */
+	public function do_self_update( WP_REST_Request $request ) {
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		// Eşzamanlı iki self-update AYNI dizinlerde takas yapmasın (yarış → kayıp dizin riski). Kısa kilit; çökse 5dk'da düşer.
+		if ( get_transient( 'vst_self_update_lock' ) ) {
+			return rest_ensure_response( array( 'ok' => true, 'skipped' => true, 'reason' => 'zaten çalışıyor' ) );
+		}
+		set_transient( 'vst_self_update_lock', 1, 5 * MINUTE_IN_SECONDS );
+		$this->load_upgrader();
+		$results = array();
+
+		// ÖNCE tema (eklenti kodu yüklüyken güvenli). Eklenti (kendini) takası EN SON — sonrasında bu istekte
+		// hiç yeni eklenti dosyası yüklenmez; yeni kod bir SONRAKİ istekte devreye girer.
+		$theme_zip = esc_url_raw( (string) $request->get_param( 'theme_zip' ) );
+		if ( '' !== $theme_zip ) {
+			$tv               = sanitize_text_field( (string) $request->get_param( 'theme_version' ) );
+			$results['theme'] = $this->ensure_theme_from_zip( $theme_zip, self::VT_SLUG, $tv );
+		}
+
+		$plugin_zip = esc_url_raw( (string) $request->get_param( 'plugin_zip' ) );
+		if ( '' !== $plugin_zip ) {
+			$pv                = sanitize_text_field( (string) $request->get_param( 'plugin_version' ) );
+			$results['plugin'] = $this->ensure_self_plugin_from_zip( $plugin_zip, self::VS_PLUGIN_SLUG, $pv );
+		}
+
+		// NOT: eklenti dosyaları takas edildiyse bu istek ESKİ kodla biter; yeni kod BİR SONRAKİ istekte yüklenir.
+		$errors = array();
+		foreach ( $results as $k => $r ) {
+			if ( empty( $r['ok'] ) ) {
+				$errors[ $k ] = isset( $r['error'] ) ? (string) $r['error'] : 'güncellenemedi';
+			}
+		}
+		delete_transient( 'vst_self_update_lock' );
+		return rest_ensure_response( array( 'ok' => empty( $errors ), 'errors' => $errors, 'results' => $results ) );
+	}
+
+	/**
+	 * Velocity eklentisini bir ZIP URL'inden GÜNCELLE (kendini) — tema takas deseninin birebir eşi.
+	 *
+	 * NEDEN atomik takas: Plugin_Upgrader::install() dolu dizinde patlar; overwrite ise ÖNCE siler →
+	 * kopyalama yarıda kalırsa eklenti kaybolur. Bunun yerine: indir → nokta-önekli geçici dizine aç →
+	 * DOĞRULA → aynı dizinde iki rename ile takas et (yıkıcı pencere mikro-saniye). Dizin adı sabit
+	 * ('velocity-storefront') kaldığı için active_plugins kaydı geçerli kalır → yeniden etkinleştirme gerekmez.
+	 *
+	 * @param string $zip_url https ZIP adresi (SaaS servis eder).
+	 * @param string $slug    Beklenen eklenti dizini = ZIP kökündeki klasör.
+	 * @param string $version SaaS'teki sürüm (boşsa yalnız kurulu değilse; doluysa sürüm-kapılı).
+	 */
+	private function ensure_self_plugin_from_zip( $zip_url, $slug, $version ) {
+		if ( ! preg_match( '#^https://#i', $zip_url ) ) {
+			return array( 'ok' => false, 'step' => 'url', 'error' => 'plugin_zip https olmalı' );
+		}
+		$slug = sanitize_key( $slug );
+		if ( '' === $slug ) {
+			return array( 'ok' => false, 'step' => 'url', 'error' => 'eklenti slug boş' );
+		}
+		// Mevcut = ÇALIŞAN eklenti sürümü (VST_VERSION). İstek yeni DEĞİLSE dokunma (idempotent, no-op).
+		$current = defined( 'VST_VERSION' ) ? (string) VST_VERSION : '';
+		if ( '' !== $current && '' !== $version && version_compare( $current, $version, '>=' ) ) {
+			return array( 'ok' => true, 'already' => true, 'version' => $current );
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		if ( 'direct' !== get_filesystem_method() ) {
+			return array( 'ok' => false, 'step' => 'filesystem', 'error' => 'dosya sistemi "direct" değil (FTP kimlik bilgisi gerekiyor)' );
+		}
+		if ( ! WP_Filesystem() ) {
+			return array( 'ok' => false, 'step' => 'filesystem', 'error' => 'WP_Filesystem başlatılamadı' );
+		}
+		global $wp_filesystem;
+		$root = untrailingslashit( WP_PLUGIN_DIR );
+		if ( ! $wp_filesystem->is_writable( $root ) ) {
+			return array( 'ok' => false, 'step' => 'filesystem', 'error' => 'eklenti dizini yazılabilir değil: ' . $root );
+		}
+		$this->cleanup_stale_dirs( $root );
+
+		// 1) İndir (canlı eklentiye dokunmaz).
+		$tmp = download_url( $zip_url, 180 );
+		if ( is_wp_error( $tmp ) ) {
+			return array( 'ok' => false, 'step' => 'download', 'error' => $tmp->get_error_message() );
+		}
+		// 2) Eklenti kökünde nokta-önekli geçici dizine aç (get_plugins() '.' ile başlayan dizinleri atlar → "bozuk eklenti" uyarısı çıkmaz).
+		$suffix = time() . '-' . wp_generate_password( 6, false, false );
+		$stage  = $root . '/.vst-stage-' . $suffix;
+		$unzip  = unzip_file( $tmp, $stage );
+		wp_delete_file( $tmp );
+		if ( is_wp_error( $unzip ) ) {
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'unzip', 'error' => $unzip->get_error_message() );
+		}
+		// 3) Doğrula: ZIP kökündeki klasör TAM olarak slug + ana dosya + eklenti başlığı olmalı.
+		$src  = $stage . '/' . $slug;
+		$main = $src . '/' . $slug . '.php';
+		if ( ! $wp_filesystem->exists( $main ) ) {
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => sprintf( 'ZIP kökünde "%1$s/%1$s.php" yok', $slug ) );
+		}
+		$data = get_file_data( $main, array( 'name' => 'Plugin Name', 'version' => 'Version' ) );
+		if ( empty( $data['name'] ) ) {
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'verify', 'error' => 'ana dosya eklenti başlığı taşımıyor' );
+		}
+
+		// 4) Takas — TEK yıkıcı adım (iki rename). Niyeti önce kaydet → maybe_recover_plugin toparlar.
+		$dest        = $root . '/' . $slug;
+		$rollback    = $root . '/.vst-old-' . $suffix;
+		$has_current = $wp_filesystem->exists( $dest );
+		update_option(
+			self::SWAP_PLUGIN_OPTION,
+			array( 'slug' => $slug, 'dest' => $dest, 'rollback' => $rollback, 'stage' => $stage, 'time' => time() ),
+			true
+		);
+		if ( $has_current && ! $wp_filesystem->move( $dest, $rollback, true ) ) {
+			delete_option( self::SWAP_PLUGIN_OPTION );
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'swap', 'error' => 'mevcut eklenti dizini yeniden adlandırılamadı' );
+		}
+		if ( ! $wp_filesystem->move( $src, $dest, true ) ) {
+			if ( $has_current ) {
+				$wp_filesystem->move( $rollback, $dest, true ); // eskisini anında geri koy
+			}
+			delete_option( self::SWAP_PLUGIN_OPTION );
+			$wp_filesystem->delete( $stage, true );
+			return array( 'ok' => false, 'step' => 'swap', 'error' => 'yeni eklenti dizini yerine taşınamadı (eski eklenti geri yüklendi)' );
+		}
+		delete_option( self::SWAP_PLUGIN_OPTION );
+
+		// 5) Temizlik + opcache/eklenti önbelleği.
+		$wp_filesystem->delete( $rollback, true );
+		$wp_filesystem->delete( $stage, true );
+		if ( function_exists( 'wp_opcache_invalidate_directory' ) ) {
+			wp_opcache_invalidate_directory( $dest );
+		}
+		if ( function_exists( 'wp_clean_plugins_cache' ) ) {
+			wp_clean_plugins_cache( false );
+		}
+		return array( 'ok' => true, 'installed' => true, 'version' => (string) $data['version'], 'updated' => $has_current );
+	}
+
+	/**
+	 * Yarıda kalmış eklenti takasını topARla. plugins_loaded'da çalışır → eklenti YÜKLENEBİLMİŞ demektir
+	 * (dest çoğunlukla tamam); bu yüzden genelde yalnız niyet kaydını temizler. (Dest tamamen kayıpsa eklenti
+	 * hiç yüklenmez ve bu kod çalışmaz — o mikro-saniyelik pencere için yönetici zip'i yeniden yükler.)
+	 */
+	public function maybe_recover_plugin() {
+		$s = get_option( self::SWAP_PLUGIN_OPTION );
+		if ( ! is_array( $s ) || empty( $s['dest'] ) || empty( $s['slug'] ) ) {
+			return;
+		}
+		// Devam eden bir takas olabilir; yalnız açıkça eskimişse müdahale et.
+		if ( ! empty( $s['time'] ) && ( time() - (int) $s['time'] ) < 5 * MINUTE_IN_SECONDS ) {
+			return;
+		}
+		$main = $s['dest'] . '/' . $s['slug'] . '.php';
+		if ( file_exists( $main ) ) {
+			delete_option( self::SWAP_PLUGIN_OPTION ); // takas aslında tamamlanmış
+			return;
+		}
+		// Hedefte yarım kalmış dizin duruyorsa temizle (rename dolu dizine yazamaz).
+		if ( is_dir( $s['dest'] ) ) {
+			$this->rmdir_recursive( $s['dest'] );
+		}
+		if ( ! empty( $s['rollback'] ) && file_exists( $s['rollback'] . '/' . $s['slug'] . '.php' ) ) {
+			@rename( $s['rollback'], $s['dest'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		} elseif ( ! empty( $s['stage'] ) && file_exists( $s['stage'] . '/' . $s['slug'] . '/' . $s['slug'] . '.php' ) ) {
+			@rename( $s['stage'] . '/' . $s['slug'], $s['dest'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		if ( file_exists( $main ) ) {
+			delete_option( self::SWAP_PLUGIN_OPTION );
+		}
+		// Toparlanamadıysa niyet kaydını BIRAK: sonraki istek yeniden dener (dosyalar el ile de konabilir).
 	}
 }

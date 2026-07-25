@@ -17,7 +17,7 @@ import { ImagePicker } from "../../channels/[id]/blog/ImagePicker";
 import type { StoreBlueprint, StoreDesign, StoreCard, StorePlan, StoreHeader, StoreFooter, StoreWcSettings, StoreUsp, MenuItem, StoreSmtp, StoreDisplay } from "@/lib/storefront/types";
 import { STORE_LANGUAGES, STORE_CURRENCIES, DEFAULT_CARD } from "@/lib/storefront/types";
 import { WIZARD_PALETTES, FONT_PAIRS, withStoreDefaults, defaultWc, PROMO_PRESETS, type PromoPreset, HOME_BLOCKS, normalizeHomeLayout } from "@/lib/storefront/design";
-import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint, generateHeroVariations, testStoreSmtp } from "./actions";
+import { planStore, runBuildPhase, searchWizardProducts, recheckPlugin, resetStore, suggestStoreCategories, saveStoreBlueprint, getStoreBlueprint, generateHeroVariations, testStoreSmtp, ensureSiteLatest } from "./actions";
 import { LivePreview } from "./LivePreview";
 import type { BuildOptions, BuildStep, BuildPhase, WizardProduct, WizardProductQuery, CategoryTree, CategoryNode, PromoBanner, HomeBlockKey, HomeBlockRow } from "@/lib/storefront/types";
 import type { StoreThemeChoice } from "@/lib/storefront/theme";
@@ -134,6 +134,36 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     finally { setCheckingPlugin(false); }
   };
 
+  const syncingRef = React.useRef(false);
+  // "Plan oluştur" / kurulum öncesi: seçili sitede Velocity eklentisi + temasını en son sürüme çek (idempotent).
+  // silent=true → arka plan (Plan oluştur): toast YOK; başarısızsa kurulum anındaki GÖRÜNÜR çağrı zaten uyarır.
+  // In-flight guard: aynı anda iki takas tetiklenmesin (kurulum çağrısı arka plan çağrısıyla çakışmasın).
+  const syncSelectedSite = async (cid = channelId, silent = false): Promise<boolean> => {
+    if (!cid || syncingRef.current) return true;
+    syncingRef.current = true;
+    const tId = silent ? undefined : toast.loading("Seçili site güncelleniyor (eklenti + tema)…");
+    try {
+      const r = await ensureSiteLatest(cid);
+      if (r.ok) {
+        if (!r.skipped) {
+          setChannelList((list) => list.map((c) => (c.id === cid ? { ...c, pluginInstalled: true } : c)));
+          if (!silent) {
+            const bits = [r.plugin ? `eklenti v${r.plugin}` : "", r.theme ? `tema v${r.theme}` : ""].filter(Boolean).join(", ");
+            toast.success(bits ? `Site güncel (${bits}).` : "Site zaten güncel.", { id: tId });
+          }
+        } else if (!silent && tId) { toast.dismiss(tId); }
+        return true;
+      }
+      if (!silent) toast.error(`Site güncellenemedi: ${r.error ?? ""}`, tId ? { id: tId } : undefined);
+      return false;
+    } catch {
+      if (!silent) toast.error("Site güncellenemedi — bağlantı hatası.", tId ? { id: tId } : undefined);
+      return false;
+    } finally {
+      syncingRef.current = false;
+    }
+  };
+
   // ---- güncelleyiciler
   const setB = (fn: (b: StoreBlueprint) => StoreBlueprint) => setBp((b) => (b ? fn(b) : b));
   const uDesign = (p: Partial<StoreDesign>) => setB((b) => ({ ...b, design: { ...b.design, ...p } }));
@@ -213,6 +243,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       if (mode === "manual") {
         setBp(withStoreDefaults({ ...blankBlueprint(storeName.trim() || "Mağazam"), language: lang, wc: { ...defaultWc(), language: lang } }));
         setStep(1); toast.success("Manuel başlangıç hazır.");
+        if (channelId) void syncSelectedSite(channelId, true); // seçili siteyi arka planda SESSİZ güncelle
         return;
       }
       const r = await planStore({ prompt, storeName: storeName.trim() || undefined, language: lang });
@@ -220,6 +251,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       // Dil tek kaynak: blueprint.language + wc.language senkron.
       setBp(withStoreDefaults({ ...r.blueprint, language: lang, wc: { ...(r.blueprint.wc ?? {} as StoreWcSettings), language: lang } }));
       setStep(1); toast.success("AI planı hazır — adımlarda düzenleyin.");
+      if (channelId) void syncSelectedSite(channelId, true); // seçili siteyi arka planda SESSİZ güncelle (eklenti+tema)
     } catch { toast.error("Bağlantı hatası."); }
     finally { setPlanning(false); }
   };
@@ -230,6 +262,8 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     if (!pluginReady) { toast.error(selChannel && !selChannel.appPassword ? "Site App Password ile bağlı olmalı." : "Bu sitede Velocity Storefront eklentisi kurulu değil. Eklentiyi kurup 'Eklentiyi Kontrol Et'e basın."); setStep(0); return; }
     if (opts.createPages && !bp.company.email.trim()) { toast.error("Yasal sayfalar için e-posta gerekli (Ayarlar)."); setStep(6); return; }
     if (!(await confirmDialog({ title: "Mağaza kurulsun mu?", text: `"${bp.plan.storeName}" ${selChannel?.storeUrl} sitesine CANLI uygulanacak.${resetFirst ? " ÖNCE mevcut kurucu sayfaları + menüler SİLİNECEK." : ""} Stack kurulumu birkaç dakika sürebilir — sayfada kalın. Devam?`, confirmText: "Evet, kur" }))) return;
+    // Kurulumdan ÖNCE seçili siteyi en son sürüme çek (idempotent) → eski eklenti/tema ile kurulmasın.
+    await syncSelectedSite(channelId);
     // Eklenti sürüm kapısı: tema kurulumu (ensure_theme_from_zip) + yeni ayarlar 0.24.0'da geldi.
     // Daha eski eklentide tema WordPress Theme_Upgrader ile kurulur → "style.css eksik" hatası verir.
     const st = await recheckPlugin(channelId).catch(() => null);
