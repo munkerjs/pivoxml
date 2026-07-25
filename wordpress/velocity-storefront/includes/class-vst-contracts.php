@@ -171,6 +171,10 @@ class VST_Contracts {
 		if ( ! file_exists( $dir . '/index.html' ) ) {
 			@file_put_contents( $dir . '/index.html', '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- dizin listelemesini engelle (best effort).
 		}
+		// Doğrudan HTTP erişimini engelle (PII içerir; ek olarak dosya sistemi yolundan gönderilir). Apache + nginx.
+		if ( ! file_exists( $dir . '/.htaccess' ) ) {
+			@file_put_contents( $dir . '/.htaccess', "Order allow,deny\nDeny from all\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- PII dizinine dış erişimi kapat (best effort).
+		}
 		// Tahmin edilemez hash: sipariş id + tür + sipariş anahtarı (gizli) → doğrudan URL ile tahmin edilemez.
 		$hash = substr( wp_hash( $order->get_id() . '|' . $key . '|' . $order->get_order_key() ), 0, 20 );
 		$name = sanitize_file_name( remove_accents( $title ) . '-' . $order->get_order_number() . '-' . $hash ) . '.html';
