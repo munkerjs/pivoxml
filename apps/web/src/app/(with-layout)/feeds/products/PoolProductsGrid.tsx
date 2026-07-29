@@ -21,13 +21,13 @@ import { MscModal } from "./MscModal";
 import { ChannelSyncFeed } from "./ChannelSyncFeed";
 
 interface Draft {
-  name: string; supplierId: string; feedId: string; sourceType: string; brand: string; noImages: boolean;
+  name: string; supplierId: string; feedId: string; sourceType: string; brand: string; category: string; noImages: boolean;
   sku: string; gtin: string; mpn: string; priceMin: string; priceMax: string; vat: string;
   stockMin: string; stockMax: string; currency: string; minOrder: string; stockUnit: string; status: string;
   removedFrom: string; removedTo: string; createdFrom: string; createdTo: string; priceChange: string;
 }
 const EMPTY: Draft = {
-  name: "", supplierId: "", feedId: "", sourceType: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "",
+  name: "", supplierId: "", feedId: "", sourceType: "", brand: "", category: "", noImages: false, sku: "", gtin: "", mpn: "",
   priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "",
   removedFrom: "", removedTo: "", createdFrom: "", createdTo: "", priceChange: "",
 };
@@ -38,7 +38,7 @@ function toFilters(d: Draft): PoolProductFilters {
   return {
     name: str(d.name), supplierId: str(d.supplierId), feedId: str(d.feedId),
     sourceType: (d.sourceType as "xml" | "scraper") || undefined,
-    brand: str(d.brand), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
+    brand: str(d.brand), category: str(d.category), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
     priceMin: num(d.priceMin), priceMax: num(d.priceMax), vat: str(d.vat), stockMin: num(d.stockMin), stockMax: num(d.stockMax),
     currency: str(d.currency), minOrder: num(d.minOrder), stockUnit: str(d.stockUnit), status: (d.status as "active" | "passive") || undefined,
     removedFrom: str(d.removedFrom), removedTo: str(d.removedTo), createdFrom: str(d.createdFrom), createdTo: str(d.createdTo),
@@ -159,6 +159,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
       </div>
       <Field label="Kaynak Tipi"><SearchSelect value={draft.sourceType} onChange={(v) => set("sourceType", v)} options={[{ value: "xml", label: "XML" }, { value: "scraper", label: "Scraper" }]} /></Field>
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
+      <Field label="Kategori"><SearchSelect value={draft.category} onChange={(v) => set("category", v)} options={opts(facets.categories)} /></Field>
       <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceChange} onChange={(v) => set("priceChange", v)} options={[{ value: "drop", label: "Fiyatı düşenler" }, { value: "rise", label: "Fiyatı artanlar" }, { value: "any", label: "Fiyatı değişenler" }]} allLabel="Tümü" /></Field>
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
       <div className="grid grid-cols-2 gap-3">
