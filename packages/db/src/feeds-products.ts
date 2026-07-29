@@ -364,7 +364,7 @@ export interface FeedProductsPageQuery {
 }
 
 export interface FeedProductFacets {
-  brands: string[]; categories: string[]; vats: string[]; currencies: string[]; minOrders: number[]; stockUnits: string[];
+  brands: string[]; vats: string[]; currencies: string[]; minOrders: number[]; stockUnits: string[];
   priceBounds: { min: number; max: number };
   stockBounds: { min: number; max: number };
 }
@@ -375,7 +375,6 @@ export async function getFeedProductFacets(tenantId: string, feedId: string): Pr
     const p = schema.feedProducts;
     const feed = eq(p.feedId, feedId);
     const brands = await tx.selectDistinct({ v: p.brand }).from(p).where(feed).orderBy(asc(p.brand));
-    const categories = await tx.selectDistinct({ v: p.category }).from(p).where(feed).orderBy(asc(p.category));
     const vats = await tx.selectDistinct({ v: p.vat }).from(p).where(feed).orderBy(asc(p.vat));
     const currencies = await tx.selectDistinct({ v: p.currency }).from(p).where(feed).orderBy(asc(p.currency));
     const minOrders = await tx.selectDistinct({ v: p.minOrder }).from(p).where(feed).orderBy(asc(p.minOrder));
@@ -390,7 +389,7 @@ export async function getFeedProductFacets(tenantId: string, feedId: string): Pr
     const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
     const b = (bRows as Record<string, unknown>[])[0] ?? {};
     return {
-      brands: clean(brands), categories: clean(categories), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
+      brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
       priceBounds: { min: Math.floor(Number(b.plo ?? 0)), max: Math.ceil(Number(b.phi ?? 0)) },
       stockBounds: { min: Math.floor(Number(b.slo ?? 0)), max: Math.ceil(Number(b.shi ?? 0)) },
     };
@@ -492,7 +491,7 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
   if (search) conds.push(ilike(p.name, `%${search}%`));
   if (f.name) conds.push(ilike(p.name, `%${f.name}%`));
   if (f.brand) conds.push(eq(p.brand, f.brand));
-  if (f.category) conds.push(eq(p.category, f.category));
+  if (f.category) conds.push(ilike(p.category, `%${f.category}%`)); // serbest metin: kategori içinde ara (hiyerarşik/virgüllü değerlerde alt başlık yakalar)
   if (f.noImages) conds.push(sql`jsonb_array_length(${p.images}) = 0`);
   if (f.sku) conds.push(ilike(p.sku, `%${f.sku}%`));
   if (f.gtin) conds.push(ilike(p.gtin, `%${f.gtin}%`));
@@ -546,7 +545,6 @@ export async function getAllFeedProductFacets(tenantId: string): Promise<PoolFac
   return withTenant(tenantId, async (tx) => {
     const p = schema.feedProducts, sf = schema.supplierFeeds, s = schema.suppliers;
     const brands = await tx.selectDistinct({ v: p.brand }).from(p).orderBy(asc(p.brand));
-    const categories = await tx.selectDistinct({ v: p.category }).from(p).orderBy(asc(p.category));
     const vats = await tx.selectDistinct({ v: p.vat }).from(p).orderBy(asc(p.vat));
     const currencies = await tx.selectDistinct({ v: p.currency }).from(p).orderBy(asc(p.currency));
     const minOrders = await tx.selectDistinct({ v: p.minOrder }).from(p).orderBy(asc(p.minOrder));
@@ -564,7 +562,7 @@ export async function getAllFeedProductFacets(tenantId: string): Promise<PoolFac
     const b = (bRows as Record<string, unknown>[])[0] ?? {};
     const clean = <T,>(rows: { v: T | null }[]) => rows.map((r) => r.v).filter((v): v is T => v != null && v !== "");
     return {
-      brands: clean(brands), categories: clean(categories), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
+      brands: clean(brands), vats: clean(vats), currencies: clean(currencies), minOrders: clean(minOrders), stockUnits: clean(stockUnits),
       suppliers: suppliers as { id: string; name: string }[], feeds: feeds as { id: string; name: string; supplierId: string }[],
       priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) },
       stockBounds: { min: Math.floor(Number(b.slo ?? 0)), max: Math.ceil(Number(b.shi ?? 0)) },

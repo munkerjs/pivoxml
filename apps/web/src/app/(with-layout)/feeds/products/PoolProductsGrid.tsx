@@ -159,7 +159,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
       </div>
       <Field label="Kaynak Tipi"><SearchSelect value={draft.sourceType} onChange={(v) => set("sourceType", v)} options={[{ value: "xml", label: "XML" }, { value: "scraper", label: "Scraper" }]} /></Field>
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
-      <Field label="Kategori"><SearchSelect value={draft.category} onChange={(v) => set("category", v)} options={opts(facets.categories)} /></Field>
+      <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} placeholder="kategori içinde ara…" /></Field>
       <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceChange} onChange={(v) => set("priceChange", v)} options={[{ value: "drop", label: "Fiyatı düşenler" }, { value: "rise", label: "Fiyatı artanlar" }, { value: "any", label: "Fiyatı değişenler" }]} allLabel="Tümü" /></Field>
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
       <div className="grid grid-cols-2 gap-3">
