@@ -15,7 +15,7 @@ export {
 export type { PackageRow, PackageInput, PackagesPageQuery } from "./packages";
 export { getCustomPricing, setCustomPricing, computeCustomMonthlyTry, customQtyToLimits, customSelectionToModules, DEFAULT_CUSTOM_PRICING } from "./custom-pricing";
 export type { CustomPricingConfig, CustomPricingDim, CustomPricingModule } from "./custom-pricing";
-export { parseTcmbUsdTry, convertUsdToTry, getTryRate, parseTcmbRate, getTcmbRate } from "./fx";
+export { parseTcmbUsdTry, convertUsdToTry, getTryRate, parseTcmbRate, getTcmbRate, getTcmbRates } from "./fx";
 export { isDiscountActive, priceForCycle } from "./pricing";
 export type { CyclePricing } from "./pricing";
 export { listSuppliersPage, createSupplier, updateSupplier, deleteSuppliers, getSupplier, countSuppliers } from "./suppliers";

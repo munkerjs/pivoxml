@@ -44,3 +44,21 @@ export async function getTcmbRate(code: string, fetchImpl: typeof fetch = fetch)
   if (!res.ok) throw new Error(`TCMB ${res.status}`);
   return parseTcmbRate(await res.text(), code);
 }
+
+/**
+ * Canlı TCMB kurları — XML'i BİR kez çekip istenen kodların TRY karşılığını döndürür (ör. USD/EUR/GBP).
+ * Feed motoru bunu kullanır: eskiden yalnız USD çekiliyordu → EUR/GBP ürünlerde priceConverted BOŞ kalıyordu.
+ * Ağ/HTTP hatasında THROW eder (çağıran catch'ler → dönüşüm boş, eski davranış). Tek bir kod XML'de yoksa
+ * o kod ATLANIR (diğerleri döner). TRY her zaman 1.
+ */
+export async function getTcmbRates(codes: string[], fetchImpl: typeof fetch = fetch): Promise<Record<string, number>> {
+  const res = await fetchImpl(TCMB_URL, { headers: { "user-agent": "Mozilla/5.0 (compatible; VelocityBot/1.0)" } });
+  if (!res.ok) throw new Error(`TCMB ${res.status}`);
+  const xml = await res.text();
+  const out: Record<string, number> = {};
+  for (const code of codes) {
+    if (code === "TRY") { out.TRY = 1; continue; }
+    try { out[code] = parseTcmbRate(xml, code); } catch { /* bu kod XML'de yok → atla */ }
+  }
+  return out;
+}

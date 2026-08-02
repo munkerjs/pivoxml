@@ -1,5 +1,5 @@
 import {
-  getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTryRate,
+  getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
@@ -87,7 +87,8 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     } else if (feed.fxSource === "xml") {
       fxAttrs = { usd: feed.fxXmlUsdAttr, eur: feed.fxXmlEurAttr, gbp: feed.fxXmlGbpAttr };
     } else {
-      try { rates.USD = (await getTryRate()).rate; } catch { /* kur yoksa dönüşüm boş kalır */ }
+      // TCMB (auto): USD + EUR + GBP hepsini tek çekişte al. (Eskiden yalnız USD alınıyordu → EUR/GBP ürünlerde TL boş kalıyordu.)
+      try { Object.assign(rates, await getTcmbRates(["USD", "EUR", "GBP"])); } catch { /* kur yoksa dönüşüm boş kalır */ }
     }
 
     const totalBytes = Number(res.headers.get("content-length") || 0);

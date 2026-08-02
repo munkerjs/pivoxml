@@ -1,7 +1,7 @@
 "use server";
 import {
   tenantHasModule, getLatestFeedRun, getLastSuccessfulReadCount, requestCancelLatestRun, type FeedRunRow,
-  getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTryRate, getSupplier,
+  getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTcmbRates, getSupplier,
   diagnoseProduct, mapProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
   getFeedProductTabCounts, listPublishedMscIdsByFeed, convertFeedFixedZeroToPercent,
 } from "@velocity/db";
@@ -84,7 +84,8 @@ export async function inspectProduct(feedId: string, matchValueInput: string): P
   } else if (feed.fxSource === "xml") {
     fxAttrs = { usd: feed.fxXmlUsdAttr, eur: feed.fxXmlEurAttr, gbp: feed.fxXmlGbpAttr };
   } else {
-    try { rates.USD = (await getTryRate()).rate; } catch { /* kur yoksa dönüşüm boş */ }
+    // TCMB (auto): USD + EUR + GBP hepsini tek çekişte al (eskiden yalnız USD → EUR/GBP ürünlerde TL boş).
+    try { Object.assign(rates, await getTcmbRates(["USD", "EUR", "GBP"])); } catch { /* kur yoksa dönüşüm boş */ }
   }
 
   // Canlı XML'i akışla oku; eşleşen ürün düğümünü yakala.
