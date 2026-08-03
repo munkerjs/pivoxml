@@ -78,8 +78,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   const [chartMetric, setChartMetric] = useState<MetricKey>("revenue");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("30") }));
-  const [rangePreset, setRangePreset] = useState<RangePreset>("30");
+  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("month") }));
+  const [rangePreset, setRangePreset] = useState<RangePreset>("month");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showChart, setShowChart] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: true });
@@ -219,7 +219,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
         </div>}>
         <div className="grid grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
+            <Field label="Menşe"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
             <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
           </div>
           <Field label="Kanal (Site / Pazaryeri)"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>
@@ -280,6 +280,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                 <input type="checkbox" className="size-4 accent-primary align-middle" checked={allWooSelected} disabled={wooIds.length === 0} onChange={toggleAll} title="Woo siparişlerini seç" />
               </th>
               <th className="px-3 py-1.5 font-medium">Kanal</th>
+              <th className="px-3 py-1.5 font-medium">Menşe</th>
               <th className="px-3 py-1.5 font-medium">Sipariş</th>
               <Th k="customer" sort={sort} onSort={toggleSort}>Müşteri</Th>
               <Th k="status" sort={sort} onSort={toggleSort}>Durum</Th>
@@ -290,8 +291,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
             </tr>
           </thead>
           <tbody>
-            {loading && rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
-            {!loading && rows.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı. &quot;Şimdi Senkronla&quot; ile kanallardan çekin.</td></tr>}
+            {loading && rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto size-5 animate-spin" /></td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={10} className="px-3 py-10 text-center text-muted-foreground">Sipariş bulunamadı. &quot;Şimdi Senkronla&quot; ile kanallardan çekin.</td></tr>}
             {rows.map((o) => {
               const st = STATUS[o.normalizedStatus];
               const ch = o.channelId ? chMap.get(o.channelId) : undefined;
@@ -304,10 +305,10 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                     {woo && <input type="checkbox" className="size-4 accent-primary align-middle" checked={selected.has(o.id)} onChange={() => toggleOne(o.id)} />}
                   </td>
                   <td className="px-3 py-1.5">
-                    <div className="flex items-center gap-1.5">
-                      {mp && o.channelId ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{ch?.name ?? SRC[o.source]}</Link> : (ch?.name ?? SRC[o.source])}
-                      <Badge variant={mp ? "secondary" : "outline"}>{SRC[o.source] ?? o.source}</Badge>
-                    </div>
+                    {mp && o.channelId ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{ch?.name ?? SRC[o.source]}</Link> : (ch?.name ?? SRC[o.source])}
+                  </td>
+                  <td className="px-3 py-1.5">
+                    <Badge variant={mp ? "secondary" : "outline"}>{SRC[o.source] ?? o.source}</Badge>
                   </td>
                   <td className="px-3 py-1.5">
                     {o.readOnly || o.source !== "woocommerce"
