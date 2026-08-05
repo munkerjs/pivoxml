@@ -28,6 +28,24 @@ interface Channel { id: string; name: string; type: string }
 
 const SRC: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
 const isMp = (s: string) => s === "trendyol" || s === "hepsiburada" || s === "n11";
+
+/** Menşe (trafik kaynağı) etiketi — WooCommerce Order Attribution meta'sından (source_type/utm_source/utm_medium). */
+function originLabel(o: OrderPoolRow): string | null {
+  const st = (o.attrSourceType ?? "").toLowerCase();
+  const rawSrc = o.attrSource ?? "";
+  const med = (o.attrMedium ?? "").toLowerCase();
+  if (!st && !rawSrc && !med) return null; // attribution yok (pazaryeri vb.)
+  const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const src = rawSrc && rawSrc !== "(direct)" && rawSrc !== "(none)" ? cap(rawSrc) : "";
+  if (st === "typein" || rawSrc === "(direct)") return "Doğrudan";
+  if (st === "admin" || st === "web_admin") return "Panel";
+  if (st === "mobile_app") return "Mobil Uygulama";
+  if (med === "cpc" || med === "ppc" || med === "paid") return `${src || "Reklam"} · CPC`;
+  if (st === "organic") return `${src || "Arama"} · Organik`;
+  if (st === "referral") return src ? `Referans: ${src}` : "Referans";
+  if (med === "email") return "E-posta";
+  return [src, med && med !== "(none)" ? cap(med) : ""].filter(Boolean).join(" · ") || null;
+}
 const STATUS: Record<OrderStatusKind, { label: string; variant: "success" | "secondary" | "destructive" | "outline" }> = {
   pending: { label: "Bekliyor", variant: "secondary" },
   processing: { label: "Hazırlanıyor", variant: "outline" },
@@ -219,7 +237,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
         </div>}>
         <div className="grid grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Menşe"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
+            <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
             <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
           </div>
           <Field label="Kanal (Site / Pazaryeri)"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>
@@ -305,10 +323,13 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                     {woo && <input type="checkbox" className="size-4 accent-primary align-middle" checked={selected.has(o.id)} onChange={() => toggleOne(o.id)} />}
                   </td>
                   <td className="px-3 py-1.5">
-                    {mp && o.channelId ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{ch?.name ?? SRC[o.source]}</Link> : (ch?.name ?? SRC[o.source])}
+                    <div className="flex items-center gap-1.5">
+                      {mp && o.channelId ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{ch?.name ?? SRC[o.source]}</Link> : (ch?.name ?? SRC[o.source])}
+                      <Badge variant={mp ? "secondary" : "outline"}>{SRC[o.source] ?? o.source}</Badge>
+                    </div>
                   </td>
                   <td className="px-3 py-1.5">
-                    <Badge variant={mp ? "secondary" : "outline"}>{SRC[o.source] ?? o.source}</Badge>
+                    {(() => { const lbl = originLabel(o); return lbl ? <span className="text-xs">{lbl}</span> : <span className="text-muted-foreground">—</span>; })()}
                   </td>
                   <td className="px-3 py-1.5">
                     {o.readOnly || o.source !== "woocommerce"
