@@ -82,10 +82,10 @@ const PAGE_SIZE = 25;
 
 interface Filters {
   source: string; status: string; channelId: string; min: string; max: string; from: string; to: string; search: string;
-  customer: string; email: string; phone: string; taxId: string; orderNo: string; onlyProfit: boolean; poolProfit: boolean;
+  customer: string; email: string; phone: string; taxId: string; orderNo: string; origin: string; onlyProfit: boolean; poolProfit: boolean;
 }
 // poolProfit varsayılan AÇIK: bekleme havuzu eşleşmeleri de kâra sayılır.
-const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", onlyProfit: false, poolProfit: true };
+const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", origin: "", onlyProfit: false, poolProfit: true };
 
 export function AllOrders({ channels, portalEnabled = false }: { channels: Channel[]; portalEnabled?: boolean }) {
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
@@ -124,8 +124,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
     customerName: f.customer || undefined, customerEmail: f.email || undefined,
     customerPhone: f.phone || undefined, customerTaxId: f.taxId || undefined,
     orderNumber: f.orderNo || undefined, onlyProfit: f.onlyProfit || undefined,
-    excludePoolProfit: f.poolProfit ? undefined : true,
-  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.onlyProfit, f.poolProfit]);
+    excludePoolProfit: f.poolProfit ? undefined : true, origin: f.origin || undefined,
+  }), [f.source, f.status, f.channelId, f.from, f.to, f.min, f.max, f.customer, f.email, f.phone, f.taxId, f.orderNo, f.origin, f.onlyProfit, f.poolProfit]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -184,7 +184,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
     setBulkStatus(""); load();
   };
 
-  const activeCount = (["source", "status", "channelId", "min", "max", "customer", "email", "phone", "taxId", "orderNo", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
+  const activeCount = (["source", "status", "channelId", "min", "max", "customer", "email", "phone", "taxId", "orderNo", "origin", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -238,6 +238,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
         <div className="grid grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Kaynak"><SearchSelect value={f.source} onChange={(v) => set("source", v)} options={[...new Set(channels.map((c) => c.type))].map((t) => ({ value: t, label: SRC[t] ?? t }))} /></Field>
+            <Field label="Menşe (trafik kaynağı)"><Input value={f.origin} onChange={(e) => set("origin", e.target.value)} placeholder="google, cpc, organic, doğrudan…" /></Field>
             <Field label="Durum"><SearchSelect value={f.status} onChange={(v) => set("status", v)} options={STATUS_KEYS.map((s) => ({ value: s, label: STATUS[s].label }))} /></Field>
           </div>
           <Field label="Kanal (Site / Pazaryeri)"><SearchSelect value={f.channelId} onChange={(v) => set("channelId", v)} options={channels.map((c) => ({ value: c.id, label: `${c.name}${isMp(c.type) ? " (Pazaryeri)" : ""}` }))} /></Field>

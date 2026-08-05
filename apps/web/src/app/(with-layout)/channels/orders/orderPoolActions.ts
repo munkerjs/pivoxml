@@ -20,7 +20,7 @@ export interface OrderGridFilters {
   source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
   from?: string; to?: string; minAmount?: string; maxAmount?: string;
   customerName?: string; customerEmail?: string; customerPhone?: string; customerTaxId?: string;
-  orderNumber?: string; onlyProfit?: boolean; excludePoolProfit?: boolean;
+  orderNumber?: string; onlyProfit?: boolean; excludePoolProfit?: boolean; origin?: string;
 }
 function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
   return {
@@ -31,7 +31,7 @@ function toFilters(f: OrderGridFilters, search?: string): OrderPoolFilters {
     maxAmount: f.maxAmount ? parseFloat(f.maxAmount) : undefined,
     customerName: f.customerName, customerEmail: f.customerEmail, customerPhone: f.customerPhone, customerTaxId: f.customerTaxId,
     orderNumber: f.orderNumber, hasProfit: f.onlyProfit || undefined, excludePoolProfit: f.excludePoolProfit || undefined,
-    search: search || undefined,
+    origin: f.origin, search: search || undefined,
   };
 }
 

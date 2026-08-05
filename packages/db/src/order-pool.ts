@@ -49,7 +49,7 @@ export interface OrderPoolFilters {
   source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
   from?: Date; to?: Date; minAmount?: number; maxAmount?: number; search?: string;
   customerName?: string; customerEmail?: string; customerPhone?: string; customerTaxId?: string;
-  orderNumber?: string; minProfit?: number; hasProfit?: boolean;
+  orderNumber?: string; minProfit?: number; hasProfit?: boolean; origin?: string;
   /** true → bekleme-havuzu kaynaklı kâr sayılmaz (kâr toplamı + "kârlı" yalnız MSC eşleşmesi). */
   excludePoolProfit?: boolean;
 }
@@ -125,6 +125,14 @@ function filterConds(o: typeof schema.orders, f: OrderPoolFilters): SQL[] {
   if (f.customerPhone?.trim()) c.push(ilike(o.customerPhone, `%${f.customerPhone.trim()}%`));
   if (f.customerTaxId?.trim()) c.push(ilike(o.customerTaxId, `%${f.customerTaxId.trim()}%`));
   if (f.orderNumber?.trim()) c.push(or(ilike(o.orderNumber, `%${f.orderNumber.trim()}%`), ilike(o.externalOrderNo, `%${f.orderNumber.trim()}%`))!);
+  // Menşe (trafik kaynağı) — raw.attribution (t/s/m) içinde serbest metin; TR eş anlamlıları da eşleştir.
+  if (f.origin?.trim()) {
+    const raw = f.origin.trim().toLowerCase();
+    const syn: Record<string, string> = { organik: "organic", "doğrudan": "typein", dogrudan: "typein", direkt: "direct", reklam: "cpc", referans: "referral", eposta: "email", "e-posta": "email" };
+    const terms = [...new Set([raw, syn[raw]].filter(Boolean))] as string[];
+    const concat = sql`(coalesce(${o.raw}->'attribution'->>'t','') || ' ' || coalesce(${o.raw}->'attribution'->>'s','') || ' ' || coalesce(${o.raw}->'attribution'->>'m',''))`;
+    c.push(or(...terms.map((t) => sql`${concat} ilike ${"%" + t + "%"}`))!);
+  }
   if (f.minProfit != null) c.push(gte(o.profitTotal, String(f.minProfit)));
   // Havuz-dışı: yalnız MSC eşleşmesini kâr say (pool kaynaklı kârı yok say).
   const profitOk = f.excludePoolProfit ? sql`${o.profitTotal} is not null and ${o.profitSource} <> 'pool'` : sql`${o.profitTotal} is not null`;
