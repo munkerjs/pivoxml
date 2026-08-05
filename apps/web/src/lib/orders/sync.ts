@@ -38,6 +38,16 @@ function wooTaxId(o: Record<string, unknown>): string | null {
   return v == null || v === "" ? null : String(v).trim();
 }
 
+/** Woo Order Attribution (menşe/trafik kaynağı) — _wc_order_attribution_* meta'sından. Yoksa null. */
+function wooAttribution(o: Record<string, unknown>): { t: string; s: string; m: string } | null {
+  const meta = (o.meta_data as { key?: string; value?: unknown }[] | undefined) ?? [];
+  const get = (k: string) => { const h = meta.find((mm) => mm.key === k); return h?.value != null ? String(h.value).trim() : ""; };
+  const t = get("_wc_order_attribution_source_type");
+  const s = get("_wc_order_attribution_utm_source");
+  const m = get("_wc_order_attribution_utm_medium");
+  return t || s || m ? { t, s, m } : null;
+}
+
 const WOO_PAGES = 3; // sayfa başına 100 → son penceredeki ≤300 sipariş (upsert güvenli)
 
 /** Woo REST sipariş nesnesi → havuz girdisi (fetchWooOrders + webhook ortak). */
@@ -49,7 +59,7 @@ export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
     total: String(o.total ?? ""), currency: String(o.currency ?? "TRY"),
     customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
     email: String(b?.email ?? ""), date: String(o.date_created ?? ""),
-    phone: b?.phone ?? null, taxId: wooTaxId(o),
+    phone: b?.phone ?? null, taxId: wooTaxId(o), attribution: wooAttribution(o),
     items: li.map((l) => ({
       productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
       qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,

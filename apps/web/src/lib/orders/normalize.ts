@@ -64,6 +64,7 @@ export interface NormalizedOrder {
 export interface WooOrderInput {
   id: number; number: string; status: string; total: string; currency: string;
   customer: string; email: string; date: string; phone?: string | null; taxId?: string | null;
+  attribution?: { t: string; s: string; m: string } | null; // Menşe (WC Order Attribution) — raw'da saklanır
   items?: { productId: number; sku: string; qty: number; total: number }[];
 }
 

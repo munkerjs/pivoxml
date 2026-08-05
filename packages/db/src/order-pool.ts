@@ -146,10 +146,10 @@ const LIST_COLS = {
   commissionTotal: schema.orders.commissionTotal, shippingCost: schema.orders.shippingCost, profitSource: schema.orders.profitSource,
   cargoProvider: schema.orders.cargoProvider, cargoTrackingNumber: schema.orders.cargoTrackingNumber, readOnly: schema.orders.readOnly,
   syncedAt: schema.orders.syncedAt, createdAt: schema.orders.createdAt,
-  // Menşe (trafik kaynağı) — WooCommerce Order Attribution meta'sından çıkarılır (raw.meta_data). Woo dışı sipariş → null.
-  attrSourceType: sql<string | null>`(select el->>'value' from jsonb_array_elements(case when jsonb_typeof(${schema.orders.raw}->'meta_data')='array' then ${schema.orders.raw}->'meta_data' else '[]'::jsonb end) el where el->>'key' = '_wc_order_attribution_source_type' limit 1)`,
-  attrSource: sql<string | null>`(select el->>'value' from jsonb_array_elements(case when jsonb_typeof(${schema.orders.raw}->'meta_data')='array' then ${schema.orders.raw}->'meta_data' else '[]'::jsonb end) el where el->>'key' = '_wc_order_attribution_utm_source' limit 1)`,
-  attrMedium: sql<string | null>`(select el->>'value' from jsonb_array_elements(case when jsonb_typeof(${schema.orders.raw}->'meta_data')='array' then ${schema.orders.raw}->'meta_data' else '[]'::jsonb end) el where el->>'key' = '_wc_order_attribution_utm_medium' limit 1)`,
+  // Menşe (trafik kaynağı) — senkronda WC Order Attribution meta'sından çıkarılıp raw.attribution'a yazılır ({t,s,m}). Woo dışı/eski sipariş → null.
+  attrSourceType: sql<string | null>`${schema.orders.raw}->'attribution'->>'t'`,
+  attrSource: sql<string | null>`${schema.orders.raw}->'attribution'->>'s'`,
+  attrMedium: sql<string | null>`${schema.orders.raw}->'attribution'->>'m'`,
 } as const;
 
 const SORT_COLS = {
