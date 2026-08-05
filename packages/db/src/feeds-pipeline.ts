@@ -75,7 +75,7 @@ export function applyFinance(product: Record<string, string>, fallbackCurrency: 
   p.currency = cur;
   // numStrOrNull TR/EN karışık formatı doğru çözer ("1.234,56" -> 1234.56). Ham replace(",",".")
   // yalnız İLK virgülü çevirip binlik-ayraçlı fiyatı ~1000 kat küçük okuyordu (priceConverted/fx_rate bozuluyordu).
-  const price = parseFloat(numStrOrNull(p.price) ?? "0") || 0;
+  const price = parseFloat(numStrOrNull(p.price, { money: true }) ?? "0") || 0;
   const rate = cur === "TRY" ? 1 : (rates[cur] ?? 0);
   p.priceConverted = cur === "TRY" ? String(price) : (rate ? String(Math.round(price * rate * 100) / 100) : "");
   expandCombinedDiscounts(p);
@@ -118,7 +118,7 @@ const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
 /** Numeric kolonlara giden ham metni güvenli ondalık string'e çevirir (yoksa null → PG cast hatası olmaz).
  *  "199,90 TL" → "199.9", "1.234,56" → "1234.56", "1,299.00" → "1299", "N/A" → null.
  *  DB'de numeric ama XML'de çoğu zaman string/biçimli geldiğinden sisteme otomatik anlatır. */
-export function numStrOrNull(v?: string | null): string | null {
+export function numStrOrNull(v?: string | null, opts?: { money?: boolean }): string | null {
   if (v == null) return null;
   let s = String(v).trim();
   if (s === "") return null;
@@ -130,14 +130,22 @@ export function numStrOrNull(v?: string | null): string | null {
     if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
     else s = s.replace(/,/g, "");
   } else if (lastComma > -1) {
-    s = s.replace(",", "."); // yalnız virgül → TR ondalık
+    // yalnız virgül. PARA + son grup 3 hane → binlik ("1,679"→1679); değilse TR ondalık ("199,90"→199.9).
+    if (opts?.money && s.slice(lastComma + 1).length === 3) s = s.replace(/,/g, "");
+    else s = s.replace(",", ".");
+  } else if (lastDot > -1 && opts?.money) {
+    // yalnız nokta + PARA: son grup 3 hane VEYA birden çok nokta → BİNLİK ayıracı ("1.679 TRY"→1679,
+    // "1.234.567"→1234567). 1-2 hane → ondalık ("199.90"→199.9). NOT: para-dışı (ağırlık "1.500"=1.5 kg)
+    // dokunulmaz — o yüzden bu dal yalnız money=true'da çalışır.
+    if (s.split(".").length > 2 || s.slice(lastDot + 1).length === 3) s = s.replace(/\./g, "");
   }
   const parts = s.split(".");
   if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1]; // fazladan nokta = binlik
   const n = parseFloat(s);
   return isFinite(n) ? String(n) : null;
 };
-const iOrNull = (v?: string) => { const s = numStrOrNull(v); return s == null ? null : Math.trunc(parseFloat(s)); };
+// Tam sayı alanları (stok/min/max) ASLA ondalık olmaz → ayıraç daima binliktir (money:true): "1.500" → 1500.
+const iOrNull = (v?: string) => { const s = numStrOrNull(v, { money: true }); return s == null ? null : Math.trunc(parseFloat(s)); };
 const snap = (p: Record<string, string>): ProductSnapshot => ({ name: sOrNull(p.name), sku: sOrNull(p.sku), price: sOrNull(p.price), stock: sOrNull(p.stock), currency: sOrNull(p.currency), stockUnit: sOrNull(p.stockUnit), vat: sOrNull(p.vat) });
 const EMPTY_SNAP: ProductSnapshot = { name: null, sku: null, price: null, stock: null, currency: null, stockUnit: null, vat: null };
 
@@ -159,7 +167,7 @@ export function evaluateProduct(
   if (mapped.missingField) {
     return {
       kind: "partial", matchValue, ref, snapshot: snap(fin), missingField: mapped.missingField,
-      price: numStrOrNull(fin.price), priceConverted: numStrOrNull(fin.priceConverted), stock: iOrNull(fin.stock),
+      price: numStrOrNull(fin.price, { money: true }), priceConverted: numStrOrNull(fin.priceConverted, { money: true }), stock: iOrNull(fin.stock),
     };
   }
   // Değişiklik tespiti (dataHash): priceConverted (kur türevli TRY) DAHİL. Eskiden dışlanıyordu ki
@@ -183,11 +191,11 @@ export function evaluateProduct(
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     sefUrl: sOrNull(fin.sefUrl), metaTitle: sOrNull(fin.metaTitle), metaDescription: sOrNull(fin.metaDescription),
-    price: numStrOrNull(fin.price), priceConverted: numStrOrNull(fin.priceConverted), currency: sOrNull(fin.currency),
+    price: numStrOrNull(fin.price, { money: true }), priceConverted: numStrOrNull(fin.priceConverted, { money: true }), currency: sOrNull(fin.currency),
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
     stockUnit: sOrNull(fin.stockUnit), en: numStrOrNull(fin.en), boy: numStrOrNull(fin.boy), yukseklik: numStrOrNull(fin.yukseklik),
-    genislik: numStrOrNull(fin.genislik), weight: numStrOrNull(fin.weight), extraShipping: numStrOrNull(fin.extraShipping),
-    discount1: numStrOrNull(fin.discount1), discount2: numStrOrNull(fin.discount2), discount3: numStrOrNull(fin.discount3), discount4: numStrOrNull(fin.discount4), discount5: numStrOrNull(fin.discount5),
+    genislik: numStrOrNull(fin.genislik), weight: numStrOrNull(fin.weight), extraShipping: numStrOrNull(fin.extraShipping, { money: true }),
+    discount1: numStrOrNull(fin.discount1, { money: true }), discount2: numStrOrNull(fin.discount2, { money: true }), discount3: numStrOrNull(fin.discount3, { money: true }), discount4: numStrOrNull(fin.discount4, { money: true }), discount5: numStrOrNull(fin.discount5, { money: true }),
     images: mapped.images, status: true, customValues: Object.keys(customValues).length ? customValues : undefined, dataHash: dataHash(hashSrc, mapped.images),
   };
   return { kind: "ready", input };
