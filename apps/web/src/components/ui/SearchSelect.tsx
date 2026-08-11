@@ -59,16 +59,20 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
       if (e.target instanceof Node && popRef.current?.contains(e.target)) return;
       place();
     };
-    const onResize = () => { setOpen(false); setQ(""); };
-    document.addEventListener("mousedown", onDown);
+    // Resize'da KAPATMA (mobilde klavye açılınca resize tetiklenir → liste hemen kapanırdı) — sadece yeniden konumla.
+    const onResize = () => { place(); };
+    document.addEventListener("pointerdown", onDown);
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", onResize);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", onResize);
     };
   }, [open]);
+
+  // Masaüstünde (fare varken) arama kutusuna otomatik odaklan; dokunmatikte odaklama → sanal klavye açılmasın.
+  const finePointer = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
 
   return (
     <>
@@ -82,7 +86,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
           className="rounded-md border bg-popover shadow-md">
           <div className="flex items-center gap-1.5 border-b px-2 py-1.5">
             <Search className="size-3.5 text-muted-foreground" />
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="w-full bg-transparent text-sm outline-none" />
+            <input autoFocus={finePointer} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="w-full bg-transparent text-sm outline-none" />
           </div>
           <div className="max-h-56 overflow-auto overscroll-contain p-1">
             <button type="button" onClick={() => pick("")}
