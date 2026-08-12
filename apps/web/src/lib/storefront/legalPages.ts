@@ -49,6 +49,81 @@ function companyBlock(c: StoreCompany, storeName: string): string {
   return `<ul>${rows.join("")}</ul>`;
 }
 
+// Satıcı bloğu — {{satici_*}} eklenti tarafından (vst_settings['seller']) doldurulur; boş kalanlar gizlenmez ama
+// panelden satıcı bilgisi girilince dolar. Alıcı ({{fatura_*}}) + ürün tablosu ({{urun_tablosu}}) checkout/sepetten.
+const SELLER_BLOCK = `<table style="width:100%;border-collapse:collapse">
+<tr><td style="width:220px"><strong>Unvan</strong></td><td>{{satici_unvan}}</td></tr>
+<tr><td><strong>Adres</strong></td><td>{{satici_adres}}</td></tr>
+<tr><td><strong>Telefon</strong></td><td>{{satici_telefon}}</td></tr>
+<tr><td><strong>MERSİS No</strong></td><td>{{satici_mersis}}</td></tr>
+<tr><td><strong>Vergi Dairesi / No</strong></td><td>{{satici_vergi_dairesi}} / {{satici_vergi_no}}</td></tr>
+<tr><td><strong>E-Posta</strong></td><td>{{satici_eposta}}</td></tr>
+<tr><td><strong>Web Sitesi</strong></td><td>{{satici_web}}</td></tr>
+<tr><td><strong>Çağrı Merkezi</strong></td><td>{{satici_cagri_merkezi}}</td></tr>
+<tr><td><strong>İade Kargo Firmaları</strong></td><td>{{satici_iade_kargo}}</td></tr>
+</table>`;
+const BUYER_BLOCK = `<table style="width:100%;border-collapse:collapse">
+<tr><td style="width:220px"><strong>Adı Soyadı / Unvanı</strong></td><td>{{fatura_adi}} {{fatura_soyadi}} {{fatura_sirket}}</td></tr>
+<tr><td><strong>Adres</strong></td><td>{{fatura_adres_1}} {{fatura_ilce}} / {{fatura_il}}</td></tr>
+<tr><td><strong>Telefon</strong></td><td>{{fatura_telefon}}</td></tr>
+<tr><td><strong>E-Posta</strong></td><td>{{fatura_eposta}}</td></tr>
+</table>`;
+const ORDER_BLOCK = `{{urun_tablosu}}
+<table style="width:100%;border-collapse:collapse;margin-top:10px">
+<tr><td style="width:60%"><strong>Ara Toplam (KDV Dahil)</strong></td><td style="text-align:right">{{ara_toplam}}</td></tr>
+<tr><td><strong>Kargo Bedeli</strong></td><td style="text-align:right">{{kargo_ucreti}}</td></tr>
+<tr><td><strong>Toplam Satış Tutarı (KDV Dahil)</strong></td><td style="text-align:right"><strong>{{toplam_tutar}}</strong></td></tr>
+</table>`;
+
+const MESAFELI_TEMPLATE = `
+<h3>1. TARAFLAR</h3>
+<p>İşbu sözleşme, aşağıda unvanı ve bilgileri belirtilen <strong>Satıcı</strong> ile işbu sözleşmeyi elektronik ortamda onaylayan <strong>Alıcı</strong> arasında, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği (RG: 27.11.2014/29188) hükümleri gereğince akdedilmiştir.</p>
+<h4>SATICI</h4>
+${SELLER_BLOCK}
+<h4>ALICI</h4>
+${BUYER_BLOCK}
+<h3>2. SÖZLEŞMENİN KONUSU VE KAPSAMI</h3>
+<p>İşbu sözleşmenin konusu, Alıcı'nın Satıcı'ya ait {{satici_web}} internet sitesi üzerinden elektronik ortamda sipariş verdiği, aşağıda nitelikleri ve satış fiyatı belirtilen ürün/ürünlerin satışı ve teslimi ile ilgili tarafların hak ve yükümlülüklerinin belirlenmesidir. Alıcı, ürünlerin temel nitelikleri, satış fiyatı, ödeme şekli, teslimat koşulları ve cayma hakkı gibi tüm ön bilgileri okuyup bilgi sahibi olduğunu ve elektronik ortamda teyit ettiğini kabul ve beyan eder.</p>
+<h3>3. SÖZLEŞME KONUSU ÜRÜN/ÜRÜNLERİN NİTELİKLERİ VE FİYATI</h3>
+${ORDER_BLOCK}
+<p>Satışı yapılan ürünler için ilan edilen fiyatlar KDV dahil satış fiyatlarıdır ve güncelleme yapılana kadar geçerlidir.</p>
+<h3>4. GENEL HÜKÜMLER</h3>
+<p>4.1. Alıcı, sözleşme konusu ürünü inceleyerek aldığını, tüm özellik ve niteliklerine vakıf olduğunu ve oluşabilecek ek hizmet bedellerini ödemeyi kabul ve beyan eder.</p>
+<p>4.2. Alıcı, beyan ettiği tüm bilgilerin doğru olduğunu, bilgilerin yanlış çıkması durumunda Satıcı'nın sorumluluğunun olmadığını kabul eder.</p>
+<p>4.3. Satıcı, siparişin kendisine ulaştığı andan itibaren edimini her hâlükârda 30 (otuz) günü geçmeyecek şekilde yerine getirir. Bu süre içinde edim yerine getirilemezse Alıcı sözleşmeyi feshedebilir.</p>
+<p>4.4. Alıcı, 14 (on dört) gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir.</p>
+<h3>5. TESLİMAT VE ÖDEME</h3>
+<p>5.1. Alıcı, ürünü teslim almadan önce kontrol edecek; hasarlı/ayıplı ürünü kargo şirketinden teslim almayacaktır. Teslim alınan ürünün hasarsız ve sağlam olduğu kabul edilir.</p>
+<p>5.2. Satıcı, ürünü sağlam, eksiksiz, siparişte belirtilen niteliklere uygun, varsa garanti belgeleriyle teslim etmekten sorumludur.</p>
+<p>5.3. Teslimat için işbu sözleşmenin elektronik onayı ve bedelin Alıcı'nın tercih ettiği ödeme şekliyle ödenmiş olması gerekir. Teslim tarihi, ödeme onayının gerçekleştiği anı esas alır.</p>
+<p>5.4. Ürün bedeline kargo ücreti dahil değildir. Toplu/ağır/desi oranı yüksek ürünlerde ek kargo ücreti talep edilebilir; oluşabilecek ek kargo, sipariş özetinde kargo bilgisi olarak görünür ve onaylanması durumunda faturaya yansıtılır.</p>
+<p>5.5. Alıcı 18 yaşından büyük olduğunu beyan eder.</p>
+<p>5.6. İade taleplerinde nakit iade yapılmaz; iade, ödemenin yapıldığı karta/hesaba banka üzerinden yapılır.</p>
+<h3>6. CAYMA HAKKI</h3>
+<p>6.1. Alıcı, ürünün kendisine veya gösterdiği adresteki kişiye tesliminden itibaren 14 (on dört) gün içinde hiçbir gerekçe göstermeksizin ve cezai şart ödemeksizin cayma hakkına sahiptir. İade teslimat masrafları Alıcı'ya aittir.</p>
+<p>6.2. Cayma hakkının kullanılması için aynı süre içinde Satıcı'ya bildirimde bulunulması ve ürünün kullanılmamış, tekrar satılabilir durumda olması şarttır. Fatura aslı ile birlikte iade edilmelidir.</p>
+<p>6.3. Cayma hakkı; kişiye özel hazırlanan ürünlerde, çabuk bozulabilen/son kullanma tarihi geçebilecek ürünlerde, ambalajı/mührü açılmış hijyenik ürünlerde, kopyalanabilir dijital ürünlerde ve mevzuatça istisna tanınan hallerde kullanılamaz.</p>
+<h3>7. UYUŞMAZLIKLARIN ÇÖZÜMÜ</h3>
+<p>İşbu sözleşmeden doğan uyuşmazlıklarda, her yıl ilgili Bakanlıkça ilan edilen parasal sınırlar dâhilinde Alıcı'nın yerleşim yerindeki veya ürünün satın alındığı yerdeki Tüketici Hakem Heyetleri veya Tüketici Mahkemeleri yetkilidir.</p>
+<h3>8. ONAY</h3>
+<p>Alıcı, işbu Mesafeli Satış Sözleşmesi'ni okuduğunu, anladığını ve tüm hükümleriyle kabul ettiğini elektronik ortamda onaylamakla beyan eder. <strong>Tarih:</strong> {{siparis_tarihi}}</p>`;
+
+const ONBILGI_TEMPLATE = `
+<h3>SATICI BİLGİLERİ</h3>
+${SELLER_BLOCK}
+<h3>ALICI BİLGİLERİ</h3>
+${BUYER_BLOCK}
+<h3>SÖZLEŞME KONUSU ÜRÜN/ÜRÜNLER VE FİYAT</h3>
+${ORDER_BLOCK}
+<p>Satışa sunulan ürünlerin fiyatları KDV dahildir. Fiyatlar güncelleme yapılana kadar geçerlidir.</p>
+<h3>TESLİMAT VE ÖDEME</h3>
+<p>Ürünler, sipariş onayının (ödeme onayı) ardından yasal süre içinde (en geç 30 gün) Alıcı'nın bildirdiği adrese kargo ile teslim edilir. Ürün bedeline kargo ücreti dahil değildir; toplu/ağır ürünlerde ek kargo ücreti sipariş özetinde belirtilir.</p>
+<h3>CAYMA HAKKI</h3>
+<p>Alıcı, teslim tarihinden itibaren 14 (on dört) gün içinde hiçbir gerekçe göstermeksizin cayma hakkını kullanabilir. Cayma bildirimi Satıcı'nın yukarıdaki iletişim bilgilerine yapılır. İade teslimat masrafları Alıcı'ya aittir. Cayma hakkının kullanılamayacağı ürünler Mesafeli Satış Sözleşmesi'nin 6.3. maddesinde belirtilmiştir.</p>
+<h3>ŞİKÂYET VE İTİRAZ</h3>
+<p>Alıcı, şikâyet ve itirazlarını yukarıdaki iletişim kanallarından Satıcı'ya iletebilir; ayrıca yasal parasal sınırlar dâhilinde yerleşim yerindeki Tüketici Hakem Heyeti veya Tüketici Mahkemesi'ne başvurabilir.</p>
+<p>İşbu Ön Bilgilendirme Formu, Alıcı tarafından elektronik ortamda okunup onaylanmıştır. <strong>Tarih:</strong> {{bugunun_tarihi}}</p>`;
+
 /** Kurumsal + yasal sayfa setini üret (Hakkımızda, İletişim, Mesafeli Satış, Ön Bilgilendirme, KVKK/Gizlilik, İade). */
 export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
   const { storeName, company: c } = input;
@@ -88,43 +163,13 @@ export function buildCorporatePages(input: CorporateInput): LegalPageDoc[] {
     slug: "mesafeli-satis-sozlesmesi",
     title: "Mesafeli Satış Sözleşmesi",
     wcPage: "terms",
-    content: pick("mesafeli-satis-sozlesmesi", `
-<h3>1. Taraflar</h3>
-<p>İşbu sözleşme, aşağıda bilgileri yer alan <strong>Satıcı</strong> ile ${h(input.storeUrl)} internet sitesinden alışveriş yapan <strong>Alıcı</strong> arasında, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümlerine uygun olarak düzenlenmiştir.</p>
-${companyBlock(c, storeName)}
-<h3>2. Konu</h3>
-<p>İşbu sözleşmenin konusu, Alıcı'nın Satıcı'ya ait ${h(storeName)} internet sitesinden elektronik ortamda siparişini verdiği ürün/ürünlerin satışı ve teslimi ile ilgili tarafların hak ve yükümlülüklerinin belirlenmesidir.</p>
-<h3>3. Sözleşme Konusu Ürün ve Ödeme Bilgileri</h3>
-<p>Ürün/ürünlerin cinsi, türü, miktarı, satış bedeli, ödeme şekli ve teslimat bilgileri sipariş özetinde ve sipariş onay e-postasında belirtildiği gibidir. Fiyatlara KDV dahildir.</p>
-<h3>4. Genel Hükümler</h3>
-<ul>
-<li>Alıcı, sözleşme konusu ürünün temel nitelikleri, satış fiyatı ve ödeme şekli ile teslimata ilişkin ön bilgileri okuyup bilgi sahibi olduğunu ve elektronik ortamda gerekli teyidi verdiğini kabul eder.</li>
-<li>Sözleşme konusu ürün, yasal 30 günlük süreyi aşmamak koşulu ile Alıcı'nın belirttiği adrese kargo firması aracılığıyla teslim edilir.</li>
-<li>Ürünün tesliminden sonra Alıcı'ya ait kredi kartının Alıcı'nın kusurundan kaynaklanmayan bir şekilde yetkisiz kişilerce haksız kullanılması durumunda ilgili banka mevzuatı geçerlidir.</li>
-</ul>
-<h3>5. Cayma Hakkı</h3>
-<p>Alıcı, sözleşme konusu ürünün kendisine veya gösterdiği adresteki kişiye tesliminden itibaren <strong>14 (on dört) gün</strong> içinde hiçbir gerekçe göstermeksizin ve cezai şart ödemeksizin cayma hakkına sahiptir. Cayma hakkının kullanımı için bu süre içinde Satıcı'ya yukarıdaki iletişim bilgilerinden yazılı olarak bildirimde bulunulması gerekir. Cayma hakkı kapsamındaki ürün iade koşulları <strong>İade ve İptal Koşulları</strong> sayfasında belirtilmiştir.</p>
-<h3>6. Cayma Hakkının Kullanılamayacağı Ürünler</h3>
-<p>Alıcı'nın istekleri doğrultusunda kişiye özel hazırlanan ürünler, hijyenik açıdan iadesi uygun olmayan (ambalajı açılmış) ürünler, hızlı bozulan veya son kullanma tarihi geçebilecek ürünler ile mevzuatça cayma hakkı istisnası tanınan ürünlerde cayma hakkı kullanılamaz.</p>
-<h3>7. Uyuşmazlıkların Çözümü</h3>
-<p>İşbu sözleşmeden doğabilecek uyuşmazlıklarda, Ticaret Bakanlığı'nca ilan edilen değere kadar Alıcı'nın yerleşim yerindeki Tüketici Hakem Heyetleri ile Tüketici Mahkemeleri yetkilidir.</p>
-<p><em>Bu metin bir şablondur; yayına almadan önce kendi ürün ve süreçlerinize göre gözden geçirin.</em></p>`),
+    content: pick("mesafeli-satis-sozlesmesi", MESAFELI_TEMPLATE),
   };
 
   const onbilgi: LegalPageDoc = {
     slug: "on-bilgilendirme",
     title: "Ön Bilgilendirme Formu",
-    content: pick("on-bilgilendirme", `
-<h3>Satıcı Bilgileri</h3>
-${companyBlock(c, storeName)}
-<h3>Sözleşme Konusu ve Ürün Bilgileri</h3>
-<p>Sözleşme konusu ürünün temel nitelikleri, tüm vergiler dahil satış fiyatı, ödeme ve teslimat bilgileri sipariş sayfasında ve sipariş özetinde yer almaktadır.</p>
-<h3>Teslimat</h3>
-<p>Ürünler, sipariş onayının ardından yasal süre içinde (en geç 30 gün) Alıcı'nın bildirdiği adrese kargo ile teslim edilir. Kargo ücreti ve varsa ücretsiz kargo koşulları sepet/ödeme adımında belirtilir.</p>
-<h3>Cayma Hakkı</h3>
-<p>Alıcı, teslim tarihinden itibaren <strong>14 gün</strong> içinde cayma hakkını kullanabilir. Cayma bildirimi Satıcı'nın iletişim bilgilerine yapılır. Cayma hakkının kullanılamayacağı ürünler Mesafeli Satış Sözleşmesi'nde belirtilmiştir.</p>
-<h3>Şikâyet ve İtiraz</h3>
-<p>Alıcı, şikâyet ve itirazlarını yukarıdaki iletişim kanallarından Satıcı'ya iletebilir; ayrıca yasal parasal sınırlar dâhilinde Tüketici Hakem Heyeti veya Tüketici Mahkemesi'ne başvurabilir.</p>`),
+    content: pick("on-bilgilendirme", ONBILGI_TEMPLATE),
   };
 
   const kvkk: LegalPageDoc = {

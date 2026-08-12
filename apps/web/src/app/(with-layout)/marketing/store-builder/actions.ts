@@ -552,6 +552,15 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
               social: bp.footer?.social ?? [],
             },
             header: { sticky: bp.header?.sticky ?? true, show_search: bp.header?.showSearch !== false, cats_label: "Tüm Kategoriler", search_placeholder: "Ürünleri ara" },
+            // Satıcı (firma) bilgileri → sözleşme motoru {{satici_*}} değişkenlerinde kullanılır.
+            seller: {
+              unvan: bp.company.legalName ?? "",
+              adres: [bp.company.address, bp.company.city].filter(Boolean).join(" / "),
+              telefon: bp.company.phone ?? "",
+              eposta: bp.company.email ?? "",
+              mersis: bp.company.mersis ?? "",
+              cagri_merkezi: bp.company.phone ?? "",
+            },
           } : {}),
           ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
           ...(design.faviconMediaId ? { favicon_media_id: design.faviconMediaId } : {}), // WP site_icon (sekme ikonu)

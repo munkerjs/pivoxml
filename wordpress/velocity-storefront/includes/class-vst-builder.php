@@ -623,6 +623,24 @@ class VST_Builder {
 			$applied[] = 'custom_css';
 		}
 
+		// SATICI (firma) bilgileri → vst_settings['seller'] — sözleşme motoru {{satici_*}} değişkenlerinde kullanır.
+		$seller = $r->get_param( 'seller' );
+		if ( is_array( $seller ) ) {
+			$vst = get_option( 'vst_settings', array() );
+			if ( ! is_array( $vst ) ) {
+				$vst = array();
+			}
+			$clean = array();
+			foreach ( array( 'unvan', 'adres', 'telefon', 'mersis', 'vergi_no', 'vergi_dairesi', 'eposta', 'web', 'cagri_merkezi', 'iade_kargo' ) as $k ) {
+				if ( isset( $seller[ $k ] ) ) {
+					$clean[ $k ] = sanitize_text_field( (string) $seller[ $k ] );
+				}
+			}
+			$vst['seller'] = $clean;
+			update_option( 'vst_settings', $vst );
+			$applied[] = 'seller';
+		}
+
 		// Footer config (SaaS sihirbazından) → vst_footer option.
 		$footer = $r->get_param( 'footer' );
 		if ( is_array( $footer ) ) {

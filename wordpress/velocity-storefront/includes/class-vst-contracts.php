@@ -36,6 +36,64 @@ class VST_Contracts {
 		add_filter( 'woocommerce_email_attachments', array( $this, 'attach_contracts' ), 10, 3 );
 	}
 
+	/** SATICI (firma) bilgileri — vst_settings['seller'] (panelden/store-setup ile girilir). {{satici_*}} değişkenleri. */
+	public function seller_vars() {
+		$s = get_option( 'vst_settings', array() );
+		$s = ( is_array( $s ) && isset( $s['seller'] ) && is_array( $s['seller'] ) ) ? $s['seller'] : array();
+		$g = static function ( $k, $fallback = '' ) use ( $s ) {
+			return ( isset( $s[ $k ] ) && '' !== trim( (string) $s[ $k ] ) ) ? (string) $s[ $k ] : $fallback;
+		};
+		return array(
+			'satici_unvan'         => $g( 'unvan', get_bloginfo( 'name' ) ),
+			'satici_adres'         => $g( 'adres' ),
+			'satici_telefon'       => $g( 'telefon' ),
+			'satici_mersis'        => $g( 'mersis' ),
+			'satici_vergi_no'      => $g( 'vergi_no' ),
+			'satici_vergi_dairesi' => $g( 'vergi_dairesi' ),
+			'satici_eposta'        => $g( 'eposta', get_option( 'admin_email' ) ),
+			'satici_web'           => $g( 'web', home_url() ),
+			'satici_cagri_merkezi' => $g( 'cagri_merkezi', $g( 'telefon' ) ),
+			'satici_iade_kargo'    => $g( 'iade_kargo' ),
+		);
+	}
+
+	/**
+	 * Ürün satırlarını hem basit liste ({{urunler}}) hem detay TABLO ({{urun_tablosu}}) olarak üretir.
+	 * $items: WC_Order_Item[] (sipariş) veya cart item dizisi. $is_cart true ise sepet formatı.
+	 * @return array{urunler:string,urun_tablosu:string}
+	 */
+	private function product_html( $items, $is_cart ) {
+		$p    = static function ( $amount ) {
+			return trim( wp_strip_all_tags( wc_price( (float) $amount ) ) );
+		};
+		$rows_list = array();
+		$rows_tbl  = array();
+		foreach ( $items as $it ) {
+			if ( $is_cart ) {
+				$prod = ! empty( $it['data'] ) ? $it['data'] : null;
+				if ( ! $prod ) { continue; }
+				$name = $prod->get_name();
+				$sku  = $prod->get_sku();
+				$qty  = (int) $it['quantity'];
+				$line = (float) $it['line_total'] + (float) $it['line_tax'];
+			} else {
+				$prod = $it->get_product();
+				$name = $it->get_name();
+				$sku  = $prod ? $prod->get_sku() : '';
+				$qty  = (int) $it->get_quantity();
+				$line = (float) $it->get_total() + (float) $it->get_total_tax();
+			}
+			$unit = $qty > 0 ? $line / $qty : $line;
+			$rows_list[] = esc_html( $name ) . ' × ' . $qty . ' — ' . esc_html( $p( $line ) );
+			$rows_tbl[]  = '<tr><td>' . esc_html( $sku ) . '</td><td>' . esc_html( $name ) . '</td><td style="text-align:center">' . $qty . '</td><td style="text-align:right">' . esc_html( $p( $unit ) ) . '</td><td style="text-align:right">' . esc_html( $p( $line ) ) . '</td></tr>';
+		}
+		$urunler = $rows_list ? '<ul><li>' . implode( '</li><li>', $rows_list ) . '</li></ul>' : '';
+		$tablo   = $rows_tbl
+			? '<table style="width:100%;border-collapse:collapse"><thead><tr><th>Ürün Kodu</th><th>Ürün Adı</th><th>Miktar</th><th>Birim Fiyat (KDV Dahil)</th><th>Tutar (KDV Dahil)</th></tr></thead><tbody>' . implode( '', $rows_tbl ) . '</tbody></table>'
+			: '';
+		return array( 'urunler' => $urunler, 'urun_tablosu' => $tablo );
+	}
+
 	/**
 	 * Sipariş için {{degisken}} => değer haritası (Hezarfen değişken listesiyle birebir).
 	 *
@@ -62,12 +120,8 @@ class VST_Contracts {
 			return ( '' !== (string) $code && isset( $list[ $code ] ) ) ? $list[ $code ] : (string) $code;
 		};
 
-		// Ürün listesi (HTML — {{urunler}}).
-		$rows = array();
-		foreach ( $order->get_items() as $item ) {
-			$rows[] = esc_html( $item->get_name() ) . ' × ' . (int) $item->get_quantity() . ' — ' . esc_html( $p( $item->get_total() ) );
-		}
-		$urunler = $rows ? '<ul><li>' . implode( '</li><li>', $rows ) . '</li></ul>' : '';
+		// Ürün listesi + tablo ({{urunler}}, {{urun_tablosu}}).
+		$ph = $this->product_html( $order->get_items(), false );
 
 		$created = $order->get_date_created();
 
@@ -75,7 +129,7 @@ class VST_Contracts {
 		$ship_first = $order->get_shipping_first_name() ?: $order->get_billing_first_name();
 		$ship_last  = $order->get_shipping_last_name() ?: $order->get_billing_last_name();
 
-		return array(
+		return array_merge( $this->seller_vars(), array(
 			// Sipariş
 			'siparis_no'         => $order->get_order_number(),
 			'siparis_tarihi'     => $created ? $created->date_i18n( 'd.m.Y' ) : '',
@@ -84,7 +138,8 @@ class VST_Contracts {
 			'ara_toplam'         => $p( $order->get_subtotal() ),
 			'toplam_vergi_tutar' => $p( $order->get_total_tax() ),
 			'kargo_ucreti'       => $p( $order->get_shipping_total() ),
-			'urunler'            => $urunler,
+			'urunler'            => $ph['urunler'],
+			'urun_tablosu'       => $ph['urun_tablosu'],
 			'odeme_yontemi'      => $order->get_payment_method_title(),
 			'indirim_toplami'    => $p( $order->get_total_discount() ),
 			// Fatura adresi
@@ -121,7 +176,7 @@ class VST_Contracts {
 			'hezarfen_kurumsal_vergi_daire' => $meta( '_billing_vergi_dairesi' ),
 			'hezarfen_kurumsal_vergi_no'    => $meta( '_billing_vergi_no' ),
 			'hezarfen_bireysel_tc'          => $meta( '_billing_tckn' ),
-		);
+		) );
 	}
 
 	/**
@@ -137,19 +192,12 @@ class VST_Contracts {
 		$p    = static function ( $amount ) {
 			return trim( wp_strip_all_tags( wc_price( (float) $amount ) ) );
 		};
-		$rows = array();
-		foreach ( $cart->get_cart() as $item ) {
-			if ( empty( $item['data'] ) ) {
-				continue;
-			}
-			$rows[] = esc_html( $item['data']->get_name() ) . ' × ' . (int) $item['quantity'] . ' — ' . esc_html( $p( $item['line_total'] ) );
-		}
-		$urunler = $rows ? '<ul><li>' . implode( '</li><li>', $rows ) . '</li></ul>' : '';
-		$chk     = WC()->checkout();
-		$g       = static function ( $k ) use ( $chk ) {
+		$ph  = $this->product_html( $cart->get_cart(), true );
+		$chk = WC()->checkout();
+		$g   = static function ( $k ) use ( $chk ) {
 			return $chk ? (string) $chk->get_value( $k ) : '';
 		};
-		return array(
+		return array_merge( $this->seller_vars(), array(
 			// Sipariş (henüz yok → tarih bugün, no boş)
 			'siparis_no'         => '',
 			'siparis_tarihi'     => date_i18n( 'd.m.Y' ),
@@ -158,7 +206,8 @@ class VST_Contracts {
 			'ara_toplam'         => $p( $cart->get_subtotal() ),
 			'toplam_vergi_tutar' => $p( $cart->get_total_tax() ),
 			'kargo_ucreti'       => $p( $cart->get_shipping_total() ),
-			'urunler'            => $urunler,
+			'urunler'            => $ph['urunler'],
+			'urun_tablosu'       => $ph['urun_tablosu'],
 			'odeme_yontemi'      => '',
 			'indirim_toplami'    => $p( $cart->get_discount_total() ),
 			// Fatura (girilmişse session'dan; boşsa JS canlı doldurur)
@@ -191,7 +240,7 @@ class VST_Contracts {
 			'hezarfen_kurumsal_vergi_daire' => $g( 'billing_vergi_dairesi' ),
 			'hezarfen_kurumsal_vergi_no'    => $g( 'billing_vergi_no' ),
 			'hezarfen_bireysel_tc'          => $g( 'billing_tckn' ),
-		);
+		) );
 	}
 
 	/** Şablondaki {{degisken}}'leri VERİLEN değer haritasıyla değiştir (sipariş veya sepet). */
