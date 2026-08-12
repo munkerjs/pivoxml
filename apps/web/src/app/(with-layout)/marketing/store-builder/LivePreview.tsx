@@ -191,8 +191,10 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
       )}
 
       {/* Ürün ızgarası — GERÇEK kart deseni (design.card). Tema vt_card_conf preset haritasını yansıtır. */}
-      <div className="px-6 py-6" style={{ order: blkOrder("products"), display: blkEnabled("products") ? undefined : "none" }}>
-        <h2 className="mb-3 text-lg font-bold" style={{ ...H }}>{p.productBlocks[0]?.heading || "Çok Satanlar"}</h2>
+      <div style={{ order: blkOrder("products"), display: blkEnabled("products") ? undefined : "none" }}>
+        {(p.productBlocks.length ? p.productBlocks : [{ heading: "Çok Satanlar" }]).map((blk, bi) => (
+        <div key={bi} className="px-6 py-6">
+        <h2 className="mb-3 text-lg font-bold" style={{ ...H }}>{blk.heading || "Çok Satanlar"}</h2>
         {(() => {
           const card = d.card ?? DEFAULT_CARD;
           // Tema vt_card_conf presetleriyle aynı izlenim (önizleme küçük ölçek → pad orantılı).
@@ -203,7 +205,7 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
             boxed: { bg: "#f5f6f7", border: "1px solid transparent", shadow: "none", radius: 12, pad: 12 },
           };
           const cp = CP[card.preset] ?? CP.bordered;
-          const samples: [string, number][] = [["Uni Poster Markörü Posca Pc-5m 1.8-2.5 Metalik Mavi", 128.52], ["Uni Jel Kalem Jetstream Sxn-150s/3d 1.0 36 Lı Set", 2419.20], ["Uni Jel Kalem Signo Um-120/4d 0.7 48 Li Set", 2488.32], ["Uni Versatil Kalem Shaka M5-617gg 0.5", 455.76]];
+          const samples: [string, number][] = [["Örnek Ürün — kart görünümü önizlemesi", 128.52], ["Örnek Ürün — iki satırlık daha uzun ürün adı", 2419.20], ["Örnek Ürün — fiyat & buton yerleşimi", 2488.32], ["Örnek Ürün — dördüncü kart", 455.76]];
           const align = card.align === "center" ? "center" : "left";
           return (
             <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${mobile ? 2 : 4}, 1fr)` }}>
@@ -220,6 +222,8 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
             </div>
           );
         })()}
+        </div>
+        ))}
       </div>
 
       {/* Kategori şeridi (categoryBand) — kategorilere yönlendiren tanıtım bandı, primary zeminli */}

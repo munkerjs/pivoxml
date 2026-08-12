@@ -37,21 +37,25 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
     if (!pluginReady) { toast.error("Seçili sitede Velocity eklentisi kurulu değil."); return; }
     setBuilding(true);
     setSteps([]);
+    let hadError = false; // en az bir adım/faz başarısızsa true → sahte "başarılı" toast'ı önle
 
     if (reset) {
       const rr = await resetStore(channelId).catch(() => ({ ok: false }) as Awaited<ReturnType<typeof resetStore>>);
+      if (!rr.ok) hadError = true;
       setSteps((prev) => [...(prev ?? []), {
         step: "Önceki kurulum sıfırlandı",
         ok: rr.ok,
-        detail: rr.ok ? `${rr.pages ?? 0} sayfa, ${rr.menus ?? 0} menü, ${rr.products ?? 0} ürün kaldırıldı` : rr.error,
+        detail: rr.ok ? `${rr.pages ?? 0} sayfa, ${rr.menus ?? 0} menü, ${rr.products ?? 0} ürün kaldırıldı${rr.productsFailed ? ` (${rr.productsFailed} ürün kaldırılamadı)` : ""}` : rr.error,
       }]);
     }
 
     for (const ph of PHASES) {
       try {
         const r = await runDemoBuildPhase(channelId, ph);
+        if (!r.ok || r.steps.some((st) => !st.ok)) hadError = true;
         if (r.steps.length) setSteps((prev) => [...(prev ?? []), ...r.steps.map((st) => ({ ...st, phase: ph }))]);
       } catch {
+        hadError = true;
         setSteps((prev) => [...(prev ?? []), {
           step: `${PHASE_LABEL[ph]} fazı`, ok: false, phase: ph,
           detail: "İstek zaman aşımı — tekrar deneyebilirsiniz.",
@@ -60,10 +64,10 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
     }
 
     setBuilding(false);
-    toast.success("Demo kurulumu tamamlandı.");
+    if (hadError) toast.error("Demo kurulumu tamamlandı, bazı adımlar başarısız — listeye bakın.");
+    else toast.success("Demo kurulumu tamamlandı 🎉");
   }
 
-  const allOk = !!steps && steps.length > 0 && steps.every((s) => s.ok);
 
   return (
     <div className="mb-6 rounded-xl border border-amber-300/60 bg-amber-50/50 p-4 dark:border-amber-500/30 dark:bg-amber-950/20">
@@ -118,7 +122,7 @@ export function DemoInstaller({ channels }: { channels: Channel[] }) {
                 ))}
               </ul>
               {building && <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Kurulum sürüyor…</div>}
-              {allOk && sel && (
+              {!building && !!steps?.length && sel && (
                 <a href={sel.storeUrl} target="_blank" rel="noopener" className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
                   <ExternalLink className="size-4" /> Siteyi Görüntüle
                 </a>

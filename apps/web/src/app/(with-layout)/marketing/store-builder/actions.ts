@@ -124,7 +124,7 @@ export async function runDemoBuildPhase(channelId: string, phase: BuildPhase): P
 
 /** Temiz kurulum: kurucunun sayfalarını + menülerini siler VE ürünleri siteden kaldırır (yayın
  *  kayıtları temizlenir → MSC detayında bu site artık görünmez). Ürün havuzdaki MSC'ye dokunmaz. */
-export async function resetStore(channelId: string): Promise<{ ok: boolean; pages?: number; menus?: number; products?: number; error?: string }> {
+export async function resetStore(channelId: string): Promise<{ ok: boolean; pages?: number; menus?: number; products?: number; productsFailed?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const cred = await getChannelCredentials(tid, channelId);
@@ -137,15 +137,17 @@ export async function resetStore(channelId: string): Promise<{ ok: boolean; page
 
     // Ürünleri siteden kaldır: her yayınlı MSC için unpublish (Woo ürünü silinir + yayın kaydı taslağa döner).
     let products = 0;
+    let productsFailed = 0;
     try {
       const links = await listChannelWooToMsc(tid, channelId);
       for (const l of links) {
         const r = await unpublishFromChannel(l.mscId, channelId).catch(() => ({ ok: false }));
         if (r.ok) products++;
+        else productsFailed++;
       }
     } catch { /* yayın kaldırma hatası reset'i bozmasın */ }
 
-    return { ok: true, pages: Number(j.pages ?? 0), menus: Number(j.menus ?? 0), products };
+    return { ok: true, pages: Number(j.pages ?? 0), menus: Number(j.menus ?? 0), products, productsFailed };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

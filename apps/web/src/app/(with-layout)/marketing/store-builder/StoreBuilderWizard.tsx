@@ -177,6 +177,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     const r = await generateHeroVariations(channelId, prompt, 3).catch(() => ({ ok: false as const, error: "bağlantı hatası" }));
     setHeroGen(false);
     if (r.ok && r.images?.length) { uHero({ images: [...(bp?.plan.hero.images ?? []), ...r.images.map((im) => ({ url: im.url, mediaId: im.mediaId }))] }); toast.success(`${r.images.length} varyasyon eklendi — hero artık slider`); }
+    else if (r.ok) toast.error("Görsel üretilemedi — AI görsel sağlayıcısı/anahtarı ayarlı mı? (Ayarlar > AI)");
     else toast.error((r as { error?: string }).error ?? "Üretilemedi");
   };
   // Promo banner (3'lü şerit) — index'e göre kısmi güncelle; eksik index'leri boş bannerla doldurur.
@@ -194,7 +195,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     const tops = (b.categoryTree?.nodes ?? []).filter((n) => !n.parentKey).slice(0, 3); // kök kategoriler → linkler
     const banners: PromoBanner[] = preset.banners.map((pb, i) => ({
       textMode: pb.textMode, heading: pb.heading, sub: pb.sub, ctaText: pb.ctaText,
-      ctaUrl: tops[i] ? `/urun-kategori/${trSlug(tops[i].name)}` : "/magaza",
+      ctaUrl: tops[i] ? `/kategori/${trSlug(tops[i].name)}` : "/magaza",
     }));
     return { ...b, plan: { ...b.plan, promoBanners: banners } };
   });
@@ -286,7 +287,11 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
         if (!r.ok) {
           hadError = true;
           setFailedPhases((prev) => [...new Set([...prev, ph])]);
-          if (r.error) { toast.error(r.error); if (r.steps.length === 0) break; } // örn. eklenti yok → dur
+          if (r.error) toast.error(r.error);
+          // Temel fazlar (stack + mağaza ayarı/eklenti) başarısızsa sonraki fazlar zaten çalışamaz →
+          // arka arkaya gürültülü hata üretmesin diye zinciri burada durdur. Ürün/yasal/sayfa/menü
+          // fazlarının başarısızlığı ise bloklamaz (kısmi kurulum sürebilir).
+          if (ph === "provision" || ph === "store") break;
         }
       } catch {
         hadError = true;
@@ -296,7 +301,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
     }
     setBuilding(false);
     // Yapılandırmayı siteye kaydet → sonradan sihirbaza dönüp tema rengi/font/menü düzenlenebilir.
-    saveStoreBlueprint(channelId, bp).catch(() => {});
+    saveStoreBlueprint(channelId, bp).catch(() => toast.error("Yapılandırma siteye kaydedilemedi — sihirbaza dönünce ayarlar geri gelmeyebilir."));
     if (!hadError) toast.success("Mağaza kuruldu 🎉");
     else toast.error("Kurulum tamamlandı, bazı adımlar başarısız — listeye bakın.");
   };
@@ -669,12 +674,12 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                         <p className="text-[11px] text-muted-foreground">Metin görsele gömülü — AI ile üretirken prompt&apos;a yazıyı da ekle (ör. &quot;üzerinde AYNI GÜN KARGO yazsın&quot;).</p>
                       )}
                       <Input value={bn?.ctaText ?? ""} onChange={(e) => uBanner(i, { ctaText: e.target.value })} placeholder="Buton (Ürünleri İncele)" />
-                      <Input value={bn?.ctaUrl ?? ""} onChange={(e) => uBanner(i, { ctaUrl: e.target.value })} placeholder="/urun-kategori/... veya /magaza" />
+                      <Input value={bn?.ctaUrl ?? ""} onChange={(e) => uBanner(i, { ctaUrl: e.target.value })} placeholder="/kategori/... veya /magaza" />
                       <select className="w-full rounded-md border bg-background px-2 py-1.5 text-xs" value="" onChange={(e) => { if (e.target.value) uBanner(i, { ctaUrl: e.target.value }); }}>
                         <option value="">↳ Kategoriden link seç…</option>
                         <option value="/magaza">Tüm Ürünler (/magaza)</option>
                         {(bp?.categoryTree?.nodes ?? []).filter((n) => !n.parentKey).map((n) => (
-                          <option key={n.key} value={`/urun-kategori/${trSlug(n.name)}`}>{n.name}</option>
+                          <option key={n.key} value={`/kategori/${trSlug(n.name)}`}>{n.name}</option>
                         ))}
                       </select>
                     </div>

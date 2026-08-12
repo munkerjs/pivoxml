@@ -135,7 +135,7 @@ export interface PromoBanner {
   heading: string;
   sub: string;
   ctaText: string;
-  ctaUrl: string; // kategori linki (ör. /urun-kategori/bantlar) veya tam URL
+  ctaUrl: string; // kategori linki (ör. /kategori/bantlar — WC category_base 'kategori') veya tam URL
 }
 
 /** Ana sayfa blokları — sürükle-sırala + aç-kapa (store-builder Ana Sayfa Düzeni). */
