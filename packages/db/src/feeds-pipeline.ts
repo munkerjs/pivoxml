@@ -10,8 +10,13 @@ export interface PField { path: string; value: string }
 /** Bir kaynak yolu için değerleri toplar (tam eşleşme; yoksa dizi/iç-içe alt yolları). */
 export function getValues(fields: PField[], sourcePath: string): string[] {
   if (!sourcePath) return [];
-  const exact = fields.filter((f) => f.path === sourcePath).map((f) => f.value);
-  if (exact.length) return exact;
+  // İndeksleri ([n]) atarak karşılaştır: tekrar eden düğüm yolun ORTASINDA olabilir. Örn. çoklu resimde
+  // XML `RESIMLER > RESIM(×N) > URL` → flatten `RESIMLER.RESIM[0].URL`, `RESIMLER.RESIM[1].URL` olur;
+  // kullanıcı `RESIMLER.RESIM.URL` eşlerse bu norm ile HEPSİ yakalanır (tek resimde de aynı, indekssiz).
+  const norm = (p: string) => p.replace(/\[\d+\]/g, "");
+  const matched = fields.filter((f) => norm(f.path) === sourcePath).map((f) => f.value);
+  if (matched.length) return matched;
+  // Yol bir ÜST düğümü gösteriyorsa (alt değerleri topla) — geri uyumluluk.
   return fields.filter((f) => f.path.startsWith(`${sourcePath}[`) || f.path.startsWith(`${sourcePath}.`)).map((f) => f.value);
 }
 
