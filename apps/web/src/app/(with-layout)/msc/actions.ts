@@ -411,7 +411,7 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
  */
 export async function bulkPublishManual(
   mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>,
-  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number },
+  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number; brandId?: number; brandName?: string },
 ): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
@@ -433,11 +433,13 @@ export async function bulkPublishManual(
   }
   // Kategori: id verildiyse KESİN eşleşme (aynı isimli farklı-parent kategorilerde doğru term), yoksa
   // ada göre (publishToChannel ensureWooCategory ile çözer), o da yoksa ürünün kendi kategorisi.
-  const baseSettings: PublishSettings = opts?.categoryId
-    ? { ...BULK_PUBLISH_DEFAULTS, categoryId: opts.categoryId, categoryName: opts.categoryName ?? null }
-    : opts?.categoryName
-      ? { ...BULK_PUBLISH_DEFAULTS, categoryName: opts.categoryName }
-      : BULK_PUBLISH_DEFAULTS;
+  const baseSettings: PublishSettings = {
+    ...BULK_PUBLISH_DEFAULTS,
+    ...(opts?.categoryId ? { categoryId: opts.categoryId, categoryName: opts.categoryName ?? null }
+      : opts?.categoryName ? { categoryName: opts.categoryName } : {}),
+    // Marka: id verildiyse o siteye ürünü seçilen markayla ekler (kanalda marka seçtirme).
+    ...(opts?.brandId ? { brandId: opts.brandId, brandName: opts.brandName ?? null } : {}),
+  };
   let published = 0, failed = 0;
   // NEDENİ topla: eskiden sessizce yalnız sayı dönüyordu ("5 başarısız") → satıcı NEDEN olduğunu
   // bilemiyordu. Her başarısız ürünün sebebini biriktir, çağıran özetleyip göstersin.

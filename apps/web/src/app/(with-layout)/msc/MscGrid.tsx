@@ -20,7 +20,7 @@ import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, bulkUpdateMscFields, listPublishTargets } from "./actions";
-import { listWooCategories, type WooCat } from "../channels/[id]/taxonomyActions";
+import { listWooCategories, listWooBrands, type WooCat, type WooBrand } from "../channels/[id]/taxonomyActions";
 
 /** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için. */
 function catLabel(c: WooCat, all: WooCat[]): string {
@@ -166,17 +166,19 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [pubMarginType, setPubMarginType] = useState<MarginType>("percent");
   const [pubMarginValue, setPubMarginValue] = useState("");
   const [pubCategoryId, setPubCategoryId] = useState(""); // seçili sitenin kategori TERM id'si (boş = ürünün kendi kategorisi)
+  const [pubBrandId, setPubBrandId] = useState(""); // seçili sitenin marka TERM id'si (boş = markasız)
   const [siteCats, setSiteCats] = useState<WooCat[]>([]);
+  const [siteBrands, setSiteBrands] = useState<WooBrand[]>([]);
   const [siteCatsLoading, setSiteCatsLoading] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
-  // Site (pubTarget) seçilince o sitenin kategorilerini çek → kategori açılır menüsü gerçek kategorileri gösterir.
+  // Site (pubTarget) seçilince o sitenin kategori + markalarını çek → açılır menüler gerçek term'leri gösterir.
   useEffect(() => {
-    if (!pubOpen || !pubTarget) { setSiteCats([]); setPubCategoryId(""); return; }
-    setSiteCatsLoading(true); setPubCategoryId("");
-    listWooCategories(pubTarget)
-      .then((r) => setSiteCats(r.ok ? (r.items ?? []) : []))
-      .catch(() => setSiteCats([]))
-      .finally(() => setSiteCatsLoading(false));
+    if (!pubOpen || !pubTarget) { setSiteCats([]); setSiteBrands([]); setPubCategoryId(""); setPubBrandId(""); return; }
+    setSiteCatsLoading(true); setPubCategoryId(""); setPubBrandId("");
+    Promise.all([
+      listWooCategories(pubTarget).then((r) => setSiteCats(r.ok ? (r.items ?? []) : [])).catch(() => setSiteCats([])),
+      listWooBrands(pubTarget).then((r) => setSiteBrands(r.ok ? (r.items ?? []) : [])).catch(() => setSiteBrands([])),
+    ]).finally(() => setSiteCatsLoading(false));
   }, [pubOpen, pubTarget]);
   // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler)
   const [bulkFieldOpen, setBulkFieldOpen] = useState(false);
@@ -222,9 +224,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     setBulkBusy(true);
     try {
       const cat = siteCats.find((c) => String(c.id) === pubCategoryId);
+      const brand = siteBrands.find((b) => String(b.id) === pubBrandId);
       const opts = {
         ...(hasMargin ? { marginType: pubMarginType, marginValue: mv } : {}),
         ...(cat ? { categoryId: cat.id, categoryName: cat.name } : {}),
+        ...(brand ? { brandId: brand.id, brandName: brand.name } : {}),
       };
       const r = await bulkPublishManual(selIds, pubTarget, undefined, opts);
       if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
@@ -603,7 +607,13 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             allLabel={siteCatsLoading ? "Kategoriler yükleniyor…" : (siteCats.length ? "— Ürünün kendi kategorisi —" : (pubTarget ? "Bu sitede kategori yok" : "Önce site seçin"))}
             placeholder="Kategori" />
         </Field>
-        <p className="text-xs text-muted-foreground">Ekstra Kâr boşsa kartların mevcut marjı korunur; kategori boşsa ürün kendi kategorisine gider. Kategoriler seçili siteden çekilir.</p>
+        <Field label="Marka (opsiyonel)">
+          <SearchSelect value={pubBrandId} onChange={setPubBrandId}
+            options={siteBrands.map((b) => ({ value: String(b.id), label: b.name }))}
+            allLabel={siteCatsLoading ? "Markalar yükleniyor…" : (siteBrands.length ? "— Marka atama —" : (pubTarget ? "Bu sitede marka yok" : "Önce site seçin"))}
+            placeholder="Marka" />
+        </Field>
+        <p className="text-xs text-muted-foreground">Ekstra Kâr boşsa kartların mevcut marjı korunur; kategori/marka boşsa atanmaz. Kategori + marka seçili siteden çekilir.</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setPubOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
           <Button onClick={runBulkPublish} disabled={bulkBusy || !pubTarget}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Yayınla</Button>
