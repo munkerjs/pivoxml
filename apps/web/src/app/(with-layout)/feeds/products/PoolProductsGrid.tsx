@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { notifyPendingChanged } from "@/lib/pendingBadge";
@@ -77,6 +78,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [mscRow, setMscRow] = useState<PoolProductRow | null>(null);
+  const [gallery, setGallery] = useState<{ images: string[]; title: string } | null>(null); // görsele tıklayınca açılan lightbox
   const view: ProductView = tab === "sync" ? "all" : tab;
   const activeView = lockedView ?? view;
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
@@ -103,12 +105,15 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   const columns = useMemo<ColumnDef<PoolProductRow, unknown>[]>(() => [
     {
       id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
-        const img = row.original.images?.[0];
+        const imgs = row.original.images ?? [];
+        const img = imgs[0];
+        if (!img) return <div className="size-10 rounded bg-muted" />;
         return (
-          <Link href={`/feeds/${row.original.feedId}/products/${row.original.id}?from=pool`} title="Ürün detayı">
+          <button type="button" onClick={() => setGallery({ images: imgs, title: row.original.name ?? row.original.matchValue ?? "" })} title={imgs.length > 1 ? `${imgs.length} görsel — büyütmek için tıkla` : "Görseli büyüt"} className="group relative block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {img ? <img src={img} alt="" className="size-10 rounded object-cover transition hover:opacity-80" /> : <div className="size-10 rounded bg-muted" />}
-          </Link>
+            <img src={img} alt="" className="size-10 rounded object-cover transition group-hover:opacity-80" />
+            {imgs.length > 1 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground tabular-nums">{imgs.length}</span>}
+          </button>
         );
       },
     },
@@ -265,6 +270,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
       <Modal open={!!mscRow} onClose={() => setMscRow(null)} title="Ürünü İşleme Al" className="max-w-6xl">
         {mscRow && <MscModal product={mscRow} onClose={() => setMscRow(null)} onCreated={() => { setReloadKey((k) => k + 1); notifyPendingChanged(); }} />}
       </Modal>
+      {gallery && <ImageLightbox images={gallery.images} title={gallery.title} onClose={() => setGallery(null)} />}
     </>
   );
 }

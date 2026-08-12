@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
@@ -131,6 +132,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [del, setDel] = useState<MscRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [marginEdit, setMarginEdit] = useState<MscRow | null>(null); // çift-tık hızlı marj düzenleme (Yayınlanan)
+  const [gallery, setGallery] = useState<{ images: string[]; title: string } | null>(null); // görsele tıklayınca açılan lightbox
   const removeMsc = async () => {
     if (!del) return;
     setDeleting(true);
@@ -354,12 +356,15 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
 
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
-      const img = row.original.images?.[0];
+      const imgs = row.original.images ?? [];
+      const img = imgs[0];
+      if (!img) return <div className="size-10 rounded bg-muted" />;
       return (
-        <Link href={`/msc/${row.original.id}${detailSuffix}`} title="Ürün detayı">
+        <button type="button" onClick={() => setGallery({ images: imgs, title: row.original.name })} title={imgs.length > 1 ? `${imgs.length} görsel — büyütmek için tıkla` : "Görseli büyüt"} className="group relative block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {img ? <img src={img} alt="" className="size-10 rounded object-cover transition hover:opacity-80" /> : <div className="size-10 rounded bg-muted" />}
-        </Link>
+          <img src={img} alt="" className="size-10 rounded object-cover transition group-hover:opacity-80" />
+          {imgs.length > 1 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground tabular-nums">{imgs.length}</span>}
+        </button>
       );
     } },
     { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/msc/${row.original.id}${detailSuffix}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link> },
@@ -689,6 +694,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         </div>
       </div>
     </Modal>
+    {gallery && <ImageLightbox images={gallery.images} title={gallery.title} onClose={() => setGallery(null)} />}
     </>
   );
 }
