@@ -14,6 +14,10 @@ export interface UiStrings {
   catBest: string;
   catNew: string;
   catDeals: string;
+  // koleksiyon sayfası giriş metinleri (başlık bandı altı)
+  collBestIntro: string;
+  collNewIntro: string;
+  collDealsIntro: string;
   // ana menü etiketleri
   menuHome: string;
   menuBest: string;
@@ -43,6 +47,9 @@ export interface UiStrings {
 const EN: UiStrings = {
   pageShop: "Shop", pageContact: "Contact", pageTracking: "Order Tracking",
   catBest: "Best Sellers", catNew: "New Arrivals", catDeals: "Deals",
+  collBestIntro: "Our most-loved products, chosen by thousands of customers.",
+  collNewIntro: "The latest additions to our catalog — fresh picks just for you.",
+  collDealsIntro: "Limited-time offers and special prices you don't want to miss.",
   menuHome: "Home", menuBest: "Best Sellers", menuNew: "New Arrivals", menuDeals: "Deals", menuShop: "Shop",
   topOrderTracking: "Order Tracking", topAbout: "About Us", topContact: "Contact",
   uspFastShipTitle: "Fast Shipping", uspFastShipText: "Same-day dispatch available",
@@ -60,6 +67,9 @@ const EN: UiStrings = {
 const TR: UiStrings = {
   pageShop: "Mağaza", pageContact: "İletişim", pageTracking: "Sipariş Takip",
   catBest: "Çok Satanlar", catNew: "Yeni Ürünler", catDeals: "Fırsat Ürünleri",
+  collBestIntro: "Binlerce müşterinin tercih ettiği, en çok satan ürünlerimiz.",
+  collNewIntro: "Kataloğumuza yeni eklenen ürünler — sizin için taze seçkiler.",
+  collDealsIntro: "Kaçırmak istemeyeceğiniz sınırlı süreli fırsatlar ve özel fiyatlar.",
   menuHome: "Ana Sayfa", menuBest: "Çok Satanlar", menuNew: "Yeni Ürünler", menuDeals: "Fırsat Ürünleri", menuShop: "Mağaza",
   topOrderTracking: "Sipariş Takip", topAbout: "Hakkımızda", topContact: "İletişim",
   uspFastShipTitle: "Hızlı Kargo", uspFastShipText: "Aynı gün kargo imkânı",

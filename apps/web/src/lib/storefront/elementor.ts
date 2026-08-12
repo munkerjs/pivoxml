@@ -335,6 +335,23 @@ function ctaBandSection(plan: StorePlan, d: StoreDesign): ElNode {
   );
 }
 
+/** Kategori şeridi bandı: kategorilere yönlendiren tanıtım (başlık + metin + buton). primary zeminli, CTA'dan ayrışır. */
+function categoryBandSection(band: { heading: string; text: string; ctaText: string; ctaUrl: string }, d: StoreDesign): ElNode {
+  const onPrimary = contrastText(d.primary);
+  const btnBg = onPrimary === "#ffffff" ? "#ffffff" : "#111827";
+  return section(
+    [
+      column([
+        heading(band.heading, { size: "h2", color: onPrimary, fontSize: 30, weight: "700", font: d.headingFont }),
+        text(band.text, { color: softText(d.primary), fontSize: 16, font: d.bodyFont }),
+        spacer(12),
+        button(band.ctaText || "Kategorileri Keşfet", band.ctaUrl || "/magaza", { bg: btnBg, size: "lg" }),
+      ], { _column_size: 80 }),
+    ],
+    { background_background: "classic", background_color: d.primary, padding: gap(60, 60), content_width: "boxed" },
+  );
+}
+
 function aboutSnippetSection(plan: StorePlan, d: StoreDesign): ElNode {
   return section(
     [column([heading(plan.about.heading, { size: "h2", color: d.text, fontSize: 28, weight: "700", font: d.headingFont }), text(plan.about.body, { color: d.text, fontSize: 16, font: d.bodyFont })], { _column_size: 80 })],
@@ -536,6 +553,7 @@ export function buildHomepage(plan: StorePlan, design: StoreDesign): ElNode[] {
     hero: () => [(plan.hero.images && plan.hero.images.length >= 2) ? heroSliderSection(plan, design) : heroSection(plan, design)],
     usp: () => (plan.usps?.length ? [uspSection(plan.usps, design)] : []),
     promo: () => (hasPromo ? [promoBannerSection(plan.promoBanners!, design)] : []),
+    category: () => (plan.categoryBand && plan.categoryBand.heading?.trim() ? [categoryBandSection(plan.categoryBand, design)] : []),
     products: () => productBlocks.map((b, i) => carouselBlockSection(b, design, i % 2 === 0 ? "#ffffff" : design.bg)),
     about: () => [aboutSnippetSection(plan, design)],
     faq: () => (plan.faq?.length ? [faqSection(plan.faq, design)] : []),

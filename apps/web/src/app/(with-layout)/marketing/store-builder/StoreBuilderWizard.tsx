@@ -716,6 +716,22 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
           </Card>
           )}
 
+          {blockPanel === "category" && (() => {
+            const cb = p.categoryBand ?? { heading: "", text: "", ctaText: "Kategorileri Keşfet", ctaUrl: "/magaza" };
+            const uCb = (patch: Partial<typeof cb>) => uPlan({ categoryBand: { ...cb, ...patch } });
+            return (
+              <Card title="Kategori Şeridi" desc="Kategorilere yönlendiren tanıtım bandı (marka rengi zeminli).">
+                <Field label="Başlık"><Input value={cb.heading} onChange={(e) => uCb({ heading: e.target.value })} placeholder="Kategorilerimizi keşfedin" /></Field>
+                <div className="mt-2"><Field label="Metin"><Area rows={2} value={cb.text} onChange={(e) => uCb({ text: e.target.value })} placeholder="Aradığınız her şey tek çatı altında." /></Field></div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <Field label="Buton"><Input value={cb.ctaText} onChange={(e) => uCb({ ctaText: e.target.value })} placeholder="Kategorileri Keşfet" /></Field>
+                  <Field label="Buton Linki"><Input value={cb.ctaUrl} onChange={(e) => uCb({ ctaUrl: e.target.value })} placeholder="/magaza" /></Field>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">Boş bırakılırsa bu blok yayında görünmez.</p>
+              </Card>
+            );
+          })()}
+
           {blockPanel === "cta" && (
           <Card title="Dönüşüm Bandı (CTA)" desc="Ana sayfa sonundaki renkli çağrı bandı.">
             <Field label="Başlık"><Input value={p.cta.heading} onChange={(e) => uPlan({ cta: { ...p.cta, heading: e.target.value } })} /></Field>
@@ -755,7 +771,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
       const hdr = bp.header as StoreHeader; const ftr = bp.footer as StoreFooter;
       return (
         <div className="space-y-4">
-          <Warn>Menü, logo ve footer linkleri siteye uygulanır. Header'ın sabitliği/arama kutusu ve footer tanıtım/sosyal metinleri şimdilik yalnız <strong>önizlemeyi</strong> biçimlendirir; temaya tam uygulama sıradaki güncellemede.</Warn>
+          <Warn>Menü, logo, footer (tanıtım/telif/sosyal bağlantılar) ve header ayarları (sabitlik, arama kutusu görünürlüğü) siteye uygulanır. <strong>Not:</strong> Header sabitliği ve arama kutusu için mağazadaki eklenti en az <strong>0.48</strong> olmalı.</Warn>
           <Card title="Header (Üst Menü)" desc="Logo + menü + sepet. Mobilde otomatik hamburger menü olur.">
             <div className="mb-3 flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.sticky} onCheckedChange={(v) => uHeader({ sticky: v })} /> Sabit (kaydırınca üstte kalsın)</label>
@@ -820,6 +836,8 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <Field label="Sayfa Başına Ürün" hint="1–96 · boş = 12"><Input type="number" min={1} max={96} value={w.productsPerPage ?? ""} onChange={(e) => uWc({ productsPerPage: e.target.value ? Math.max(1, Math.min(96, parseInt(e.target.value, 10) || 12)) : undefined })} /></Field>
             </div>
             <label className="mt-3 flex items-center gap-2 text-sm"><Switch checked={!w.comingSoon} onCheckedChange={(v) => uWc({ comingSoon: !v })} /> Mağaza herkese açık (Çok Yakında modu kapalı)</label>
+            <label className="mt-2 flex items-center gap-2 text-sm"><Switch checked={!!w.autoBundle} onCheckedChange={(v) => uWc({ autoBundle: v })} /> Ürünlere otomatik <strong>“Çok Al Az Öde”</strong> adet paketi uygula</label>
+            <p className="mt-1 text-xs text-muted-foreground">Kâr-maksimum kademeli fiyat (maliyet + marja göre) yayınlanan her ürüne otomatik eklenir. Sonradan ürün detayından değiştirilebilir. Eklenti ≥0.48 gerektirir.</p>
           </Card>
           <Card title="Şirket / İletişim (yasal sayfalar)">
             <div className="grid gap-3 sm:grid-cols-2">

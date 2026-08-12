@@ -658,7 +658,7 @@ class VST_Builder {
 		$header = $r->get_param( 'header' );
 		if ( is_array( $header ) ) {
 			$clean = array();
-			foreach ( array( 'sticky', 'show_wishlist' ) as $k ) {
+			foreach ( array( 'sticky', 'show_wishlist', 'show_search' ) as $k ) {
 				if ( isset( $header[ $k ] ) ) {
 					$clean[ $k ] = (bool) $header[ $k ];
 				}

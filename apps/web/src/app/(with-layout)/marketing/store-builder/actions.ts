@@ -1,11 +1,13 @@
 "use server";
-import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, listChannelWooToMsc, listMscsByIdsOrSkus, type MscFilters } from "@velocity/db";
+import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, listChannelWooToMsc, listMscsByIdsOrSkus, getMasterStockCard, listPublicationsForMsc, setMscBundle, type MscFilters } from "@velocity/db";
+import { mscPricingOf } from "@/lib/msc/publishCore";
+import { suggestBundleTiers, toBundleTiers, normalizeBundle } from "@/lib/msc/bundle";
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
 import { suggestCategoryTree } from "@/lib/ai/categoryTree";
 import type { CategoryTree } from "@/lib/storefront/types";
-import { buildHomepage, buildContactPage } from "@/lib/storefront/elementor";
+import { buildHomepage, buildContactPage, buildCollectionPage } from "@/lib/storefront/elementor";
 import { buildCorporatePages } from "@/lib/storefront/legalPages";
 import { generateLegalPages } from "@/lib/ai/legalContent";
 import { generateContentImages } from "../../channels/[id]/blogActions";
@@ -316,6 +318,39 @@ function orderNodesByDepth(nodes: CategoryTree["nodes"]): CategoryTree["nodes"] 
  * Kategori ağacını WooCommerce'de hiyerarşik oluştur (kökler + parent'lı çocuklar). WooCommerce REST
  * ile: term adla bulunur, yoksa oluşturulur (parent id ile). @returns nodeKey → {id, name}.
  */
+/**
+ * Yayınlanan ürünlere otomatik "Çok Al Az Öde" adet paketi uygula: her MSC için kâr-maksimum kademeleri
+ * hesapla (maliyet+marj+orderIncrement), MSC'ye kaydet ve BU kanaldaki Woo ürününe eklenti REST'iyle push et.
+ * Eklenti bundle ucu (≥0.10) gerekir; app-password olmayan kanalda push başarısız olur (sayılır, kurulum sürer).
+ */
+async function applyAutoBundles(
+  tid: string,
+  channelId: string,
+  cred: NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>,
+  mscIds: string[],
+): Promise<{ pushed: number; failed: number }> {
+  let pushed = 0, failed = 0;
+  for (const mscId of mscIds) {
+    try {
+      const msc = await getMasterStockCard(tid, mscId);
+      if (!msc) { failed++; continue; }
+      const p = mscPricingOf(msc);
+      if (!(p.saleIncVatTRY > 0)) continue; // fiyatı hesaplanamayan ürünü atla (hata değil)
+      const suggested = suggestBundleTiers({ unitSaleInc: p.saleIncVatTRY, unitSaleEx: p.saleExVatTRY, unitCost: p.netCostTRY, orderIncrement: msc.orderIncrement });
+      const config = normalizeBundle({ enabled: true, heading: msc.name ? `${msc.name} — Çok Al Az Öde` : "Çok Al Az Öde", tiers: toBundleTiers(suggested) });
+      if (!config.tiers.length) continue;
+      await setMscBundle(tid, mscId, config);
+      const minQty = Math.max(1, msc.orderIncrement ?? 1);
+      const pubs = await listPublicationsForMsc(tid, mscId);
+      const pub = pubs.find((x) => x.channelId === channelId && x.wooProductId);
+      if (!pub?.wooProductId) { failed++; continue; }
+      const r = await vstRequest(cred, `/products/${pub.wooProductId}/bundle`, { method: "POST", body: JSON.stringify({ bundle: config, min_qty: minQty }) });
+      if (r.ok) pushed++; else failed++;
+    } catch { failed++; }
+  }
+  return { pushed, failed };
+}
+
 async function ensureWooCategoryTree(cred: NonNullable<Awaited<ReturnType<typeof getChannelCredentials>>>, tree: CategoryTree): Promise<Map<string, { id: number; name: string }>> {
   const map = new Map<string, { id: number; name: string }>();
   const ensure = async (name: string, parentId: number): Promise<{ id: number; name: string } | null> => {
@@ -516,7 +551,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
               phones: bp.company.phone ? [bp.company.phone] : [],
               social: bp.footer?.social ?? [],
             },
-            header: { sticky: bp.header?.sticky ?? true, cats_label: "Tüm Kategoriler", search_placeholder: "Ürünleri ara" },
+            header: { sticky: bp.header?.sticky ?? true, show_search: bp.header?.showSearch !== false, cats_label: "Tüm Kategoriler", search_placeholder: "Ürünleri ara" },
           } : {}),
           ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
           ...(design.faviconMediaId ? { favicon_media_id: design.faviconMediaId } : {}), // WP site_icon (sekme ikonu)
@@ -579,9 +614,9 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
       });
     }
     if (opts.publishProducts) {
+      const picked = bp.productSelection.selectedIds ?? [];
+      const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
       await runStep("Ürünler yayınlandı", async () => {
-        const picked = bp.productSelection.selectedIds ?? [];
-        const productIds = picked.length ? picked : await selectPoolProducts(tid, bp.productSelection);
         if (!productIds.length) return "Kritere uyan ürün bulunamadı — ürünleri elle yayınlayabilirsiniz.";
         // Ağaç ataması: ürün MSC id → atandığı düğümün TERM ID'si. ID ile atama şart: aynı isimli
         // iki kategori (Kadın>Aksesuar / Erkek>Aksesuar) ada göre çözülünce yanlış term'e giderdi.
@@ -608,6 +643,14 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
         }
         return `${r.published} yayınlandı${r.failed ? `, ${r.failed} başarısız — ${reasons}` : ""}`;
       });
+      // Otomatik adet paketi (Çok Al Az Öde) — kâr-maksimum kademeler yayınlanan ürünlere uygulanır.
+      if (bp.wc?.autoBundle && productIds.length) {
+        await runStep("Adet paketleri uygulandı (Çok Al Az Öde)", async () => {
+          const b = await applyAutoBundles(tid, channelId, cred, productIds);
+          if (b.pushed === 0 && b.failed > 0) throw new Error(`Adet paketi uygulanamadı (${b.failed}) — eklenti sürümü/erişimi kontrol edin`);
+          return `${b.pushed} ürüne uygulandı${b.failed ? `, ${b.failed} atlandı` : ""}`;
+        });
+      }
     }
     return done();
   }
@@ -672,16 +715,19 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
       return typeof hp.url === "string" ? hp.url : undefined;
     });
 
-    // Dinamik katalog sayfaları: Çok Satanlar / Yeni Ürünler / Fırsat Ürünleri (öne çıkanlar).
-    // WooCommerce shortcode ile ürünler otomatik listelenir; menü bunlara bağlanır.
-    await runStep("Katalog sayfaları (Çok Satanlar/Yeni/Fırsat)", async () => {
+    // Dinamik katalog (koleksiyon) sayfaları: Çok Satanlar / Yeni Ürünler / Fırsat Ürünleri.
+    // Elementor ile MARKA renkli başlık bandı + ürün ızgarası (buildCollectionPage). WooCommerce
+    // shortcode ürünleri otomatik listeler; menü bunlara bağlanır. (Kategori arşivleriyle çakışmaz —
+    // bunlar kategori-ötesi kürasyonlardır, ayrı slug'larda.)
+    await runStep("Koleksiyon sayfaları (Çok Satanlar/Yeni/Fırsat)", async () => {
       const cats = [
-        { slug: "cok-satanlar", title: t.catBest, sc: '[best_selling_products limit="24" columns="4" paginate="true"]' },
-        { slug: "yeni-urunler", title: t.catNew, sc: '[recent_products limit="24" columns="4" paginate="true"]' },
-        { slug: "firsat-urunleri", title: t.catDeals, sc: '[featured_products limit="24" columns="4" paginate="true"]' },
+        { slug: "cok-satanlar", title: t.catBest, intro: t.collBestIntro, sc: '[best_selling_products limit="24" columns="4" paginate="true"]' },
+        { slug: "yeni-urunler", title: t.catNew, intro: t.collNewIntro, sc: '[recent_products limit="24" columns="4" paginate="true"]' },
+        { slug: "firsat-urunleri", title: t.catDeals, intro: t.collDealsIntro, sc: '[featured_products limit="24" columns="4" paginate="true"]' },
       ];
       for (const c of cats) {
-        await vst("/page", { slug: c.slug, title: c.title, content: c.sc, status: "publish" }, 60_000);
+        const data = buildCollectionPage(c.title, c.intro, c.sc, design);
+        await vst("/page", { slug: c.slug, title: c.title, content: `<h1>${escapeHtml(c.title)}</h1>${c.sc}`, template: "header_footer", elementor_data: data, status: "publish", hide_title: true }, 60_000);
       }
     });
     }

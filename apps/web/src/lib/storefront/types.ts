@@ -68,6 +68,8 @@ export interface StoreWcSettings {
   language?: string;
   /** Kategori/mağaza sayfasında sayfa başına ürün (1–96). Boş/tanımsız = tema/WC varsayılanı (12). */
   productsPerPage?: number;
+  /** Yayınlanan ürünlere otomatik "Çok Al Az Öde" adet paketi uygula (kâr-maksimum kademeler; eklenti ≥0.10). */
+  autoBundle?: boolean;
 }
 
 /** Kurulabilir site dilleri — WP locale kodları. */
@@ -137,7 +139,7 @@ export interface PromoBanner {
 }
 
 /** Ana sayfa blokları — sürükle-sırala + aç-kapa (store-builder Ana Sayfa Düzeni). */
-export type HomeBlockKey = "hero" | "usp" | "promo" | "products" | "about" | "faq" | "cta";
+export type HomeBlockKey = "hero" | "usp" | "promo" | "category" | "products" | "about" | "faq" | "cta";
 export interface HomeBlockRow {
   key: HomeBlockKey;
   enabled: boolean;

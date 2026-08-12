@@ -222,6 +222,40 @@ export function LivePreview({ bp, device = "desktop" }: { bp: StoreBlueprint; de
         })()}
       </div>
 
+      {/* Kategori şeridi (categoryBand) — kategorilere yönlendiren tanıtım bandı, primary zeminli */}
+      {p.categoryBand?.heading?.trim() && (
+        <div className="px-6 py-10 text-center" style={{ order: blkOrder("category"), display: blkEnabled("category") ? undefined : "none", background: d.primary }}>
+          <h2 className="text-xl font-bold" style={{ ...H, color: primaryTx }}>{p.categoryBand.heading}</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm" style={{ color: primarySoft }}>{p.categoryBand.text}</p>
+          <button className="mt-4 rounded-lg px-5 py-2.5 text-sm font-semibold" style={{ background: primaryTx === "#ffffff" ? "#fff" : "#111827", color: primaryTx === "#ffffff" ? d.primary : "#fff" }}>{p.categoryBand.ctaText || "Kategorileri Keşfet"}</button>
+        </div>
+      )}
+
+      {/* Hakkımızda (özet) */}
+      {p.about?.heading?.trim() && (
+        <div className="px-6 py-8" style={{ order: blkOrder("about"), display: blkEnabled("about") ? undefined : "none", background: d.bg }}>
+          <h2 className="mb-2 text-lg font-bold" style={{ ...H }}>{p.about.heading}</h2>
+          <p className="max-w-2xl text-sm leading-relaxed" style={{ color: soft(d.bg) === "#ffffffcc" ? "#ffffffcc" : "#4b5563" }}>{p.about.body}</p>
+        </div>
+      )}
+
+      {/* Sık Sorulanlar (akordeon önizlemesi) */}
+      {(p.faq ?? []).length > 0 && (
+        <div className="px-6 py-8" style={{ order: blkOrder("faq"), display: blkEnabled("faq") ? undefined : "none", background: "#fff" }}>
+          <h2 className="mb-3 text-lg font-bold" style={{ ...H }}>{tr ? "Sık Sorulan Sorular" : "FAQ"}</h2>
+          <div className="mx-auto max-w-2xl divide-y" style={{ borderColor: "#e5e7eb" }}>
+            {(p.faq ?? []).slice(0, 5).map((f, i) => (
+              <div key={i} className="py-2.5">
+                <div className="flex items-center justify-between gap-2 text-[13px] font-semibold" style={{ color: d.text }}>
+                  <span>{f.q}</span><ChevronDown className="size-4 shrink-0" style={{ color: "#9ca3af" }} />
+                </div>
+                {i === 0 && f.a && <p className="mt-1.5 text-[12px] leading-relaxed" style={{ color: "#6b7280" }}>{f.a}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* CTA bandı */}
       <div className="px-6 py-10 text-center" style={{ order: blkOrder("cta"), display: blkEnabled("cta") ? undefined : "none", background: d.accent }}>
         <h2 className="text-xl font-bold" style={{ ...H, color: accentTx }}>{p.cta.heading || "Fırsatları Kaçırma"}</h2>

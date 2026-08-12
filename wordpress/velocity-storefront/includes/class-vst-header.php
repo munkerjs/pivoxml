@@ -39,6 +39,7 @@ class VST_Header {
 				'enabled'            => true,
 				'sticky'             => true,
 				'show_wishlist'      => true,
+				'show_search'        => true,
 				'cats_label'         => __( 'Tüm Kategoriler', 'velocity-storefront' ),
 				'search_placeholder' => __( 'Ürünleri ara', 'velocity-storefront' ),
 			)
@@ -105,14 +106,17 @@ class VST_Header {
 		}
 		echo '</a>';
 
-		// Arama (standart WooCommerce ürün araması; pivosearch vb. kendi eklentisiyle bağlanabilir)
-		echo '<form role="search" method="get" class="vst-search" action="' . esc_url( home_url( '/' ) ) . '">';
-		echo '<input type="search" name="s" class="vst-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" value="' . esc_attr( get_search_query() ) . '" autocomplete="off">';
-		if ( $wc ) {
-			echo '<input type="hidden" name="post_type" value="product">';
+		// Arama (standart WooCommerce ürün araması; pivosearch vb. kendi eklentisiyle bağlanabilir).
+		// Sihirbazdan kapatılabilir (show_search=false) → arama kutusu hiç basılmaz.
+		if ( ! isset( $c['show_search'] ) || $c['show_search'] ) {
+			echo '<form role="search" method="get" class="vst-search" action="' . esc_url( home_url( '/' ) ) . '">';
+			echo '<input type="search" name="s" class="vst-search-input" placeholder="' . esc_attr( $c['search_placeholder'] ) . '" value="' . esc_attr( get_search_query() ) . '" autocomplete="off">';
+			if ( $wc ) {
+				echo '<input type="hidden" name="post_type" value="product">';
+			}
+			echo '<button type="submit" class="vst-search-btn" aria-label="' . esc_attr__( 'Ara', 'velocity-storefront' ) . '">' . $this->icon( 'search' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '</form>';
 		}
-		echo '<button type="submit" class="vst-search-btn" aria-label="' . esc_attr__( 'Ara', 'velocity-storefront' ) . '">' . $this->icon( 'search' ) . '</button>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		echo '</form>';
 
 		// İkonlar: hesap + favori + sepet
 		echo '<div class="vst-hdr-icons">';

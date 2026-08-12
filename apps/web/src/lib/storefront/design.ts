@@ -35,6 +35,7 @@ export const HOME_BLOCKS: { key: HomeBlockKey; label: string; desc: string }[] =
   { key: "hero", label: "Hero (Vitrin)", desc: "En üst — başlık + görsel + buton" },
   { key: "usp", label: "Avantajlar / Rozetler", desc: "İkon + kısa metin şeridi" },
   { key: "promo", label: "Promo Bannerlar", desc: "3'lü görsel + kategori linki" },
+  { key: "category", label: "Kategori Şeridi", desc: "Kategorilere yönlendiren tanıtım bandı" },
   { key: "products", label: "Ürün Blokları", desc: "Çok satan/yeni/fırsat vitrinleri" },
   { key: "about", label: "Hakkımızda (özet)", desc: "Kısa tanıtım metni" },
   { key: "faq", label: "Sık Sorulanlar", desc: "Soru-cevap akordeon" },
