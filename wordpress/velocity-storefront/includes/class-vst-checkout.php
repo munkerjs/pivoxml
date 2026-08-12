@@ -291,6 +291,8 @@ class VST_Checkout {
 		echo '</div>';
 
 		// İçerik POPUP'ları — sözleşme metni gömülü; "oku" tıklanınca MODAL açılır (yeni sekme YOK). checkout.js açar/kapar.
+		$contracts = class_exists( 'VST_Contracts' ) ? new VST_Contracts() : null;
+		$cart_vars = $contracts ? $contracts->cart_variables() : array();
 		foreach ( $docs as $key => $d ) {
 			$page    = get_page_by_path( $d['slug'] );
 			$content = $page ? apply_filters( 'the_content', $page->post_content ) : '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
@@ -299,6 +301,10 @@ class VST_Checkout {
 			if ( $page ) {
 				$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', (string) $content );
 				$content = preg_replace( '#<link\b[^>]*>#i', '', (string) $content );
+				// DİNAMİK: {{degisken}}'leri SEPET + girilmiş fatura bilgileriyle doldur (sipariş öncesi).
+				if ( $contracts ) {
+					$content = $contracts->render_with( $content, $cart_vars );
+				}
 			}
 			echo '<div class="vst-doc-modal" id="vst-doc-' . esc_attr( $key ) . '" hidden>';
 			echo '<div class="vst-doc-backdrop" data-doc-close></div>';

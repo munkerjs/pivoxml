@@ -124,14 +124,88 @@ class VST_Contracts {
 		);
 	}
 
-	/** Şablondaki {{degisken}}'leri sipariş değerleriyle değiştir. */
-	public function render( $template, $order ) {
-		$vars = $this->variables( $order );
-		$out  = (string) $template;
-		foreach ( $vars as $k => $v ) {
+	/**
+	 * Sipariş ÖNCESİ (checkout modalı) için değişkenler — SEPET + (varsa) girilmiş fatura alanlarından.
+	 * Sipariş yok; ürün/fiyat/satıcı bilgisi sepetten, alıcı bilgisi checkout session'dan (JS canlı doldurur).
+	 * Sipariş sonrası `variables($order)` ile AYNI anahtarları üretir → aynı şablon her iki yerde çalışır.
+	 */
+	public function cart_variables() {
+		if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
+			return array();
+		}
+		$cart = WC()->cart;
+		$p    = static function ( $amount ) {
+			return trim( wp_strip_all_tags( wc_price( (float) $amount ) ) );
+		};
+		$rows = array();
+		foreach ( $cart->get_cart() as $item ) {
+			if ( empty( $item['data'] ) ) {
+				continue;
+			}
+			$rows[] = esc_html( $item['data']->get_name() ) . ' × ' . (int) $item['quantity'] . ' — ' . esc_html( $p( $item['line_total'] ) );
+		}
+		$urunler = $rows ? '<ul><li>' . implode( '</li><li>', $rows ) . '</li></ul>' : '';
+		$chk     = WC()->checkout();
+		$g       = static function ( $k ) use ( $chk ) {
+			return $chk ? (string) $chk->get_value( $k ) : '';
+		};
+		return array(
+			// Sipariş (henüz yok → tarih bugün, no boş)
+			'siparis_no'         => '',
+			'siparis_tarihi'     => date_i18n( 'd.m.Y' ),
+			'siparis_saati'      => date_i18n( 'H:i' ),
+			'toplam_tutar'       => $p( $cart->get_total( 'edit' ) ),
+			'ara_toplam'         => $p( $cart->get_subtotal() ),
+			'toplam_vergi_tutar' => $p( $cart->get_total_tax() ),
+			'kargo_ucreti'       => $p( $cart->get_shipping_total() ),
+			'urunler'            => $urunler,
+			'odeme_yontemi'      => '',
+			'indirim_toplami'    => $p( $cart->get_discount_total() ),
+			// Fatura (girilmişse session'dan; boşsa JS canlı doldurur)
+			'fatura_adi'         => $g( 'billing_first_name' ),
+			'fatura_soyadi'      => $g( 'billing_last_name' ),
+			'fatura_sirket'      => $g( 'billing_company' ),
+			'fatura_adres_1'     => $g( 'billing_address_1' ),
+			'fatura_adres_2'     => $g( 'billing_address_2' ),
+			'fatura_ilce'        => $g( 'billing_ilce' ),
+			'fatura_il'          => $g( 'billing_state' ),
+			'fatura_sehir'       => $g( 'billing_city' ),
+			'fatura_posta_kodu'  => $g( 'billing_postcode' ),
+			'fatura_ulke'        => 'Türkiye',
+			'fatura_telefon'     => $g( 'billing_phone' ),
+			'fatura_eposta'      => $g( 'billing_email' ),
+			// Teslimat = fatura (checkout öncesi ayrı bilinmez)
+			'teslimat_adi'       => $g( 'billing_first_name' ),
+			'teslimat_soyadi'    => $g( 'billing_last_name' ),
+			'teslimat_adres_1'   => $g( 'billing_address_1' ),
+			'teslimat_ilce'      => $g( 'billing_ilce' ),
+			'teslimat_il'        => $g( 'billing_state' ),
+			'teslimat_sehir'     => $g( 'billing_city' ),
+			// Site
+			'site_adi'           => get_bloginfo( 'name' ),
+			'site_url'           => home_url(),
+			// Tarih
+			'bugunun_tarihi'     => date_i18n( 'd.m.Y' ),
+			'su_an'              => date_i18n( 'd.m.Y H:i' ),
+			// Fatura vergi/tc
+			'hezarfen_kurumsal_vergi_daire' => $g( 'billing_vergi_dairesi' ),
+			'hezarfen_kurumsal_vergi_no'    => $g( 'billing_vergi_no' ),
+			'hezarfen_bireysel_tc'          => $g( 'billing_tckn' ),
+		);
+	}
+
+	/** Şablondaki {{degisken}}'leri VERİLEN değer haritasıyla değiştir (sipariş veya sepet). */
+	public function render_with( $template, $vars ) {
+		$out = (string) $template;
+		foreach ( (array) $vars as $k => $v ) {
 			$out = str_replace( array( '{{' . $k . '}}', '{{ ' . $k . ' }}' ), (string) $v, $out );
 		}
 		return $out;
+	}
+
+	/** Şablondaki {{degisken}}'leri sipariş değerleriyle değiştir. */
+	public function render( $template, $order ) {
+		return $this->render_with( $template, $this->variables( $order ) );
 	}
 
 	/**
