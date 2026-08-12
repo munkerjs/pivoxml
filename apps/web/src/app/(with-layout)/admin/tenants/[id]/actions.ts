@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { cancelTenantSubscription, adminAssignPackage, updateTenantInfo, setTenantLimitOverrides, setPlatformAdmin, setTenantStatus, setTenantPortalAccess, LIMITS, type TenantCompany } from "@velocity/db";
+import { and, count, eq } from "drizzle-orm";
+import { getDb, schema, cancelTenantSubscription, adminAssignPackage, updateTenantInfo, setTenantLimitOverrides, deleteUsers, setPlatformAdmin, setTenantStatus, setTenantPortalAccess, LIMITS, type TenantCompany } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import { mintImpersonationToken } from "@/lib/impersonation";
 
@@ -87,6 +88,26 @@ export async function setAdminAction(formData: FormData): Promise<void> {
   if (!value && admin.userId === userId) throw new Error("CANNOT_DEMOTE_SELF");
   await setPlatformAdmin(userId, value);
   revalidatePath(`/admin/tenants/${tenantId}`);
+}
+
+/**
+ * Müşteri detayından kullanıcı silme. Kullanıcı KALICI silinir (üyelikleri cascade ile düşer).
+ * Güvenlik: kendini silemez; tenant'ın SON üyesini silemez (tenant yetim kalmasın — bunun yerine
+ * müşteriyi Askıya Al/İptal kullan).
+ */
+export async function deleteTenantUserAction(tenantId: string, userId: string): Promise<{ ok: boolean; error?: string }> {
+  const admin = await requirePlatformAdmin();
+  if (!tenantId || !userId) return { ok: false, error: "Eksik parametre." };
+  if (userId === admin.userId) return { ok: false, error: "Kendinizi silemezsiniz." };
+  const db = getDb();
+  const [{ n }] = await db.select({ n: count() }).from(schema.memberships).where(eq(schema.memberships.tenantId, tenantId));
+  const [membership] = await db.select({ id: schema.memberships.id }).from(schema.memberships)
+    .where(and(eq(schema.memberships.tenantId, tenantId), eq(schema.memberships.userId, userId))).limit(1);
+  if (!membership) return { ok: false, error: "Bu kullanıcı bu müşteride bulunamadı." };
+  if (Number(n) <= 1) return { ok: false, error: "Son kullanıcı silinemez; bunun yerine müşteriyi askıya alın." };
+  await deleteUsers([userId]);
+  revalidatePath(`/admin/tenants/${tenantId}`);
+  return { ok: true };
 }
 
 /** Müşteri yerine giriş: hedef kullanıcı için 1 dk geçerli imzalı token üretir. */

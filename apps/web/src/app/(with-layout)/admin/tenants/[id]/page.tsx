@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cancelSubAction, assignPackageAction, setAdminAction, setStatusAction, setPortalAccessAction, updateTenantInfoAction, setLimitOverridesAction } from "./actions";
 import { ImpersonateButton } from "./ImpersonateButton";
+import { DeleteMemberButton } from "./DeleteMemberButton";
 
 const statusBadge: Record<string, React.ReactNode> = {
   active: <Badge variant="success">Aktif</Badge>,
@@ -258,6 +259,7 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
                         {m.isPlatformAdmin ? "Admin'i Kaldır" : "Admin Yap"}
                       </Button>
                     </form>
+                    <DeleteMemberButton tenantId={id} userId={m.userId} email={m.email} disabled={m.userId === admin.userId || detail.members.length <= 1} />
                   </div>
                 </div>
               ))}
