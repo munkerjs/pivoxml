@@ -3,18 +3,20 @@
 	'use strict';
 	var DATA     = ( window.VST_CHECKOUT && VST_CHECKOUT.districts ) || {};
 	var SELECTED = ( window.VST_CHECKOUT && VST_CHECKOUT.selected_ilce ) || '';
+	var SELECTED_SHIP = ( window.VST_CHECKOUT && VST_CHECKOUT.selected_ilce_shipping ) || '';
 	var vstConsent = {}; // sözleşme onay kutuları #payment fragment'inde → re-render'da JS ile korunur
 
-	// İl (billing_state) seçimine göre İlçe dropdown'unu doldur.
-	function fillDistricts() {
-		var $state = $( '#billing_state' );
+	// İl (<prefix>_state) seçimine göre İlçe dropdown'unu doldur. prefix = 'billing' | 'shipping'.
+	function fillDistrictsFor( prefix, selectedDefault ) {
+		var $state = $( '#' + prefix + '_state' );
+		if ( ! $state.length ) { return; }
 		var name   = $.trim( $state.find( 'option:selected' ).text() ) || $.trim( $state.val() );
 		var list   = DATA[ name ] || [];
-		var $ilce  = $( '#billing_ilce' );
+		var $ilce  = $( '#' + prefix + '_ilce' );
 		if ( ! $ilce.length ) {
 			return;
 		}
-		var cur = $ilce.val() || SELECTED;
+		var cur = $ilce.val() || selectedDefault;
 		$ilce.empty().append( '<option value="">' + ( VST_CHECKOUT.i18n_pick || 'İlçe seçin…' ) + '</option>' );
 		$.each( list, function ( i, d ) {
 			$ilce.append( $( '<option></option>' ).attr( 'value', d ).text( d ) );
@@ -22,7 +24,12 @@
 		if ( cur && list.indexOf( cur ) >= 0 ) {
 			$ilce.val( cur );
 		}
-		$( '#billing_city' ).val( name ); // Mahalle/Semt gizli → billing_city = İL (şehir); ilçe billing_ilce'de tutulur.
+		$( '#' + prefix + '_city' ).val( name ); // Mahalle/Semt gizli → <prefix>_city = İL (şehir); ilçe <prefix>_ilce'de tutulur.
+	}
+	// Fatura + (varsa) teslimat İlçe listelerini birlikte doldur.
+	function fillDistricts() {
+		fillDistrictsFor( 'billing', SELECTED );
+		fillDistrictsFor( 'shipping', SELECTED_SHIP );
 	}
 
 	// Fatura tipine göre bireysel/kurumsal alanlarını göster/gizle.
@@ -64,7 +71,7 @@
 	// "Sokak adresi") — sıralama/priority gibi. İstediğimiz etiketleri (İl / Açık Adres) i18n'den SONRA
 	// geri yaz. Zorunlu/opsiyonel işaretini (*) korur.
 	function fixLabels() {
-		var map = { billing_state: 'İl', billing_address_1: 'Açık Adres' };
+		var map = { billing_state: 'İl', billing_address_1: 'Açık Adres', shipping_state: 'İl', shipping_address_1: 'Açık Adres' };
 		$.each( map, function ( id, txt ) {
 			var $l = $( '#' + id + '_field' ).children( 'label' ).first();
 			if ( ! $l.length ) { return; }
@@ -98,7 +105,8 @@
 	// WC AJAX doğrulama hatası → hataları üstteki notices-wrapper'a taşı.
 	$( document.body ).on( 'checkout_error', function () { setTimeout( relocateNotices, 0 ); } );
 	// Woo checkout AJAX ile alanları yeniden çizebilir → delege dinleyiciler.
-	$( document ).on( 'change', '#billing_state', fillDistricts );
+	$( document ).on( 'change', '#billing_state', function () { fillDistrictsFor( 'billing', SELECTED ); } );
+	$( document ).on( 'change', '#shipping_state', function () { fillDistrictsFor( 'shipping', SELECTED_SHIP ); } );
 	$( document ).on( 'change', '#billing_fatura_tipi', toggleFatura );
 	// WC locale işleyicisi ülke değişiminde alanları yeniden dizer → SONRASINDA (setTimeout 0) yeniden sırala.
 	$( document.body ).on( 'country_to_state_changed', function () { setTimeout( function () { sortFields(); fixLabels(); }, 0 ); } );
@@ -132,6 +140,7 @@
 	$( document ).on( 'keyup', function ( e ) { if ( 'Escape' === e.key ) { closeDoc(); } } );
 	// Telefon: yalnız rakam + boşluk (harf engelle); biçim placeholder ile yönlendirilir, sunucu ≥10 hane doğrular.
 	$( document ).on( 'change', '#billing_ilce', function () { var il = $.trim( $( '#billing_state' ).find( 'option:selected' ).text() ); if ( il ) { $( '#billing_city' ).val( il ); } } );
+	$( document ).on( 'change', '#shipping_ilce', function () { var il = $.trim( $( '#shipping_state' ).find( 'option:selected' ).text() ); if ( il ) { $( '#shipping_city' ).val( il ); } } );
 	$( document ).on( 'change', '#vst_sozlesme_onbilgi, #vst_sozlesme_mesafeli', function () { vstConsent[ this.id ] = this.checked; } );
 	$( document ).on( 'input', '#billing_phone', function () { this.value = ( this.value || '' ).replace( /[^\d ]/g, '' ); } );
 }( jQuery ) );

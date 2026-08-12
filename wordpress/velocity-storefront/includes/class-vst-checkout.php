@@ -114,10 +114,46 @@ class VST_Checkout {
 		}
 		unset( $b['billing_address_2'] );
 		unset( $b['billing_company'] ); // Kurumsal 'Firma Ünvanı'nı (billing_firma) kullanıyoruz → yerel Firma alanını kaldır (tekrarı önle).
-		// Posta kodu KALDIR (fatura + teslimat) + teslimat ülkesini gizle (postcode zaten yok).
+		// Posta kodu KALDIR (fatura + teslimat).
 		unset( $b['billing_postcode'] );
-		if ( isset( $fields['shipping']['shipping_postcode'] ) ) { unset( $fields['shipping']['shipping_postcode'] ); }
-		if ( isset( $fields['shipping']['shipping_country'] ) ) { $fields['shipping']['shipping_country']['class'] = array( 'form-row-wide', 'vst-hidden-field' ); }
+
+		// TESLİMAT ADRESİ ("Farklı bir adrese gönderilsin mi?" açılınca) = FATURA adres bloğuyla AYNI sıra/içerik,
+		// yalnız fatura tipi + TC/vergi alanları OLMADAN (onlar faturaya özgü). Ad/Soyad → İl → İlçe → Açık Adres.
+		$s = isset( $fields['shipping'] ) ? $fields['shipping'] : array();
+		if ( isset( $s['shipping_first_name'] ) ) { $s['shipping_first_name']['priority'] = 10; }
+		if ( isset( $s['shipping_last_name'] ) ) { $s['shipping_last_name']['priority'] = 20; }
+		if ( isset( $s['shipping_country'] ) ) {
+			$s['shipping_country']['priority'] = 30;
+			$s['shipping_country']['class']    = array( 'form-row-wide', 'vst-hidden-field' );
+		}
+		if ( isset( $s['shipping_state'] ) ) {
+			$s['shipping_state']['label']    = __( 'İl', 'velocity-storefront' );
+			$s['shipping_state']['priority'] = 40;
+			$s['shipping_state']['class']    = array( 'form-row-first', 'address-field' );
+		}
+		$s['shipping_ilce'] = array(
+			'type'     => 'select',
+			'label'    => __( 'İlçe', 'velocity-storefront' ),
+			'required' => true, // WC yalnız teslimat adresi AÇIKKEN doğrular
+			'class'    => array( 'form-row-last', 'address-field' ),
+			'priority' => 45,
+			'options'  => array( '' => __( 'İlçe seçin…', 'velocity-storefront' ) ),
+		);
+		if ( isset( $s['shipping_city'] ) ) {
+			$s['shipping_city']['required'] = false;
+			$s['shipping_city']['priority'] = 46;
+			$s['shipping_city']['class']    = array( 'form-row-wide', 'vst-hidden-field' ); // değer İlçe'den JS ile
+		}
+		if ( isset( $s['shipping_address_1'] ) ) {
+			$s['shipping_address_1']['label']       = __( 'Açık Adres', 'velocity-storefront' );
+			$s['shipping_address_1']['placeholder']  = __( 'Mahalle, cadde/sokak, bina/daire no', 'velocity-storefront' );
+			$s['shipping_address_1']['priority']    = 50;
+			$s['shipping_address_1']['class']       = array( 'form-row-wide', 'address-field' );
+		}
+		unset( $s['shipping_address_2'] );
+		unset( $s['shipping_company'] );
+		unset( $s['shipping_postcode'] );
+		$fields['shipping'] = $s;
 
 		// Fatura tipi + kimlik/vergi (SONDA). NOT: firma/vergi alanları required=false — çünkü WC statik-required'ı
 		// bireysel'de de zorlar; kurumsal zorunluluğu SUNUCU validate()'te uygulanır (checkout.js göster/gizle).
@@ -212,10 +248,10 @@ class VST_Checkout {
 		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after{content:" *";color:#e2401c}';
 		// İl + İlçe ve Vergi Dairesi + Vergi No çiftlerini %47 YAN YANA SABİTLE — WC address-i18n
 		// billing_state sınıfını form-row-wide'a çevirip tam-genişlik yapabiliyor; id + !important ile eziyoruz.
-		$css .= '.woocommerce-checkout #billing_state_field,.woocommerce-checkout #billing_vergi_dairesi_field{float:left!important;clear:both!important;width:47%!important;margin-right:0!important}';
-		$css .= '.woocommerce-checkout #billing_ilce_field,.woocommerce-checkout #billing_vergi_no_field{float:right!important;clear:none!important;width:47%!important}';
+		$css .= '.woocommerce-checkout #billing_state_field,.woocommerce-checkout #billing_vergi_dairesi_field,.woocommerce-checkout #shipping_state_field{float:left!important;clear:both!important;width:47%!important;margin-right:0!important}';
+		$css .= '.woocommerce-checkout #billing_ilce_field,.woocommerce-checkout #billing_vergi_no_field,.woocommerce-checkout #shipping_ilce_field{float:right!important;clear:none!important;width:47%!important}';
 		// Yan yana çiftlerden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
-		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field{clear:both!important}';
+		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field,.woocommerce-checkout #shipping_address_1_field{clear:both!important}';
 		// Sözleşme MODAL'ı — temadan BAĞIMSIZ (eski tema olsa da çalışsın) + header'ın ÜSTÜNDE (max z-index).
 		// JS modalı body'ye taşır → stacking-context tuzağı olmaz.
 		$css .= 'body.vst-doc-lock{overflow:hidden}';
@@ -233,7 +269,8 @@ class VST_Checkout {
 			'VST_CHECKOUT',
 			array(
 				'districts'     => $this->provinces(),
-				'selected_ilce' => ( WC()->checkout() ) ? WC()->checkout()->get_value( 'billing_ilce' ) : '',
+				'selected_ilce'          => ( WC()->checkout() ) ? WC()->checkout()->get_value( 'billing_ilce' ) : '',
+				'selected_ilce_shipping' => ( WC()->checkout() ) ? WC()->checkout()->get_value( 'shipping_ilce' ) : '',
 				'i18n_pick'     => __( 'İlçe seçin…', 'velocity-storefront' ),
 				// KANONİK alan sırası (id listesi). WC address-i18n ülke/İl değişince data-priority'yi kendi
 				// locale değerleriyle (state:80/city:70/phone:100) EZER → checkout.js bu değişmez listeye göre sıralar.
@@ -248,20 +285,21 @@ class VST_Checkout {
 		if ( ! WC()->checkout() ) {
 			return $order;
 		}
-		$bf = WC()->checkout()->get_checkout_fields( 'billing' ); // modify_fields filtresi uygulanmış hâli
-		if ( ! is_array( $bf ) ) {
-			return $order;
-		}
-		uasort(
-			$bf,
-			function ( $a, $b ) {
-				$pa = isset( $a['priority'] ) ? (int) $a['priority'] : 9999;
-				$pb = isset( $b['priority'] ) ? (int) $b['priority'] : 9999;
-				return $pa - $pb;
+		$cmp = function ( $a, $b ) {
+			$pa = isset( $a['priority'] ) ? (int) $a['priority'] : 9999;
+			$pb = isset( $b['priority'] ) ? (int) $b['priority'] : 9999;
+			return $pa - $pb;
+		};
+		// Hem fatura hem TESLİMAT gruplarını önceliğe göre sırala (teslimat "farklı adres" açılınca aynı düzende gelsin).
+		foreach ( array( 'billing', 'shipping' ) as $group ) {
+			$gf = WC()->checkout()->get_checkout_fields( $group ); // modify_fields filtresi uygulanmış hâli
+			if ( ! is_array( $gf ) ) {
+				continue;
 			}
-		);
-		foreach ( array_keys( $bf ) as $key ) {
-			$order[] = $key . '_field';
+			uasort( $gf, $cmp );
+			foreach ( array_keys( $gf ) as $key ) {
+				$order[] = $key . '_field';
+			}
 		}
 		return $order;
 	}
@@ -294,17 +332,21 @@ class VST_Checkout {
 		$contracts = class_exists( 'VST_Contracts' ) ? new VST_Contracts() : null;
 		$cart_vars = $contracts ? $contracts->cart_variables() : array();
 		foreach ( $docs as $key => $d ) {
-			$page    = get_page_by_path( $d['slug'] );
-			$content = $page ? apply_filters( 'the_content', $page->post_content ) : '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
-			// Elementor sayfalarında the_content <style>/<script>/<link> bloklarını gömer → modalda HAM KOD
-			// olarak sızıyor (wp_kses_post etiketi atıp METNİ bırakır). Bunları tamamen temizle, yalnız okunur metin kalsın.
+			$page = get_page_by_path( $d['slug'] );
 			if ( $page ) {
-				$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', (string) $content );
+				// HAM post_content kullan — `the_content` filtresini KASITLI ÇALIŞTIRMA: sayfada bayat Elementor
+				// meta'sı varsa (`_elementor_edit_mode`) Elementor bu filtreyi ele geçirip düz şablon yerine kendi
+				// (eski/boş) çıktısını basıyordu → modalda ham kod/boşluk. Yalnız shortcode + paragraf + {{degisken}}.
+				$content = (string) $page->post_content;
+				$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', $content ); // gömülü stil/script sızmasın
 				$content = preg_replace( '#<link\b[^>]*>#i', '', (string) $content );
+				$content = do_shortcode( wpautop( (string) $content ) );
 				// DİNAMİK: {{degisken}}'leri SEPET + girilmiş fatura bilgileriyle doldur (sipariş öncesi).
 				if ( $contracts ) {
 					$content = $contracts->render_with( $content, $cart_vars );
 				}
+			} else {
+				$content = '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
 			}
 			echo '<div class="vst-doc-modal" id="vst-doc-' . esc_attr( $key ) . '" hidden>';
 			echo '<div class="vst-doc-backdrop" data-doc-close></div>';
@@ -348,6 +390,10 @@ class VST_Checkout {
 		if ( empty( $_POST['billing_ilce'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			wc_add_notice( __( 'Lütfen İlçe seçin.', 'velocity-storefront' ), 'error' );
 		}
+		// Teslimat farklı adrese ise teslimat İlçesi de zorunlu (fatura ile aynı kural).
+		if ( ! empty( $_POST['ship_to_different_address'] ) && empty( $_POST['shipping_ilce'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			wc_add_notice( __( 'Lütfen teslimat adresi için İlçe seçin.', 'velocity-storefront' ), 'error' );
+		}
 		$phone = isset( $_POST['billing_phone'] ) ? preg_replace( '/\D/', '', (string) wp_unslash( $_POST['billing_phone'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 		if ( strlen( $phone ) < 10 ) {
 			wc_add_notice( __( 'Geçerli bir telefon numarası girin (en az 10 hane).', 'velocity-storefront' ), 'error' );
@@ -362,7 +408,7 @@ class VST_Checkout {
 
 	/** Alanları sipariş meta'sına yaz (HPOS uyumlu — order CRUD). */
 	public function save( $order, $data ) {
-		$keys = array( 'billing_fatura_tipi', 'billing_tckn', 'billing_firma', 'billing_vergi_dairesi', 'billing_vergi_no', 'billing_ilce' );
+		$keys = array( 'billing_fatura_tipi', 'billing_tckn', 'billing_firma', 'billing_vergi_dairesi', 'billing_vergi_no', 'billing_ilce', 'shipping_ilce' );
 		foreach ( $keys as $k ) {
 			if ( isset( $_POST[ $k ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 				$order->update_meta_data( '_' . $k, sanitize_text_field( wp_unslash( $_POST[ $k ] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification

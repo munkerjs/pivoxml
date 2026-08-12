@@ -194,6 +194,22 @@ class VST_Builder {
 	 */
 	private function apply_elementor( $page_id, $data ) {
 		if ( null === $data || '' === $data ) {
+			// Sayfa DAHA ÖNCE Elementor olarak kurulduysa meta KALIR → Elementor `the_content`'i ele geçirip
+			// düz post_content'i (ör. {{degisken}}'li sözleşme şablonu) GÖRMEZDEN gelir; sözleşme modalı + ön-yüz
+			// eski/boş Elementor çıktısını gösterir. Düz-içerik sayfası (yasal) yeniden basılınca Elementor izlerini
+			// TEMİZLE ki the_content gerçek metni döndürsün.
+			if ( get_post_meta( $page_id, '_elementor_edit_mode', true ) ) {
+				delete_post_meta( $page_id, '_elementor_data' );
+				delete_post_meta( $page_id, '_elementor_edit_mode' );
+				delete_post_meta( $page_id, '_elementor_template_type' );
+				delete_post_meta( $page_id, '_elementor_version' );
+				if ( class_exists( '\Elementor\Plugin' ) ) {
+					$el = \Elementor\Plugin::instance();
+					if ( isset( $el->files_manager ) && method_exists( $el->files_manager, 'clear_cache' ) ) {
+						$el->files_manager->clear_cache();
+					}
+				}
+			}
 			return;
 		}
 		if ( is_string( $data ) ) {
