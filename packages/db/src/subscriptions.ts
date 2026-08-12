@@ -48,7 +48,9 @@ export async function activateSubscription(id: string, db: Database = getDb()): 
 export async function getActiveSubscription(tenantId: string, db: Database = getDb()): Promise<SubscriptionRow | undefined> {
   const row = await db.query.subscriptions.findFirst({
     where: and(eq(schema.subscriptions.tenantId, tenantId), eq(schema.subscriptions.status, "active")),
-    orderBy: desc(schema.subscriptions.createdAt),
+    // DETERMİNİSTİK sıra: created_at eşitliğinde id ile böl → çoklu aktif abonelik olsa bile her sorgu
+    // AYNI satırı döndürür (admin gösterimi ile enforcement tutarlı; "gün değişti ama limit değişmedi" bug'ı).
+    orderBy: [desc(schema.subscriptions.createdAt), desc(schema.subscriptions.id)],
   });
   return row as SubscriptionRow | undefined;
 }
@@ -119,11 +121,28 @@ export async function setTenantPortalAccess(tenantId: string, enabled: boolean, 
     .where(eq(schema.tenants.id, tenantId));
 }
 
-/** Aktif paketteki sayısal limit. Tanımsız/null → sınırsız (null döner). */
+/** Aktif paketteki sayısal limit. Müşteriye özel override VARSA onu kullanır. Tanımsız/null → sınırsız (null döner). */
 export async function getTenantLimit(tenantId: string, limitKey: LimitKey, db: Database = getDb()): Promise<number | null> {
+  const overrides = await getTenantLimitOverrides(tenantId, db);
+  if (overrides && limitKey in overrides) {
+    const ov = overrides[limitKey];
+    return typeof ov === "number" ? ov : null; // override null = bilinçli sınırsız
+  }
   const sub = await getActiveSubscription(tenantId, db);
   if (!sub) return null;
   const pkg = await getPackage(sub.packageId, db);
   const v = pkg?.limits?.[limitKey];
   return typeof v === "number" ? v : null;
+}
+
+/** Müşteriye özel limit ez'leri (tenants.limit_overrides). Boş → paket limitleri geçerli. */
+export async function getTenantLimitOverrides(tenantId: string, db: Database = getDb()): Promise<Record<string, number | null> | null> {
+  const [row] = await db.select({ ov: schema.tenants.limitOverrides }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  return (row?.ov as Record<string, number | null> | null) ?? null;
+}
+
+/** Admin: müşteriye özel limit ez'lerini kaydeder. Boş obje/null → tüm override'ları kaldırır (pakete döner). */
+export async function setTenantLimitOverrides(tenantId: string, overrides: Record<string, number | null> | null, db: Database = getDb()): Promise<void> {
+  const clean = overrides && Object.keys(overrides).length ? overrides : null;
+  await db.update(schema.tenants).set({ limitOverrides: clean, updatedAt: new Date() }).where(eq(schema.tenants.id, tenantId));
 }

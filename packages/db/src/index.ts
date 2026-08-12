@@ -70,9 +70,9 @@ export type {
 export { saveAnalysis, getAnalysisForMsc, getAnalysisForFeedProduct, listAnalysesPage, getAnalysisDetailById } from "./product-analyses";
 export type { AnalysisRow, AnalysisResult, SaveAnalysisInput, AnalysisListRow, AnalysisListQuery } from "./product-analyses";
 export {
-  listTenantsPage, getTenantAdminDetail, getTenantUsage, getPlatformStats, cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus, getTenantNames,
+  listTenantsPage, getTenantAdminDetail, getTenantUsage, getPlatformStats, cancelTenantSubscription, adminAssignPackage, updateTenantInfo, setPlatformAdmin, setTenantStatus, getTenantNames,
 } from "./tenantsAdmin";
-export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage, PlatformStats } from "./tenantsAdmin";
+export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage, TenantCompany, AssignPackageOptions, PlatformStats } from "./tenantsAdmin";
 export {
   createAiModel, updateAiModel, getAiModel, listAiModels, deleteAiModels,
   logAiUsage, countAiRequestsThisMonth, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
@@ -85,7 +85,7 @@ export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listL
 export type { LegalDocType, LegalDocumentRow, LegalDocumentInput } from "./legal";
 export { upsertMailTemplate, getMailTemplate, listMailTemplates } from "./mail";
 export type { MailTemplateRow, MailTemplateInput } from "./mail";
-export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit, getTenantPortalAccess, setTenantPortalAccess, getSubscriptionState, upgradeSubscriptionPackage } from "./subscriptions";
+export { createPendingSubscription, activateSubscription, getActiveSubscription, getLatestSubscription, tenantHasModule, getTenantLimit, getTenantLimitOverrides, setTenantLimitOverrides, getTenantPortalAccess, setTenantPortalAccess, getSubscriptionState, upgradeSubscriptionPackage } from "./subscriptions";
 export type { SubscriptionState } from "./subscriptions";
 export { logAuditEvents, listAuditPage, getAuditActionFacets, deleteAuditLogs } from "./audit";
 export type { AuditRow, AuditChange, AuditEventInput, AuditPageQuery } from "./audit";

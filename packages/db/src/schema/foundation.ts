@@ -16,6 +16,9 @@ export const tenants = pgTable("tenants", {
   // Üyelik-bazlı ek özellik: Tedarikçi/Dükkân Portalı (pakete değil, müşteriye özel açılır).
   supplierPortalEnabled: boolean("supplier_portal_enabled").notNull().default(false),
   supplierShopLimit: integer("supplier_shop_limit"), // null = sınırsız
+  // Müşteriye özel limit ez'leri (pakete EK/üstüne). Anahtar = LimitKey, değer = sayı (null = sınırsız).
+  // Boş/tanımsız anahtar → paket limiti geçerli. Yalnız admin tarafından ayarlanır (per-tenant override).
+  limitOverrides: jsonb("limit_overrides").$type<Record<string, number | null>>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

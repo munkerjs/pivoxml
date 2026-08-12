@@ -66,11 +66,18 @@ export interface TenantAdminDetail {
   tenant: { id: string; name: string; slug: string; status: string; createdAt: Date };
   members: TenantMember[];
   subscription: {
-    id: string; status: string; billingCycle: string; packageName: string;
+    id: string; status: string; billingCycle: string; packageName: string; packageId: string;
     priceUsd: string; priceTryLocked: string;
     currentPeriodStart: Date | null; currentPeriodEnd: Date | null;
   } | null;
-  company: { legalName: string; taxNumber: string; city: string } | null;
+  company: TenantCompany | null;
+  limitOverrides: Record<string, number | null> | null;
+}
+
+export interface TenantCompany {
+  legalName: string; taxOffice: string; taxNumber: string; website: string | null;
+  billingAddress: string; city: string; district: string | null; postalCode: string | null;
+  phone: string; email: string;
 }
 
 export async function getTenantAdminDetail(tenantId: string, db: Database = getDb()): Promise<TenantAdminDetail | null> {
@@ -86,12 +93,12 @@ export async function getTenantAdminDetail(tenantId: string, db: Database = getD
 
   const sub = await db.select({
     id: schema.subscriptions.id, status: schema.subscriptions.status, billingCycle: schema.subscriptions.billingCycle,
-    packageName: schema.packages.name, priceUsd: schema.subscriptions.priceUsd, priceTryLocked: schema.subscriptions.priceTryLocked,
+    packageName: schema.packages.name, packageId: schema.subscriptions.packageId, priceUsd: schema.subscriptions.priceUsd, priceTryLocked: schema.subscriptions.priceTryLocked,
     currentPeriodStart: schema.subscriptions.currentPeriodStart, currentPeriodEnd: schema.subscriptions.currentPeriodEnd,
   }).from(schema.subscriptions)
     .innerJoin(schema.packages, eq(schema.packages.id, schema.subscriptions.packageId))
     .where(and(eq(schema.subscriptions.tenantId, tenantId), eq(schema.subscriptions.status, "active")))
-    .orderBy(desc(schema.subscriptions.createdAt)).limit(1);
+    .orderBy(desc(schema.subscriptions.createdAt), desc(schema.subscriptions.id)).limit(1); // deterministik (bkz. getActiveSubscription)
 
   const company = await db.query.companyProfiles.findFirst({ where: eq(schema.companyProfiles.tenantId, tenantId) });
 
@@ -99,7 +106,12 @@ export async function getTenantAdminDetail(tenantId: string, db: Database = getD
     tenant: { id: tenant.id, name: tenant.name, slug: tenant.slug, status: tenant.status, createdAt: tenant.createdAt },
     members: members as TenantMember[],
     subscription: sub[0] ?? null,
-    company: company ? { legalName: company.legalName, taxNumber: company.taxNumber, city: company.city } : null,
+    company: company ? {
+      legalName: company.legalName, taxOffice: company.taxOffice, taxNumber: company.taxNumber, website: company.website,
+      billingAddress: company.billingAddress, city: company.city, district: company.district, postalCode: company.postalCode,
+      phone: company.phone, email: company.email,
+    } : null,
+    limitOverrides: (tenant.limitOverrides as Record<string, number | null> | null) ?? null,
   };
 }
 
@@ -149,7 +161,12 @@ export interface TenantUsage {
   suppliers: number; feeds: number; poolProducts: number; mscCards: number; channels: number;
   competitorTracked: number; aiVisibilityTargets: number; users: number;
   aiCostUsd: number; aiRequests: number;
+  /** Etkin limitler = müşteri override'ı ?? paket limiti (enforcement ile aynı öncelik). */
   limits: PackageLimits;
+  /** Salt paket limitleri (override öncesi — UI "paket: X" ipucu için). */
+  packageLimits: PackageLimits;
+  /** Müşteriye özel override edilmiş anahtarlar (UI rozeti için). */
+  overrides: Record<string, number | null> | null;
 }
 
 /** Admin: bir müşterinin kullanım sayaçları + aktif paket limitleri + AI harcaması. RLS'siz (tenant_id filtresiyle). */
@@ -173,11 +190,16 @@ export async function getTenantUsage(tenantId: string, db: Database = getDb()): 
   const [subPkg] = await db.select({ limits: schema.packages.limits }).from(schema.subscriptions)
     .innerJoin(schema.packages, eq(schema.packages.id, schema.subscriptions.packageId))
     .where(and(eq(schema.subscriptions.tenantId, tenantId), eq(schema.subscriptions.status, "active")))
-    .orderBy(desc(schema.subscriptions.createdAt)).limit(1);
+    .orderBy(desc(schema.subscriptions.createdAt), desc(schema.subscriptions.id)).limit(1); // deterministik
+  const [tRow] = await db.select({ ov: schema.tenants.limitOverrides }).from(schema.tenants).where(eq(schema.tenants.id, tenantId)).limit(1);
+  const packageLimits = (subPkg?.limits as PackageLimits) ?? {};
+  const overrides = (tRow?.ov as Record<string, number | null> | null) ?? null;
+  // Etkin limit = override anahtarı varsa onu KULLAN (null=sınırsız dahil), yoksa paket limiti (enforcement ile aynı).
+  const limits: PackageLimits = { ...packageLimits, ...(overrides ?? {}) };
   return {
     suppliers, feeds, poolProducts, mscCards, channels, competitorTracked, aiVisibilityTargets, users,
     aiCostUsd: Number(ai?.cost ?? 0), aiRequests: aiRequestsThisMonth,
-    limits: (subPkg?.limits as PackageLimits) ?? {},
+    limits, packageLimits, overrides,
   };
 }
 
@@ -194,26 +216,72 @@ export async function cancelTenantSubscription(tenantId: string, db: Database = 
   await db.update(schema.tenants).set({ status: "suspended", updatedAt: now }).where(eq(schema.tenants.id, tenantId));
 }
 
-/** Admin tarafından paket atama: varsa aktif aboneliği iptal eder, yeni aktif abonelik açar, tenant'ı aktifleştirir. */
+export interface AssignPackageOptions {
+  /** Dönem bitiş tarihi (elle). Verilmezse döngüye göre +1 ay/yıl. */
+  periodEnd?: Date;
+  /** Abonelik fiyatı USD (elle). Verilmezse paketin döngü fiyatı. */
+  priceUsd?: string;
+}
+
+/**
+ * Admin paket atama: TEK transaction içinde tüm aktif abonelikleri iptal eder + tek yeni aktif abonelik
+ * açar → çift-aktif abonelik (limit/gün asimetri bug'ı) oluşmaz. periodEnd/priceUsd ile dönem+fiyat elle
+ * girilebilir. tenant'ı aktifleştirir.
+ */
 export async function adminAssignPackage(
-  tenantId: string, packageId: string, billingCycle: "monthly" | "yearly", db: Database = getDb(),
+  tenantId: string, packageId: string, billingCycle: "monthly" | "yearly", db: Database = getDb(), opts: AssignPackageOptions = {},
 ): Promise<void> {
   const now = new Date();
   const pkg = await db.query.packages.findFirst({ where: eq(schema.packages.id, packageId) });
   if (!pkg) throw new Error("PACKAGE_NOT_FOUND");
-  await db.update(schema.subscriptions)
-    .set({ status: "canceled", canceledAt: now, updatedAt: now })
-    .where(and(eq(schema.subscriptions.tenantId, tenantId), eq(schema.subscriptions.status, "active")));
-  const end = new Date(now);
-  if (billingCycle === "yearly") end.setFullYear(end.getFullYear() + 1);
-  else end.setMonth(end.getMonth() + 1);
-  await db.insert(schema.subscriptions).values({
-    tenantId, packageId, billingCycle, status: "active",
-    priceUsd: billingCycle === "yearly" ? pkg.priceYearlyUsd : pkg.priceMonthlyUsd,
-    priceTryLocked: "0", fxRate: "0", fxSource: "admin",
-    currentPeriodStart: now, currentPeriodEnd: end,
+  const end = opts.periodEnd ?? (() => {
+    const e = new Date(now);
+    if (billingCycle === "yearly") e.setFullYear(e.getFullYear() + 1); else e.setMonth(e.getMonth() + 1);
+    return e;
+  })();
+  const price = opts.priceUsd ?? (billingCycle === "yearly" ? pkg.priceYearlyUsd : pkg.priceMonthlyUsd);
+  await db.transaction(async (tx) => {
+    // Bu tenant'ın TÜM aktif aboneliklerini iptal et (çift-aktif varsa temizlenir).
+    await tx.update(schema.subscriptions)
+      .set({ status: "canceled", canceledAt: now, updatedAt: now })
+      .where(and(eq(schema.subscriptions.tenantId, tenantId), eq(schema.subscriptions.status, "active")));
+    await tx.insert(schema.subscriptions).values({
+      tenantId, packageId, billingCycle, status: "active",
+      priceUsd: price, priceTryLocked: "0", fxRate: "0", fxSource: "admin",
+      currentPeriodStart: now, currentPeriodEnd: end,
+    });
+    await tx.update(schema.tenants).set({ status: "active", updatedAt: now }).where(eq(schema.tenants.id, tenantId));
   });
-  await db.update(schema.tenants).set({ status: "active", updatedAt: now }).where(eq(schema.tenants.id, tenantId));
+}
+
+/** Admin: müşteri temel bilgilerini (ad) + varsa şirket/fatura profilini günceller (upsert). */
+export async function updateTenantInfo(
+  tenantId: string,
+  input: { name?: string; company?: Partial<TenantCompany> },
+  db: Database = getDb(),
+): Promise<void> {
+  const now = new Date();
+  if (input.name && input.name.trim()) {
+    await db.update(schema.tenants).set({ name: input.name.trim(), updatedAt: now }).where(eq(schema.tenants.id, tenantId));
+  }
+  const c = input.company;
+  if (c) {
+    const existing = await db.query.companyProfiles.findFirst({ where: eq(schema.companyProfiles.tenantId, tenantId) });
+    if (existing) {
+      const set: Record<string, unknown> = { updatedAt: now };
+      for (const k of ["legalName", "taxOffice", "taxNumber", "website", "billingAddress", "city", "district", "postalCode", "phone", "email"] as const) {
+        if (c[k] !== undefined) set[k] = c[k];
+      }
+      await db.update(schema.companyProfiles).set(set).where(eq(schema.companyProfiles.tenantId, tenantId));
+    } else if (c.legalName && c.taxOffice && c.taxNumber && c.billingAddress && c.city && c.phone && c.email) {
+      // Yeni profil: zorunlu alanlar doluysa oluştur (kısmi girişte oluşturma, mevcut yoksa atla).
+      await db.insert(schema.companyProfiles).values({
+        tenantId, legalName: c.legalName, taxOffice: c.taxOffice, taxNumber: c.taxNumber, website: c.website ?? null,
+        billingAddress: c.billingAddress, city: c.city, district: c.district ?? null, postalCode: c.postalCode ?? null,
+        phone: c.phone, email: c.email,
+      });
+    }
+  }
 }
 
 export async function setPlatformAdmin(userId: string, value: boolean, db: Database = getDb()): Promise<void> {

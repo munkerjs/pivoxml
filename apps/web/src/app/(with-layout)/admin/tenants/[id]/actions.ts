@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { cancelTenantSubscription, adminAssignPackage, setPlatformAdmin, setTenantStatus, setTenantPortalAccess } from "@velocity/db";
+import { cancelTenantSubscription, adminAssignPackage, updateTenantInfo, setTenantLimitOverrides, setPlatformAdmin, setTenantStatus, setTenantPortalAccess, LIMITS, type TenantCompany } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import { mintImpersonationToken } from "@/lib/impersonation";
 
@@ -34,7 +34,48 @@ export async function assignPackageAction(formData: FormData): Promise<void> {
   const packageId = String(formData.get("packageId") ?? "");
   const cycle = (String(formData.get("cycle") ?? "monthly")) as "monthly" | "yearly";
   if (!tenantId || !packageId) return;
-  await adminAssignPackage(tenantId, packageId, cycle);
+  // Opsiyonel: elle bitiş tarihi (YYYY-MM-DD) + fiyat (USD).
+  const endRaw = String(formData.get("periodEnd") ?? "").trim();
+  const periodEnd = endRaw ? new Date(`${endRaw}T23:59:59`) : undefined;
+  const priceRaw = String(formData.get("priceUsd") ?? "").trim().replace(",", ".");
+  const priceUsd = priceRaw && Number.isFinite(parseFloat(priceRaw)) ? priceRaw : undefined;
+  await adminAssignPackage(tenantId, packageId, cycle, undefined, {
+    ...(periodEnd && !isNaN(periodEnd.getTime()) ? { periodEnd } : {}),
+    ...(priceUsd ? { priceUsd } : {}),
+  });
+  revalidatePath(`/admin/tenants/${tenantId}`);
+}
+
+/** Müşteri temel bilgileri + şirket/fatura profili düzenleme. */
+export async function updateTenantInfoAction(formData: FormData): Promise<void> {
+  await requirePlatformAdmin();
+  const tenantId = String(formData.get("tenantId") ?? "");
+  if (!tenantId) return;
+  const name = String(formData.get("name") ?? "").trim();
+  const s = (k: string) => { const v = String(formData.get(k) ?? "").trim(); return v || undefined; };
+  const company: Partial<TenantCompany> = {
+    legalName: s("legalName"), taxOffice: s("taxOffice"), taxNumber: s("taxNumber"), website: s("website"),
+    billingAddress: s("billingAddress"), city: s("city"), district: s("district"), postalCode: s("postalCode"),
+    phone: s("phone"), email: s("email"),
+  };
+  const hasCompany = Object.values(company).some((v) => v !== undefined);
+  await updateTenantInfo(tenantId, { ...(name ? { name } : {}), ...(hasCompany ? { company } : {}) });
+  revalidatePath(`/admin/tenants/${tenantId}`);
+}
+
+/** Müşteriye özel limit ez'leri. Boş alan = override yok (pakete döner); sayı = o limit. */
+export async function setLimitOverridesAction(formData: FormData): Promise<void> {
+  await requirePlatformAdmin();
+  const tenantId = String(formData.get("tenantId") ?? "");
+  if (!tenantId) return;
+  const overrides: Record<string, number | null> = {};
+  for (const l of LIMITS) {
+    const raw = String(formData.get(`ov_${l.key}`) ?? "").trim();
+    if (!raw) continue; // boş → override yok
+    const n = parseInt(raw.replace(/[^\d]/g, ""), 10);
+    if (Number.isFinite(n) && n >= 0) overrides[l.key] = n;
+  }
+  await setTenantLimitOverrides(tenantId, Object.keys(overrides).length ? overrides : null);
   revalidatePath(`/admin/tenants/${tenantId}`);
 }
 
