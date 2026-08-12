@@ -411,7 +411,7 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
  */
 export async function bulkPublishManual(
   mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>,
-  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number; brandId?: number; brandName?: string },
+  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number; brandId?: number; brandName?: string; taxClass?: string; featured?: boolean },
 ): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
@@ -439,6 +439,9 @@ export async function bulkPublishManual(
       : opts?.categoryName ? { categoryName: opts.categoryName } : {}),
     // Marka: id verildiyse o siteye ürünü seçilen markayla ekler (kanalda marka seçtirme).
     ...(opts?.brandId ? { brandId: opts.brandId, brandName: opts.brandName ?? null } : {}),
+    // WooCommerce gereklilikleri: vergi sınıfı + öne çıkan (seçildiyse; boşsa varsayılan).
+    ...(opts?.taxClass ? { taxClass: opts.taxClass } : {}),
+    ...(opts?.featured ? { featured: true } : {}),
   };
   let published = 0, failed = 0;
   // NEDENİ topla: eskiden sessizce yalnız sayı dönüyordu ("5 başarısız") → satıcı NEDEN olduğunu

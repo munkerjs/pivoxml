@@ -413,10 +413,13 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     const w = parseFloat(msc.weight ?? "") || 0;
     if (w > 0) body.weight = String(w);
   }
-  // Öne çıkan / vergi sınıfı / SKU / slug yalnız oluşturmada.
+  // Öne çıkan + vergi sınıfı: oluşturmada HEP; güncellemede alan-kısıtı yoksa (updateFields=null → want true).
+  // Toplu yayında (updateFields=null) seçilen vergi/öne-çıkan MEVCUT ürünlere de uygulanır; tekil yayında,
+  // "Güncellenecek Alanlar" listesi bunları içermediğinden güncellemede site ayarı korunur (regresyon yok).
+  if (want("featured") || !existingId) body.featured = !!s.featured;
+  if (want("taxClass") || !existingId) body.tax_class = s.taxClass ?? "";
+  // SKU / slug yalnız oluşturmada (SEO/eşleşme bozulmasın).
   if (!existingId) {
-    body.featured = !!s.featured;
-    body.tax_class = s.taxClass ?? "";
     if (msc.sku) body.sku = msc.sku;
     if (msc.sefUrl) body.slug = msc.sefUrl;
   }

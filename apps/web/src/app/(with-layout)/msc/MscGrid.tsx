@@ -20,7 +20,7 @@ import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, bulkUpdateMscFields, listPublishTargets } from "./actions";
-import { listWooCategories, listWooBrands, type WooCat, type WooBrand } from "../channels/[id]/taxonomyActions";
+import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
 
 /** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için. */
 function catLabel(c: WooCat, all: WooCat[]): string {
@@ -167,17 +167,21 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [pubMarginValue, setPubMarginValue] = useState("");
   const [pubCategoryId, setPubCategoryId] = useState(""); // seçili sitenin kategori TERM id'si (boş = ürünün kendi kategorisi)
   const [pubBrandId, setPubBrandId] = useState(""); // seçili sitenin marka TERM id'si (boş = markasız)
+  const [pubTaxClass, setPubTaxClass] = useState(""); // seçili sitenin vergi sınıfı slug'ı (boş = standart)
+  const [pubFeatured, setPubFeatured] = useState(false); // öne çıkan ürün mü
   const [siteCats, setSiteCats] = useState<WooCat[]>([]);
   const [siteBrands, setSiteBrands] = useState<WooBrand[]>([]);
+  const [siteTaxClasses, setSiteTaxClasses] = useState<WooTaxClassRow[]>([]);
   const [siteCatsLoading, setSiteCatsLoading] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
-  // Site (pubTarget) seçilince o sitenin kategori + markalarını çek → açılır menüler gerçek term'leri gösterir.
+  // Site (pubTarget) seçilince o sitenin kategori + marka + vergi sınıflarını çek → açılır menüler gerçek değerleri gösterir.
   useEffect(() => {
-    if (!pubOpen || !pubTarget) { setSiteCats([]); setSiteBrands([]); setPubCategoryId(""); setPubBrandId(""); return; }
-    setSiteCatsLoading(true); setPubCategoryId(""); setPubBrandId("");
+    if (!pubOpen || !pubTarget) { setSiteCats([]); setSiteBrands([]); setSiteTaxClasses([]); setPubCategoryId(""); setPubBrandId(""); setPubTaxClass(""); setPubFeatured(false); return; }
+    setSiteCatsLoading(true); setPubCategoryId(""); setPubBrandId(""); setPubTaxClass(""); setPubFeatured(false);
     Promise.all([
       listWooCategories(pubTarget).then((r) => setSiteCats(r.ok ? (r.items ?? []) : [])).catch(() => setSiteCats([])),
       listWooBrands(pubTarget).then((r) => setSiteBrands(r.ok ? (r.items ?? []) : [])).catch(() => setSiteBrands([])),
+      listWooTaxClasses(pubTarget).then((r) => setSiteTaxClasses(r.ok ? (r.items ?? []) : [])).catch(() => setSiteTaxClasses([])),
     ]).finally(() => setSiteCatsLoading(false));
   }, [pubOpen, pubTarget]);
   // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler)
@@ -229,6 +233,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         ...(hasMargin ? { marginType: pubMarginType, marginValue: mv } : {}),
         ...(cat ? { categoryId: cat.id, categoryName: cat.name } : {}),
         ...(brand ? { brandId: brand.id, brandName: brand.name } : {}),
+        ...(pubTaxClass ? { taxClass: pubTaxClass } : {}),
+        ...(pubFeatured ? { featured: true } : {}),
       };
       const r = await bulkPublishManual(selIds, pubTarget, undefined, opts);
       if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
@@ -613,7 +619,18 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             allLabel={siteCatsLoading ? "Markalar yükleniyor…" : (siteBrands.length ? "— Marka atama —" : (pubTarget ? "Bu sitede marka yok" : "Önce site seçin"))}
             placeholder="Marka" />
         </Field>
-        <p className="text-xs text-muted-foreground">Ekstra Kâr boşsa kartların mevcut marjı korunur; kategori/marka boşsa atanmaz. Kategori + marka seçili siteden çekilir.</p>
+        <div className="grid grid-cols-2 items-end gap-3">
+          <Field label="Vergi Sınıfı (opsiyonel)">
+            <SearchSelect value={pubTaxClass} onChange={setPubTaxClass}
+              options={siteTaxClasses.filter((t) => t.slug).map((t) => ({ value: t.slug, label: t.name }))}
+              allLabel={siteCatsLoading ? "Vergi sınıfları yükleniyor…" : (siteTaxClasses.length ? "Standart" : (pubTarget ? "Yalnız Standart" : "Önce site seçin"))}
+              placeholder="Vergi sınıfı" />
+          </Field>
+          <label className="flex h-9 cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4" checked={pubFeatured} onChange={(e) => setPubFeatured(e.target.checked)} /> Öne çıkan ürün
+          </label>
+        </div>
+        <p className="text-xs text-muted-foreground">Ekstra Kâr boşsa kartların marjı korunur; kategori/marka/vergi boşsa atanmaz. Kategori + marka + vergi sınıfı seçili siteden çekilir. Zaten o sitede yayında olan ürünler <strong>güncellenir</strong> (mükerrer oluşmaz).</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => setPubOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
           <Button onClick={runBulkPublish} disabled={bulkBusy || !pubTarget}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Yayınla</Button>

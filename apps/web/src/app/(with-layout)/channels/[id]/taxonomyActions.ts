@@ -126,6 +126,20 @@ export async function deleteWooBrand(channelId: string, id: number): Promise<{ o
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+// ————————————————————————————————— Vergi Sınıfları —————————————————————————————————
+export interface WooTaxClassRow { slug: string; name: string }
+
+export async function listWooTaxClasses(channelId: string): Promise<{ ok: boolean; items?: WooTaxClassRow[]; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const r = await wooRequest(c, "/taxes/classes");
+    if (!r.ok) return { ok: false, error: await errMsg(r) };
+    const arr = (await r.json()) as Record<string, any>[];
+    return { ok: true, items: arr.map((t) => ({ slug: String(t.slug ?? ""), name: String(t.name ?? "") })) };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 // ————————————————————————————————— Nitelikler + Terimler —————————————————————————————————
 export interface WooAttr { id: number; name: string; slug: string; type: string; orderBy: string; hasArchives: boolean }
 export interface WooAttrInput { id?: number; name: string; slug?: string; type?: string; orderBy?: string; hasArchives?: boolean }
