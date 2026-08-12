@@ -262,6 +262,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   boy: numeric("boy", { precision: 12, scale: 3 }),
   yukseklik: numeric("yukseklik", { precision: 12, scale: 3 }),
   extraShipping: numeric("extra_shipping", { precision: 12, scale: 2 }),
+  // Ürün-bazlı EK tahmini teslimat süresi (gün). Toplam teslimat = tedarikçi avgDeliveryDays + bu değer.
+  deliveryDays: integer("delivery_days"),
   // Görseller
   images: jsonb("images").$type<string[]>().notNull().default([]),
   // SEO

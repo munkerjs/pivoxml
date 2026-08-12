@@ -14,6 +14,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/* ------------------------------------------------------------------ tahmini teslimat */
+
+// Tahmini teslimat süresi (gün) — SaaS yayınında _vt_delivery_days meta'sı olarak gelir
+// (tedarikçi ortalama teslim + ürüne özel ek gün). Kısa açıklama (20) ile sepet (30) arasında gösterilir.
+add_action( 'woocommerce_single_product_summary', 'vt_product_delivery', 25 );
+function vt_product_delivery() {
+	global $product;
+	if ( ! $product ) {
+		return;
+	}
+	$days = (int) $product->get_meta( '_vt_delivery_days' );
+	if ( $days < 1 ) {
+		return;
+	}
+	printf(
+		'<p class="vt-delivery"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>%s <strong>%d %s</strong></span></p>',
+		esc_html__( 'Tahmini teslimat', 'velocity-theme' ),
+		$days,
+		esc_html__( 'gün', 'velocity-theme' )
+	);
+}
+
 /* ------------------------------------------------------------------ aksiyon çubuğu */
 
 // Sepete ekle formu 30. önceliktedir → aksiyonlar hemen ALTINA (35), avantaj kartları sonra (45).

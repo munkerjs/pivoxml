@@ -898,3 +898,9 @@ body.vst-doc-lock { overflow: hidden; }
   /* Ürün-kart 'Sepete Ekle' font tutarlılığı: carousel butonları da grid ile aynı ölçekte. */
   .vst-carousel-track li.product .button, .vst-carousel-track .product .button { font-size: 11px; }
 }
+
+/* Ürün detay — tahmini teslimat süresi rozeti (vt_product_delivery) */
+.vt-delivery { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 8px 14px;
+  background: var(--vt-soft, #f3f4f6); border-radius: 8px; color: var(--vt-primary); font-size: 14px; }
+.vt-delivery svg { color: var(--vt-accent); flex-shrink: 0; }
+.vt-delivery strong { color: var(--vt-primary); }

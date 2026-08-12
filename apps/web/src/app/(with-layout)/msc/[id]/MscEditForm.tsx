@@ -39,7 +39,7 @@ const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", sma
 // Pazaryeri kanallarında ürün kimliği wooProductId değil barkod (externalSku); detay sayfası da /marketplaces altında.
 const MP_TYPES = ["trendyol", "hepsiburada", "n11"];
 
-export function MscEditForm({ msc, channels, customFields = [], discountsEnabled = true, mappedFields = [], nextUpdateAt = null, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; customFields?: { id: string; label: string }[]; discountsEnabled?: boolean; mappedFields?: string[]; nextUpdateAt?: string | null; backHref?: string; backLabel?: string }) {
+export function MscEditForm({ msc, channels, customFields = [], discountsEnabled = true, mappedFields = [], supplierDeliveryDays = null, nextUpdateAt = null, backHref = "/msc", backLabel = "İşlem Bekleyenler" }: { msc: MscRow; channels: Ch[]; customFields?: { id: string; label: string }[]; discountsEnabled?: boolean; mappedFields?: string[]; supplierDeliveryDays?: number | null; nextUpdateAt?: string | null; backHref?: string; backLabel?: string }) {
   const [f, setF] = React.useState<F>({
     name: msc.name ?? "", sku: msc.sku ?? "", barcode: msc.barcode ?? "", modelNo: msc.modelNo ?? "",
     brand: msc.brand ?? "", category: msc.category ?? "", published: msc.published,
@@ -48,7 +48,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     marginValue: msc.marginValue ?? "", marginType: msc.marginType, vatRate: msc.vatRate ?? "", saleCurrency: msc.saleCurrency ?? "TRY",
     stock: String(msc.stock ?? 0), minStock: msc.minStock != null ? String(msc.minStock) : "", maxStock: msc.maxStock != null ? String(msc.maxStock) : "",
     orderIncrement: String(msc.orderIncrement ?? 1), unit: msc.unit ?? "",
-    weight: msc.weight ?? "", en: msc.en ?? "", boy: msc.boy ?? "", yukseklik: msc.yukseklik ?? "", extraShipping: msc.extraShipping ?? "",
+    weight: msc.weight ?? "", en: msc.en ?? "", boy: msc.boy ?? "", yukseklik: msc.yukseklik ?? "", extraShipping: msc.extraShipping ?? "", deliveryDays: msc.deliveryDays != null ? String(msc.deliveryDays) : "",
     metaTitle: msc.metaTitle ?? "", metaDescription: msc.metaDescription ?? "", sefUrl: msc.sefUrl ?? "",
   });
   const [supplierMargin] = React.useState(msc.supplierMargin ?? ""); // salt-okunur; tedarikçi ayarlarından gelir
@@ -280,6 +280,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       stock: parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
+      deliveryDays: f.deliveryDays ? parseInt(f.deliveryDays) : null,
       images,
       metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked, customValues,
     };
@@ -475,6 +476,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               <Field label="Yükseklik (cm)"><Input type="number" step="0.001" value={f.yukseklik} onChange={(e) => set("yukseklik", e.target.value)} /></Field>
               <Field label="Ekstra Kargo Ücreti (₺)"><Input type="number" step="0.01" value={f.extraShipping} onChange={(e) => set("extraShipping", e.target.value)} /></Field>
             </div>
+            <DeliveryCard productDays={f.deliveryDays} supplierDays={supplierDeliveryDays} onChange={(v) => set("deliveryDays", v)} />
             <DesiCard en={f.en} boy={f.boy} yukseklik={f.yukseklik} weight={f.weight} extraShipping={f.extraShipping} onAddExtra={(amt) => set("extraShipping", String(amt))} />
           </TabsContent>
 
@@ -697,6 +699,36 @@ function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels }: {
       {!hasGlobal && siteResults.length === 0 && (
         <p className="mt-2 text-[11px] text-muted-foreground">Kapsayan kurallar etkisiz görünüyor.</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Nakliye tabı — Tahmini teslimat süresi: tedarikçi ortalama teslim süresi (taban) + ürüne özel EK gün.
+ * Müşteriye ve panelde toplam "Tahmini teslimat X gün" olarak gösterilir.
+ */
+function DeliveryCard({ productDays, supplierDays, onChange }: { productDays: string; supplierDays: number | null; onChange: (v: string) => void }) {
+  const base = supplierDays ?? 0;
+  const extra = parseInt(productDays) || 0;
+  const total = base + extra;
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <div className="mb-3 flex items-center gap-2 text-sm font-semibold"><Clock className="size-4 text-muted-foreground" /> Tahmini Teslimat Süresi</div>
+      <div className="grid items-end gap-4 sm:grid-cols-2">
+        <Field label="Ürüne Özel Ek Süre (gün)">
+          <Input type="number" min="0" step="1" value={productDays} onChange={(e) => onChange(e.target.value)} placeholder="0" />
+        </Field>
+        <div className="rounded-md bg-muted/50 p-3 text-sm">
+          <div className="flex items-center justify-between"><span className="text-muted-foreground">Tedarikçi ortalaması</span><span className="tabular-nums">{supplierDays != null ? `${base} gün` : "—"}</span></div>
+          <div className="flex items-center justify-between"><span className="text-muted-foreground">Ürün ek süresi</span><span className="tabular-nums">{extra} gün</span></div>
+          <div className="mt-1 flex items-center justify-between border-t pt-1 font-semibold"><span>Toplam tahmini teslimat</span><span className="tabular-nums">{total > 0 ? `${total} gün` : "—"}</span></div>
+        </div>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {supplierDays != null
+          ? "Toplam = tedarikçinin ortalama teslim süresi + buraya girdiğiniz ek gün. Yayınlanan üründe müşteriye gösterilir."
+          : "Bu ürünün tedarikçisinde ortalama teslim süresi tanımlı değil — yalnız girdiğiniz ek süre kullanılır. (Tedarikçi kartından ortalama süreyi ekleyebilirsiniz.)"}
+      </p>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields, listMappings } from "@velocity/db";
+import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields, listMappings, getSupplier } from "@velocity/db";
 import * as cron from "cron-parser";
 import { currentTenantId } from "@/lib/tenant";
 import { MscEditForm } from "./MscEditForm";
@@ -46,6 +46,10 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
   // Feed'de "İskonto Kullan" kapalıysa kademeli iskonto tabı bilgilendirme kartıyla pasifleşir.
   const feed = msc.feedId ? await getFeed(tid, msc.feedId) : undefined;
   const discountsEnabled = feed?.discountsEnabled ?? true;
+  // Tahmini teslimat: tedarikçinin ortalama teslim süresi (taban) + ürünün Nakliye sekmesindeki ek gün.
+  const supplierId = msc.supplierId ?? feed?.supplierId ?? null;
+  const supplier = supplierId ? await getSupplier(tid, supplierId) : undefined;
+  const supplierDeliveryDays = supplier?.avgDeliveryDays ?? null;
   // Eşleştirilen alanlar → Yayınla popup'ında "Güncellenecek Alanlar"da otomatik seçili gelir.
   const mappings = msc.feedId ? await listMappings(tid, msc.feedId).catch(() => []) : [];
   const mappedFields = [...new Set(mappings.map((m) => m.targetField).filter(Boolean))];
@@ -61,6 +65,7 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
       customFields={customFields.map((d) => ({ id: d.id, label: d.label }))}
       discountsEnabled={discountsEnabled}
       mappedFields={mappedFields}
+      supplierDeliveryDays={supplierDeliveryDays}
       nextUpdateAt={nextUpdateAt}
       backHref={from === "sold" ? "/msc/sold" : from === "manual" ? "/msc/manual" : "/msc"}
       backLabel={from === "sold" ? "Yayınlanan Ürünler" : from === "manual" ? "Manuel Ürünler" : "İşlem Bekleyenler"}

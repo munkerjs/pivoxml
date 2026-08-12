@@ -464,6 +464,10 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   }
   const acfDefs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
   metaData.push(...customFieldMeta(acfDefs, (msc.customValues ?? {}) as Record<string, string>));
+  // Tahmini teslimat süresi (gün) = tedarikçi ortalama teslim + ürüne özel ek gün. Tema _vt_delivery_days meta'sını okur.
+  const delSupplier = msc.supplierId ? await getSupplier(tid, msc.supplierId).catch(() => null) : null;
+  const deliveryTotal = (delSupplier?.avgDeliveryDays ?? 0) + (msc.deliveryDays ?? 0);
+  if (deliveryTotal > 0) metaData.push({ key: "_vt_delivery_days", value: String(deliveryTotal) });
   if (metaData.length) body.meta_data = metaData;
 
   try {

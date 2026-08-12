@@ -374,6 +374,7 @@ export interface MscInput {
   supplierMargin?: string | null; marginValue?: string | null; marginType?: MscMarginType; vatRate?: string | null; saleCurrency?: string;
   stock?: number; minStock?: number | null; maxStock?: number | null; orderIncrement?: number; unit?: string | null;
   weight?: string | null; en?: string | null; boy?: string | null; yukseklik?: string | null; extraShipping?: string | null;
+  deliveryDays?: number | null;
   images?: string[];
   metaTitle?: string | null; metaDescription?: string | null; metaKeywords?: string[]; sefUrl?: string | null;
   lockedFields?: string[];
@@ -394,7 +395,7 @@ const ASSIGNABLE = [
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
   "stock", "minStock", "maxStock", "orderIncrement", "unit",
-  "weight", "en", "boy", "yukseklik", "extraShipping", "images",
+  "weight", "en", "boy", "yukseklik", "extraShipping", "deliveryDays", "images",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields", "customValues",
 ] as const;
 

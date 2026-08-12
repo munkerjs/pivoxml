@@ -33,7 +33,7 @@ export interface F {
   listPrice: string; costCurrency: string; fxRate: string; d1: string; d2: string; d3: string; d4: string; d5: string;
   marginValue: string; marginType: MscMarginType; vatRate: string; saleCurrency: string;
   stock: string; minStock: string; maxStock: string; orderIncrement: string; unit: string;
-  weight: string; en: string; boy: string; yukseklik: string; extraShipping: string;
+  weight: string; en: string; boy: string; yukseklik: string; extraShipping: string; deliveryDays: string;
   metaTitle: string; metaDescription: string; sefUrl: string;
 }
 
@@ -53,7 +53,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     stock: String(product.stock ?? 0),
     minStock: "1", maxStock: String(product.stock ?? 1),
     orderIncrement: String(product.minOrder ?? 1), unit: product.stockUnit ?? "",
-    weight: product.weight ?? "", en: product.en ?? "", boy: product.boy ?? "", yukseklik: product.yukseklik ?? "", extraShipping: product.extraShipping ?? "",
+    weight: product.weight ?? "", en: product.en ?? "", boy: product.boy ?? "", yukseklik: product.yukseklik ?? "", extraShipping: product.extraShipping ?? "", deliveryDays: "",
     metaTitle: product.metaTitle ?? "", metaDescription: product.metaDescription ?? "", sefUrl: product.sefUrl ?? "",
   });
   const [supplierMargin, setSupplierMargin] = React.useState("");
@@ -128,7 +128,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
       supplierMargin: num(supplierMargin), marginValue: num(f.marginValue), marginType: f.marginType, vatRate: num(f.vatRate), saleCurrency: f.saleCurrency,
       stock: parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
-      weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
+      weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping), deliveryDays: f.deliveryDays ? parseInt(f.deliveryDays) : null,
       images: product.images ?? [],
       metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl),
       lockedFields,
