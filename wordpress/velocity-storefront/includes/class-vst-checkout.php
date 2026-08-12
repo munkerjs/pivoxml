@@ -36,6 +36,14 @@ class VST_Checkout {
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'save' ), 10, 2 );
 		add_action( 'woocommerce_admin_order_data_after_billing_address', array( $this, 'admin_display' ) );
 		add_action( 'woocommerce_order_details_after_customer_details', array( $this, 'customer_display' ) );
+		// WC'nin checkout gizlilik ilkesi metnini KALDIR ("Your personal data will be used…") — kendi
+		// sözleşme onaylarımız var.
+		add_filter( 'woocommerce_get_privacy_policy_text', array( $this, 'strip_checkout_privacy_text' ), 10, 2 );
+	}
+
+	/** Checkout gizlilik ilkesi metnini boşalt (WC alt bilgisi). */
+	public function strip_checkout_privacy_text( $text, $type ) {
+		return 'checkout' === $type ? '' : $text;
 	}
 
 	/** İl => [ilçe] verisi (bir kez yükle). */
@@ -208,6 +216,17 @@ class VST_Checkout {
 		$css .= '.woocommerce-checkout #billing_ilce_field,.woocommerce-checkout #billing_vergi_no_field{float:right!important;clear:none!important;width:47%!important}';
 		// Yan yana çiftlerden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
 		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field{clear:both!important}';
+		// Sözleşme MODAL'ı — temadan BAĞIMSIZ (eski tema olsa da çalışsın) + header'ın ÜSTÜNDE (max z-index).
+		// JS modalı body'ye taşır → stacking-context tuzağı olmaz.
+		$css .= 'body.vst-doc-lock{overflow:hidden}';
+		$css .= '.vst-doc-modal{position:fixed!important;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px}';
+		$css .= '.vst-doc-modal[hidden]{display:none!important}';
+		$css .= '.vst-doc-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55)}';
+		$css .= '.vst-doc-box{position:relative;background:#fff;border-radius:12px;width:720px;max-width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}';
+		$css .= '.vst-doc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid #e5e7eb;font-size:16px;font-weight:600;flex-shrink:0}';
+		$css .= '.vst-doc-close{background:none;border:0;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}';
+		$css .= '.vst-doc-body{padding:20px;overflow-y:auto;line-height:1.6}';
+		$css .= '.vst-doc-body img{max-width:100%;height:auto}';
 		wp_add_inline_style( 'vst-checkout-inline', $css );
 		wp_localize_script(
 			'vst-checkout',
@@ -275,6 +294,12 @@ class VST_Checkout {
 		foreach ( $docs as $key => $d ) {
 			$page    = get_page_by_path( $d['slug'] );
 			$content = $page ? apply_filters( 'the_content', $page->post_content ) : '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
+			// Elementor sayfalarında the_content <style>/<script>/<link> bloklarını gömer → modalda HAM KOD
+			// olarak sızıyor (wp_kses_post etiketi atıp METNİ bırakır). Bunları tamamen temizle, yalnız okunur metin kalsın.
+			if ( $page ) {
+				$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', (string) $content );
+				$content = preg_replace( '#<link\b[^>]*>#i', '', (string) $content );
+			}
 			echo '<div class="vst-doc-modal" id="vst-doc-' . esc_attr( $key ) . '" hidden>';
 			echo '<div class="vst-doc-backdrop" data-doc-close></div>';
 			echo '<div class="vst-doc-box" role="dialog" aria-modal="true" aria-label="' . esc_attr( $d['title'] ) . '">';

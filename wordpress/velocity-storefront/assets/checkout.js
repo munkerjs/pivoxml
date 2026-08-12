@@ -127,7 +127,7 @@
 	// Sözleşme POPUP: "oku" → modal (yeni sekme YOK). Buton label içinde → checkbox toggle'ını engelle.
 	function closeDoc() { $( '.vst-doc-modal' ).prop( 'hidden', true ); $( 'body' ).removeClass( 'vst-doc-lock' ); }
 	$( document ).on( 'input', '#billing_vergi_no', vknHint );
-	$( document ).on( 'click', '.vst-doc-open', function ( e ) { e.preventDefault(); e.stopPropagation(); var $m = $( '#vst-doc-' + $( this ).data( 'doc' ) ); if ( $m.length ) { $m.prop( 'hidden', false ); $( 'body' ).addClass( 'vst-doc-lock' ); } } );
+	$( document ).on( 'click', '.vst-doc-open', function ( e ) { e.preventDefault(); e.stopPropagation(); var $m = $( '#vst-doc-' + $( this ).data( 'doc' ) ); if ( $m.length ) { $m.appendTo( 'body' ); $m.prop( 'hidden', false ); $( 'body' ).addClass( 'vst-doc-lock' ); } } ); // body'ye taşı → header'ın üstünde açılır
 	$( document ).on( 'click', '[data-doc-close]', function ( e ) { e.preventDefault(); closeDoc(); } );
 	$( document ).on( 'keyup', function ( e ) { if ( 'Escape' === e.key ) { closeDoc(); } } );
 	// Telefon: yalnız rakam + boşluk (harf engelle); biçim placeholder ile yönlendirilir, sunucu ≥10 hane doğrular.
