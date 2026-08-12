@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, RefreshCw, Code2, X, Check } from "lucide-react";
+import { ChevronLeft, ChevronRight, RefreshCw, Code2, X, Check, Image as ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +57,32 @@ function buildTree(fields: { path: string; value: string }[], ancestors: string[
     children = node.children;
   });
   return roots;
+}
+
+const IMG_EXT = /\.(jpe?g|png|webp|gif|bmp|avif|svg)(\?|#|$)/i;
+const IMG_NAME = /(image|img|resim|foto|photo|picture|g[oö]rsel|url|link|src)/i;
+/** Ağaçta çoklu görsel alanını otomatik bul: değeri görsel-URL'i olan yaprak (tekrar eden öncelikli).
+ *  Kullanıcı ağaçta gezmesin diye "Görsel alanı bulundu — Otomatik Seç" olarak sunulur. */
+function findImageField(nodes: TreeNode[]): { pickPath: string; count: number } | null {
+  const cands: { pickPath: string; count: number; score: number }[] = [];
+  const walk = (ns: TreeNode[]) => {
+    for (const n of ns) {
+      if (n.children.length === 0 && n.value) {
+        const rep = n.repeat ?? 1;
+        let score = 0;
+        if (IMG_EXT.test(n.value)) score += 100;                                   // değeri .jpg/.png… = kesin görsel
+        if (/^https?:\/\//i.test(n.value) && IMG_NAME.test(n.name)) score += 50;    // URL + alan adı görselimsi
+        if (IMG_NAME.test(n.name)) score += 10;
+        if (rep >= 2) score += 20;                                                  // tekrar eden = çoklu görsel
+        if (score >= 50) cands.push({ pickPath: n.pickPath, count: rep, score });
+      }
+      walk(n.children);
+    }
+  };
+  walk(nodes);
+  if (!cands.length) return null;
+  cands.sort((a, b) => b.score - a.score || b.count - a.count); // en yüksek skor, eşitlikte en çok tekrar
+  return { pickPath: cands[0].pickPath, count: cands[0].count };
 }
 
 function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; depth: number; selected: string[]; onSelect: (p: string) => void }) {
@@ -149,18 +175,30 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
     setCachedAt("cachedAt" in res ? (res.cachedAt as string | undefined) : undefined);
   };
 
-  const confirm = () => {
-    if (selected.length === 0) return;
-    if (multi && onPickMany) onPickMany(selected, sep);
-    else if (onPick) onPick(selected[0]);
+  // Belirli bir yolu (ör. otomatik bulunan görsel alanı) doğrudan uygula + kapat — kullanıcı ağaçta gezmez.
+  const applyPath = (path: string) => {
+    if (multi && onPickMany) onPickMany([path], sep);
+    else if (onPick) onPick(path);
     else if (targetField && formEl) {
       const inp = formEl.elements.namedItem(targetField) as HTMLInputElement | null;
-      if (inp) inp.value = selected[0];
+      if (inp) inp.value = path;
+    }
+    setOpen(false);
+  };
+  const confirm = () => { if (selected.length) applyPathMany(selected); };
+  const applyPathMany = (paths: string[]) => {
+    if (paths.length === 0) return;
+    if (multi && onPickMany) onPickMany(paths, sep);
+    else if (onPick) onPick(paths[0]);
+    else if (targetField && formEl) {
+      const inp = formEl.elements.namedItem(targetField) as HTMLInputElement | null;
+      if (inp) inp.value = paths[0];
     }
     setOpen(false);
   };
 
   const tree = products[idx] ? buildTree(products[idx].fields, detectedPath ? detectedPath.split(".") : [], structureOnly) : [];
+  const imgSuggestion = React.useMemo(() => findImageField(tree), [tree]);
 
   return (
     <>
@@ -188,6 +226,17 @@ export function XmlExplorer({ targetField, feedId, onPick, onPickMany, multi = f
               {loading && <p className="text-sm text-muted-foreground">Getiriliyor…</p>}
               {err && <p className="text-sm text-destructive">{err}</p>}
               {multi && !loading && tree.length > 0 && <p className="mb-2 text-[11px] text-muted-foreground">Birden çok alan seçebilirsiniz; “Tamam” hepsini ekler.</p>}
+              {!loading && imgSuggestion && (
+                <button type="button" onClick={() => applyPath(imgSuggestion.pickPath)}
+                  className="mb-2 flex w-full items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-left text-xs transition hover:bg-amber-500/20">
+                  <ImageIcon className="size-4 shrink-0 text-amber-600" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-semibold">Görsel alanı bulundu</span> — <span className="font-mono break-all">{imgSuggestion.pickPath}</span>
+                    {imgSuggestion.count >= 2 && <span className="text-muted-foreground"> · {imgSuggestion.count} görsel</span>}
+                  </span>
+                  <span className="shrink-0 rounded bg-amber-600 px-2 py-0.5 font-medium text-white">Otomatik Seç</span>
+                </button>
+              )}
               {!loading && tree.length > 0 && (
                 <div className="rounded border p-1"><TreeRows nodes={tree} depth={0} selected={selected} onSelect={toggle} /></div>
               )}
