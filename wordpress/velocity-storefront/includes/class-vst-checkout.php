@@ -127,7 +127,7 @@ class VST_Checkout {
 		);
 		$b['billing_tckn'] = array(
 			'type'              => 'text',
-			'label'             => __( 'TC Kimlik No (opsiyonel)', 'velocity-storefront' ),
+			'label'             => __( 'TC Kimlik No', 'velocity-storefront' ),
 			'required'          => false,
 			'class'             => array( 'form-row-wide', 'vst-bireysel' ),
 			'priority'          => 62,
@@ -195,7 +195,14 @@ class VST_Checkout {
 		// Gizli alan (Ülke/Şehir) kuralını EKLENTİDEN gönder → tema velocity-theme değilse (Astra) de gizlensin.
 		wp_register_style( 'vst-checkout-inline', false, array(), VST_VERSION );
 		wp_enqueue_style( 'vst-checkout-inline' );
-		wp_add_inline_style( 'vst-checkout-inline', '.woocommerce-checkout .vst-hidden-field{display:none!important}' );
+		$css  = '.woocommerce-checkout .vst-hidden-field{display:none!important}';
+		// (6) "(isteğe bağlı)" metnini gizle → zorunlu alanlarda yalnız * kalır.
+		$css .= '.woocommerce-checkout .optional{display:none!important}';
+		// (1) İlçe (ve tüm checkout) select'i tam form-control: %100 genişlik + kutu modeli.
+		$css .= '.woocommerce-checkout #billing_ilce_field select,.woocommerce-checkout .form-row select{width:100%;box-sizing:border-box}';
+		// (4) Kurumsal alanlara görsel zorunlu * (sunucu kurumsalda zorunlu tutar; WC-required yapılırsa bireysel kırılır).
+		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after{content:" *";color:#e2401c}';
+		wp_add_inline_style( 'vst-checkout-inline', $css );
 		wp_localize_script(
 			'vst-checkout',
 			'VST_CHECKOUT',

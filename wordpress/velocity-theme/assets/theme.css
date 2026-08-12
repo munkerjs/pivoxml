@@ -309,7 +309,7 @@ body.admin-bar .vt-mmenu-overlay { top: 46px; }
 
 /* sepet / ödeme */
 .woocommerce table.shop_table { border-radius: 12px; border-color: var(--vt-line); }
-.woocommerce-cart .cart-collaterals .cart_totals, .woocommerce-checkout #order_review { background: #fff; border: 1px solid var(--vt-line); border-radius: 12px; padding: 20px; }
+.woocommerce-cart .cart-collaterals .cart_totals, .woocommerce-checkout #order_review { background: #fff; border-radius: 12px; }
 .woocommerce form .form-row input.input-text, .woocommerce form .form-row textarea, .woocommerce form .form-row select {
   border: 1px solid var(--vt-line); border-radius: 8px; padding: 11px 12px; font-family: inherit; }
 

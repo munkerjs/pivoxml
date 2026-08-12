@@ -60,12 +60,29 @@
 		} );
 	}
 
+	// (9) Hata bildirimlerini checkout formunun EN ÜSTÜNDEKİ woocommerce-notices-wrapper içinde topla.
+	// WC bazı hataları (ör. ödeme yöntemi yok) order_review içinde bırakabiliyor → tek yerde göster.
+	function relocateNotices() {
+		var $form = $( 'form.checkout' );
+		if ( ! $form.length ) { return; }
+		var $wrap = $form.find( '.woocommerce-notices-wrapper' ).first();
+		if ( ! $wrap.length ) { $wrap = $( '<div class="woocommerce-notices-wrapper" role="alert"></div>' ).prependTo( $form ); }
+		var $errs = $( '.woocommerce-error' ).filter( function () { return $( this ).closest( '.woocommerce-notices-wrapper' ).length === 0; } );
+		if ( $errs.length ) {
+			$errs.each( function () { $wrap.append( this ); } );
+			$( 'html, body' ).animate( { scrollTop: Math.max( 0, $wrap.offset().top - 100 ) }, 300 );
+		}
+	}
+
 	$( function () {
 		fillDistricts();
 		toggleFatura();
 		vknHint();
 		setTimeout( sortFields, 0 ); // WC init re-append'inden SONRA sırala
+		relocateNotices();
 	} );
+	// WC AJAX doğrulama hatası → hataları üstteki notices-wrapper'a taşı.
+	$( document.body ).on( 'checkout_error', function () { setTimeout( relocateNotices, 0 ); } );
 	// Woo checkout AJAX ile alanları yeniden çizebilir → delege dinleyiciler.
 	$( document ).on( 'change', '#billing_state', fillDistricts );
 	$( document ).on( 'change', '#billing_fatura_tipi', toggleFatura );
@@ -78,6 +95,7 @@
 		setTimeout( sortFields, 0 ); // WC'nin bu olaydaki olası re-append'inden SONRA sırala
 		// Onay kutuları fragment ile UNCHECKED yeniden çizilir → tutulan durumu geri uygula (yoksa adet değişince onay sıfırlanıp sipariş engellenir).
 		$.each( vstConsent, function ( id, on ) { $( '#' + id ).prop( 'checked', !! on ); } );
+		relocateNotices();
 		closeDoc(); // açık modal fragment ile değişirse body kilidi (overflow) kalmasın
 	} );
 	// Vergi No 10 hane = Şirket, 11 hane = Şahıs şirketi — canlı bilgilendirme (istek).
