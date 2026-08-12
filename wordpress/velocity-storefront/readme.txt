@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.49.4
+Stable tag: 0.49.5
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
@@ -27,6 +27,9 @@ YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme
 (adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
+
+= 0.49.5 =
+* Logo/favicon: store-setup artik 0/gecersiz id gelince custom_logo + site_icon KALDIRIR (panelden "Kaldir" siteye yansir). Logo yoksa header magaza adini gosterir.
 
 = 0.27.0 =
 * Urun carousel vitrini: [velocity_carousel] shortcode (title/source/ids/limit/columns) — yatay kayan urun slideri, masaustu 6/tablet 3/mobil 2. Ana sayfa vitrinleri Elementor-da carousel olarak basilir (duzenlenebilir).

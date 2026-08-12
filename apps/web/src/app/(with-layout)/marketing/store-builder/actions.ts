@@ -565,8 +565,10 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
               iade_kargo: bp.company.returnCargo ?? "",
             },
           } : {}),
-          ...(design.logoMediaId ? { logo_media_id: design.logoMediaId } : {}),
-          ...(design.faviconMediaId ? { favicon_media_id: design.faviconMediaId } : {}), // WP site_icon (sekme ikonu)
+          // Her zaman gönder: 0 = "logoyu KALDIR" sinyali (aksi halde kaldırılan logo sitede kalıp
+          // mağaza adı yerine eski görsel gösterilmeye devam ederdi). Eklenti 0.49.5+ 0'ı temizleme sayar.
+          logo_media_id: design.logoMediaId ?? 0,
+          favicon_media_id: design.faviconMediaId ?? 0, // WP site_icon (sekme ikonu); 0 = kaldır
           ...(typeof bp.customCss === "string" ? { custom_css: bp.customCss } : {}), // site-bazı özel CSS → wp_head
           // Ana sayfa blok düzeni sırayla üretilir (buildHomepage okur); bilgi amaçlı gönder (plugin yok sayar).
         },

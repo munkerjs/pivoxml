@@ -517,18 +517,32 @@ class VST_Builder {
 		$applied[] = $coming_soon ? 'coming_soon' : 'store_live';
 
 		// Site logosu (Astra + çekirdek tema `custom_logo` theme-mod kullanır).
-		$logo_id = (int) $r->get_param( 'logo_media_id' );
-		if ( $logo_id > 0 && get_post( $logo_id ) ) {
-			set_theme_mod( 'custom_logo', $logo_id );
-			$applied[] = 'logo';
+		// Parametre GÖNDERİLMİŞSE: geçerli görsel → uygula; 0/geçersiz → KALDIR (mağaza adı yedeği devreye girer).
+		// Parametre hiç yoksa (null) dokunma. Panelden logo kaldırınca 0 gelir; aksi halde eski logo sitede kalırdı.
+		$logo_raw = $r->get_param( 'logo_media_id' );
+		if ( null !== $logo_raw ) {
+			$logo_id = (int) $logo_raw;
+			if ( $logo_id > 0 && get_post( $logo_id ) ) {
+				set_theme_mod( 'custom_logo', $logo_id );
+				$applied[] = 'logo';
+			} else {
+				remove_theme_mod( 'custom_logo' );
+				$applied[] = 'logo_cleared';
+			}
 		}
 
 		// Site faviconu (WP çekirdek `site_icon` option → tarayıcı sekmesi + ana ekran ikonu).
-		// Geçersiz/0 ise mevcut ikona dokunmayız.
-		$favicon_id = (int) $r->get_param( 'favicon_media_id' );
-		if ( $favicon_id > 0 && get_post( $favicon_id ) ) {
-			update_option( 'site_icon', $favicon_id );
-			$applied[] = 'favicon';
+		// Aynı mantık: gönderilmiş 0/geçersiz → kaldır; parametre yoksa dokunma.
+		$favicon_raw = $r->get_param( 'favicon_media_id' );
+		if ( null !== $favicon_raw ) {
+			$favicon_id = (int) $favicon_raw;
+			if ( $favicon_id > 0 && get_post( $favicon_id ) ) {
+				update_option( 'site_icon', $favicon_id );
+				$applied[] = 'favicon';
+			} else {
+				update_option( 'site_icon', 0 );
+				$applied[] = 'favicon_cleared';
+			}
 		}
 
 		if ( $r->get_param( 'tr_defaults' ) ) {
