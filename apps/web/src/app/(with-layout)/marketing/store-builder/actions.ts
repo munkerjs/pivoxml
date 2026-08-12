@@ -552,8 +552,14 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
               email: bp.company.email ?? "",
               phones: bp.company.phone ? [bp.company.phone] : [],
               social: bp.footer?.social ?? [],
+              hours: bp.footer?.hours ?? "", // boşsa PHP dile göre sabit varsayılan gösterir
             },
-            header: { sticky: bp.header?.sticky ?? true, show_search: bp.header?.showSearch !== false, cats_label: "Tüm Kategoriler", search_placeholder: "Ürünleri ara" },
+            header: {
+              sticky: bp.header?.sticky ?? true,
+              show_search: bp.header?.showSearch !== false,
+              cats_label: bp.header?.catsLabel?.trim() || "Tüm Kategoriler",
+              search_placeholder: bp.header?.searchPlaceholder?.trim() || "Ürünleri ara",
+            },
             // Satıcı (firma) bilgileri → sözleşme motoru {{satici_*}} değişkenlerinde kullanılır.
             seller: {
               unvan: bp.company.legalName ?? "",
@@ -697,7 +703,7 @@ const menuOut = (items: MenuItem[]) => items.map((m) => ({ title: m.title, ...(m
 
       const pages = buildCorporatePages({ storeName: plan.storeName, storeUrl: cred.storeUrl, company: bp.company, about: plan.about, language: uiLang, aiContent: aiLegal ?? undefined });
       const nonContact = pages.filter((pg) => pg.slug !== "iletisim"); // iletişim Elementor sürümüyle basılır
-      const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, proForm: opts.provision });
+      const contactData = buildContactPage(bp.company, { language: uiLang, design, social: bp.footer?.social, hours: bp.footer?.hours || undefined, proForm: opts.provision });
       const contactFallback = `<h2>${escapeHtml(bp.company.legalName)}</h2><p>${escapeHtml(bp.company.email ?? "")}</p>`;
       // Yasal sayfalar (paralel) + İletişim (Elementor) TÜMÜ PARALEL yazılır.
       await Promise.all([

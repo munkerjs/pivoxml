@@ -46,6 +46,8 @@ export interface StoreHeader {
   sticky: boolean;
   showSearch: boolean;
   menu: MenuItem[];
+  catsLabel?: string; // kategori butonu metni (varsayılan "Tüm Kategoriler")
+  searchPlaceholder?: string; // arama kutusu placeholder (varsayılan "Ürünleri ara")
 }
 
 /** Footer yapılandırması. */
@@ -54,6 +56,7 @@ export interface StoreFooter {
   links: MenuItem[];
   social: { type: "instagram" | "facebook" | "x" | "youtube" | "tiktok" | "whatsapp"; url: string }[];
   copyright: string;
+  hours?: string; // çalışma saatleri (footer iletişim + İletişim sayfası). Boşsa dile göre sabit varsayılan.
 }
 
 /** WooCommerce teknik ayarları (wizard'da düzenlenir → /store-setup'a gider). */

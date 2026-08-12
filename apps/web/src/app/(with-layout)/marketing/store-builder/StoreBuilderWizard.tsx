@@ -782,6 +782,10 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.sticky} onCheckedChange={(v) => uHeader({ sticky: v })} /> Sabit (kaydırınca üstte kalsın)</label>
               <label className="flex items-center gap-2 text-sm"><Switch checked={hdr.showSearch} onCheckedChange={(v) => uHeader({ showSearch: v })} /> Arama kutusu</label>
             </div>
+            <div className="mb-3 grid gap-2 sm:grid-cols-2">
+              <Field label="Kategori Butonu Metni"><Input value={hdr.catsLabel ?? ""} onChange={(e) => uHeader({ catsLabel: e.target.value })} placeholder="Tüm Kategoriler" /></Field>
+              <Field label="Arama Kutusu Metni"><Input value={hdr.searchPlaceholder ?? ""} onChange={(e) => uHeader({ searchPlaceholder: e.target.value })} placeholder="Ürünleri ara" /></Field>
+            </div>
             <Label className="text-xs">Menü Öğeleri</Label>
             <ListEditor items={hdr.menu} onChange={(v) => uHeader({ menu: v })} empty={{ title: "", url: "/" } as MenuItem} addLabel="Menü Öğesi"
               render={(it, set) => (
@@ -812,6 +816,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                   </div>
                 )} />
             </div>
+            <div className="mt-3"><Field label="Çalışma Saatleri" hint="Footer iletişim + İletişim sayfasında görünür. Boşsa varsayılan mesai gösterilir."><Input value={ftr.hours ?? ""} onChange={(e) => uFooter({ hours: e.target.value })} placeholder="Hafta içi 09:00 – 18:00, Cumartesi 09:00 – 14:00" /></Field></div>
             <div className="mt-3"><Field label="Telif Metni"><Input value={ftr.copyright} onChange={(e) => uFooter({ copyright: e.target.value })} /></Field></div>
           </Card>
         </div>
