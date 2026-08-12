@@ -60,6 +60,20 @@
 		} );
 	}
 
+	// WC address-i18n TR locale, alan ETİKETLERİNİ de ezer (billing_state → "Şehir", billing_address_1 →
+	// "Sokak adresi") — sıralama/priority gibi. İstediğimiz etiketleri (İl / Açık Adres) i18n'den SONRA
+	// geri yaz. Zorunlu/opsiyonel işaretini (*) korur.
+	function fixLabels() {
+		var map = { billing_state: 'İl', billing_address_1: 'Açık Adres' };
+		$.each( map, function ( id, txt ) {
+			var $l = $( '#' + id + '_field' ).children( 'label' ).first();
+			if ( ! $l.length ) { return; }
+			var $mark = $l.children( '.required, .optional' ).first().clone();
+			$l.empty().text( txt );
+			if ( $mark.length ) { $l.append( ' ' ).append( $mark ); }
+		} );
+	}
+
 	// (9) Hata bildirimlerini checkout formunun EN ÜSTÜNDEKİ woocommerce-notices-wrapper içinde topla.
 	// WC bazı hataları (ör. ödeme yöntemi yok) order_review içinde bırakabiliyor → tek yerde göster.
 	function relocateNotices() {
@@ -78,7 +92,7 @@
 		fillDistricts();
 		toggleFatura();
 		vknHint();
-		setTimeout( sortFields, 0 ); // WC init re-append'inden SONRA sırala
+		setTimeout( function () { sortFields(); fixLabels(); }, 0 ); // WC init re-append'inden SONRA sırala + etiketle
 		relocateNotices();
 	} );
 	// WC AJAX doğrulama hatası → hataları üstteki notices-wrapper'a taşı.
@@ -87,12 +101,12 @@
 	$( document ).on( 'change', '#billing_state', fillDistricts );
 	$( document ).on( 'change', '#billing_fatura_tipi', toggleFatura );
 	// WC locale işleyicisi ülke değişiminde alanları yeniden dizer → SONRASINDA (setTimeout 0) yeniden sırala.
-	$( document.body ).on( 'country_to_state_changed', function () { setTimeout( sortFields, 0 ); } );
+	$( document.body ).on( 'country_to_state_changed', function () { setTimeout( function () { sortFields(); fixLabels(); }, 0 ); } );
 	$( document.body ).on( 'updated_checkout', function () {
 		fillDistricts();
 		toggleFatura();
 		vknHint();
-		setTimeout( sortFields, 0 ); // WC'nin bu olaydaki olası re-append'inden SONRA sırala
+		setTimeout( function () { sortFields(); fixLabels(); }, 0 ); // WC'nin bu olaydaki olası re-append'inden SONRA sırala + etiketle
 		// Onay kutuları fragment ile UNCHECKED yeniden çizilir → tutulan durumu geri uygula (yoksa adet değişince onay sıfırlanıp sipariş engellenir).
 		$.each( vstConsent, function ( id, on ) { $( '#' + id ).prop( 'checked', !! on ); } );
 		relocateNotices();

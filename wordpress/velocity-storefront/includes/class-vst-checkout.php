@@ -202,6 +202,12 @@ class VST_Checkout {
 		$css .= '.woocommerce-checkout #billing_ilce_field select,.woocommerce-checkout .form-row select{width:100%;box-sizing:border-box}';
 		// (4) Kurumsal alanlara görsel zorunlu * (sunucu kurumsalda zorunlu tutar; WC-required yapılırsa bireysel kırılır).
 		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after{content:" *";color:#e2401c}';
+		// İl + İlçe ve Vergi Dairesi + Vergi No çiftlerini %47 YAN YANA SABİTLE — WC address-i18n
+		// billing_state sınıfını form-row-wide'a çevirip tam-genişlik yapabiliyor; id + !important ile eziyoruz.
+		$css .= '.woocommerce-checkout #billing_state_field,.woocommerce-checkout #billing_vergi_dairesi_field{float:left!important;clear:both!important;width:47%!important;margin-right:0!important}';
+		$css .= '.woocommerce-checkout #billing_ilce_field,.woocommerce-checkout #billing_vergi_no_field{float:right!important;clear:none!important;width:47%!important}';
+		// Yan yana çiftlerden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
+		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field{clear:both!important}';
 		wp_add_inline_style( 'vst-checkout-inline', $css );
 		wp_localize_script(
 			'vst-checkout',
