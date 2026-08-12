@@ -14,10 +14,14 @@ export function getValues(fields: PField[], sourcePath: string): string[] {
   // XML `RESIMLER > RESIM(×N) > URL` → flatten `RESIMLER.RESIM[0].URL`, `RESIMLER.RESIM[1].URL` olur;
   // kullanıcı `RESIMLER.RESIM.URL` eşlerse bu norm ile HEPSİ yakalanır (tek resimde de aynı, indekssiz).
   const norm = (p: string) => p.replace(/\[\d+\]/g, "");
-  const matched = fields.filter((f) => norm(f.path) === sourcePath).map((f) => f.value);
+  // sourcePath'i DE normalize et: önizleme/ağaç seçici tekrar eden düğümü indeksli yolla verir
+  // (`Image.Image[0].ImageUrl`). Eskiden yalnız f.path normalize edildiği için indeksli seçim HİÇ
+  // eşleşmiyordu (0 görsel) veya blok seçilince yalnız 1. tekrarı alıyordu. Artık iki taraf da normalize.
+  const nsp = norm(sourcePath);
+  const matched = fields.filter((f) => norm(f.path) === nsp).map((f) => f.value);
   if (matched.length) return matched;
-  // Yol bir ÜST düğümü gösteriyorsa (alt değerleri topla) — geri uyumluluk.
-  return fields.filter((f) => f.path.startsWith(`${sourcePath}[`) || f.path.startsWith(`${sourcePath}.`)).map((f) => f.value);
+  // Yol bir ÜST düğümü gösteriyorsa (alt değerleri topla) — normalize edilmiş yolla, geri uyumlu.
+  return fields.filter((f) => { const np = norm(f.path); return np.startsWith(`${nsp}[`) || np.startsWith(`${nsp}.`); }).map((f) => f.value);
 }
 
 export type MapResult = { product: Record<string, string>; images: string[]; missingField: string | null };

@@ -9,20 +9,31 @@ import { Label } from "@/components/ui/label";
 import { fetchFeedSample, fetchFeedSampleForFeed, type FetchSampleInput } from "./xmlActions";
 import type { ParsedProduct } from "@/lib/feeds/xml";
 
-interface TreeNode { name: string; pickPath: string; value?: string; children: TreeNode[]; isBlock?: boolean }
+interface TreeNode { name: string; pickPath: string; value?: string; children: TreeNode[]; isBlock?: boolean; repeat?: number }
 
-/** Ürün düğümü içindeki alanlardan (göreli yollar) ağaç kurar. pickPath = mapping'de kullanılan göreli yol. */
+/**
+ * Ürün düğümü içindeki alanlardan (göreli yollar) ağaç kurar. pickPath = mapping'de kullanılan göreli yol.
+ * Tekrar eden düğümler (`Image[0]`, `Image[1]`…) TEK bloğa toplanır: düğüm adı indekssiz, pickPath indekssiz
+ * (`Image.Image.ImageUrl`) ve `repeat` = tekrar sayısı. Böylece kullanıcı bloğu bir kez seçer, getValues
+ * indekssiz yolla TÜM tekrarları alır (çoklu görsel). Örnek gösterilen değer ilk tekrarındır.
+ */
 function buildLeafTree(fields: { path: string; value: string }[]): TreeNode[] {
   const roots: TreeNode[] = [];
   for (const f of fields) {
     const parts = f.path.split(".");
     let level = roots;
     let acc = "";
-    parts.forEach((part, i) => {
-      acc = acc ? `${acc}.${part}` : part;
+    parts.forEach((rawPart, i) => {
+      const idxMatch = rawPart.match(/\[(\d+)\]$/); // tekrar eden düğüm indeksi (Image[0] → 0)
+      const part = rawPart.replace(/\[\d+\]$/, ""); // indekssiz düğüm adı
+      acc = acc ? `${acc}.${part}` : part;          // indekssiz pickPath
       let node = level.find((n) => n.name === part);
       if (!node) { node = { name: part, pickPath: acc, children: [] }; level.push(node); }
-      if (i === parts.length - 1) node.value = f.value;
+      if (idxMatch) { const count = parseInt(idxMatch[1], 10) + 1; if (count > (node.repeat ?? 0)) node.repeat = count; }
+      if (i === parts.length - 1) {
+        if (node.value === undefined) node.value = f.value; // ilk tekrarın örnek değeri
+        if (!idxMatch) node.repeat = (node.repeat ?? 0) + 1; // yaprak kaç kez tekrar etti (çoklu görsel sayısı)
+      }
       level = node.children;
     });
   }
@@ -64,6 +75,7 @@ function TreeRows({ nodes, depth, selected, onSelect }: { nodes: TreeNode[]; dep
                 {isAttr ? `@${n.name.slice(2)}` : `<${n.name}>`}
               </span>
               {n.isBlock && <span className="shrink-0 rounded bg-primary/10 px-1 text-[10px] font-medium text-primary">Ürün Bloğu</span>}
+              {(n.repeat ?? 0) >= 2 && <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[10px] font-medium text-amber-600" title="Bu düğüm üründe birden çok kez tekrar ediyor — seçince hepsi (örn. tüm görseller) alınır">×{n.repeat} tekrar</span>}
               {n.value !== undefined && n.value !== "" && <span className="truncate text-muted-foreground">{n.value}</span>}
             </button>
             {n.children.length > 0 && (
