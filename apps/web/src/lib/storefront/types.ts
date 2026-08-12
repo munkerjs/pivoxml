@@ -163,6 +163,10 @@ export interface StoreCompany {
   city?: string;
   mapQuery?: string; // Google Haritalar için adres/işletme adı (iframe embed)
   mersis?: string; // MERSİS no (varsa)
+  taxOffice?: string; // Vergi dairesi (sözleşme)
+  taxNumber?: string; // Vergi no (sözleşme)
+  callCenter?: string; // Çağrı merkezi (sözleşme; boşsa telefon)
+  returnCargo?: string; // İade halinde kullanılabilecek kargo firmaları (sözleşme)
 }
 
 /** AI'ın ürettiği mağaza içerik planı (dile bağlı, TR). */

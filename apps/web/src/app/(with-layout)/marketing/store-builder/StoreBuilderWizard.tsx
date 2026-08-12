@@ -848,6 +848,11 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
               <Field label="Şehir"><Input value={c.city ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, city: e.target.value } }))} /></Field>
               <div className="sm:col-span-2"><Field label="Adres"><Input value={c.address ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, address: e.target.value } }))} /></Field></div>
               <div className="sm:col-span-2"><Field label="Haritada göster" hint="iletişim sayfasındaki Google Haritalar için — boşsa adres kullanılır"><Input value={c.mapQuery ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, mapQuery: e.target.value } }))} placeholder="işletme adı veya tam adres" /></Field></div>
+              <Field label="MERSİS No" hint="sözleşmelerde"><Input value={c.mersis ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, mersis: e.target.value } }))} /></Field>
+              <Field label="Vergi Dairesi" hint="sözleşmelerde"><Input value={c.taxOffice ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, taxOffice: e.target.value } }))} /></Field>
+              <Field label="Vergi No" hint="sözleşmelerde"><Input value={c.taxNumber ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, taxNumber: e.target.value } }))} /></Field>
+              <Field label="Çağrı Merkezi" hint="boşsa telefon kullanılır"><Input value={c.callCenter ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, callCenter: e.target.value } }))} /></Field>
+              <div className="sm:col-span-2"><Field label="İade Kargo Firmaları" hint="cayma/iade sözleşme maddesinde — ör. Yurtiçi, Aras, MNG"><Input value={c.returnCargo ?? ""} onChange={(e) => setB((b) => ({ ...b, company: { ...b.company, returnCargo: e.target.value } }))} placeholder="Yurtiçi Kargo, Aras Kargo, MNG Kargo" /></Field></div>
             </div>
           </Card>
 
