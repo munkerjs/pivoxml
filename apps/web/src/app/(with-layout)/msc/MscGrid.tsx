@@ -542,7 +542,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
-          <Button size="sm" disabled={bulkBusy} onClick={openBulkFields}><Pencil className="size-4" /> Toplu Alan Düzenle ({selIds.length})</Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={openBulkFields}><Pencil className="size-4" /> Toplu Alan Düzenle ({selIds.length})</Button>
+          <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Kanala Ekle ({selIds.length})</Button>
         </div>
       </div>
     )}
