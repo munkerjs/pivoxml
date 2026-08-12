@@ -203,8 +203,35 @@ class VST_Checkout {
 				'districts'     => $this->provinces(),
 				'selected_ilce' => ( WC()->checkout() ) ? WC()->checkout()->get_value( 'billing_ilce' ) : '',
 				'i18n_pick'     => __( 'İlçe seçin…', 'velocity-storefront' ),
+				// KANONİK alan sırası (id listesi). WC address-i18n ülke/İl değişince data-priority'yi kendi
+				// locale değerleriyle (state:80/city:70/phone:100) EZER → checkout.js bu değişmez listeye göre sıralar.
+				'order'         => $this->field_order(),
 			)
 		);
+	}
+
+	/** Fatura alanlarının önceliğe göre SIRALI id listesi ('billing_first_name_field', …). checkout.js sortFields kullanır. */
+	private function field_order() {
+		$order = array();
+		if ( ! WC()->checkout() ) {
+			return $order;
+		}
+		$bf = WC()->checkout()->get_checkout_fields( 'billing' ); // modify_fields filtresi uygulanmış hâli
+		if ( ! is_array( $bf ) ) {
+			return $order;
+		}
+		uasort(
+			$bf,
+			function ( $a, $b ) {
+				$pa = isset( $a['priority'] ) ? (int) $a['priority'] : 9999;
+				$pb = isset( $b['priority'] ) ? (int) $b['priority'] : 9999;
+				return $pa - $pb;
+			}
+		);
+		foreach ( array_keys( $bf ) as $key ) {
+			$order[] = $key . '_field';
+		}
+		return $order;
 	}
 
 	/** Sözleşme onay kutuları (submit'ten önce) + içerik POPUP'ları (yeni sekme _blank yerine modal). */

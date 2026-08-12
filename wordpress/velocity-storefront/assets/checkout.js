@@ -32,15 +32,29 @@
 		$( '.vst-bireysel' ).toggle( ! kurumsal );
 	}
 
-	// WooCommerce address-i18n JS'i locale alanlarını (İl/Şehir/Telefon) YÜKLEME/ülke değişimi sonrası wrapper
-	// SONUNA re-append eder ve data-priority'ye göre YENİDEN SIRALAMAZ → sunucunun DOĞRU sırası bozulur
-	// ("bir an doğru, sonra bozuluyor"). Her grubu data-priority'ye göre yeniden sırala (idempotent, WC'nin kendi mantığı).
+	// WooCommerce address-i18n JS'i ülke/İl değişiminde alanları KENDİ locale önceliğiyle (state:80/city:70/
+	// phone:100) yeniden dizer VE her satırın data-priority ATTRIBUTE'unu bu değerlerle EZER → sunucunun doğru
+	// sırası bozulur ("bir an doğru, sonra bozuluyor"). Bu yüzden data-priority'ye GÜVENMEYİP sunucudan gelen
+	// DEĞİŞMEZ kanonik sıraya (VST_CHECKOUT.order) göre sıralarız. WC ne yaparsa yapsın bizim sıra kazanır.
+	var ORDER = ( window.VST_CHECKOUT && VST_CHECKOUT.order ) || [];
+	var ORDER_IDX = {};
+	$.each( ORDER, function ( i, id ) { ORDER_IDX[ id ] = i; } );
 	function sortFields() {
+		if ( ! ORDER.length ) { return; }
 		$( '.woocommerce-billing-fields__field-wrapper, .woocommerce-shipping-fields__field-wrapper, .woocommerce-additional-fields__field-wrapper' ).each( function () {
 			var $w   = $( this );
 			var rows = $w.children( '.form-row' ).get();
+			// Bu wrapper'da yönettiğimiz (listede olan) alan yoksa dokunma (ör. teslimat grubu → varsayılan sırası kalsın).
+			var managed = false;
+			$.each( rows, function ( i, r ) { if ( ORDER_IDX[ r.id ] !== undefined ) { managed = true; return false; } } );
+			if ( ! managed ) { return; }
 			rows.sort( function ( a, b ) {
-				return ( parseInt( a.getAttribute( 'data-priority' ), 10 ) || 9999 ) - ( parseInt( b.getAttribute( 'data-priority' ), 10 ) || 9999 );
+				var ia = ORDER_IDX[ a.id ];
+				var ib = ORDER_IDX[ b.id ];
+				if ( ia === undefined && ib === undefined ) { return 0; } // ikisi de bilinmiyor → göreli sıra korunur
+				if ( ia === undefined ) { return 1; }  // bilinmeyen alanlar bilinenlerden SONRA
+				if ( ib === undefined ) { return -1; }
+				return ia - ib;
 			} );
 			$.each( rows, function ( i, r ) { $w.append( r ); } );
 		} );
@@ -61,7 +75,7 @@
 		fillDistricts();
 		toggleFatura();
 		vknHint();
-		sortFields();
+		setTimeout( sortFields, 0 ); // WC'nin bu olaydaki olası re-append'inden SONRA sırala
 		// Onay kutuları fragment ile UNCHECKED yeniden çizilir → tutulan durumu geri uygula (yoksa adet değişince onay sıfırlanıp sipariş engellenir).
 		$.each( vstConsent, function ( id, on ) { $( '#' + id ).prop( 'checked', !! on ); } );
 		closeDoc(); // açık modal fragment ile değişirse body kilidi (overflow) kalmasın
