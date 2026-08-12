@@ -9,7 +9,7 @@
  * Sürüm eklentiye de gönderilir: hedef sitede kurulu sürüm >= ise indirme yapılmaz (idempotent).
  */
 export const VELOCITY_THEME_SLUG = "velocity-theme";
-export const VELOCITY_THEME_VERSION = "1.7.23";
+export const VELOCITY_THEME_VERSION = "1.7.24";
 export const VELOCITY_THEME_NAME = "Velocity Storefront";
 
 /** Velocity companion EKLENTİSİ — kendini SaaS zip'inden güncelleyebilir (bkz. VST_Provision /self-update). */

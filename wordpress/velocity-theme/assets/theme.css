@@ -765,11 +765,14 @@ body.admin-bar .vt-wish-overlay { top: 32px; }
   .woocommerce-checkout #customer_details { grid-column: 1; grid-row: 1 / span 2; min-width: 0; }
   .woocommerce-checkout #order_review_heading { grid-column: 2; grid-row: 1; margin: 0 0 12px; }
   .woocommerce-checkout #order_review { grid-column: 2; grid-row: 2; position: sticky; top: 90px; }
-  /* Sol sütun: Fatura + Teslimat ALT ALTA (WC varsayılan yan-yana yerine). */
-  .woocommerce-checkout #customer_details .col2-set { display: block; width: 100%; }
-  .woocommerce-checkout #customer_details .col2-set .col-1,
-  .woocommerce-checkout #customer_details .col2-set .col-2 { float: none; width: 100%; max-width: 100%; margin: 0 0 10px; padding: 0; }
 }
+/* Sol sütun: Fatura + Teslimat/notlar ALT ALTA (WC varsayılan yan-yana %48 float yerine). DİKKAT:
+   WC klasik checkout'ta `col2-set` sınıfı #customer_details düğümünün KENDİSİNDE; .col-1/.col-2 doğrudan
+   çocuğu → seçici `#customer_details .col-1` olmalı (iç içe .col2-set YOK, eski seçici hiç eşleşmiyordu).
+   Her genişlikte tek kolon. */
+.woocommerce-checkout #customer_details { display: block; width: 100%; }
+.woocommerce-checkout #customer_details > .col-1,
+.woocommerce-checkout #customer_details > .col-2 { float: none; width: 100%; max-width: 100%; margin: 0 0 10px; padding: 0; }
 .woocommerce-checkout #order_review_heading { font-family: var(--vt-font-h); font-size: 18px; font-weight: 800; }
 /* Zengin ürün satırı: görsel + ad + SKU + adet inputu */
 .vt-co-table td.product-name.vt-co-name { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; }
