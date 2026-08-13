@@ -51,6 +51,11 @@ class VST_Header {
 		if ( function_exists( 'vt_header' ) ) {
 			return false;
 		}
+		// Varsayılan olarak header/footer/sepet TEMANIN işidir; eklenti kendi chrome'unu yalnız
+		// Görünüm sekmesinden açıkça açıldıysa basar (bkz. VST_Plugin::storefront_chrome_enabled).
+		if ( ! VST_Plugin::storefront_chrome_enabled() ) {
+			return false;
+		}
 		$c = $this->config();
 		return ! empty( $c['enabled'] );
 	}

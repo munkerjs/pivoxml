@@ -58,6 +58,10 @@ class VST_Footer {
 		if ( function_exists( 'vt_footer' ) ) {
 			return false;
 		}
+		// Varsayılan: footer TEMANIN işidir; eklenti footer'ı yalnız Görünüm sekmesinden açıkça açılırsa basar.
+		if ( ! VST_Plugin::storefront_chrome_enabled() ) {
+			return false;
+		}
 		$c = $this->config();
 		return ! empty( $c['enabled'] );
 	}

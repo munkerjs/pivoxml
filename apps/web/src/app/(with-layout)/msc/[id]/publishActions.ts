@@ -579,7 +579,9 @@ export async function resyncPublishedFull(mscId: string, forceContent = false): 
       if (!mpMsc) { failed++; continue; }
       const uf = pub.updateFields;
       const wantPrice = !Array.isArray(uf) || uf.includes("price");
-      const wantStock = !Array.isArray(uf) || uf.includes("stock");
+      // Kullanıcı-tetikli güncelleme (kaydet / tedarikçiden güncelle): stok DAİMA gönderilir.
+      // UI sözü: "Fiyat & Stok otomatik güncellenir." Feed/worker senkronu ayrı (updateFields'e saygılı) kalır.
+      const wantStock = true;
       const sale = marketplaceSalePrice(mpMsc, pub.mpMarkupPct); // KDV dahil + pazaryeri kâr marjı
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
@@ -609,9 +611,14 @@ export async function resyncPublishedFull(mscId: string, forceContent = false): 
       // Force-add YALNIZ BİLİNEN, smartstore-DIŞI tip için. c null (kanal silinmiş) ise tip bilinmez → force-add
       // YAPMA (aksi halde `c?.type !== "smartstore"` null'da true olup SmartStore pub'ına ad ekler; şimdilik
       // publishToChannel zaten "Site bulunamadı" ile durduruyor ama kaynağı da güvenli tutuyoruz).
-      updateFields: (forceContent && !!c?.type && c.type !== "smartstore")
-        ? (pub.updateFields === null ? null : [...new Set([...pub.updateFields, ...FORCE_CONTENT_FIELDS])])
-        : pub.updateFields,
+      updateFields: (() => {
+        const base = (forceContent && !!c?.type && c.type !== "smartstore")
+          ? (pub.updateFields === null ? null : [...new Set([...pub.updateFields, ...FORCE_CONTENT_FIELDS])])
+          : pub.updateFields;
+        // Kullanıcı-tetikli senkronda stok DAİMA gönderilir (UI: "Fiyat & Stok otomatik güncellenir").
+        // null = zaten tüm alanlar. Fiyat gate'i korunur (bir sitede fiyatı manuel yönetenler için).
+        return base === null ? null : [...new Set([...base, "stock"])];
+      })(),
     };
     const r = await publishToChannel(mscId, pub.channelId, s);
     if (r.ok) updated++; else failed++;

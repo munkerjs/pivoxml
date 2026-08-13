@@ -52,6 +52,7 @@ final class VST_Plugin {
 	public $mail;
 	public $contracts;
 	public $ask_ai;
+	public $delivery;
 
 	/** @var VST_Header */
 	public $header;
@@ -90,6 +91,21 @@ final class VST_Plugin {
 
 	private function __construct() {}
 
+	/**
+	 * Eklentinin KENDİ mağaza görünümü (header + footer + sağdan sepet) render edilsin mi?
+	 *
+	 * Varsayılan KAPALI: header/footer/sepet TEMANIN işidir; bir eklenti tema chrome'unu
+	 * ele geçirmemeli. velocity-theme aktifse zaten kendi chrome'unu sağlar (VST_Header/
+	 * VST_Footer/VST_SideCart ayrıca vt_header/vt_footer guard'ıyla da susar). Yalnızca
+	 * temanız header/footer/sepet sağlamıyorsa (çıplak bir WooCommerce teması) Görünüm
+	 * sekmesinden AÇIN. Geliştirici `vst_storefront_chrome` filtresiyle de ezebilir.
+	 */
+	public static function storefront_chrome_enabled() {
+		$s  = get_option( 'vst_settings', array() );
+		$on = is_array( $s ) && ! empty( $s['storefront_chrome'] );
+		return (bool) apply_filters( 'vst_storefront_chrome', $on );
+	}
+
 	/** Modülleri yükle + hook'ları bağla. */
 	public function boot() {
 		require_once VST_DIR . 'includes/class-vst-elementor-meta.php';
@@ -105,6 +121,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-mail.php';
 		require_once VST_DIR . 'includes/class-vst-contracts.php';
 		require_once VST_DIR . 'includes/class-vst-ask-ai.php';
+		require_once VST_DIR . 'includes/class-vst-delivery.php';
 		require_once VST_DIR . 'includes/class-vst-header.php';
 		require_once VST_DIR . 'includes/class-vst-sidecart.php';
 		require_once VST_DIR . 'includes/class-vst-footer.php';
@@ -129,6 +146,7 @@ final class VST_Plugin {
 		$this->mail           = new VST_Mail();
 		$this->contracts      = new VST_Contracts();
 		$this->ask_ai         = new VST_Ask_AI();
+		$this->delivery       = new VST_Delivery();
 		$this->header         = new VST_Header();
 		$this->sidecart       = new VST_SideCart();
 		$this->footer         = new VST_Footer();
@@ -153,6 +171,7 @@ final class VST_Plugin {
 		$this->mail->hooks();
 		$this->contracts->hooks();
 		$this->ask_ai->hooks();
+		$this->delivery->hooks();
 		$this->header->hooks();
 		$this->sidecart->hooks();
 		$this->footer->hooks();

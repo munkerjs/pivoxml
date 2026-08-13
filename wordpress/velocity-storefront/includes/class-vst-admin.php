@@ -30,6 +30,7 @@ class VST_Admin {
 		'general'    => 'Genel',
 		'appearance' => 'Görünüm',
 		'content'    => 'İçerik',
+		'tools'      => 'Ürün Araçları',
 		'merchant'   => 'Merchant',
 		'setup'      => 'Kurulum',
 	);
@@ -45,6 +46,7 @@ class VST_Admin {
 		add_action( 'admin_post_vst_provision', array( $this, 'handle_provision' ) );
 		add_action( 'admin_post_vst_save_appearance', array( $this, 'handle_save_appearance' ) );
 		add_action( 'admin_post_vst_save_content', array( $this, 'handle_save_content' ) );
+		add_action( 'admin_post_vst_save_tools', array( $this, 'handle_save_tools' ) );
 		add_action( 'admin_post_vst_save_merchant', array( $this, 'handle_save_merchant' ) );
 	}
 
@@ -181,6 +183,7 @@ JS;
 		$this->tab_general( $active );
 		$this->tab_appearance( $active );
 		$this->tab_content( $active );
+		$this->tab_tools( $active );
 		$this->tab_merchant( $active );
 		$this->tab_setup( $active );
 
@@ -389,6 +392,24 @@ JS;
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		wp_nonce_field( 'vst_save_appearance' );
 		echo '<input type="hidden" name="action" value="vst_save_appearance">';
+
+		// --- Mağaza görünümü (header/footer/sepet) TEMANIN mı EKLENTİNİN mi? ---
+		$chrome_on = ! empty( ( $settings ? $settings->all() : array() )['storefront_chrome'] );
+		$this->card_open(
+			__( 'Mağaza Görünümü (Header / Footer / Sepet)', 'velocity-storefront' ),
+			__( 'Header, footer ve sağdan açılan sepet normalde TEMANIN işidir. Eklentinin kendi hazır mağaza görünümünü yalnızca temanız bunları sağlamıyorsa (çıplak bir WooCommerce teması) açın. Velocity teması kuruluysa bu ayardan bağımsız olarak görünümü her zaman tema sağlar.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th>' . esc_html__( 'Durum', 'velocity-storefront' ) . '</th><td>';
+		printf(
+			'<label><input type="checkbox" name="vst_storefront_chrome" value="1"%s> %s</label>',
+			checked( $chrome_on, true, false ),
+			esc_html__( 'Eklentinin kendi header / footer / sepet görünümünü kullan', 'velocity-storefront' )
+		);
+		echo '<p class="description">' . esc_html__( 'Kapalı (önerilen): header, footer ve sepet tamamen temanıza bırakılır.', 'velocity-storefront' ) . '</p>';
+		echo '</td></tr>';
+		echo '</tbody></table>';
+		$this->card_close();
 
 		$this->card_open(
 			__( 'Katalog Izgarası', 'velocity-storefront' ),
@@ -630,61 +651,111 @@ JS;
 
 		$this->card_close();
 
-		// --- "Ürünü Yapay Zekâya Sor" ---
-		$all_st  = $settings ? $settings->all() : array();
-		$ai      = ( isset( $all_st['ask_ai'] ) && is_array( $all_st['ask_ai'] ) ) ? $all_st['ask_ai'] : array();
-		$ai_on   = ! isset( $ai['enabled'] ) || ! empty( $ai['enabled'] );
-		$ai_auto = ! isset( $ai['auto'] ) || ! empty( $ai['auto'] );
-		$ai_head = isset( $ai['heading'] ) ? (string) $ai['heading'] : '';
-		$ai_tpl  = ( isset( $ai['prompt'] ) && '' !== trim( (string) $ai['prompt'] ) ) ? (string) $ai['prompt'] : VST_Ask_AI::DEFAULT_PROMPT;
-		$ai_tool = ( isset( $ai['tools'] ) && is_array( $ai['tools'] ) && $ai['tools'] ) ? $ai['tools'] : array( 'chatgpt', 'claude', 'perplexity', 'gemini' );
-		$tool_lbl = array( 'chatgpt' => 'ChatGPT', 'claude' => 'Claude', 'perplexity' => 'Perplexity', 'gemini' => 'Gemini' );
-
-		$this->card_open(
-			__( 'Ürünü Yapay Zekâya Sor', 'velocity-storefront' ),
-			__( 'Ürün sayfasına ChatGPT / Claude / Perplexity / Gemini butonları ekler; müşteri tek tıkla ürünü yapay zekâya sorabilir. İstediğiniz sayfaya <code>[velocity_ask_ai]</code> kısa kodunu da koyabilirsiniz (belirli bir ürün için <code>[velocity_ask_ai id="123"]</code>).', 'velocity-storefront' )
-		);
-		echo '<table class="form-table" role="presentation"><tbody>';
-
-		echo '<tr><th>' . esc_html__( 'Durum', 'velocity-storefront' ) . '</th><td>';
-		printf( '<label><input type="checkbox" name="vst_ai_enabled" value="1"%s> %s</label><br>', checked( $ai_on, true, false ), esc_html__( 'Özelliği etkinleştir', 'velocity-storefront' ) );
-		printf( '<label><input type="checkbox" name="vst_ai_auto" value="1"%s> %s</label>', checked( $ai_auto, true, false ), esc_html__( 'Ürün sayfasına otomatik ekle (fiyatın altına)', 'velocity-storefront' ) );
-		echo '<p class="description">' . esc_html__( 'Otomatik ekleme kapalıyken yalnız kısa kodu koyduğunuz yerde görünür.', 'velocity-storefront' ) . '</p>';
-		echo '</td></tr>';
-
-		printf(
-			'<tr><th><label for="vst_ai_heading">%s</label></th><td><input type="text" id="vst_ai_heading" name="vst_ai_heading" value="%s" class="regular-text" placeholder="%s"></td></tr>',
-			esc_html__( 'Başlık', 'velocity-storefront' ),
-			esc_attr( $ai_head ),
-			esc_attr__( 'Bu ürünü yapay zekâya sor', 'velocity-storefront' )
-		);
-
-		echo '<tr><th><label for="vst_ai_prompt">' . esc_html__( 'İletilecek metin (prompt)', 'velocity-storefront' ) . '</label></th><td>';
-		printf( '<textarea id="vst_ai_prompt" name="vst_ai_prompt" rows="4" class="large-text code">%s</textarea>', esc_textarea( $ai_tpl ) );
-		echo '<p class="description">' . wp_kses(
-			__( 'Yapay zekâya gönderilecek soru. Yer tutucular otomatik doldurulur: <code>{ad}</code> ürün adı, <code>{fiyat}</code> güncel fiyat, <code>{url}</code> ürün bağlantısı, <code>{sku}</code> stok kodu, <code>{aciklama}</code> kısa açıklama, <code>{site}</code> mağaza adı.', 'velocity-storefront' ),
-			array( 'code' => array() )
-		) . '</p>';
-		echo '</td></tr>';
-
-		echo '<tr><th>' . esc_html__( 'Gösterilecek araçlar', 'velocity-storefront' ) . '</th><td>';
-		foreach ( $tool_lbl as $key => $lbl ) {
-			printf(
-				'<label style="margin-right:14px"><input type="checkbox" name="vst_ai_tools[]" value="%s"%s> %s</label>',
-				esc_attr( $key ),
-				checked( in_array( $key, $ai_tool, true ), true, false ),
-				esc_html( $lbl )
-			);
-		}
-		echo '</td></tr>';
-
-		echo '</tbody></table>';
-		$this->card_close();
-
 		submit_button( __( 'İçeriği Kaydet', 'velocity-storefront' ) );
 		echo '</form>';
 
 		echo '</div>'; // panel
+	}
+
+	/* =====================================================================
+	 * Sekme — Ürün Araçları (tema-bağımsız widget'lar + kopyalanabilir kısa kodlar)
+	 * ================================================================== */
+
+	private function tab_tools( $active ) {
+		$this->panel_open( 'tools', $active );
+
+		$plugin   = VST_Plugin::instance();
+		$settings = ( $plugin && $plugin->settings ) ? $plugin->settings : null;
+		$st       = $settings ? $settings->all() : array();
+
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		wp_nonce_field( 'vst_save_tools' );
+		echo '<input type="hidden" name="action" value="vst_save_tools">';
+
+		/* --- Ürünü Yapay Zekâya Sor --- */
+		$ai       = ( isset( $st['ask_ai'] ) && is_array( $st['ask_ai'] ) ) ? $st['ask_ai'] : array();
+		$ai_on    = ! isset( $ai['enabled'] ) || ! empty( $ai['enabled'] );
+		$ai_auto  = ! isset( $ai['auto'] ) || ! empty( $ai['auto'] );
+		$ai_head  = isset( $ai['heading'] ) ? (string) $ai['heading'] : '';
+		$ai_tpl   = ( isset( $ai['prompt'] ) && '' !== trim( (string) $ai['prompt'] ) ) ? (string) $ai['prompt'] : VST_Ask_AI::DEFAULT_PROMPT;
+		$ai_tool  = ( isset( $ai['tools'] ) && is_array( $ai['tools'] ) && $ai['tools'] ) ? $ai['tools'] : array( 'chatgpt', 'claude', 'perplexity', 'gemini' );
+		$tool_lbl = array( 'chatgpt' => 'ChatGPT', 'claude' => 'Claude', 'perplexity' => 'Perplexity', 'gemini' => 'Gemini' );
+
+		$this->card_open(
+			__( 'Ürünü Yapay Zekâya Sor', 'velocity-storefront' ),
+			__( 'Ürün sayfasına ChatGPT / Claude / Perplexity / Gemini logolu butonlar ekler; müşteri tek tıkla ürünü yapay zekâya sorabilir. Tema-bağımsız; istediğiniz yere kısa kodu da koyabilirsiniz.', 'velocity-storefront' )
+		);
+		$this->shortcode_row( '[velocity_ask_ai]', __( 'Belirli bir ürün için:', 'velocity-storefront' ) . ' <code>[velocity_ask_ai id="123"]</code>' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th>' . esc_html__( 'Durum', 'velocity-storefront' ) . '</th><td>';
+		printf( '<label><input type="checkbox" name="vst_ai_enabled" value="1"%s> %s</label><br>', checked( $ai_on, true, false ), esc_html__( 'Özelliği etkinleştir', 'velocity-storefront' ) );
+		printf( '<label><input type="checkbox" name="vst_ai_auto" value="1"%s> %s</label>', checked( $ai_auto, true, false ), esc_html__( 'Ürün sayfasına otomatik ekle', 'velocity-storefront' ) );
+		echo '<p class="description">' . esc_html__( 'Otomatik ekleme kapalıyken yalnız kısa kodu koyduğunuz yerde görünür.', 'velocity-storefront' ) . '</p>';
+		echo '</td></tr>';
+		printf(
+			'<tr><th><label for="vst_ai_heading">%s</label></th><td><input type="text" id="vst_ai_heading" name="vst_ai_heading" value="%s" class="regular-text" placeholder="%s"></td></tr>',
+			esc_html__( 'Başlık', 'velocity-storefront' ), esc_attr( $ai_head ), esc_attr__( 'Bu ürünü yapay zekâya sor', 'velocity-storefront' )
+		);
+		echo '<tr><th><label for="vst_ai_prompt">' . esc_html__( 'İletilecek metin (prompt)', 'velocity-storefront' ) . '</label></th><td>';
+		printf( '<textarea id="vst_ai_prompt" name="vst_ai_prompt" rows="4" class="large-text code">%s</textarea>', esc_textarea( $ai_tpl ) );
+		echo '<p class="description">' . wp_kses(
+			__( 'Yer tutucular otomatik doldurulur: <code>{ad}</code> ürün adı, <code>{fiyat}</code> fiyat, <code>{url}</code> bağlantı, <code>{sku}</code> stok kodu, <code>{aciklama}</code> kısa açıklama, <code>{site}</code> mağaza adı.', 'velocity-storefront' ),
+			array( 'code' => array() )
+		) . '</p></td></tr>';
+		echo '<tr><th>' . esc_html__( 'Gösterilecek araçlar', 'velocity-storefront' ) . '</th><td>';
+		foreach ( $tool_lbl as $key => $lbl ) {
+			printf(
+				'<label style="margin-right:14px"><input type="checkbox" name="vst_ai_tools[]" value="%s"%s> %s</label>',
+				esc_attr( $key ), checked( in_array( $key, $ai_tool, true ), true, false ), esc_html( $lbl )
+			);
+		}
+		echo '</td></tr></tbody></table>';
+		$this->card_close();
+
+		/* --- Tahmini Teslimat Süresi --- */
+		$dl      = ( isset( $st['delivery'] ) && is_array( $st['delivery'] ) ) ? $st['delivery'] : array();
+		$dl_on   = ! isset( $dl['enabled'] ) || ! empty( $dl['enabled'] );
+		$dl_auto = ! isset( $dl['auto'] ) || ! empty( $dl['auto'] );
+		$dl_tpl  = ( isset( $dl['template'] ) && '' !== trim( (string) $dl['template'] ) ) ? (string) $dl['template'] : VST_Delivery::DEFAULT_TEMPLATE;
+		$dl_fb   = isset( $dl['fallback'] ) ? (int) $dl['fallback'] : 0;
+
+		$this->card_open(
+			__( 'Tahmini Teslimat Süresi', 'velocity-storefront' ),
+			__( 'Ürün sayfasında tahmini teslimat süresini gösterir. Gün sayısı ürünün teslimat verisinden (pivoxml yayınıyla gelir) okunur; yoksa aşağıdaki "yedek gün" kullanılır.', 'velocity-storefront' )
+		);
+		$this->shortcode_row( '[velocity_teslimat]', __( 'Belirli bir ürün için:', 'velocity-storefront' ) . ' <code>[velocity_teslimat id="123"]</code>' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th>' . esc_html__( 'Durum', 'velocity-storefront' ) . '</th><td>';
+		printf( '<label><input type="checkbox" name="vst_dl_enabled" value="1"%s> %s</label><br>', checked( $dl_on, true, false ), esc_html__( 'Özelliği etkinleştir', 'velocity-storefront' ) );
+		printf( '<label><input type="checkbox" name="vst_dl_auto" value="1"%s> %s</label>', checked( $dl_auto, true, false ), esc_html__( 'Ürün sayfasına otomatik ekle', 'velocity-storefront' ) );
+		echo '</td></tr>';
+		echo '<tr><th><label for="vst_dl_template">' . esc_html__( 'Metin şablonu', 'velocity-storefront' ) . '</label></th><td>';
+		printf( '<input type="text" id="vst_dl_template" name="vst_dl_template" value="%s" class="large-text">', esc_attr( $dl_tpl ) );
+		echo '<p class="description">' . wp_kses( __( '<code>{gun}</code> yerine tahmini gün sayısı yazılır. Örn: <code>Tahmini teslimat: {gun} iş günü içinde kargoda</code>.', 'velocity-storefront' ), array( 'code' => array() ) ) . '</p></td></tr>';
+		printf(
+			'<tr><th><label for="vst_dl_fallback">%s</label></th><td><input type="number" min="0" max="60" step="1" id="vst_dl_fallback" name="vst_dl_fallback" value="%s" class="small-text"> <span class="description">%s</span></td></tr>',
+			esc_html__( 'Yedek gün', 'velocity-storefront' ), esc_attr( (string) $dl_fb ), esc_html__( 'Ürünün kendi teslimat günü yoksa kullanılır. 0 = gösterme.', 'velocity-storefront' )
+		);
+		echo '</tbody></table>';
+		$this->card_close();
+
+		submit_button( __( 'Araçları Kaydet', 'velocity-storefront' ) );
+		echo '</form>';
+
+		echo '<script>document.addEventListener("click",function(e){var b=e.target.closest(".vst-sc-copy");if(!b)return;var sc=b.getAttribute("data-sc")||"";try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(sc);}}catch(x){}var t=b.textContent;b.textContent="' . esc_js( __( 'Kopyalandı', 'velocity-storefront' ) ) . '";setTimeout(function(){b.textContent=t;},1500);});</script>';
+
+		echo '</div>'; // panel
+	}
+
+	/** Kopyalanabilir kısa kod satırı: readonly input + "Kopyala" butonu (+ opsiyonel ipucu). */
+	private function shortcode_row( $code, $hint = '' ) {
+		echo '<p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px">';
+		printf( '<input type="text" readonly value="%s" class="regular-text code" onclick="this.select()" style="max-width:280px">', esc_attr( $code ) );
+		printf( '<button type="button" class="button vst-sc-copy" data-sc="%s">%s</button>', esc_attr( $code ), esc_html__( 'Kopyala', 'velocity-storefront' ) );
+		if ( $hint ) {
+			echo '<span class="description">' . wp_kses( $hint, array( 'code' => array() ) ) . '</span>';
+		}
+		echo '</p>';
 	}
 
 	/* =====================================================================
@@ -875,6 +946,9 @@ JS;
 		if ( $plugin && $plugin->settings ) {
 			$st = $plugin->settings->all();
 
+			// Eklenti mağaza görünümü (header/footer/sepet) — varsayılan KAPALI; işaretliyse eklenti kendi chrome'unu basar.
+			$st['storefront_chrome'] = isset( $_POST['vst_storefront_chrome'] );
+
 			$st['columns_desktop'] = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_desktop'] ?? 4 ), 4 );
 			$st['columns_tablet']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_tablet'] ?? 3 ), 3 );
 			$st['columns_mobile']  = VST_Settings::sanitize_columns( wp_unslash( $_POST['vst_columns_mobile'] ?? 2 ), 2 );
@@ -914,9 +988,27 @@ JS;
 
 			$st['policy_tabs'] = VST_Settings::sanitize_policy_tabs( $raw, isset( $st['policy_tabs'] ) ? $st['policy_tabs'] : array() );
 
-			// "Ürünü Yapay Zekâya Sor" alanları.
-			$tools_in  = isset( $_POST['vst_ai_tools'] ) && is_array( $_POST['vst_ai_tools'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['vst_ai_tools'] ) ) : array();
-			$tools_ok  = array_values( array_intersect( array( 'chatgpt', 'claude', 'perplexity', 'gemini' ), $tools_in ) );
+			update_option( VST_Settings::OPTION, $st, false );
+			if ( class_exists( 'VST_Cache' ) ) {
+				VST_Cache::purge_all();
+			}
+		}
+
+		$this->redirect( array( 'saved' => 1, 'tab' => 'content' ) );
+	}
+
+	/** Kaydet: Ürün Araçları (Ask-AI + Tahmini Teslimat) → VST_Settings option. */
+	public function handle_save_tools() {
+		check_admin_referer( 'vst_save_tools' );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'Yetkiniz yok.', 'velocity-storefront' ) );
+		}
+		$plugin = VST_Plugin::instance();
+		if ( $plugin && $plugin->settings ) {
+			$st = $plugin->settings->all();
+
+			$tools_in = isset( $_POST['vst_ai_tools'] ) && is_array( $_POST['vst_ai_tools'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['vst_ai_tools'] ) ) : array();
+			$tools_ok = array_values( array_intersect( array( 'chatgpt', 'claude', 'perplexity', 'gemini' ), $tools_in ) );
 			$st['ask_ai'] = array(
 				'enabled' => isset( $_POST['vst_ai_enabled'] ),
 				'auto'    => isset( $_POST['vst_ai_auto'] ),
@@ -925,13 +1017,19 @@ JS;
 				'tools'   => $tools_ok ? $tools_ok : array( 'chatgpt', 'claude', 'perplexity', 'gemini' ),
 			);
 
+			$st['delivery'] = array(
+				'enabled'  => isset( $_POST['vst_dl_enabled'] ),
+				'auto'     => isset( $_POST['vst_dl_auto'] ),
+				'template' => isset( $_POST['vst_dl_template'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_dl_template'] ) ) : '',
+				'fallback' => isset( $_POST['vst_dl_fallback'] ) ? max( 0, min( 60, (int) wp_unslash( $_POST['vst_dl_fallback'] ) ) ) : 0,
+			);
+
 			update_option( VST_Settings::OPTION, $st, false );
 			if ( class_exists( 'VST_Cache' ) ) {
 				VST_Cache::purge_all();
 			}
 		}
-
-		$this->redirect( array( 'saved' => 1, 'tab' => 'content' ) );
+		$this->redirect( array( 'saved' => 1, 'tab' => 'tools' ) );
 	}
 
 	/** Kaydet: Merchant feed alanları (feed'in kendi option'ına DOKUNMAZ). */

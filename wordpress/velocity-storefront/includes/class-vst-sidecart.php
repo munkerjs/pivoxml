@@ -42,7 +42,8 @@ class VST_SideCart {
 	 *  (hooks() plugins_loaded'da çalışır, tema functions.php ondan SONRA yüklenir — bu yüzden
 	 *  kontrol hook BAĞLAMADA değil, callback İÇİNDE yapılır.) */
 	private function theme_owns_cart() {
-		return function_exists( 'vt_header' );
+		// Velocity teması aktifse ya da eklenti chrome'u kapalıysa (varsayılan) sepet drawer'ı temaya/WooCommerce'e bırakılır.
+		return function_exists( 'vt_header' ) || ! VST_Plugin::storefront_chrome_enabled();
 	}
 
 	public function render_drawer() {
