@@ -78,6 +78,13 @@ export function mscPricingOf(msc: MscRow) {
 }
 
 /** Bir kanala giden KDV-hariç fiyat: reprice override (varsa) veya baz fiyat + kurallar. */
+/** Bir WooCommerce kanalına giden canlı KDV-dahil BİRİM fiyat (regular_price ile birebir; adet-paketi bunu referans alır). */
+export function channelUnitIncPrice(msc: MscRow, rules: PrRule[], channelId: string, pricesTaxInclusive: boolean): number {
+  const exVat = channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
+  const vat = parseFloat(msc.vatRate ?? "") || 0;
+  return Number((pricesTaxInclusive ? exVat * (1 + vat / 100) : exVat).toFixed(2));
+}
+
 export function channelExVatPrice(msc: MscRow, rules: PrRule[], channelId: string): number {
   const reprice = parseFloat(msc.repricePrice ?? "") || 0;
   // Repricing devredeyse repricePrice ZATEN nihai hedef: rakibe göre konumlanmış + min marj korumalı.

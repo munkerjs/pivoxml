@@ -891,11 +891,12 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
   });
 }
 
-/** Adet-paketi teklifi (ürün seviyesinde; eklenti _vst_bundle şekliyle aynı). */
+/** Adet-paketi teklifi (ürün seviyesinde, İNDİRİM-TABANLI şablon). Mutlak fiyat saklanmaz;
+ *  siteye push'ta o kanalın birim fiyatından hesaplanır (bkz. lib/msc/bundle resolveBundle). */
 export interface MscBundle {
   enabled: boolean;
   heading: string;
-  tiers: { qty: number; price: number; compare: number; badge: string; gift: number }[];
+  tiers: { qty: number; discType: "pct" | "fixed"; discVal: number; badge: string; gift: number }[];
 }
 
 export async function getMscBundle(tenantId: string, mscId: string): Promise<MscBundle | null> {

@@ -1,7 +1,7 @@
 "use server";
-import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, listChannelWooToMsc, listMscsByIdsOrSkus, getMasterStockCard, listPublicationsForMsc, setMscBundle, type MscFilters } from "@velocity/db";
-import { mscPricingOf } from "@/lib/msc/publishCore";
-import { suggestBundleTiers, toBundleTiers, normalizeBundle } from "@/lib/msc/bundle";
+import { getChannelCredentials, setChannelSettings, listChannelsPage, listMasterStockCardsPage, listChannelWooToMsc, listMscsByIdsOrSkus, getMasterStockCard, listPublicationsForMsc, setMscBundle, listActivePricingRules, type MscFilters } from "@velocity/db";
+import { mscPricingOf, channelUnitIncPrice, toPrRules } from "@/lib/msc/publishCore";
+import { suggestBundleTiers, toBundleTiers, normalizeBundle, resolveBundle } from "@/lib/msc/bundle";
 import { currentTenantId } from "@/lib/tenant";
 import { vstRequest, wooRequest, getVstStatus } from "@/lib/woo/client";
 import { generateStoreBlueprint, type StoreBuilderInput } from "@/lib/ai/storeBuilder";
@@ -332,6 +332,7 @@ async function applyAutoBundles(
   mscIds: string[],
 ): Promise<{ pushed: number; failed: number }> {
   let pushed = 0, failed = 0;
+  const rules = toPrRules(await listActivePricingRules(tid));
   for (const mscId of mscIds) {
     try {
       const msc = await getMasterStockCard(tid, mscId);
@@ -346,7 +347,10 @@ async function applyAutoBundles(
       const pubs = await listPublicationsForMsc(tid, mscId);
       const pub = pubs.find((x) => x.channelId === channelId && x.wooProductId);
       if (!pub?.wooProductId) { failed++; continue; }
-      const r = await vstRequest(cred, `/products/${pub.wooProductId}/bundle`, { method: "POST", body: JSON.stringify({ bundle: config, min_qty: minQty }) });
+      // Site-bazlı: bu kanalın kendi birim fiyatından çözülmüş mutlak fiyatlar gönderilir.
+      const unitInc = channelUnitIncPrice(msc, rules, channelId, cred.pricesTaxInclusive);
+      const resolved = resolveBundle(config, unitInc);
+      const r = await vstRequest(cred, `/products/${pub.wooProductId}/bundle`, { method: "POST", body: JSON.stringify({ bundle: resolved, min_qty: minQty }) });
       if (r.ok) pushed++; else failed++;
     } catch { failed++; }
   }

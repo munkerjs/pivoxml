@@ -275,7 +275,7 @@ export const masterStockCards = pgTable("master_stock_cards", {
   lockedFields: jsonb("locked_fields").$type<string[]>().notNull().default([]),
   customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
   // Dönüşüm: adet-paketi teklifi (eklenti _vst_bundle ile aynı şekil; plugin'li sitelere REST ile push).
-  bundle: jsonb("bundle").$type<{ enabled: boolean; heading: string; tiers: { qty: number; price: number; compare: number; badge: string; gift: number }[] }>(),
+  bundle: jsonb("bundle").$type<{ enabled: boolean; heading: string; tiers: { qty: number; discType: "pct" | "fixed"; discVal: number; badge: string; gift: number }[] }>(),
   // Çöp kutusu: doluysa ürün silinmiş sayılır (listelerden ve senkrondan hariç). 30 gün sonra worker kalıcı siler.
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   // "Siteden Direkt Sil" ile çöpe atıldıysa true → geri alınca sitede (WooCommerce) de yeniden yayınlanır.
