@@ -89,14 +89,16 @@ class VST_Checkout {
 		if ( isset( $b['billing_state'] ) ) {
 			$b['billing_state']['label']    = __( 'İl', 'velocity-storefront' );
 			$b['billing_state']['priority'] = 40;
-			$b['billing_state']['class']    = array( 'form-row-first', 'address-field' );
+			// TAM GENİŞLİK: WC address-i18n.js billing_state (WC-standart alan) sınıfını her güncellemede
+			// form-row-wide'a geri yazıyor → 47% float yarışı tutmuyordu. Baştan form-row-wide → tek satır, yarış yok.
+			$b['billing_state']['class']    = array( 'form-row-wide', 'address-field' );
 		}
-		// İlçe = bağımlı dropdown (kendi verimiz).
+		// İlçe = bağımlı dropdown (kendi verimiz). Tam genişlik (İl ile aynı hizada tek satır).
 		$b['billing_ilce'] = array(
 			'type'     => 'select',
 			'label'    => __( 'İlçe', 'velocity-storefront' ),
 			'required' => true,
-			'class'    => array( 'form-row-last', 'address-field' ),
+			'class'    => array( 'form-row-wide', 'address-field' ),
 			'priority' => 45,
 			'options'  => array( '' => __( 'İlçe seçin…', 'velocity-storefront' ) ),
 		);
@@ -131,13 +133,13 @@ class VST_Checkout {
 		if ( isset( $s['shipping_state'] ) ) {
 			$s['shipping_state']['label']    = __( 'İl', 'velocity-storefront' );
 			$s['shipping_state']['priority'] = 40;
-			$s['shipping_state']['class']    = array( 'form-row-first', 'address-field' );
+			$s['shipping_state']['class']    = array( 'form-row-wide', 'address-field' );
 		}
 		$s['shipping_ilce'] = array(
 			'type'     => 'select',
 			'label'    => __( 'İlçe', 'velocity-storefront' ),
 			'required' => true, // WC yalnız teslimat adresi AÇIKKEN doğrular
-			'class'    => array( 'form-row-last', 'address-field' ),
+			'class'    => array( 'form-row-wide', 'address-field' ),
 			'priority' => 45,
 			'options'  => array( '' => __( 'İlçe seçin…', 'velocity-storefront' ) ),
 		);
@@ -248,12 +250,15 @@ class VST_Checkout {
 		$css .= '.woocommerce-checkout #billing_ilce_field select,.woocommerce-checkout .form-row select{width:100%;box-sizing:border-box}';
 		// (4) Kurumsal alanlara görsel zorunlu * (sunucu kurumsalda zorunlu tutar; WC-required yapılırsa bireysel kırılır).
 		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after{content:" *";color:#e2401c}';
-		// İl + İlçe ve Vergi Dairesi + Vergi No çiftlerini %47 YAN YANA SABİTLE — WC address-i18n
-		// billing_state sınıfını form-row-wide'a çevirip tam-genişlik yapabiliyor; id + !important ile eziyoruz.
-		$css .= '.woocommerce-checkout #billing_state_field,.woocommerce-checkout #billing_vergi_dairesi_field,.woocommerce-checkout #shipping_state_field{float:left!important;clear:both!important;width:47%!important;margin-right:0!important}';
-		$css .= '.woocommerce-checkout #billing_ilce_field,.woocommerce-checkout #billing_vergi_no_field,.woocommerce-checkout #shipping_ilce_field{float:right!important;clear:none!important;width:47%!important}';
-		// Yan yana çiftlerden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
+		// İl/İlçe artık form-row-wide (tam satır) — 47% yarışından çıkarıldı. Yalnız Vergi Dairesi + Vergi No
+		// (custom alanlar; address-i18n dokunmaz → 47% güvenle tutar) yan yana kalır.
+		$css .= '.woocommerce-checkout #billing_vergi_dairesi_field{float:left!important;clear:both!important;width:47%!important;margin-right:0!important}';
+		$css .= '.woocommerce-checkout #billing_vergi_no_field{float:right!important;clear:none!important;width:47%!important}';
+		// Vergi çiftinden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
 		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field,.woocommerce-checkout #shipping_address_1_field{clear:both!important}';
+		// Sözleşme aç bağlantısı: <button> ama LİNK gibi görünsün (buton chrome'u değil) — onay satırında metin-link.
+		$css .= '.woocommerce-checkout .vst-doc-open{display:inline;background:none;border:0;padding:0;margin:0;font:inherit;color:#2563eb;text-decoration:underline;cursor:pointer}';
+		$css .= '.woocommerce-checkout .vst-doc-open:hover{text-decoration:none}';
 		// Sözleşme MODAL'ı — temadan BAĞIMSIZ (eski tema olsa da çalışsın) + header'ın ÜSTÜNDE (max z-index).
 		// JS modalı body'ye taşır → stacking-context tuzağı olmaz.
 		$css .= 'body.vst-doc-lock{overflow:hidden}';
@@ -337,8 +342,8 @@ class VST_Checkout {
 		// İçerik POPUP'ları — sözleşme metni gömülü; "oku" tıklanınca MODAL açılır (yeni sekme YOK). checkout.js açar/kapar.
 		// Sayfa-yükünde session değerleriyle render edilir; modal AÇILINCA checkout.js AJAX ile CANLI yeniden doldurur.
 		foreach ( $docs as $key => $d ) {
-			$page    = get_page_by_path( $d['slug'] );
-			$content = $page ? $this->doc_html( $page ) : '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
+			// Sayfa yoksa/boşsa gömülü varsayılan şablona düş → modal ASLA "henüz oluşturulmadı" kalmaz.
+			$content = $this->render_doc( $this->doc_raw( $d['slug'] ), array() );
 			echo '<div class="vst-doc-modal" id="vst-doc-' . esc_attr( $key ) . '" hidden>';
 			echo '<div class="vst-doc-backdrop" data-doc-close></div>';
 			echo '<div class="vst-doc-box" role="dialog" aria-modal="true" aria-label="' . esc_attr( $d['title'] ) . '">';
@@ -360,10 +365,14 @@ class VST_Checkout {
 	/** Sözleşme sayfası içeriğini güvenli işle + {{degisken}}'leri SEPET + (verilen) canlı form verisiyle doldur.
 	 *  $posted boşsa session değerleri kullanılır (sayfa-yükü); AJAX'ta serialize edilmiş form geçilir (canlı). */
 	private function doc_html( $page, $posted = array() ) {
-		// HAM post_content — `the_content` filtresini KASITLI ÇALIŞTIRMA (bayat Elementor meta'sı ele geçirip
+		return $this->render_doc( (string) $page->post_content, $posted );
+	}
+
+	/** Ham sözleşme metnini (WP sayfası VEYA gömülü fallback) güvenli işle + {{degisken}}'leri doldur. */
+	private function render_doc( $content, $posted = array() ) {
+		// HAM içerik — `the_content` filtresini KASITLI ÇALIŞTIRMA (bayat Elementor meta'sı ele geçirip
 		// düz şablon yerine kendi boş çıktısını basabiliyor). Yalnız shortcode + paragraf + {{degisken}}.
-		$content = (string) $page->post_content;
-		$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', $content ); // gömülü stil/script sızmasın
+		$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', (string) $content ); // gömülü stil/script sızmasın
 		$content = preg_replace( '#<link\b[^>]*>#i', '', (string) $content );
 		$content = do_shortcode( wpautop( (string) $content ) );
 		if ( class_exists( 'VST_Contracts' ) ) {
@@ -371,6 +380,15 @@ class VST_Checkout {
 			$content = $c->render_with( $content, $c->cart_variables( $posted ) );
 		}
 		return $content;
+	}
+
+	/** Sayfa VARSA post_content, YOKSA eklentiye gömülü varsayılan şablonu döndürür (self-heal). */
+	private function doc_raw( $slug ) {
+		$page = get_page_by_path( $slug );
+		if ( $page instanceof WP_Post && '' !== trim( wp_strip_all_tags( (string) $page->post_content ) ) ) {
+			return (string) $page->post_content;
+		}
+		return class_exists( 'VST_Contracts' ) ? ( new VST_Contracts() )->default_doc( $slug ) : '';
 	}
 
 	/** AJAX: modal açılınca CANLI sözleşme HTML'i — checkout form'u (fatura + seçili ödeme) + sepetle render. */
@@ -381,15 +399,12 @@ class VST_Checkout {
 		if ( '' === $slug || ! in_array( $slug, $allowed, true ) ) {
 			wp_send_json_error();
 		}
-		$page = get_page_by_path( $slug );
-		if ( ! $page instanceof WP_Post ) {
-			wp_send_json_error();
-		}
 		$posted = array();
 		if ( ! empty( $_POST['form'] ) ) {
 			parse_str( (string) wp_unslash( $_POST['form'] ), $posted ); // serialize edilmiş checkout formu (billing_* + payment_method) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- alt anahtarlar cart_variables içinde sanitize edilir.
 		}
-		wp_send_json_success( array( 'html' => wp_kses_post( $this->doc_html( $page, $posted ) ) ) );
+		// Sayfa yoksa gömülü varsayılan şablonla CANLI render (checkout verisiyle) → boş modal olmaz.
+		wp_send_json_success( array( 'html' => wp_kses_post( $this->render_doc( $this->doc_raw( $slug ), $posted ) ) ) );
 	}
 
 	/** Doğrulama (WooCommerce checkout nonce'u üst katmanda doğrulanmış olarak gelir). */

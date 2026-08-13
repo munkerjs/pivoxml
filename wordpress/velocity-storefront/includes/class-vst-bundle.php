@@ -45,6 +45,10 @@ class VST_Bundle {
 		add_filter( 'woocommerce_quantity_input_args', array( $this, 'min_qty_input' ), 10, 2 );
 		add_filter( 'woocommerce_add_to_cart_validation', array( $this, 'min_qty_validate' ), 10, 3 );
 
+		// Kategori/liste (loop): min-adet veya adet-paketi olan ürünlerde "Sepete Ekle" yerine "Ürüne Git"
+		// (loop'tan sepete ekleme ne min-adedi ne kademe fiyatını uygulayamaz → detayda seçilmeli).
+		add_filter( 'woocommerce_loop_add_to_cart_link', array( $this, 'loop_button' ), 10, 2 );
+
 		// Paket/hediye satırının adedini sepette KİLİTLE (müşteri adedi oynatıp fiyatı düşüremesin).
 		add_filter( 'woocommerce_cart_item_quantity', array( $this, 'lock_bundle_qty' ), 10, 3 );
 
@@ -115,6 +119,12 @@ class VST_Bundle {
 		}
 		$sym = get_woocommerce_currency_symbol();
 
+		// "1 adet" referans birim fiyatı = ilk kademenin birim fiyatı → her kademedeki % indirim buna göre.
+		$base_unit = 0.0;
+		if ( ! empty( $bundle['tiers'][0] ) && (int) $bundle['tiers'][0]['qty'] > 0 ) {
+			$base_unit = (float) $bundle['tiers'][0]['price'] / (int) $bundle['tiers'][0]['qty'];
+		}
+
 		echo '<div class="vst-bundle">';
 		if ( $bundle['heading'] ) {
 			echo '<div class="vst-bundle-heading">' . esc_html( $bundle['heading'] ) . '</div>';
@@ -126,6 +136,9 @@ class VST_Bundle {
 			$compare  = $t['compare'];
 			$save     = $compare > $per_line ? $compare - $per_line : 0;
 			$gift     = $t['gift'] ? wc_get_product( $t['gift'] ) : null;
+			// Birim fiyat + "1 adet"e göre yüzde indirim (müşteriye net özet).
+			$unit = (int) $t['qty'] > 0 ? (float) $per_line / (int) $t['qty'] : (float) $per_line;
+			$pct  = ( $base_unit > 0 && $unit < $base_unit ) ? (int) round( ( 1 - $unit / $base_unit ) * 100 ) : 0;
 
 			printf( '<label class="vst-tier%s" data-idx="%d" data-qty="%d">', 0 === $i ? ' is-selected' : '', (int) $i, (int) $t['qty'] );
 			if ( $t['badge'] ) {
@@ -133,7 +146,13 @@ class VST_Bundle {
 			}
 			echo '<span class="vst-tier-main">';
 			echo '<span class="vst-tier-radio"><input type="radio" name="vst_tier_radio" value="' . (int) $i . '"' . checked( $i, 0, false ) . '></span>';
-			echo '<span class="vst-tier-info"><span class="vst-tier-qty">' . esc_html( $t['qty'] ) . ' ' . esc_html__( 'ADET', 'velocity-storefront' ) . '</span>';
+			echo '<span class="vst-tier-info"><span class="vst-tier-qty">' . esc_html( $t['qty'] ) . ' ' . esc_html__( 'ADET', 'velocity-storefront' );
+			if ( $pct > 0 ) {
+				/* translators: %d: indirim yüzdesi */
+				echo ' <span class="vst-tier-pct">' . esc_html( sprintf( __( '%%%d indirim', 'velocity-storefront' ), $pct ) ) . '</span>';
+			}
+			echo '</span>';
+			echo '<span class="vst-tier-unit">' . esc_html( number_format_i18n( $unit, 2 ) . ' ' . $sym . ' / ' . __( 'adet', 'velocity-storefront' ) ) . '</span>';
 			if ( $save > 0 ) {
 				echo '<span class="vst-tier-save">' . esc_html( number_format_i18n( $save ) . ' ' . $sym . ' ' . __( 'kazanç', 'velocity-storefront' ) ) . '</span>';
 			}
@@ -265,6 +284,27 @@ class VST_Bundle {
 			return false;
 		}
 		return $passed;
+	}
+
+	/**
+	 * Loop (kategori/arama/vitrin) sepete-ekle butonu: min-adet>1 VEYA adet-paketi olan ürünlerde
+	 * "Ürüne Git" bağlantısına çevir → müşteri detayda adedi/kademeyi seçsin (loop'tan ekleme min-adet
+	 * doğrulamasına takılıp WC hata+yönlendirme akışına düşüyordu). Basit ürün butonu değişmez.
+	 */
+	public function loop_button( $html, $product ) {
+		if ( ! $product instanceof WC_Product ) {
+			return $html;
+		}
+		$id     = $product->get_id();
+		$bundle = $this->get_bundle( $id );
+		if ( $this->get_min_qty( $id ) <= 1 && empty( $bundle['enabled'] ) ) {
+			return $html;
+		}
+		return sprintf(
+			'<a href="%s" class="button product_type_simple vst-go-product">%s</a>',
+			esc_url( $product->get_permalink() ),
+			esc_html__( 'Ürüne Git', 'velocity-storefront' )
+		);
 	}
 
 	/* ------------------------------------------------------------------ Admin metabox */

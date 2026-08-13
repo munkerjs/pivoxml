@@ -36,6 +36,81 @@ class VST_Contracts {
 		add_filter( 'woocommerce_email_attachments', array( $this, 'attach_contracts' ), 10, 3 );
 	}
 
+	/**
+	 * WordPress'te ilgili sayfa (mesafeli-satis-sozlesmesi / on-bilgilendirme) YOKSA kullanılacak
+	 * GÖMÜLÜ varsayılan şablon (self-heal). legalPages.ts (SaaS üretici) ile birebir aynı metin;
+	 * {{degisken}}'ler render_with + variables/cart_variables ile doldurulur. Böylece yasal-sayfa
+	 * fazı kısmen başarısız olsa bile checkout sözleşme modalı asla boş ("henüz oluşturulmadı") kalmaz.
+	 */
+	public function default_doc( $slug ) {
+		$seller = '<table style="width:100%;border-collapse:collapse">'
+			. '<tr><td style="width:220px"><strong>Unvan</strong></td><td>{{satici_unvan}}</td></tr>'
+			. '<tr><td><strong>Adres</strong></td><td>{{satici_adres}}</td></tr>'
+			. '<tr><td><strong>Telefon</strong></td><td>{{satici_telefon}}</td></tr>'
+			. '<tr><td><strong>MERSİS No</strong></td><td>{{satici_mersis}}</td></tr>'
+			. '<tr><td><strong>Vergi Dairesi / No</strong></td><td>{{satici_vergi_dairesi}} / {{satici_vergi_no}}</td></tr>'
+			. '<tr><td><strong>E-Posta</strong></td><td>{{satici_eposta}}</td></tr>'
+			. '<tr><td><strong>Web Sitesi</strong></td><td>{{satici_web}}</td></tr>'
+			. '<tr><td><strong>Çağrı Merkezi</strong></td><td>{{satici_cagri_merkezi}}</td></tr>'
+			. '<tr><td><strong>İade Kargo Firmaları</strong></td><td>{{satici_iade_kargo}}</td></tr>'
+			. '</table>';
+		$buyer = '<table style="width:100%;border-collapse:collapse">'
+			. '<tr><td style="width:220px"><strong>Adı Soyadı / Unvanı</strong></td><td>{{fatura_adi}} {{fatura_soyadi}} {{fatura_sirket}}</td></tr>'
+			. '<tr><td><strong>Adres</strong></td><td>{{fatura_adres_1}} {{fatura_ilce}} / {{fatura_il}}</td></tr>'
+			. '<tr><td><strong>Telefon</strong></td><td>{{fatura_telefon}}</td></tr>'
+			. '<tr><td><strong>E-Posta</strong></td><td>{{fatura_eposta}}</td></tr>'
+			. '</table>';
+		$order = '{{urun_tablosu}}'
+			. '<table style="width:100%;border-collapse:collapse;margin-top:10px">'
+			. '<tr><td style="width:60%"><strong>Ara Toplam (KDV Dahil)</strong></td><td style="text-align:right">{{ara_toplam}}</td></tr>'
+			. '<tr><td><strong>Kargo Bedeli</strong></td><td style="text-align:right">{{kargo_ucreti}}</td></tr>'
+			. '<tr><td><strong>Toplam Satış Tutarı (KDV Dahil)</strong></td><td style="text-align:right"><strong>{{toplam_tutar}}</strong></td></tr>'
+			. '<tr><td><strong>Ödeme Şekli</strong></td><td style="text-align:right">{{odeme_yontemi}}</td></tr>'
+			. '</table>';
+
+		if ( 'mesafeli-satis-sozlesmesi' === $slug ) {
+			return '<h3>1. TARAFLAR</h3>'
+				. '<p>İşbu sözleşme, aşağıda unvanı ve bilgileri belirtilen <strong>Satıcı</strong> ile işbu sözleşmeyi elektronik ortamda onaylayan <strong>Alıcı</strong> arasında, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümleri gereğince akdedilmiştir.</p>'
+				. '<h4>SATICI</h4>' . $seller . '<h4>ALICI</h4>' . $buyer
+				. '<h3>2. SÖZLEŞMENİN KONUSU VE KAPSAMI</h3>'
+				. '<p>İşbu sözleşmenin konusu, Alıcı\'nın Satıcı\'ya ait {{satici_web}} internet sitesi üzerinden elektronik ortamda sipariş verdiği, aşağıda nitelikleri ve satış fiyatı belirtilen ürün/ürünlerin satışı ve teslimi ile ilgili tarafların hak ve yükümlülüklerinin belirlenmesidir. Alıcı, ürünlerin temel nitelikleri, satış fiyatı, ödeme şekli, teslimat koşulları ve cayma hakkı gibi tüm ön bilgileri okuyup bilgi sahibi olduğunu ve elektronik ortamda teyit ettiğini kabul ve beyan eder.</p>'
+				. '<h3>3. SÖZLEŞME KONUSU ÜRÜN/ÜRÜNLERİN NİTELİKLERİ VE FİYATI</h3>' . $order
+				. '<p>Satışı yapılan ürünler için ilan edilen fiyatlar KDV dahil satış fiyatlarıdır ve güncelleme yapılana kadar geçerlidir.</p>'
+				. '<h3>4. GENEL HÜKÜMLER</h3>'
+				. '<p>4.1. Alıcı, sözleşme konusu ürünü inceleyerek aldığını, tüm özellik ve niteliklerine vakıf olduğunu ve oluşabilecek ek hizmet bedellerini ödemeyi kabul ve beyan eder.</p>'
+				. '<p>4.2. Alıcı, beyan ettiği tüm bilgilerin doğru olduğunu, bilgilerin yanlış çıkması durumunda Satıcı\'nın sorumluluğunun olmadığını kabul eder.</p>'
+				. '<p>4.3. Satıcı, siparişin kendisine ulaştığı andan itibaren edimini her hâlükârda 30 (otuz) günü geçmeyecek şekilde yerine getirir. Bu süre içinde edim yerine getirilemezse Alıcı sözleşmeyi feshedebilir.</p>'
+				. '<p>4.4. Alıcı, 14 (on dört) gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir.</p>'
+				. '<h3>5. TESLİMAT VE ÖDEME</h3>'
+				. '<p>5.1. Alıcı, ürünü teslim almadan önce kontrol edecek; hasarlı/ayıplı ürünü kargo şirketinden teslim almayacaktır. Teslim alınan ürünün hasarsız ve sağlam olduğu kabul edilir.</p>'
+				. '<p>5.2. Satıcı, ürünü sağlam, eksiksiz, siparişte belirtilen niteliklere uygun, varsa garanti belgeleriyle teslim etmekten sorumludur.</p>'
+				. '<p>5.3. Teslimat için işbu sözleşmenin elektronik onayı ve bedelin Alıcı\'nın tercih ettiği ödeme şekliyle ödenmiş olması gerekir.</p>'
+				. '<p>5.4. Ürün bedeline kargo ücreti dahil değildir; ağır/desi oranı yüksek ürünlerde ek kargo ücreti talep edilebilir ve sipariş özetinde görünür.</p>'
+				. '<p>5.5. Alıcı 18 yaşından büyük olduğunu beyan eder.</p>'
+				. '<p>5.6. İade taleplerinde nakit iade yapılmaz; iade, ödemenin yapıldığı karta/hesaba banka üzerinden yapılır.</p>'
+				. '<h3>6. CAYMA HAKKI</h3>'
+				. '<p>6.1. Alıcı, ürünün tesliminden itibaren 14 (on dört) gün içinde hiçbir gerekçe göstermeksizin cayma hakkına sahiptir. İade teslimat masrafları Alıcı\'ya aittir.</p>'
+				. '<p>6.2. Cayma hakkının kullanılması için aynı süre içinde Satıcı\'ya bildirimde bulunulması ve ürünün kullanılmamış, tekrar satılabilir durumda olması şarttır. Fatura aslı ile birlikte iade edilmelidir.</p>'
+				. '<p>6.3. Cayma hakkı; kişiye özel hazırlanan ürünlerde, çabuk bozulabilen ürünlerde, ambalajı/mührü açılmış hijyenik ürünlerde, kopyalanabilir dijital ürünlerde ve mevzuatça istisna tanınan hallerde kullanılamaz.</p>'
+				. '<h3>7. UYUŞMAZLIKLARIN ÇÖZÜMÜ</h3>'
+				. '<p>İşbu sözleşmeden doğan uyuşmazlıklarda, ilgili Bakanlıkça ilan edilen parasal sınırlar dâhilinde Alıcı\'nın yerleşim yerindeki veya ürünün satın alındığı yerdeki Tüketici Hakem Heyetleri veya Tüketici Mahkemeleri yetkilidir.</p>'
+				. '<h3>8. ONAY</h3>'
+				. '<p>Alıcı, işbu Mesafeli Satış Sözleşmesi\'ni okuduğunu, anladığını ve tüm hükümleriyle kabul ettiğini elektronik ortamda onaylamakla beyan eder. <strong>Tarih:</strong> {{siparis_tarihi}}</p>';
+		}
+
+		// on-bilgilendirme
+		return '<h3>SATICI BİLGİLERİ</h3>' . $seller . '<h3>ALICI BİLGİLERİ</h3>' . $buyer
+			. '<h3>SÖZLEŞME KONUSU ÜRÜN/ÜRÜNLER VE FİYAT</h3>' . $order
+			. '<p>Satışa sunulan ürünlerin fiyatları KDV dahildir. Fiyatlar güncelleme yapılana kadar geçerlidir.</p>'
+			. '<h3>TESLİMAT VE ÖDEME</h3>'
+			. '<p>Ürünler, sipariş onayının (ödeme onayı) ardından yasal süre içinde (en geç 30 gün) Alıcı\'nın bildirdiği adrese kargo ile teslim edilir. Ürün bedeline kargo ücreti dahil değildir; ağır ürünlerde ek kargo ücreti sipariş özetinde belirtilir.</p>'
+			. '<h3>CAYMA HAKKI</h3>'
+			. '<p>Alıcı, teslim tarihinden itibaren 14 (on dört) gün içinde hiçbir gerekçe göstermeksizin cayma hakkını kullanabilir. Cayma bildirimi Satıcı\'nın yukarıdaki iletişim bilgilerine yapılır. İade teslimat masrafları Alıcı\'ya aittir.</p>'
+			. '<h3>ŞİKÂYET VE İTİRAZ</h3>'
+			. '<p>Alıcı, şikâyet ve itirazlarını yukarıdaki iletişim kanallarından Satıcı\'ya iletebilir; ayrıca yasal parasal sınırlar dâhilinde yerleşim yerindeki Tüketici Hakem Heyeti veya Tüketici Mahkemesi\'ne başvurabilir.</p>'
+			. '<p>İşbu Ön Bilgilendirme Formu, Alıcı tarafından elektronik ortamda okunup onaylanmıştır. <strong>Tarih:</strong> {{bugunun_tarihi}}</p>';
+	}
+
 	/** SATICI (firma) bilgileri — vst_settings['seller'] (panelden/store-setup ile girilir). {{satici_*}} değişkenleri. */
 	public function seller_vars() {
 		$s = get_option( 'vst_settings', array() );

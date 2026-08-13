@@ -54,9 +54,13 @@ export async function searchLinkableFeeds(mscId: string, query: string): Promise
 export async function linkFeedSource(mscId: string, feedProductId: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null; synced?: number; failed?: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  const r = await linkMscToFeedProduct(tid, mscId, feedProductId);
-  if (!r.ok) return r;
-  // Fiyat feed'den tazelendi → yayınlı site/pazaryerlerine anında gönder (bundan sonraki güncellemeleri feed senkronu yapar).
-  const sync = await resyncPublishedFull(mscId).catch(() => ({ ok: false, updated: 0, failed: 0 }));
-  return { ok: true, listPrice: r.listPrice, synced: sync.updated, failed: sync.failed };
+  try {
+    const r = await linkMscToFeedProduct(tid, mscId, feedProductId);
+    if (!r.ok) return r; // linkMscToFeedProduct artık net hata mesajı döndürür (ör. zaten bağlı)
+    // Fiyat feed'den tazelendi → yayınlı site/pazaryerlerine anında gönder (bundan sonraki güncellemeleri feed senkronu yapar).
+    const sync = await resyncPublishedFull(mscId).catch(() => ({ ok: false, updated: 0, failed: 0 }));
+    return { ok: true, listPrice: r.listPrice, synced: sync.updated, failed: sync.failed };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message || "Bağlama başarısız." };
+  }
 }

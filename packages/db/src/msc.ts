@@ -982,7 +982,8 @@ export async function bulkSetMscFields(tenantId: string, mscIds: string[], updat
  *  tazeler (bulkCreate ile aynı eşleme). Sonraki feed senkronları da bu kaynağı takip eder.
  *  Kullanıcının kâr marjı (marginValue/Type), adı, açıklamaları, görselleri korunur. */
 export async function linkMscToFeedProduct(tenantId: string, mscId: string, feedProductId: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null }> {
-  return withTenant(tenantId, async (tx) => {
+  try {
+   return await withTenant(tenantId, async (tx) => {
     const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers, msc = schema.masterStockCards;
     const [p] = await tx.select().from(fp).where(eq(fp.id, feedProductId)).limit(1);
     if (!p) return { ok: false, error: "Feed ürünü bulunamadı." };
@@ -1004,5 +1005,14 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
       updatedAt: new Date(),
     }).where(eq(msc.id, mscId));
     return { ok: true, listPrice: p.price };
-  });
+   });
+  } catch (e) {
+    // En sık gerçek başarısızlık: bir feed ürünü aynı anda iki MSC'ye kaynak olamaz
+    // (uniqueIndex master_stock_cards_source_uniq → Postgres 23505). Ham hatayı yutup net mesaj ver.
+    const err = e as { code?: string; constraint_name?: string; message?: string };
+    if (err.code === "23505" && (err.constraint_name === "master_stock_cards_source_uniq" || /source_uniq/.test(err.message ?? ""))) {
+      return { ok: false, error: "Bu feed ürünü zaten başka bir ürüne kaynak olarak bağlı. Önce diğer ürünün bağını kaldırın." };
+    }
+    return { ok: false, error: err.message ?? "Bağlama başarısız." };
+  }
 }

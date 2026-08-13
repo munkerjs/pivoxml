@@ -68,6 +68,21 @@
 	font-size: 13px;
 	color: #7a6a56;
 }
+.vst-tier-unit {
+	font-size: 12.5px;
+	color: #6b7280;
+}
+.vst-tier-pct {
+	display: inline-block;
+	margin-left: 4px;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: #dcfce7;
+	color: #15803d;
+	font-size: 11px;
+	font-weight: 700;
+	vertical-align: middle;
+}
 .vst-tier-price {
 	text-align: right;
 	white-space: nowrap;

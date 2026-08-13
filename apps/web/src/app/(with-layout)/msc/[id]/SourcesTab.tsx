@@ -74,7 +74,7 @@ function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void })
       toast.success(`Kaynağa bağlandı · fiyat ${r.listPrice ?? "?"} tazelendi${synced ? ` · ${synced} yayın siteye gönderildi` : ""}${r.failed ? ` (${r.failed} hata)` : ""}.`);
       onLinked();
       router.refresh(); // fiyat/marj yeniden hesaplansın
-    } catch { toast.error("Bağlama hatası"); }
+    } catch (e) { toast.error((e as Error).message || "Bağlama hatası"); }
     finally { setLinkingId(null); }
   };
 

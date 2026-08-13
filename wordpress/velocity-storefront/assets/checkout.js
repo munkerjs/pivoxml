@@ -157,5 +157,19 @@
 	$( document ).on( 'change', '#billing_ilce', function () { var il = $.trim( $( '#billing_state' ).find( 'option:selected' ).text() ); if ( il ) { $( '#billing_city' ).val( il ); } } );
 	$( document ).on( 'change', '#shipping_ilce', function () { var il = $.trim( $( '#shipping_state' ).find( 'option:selected' ).text() ); if ( il ) { $( '#shipping_city' ).val( il ); } } );
 	$( document ).on( 'change', '#vst_sozlesme_onbilgi, #vst_sozlesme_mesafeli', function () { vstConsent[ this.id ] = this.checked; } );
-	$( document ).on( 'input', '#billing_phone', function () { this.value = ( this.value || '' ).replace( /[^\d ]/g, '' ); } );
+	// Telefon: Türk formatı — +90 sabit önek + "5XX XXX XX XX" maskesi (fatura + teslimat).
+	function vstFmtTel( raw ) {
+		var d = ( raw || '' ).replace( /\D/g, '' );
+		if ( d.indexOf( '90' ) === 0 ) { d = d.slice( 2 ); } // ülke kodu +90 yazıldıysa at
+		if ( d.indexOf( '0' ) === 0 ) { d = d.slice( 1 ); }  // baştaki 0'ı at
+		d = d.slice( 0, 10 );                                 // 5XX XXX XX XX = 10 hane
+		var p = [];
+		if ( d.length ) { p.push( d.slice( 0, 3 ) ); }
+		if ( d.length > 3 ) { p.push( d.slice( 3, 6 ) ); }
+		if ( d.length > 6 ) { p.push( d.slice( 6, 8 ) ); }
+		if ( d.length > 8 ) { p.push( d.slice( 8, 10 ) ); }
+		return d ? '+90 ' + p.join( ' ' ) : '';
+	}
+	$( document ).on( 'input', '#billing_phone, #shipping_phone', function () { this.value = vstFmtTel( this.value ); } );
+	$( '#billing_phone, #shipping_phone' ).attr( 'placeholder', '+90 5XX XXX XX XX' ).attr( 'inputmode', 'tel' );
 }( jQuery ) );
