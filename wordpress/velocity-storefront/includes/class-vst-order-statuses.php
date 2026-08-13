@@ -140,6 +140,18 @@ class VST_Order_Statuses {
 		return $order_statuses;
 	}
 
+	/** Kargo firma listesi: pivoxml'den push edilen (vst_settings['carriers']) varsa onlar, yoksa yaygın TR firmalar. */
+	private function carrier_names() {
+		$s      = get_option( 'vst_settings', array() );
+		$pushed = ( is_array( $s ) && ! empty( $s['carriers'] ) && is_array( $s['carriers'] ) )
+			? array_values( array_unique( array_filter( array_map( 'strval', $s['carriers'] ) ) ) )
+			: array();
+		if ( $pushed ) {
+			return $pushed;
+		}
+		return array( 'Aras Kargo', 'Yurtiçi Kargo', 'MNG Kargo', 'PTT Kargo', 'Sürat Kargo', 'UPS Kargo', 'HepsiJET', 'Trendyol Express', 'Kolay Gelsin', 'Sendeo', 'Ceva Kargo', 'DHL' );
+	}
+
 	/** Admin sipariş ekranında kargo takip giriş alanları. */
 	public function admin_tracking_fields( $order ) {
 		if ( ! $order instanceof WC_Order ) {
@@ -154,11 +166,21 @@ class VST_Order_Statuses {
 				'value' => $order->get_meta( self::META_TRACKING_NO ),
 			)
 		);
-		woocommerce_wp_text_input(
+		// Kargo Firması: SELECTBOX (pivoxml'den push edilen firmalar, yoksa yaygın TR kargo listesi) + mevcut değeri koru.
+		$cur_carrier = (string) $order->get_meta( self::META_TRACKING_CARRIER );
+		$carrier_opts = array( '' => __( 'Firma seçin…', 'velocity-storefront' ) );
+		foreach ( $this->carrier_names() as $cn ) {
+			$carrier_opts[ $cn ] = $cn;
+		}
+		if ( '' !== $cur_carrier && ! isset( $carrier_opts[ $cur_carrier ] ) ) {
+			$carrier_opts[ $cur_carrier ] = $cur_carrier; // eski/özel değer listede yoksa kaybolmasın
+		}
+		woocommerce_wp_select(
 			array(
-				'id'    => 'vst_tracking_carrier',
-				'label' => __( 'Kargo Firması', 'velocity-storefront' ),
-				'value' => $order->get_meta( self::META_TRACKING_CARRIER ),
+				'id'      => 'vst_tracking_carrier',
+				'label'   => __( 'Kargo Firması', 'velocity-storefront' ),
+				'value'   => $cur_carrier,
+				'options' => $carrier_opts,
 			)
 		);
 		woocommerce_wp_text_input(

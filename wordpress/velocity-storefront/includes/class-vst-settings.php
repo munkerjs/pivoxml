@@ -434,6 +434,17 @@ class VST_Settings {
 			$cur['card_qty'] = (bool) $request->get_param( 'card_qty' );
 		}
 
+		// Kargo firma listesi (pivoxml Araçlar>Kargolar'dan) → WP-admin sipariş ekranında "Kargo Firması" selectbox'ı.
+		$carriers = $request->get_param( 'carriers' );
+		if ( is_array( $carriers ) ) {
+			$cur['carriers'] = array_values( array_unique( array_filter( array_map(
+				static function ( $n ) {
+					return sanitize_text_field( (string) $n );
+				},
+				$carriers
+			) ) ) );
+		}
+
 		// --- "Ürünü Yapay Zekâya Sor" (shortcode [velocity_ask_ai] + ürün sayfası) — iletilecek metin panelden ---
 		$ai = $request->get_param( 'ask_ai' );
 		if ( is_array( $ai ) ) {
