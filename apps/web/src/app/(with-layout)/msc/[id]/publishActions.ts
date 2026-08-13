@@ -468,6 +468,9 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   const delSupplier = msc.supplierId ? await getSupplier(tid, msc.supplierId).catch(() => null) : null;
   const deliveryTotal = (delSupplier?.avgDeliveryDays ?? 0) + (msc.deliveryDays ?? 0);
   if (deliveryTotal > 0) metaData.push({ key: "_vt_delivery_days", value: String(deliveryTotal) });
+  // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
+  const orderInc = msc.orderIncrement ?? 1;
+  if (orderInc > 1) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
   if (metaData.length) body.meta_data = metaData;
 
   try {

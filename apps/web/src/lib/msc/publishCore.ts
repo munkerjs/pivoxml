@@ -298,6 +298,14 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         }
       }
     }
+    // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
+    // SEO meta varsa onunla birleşir; içerik beklemese de (yalnız fiyat/stok değişiminde) gönderilir.
+    const minInc = msc.orderIncrement ?? 1;
+    if (minInc > 1) {
+      const md = Array.isArray(body.meta_data) ? (body.meta_data as { key: string; value: unknown }[]) : [];
+      md.push({ key: "_vst_min_qty", value: minInc });
+      body.meta_data = md;
+    }
     try {
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) {
