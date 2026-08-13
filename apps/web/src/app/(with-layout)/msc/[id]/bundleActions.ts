@@ -7,15 +7,33 @@ import { suggestBundleTiers, normalizeBundle, resolveBundle, type BundleConfig, 
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Ürünün kayıtlı adet-paketi teklifi (indirim-tabanlı, legacy göçlü) + KDV dahil MSC-baz birim fiyatı (editör önizlemesi). */
-export async function getBundle(mscId: string): Promise<{ config: BundleConfig | null; unitPrice: number }> {
+export interface BundleSitePrice { channelId: string; name: string; unitPrice: number }
+
+/**
+ * Ürünün kayıtlı adet-paketi teklifi (indirim-tabanlı, legacy göçlü) + MSC-baz birim fiyat (referans)
+ * + yayınlı WooCommerce sitelerinin GERÇEK birim fiyatları (editör bunu gösterir → pivoxml = woo).
+ */
+export async function getBundle(mscId: string): Promise<{ config: BundleConfig | null; unitPrice: number; sites: BundleSitePrice[] }> {
   const tid = await currentTenantId();
-  if (!tid) return { config: null, unitPrice: 0 };
+  if (!tid) return { config: null, unitPrice: 0, sites: [] };
   const raw = await getMscBundle(tid, mscId);
   const config = raw ? normalizeBundle(raw) : null;
   const msc = await getMasterStockCard(tid, mscId);
   const unitPrice = msc ? round2(mscPricingOf(msc).saleIncVatTRY) : 0;
-  return { config, unitPrice };
+  const sites: BundleSitePrice[] = [];
+  if (msc) {
+    const rules = toPrRules(await listActivePricingRules(tid));
+    const pubs = await listPublicationsForMsc(tid, mscId);
+    for (const pub of pubs) {
+      if (!pub.wooProductId) continue;
+      const ch = await getChannel(tid, pub.channelId);
+      if (!ch || ch.type !== "woocommerce") continue;
+      const cred = await getChannelCredentials(tid, pub.channelId);
+      const taxInc = cred ? cred.pricesTaxInclusive : true;
+      sites.push({ channelId: pub.channelId, name: ch.name ?? "Site", unitPrice: channelUnitIncPrice(msc, rules, pub.channelId, taxInc) });
+    }
+  }
+  return { config, unitPrice, sites };
 }
 
 /** Kâr-maksimum İNDİRİM önerisi (maliyet + marj + orderIncrement'ten; site-bazlı uygulanacak %). */
@@ -36,7 +54,7 @@ export async function suggestBundle(mscId: string): Promise<{ ok: boolean; tiers
   return { ok: true, tiers, heading };
 }
 
-/** Paket teklifini (indirim-tabanlı) kaydet + plugin'li sitelere HER SİTENİN kendi fiyatından çözülmüş olarak push. */
+/** Paket teklifini (indirim-tabanlı) kaydet + plugin'li sitelere HER SİTENİN kendi fiyatından çözülmüş push. */
 export async function saveBundle(mscId: string, config: BundleConfig): Promise<{ ok: boolean; pushed?: number; failed?: number; sites?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
@@ -50,8 +68,9 @@ export async function saveBundle(mscId: string, config: BundleConfig): Promise<{
 }
 
 /**
- * Bu MSC'nin yayınlı olduğu, Velocity eklentisi kurulu WooCommerce sitelerine paketi gönder.
- * KRİTİK: her kanala O KANALIN kendi KDV-dahil birim fiyatından (fiyat kuralları dahil) çözülmüş mutlak fiyatlar gider.
+ * Bu MSC'nin yayınlı olduğu WooCommerce sitelerine paketi gönder — her kanala O KANALIN kendi
+ * KDV-dahil birim fiyatından (fiyat kuralları dahil) çözülmüş mutlak fiyatlarla.
+ * NOT: cache 'installed' bayrağına GÜVENİLMEZ (eski/eksik olabilir) — doğrudan denenir; 404 = eklenti yok → sessiz atlanır.
  */
 async function syncBundleToChannels(tid: string, mscId: string, msc: MscRow, config: BundleConfig, minQty: number): Promise<{ pushed: number; failed: number; sites: number }> {
   const pubs = await listPublicationsForMsc(tid, mscId);
@@ -60,10 +79,9 @@ async function syncBundleToChannels(tid: string, mscId: string, msc: MscRow, con
   for (const pub of pubs) {
     if (!pub.wooProductId) continue;
     const ch = await getChannel(tid, pub.channelId);
-    if (!ch || ch.type !== "woocommerce" || !ch.settings?.velocityPlugin?.installed) continue;
-    sites++;
+    if (!ch || ch.type !== "woocommerce") continue;
     const cred = await getChannelCredentials(tid, pub.channelId);
-    if (!cred) { failed++; continue; }
+    if (!cred) continue;
     const unitInc = channelUnitIncPrice(msc, rules, pub.channelId, cred.pricesTaxInclusive);
     const resolved = resolveBundle(config, unitInc); // site-bazlı mutlak fiyatlar
     try {
@@ -71,8 +89,10 @@ async function syncBundleToChannels(tid: string, mscId: string, msc: MscRow, con
         method: "POST",
         body: JSON.stringify({ bundle: resolved, min_qty: minQty }),
       });
+      if (r.status === 404) continue; // eklenti yok / ürün yok → siteyi sayma
+      sites++;
       if (r.ok) pushed++; else failed++;
-    } catch { failed++; }
+    } catch { sites++; failed++; }
   }
   return { pushed, failed, sites };
 }

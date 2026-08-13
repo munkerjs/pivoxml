@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { type BundleTier, resolveTier } from "@/lib/msc/bundle";
-import { getBundle, suggestBundle, saveBundle } from "./bundleActions";
+import { getBundle, suggestBundle, saveBundle, type BundleSitePrice } from "./bundleActions";
 
 const money = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 const emptyTier = (qty: number): BundleTier => ({ qty, discType: "pct", discVal: 0, badge: "", gift: 0 });
@@ -17,20 +17,27 @@ export function BundleTab({ mscId }: { mscId: string }) {
   const [enabled, setEnabled] = React.useState(false);
   const [heading, setHeading] = React.useState("");
   const [tiers, setTiers] = React.useState<BundleTier[]>([]);
-  const [unitPrice, setUnitPrice] = React.useState(0); // KDV dahil MSC-baz birim fiyatı (referans önizleme)
-  const [profits, setProfits] = React.useState<Record<number, number>>({}); // öneriden gelen kâr (MSC bazında)
+  const [unitPrice, setUnitPrice] = React.useState(0); // MSC-baz birim (site yoksa referans)
+  const [sites, setSites] = React.useState<BundleSitePrice[]>([]);
+  const [siteIdx, setSiteIdx] = React.useState(0); // önizlemede hangi sitenin fiyatı gösterilsin
+  const [profits, setProfits] = React.useState<Record<number, number>>({});
   const [busy, setBusy] = React.useState<"" | "suggest" | "save">("");
 
   React.useEffect(() => {
     let stop = false;
-    getBundle(mscId).then(({ config, unitPrice: up }) => {
+    getBundle(mscId).then(({ config, unitPrice: up, sites: s }) => {
       if (stop) return;
       setUnitPrice(up);
+      setSites(s);
       if (config) { setEnabled(!!config.enabled); setHeading(config.heading ?? ""); setTiers((config.tiers ?? []).map((t) => ({ ...t }))); }
       setLoading(false);
     }).catch(() => setLoading(false));
     return () => { stop = true; };
   }, [mscId]);
+
+  // Önizleme referans birimi = seçili sitenin gerçek fiyatı (yoksa MSC baz). Fiyatlar site-bazlı çözülür.
+  const activeSite = sites.length ? sites[Math.min(siteIdx, sites.length - 1)] : null;
+  const refUnit = activeSite ? activeSite.unitPrice : unitPrice;
 
   const patchTier = (i: number, patch: Partial<BundleTier>) =>
     setTiers((ts) => ts.map((t, idx) => (idx === i ? { ...t, ...patch } : t)));
@@ -56,10 +63,8 @@ export function BundleTab({ mscId }: { mscId: string }) {
     try {
       const r = await saveBundle(mscId, { enabled, heading, tiers });
       if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
-      const parts = [`Kaydedildi`];
-      if ((r.sites ?? 0) > 0) parts.push(`${r.pushed}/${r.sites} siteye site-bazlı fiyatla gönderildi${r.failed ? ` (${r.failed} hata)` : ""}`);
-      else parts.push("henüz plugin'li yayın sitesi yok");
-      toast.success(parts.join(" · "));
+      if ((r.sites ?? 0) > 0) toast.success(`Kaydedildi · ${r.pushed}/${r.sites} siteye site-bazlı fiyatla gönderildi${r.failed ? ` (${r.failed} hata)` : ""}`);
+      else toast.success("Kaydedildi · bu ürün henüz eklentili bir WooCommerce sitesinde yayında değil (siteye gönderilmedi)");
     } catch { toast.error("Kaydetme hatası"); }
     finally { setBusy(""); }
   };
@@ -70,8 +75,8 @@ export function BundleTab({ mscId }: { mscId: string }) {
     <div className="space-y-4">
       <div className="rounded-md border border-sky-500/30 bg-sky-500/5 p-3 text-xs text-sky-700 dark:text-sky-400">
         Ürün detayında gösterilen <strong>adet-paketi teklifi</strong>. Kademe = <strong>adet + indirim (% veya ₺)</strong>.
-        Fiyatlar <strong>site-bazlıdır</strong>: her siteye o sitenin <strong>kendi birim fiyatından</strong> (fiyat kuralların dahil) hesaplanıp gönderilir —
-        aşağıdaki fiyatlar yalnız <strong>MSC baz fiyatından örnektir</strong>. <strong>Otomatik Öner</strong> maliyet + marjdan kâr-maksimum indirimler üretir.
+        Fiyatlar <strong>site-bazlıdır</strong>: her siteye o sitenin <strong>kendi birim fiyatından</strong> (fiyat kuralların dahil) hesaplanıp gönderilir.
+        Aşağıdaki önizleme {activeSite ? <>seçili sitenin (<strong>{activeSite.name}</strong>) gerçek fiyatını gösterir.</> : <>henüz yayınlı site olmadığından <strong>MSC baz fiyatını</strong> gösterir.</>}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -88,19 +93,32 @@ export function BundleTab({ mscId }: { mscId: string }) {
         <Input value={heading} onChange={(e) => setHeading(e.target.value)} placeholder="ör. Çok Al Az Öde" />
       </div>
 
+      {/* Site fiyatları — önizleme referansı (pivoxml = woo). Birden çok siteyse seç. */}
+      {sites.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-2 text-xs">
+          <span className="text-muted-foreground">Önizleme sitesi:</span>
+          {sites.map((s, i) => (
+            <button key={s.channelId} type="button" onClick={() => setSiteIdx(i)}
+              className={`rounded-full border px-2.5 py-1 transition ${i === Math.min(siteIdx, sites.length - 1) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}>
+              {s.name} · <span className="tabular-nums">{money(s.unitPrice)} ₺</span>/birim
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Label>Kademeler</Label>
           <div className="flex items-center gap-3">
             <span className="text-xs text-muted-foreground">
-              MSC baz birim: <strong className="tabular-nums text-foreground">{unitPrice > 0 ? money(unitPrice) : "—"} ₺</strong> <span className="opacity-70">(referans)</span>
+              Referans birim: <strong className="tabular-nums text-foreground">{refUnit > 0 ? money(refUnit) : "—"} ₺</strong> <span className="opacity-70">({activeSite ? activeSite.name : "MSC baz"})</span>
             </span>
             <Button variant="ghost" size="sm" onClick={addTier}><Plus className="size-4" /> Kademe ekle</Button>
           </div>
         </div>
         {tiers.length === 0 && <p className="text-sm text-muted-foreground">Kademe yok — "Otomatik Öner" ile başlayın ya da "Kademe ekle" ile elle girin.</p>}
         {tiers.map((t, i) => {
-          const ref = resolveTier(t, unitPrice); // MSC-baz referans fiyat
+          const ref = resolveTier(t, refUnit); // seçili sitenin (veya MSC baz) referans fiyatı
           const unit = t.qty > 0 ? Math.round((ref.price / t.qty) * 100) / 100 : 0;
           const saveAmt = ref.compare > ref.price ? Math.round((ref.compare - ref.price) * 100) / 100 : 0;
           return (
@@ -127,7 +145,7 @@ export function BundleTab({ mscId }: { mscId: string }) {
               </div>
               <div className="flex items-center justify-between gap-2">
                 <div className="text-xs text-muted-foreground">
-                  <span className="opacity-70">referans (MSC baz):</span> paket <strong className="tabular-nums text-foreground">{money(ref.price)} ₺</strong> · birim <strong className="tabular-nums text-foreground">{unit > 0 ? money(unit) : "—"} ₺</strong>/adet
+                  <span className="opacity-70">{activeSite ? activeSite.name : "MSC baz"}:</span> paket <strong className="tabular-nums text-foreground">{money(ref.price)} ₺</strong> · birim <strong className="tabular-nums text-foreground">{unit > 0 ? money(unit) : "—"} ₺</strong>/adet
                   {saveAmt > 0 && <> · <span className="text-emerald-600">kazanç {money(saveAmt)} ₺</span></>}
                   {profits[i] != null && <> · <span className={profits[i] >= 0 ? "text-emerald-600" : "text-destructive"}>kâr {money(profits[i])} ₺</span></>}
                 </div>
