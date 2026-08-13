@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -34,6 +34,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const [ship, setShip] = React.useState(false);
   const [carrier, setCarrier] = React.useState("");
   const [tracking, setTracking] = React.useState("");
+  const [carriers, setCarriers] = React.useState<{ id: string; name: string; trackingUrlTemplate: string }[]>([]);
   const [costs, setCosts] = React.useState<Record<string, { costTry: number | null }>>({}); // havuz yedeği
   const [mscCost, setMscCost] = React.useState<{ byWoo: Record<number, number>; bySku: Record<string, number> }>({ byWoo: {}, bySku: {} });
   const [mscIds, setMscIds] = React.useState<{ byWoo: Record<number, string>; bySku: Record<string, string> }>({ byWoo: {}, bySku: {} }); // ürün kartı detay linki
@@ -47,6 +48,7 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
     if (initial) setLoading(false);
   }, [channelId, orderId]);
   React.useEffect(() => { load(true); }, [load]);
+  React.useEffect(() => { listOrderCarriersAction().then(setCarriers).catch(() => {}); }, []);
 
   // Kâr için maliyet — ÖNCELİK: ürün kartının (MSC) net maliyeti (Woo id → sonra SKU); yoksa havuz eşleşmesi (yedek).
   React.useEffect(() => {
@@ -250,11 +252,27 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
       <Modal open={ship} onClose={() => setShip(false)} title="Kargoya Verildi" className="max-w-md">
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Kargo bilgisi girin; sipariş &quot;Kargoya Verildi&quot; durumuna alınır ve müşteriye not olarak iletilir.</p>
-          <div className="space-y-1.5"><Label>Kargo Firması</Label><Input value={carrier} onChange={(e) => setCarrier(e.target.value)} placeholder="Örn. Yurtiçi, Aras, MNG" /></div>
+          <div className="space-y-1.5"><Label>Kargo Firması</Label>
+            {carriers.length > 0 ? (
+              <select className={sel} value={carrier} onChange={(e) => setCarrier(e.target.value)}>
+                <option value="">— Firma seç —</option>
+                {carriers.map((c) => <option key={c.id} value={c.name}>{c.name}</option>)}
+              </select>
+            ) : (
+              <Input value={carrier} onChange={(e) => setCarrier(e.target.value)} placeholder="Araçlar › Kargolar'dan firma ekleyin (veya elle yazın)" />
+            )}
+          </div>
           <div className="space-y-1.5"><Label>Takip Numarası</Label><Input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Kargo takip no" /></div>
           <div className="flex justify-end gap-2 border-t pt-3">
             <Button variant="outline" onClick={() => setShip(false)}>Vazgeç</Button>
-            <Button disabled={busy || (!carrier.trim() && !tracking.trim())} onClick={() => { setShip(false); act(() => setOrderShipped(channelId, orderId, carrier.trim(), tracking.trim()), "Sipariş kargoya verildi olarak işaretlendi"); }}>
+            <Button disabled={busy || (!carrier.trim() && !tracking.trim())} onClick={() => {
+              setShip(false);
+              const cc = carriers.find((c) => c.name === carrier.trim());
+              const tpl = (cc?.trackingUrlTemplate ?? "").trim();
+              const trk = tracking.trim();
+              const url = tpl && trk ? (tpl.includes("{tracking}") ? tpl.replace(/\{tracking\}/g, encodeURIComponent(trk)) : tpl + encodeURIComponent(trk)) : "";
+              act(() => setOrderShipped(channelId, orderId, carrier.trim(), trk, SHIPPED, url), "Sipariş kargoya verildi olarak işaretlendi");
+            }}>
               <Send className="size-4" /> Kargoya Verildi Yap
             </Button>
           </div>

@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
@@ -420,9 +420,23 @@ export async function setOrderStatus(channelId: string, orderId: number, status:
 
 /** Siparişi "Kargoya Verildi" durumuna alır: kargo firması + takip no order meta'sına yazılır, müşteriye not düşülür.
  *  NOT: statusSlug'ın WooCommerce'de kayıtlı bir sipariş durumu olması gerekir (kargo takip eklentisi vb.). */
-export async function setOrderShipped(channelId: string, orderId: number, carrier: string, tracking: string, statusSlug = "kargoya-verildi"): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
-  // 1) Kargo bilgisini durumdan bağımsız garanti et (meta).
-  let r = await putOrder(channelId, orderId, { meta_data: [{ key: "_kargo_firma", value: carrier }, { key: "_kargo_takip_no", value: tracking }] });
+/** Sevkiyatta seçilebilecek kargo firmaları (Araçlar>Kargolar) — ad + takip URL şablonu ({tracking}). */
+export async function listOrderCarriersAction(): Promise<{ id: string; name: string; trackingUrlTemplate: string }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  const list = await listShippingCarriers(tid).catch(() => []);
+  return list.map((c) => ({ id: c.id, name: c.name, trackingUrlTemplate: c.trackingUrlTemplate ?? "" }));
+}
+
+export async function setOrderShipped(channelId: string, orderId: number, carrier: string, tracking: string, statusSlug = "kargoya-verildi", trackingUrl = ""): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
+  // 1) Kargo bilgisini durumdan bağımsız garanti et (meta). Eklenti VST_Tracking bunları müşteri detayında
+  //    "Kargonu Takip Et" butonu olarak da gösterir (_vst_tracking_* meta'ları).
+  const meta: { key: string; value: string }[] = [
+    { key: "_kargo_firma", value: carrier }, { key: "_kargo_takip_no", value: tracking },
+    { key: "_vst_tracking_carrier", value: carrier }, { key: "_vst_tracking_number", value: tracking },
+  ];
+  if (trackingUrl) meta.push({ key: "_vst_tracking_url", value: trackingUrl });
+  let r = await putOrder(channelId, orderId, { meta_data: meta });
   if (!r.ok) return r;
   // 2) Durumu değiştirmeyi dene; özel "kargoya-verildi" durumu store'da kayıtlı değilse (invalid status)
   //    "completed"e düş — böylece "parametreler geçersiz: status" hatası kullanıcıya yansımaz.
