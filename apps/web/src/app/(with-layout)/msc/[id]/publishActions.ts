@@ -390,7 +390,10 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
       if (s.saleTo) body.date_on_sale_to = new Date(s.saleTo).toISOString();
     } else body.sale_price = "";
   }
-  if (want("stock")) { body.manage_stock = true; body.stock_quantity = totalStock; }
+  // stock_status'u AÇIKÇA gönder: WC, qty=0'da durumu her zaman "outofstock"a çevirmez (backorder/ayar/
+  // önceki manage_stock=false'a bağlı). Tema stok SAYISINI gizlediği için site "Stokta/Stokta yok"u
+  // stock_status'tan gösterir → 0 stok sitede görünmüyordu. Artık deterministik.
+  if (want("stock")) { body.manage_stock = true; body.stock_quantity = totalStock; body.stock_status = totalStock > 0 ? "instock" : "outofstock"; }
   // Kategori: seçili id varsa onu; yoksa MSC'nin kategori ADINDAN Woo'da çöz/oluştur. Böylece toplu
   // yayında (categoryId göndermeyen bulkPublishManual) ürünler "Uncategorized" kalmaz → ürün detayı,
   // kategori sayfaları ve Kategoriler mega-menüsü gerçek kategorilerle dolar.

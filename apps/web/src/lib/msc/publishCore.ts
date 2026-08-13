@@ -261,7 +261,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
     }
     const wooQty = channelStock(msc, pub.manualStock);
-    if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; }
+    // stock_status AÇIKÇA gönderilir (WC qty=0'da durumu her zaman çevirmez; tema stok sayısını gizlediğinden
+    // site "Stokta/Stokta yok"u stock_status'tan okur). Feed senkronu 0 stoğu artık "Stokta yok" yapar.
+    if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
     const changed = !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
     // Bekleyen İÇERİK alanları (Kilitli Alanlar sözleşmesi: kilitliyse MSC'ye yazılmadı → burada yok;
