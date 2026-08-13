@@ -780,8 +780,8 @@ JS;
 		echo '<input type="hidden" name="action" value="vst_save_merchant">';
 
 		$this->card_open(
-			__( 'Google Merchant Ürün Akışı (XML)', 'velocity-storefront' ),
-			__( 'Ürünlerinizi Google Alışveriş\'e gönderen XML ürün akışı (Akakçe yakında). Feed CANLIDIR: adres her açıldığında güncel ürünlerle üretilir — ayrı "yenile" gerekmez. Aşağıdaki alanlar, üründe karşılığı boş olduğunda kullanılacak varsayılanlardır.', 'velocity-storefront' )
+			__( 'XML Ürün Akışları (Google Merchant + Akakçe)', 'velocity-storefront' ),
+			__( 'Ürünlerinizi Google Alışveriş ve Akakçe\'ye gönderen XML akışları. Feed CANLIDIR: adres her açıldığında güncel ürünlerle üretilir — ayrı "yenile" gerekmez. Akakçe kargo bedeli mağazanızın ücretsiz-kargo eşiği + sabit kargo ayarından türetilir. Aşağıdaki alanlar, üründe karşılığı boş olduğunda kullanılacak varsayılanlardır.', 'velocity-storefront' )
 		);
 		echo '<table class="form-table" role="presentation"><tbody>';
 
@@ -818,24 +818,34 @@ JS;
 		$this->card_close();
 
 		$this->card_open(
-			__( 'Akış Adresi', 'velocity-storefront' ),
-			__( 'Google Merchant Center\'a ekleyeceğiniz adres. Adres gizli bir anahtar içerir; herkese açık paylaşmayın.', 'velocity-storefront' )
+			__( 'Feed Adresleri', 'velocity-storefront' ),
+			__( 'Google Merchant Center ve Akakçe\'ye ekleyeceğiniz adresler. Adres gizli bir anahtar içerir; herkese açık paylaşmayın.', 'velocity-storefront' )
 		);
-		// Adresin TEK doğru kaynağı Merchant modülüdür (token'ı da o üretir) — burada biçim TAHMİN
-		// ETMEYİZ, yoksa panelde çalışmayan bir adres gösterirdik.
+		// Adresin TEK doğru kaynağı Merchant modülüdür (token'ı da o üretir).
 		$plugin   = VST_Plugin::instance();
-		$feed_url = ( $plugin && ! empty( $plugin->merchant ) && method_exists( $plugin->merchant, 'feed_url' ) )
-			? (string) $plugin->merchant->feed_url()
-			: '';
-		if ( '' !== $feed_url ) {
-			printf(
-				'<p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" class="large-text code" readonly onfocus="this.select()" value="%1$s" style="flex:1;min-width:280px">'
-				. '<a class="button" href="%1$s" target="_blank" rel="noopener">%2$s</a></p>',
-				esc_attr( $feed_url ),
-				esc_html__( 'Feed\'i Görüntüle', 'velocity-storefront' )
-			);
+		$mrc      = ( $plugin && ! empty( $plugin->merchant ) ) ? $plugin->merchant : null;
+		$feeds    = array();
+		if ( $mrc && method_exists( $mrc, 'feed_url' ) ) {
+			$feeds[] = array( __( 'Google Merchant', 'velocity-storefront' ), (string) $mrc->feed_url() );
+		}
+		if ( $mrc && method_exists( $mrc, 'akakce_feed_url' ) ) {
+			$feeds[] = array( __( 'Akakçe', 'velocity-storefront' ), (string) $mrc->akakce_feed_url() );
+		}
+		if ( $feeds ) {
+			foreach ( $feeds as $f ) {
+				if ( '' === $f[1] ) {
+					continue;
+				}
+				echo '<p style="margin:0 0 4px"><strong>' . esc_html( $f[0] ) . '</strong></p>';
+				printf(
+					'<p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:0"><input type="text" class="large-text code" readonly onfocus="this.select()" value="%1$s" style="flex:1;min-width:280px">'
+					. '<a class="button" href="%1$s" target="_blank" rel="noopener">%2$s</a></p>',
+					esc_attr( $f[1] ),
+					esc_html__( 'Feed\'i Görüntüle', 'velocity-storefront' )
+				);
+			}
 			if ( ! $on ) {
-				echo '<p class="description" style="color:#b32d2e">' . esc_html__( 'Uyarı: Besleme KAPALI — bu adres şu an 404 döner. Yukarıdan "etkinleştir"i işaretleyip kaydedin.', 'velocity-storefront' ) . '</p>';
+				echo '<p class="description" style="color:#b32d2e">' . esc_html__( 'Uyarı: Besleme KAPALI — bu adresler şu an 404 döner. Yukarıdan "etkinleştir"i işaretleyip kaydedin.', 'velocity-storefront' ) . '</p>';
 			}
 		} else {
 			echo '<p class="vst-empty">' . esc_html__( 'Akış anahtarı henüz yok — Velocity SaaS panelinden üretilecek.', 'velocity-storefront' ) . '</p>';

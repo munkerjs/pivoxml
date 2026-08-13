@@ -102,6 +102,11 @@ class VST_Merchant {
 		return rest_url( VST_REST_NS . '/merchant/' . $this->token() . '.xml' );
 	}
 
+	/** Akakçe feed adresi (aynı token). */
+	public function akakce_feed_url() {
+		return rest_url( VST_REST_NS . '/merchant/' . $this->token() . '/akakce.xml' );
+	}
+
 	/** Markasız ürünler için yedek marka adı. */
 	private function brand_fallback() {
 		$cfg = $this->config();
@@ -121,6 +126,17 @@ class VST_Merchant {
 				'methods'  => WP_REST_Server::READABLE,
 				'callback' => array( $this, 'serve_feed' ),
 				// PUBLIC: Google Merchant Center feed'i oturumsuz çeker. Gizlilik token'da.
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		// PUBLIC: Akakçe fiyat karşılaştırma feed'i (aynı token, farklı şema).
+		register_rest_route(
+			VST_REST_NS,
+			'/merchant/(?P<token>[A-Za-z0-9]+)/akakce\.xml',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'serve_akakce_feed' ),
 				'permission_callback' => '__return_true',
 			)
 		);
@@ -291,6 +307,123 @@ class VST_Merchant {
 		if ( '' !== $xml ) {
 			echo $xml; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- item_xml() XML-kaçışlı üretir
 		}
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Akakçe feed (aynı ürün sorgusu, Akakçe şeması)
+	 * ------------------------------------------------------------------- */
+
+	public function serve_akakce_feed( WP_REST_Request $request ) {
+		$cfg   = $this->config();
+		$token = (string) $request['token'];
+		if ( empty( $cfg['enabled'] ) || '' === (string) $cfg['token'] || ! hash_equals( (string) $cfg['token'], $token ) ) {
+			return new WP_Error( 'vst_merchant_404', __( 'Feed bulunamadı.', 'velocity-storefront' ), array( 'status' => 404 ) );
+		}
+		if ( ! class_exists( 'WooCommerce' ) || ! function_exists( 'wc_get_products' ) ) {
+			return new WP_Error( 'vst_no_wc', __( 'WooCommerce etkin değil.', 'velocity-storefront' ), array( 'status' => 409 ) );
+		}
+		$this->stream_akakce_feed();
+		exit;
+	}
+
+	private function stream_akakce_feed() {
+		if ( function_exists( 'wc_set_time_limit' ) ) {
+			wc_set_time_limit( 0 );
+		}
+		header_remove( 'X-Robots-Tag' );
+		nocache_headers();
+		header( 'Content-Type: application/xml; charset=utf-8' );
+
+		echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+		echo "<products>\n";
+
+		$page = 1;
+		do {
+			$products = wc_get_products(
+				array( 'status' => 'publish', 'limit' => self::BATCH, 'page' => $page, 'orderby' => 'ID', 'order' => 'ASC', 'return' => 'objects' )
+			);
+			foreach ( $products as $product ) {
+				if ( ! $product instanceof WC_Product ) {
+					continue;
+				}
+				if ( $product->is_type( 'variable' ) ) {
+					foreach ( $product->get_children() as $child_id ) {
+						$variation = wc_get_product( $child_id );
+						if ( $variation ) {
+							$x = self::akakce_item_xml( $variation );
+							if ( '' !== $x ) {
+								echo $x; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- akakce_item_xml() kaçışlı üretir
+							}
+						}
+						unset( $variation );
+					}
+					continue;
+				}
+				$x = self::akakce_item_xml( $product );
+				if ( '' !== $x ) {
+					echo $x; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- akakce_item_xml() kaçışlı üretir
+				}
+			}
+			$count = count( $products );
+			unset( $products );
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			if ( function_exists( 'flush' ) ) {
+				flush();
+			}
+			++$page;
+		} while ( $count === self::BATCH );
+
+		echo "</products>\n";
+	}
+
+	/**
+	 * Tek ürünü Akakçe `<product>` bloğu olarak üretir (fiyat + görsel ZORUNLU, yoksa boş).
+	 * Ortak veriyi product_payload()'tan alır; kargo mağazanın ücretsiz-kargo eşiği + sabit ücretinden
+	 * (vst_free_min / vst_flat_cost — checkout ile tutarlı) türetilir.
+	 */
+	public static function akakce_item_xml( $product ) {
+		$d = self::product_payload( $product );
+		if ( ! is_array( $d ) || '' === $d['price'] || '' === $d['image'] ) {
+			return '';
+		}
+		// Kategori (varyasyonda ÜST ürünün kategorisi).
+		$cat_id   = ( $product instanceof WC_Product && $product->is_type( 'variation' ) ) ? $product->get_parent_id() : $product->get_id();
+		$terms    = get_the_terms( $cat_id, 'product_cat' );
+		$cat_name = ( is_array( $terms ) && ! empty( $terms ) ) ? $terms[0]->name : __( 'Genel', 'velocity-storefront' );
+		// Stok
+		$qty = $product->get_stock_quantity();
+		if ( null === $qty ) {
+			$qty = $product->is_in_stock() ? 10 : 0;
+		}
+		// Kargo: mağaza ücretsiz-kargo eşiği + sabit ücret.
+		$free_min  = (float) get_option( 'vst_free_min', 0 );
+		$flat_cost = (float) get_option( 'vst_flat_cost', 0 );
+		$ship      = ( $free_min > 0 && (float) $d['price'] >= $free_min ) ? 0.0 : $flat_cost;
+		// Tahmini teslim günü (varsa) — yoksa 0.
+		$day = (int) $product->get_meta( '_vt_delivery_days' );
+		if ( $day < 0 ) {
+			$day = 0;
+		}
+		// CDATA güvenliği (]]> içeriği CDATA'yı kapatmasın).
+		$desc = str_replace( ']]>', ']]]]><![CDATA[>', (string) $d['description'] );
+
+		$x  = "\t<product>\n";
+		$x .= "\t\t<sku>" . self::xml( $d['id'] ) . "</sku>\n";
+		$x .= "\t\t<name>" . self::xml( self::clamp( $d['title'], 200 ) ) . "</name>\n";
+		$x .= "\t\t<url>" . self::xml( $d['link'] ) . "</url>\n";
+		$x .= "\t\t<imgUrl>" . self::xml( $d['image'] ) . "</imgUrl>\n";
+		$x .= "\t\t<description><![CDATA[" . $desc . "]]></description>\n";
+		$x .= "\t\t<price>" . self::xml( $d['price'] ) . "</price>\n";
+		$x .= "\t\t<shipPrice>" . number_format( $ship, 2, '.', '' ) . "</shipPrice>\n";
+		$x .= "\t\t<dayOfDelivery>" . (int) $day . "</dayOfDelivery>\n";
+		$x .= "\t\t<expressDeliveryTime>12</expressDeliveryTime>\n";
+		$x .= "\t\t<quantity>" . (int) $qty . "</quantity>\n";
+		$x .= "\t\t<productBrand>" . self::xml( $d['brand'] ) . "</productBrand>\n";
+		$x .= "\t\t<productCategory>" . self::xml( $cat_name ) . "</productCategory>\n";
+		$x .= "\t</product>\n";
+		return $x;
 	}
 
 	/**
