@@ -20,14 +20,14 @@ const sel = "h-9 w-full rounded-md border border-input bg-background px-2 text-s
 
 type Tier = { minDesi: string; maxDesi: string; price: string };
 type Extra = { label: string; amount: string; kind: ShippingExtraKind };
-type Draft = { id: string | null; name: string; active: boolean; vat: string; tiers: Tier[]; extras: Extra[] };
+type Draft = { id: string | null; name: string; active: boolean; vat: string; trackingUrl: string; tiers: Tier[]; extras: Extra[] };
 
 const toDraft = (c: ShippingCarrierRow): Draft => ({
-  id: c.id, name: c.name, active: c.active, vat: String(c.vatRate ?? 0),
+  id: c.id, name: c.name, active: c.active, vat: String(c.vatRate ?? 0), trackingUrl: c.trackingUrlTemplate ?? "",
   tiers: c.tiers.length ? c.tiers.map((t) => ({ minDesi: String(t.minDesi), maxDesi: String(t.maxDesi), price: String(t.price) })) : [{ minDesi: "0", maxDesi: "", price: "" }],
   extras: c.extras.map((e) => ({ label: e.label, amount: String(e.amount), kind: e.kind })),
 });
-const blank = (): Draft => ({ id: null, name: "", active: true, vat: "20", tiers: [{ minDesi: "0", maxDesi: "", price: "" }], extras: [] });
+const blank = (): Draft => ({ id: null, name: "", active: true, vat: "20", trackingUrl: "", tiers: [{ minDesi: "0", maxDesi: "", price: "" }], extras: [] });
 const n = (v: string) => parseFloat(v) || 0;
 const fmt = (x: number) => x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -181,7 +181,7 @@ function CarrierForm({ draft, onDone, onCancel }: { draft: Draft; onDone: () => 
     if (!d.name.trim()) { toast.error("Firma adı gerekli."); return; }
     setSaving(true);
     const r = await saveCarrier(d.id, {
-      name: d.name.trim(), active: d.active, vatRate: n(d.vat),
+      name: d.name.trim(), active: d.active, vatRate: n(d.vat), trackingUrlTemplate: d.trackingUrl.trim(),
       tiers: d.tiers.filter((t) => t.maxDesi !== "" || t.price !== "").map((t) => ({ minDesi: n(t.minDesi), maxDesi: n(t.maxDesi), price: n(t.price) })),
       extras: d.extras.filter((e) => e.label.trim()).map((e) => ({ label: e.label.trim(), amount: n(e.amount), kind: e.kind })),
     });
@@ -202,6 +202,11 @@ function CarrierForm({ draft, onDone, onCancel }: { draft: Draft; onDone: () => 
         <div className="space-y-1"><Label className="text-xs text-muted-foreground">KDV Oranı (%)</Label>
           <Input type="number" step="0.01" value={d.vat} onChange={(e) => upd({ vat: e.target.value })} placeholder="ör. 20" className="w-28" /></div>
         <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={d.active} onCheckedChange={(v) => upd({ active: v })} /> Aktif</label>
+      </div>
+      <div className="space-y-1">
+        <Label className="text-xs text-muted-foreground">Takip URL Şablonu <span className="font-normal">(opsiyonel)</span></Label>
+        <Input value={d.trackingUrl} onChange={(e) => upd({ trackingUrl: e.target.value })} placeholder="https://kargotakip.aras.com.tr/?code={tracking}" className="max-w-xl font-mono text-xs" />
+        <p className="text-xs text-muted-foreground"><code>{"{tracking}"}</code> yerine takip numarası yazılır. Kargolayınca müşterinin sipariş detayında tıklanabilir takip bağlantısı olur.</p>
       </div>
       <p className="-mt-1 text-xs text-muted-foreground">Tarife ve ekstra tutarları <strong>KDV hariç</strong> girilir; KDV oranı hesapta üzerine eklenir.</p>
 

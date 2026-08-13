@@ -60,6 +60,7 @@ export async function getCarrierIntegrationMasked(tenantId: string, carrierId: s
 export interface CarrierForShipping {
   id: string; name: string; providerType: string; testMode: boolean;
   credentials: Record<string, string>; senderInfo: Record<string, string>;
+  trackingUrlTemplate: string; // {tracking} yer tutuculu takip URL şablonu ("" = yok)
 }
 /** Server-only: gönderi oluşturmak için firmanın DÜZ creds'ini çözer. */
 export async function getCarrierForShipping(tenantId: string, carrierId: string): Promise<CarrierForShipping | null> {
@@ -68,7 +69,7 @@ export async function getCarrierForShipping(tenantId: string, carrierId: string)
     if (!row) return null;
     let creds: Record<string, string> = {};
     if (row.credentialsEnc) { try { creds = JSON.parse(decryptSecret(row.credentialsEnc)); } catch { creds = {}; } }
-    return { id: row.id, name: row.name, providerType: row.providerType, testMode: row.testMode, credentials: creds, senderInfo: (row.senderInfo as Record<string, string>) ?? {} };
+    return { id: row.id, name: row.name, providerType: row.providerType, testMode: row.testMode, credentials: creds, senderInfo: (row.senderInfo as Record<string, string>) ?? {}, trackingUrlTemplate: row.trackingUrlTemplate ?? "" };
   });
 }
 

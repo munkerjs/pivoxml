@@ -15,6 +15,9 @@ export const shippingCarriers = pgTable("shipping_carriers", {
   senderInfo: jsonb("sender_info").$type<Record<string, string>>().notNull().default({}),
   testMode: boolean("test_mode").notNull().default(true),
   shippingEnabled: boolean("shipping_enabled").notNull().default(false), // "Sevkiyatta kullanılabilir"
+  // Takip URL şablonu — {tracking} yer tutuculu (ör. https://kargotakip.aras.com.tr/?code={tracking}).
+  // Bir kez tanımlanır; kargolayınca url = şablon.replace('{tracking}', takip_no) → Woo _vst_tracking_url.
+  trackingUrlTemplate: text("tracking_url_template").notNull().default(""),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("shipping_carriers_tenant_idx").on(t.tenantId) }));

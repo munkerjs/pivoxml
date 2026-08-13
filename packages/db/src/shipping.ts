@@ -9,6 +9,7 @@ export interface ShippingCarrierInput {
   name: string;
   active: boolean;
   vatRate: number; // Tarife/ekstra KDV HARİÇ; bu oran (%) hesapta eklenir.
+  trackingUrlTemplate?: string; // {tracking} yer tutuculu takip URL şablonu (opsiyonel).
   tiers: ShippingTierInput[];
   extras: ShippingExtraInput[];
 }
@@ -22,7 +23,7 @@ export async function listShippingCarriers(tenantId: string): Promise<ShippingCa
     const tiers = await tx.select().from(schema.shippingTiers).where(eq(schema.shippingTiers.tenantId, tenantId)).orderBy(asc(schema.shippingTiers.minDesi));
     const extras = await tx.select().from(schema.shippingExtras).where(eq(schema.shippingExtras.tenantId, tenantId));
     return carriers.map((c) => ({
-      id: c.id, name: c.name, active: c.active, vatRate: num(c.vatRate),
+      id: c.id, name: c.name, active: c.active, vatRate: num(c.vatRate), trackingUrlTemplate: c.trackingUrlTemplate ?? "",
       tiers: tiers.filter((t) => t.carrierId === c.id).map((t) => ({ minDesi: num(t.minDesi), maxDesi: num(t.maxDesi), price: num(t.price) })),
       extras: extras.filter((e) => e.carrierId === c.id).map((e) => ({ label: e.label, amount: num(e.amount), kind: (e.kind === "percent" ? "percent" : "fixed") as ShippingExtraKind })),
     }));
@@ -34,11 +35,11 @@ export async function saveShippingCarrier(tenantId: string, id: string | null, i
   return withTenant(tenantId, async (tx) => {
     let carrierId = id;
     if (carrierId) {
-      await tx.update(schema.shippingCarriers).set({ name: input.name, active: input.active, vatRate: String(input.vatRate), updatedAt: new Date() }).where(and(eq(schema.shippingCarriers.id, carrierId), eq(schema.shippingCarriers.tenantId, tenantId)));
+      await tx.update(schema.shippingCarriers).set({ name: input.name, active: input.active, vatRate: String(input.vatRate), trackingUrlTemplate: input.trackingUrlTemplate ?? "", updatedAt: new Date() }).where(and(eq(schema.shippingCarriers.id, carrierId), eq(schema.shippingCarriers.tenantId, tenantId)));
       await tx.delete(schema.shippingTiers).where(and(eq(schema.shippingTiers.carrierId, carrierId), eq(schema.shippingTiers.tenantId, tenantId)));
       await tx.delete(schema.shippingExtras).where(and(eq(schema.shippingExtras.carrierId, carrierId), eq(schema.shippingExtras.tenantId, tenantId)));
     } else {
-      const [c] = await tx.insert(schema.shippingCarriers).values({ tenantId, name: input.name, active: input.active, vatRate: String(input.vatRate) }).returning({ id: schema.shippingCarriers.id });
+      const [c] = await tx.insert(schema.shippingCarriers).values({ tenantId, name: input.name, active: input.active, vatRate: String(input.vatRate), trackingUrlTemplate: input.trackingUrlTemplate ?? "" }).returning({ id: schema.shippingCarriers.id });
       carrierId = c.id;
     }
     for (const t of input.tiers) {

@@ -13,25 +13,33 @@ export interface ShipOrderResult { ok: boolean; shipmentId?: string; trackingNo?
 /** Kargolamayı KAYNAK kanala geri-yaz: WooCommerce siparişini "Kargoya Verildi" (vst-shipped) yap + takip no
  *  meta'sını yaz (eklenti VST_Order_Statuses bunu müşteri sipariş detayında + e-postada gösterir). Best-effort;
  *  başarısızlık yerel kargo kaydını BOZMAZ (pivoxml havuzu zaten güncellendi). Woo dışı kaynaklarda atlanır. */
-async function writeShippedBackToWoo(tenantId: string, source: string, channelId: string | null, externalOrderNo: string, carrierName: string, trackingNo?: string | null): Promise<boolean> {
+async function writeShippedBackToWoo(tenantId: string, source: string, channelId: string | null, externalOrderNo: string, carrierName: string, trackingNo?: string | null, trackingUrl?: string | null): Promise<boolean> {
   if (source !== "woocommerce" || !channelId) return false;
   try {
     const cred = await getChannelCredentials(tenantId, channelId);
     if (!cred || cred.type !== "woocommerce" || cred.authMethod !== "app_password") return false;
+    const meta: { key: string; value: string }[] = [
+      { key: "_vst_tracking_number", value: trackingNo ?? "" },
+      { key: "_vst_tracking_carrier", value: carrierName },
+    ];
+    // Takip URL şablonu tanımlıysa müşteri sipariş detayında TIKLANABİLİR link olur (eklenti gösterir).
+    if (trackingUrl) meta.push({ key: "_vst_tracking_url", value: trackingUrl });
     const r = await wooRequest(cred, `/orders/${externalOrderNo}`, {
       method: "PUT",
-      body: JSON.stringify({
-        status: "vst-shipped",
-        meta_data: [
-          { key: "_vst_tracking_number", value: trackingNo ?? "" },
-          { key: "_vst_tracking_carrier", value: carrierName },
-        ],
-      }),
+      body: JSON.stringify({ status: "vst-shipped", meta_data: meta }),
     });
     return r.ok;
   } catch {
     return false;
   }
+}
+
+/** Firmanın takip URL şablonundan ({tracking}) gerçek takip URL'ini üret. Şablon yoksa "" döner. */
+function buildTrackingUrl(template: string | undefined, trackingNo: string | null | undefined): string {
+  const t = (template ?? "").trim();
+  const no = (trackingNo ?? "").trim();
+  if (!t || !no) return "";
+  return t.includes("{tracking}") ? t.replace(/\{tracking\}/g, encodeURIComponent(no)) : t + encodeURIComponent(no);
 }
 
 /** Bir siparişi seçili firmaya kargolar. Sonuç: order_shipments kaydı + sipariş cargo/durum güncellenir. */
@@ -60,8 +68,9 @@ export async function shipOrder(tenantId: string, orderId: string, carrierId: st
     });
     await setOrderCargoInfo(tenantId, orderId, carrier.name, res.trackingNo);
     await setOrderPoolStatus(tenantId, [orderId], "shipped", "shipped");
-    // KAYNAK kanala geri-yaz (Woo: durum "Kargoya Verildi" + takip no) → müşteri de görür, tam entegre.
-    const wooSynced = await writeShippedBackToWoo(tenantId, order.source, order.channelId, order.externalOrderNo, carrier.name, res.trackingNo);
+    // KAYNAK kanala geri-yaz (Woo: durum "Kargoya Verildi" + takip no + takip URL) → müşteri de görür, tam entegre.
+    const trackingUrl = buildTrackingUrl(carrier.trackingUrlTemplate, res.trackingNo);
+    const wooSynced = await writeShippedBackToWoo(tenantId, order.source, order.channelId, order.externalOrderNo, carrier.name, res.trackingNo, trackingUrl);
     return { ok: true, shipmentId: id, trackingNo: res.trackingNo, wooSynced };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
