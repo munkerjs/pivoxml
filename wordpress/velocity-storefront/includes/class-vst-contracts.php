@@ -184,7 +184,7 @@ class VST_Contracts {
 	 * Sipariş yok; ürün/fiyat/satıcı bilgisi sepetten, alıcı bilgisi checkout session'dan (JS canlı doldurur).
 	 * Sipariş sonrası `variables($order)` ile AYNI anahtarları üretir → aynı şablon her iki yerde çalışır.
 	 */
-	public function cart_variables() {
+	public function cart_variables( $posted = array() ) {
 		if ( ! function_exists( 'WC' ) || ! WC()->cart ) {
 			return array();
 		}
@@ -194,9 +194,23 @@ class VST_Contracts {
 		};
 		$ph  = $this->product_html( $cart->get_cart(), true );
 		$chk = WC()->checkout();
-		$g   = static function ( $k ) use ( $chk ) {
+		// Değer önceliği: canlı POST verisi (modal açılışında serialize edilir) > checkout session/customer.
+		$posted = is_array( $posted ) ? $posted : array();
+		$g   = static function ( $k ) use ( $chk, $posted ) {
+			if ( isset( $posted[ $k ] ) && '' !== trim( (string) $posted[ $k ] ) ) {
+				return sanitize_text_field( (string) $posted[ $k ] );
+			}
 			return $chk ? (string) $chk->get_value( $k ) : '';
 		};
+		// Seçili ödeme yöntemi: POST'tan (canlı) veya session'daki chosen_payment_method → gateway başlığı.
+		$pm = ! empty( $posted['payment_method'] ) ? sanitize_text_field( (string) $posted['payment_method'] ) : ( WC()->session ? (string) WC()->session->get( 'chosen_payment_method' ) : '' );
+		$odeme = '';
+		if ( '' !== $pm && WC()->payment_gateways() ) {
+			$gws = WC()->payment_gateways()->get_available_payment_gateways();
+			if ( isset( $gws[ $pm ] ) ) {
+				$odeme = $gws[ $pm ]->get_title();
+			}
+		}
 		return array_merge( $this->seller_vars(), array(
 			// Sipariş (henüz yok → tarih bugün, no boş)
 			'siparis_no'         => '',
@@ -208,7 +222,7 @@ class VST_Contracts {
 			'kargo_ucreti'       => $p( $cart->get_shipping_total() ),
 			'urunler'            => $ph['urunler'],
 			'urun_tablosu'       => $ph['urun_tablosu'],
-			'odeme_yontemi'      => '',
+			'odeme_yontemi'      => $odeme,
 			'indirim_toplami'    => $p( $cart->get_discount_total() ),
 			// Fatura (girilmişse session'dan; boşsa JS canlı doldurur)
 			'fatura_adi'         => $g( 'billing_first_name' ),

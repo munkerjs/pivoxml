@@ -73,6 +73,7 @@ const ORDER_BLOCK = `{{urun_tablosu}}
 <tr><td style="width:60%"><strong>Ara Toplam (KDV Dahil)</strong></td><td style="text-align:right">{{ara_toplam}}</td></tr>
 <tr><td><strong>Kargo Bedeli</strong></td><td style="text-align:right">{{kargo_ucreti}}</td></tr>
 <tr><td><strong>Toplam Satış Tutarı (KDV Dahil)</strong></td><td style="text-align:right"><strong>{{toplam_tutar}}</strong></td></tr>
+<tr><td><strong>Ödeme Şekli</strong></td><td style="text-align:right">{{odeme_yontemi}}</td></tr>
 </table>`;
 
 const MESAFELI_TEMPLATE = `

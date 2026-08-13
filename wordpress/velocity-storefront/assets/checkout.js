@@ -135,7 +135,22 @@
 	// Sözleşme POPUP: "oku" → modal (yeni sekme YOK). Buton label içinde → checkbox toggle'ını engelle.
 	function closeDoc() { $( '.vst-doc-modal' ).prop( 'hidden', true ); $( 'body' ).removeClass( 'vst-doc-lock' ); }
 	$( document ).on( 'input', '#billing_vergi_no', vknHint );
-	$( document ).on( 'click', '.vst-doc-open', function ( e ) { e.preventDefault(); e.stopPropagation(); var $m = $( '#vst-doc-' + $( this ).data( 'doc' ) ); if ( $m.length ) { $m.appendTo( 'body' ); $m.prop( 'hidden', false ); $( 'body' ).addClass( 'vst-doc-lock' ); } } ); // body'ye taşı → header'ın üstünde açılır
+	$( document ).on( 'click', '.vst-doc-open', function ( e ) {
+		e.preventDefault(); e.stopPropagation();
+		var doc = $( this ).data( 'doc' );
+		var $m = $( '#vst-doc-' + doc );
+		if ( ! $m.length ) { return; }
+		$m.appendTo( 'body' ); $m.prop( 'hidden', false ); $( 'body' ).addClass( 'vst-doc-lock' ); // body'ye taşı → header'ın üstünde açılır
+		// CANLI: sepet + girilen fatura + seçili ödeme ile yeniden render (statik sayfa-yükü içeriğini tazele).
+		if ( window.VST_CHECKOUT && VST_CHECKOUT.ajax_url ) {
+			var slug = doc === 'mesafeli' ? 'mesafeli-satis-sozlesmesi' : ( doc === 'onbilgi' ? 'on-bilgilendirme' : '' );
+			if ( slug ) {
+				var $b = $m.find( '.vst-doc-body' );
+				$.post( VST_CHECKOUT.ajax_url, { action: 'vst_doc_preview', nonce: VST_CHECKOUT.doc_nonce, slug: slug, form: $( 'form.checkout' ).serialize() } )
+					.done( function ( r ) { if ( r && r.success && r.data && r.data.html ) { $b.html( r.data.html ); } } );
+			}
+		}
+	} );
 	$( document ).on( 'click', '[data-doc-close]', function ( e ) { e.preventDefault(); closeDoc(); } );
 	$( document ).on( 'keyup', function ( e ) { if ( 'Escape' === e.key ) { closeDoc(); } } );
 	// Telefon: yalnız rakam + boşluk (harf engelle); biçim placeholder ile yönlendirilir, sunucu ≥10 hane doğrular.

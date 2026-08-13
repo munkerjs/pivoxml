@@ -32,6 +32,8 @@ class VST_Checkout {
 		add_filter( 'default_checkout_shipping_country', array( $this, 'default_tr_country' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ) );
 		add_action( 'woocommerce_review_order_before_submit', array( $this, 'sozlesme_checkboxes' ) );
+		add_action( 'wp_ajax_vst_doc_preview', array( $this, 'ajax_doc_preview' ) );
+		add_action( 'wp_ajax_nopriv_vst_doc_preview', array( $this, 'ajax_doc_preview' ) );
 		add_action( 'woocommerce_checkout_process', array( $this, 'validate' ) );
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'save' ), 10, 2 );
 		add_action( 'woocommerce_admin_order_data_after_billing_address', array( $this, 'admin_display' ) );
@@ -275,6 +277,10 @@ class VST_Checkout {
 				// KANONİK alan sırası (id listesi). WC address-i18n ülke/İl değişince data-priority'yi kendi
 				// locale değerleriyle (state:80/city:70/phone:100) EZER → checkout.js bu değişmez listeye göre sıralar.
 				'order'         => $this->field_order(),
+				// Sözleşme modalı CANLI render: modal açılınca form serialize edilip buraya POST edilir →
+				// sepet + girilen fatura + seçili ödeme ile taze HTML döner (statik sayfa-yükü değil).
+				'ajax_url'      => admin_url( 'admin-ajax.php' ),
+				'doc_nonce'     => wp_create_nonce( 'vst_doc_preview' ),
 			)
 		);
 	}
@@ -329,25 +335,10 @@ class VST_Checkout {
 		echo '</div>';
 
 		// İçerik POPUP'ları — sözleşme metni gömülü; "oku" tıklanınca MODAL açılır (yeni sekme YOK). checkout.js açar/kapar.
-		$contracts = class_exists( 'VST_Contracts' ) ? new VST_Contracts() : null;
-		$cart_vars = $contracts ? $contracts->cart_variables() : array();
+		// Sayfa-yükünde session değerleriyle render edilir; modal AÇILINCA checkout.js AJAX ile CANLI yeniden doldurur.
 		foreach ( $docs as $key => $d ) {
-			$page = get_page_by_path( $d['slug'] );
-			if ( $page ) {
-				// HAM post_content kullan — `the_content` filtresini KASITLI ÇALIŞTIRMA: sayfada bayat Elementor
-				// meta'sı varsa (`_elementor_edit_mode`) Elementor bu filtreyi ele geçirip düz şablon yerine kendi
-				// (eski/boş) çıktısını basıyordu → modalda ham kod/boşluk. Yalnız shortcode + paragraf + {{degisken}}.
-				$content = (string) $page->post_content;
-				$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', $content ); // gömülü stil/script sızmasın
-				$content = preg_replace( '#<link\b[^>]*>#i', '', (string) $content );
-				$content = do_shortcode( wpautop( (string) $content ) );
-				// DİNAMİK: {{degisken}}'leri SEPET + girilmiş fatura bilgileriyle doldur (sipariş öncesi).
-				if ( $contracts ) {
-					$content = $contracts->render_with( $content, $cart_vars );
-				}
-			} else {
-				$content = '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
-			}
+			$page    = get_page_by_path( $d['slug'] );
+			$content = $page ? $this->doc_html( $page ) : '<p>' . esc_html__( 'Sözleşme metni henüz oluşturulmadı.', 'velocity-storefront' ) . '</p>';
 			echo '<div class="vst-doc-modal" id="vst-doc-' . esc_attr( $key ) . '" hidden>';
 			echo '<div class="vst-doc-backdrop" data-doc-close></div>';
 			echo '<div class="vst-doc-box" role="dialog" aria-modal="true" aria-label="' . esc_attr( $d['title'] ) . '">';
@@ -364,6 +355,41 @@ class VST_Checkout {
 			return '<a href="' . esc_url( get_permalink( $page ) ) . '" target="_blank" rel="noopener">' . esc_html( $text ) . '</a>';
 		}
 		return esc_html( $text );
+	}
+
+	/** Sözleşme sayfası içeriğini güvenli işle + {{degisken}}'leri SEPET + (verilen) canlı form verisiyle doldur.
+	 *  $posted boşsa session değerleri kullanılır (sayfa-yükü); AJAX'ta serialize edilmiş form geçilir (canlı). */
+	private function doc_html( $page, $posted = array() ) {
+		// HAM post_content — `the_content` filtresini KASITLI ÇALIŞTIRMA (bayat Elementor meta'sı ele geçirip
+		// düz şablon yerine kendi boş çıktısını basabiliyor). Yalnız shortcode + paragraf + {{degisken}}.
+		$content = (string) $page->post_content;
+		$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', $content ); // gömülü stil/script sızmasın
+		$content = preg_replace( '#<link\b[^>]*>#i', '', (string) $content );
+		$content = do_shortcode( wpautop( (string) $content ) );
+		if ( class_exists( 'VST_Contracts' ) ) {
+			$c       = new VST_Contracts();
+			$content = $c->render_with( $content, $c->cart_variables( $posted ) );
+		}
+		return $content;
+	}
+
+	/** AJAX: modal açılınca CANLI sözleşme HTML'i — checkout form'u (fatura + seçili ödeme) + sepetle render. */
+	public function ajax_doc_preview() {
+		check_ajax_referer( 'vst_doc_preview', 'nonce' );
+		$slug    = isset( $_POST['slug'] ) ? sanitize_title( wp_unslash( $_POST['slug'] ) ) : '';
+		$allowed = wp_list_pluck( ( new VST_Contracts() )->docs(), 'slug' );
+		if ( '' === $slug || ! in_array( $slug, $allowed, true ) ) {
+			wp_send_json_error();
+		}
+		$page = get_page_by_path( $slug );
+		if ( ! $page instanceof WP_Post ) {
+			wp_send_json_error();
+		}
+		$posted = array();
+		if ( ! empty( $_POST['form'] ) ) {
+			parse_str( (string) wp_unslash( $_POST['form'] ), $posted ); // serialize edilmiş checkout formu (billing_* + payment_method) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- alt anahtarlar cart_variables içinde sanitize edilir.
+		}
+		wp_send_json_success( array( 'html' => wp_kses_post( $this->doc_html( $page, $posted ) ) ) );
 	}
 
 	/** Doğrulama (WooCommerce checkout nonce'u üst katmanda doğrulanmış olarak gelir). */
