@@ -47,10 +47,10 @@ defined( 'ABSPATH' ) || exit;
 							<span class="vt-co-qtyrow">
 								<?php if ( $_product->is_sold_individually() ) : ?>
 									<span class="vt-co-qty-fixed"><?php echo esc_html( sprintf( /* translators: %d: adet */ __( 'Adet: %d', 'velocity-theme' ), $vt_qty ) ); ?></span>
-								<?php else : ?>
+								<?php else : $vt_step = function_exists( 'vst_min_qty' ) ? max( 1, (int) vst_min_qty( $_product->get_id() ) ) : 1; ?>
 									<span class="vt-co-qtybox">
 										<button type="button" class="vt-co-minus" tabindex="-1" aria-label="<?php esc_attr_e( 'Decrease quantity', 'velocity-theme' ); ?>">&minus;</button>
-										<input type="number" class="vt-co-qty" min="1" step="1" value="<?php echo esc_attr( $vt_qty ); ?>" data-key="<?php echo esc_attr( $cart_item_key ); ?>" inputmode="numeric" aria-label="<?php esc_attr_e( 'Quantity', 'velocity-theme' ); ?>" />
+										<input type="number" class="vt-co-qty" min="<?php echo esc_attr( $vt_step ); ?>" step="<?php echo esc_attr( $vt_step ); ?>" data-step="<?php echo esc_attr( $vt_step ); ?>" value="<?php echo esc_attr( $vt_qty ); ?>" data-key="<?php echo esc_attr( $cart_item_key ); ?>" inputmode="numeric" aria-label="<?php esc_attr_e( 'Quantity', 'velocity-theme' ); ?>" />
 										<button type="button" class="vt-co-plus" tabindex="-1" aria-label="<?php esc_attr_e( 'Increase quantity', 'velocity-theme' ); ?>">+</button>
 									</span>
 								<?php endif; ?>

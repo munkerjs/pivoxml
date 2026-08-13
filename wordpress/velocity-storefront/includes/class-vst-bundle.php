@@ -37,6 +37,9 @@ class VST_Bundle {
 
 		// Sepet mantığı.
 		add_filter( 'woocommerce_add_cart_item_data', array( $this, 'capture_tier' ), 10, 3 );
+		// OTORİTE: min-adet N>1 olan (paket olmayan) satırların adedini N'in katına sabitle — sepet sayfası +
+		// offcanvas + AJAX'ın hepsini tek noktadan kapsar; istemci (tema +/-) baypas edilse bile geçerli.
+		add_action( 'woocommerce_before_calculate_totals', array( $this, 'snap_min_qty' ), 5 );
 		add_action( 'woocommerce_before_calculate_totals', array( $this, 'apply_prices' ), 20 );
 		add_action( 'woocommerce_add_to_cart', array( $this, 'maybe_add_gift' ), 20, 6 );
 		add_filter( 'woocommerce_get_item_data', array( $this, 'cart_item_meta' ), 10, 2 );
@@ -191,6 +194,27 @@ class VST_Bundle {
 		// Farklı kademe = ayrı satır.
 		$cart_item_data['vst_tier_key'] = 'vst' . $idx . '_' . $product_id;
 		return $cart_item_data;
+	}
+
+	/** Min-adet N>1 olan (paket/hediye OLMAYAN) sepet satırlarının adedini N'in katına YUKARI sabitle. */
+	public function snap_min_qty( $cart ) {
+		if ( is_admin() && ! defined( 'DOING_AJAX' ) ) {
+			return;
+		}
+		foreach ( $cart->get_cart() as $key => $item ) {
+			if ( ! empty( $item['vst_tier'] ) || ! empty( $item['vst_gift_for'] ) ) {
+				continue; // paket/hediye satırı adedi zaten sabit (lock_bundle_qty + apply_prices)
+			}
+			$pid = ! empty( $item['product_id'] ) ? (int) $item['product_id'] : 0;
+			$min = $pid ? $this->get_min_qty( $pid ) : 1;
+			if ( $min > 1 ) {
+				$qty  = (int) $item['quantity'];
+				$snap = max( $min, (int) ceil( $qty / $min ) * $min );
+				if ( $snap !== $qty && isset( $cart->cart_contents[ $key ] ) ) {
+					$cart->cart_contents[ $key ]['quantity'] = $snap; // doğrudan yaz — recalc bu kanca içinde zaten sürüyor
+				}
+			}
+		}
 	}
 
 	public function apply_prices( $cart ) {
@@ -451,5 +475,16 @@ class VST_Bundle {
 		}
 		VST_Cache::purge_post( $id ); // SaaS push → ürün sayfası cache'ini temizle
 		return rest_ensure_response( array( 'ok' => true ) );
+	}
+}
+
+/**
+ * Tema (velocity-theme) için: ürünün etkin min-adet = adet-artış adımı (N). Yoksa 1.
+ * Tema sepet/offcanvas/checkout qty inputlarına min/step basmak için çağırır (function_exists ile korumalı).
+ */
+if ( ! function_exists( 'vst_min_qty' ) ) {
+	function vst_min_qty( $product_id ) {
+		$p = VST_Plugin::instance();
+		return ( $p && ! empty( $p->bundle ) ) ? (int) $p->bundle->get_min_qty( (int) $product_id ) : 1;
 	}
 }

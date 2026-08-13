@@ -135,17 +135,20 @@
 		}
 		$body.on("click", ".vt-ci-plus, .vt-ci-minus", function () {
 			var $q = $(this).closest(".vt-ci-qty"), $inp = $q.find(".vt-ci-qval");
-			var v = parseInt($inp.val(), 10) || 1;
-			v = $(this).hasClass("vt-ci-plus") ? v + 1 : v - 1;
-			if (v < 1) v = 1;
+			var step = parseInt($inp.attr("data-step"), 10) || 1; // adet-artış miktarı N (min-adet)
+			var v = parseInt($inp.val(), 10) || step;
+			v = $(this).hasClass("vt-ci-plus") ? v + step : v - step;
+			if (v < step) v = step;
 			$inp.val(v);
 			vtCartDebounced($q.data("key"), v);
 		});
 		$body.on("change", ".vt-ci-qval", function () {
-			var v = parseInt($(this).val(), 10);
-			if (isNaN(v) || v < 1) v = 1;
-			$(this).val(v);
-			vtCartDebounced($(this).closest(".vt-ci-qty").data("key"), v);
+			var $inp = $(this), step = parseInt($inp.attr("data-step"), 10) || 1;
+			var v = parseInt($inp.val(), 10);
+			if (isNaN(v) || v < step) v = step;
+			v = Math.ceil(v / step) * step; // N'in katına yukarı yuvarla
+			$inp.val(v);
+			vtCartDebounced($inp.closest(".vt-ci-qty").data("key"), v);
 		});
 		// Silme anında (debounce yok) — beklenen ani tepki; yalnız O satırın bekleyen debounce'unu iptal et.
 		$body.on("click", ".vt-ci-remove", function () {
@@ -167,13 +170,16 @@
 				};
 				$body.on("click", ".vt-co-plus, .vt-co-minus", function () {
 					var $inp = $(this).closest(".vt-co-qtybox").find(".vt-co-qty");
-					var v = parseInt($inp.val(), 10) || 1;
-					v = $(this).hasClass("vt-co-plus") ? v + 1 : Math.max(1, v - 1);
+					var step = parseInt($inp.attr("data-step"), 10) || 1;
+					var v = parseInt($inp.val(), 10) || step;
+					v = $(this).hasClass("vt-co-plus") ? v + step : Math.max(step, v - step);
 					$inp.val(v);
 					var vtCoKey = $inp.data("key"); clearTimeout(vtCoTimers[vtCoKey]); vtCoTimers[vtCoKey] = setTimeout(function () { vtCoSend(vtCoKey, v); }, 350);
 				});
 				$body.on("change", ".vt-co-qty", function () {
-					var v = Math.max(1, parseInt($(this).val(), 10) || 1);
+					var step = parseInt($(this).attr("data-step"), 10) || 1;
+					var v = parseInt($(this).val(), 10); if (isNaN(v) || v < step) v = step;
+					v = Math.ceil(v / step) * step;
 					$(this).val(v);
 					vtCoSend($(this).data("key"), v);
 				});

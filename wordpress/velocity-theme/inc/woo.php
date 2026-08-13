@@ -341,12 +341,15 @@ function vt_cart_body_html() {
 		}
 		echo '</div>';
 		echo '<div class="vt-ci-qtyrow">';
-		if ( $product->is_sold_individually() ) {
+		// Adet-paketi/hediye satırı = adet KİLİTLİ; min-adet N>1 ürünlerde +/- N'şer artar (data-step, theme.js).
+		$vst_locked = ! empty( $item['vst_tier'] ) || ! empty( $item['vst_gift_for'] );
+		$vst_step   = function_exists( 'vst_min_qty' ) ? max( 1, (int) vst_min_qty( $product->get_id() ) ) : 1;
+		if ( $product->is_sold_individually() || $vst_locked ) {
 			echo '<span class="vt-ci-qty vt-ci-qty--single">' . esc_html( $qty ) . '×</span>';
 		} else {
 			echo '<div class="vt-ci-qty" data-key="' . esc_attr( $key ) . '">';
 			echo '<button type="button" class="vt-ci-minus" aria-label="' . esc_attr__( 'Decrease quantity', 'velocity-theme' ) . '">−</button>';
-			echo '<input type="text" class="vt-ci-qval" value="' . esc_attr( $qty ) . '" inputmode="numeric" aria-label="' . esc_attr__( 'Quantity', 'velocity-theme' ) . '">';
+			echo '<input type="text" class="vt-ci-qval" value="' . esc_attr( $qty ) . '" data-step="' . esc_attr( $vst_step ) . '" inputmode="numeric" aria-label="' . esc_attr__( 'Quantity', 'velocity-theme' ) . '">';
 			echo '<button type="button" class="vt-ci-plus" aria-label="' . esc_attr__( 'Increase quantity', 'velocity-theme' ) . '">+</button>';
 			echo '</div>';
 		}
