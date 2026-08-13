@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits";
 import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
-import { DEFAULT_CARD, type StoreCard } from "@/lib/storefront/types";
 import { getDesignInfo, saveBrandKit } from "./actions";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
@@ -29,14 +28,13 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [plugin, setPlugin] = React.useState<Plugin | null>(null);
   const [kit, setKit] = React.useState<BrandKit>({});
-  const [card, setCard] = React.useState<StoreCard>(DEFAULT_CARD);
   const [saving, setSaving] = React.useState(false);
   const [rechecking, setRechecking] = React.useState(false);
 
   const load = React.useCallback((first = false) => {
     if (!first) setRechecking(true);
     getDesignInfo(channelId).then((r) => {
-      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setCard(r.card ?? DEFAULT_CARD); } }
+      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) setKit(r.brandKit ?? {}); }
       else toast.error(r.error ?? "Yüklenemedi");
     }).catch(() => {}).finally(() => { setLoading(false); setRechecking(false); });
   }, [channelId]);
@@ -45,17 +43,17 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const save = async () => {
     setSaving(true);
     try {
-      const r = await saveBrandKit(channelId, kit, card);
+      const r = await saveBrandKit(channelId, kit);
       if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
       toast.success(r.pushed ? "Tasarım kaydedildi ve siteye uygulandı." : "Kaydedildi (siteye push edilemedi — eklenti/kimlik).");
     } catch { toast.error("Kaydetme hatası"); }
     finally { setSaving(false); }
   };
-  const uCard = (patch: Partial<StoreCard>) => setCard((c) => ({ ...c, ...patch }));
 
   if (loading) return <div className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yükleniyor…</div>;
 
   const selected = kit.kitId ?? BRAND_PALETTES[0].id;
+  const accent = kit.accent || BRAND_PALETTES.find((p) => p.id === selected)?.accent || "#b0885f";
   const latest = VELOCITY_PLUGIN_VERSION;
   const outdated = !!(plugin?.installed && plugin.version && cmpVer(plugin.version, latest) < 0);
 
@@ -148,47 +146,17 @@ export function DesignTab({ channelId }: { channelId: string }) {
         </div>
       </div>
 
-      {/* Ürün Kartı Tasarımı + canlı önizleme */}
+      {/* Adet-Paketi Widget'ı — canlı önizleme (marka rengiyle boyanır) */}
       <div className="space-y-3 border-t pt-4">
-        <Label className="flex items-center gap-1.5"><Palette className="size-4" /> Ürün Kartı Tasarımı</Label>
-        <div className="grid gap-4 md:grid-cols-[1fr_auto]">
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">Kart stili</span>
-              <div className="flex flex-wrap gap-2">
-                {([["bordered", "Çerçeveli"], ["shadow", "Gölgeli"], ["minimal", "Sade"], ["boxed", "Kutulu"]] as const).map(([v, l]) => (
-                  <Button key={v} type="button" size="sm" variant={card.preset === v ? "default" : "outline"} onClick={() => uCard({ preset: v })}>{l}</Button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">Metin hizası</span>
-              <div className="flex flex-wrap gap-2">
-                {([["left", "Sol"], ["center", "Orta"], ["right", "Sağ"]] as const).map(([v, l]) => (
-                  <Button key={v} type="button" size="sm" variant={card.align === v ? "default" : "outline"} onClick={() => uCard({ align: v })}>{l}</Button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">Görsel</span>
-              <div className="flex flex-wrap gap-2">
-                {([["contain", "İçe sığdır"], ["cover", "Doldur (kırpar)"]] as const).map(([v, l]) => (
-                  <Button key={v} type="button" size="sm" variant={card.imageFit === v ? "default" : "outline"} onClick={() => uCard({ imageFit: v })}>{l}</Button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">Sepete ekle butonu</span>
-              <div className="flex flex-wrap gap-2">
-                {([["always", "Hep görünür"], ["hover", "Hover'da"]] as const).map(([v, l]) => (
-                  <Button key={v} type="button" size="sm" variant={card.button === v ? "default" : "outline"} onClick={() => uCard({ button: v })}>{l}</Button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <CardPreview card={card} accent={kit.accent || BRAND_PALETTES.find((p) => p.id === selected)?.accent || "#b0885f"} />
+        <Label className="flex items-center gap-1.5"><Boxes className="size-4" /> Adet-Paketi Widget'ı — Önizleme</Label>
+        <p className="text-xs text-muted-foreground">
+          Ürünlerine tanımladığın <strong>adet-paketi teklifi</strong> ürün detayında böyle görünür. Yukarıda seçtiğin
+          <strong> marka rengiyle</strong> canlı boyanır — rengi değiştir, önizleme anında güncellensin. Kademeleri
+          (adet / fiyat / rozet) her ürün için <strong>Ürün detayı → Adet Listesi</strong>'nden ayarlarsın.
+        </p>
+        <div className="max-w-sm">
+          <BundleWidgetPreview accent={accent} />
         </div>
-        <p className="text-xs text-muted-foreground">Bu ayar tüm ürün kartlarına (kategori, arama, ana sayfa vitrinleri) uygulanır. Önizleme kaydetmeden değişikliği gösterir.</p>
       </div>
 
       <div className="flex justify-end border-t pt-4">
@@ -198,26 +166,76 @@ export function DesignTab({ channelId }: { channelId: string }) {
   );
 }
 
-/** Ürün kartı canlı önizlemesi — kart ayarları + vurgu rengiyle (temayla aynı preset mantığı). */
-function CardPreview({ card, accent }: { card: StoreCard; accent: string }) {
-  const CP: Record<StoreCard["preset"], React.CSSProperties> = {
-    bordered: { background: "#fff", border: "1px solid #e9ebee", boxShadow: "none", borderRadius: 12, padding: 14 },
-    shadow: { background: "#fff", border: "1px solid transparent", boxShadow: "0 8px 24px rgba(0,0,0,.08)", borderRadius: 12, padding: 14 },
-    minimal: { background: "transparent", border: "1px solid transparent", boxShadow: "none", borderRadius: 8, padding: 8 },
-    boxed: { background: "#f5f6f7", border: "1px solid transparent", boxShadow: "none", borderRadius: 12, padding: 14 },
-  };
-  const btnMargin = card.align === "center" ? "0 auto" : card.align === "right" ? "0 0 0 auto" : "0";
+// Örnek kademeler — gerçek tier verisi ürün bazında (Ürün detayı → Adet Listesi); burada temsilî.
+const PREVIEW_TIERS = [
+  { qty: 1, price: 199, compare: 249, badge: "" },
+  { qty: 3, price: 499, compare: 747, badge: "En Popüler" },
+  { qty: 5, price: 749, compare: 1245, badge: "En Avantajlı" },
+];
+const fmtInt = (n: number) => n.toLocaleString("tr-TR", { maximumFractionDigits: 0 });
+const fmt2 = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Sitedeki `.vst-bundle` adet-paketi widget'ının birebir önizlemesi (class-vst-bundle.php render_widget + bundle.css).
+ * Marka rengi CSS'e HEX olarak gömülür (yalnız #hex kabul edilir → <style> enjeksiyonu kapalı). Renk değişince canlı boyanır.
+ */
+function BundleWidgetPreview({ accent }: { accent: string }) {
+  const [sel, setSel] = React.useState(1);
+  const acc = /^#[0-9a-fA-F]{3,8}$/.test(accent.trim()) ? accent.trim() : "#b0885f";
+  const baseUnit = PREVIEW_TIERS[0].price / PREVIEW_TIERS[0].qty;
   return (
-    <div className="flex flex-col items-center gap-1">
-      <div style={{ ...CP[card.preset], width: 180, textAlign: card.align }}>
-        <div style={{ aspectRatio: "1 / 1", background: "#eef0f2", borderRadius: 8, overflow: "hidden", marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <span style={{ fontSize: 10, color: "#9aa0a6" }}>{card.imageFit === "cover" ? "görsel: doldur" : "görsel: içe sığdır"}</span>
-        </div>
-        <div style={{ fontSize: 12.5, fontWeight: 600, color: "#1f2328", lineHeight: 1.3 }}>Örnek Ürün Adı</div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: accent, marginTop: 2 }}>₺199,90</div>
-        <button type="button" style={{ display: "block", margin: btnMargin, marginTop: 8, background: accent, color: "#fff", border: 0, borderRadius: 8, padding: "6px 14px", fontSize: 12, fontWeight: 600, cursor: "default", opacity: card.button === "hover" ? 0.45 : 1 }}>Sepete Ekle</button>
+    <div className="vbp">
+      {/* eslint-disable-next-line react/no-danger -- accent HEX doğrulandı, statik güvenli stil */}
+      <style dangerouslySetInnerHTML={{ __html: vbpCss(acc) }} />
+      <div className="vbp-head">Çok Al Az Öde</div>
+      <div className="vbp-tiers">
+        {PREVIEW_TIERS.map((t, i) => {
+          const save = t.compare > t.price ? t.compare - t.price : 0;
+          const unit = t.price / t.qty;
+          const pct = unit < baseUnit ? Math.round((1 - unit / baseUnit) * 100) : 0;
+          const selected = i === sel;
+          return (
+            <button type="button" key={i} onClick={() => setSel(i)} className={`vbp-tier${selected ? " sel" : ""}`}>
+              {t.badge && <span className="vbp-badge">{t.badge}</span>}
+              <span className="vbp-main">
+                <span className="vbp-radio"><i /></span>
+                <span className="vbp-info">
+                  <span className="vbp-qty">{t.qty} ADET{pct > 0 && <span className="vbp-pct">%{pct} indirim</span>}</span>
+                  <span className="vbp-unit">{fmt2(unit)} ₺ / adet</span>
+                  {save > 0 && <span className="vbp-save">{fmtInt(save)} ₺ kazanç</span>}
+                </span>
+                <span className="vbp-price">
+                  <span className="vbp-now">{fmtInt(t.price)}₺</span>
+                  {t.compare > t.price && <span className="vbp-old">{fmtInt(t.compare)}₺</span>}
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
-      <span className="text-[11px] text-muted-foreground">{card.button === "hover" ? "(buton hover'da belirir)" : "önizleme"}</span>
     </div>
   );
 }
+
+// bundle.css'ten uyarlandı, `.vbp` altına scope'landı; site açık-tema olduğu için sabit renkler, aksan gömülü.
+const vbpCss = (acc: string) => `
+.vbp{background:#fff;border:1px solid #e6e0d8;border-radius:12px;padding:16px;}
+.vbp-head{text-align:center;font-weight:800;letter-spacing:.3px;text-transform:uppercase;margin:0 0 14px;color:#222;font-size:14px;}
+.vbp-tiers{display:flex;flex-direction:column;gap:14px;}
+.vbp-tier{position:relative;display:block;width:100%;text-align:left;border:2px solid #e6e0d8;border-radius:12px;padding:14px 16px;cursor:pointer;background:#fbf8f4;transition:border-color .15s,background .15s;font:inherit;}
+.vbp-tier.sel{border-color:${acc};background:#fff;}
+.vbp-badge{position:absolute;top:-11px;right:16px;background:${acc};color:#fff;font-size:12px;font-weight:700;padding:3px 12px;border-radius:6px;white-space:nowrap;}
+.vbp-main{display:flex;align-items:center;gap:12px;}
+.vbp-radio{width:20px;height:20px;border-radius:50%;border:2px solid #cbb89f;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;}
+.vbp-tier.sel .vbp-radio{border-color:${acc};}
+.vbp-radio i{width:10px;height:10px;border-radius:50%;background:${acc};display:none;}
+.vbp-tier.sel .vbp-radio i{display:block;}
+.vbp-info{flex:1;display:flex;flex-direction:column;min-width:0;}
+.vbp-qty{font-weight:800;font-size:18px;color:#222;}
+.vbp-unit{font-size:12.5px;color:#6b7280;}
+.vbp-save{font-size:13px;color:#7a6a56;}
+.vbp-pct{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;vertical-align:middle;}
+.vbp-price{text-align:right;white-space:nowrap;}
+.vbp-now{display:block;font-weight:800;font-size:20px;color:${acc};}
+.vbp-old{display:block;font-size:13px;color:#aaa;text-decoration:line-through;}
+`;
