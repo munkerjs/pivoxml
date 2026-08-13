@@ -335,9 +335,12 @@ export async function adoptSiteOnlyAsManual(
         returning id
       `))[0];
       const mscId = String(ins.id);
+      // manual_stock = 0: siteden gelen stok zaten master_stock_cards.stock'a yazıldı (yukarıda ${wooStock}).
+      // channelStock = msc.stock + manual_stock olduğundan manual_stock'a da wooStock yazmak ÇİFT SAYIM olurdu:
+      // kullanıcı MSC stoğunu 0 yapınca channelStock = 0 + wooStock kalır, site 0 stoğu asla görmezdi.
       await tx.execute(sql`
         insert into msc_publications (tenant_id, msc_id, channel_id, woo_product_id, status, update_fields, manual_stock)
-        values (${tenantId}::uuid, ${mscId}::uuid, ${channelId}::uuid, ${wooId}, 'published', null, ${wooStock})
+        values (${tenantId}::uuid, ${mscId}::uuid, ${channelId}::uuid, ${wooId}, 'published', null, 0)
         on conflict (msc_id, channel_id) do update set woo_product_id = excluded.woo_product_id, status = 'published', update_fields = null, updated_at = now()
       `);
       await tx.execute(sql`update channel_reconcile_items set adopted_msc_id = ${mscId}::uuid, adopted_created = true where id = ${r.id}`);
