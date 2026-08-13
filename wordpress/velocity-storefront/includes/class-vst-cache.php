@@ -30,11 +30,15 @@ class VST_Cache {
 		}
 	}
 
-	/** Tek bir gönderinin (ürün/sayfa) cache'ini temizle. */
+	/** Tek bir gönderinin (ürün/sayfa) cache'ini temizle — LiteSpeed + WP Rocket + W3TC + WP Super Cache + çekirdek. */
 	public static function purge_post( $post_id ) {
 		$post_id = (int) $post_id;
 		if ( ! $post_id ) {
 			return;
+		}
+		// Çekirdek nesne/sayfa cache'i + bunu dinleyen eklentiler (Nginx Helper, Cloudflare vb.) tetiklenir.
+		if ( function_exists( 'clean_post_cache' ) ) {
+			clean_post_cache( $post_id );
 		}
 		do_action( 'litespeed_purge_post', $post_id );
 		$url = get_permalink( $post_id );
@@ -43,6 +47,12 @@ class VST_Cache {
 		}
 		if ( function_exists( 'rocket_clean_post' ) ) {
 			rocket_clean_post( $post_id );
+		}
+		if ( function_exists( 'w3tc_flush_post' ) ) {
+			w3tc_flush_post( $post_id );
+		}
+		if ( function_exists( 'wp_cache_post_change' ) ) {
+			wp_cache_post_change( $post_id ); // WP Super Cache
 		}
 	}
 

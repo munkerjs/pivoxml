@@ -27,9 +27,8 @@ class VST_Bundle {
 	private static $adding_gift = false;
 
 	public function hooks() {
-		// Ürün ekranı metabox.
+		// Ürün ekranı metabox — SALT-OKUNUR (kaynak pivoxml; WP-admin'den kaydetme _vst_bundle'ı EZMEZ).
 		add_action( 'add_meta_boxes', array( $this, 'add_metabox' ) );
-		add_action( 'save_post_product', array( $this, 'save_metabox' ) );
 
 		// Frontend: ürün detayında widget + varlıklar.
 		add_action( 'woocommerce_before_add_to_cart_button', array( $this, 'render_widget' ) );
@@ -388,66 +387,34 @@ class VST_Bundle {
 		add_meta_box( 'vst_bundle', __( 'Velocity: Adet Paketi & Min. Adet', 'velocity-storefront' ), array( $this, 'render_metabox' ), 'product', 'normal', 'default' );
 	}
 
+	/**
+	 * SALT-OKUNUR görünüm. Kaynak = pivoxml (REST push). Buradan düzenleme YOK: eski düzenlenebilir metabox
+	 * her ürün "Güncelle"sinde _vst_bundle'ı formdan yeniden yazıp pivoxml'in gönderdiğini EZİYORDU (kaldırıldı).
+	 */
 	public function render_metabox( $post ) {
-		wp_nonce_field( 'vst_bundle_save', 'vst_bundle_nonce' );
 		$bundle = $this->get_bundle( $post->ID );
 		$min    = intval( get_post_meta( $post->ID, self::META_MIN_QTY, true ) );
 		$tiers  = $bundle['tiers'];
-		echo '<p><label><input type="checkbox" name="vst_bundle_enabled" value="1"' . checked( $bundle['enabled'], true, false ) . '> ' . esc_html__( 'Adet paketi teklifini göster', 'velocity-storefront' ) . '</label></p>';
-		echo '<p><label>' . esc_html__( 'Başlık', 'velocity-storefront' ) . '<br><input type="text" name="vst_bundle_heading" value="' . esc_attr( $bundle['heading'] ) . '" class="widefat" placeholder="ör. BUGÜN ÖZEL FİYAT!"></label></p>';
-		echo '<table class="widefat" style="max-width:760px"><thead><tr><th>' . esc_html__( 'Adet', 'velocity-storefront' ) . '</th><th>' . esc_html__( 'Paket Fiyatı (₺)', 'velocity-storefront' ) . '</th><th>' . esc_html__( 'Eski Fiyat (₺)', 'velocity-storefront' ) . '</th><th>' . esc_html__( 'Rozet', 'velocity-storefront' ) . '</th><th>' . esc_html__( 'Hediye Ürün ID', 'velocity-storefront' ) . '</th></tr></thead><tbody>';
-		for ( $i = 0; $i < 3; $i++ ) {
-			$t = isset( $tiers[ $i ] ) ? $tiers[ $i ] : array( 'qty' => '', 'price' => '', 'compare' => '', 'badge' => '', 'gift' => '' );
-			printf(
-				'<tr><td><input type="number" min="1" name="vst_tier_qty[]" value="%s" style="width:70px"></td><td><input type="number" step="0.01" name="vst_tier_price[]" value="%s" style="width:100px"></td><td><input type="number" step="0.01" name="vst_tier_compare[]" value="%s" style="width:100px"></td><td><input type="text" name="vst_tier_badge[]" value="%s" placeholder="En Popüler"></td><td><input type="number" name="vst_tier_gift[]" value="%s" style="width:90px"></td></tr>',
-				esc_attr( $t['qty'] ),
-				esc_attr( $t['price'] ),
-				esc_attr( $t['compare'] ),
-				esc_attr( $t['badge'] ),
-				esc_attr( $t['gift'] )
-			);
+		$sym    = get_woocommerce_currency_symbol();
+		echo '<p class="description" style="margin-top:0">' . esc_html__( 'Bu ayarlar pivoxml panelinden yönetilir; buradan düzenlenmez (ürünü kaydetmek bu değerleri değiştirmez).', 'velocity-storefront' ) . '</p>';
+		echo '<p><strong>' . esc_html__( 'Adet paketi teklifi:', 'velocity-storefront' ) . '</strong> ' . ( $bundle['enabled'] ? esc_html__( 'Açık', 'velocity-storefront' ) : esc_html__( 'Kapalı', 'velocity-storefront' ) ) . '</p>';
+		if ( $bundle['heading'] ) {
+			echo '<p><strong>' . esc_html__( 'Başlık:', 'velocity-storefront' ) . '</strong> ' . esc_html( $bundle['heading'] ) . '</p>';
 		}
-		echo '</tbody></table>';
-		echo '<p><label>' . esc_html__( 'Minimum sepet adedi', 'velocity-storefront' ) . ' <input type="number" min="1" name="vst_min_qty" value="' . esc_attr( $min ?: '' ) . '" style="width:70px"> <span class="description">' . esc_html__( '(1 = sınır yok)', 'velocity-storefront' ) . '</span></label></p>';
-	}
-
-	public function save_metabox( $post_id ) {
-		if ( ! isset( $_POST['vst_bundle_nonce'] ) || ! wp_verify_nonce( sanitize_key( $_POST['vst_bundle_nonce'] ), 'vst_bundle_save' ) ) {
-			return;
-		}
-		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
-			return;
-		}
-		if ( ! current_user_can( 'edit_product', $post_id ) ) {
-			return;
-		}
-		$qty     = isset( $_POST['vst_tier_qty'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['vst_tier_qty'] ) ) : array();
-		$price   = isset( $_POST['vst_tier_price'] ) ? array_map( 'floatval', (array) wp_unslash( $_POST['vst_tier_price'] ) ) : array();
-		$compare = isset( $_POST['vst_tier_compare'] ) ? array_map( 'floatval', (array) wp_unslash( $_POST['vst_tier_compare'] ) ) : array();
-		$badge   = isset( $_POST['vst_tier_badge'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['vst_tier_badge'] ) ) : array();
-		$gift    = isset( $_POST['vst_tier_gift'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['vst_tier_gift'] ) ) : array();
-
-		$tiers = array();
-		foreach ( $qty as $i => $q ) {
-			if ( $q < 1 ) {
-				continue;
+		if ( ! empty( $tiers ) ) {
+			echo '<table class="widefat striped" style="max-width:640px"><thead><tr><th>' . esc_html__( 'Adet', 'velocity-storefront' ) . '</th><th>' . esc_html__( 'Paket Fiyatı', 'velocity-storefront' ) . '</th><th>' . esc_html__( 'Eski Fiyat', 'velocity-storefront' ) . '</th><th>' . esc_html__( 'Rozet', 'velocity-storefront' ) . '</th></tr></thead><tbody>';
+			foreach ( $tiers as $t ) {
+				printf(
+					'<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>',
+					esc_html( $t['qty'] ),
+					esc_html( number_format_i18n( (float) $t['price'], 2 ) . ' ' . $sym ),
+					$t['compare'] > 0 ? esc_html( number_format_i18n( (float) $t['compare'], 2 ) . ' ' . $sym ) : '—',
+					esc_html( $t['badge'] ? $t['badge'] : '—' )
+				);
 			}
-			$tiers[] = array(
-				'qty'     => $q,
-				'price'   => isset( $price[ $i ] ) ? $price[ $i ] : 0,
-				'compare' => isset( $compare[ $i ] ) ? $compare[ $i ] : 0,
-				'badge'   => isset( $badge[ $i ] ) ? $badge[ $i ] : '',
-				'gift'    => isset( $gift[ $i ] ) ? $gift[ $i ] : 0,
-			);
+			echo '</tbody></table>';
 		}
-		$data = array(
-			'enabled' => ! empty( $_POST['vst_bundle_enabled'] ),
-			'heading' => isset( $_POST['vst_bundle_heading'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_bundle_heading'] ) ) : '',
-			'tiers'   => $tiers,
-		);
-		update_post_meta( $post_id, self::META_BUNDLE, wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );
-		update_post_meta( $post_id, self::META_MIN_QTY, max( 1, intval( $_POST['vst_min_qty'] ?? 1 ) ) );
-		VST_Cache::purge_post( $post_id );
+		echo '<p><strong>' . esc_html__( 'Minimum sepet adedi:', 'velocity-storefront' ) . '</strong> ' . esc_html( $min > 1 ? (string) $min : __( 'sınır yok', 'velocity-storefront' ) ) . '</p>';
 	}
 
 	/* ------------------------------------------------------------------ REST */

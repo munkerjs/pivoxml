@@ -17,7 +17,7 @@ function alreadySynced(pub: PublicationRow, price: number | null, stock: number 
   return true;
 }
 // NOT: worker (tsx) `@/` alias'ını çözmüyor → bu zincirde relative import kullan.
-import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
+import { wooRequest, wpV2Request, wooSideloadImages, vstRequest } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "./seoMeta";
 import { smartRequest } from "../smartstore/client";
@@ -360,6 +360,11 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {}); }
             if (contentPending) {
               await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "publish", source, note: `İçerik senkronu: ${contentFields.join(", ")}` }]).catch(() => {});
+            }
+            // Gerçekten değişti → sitenin tam-sayfa cache'ini temizle (WC REST güncellemesi cache eklentisini
+            // tetiklemiyor → tekil fiyat/stok sayfada bayat kalıyordu). Eklenti yoksa 404 → sessiz atla.
+            if (changed || contentPending) {
+              try { await vstRequest(c, "/purge", { method: "POST", body: JSON.stringify({ post_id: pub.wooProductId }) }); } catch { /* eklenti yok/erişilemez */ }
             }
           }
         }
