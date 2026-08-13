@@ -5,11 +5,14 @@ import { mscPricingOf } from "@/lib/msc/publishCore";
 import { vstRequest } from "@/lib/woo/client";
 import { suggestBundleTiers, normalizeBundle, type BundleConfig, type SuggestedTier } from "@/lib/msc/bundle";
 
-/** Ürünün kayıtlı adet-paketi teklifi. */
-export async function getBundle(mscId: string): Promise<MscBundle | null> {
+/** Ürünün kayıtlı adet-paketi teklifi + KDV dahil birim satış fiyatı (kademe UX'i paket fiyatını buradan doldurur). */
+export async function getBundle(mscId: string): Promise<{ config: MscBundle | null; unitPrice: number }> {
   const tid = await currentTenantId();
-  if (!tid) return null;
-  return getMscBundle(tid, mscId);
+  if (!tid) return { config: null, unitPrice: 0 };
+  const config = await getMscBundle(tid, mscId);
+  const msc = await getMasterStockCard(tid, mscId);
+  const unitPrice = msc ? Math.round(mscPricingOf(msc).saleIncVatTRY * 100) / 100 : 0;
+  return { config, unitPrice };
 }
 
 /** Kâr-maksimum kademe önerisi (maliyet + marj + orderIncrement'ten hesaplanır). */

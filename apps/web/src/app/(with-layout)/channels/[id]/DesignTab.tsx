@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X, DownloadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits";
 import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle } from "@/lib/storefront/types";
-import { getDesignInfo, saveBrandKit } from "./actions";
+import { getDesignInfo, saveBrandKit, selfUpdatePluginAction } from "./actions";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
 
@@ -33,6 +33,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const [bundle, setBundle] = React.useState<BundleStyle>(DEFAULT_BUNDLE_STYLE);
   const [saving, setSaving] = React.useState(false);
   const [rechecking, setRechecking] = React.useState(false);
+  const [updating, setUpdating] = React.useState(false);
 
   const load = React.useCallback((first = false) => {
     if (!first) setRechecking(true);
@@ -44,6 +45,17 @@ export function DesignTab({ channelId }: { channelId: string }) {
   React.useEffect(() => { load(true); }, [load]);
 
   const uBundle = (patch: Partial<BundleStyle>) => setBundle((b) => ({ ...b, ...patch }));
+
+  const remoteUpdate = async () => {
+    setUpdating(true);
+    try {
+      const r = await selfUpdatePluginAction(channelId);
+      if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); return; }
+      toast.success(`Uzaktan güncellendi — eklenti v${r.plugin}${r.theme ? ` · tema v${r.theme}` : ""}. Tasarım ayarların artık sitede uygulanır.`);
+      load(false);
+    } catch { toast.error("Güncelleme hatası"); }
+    finally { setUpdating(false); }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -99,16 +111,23 @@ export function DesignTab({ channelId }: { channelId: string }) {
             <div className="text-xs text-muted-foreground">
               {plugin?.installed
                 ? outdated
-                  ? `Sitede v${plugin.version} kurulu — yeni sürüm mevcut, indirip güncelleyin.`
-                  : `Sitede güncel sürüm kurulu (v${plugin.version}).`
-                : "Zip'i indirip WordPress → Eklentiler → Yeni Ekle → Eklenti Yükle ile kurun."}
+                  ? `Sitede v${plugin.version} kurulu — yeni sürüm mevcut. "Uzaktan Güncelle" ile tek tuşta güncelleyin (tasarım/renk ayarları ancak güncel sürümde uygulanır).`
+                  : `Sitede güncel sürüm kurulu (v${plugin.version}). Gerekirse "Uzaktan Güncelle" ile yeniden gönderebilirsiniz.`
+                : "Eklenti kurulu değil — uzaktan KURULAMAZ (WordPress harici zip'i REST ile kurmaz). Zip'i indirip WP → Eklentiler → Yeni Ekle → Yükle ile bir kez kurun; sonrası tek tuşla güncellenir."}
             </div>
           </div>
-          <Button asChild variant={outdated || !plugin?.installed ? "default" : "outline"} size="sm" className="ml-auto">
-            <a href={`/wp/velocity-storefront-${latest}.zip`} download>
-              <Download className="size-4" /> Eklentiyi indir (v{latest})
-            </a>
-          </Button>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {plugin?.installed && (
+              <Button size="sm" variant={outdated ? "default" : "outline"} onClick={remoteUpdate} disabled={updating} title="Eklenti + temayı uzaktan en son sürüme günceller (Application Password ile)">
+                {updating ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} Uzaktan Güncelle{outdated ? ` (v${latest})` : ""}
+              </Button>
+            )}
+            <Button asChild variant={!plugin?.installed ? "default" : "outline"} size="sm">
+              <a href={`/wp/velocity-storefront-${latest}.zip`} download>
+                <Download className="size-4" /> {plugin?.installed ? "Zip indir" : `Eklentiyi indir (v${latest})`}
+              </a>
+            </Button>
+          </div>
         </CardContent>
       </Card>
 

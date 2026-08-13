@@ -52,23 +52,25 @@ export function suggestBundleTiers(i: SuggestInput): SuggestedTier[] {
   const out: SuggestedTier[] = [];
   for (let n = 0; n < levels; n++) {
     const qty = inc * (n + 1);
-    const compareInc = round2(i.unitSaleInc * qty);
+    const compareInc = round2(i.unitSaleInc * qty); // "tek tek al" toplamı = perakende × adet
     let disc = discounts[n] ?? discounts[discounts.length - 1] ?? 0;
     let priceInc = round2(compareInc * (1 - disc / 100));
 
     // Maliyet + asgari marj tabanı (KDV dahil) — iskonto bunu kıramaz.
     const costTotal = i.unitCost * qty;
     const floorInc = round2(costTotal * (1 + minMargin) * vatMult);
-    if (priceInc < floorInc) {
-      priceInc = floorInc;
-      disc = compareInc > 0 ? round2((1 - priceInc / compareInc) * 100) : 0;
-    }
+    if (priceInc < floorInc) priceInc = floorInc;
+    // KRİTİK: paket ASLA perakendeden pahalı olamaz (yoksa "çok al az öde" tersine döner → birim fiyat > perakende).
+    // Taban perakendeyi aşıyorsa (ürün ince marjlı) iskonto 0'a düşer, paket = perakende — markup YOK.
+    if (priceInc > compareInc) priceInc = compareInc;
+    disc = compareInc > 0 ? round2((1 - priceInc / compareInc) * 100) : 0;
 
     const totalProfit = round2(priceInc / vatMult - costTotal);
     out.push({
       qty,
       price: priceInc,
-      compare: n === 0 ? (compareInc > priceInc ? compareInc : 0) : compareInc,
+      // Üstü çizili "eski fiyat" yalnız gerçek indirim varsa (kazanç > 0); aksi halde 0 = gösterme.
+      compare: compareInc > priceInc ? compareInc : 0,
       badge: badges[n] ?? "",
       gift: 0,
       totalProfit,

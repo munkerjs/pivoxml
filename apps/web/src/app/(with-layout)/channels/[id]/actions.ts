@@ -30,6 +30,7 @@ import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle } from "@/lib/storefront/types";
+import { velocityPluginZipUrl, velocityThemeZipUrl, VELOCITY_PLUGIN_VERSION, VELOCITY_THEME_VERSION } from "@/lib/storefront/theme";
 import { smartRequest } from "@/lib/smartstore/client";
 
 /** SmartStore OrderStatusId → Woo benzeri durum slug'ı (ortak durum etiketleri/filtresi çalışsın diye). */
@@ -593,6 +594,46 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
     } catch { pushed = false; }
   }
   return { ok: true, pushed };
+}
+
+/**
+ * Velocity eklentisini (+ temayı) UZAKTAN en son sürüme güncelle — tek tuş.
+ * Eklentinin kendi `/self-update` REST rotasını çağırır (pivoxml'den zip çeker, atomik takas).
+ * ÖN KOŞUL: eklenti ZATEN kurulu (≥0.47.0) + pivoxml adresi public https (zip URL'i üretilebilmeli).
+ * Eklenti HİÇ kurulu değilse uzaktan kurulamaz (WP çekirdeği harici zip'i REST ile kurmaz) → manuel yükleme.
+ */
+export async function selfUpdatePluginAction(channelId: string): Promise<{ ok: boolean; plugin?: string; theme?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const pluginZip = velocityPluginZipUrl();
+  const themeZip = velocityThemeZipUrl();
+  if (!pluginZip && !themeZip) return { ok: false, error: "Güncelleme paketi üretilemedi — pivoxml adresi https değil (lokal/http'de uzaktan güncelleme yapılamaz)." };
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site kimliği yok (Application Password gerekli)." };
+  try {
+    const r = await vstRequest(c, "/self-update", {
+      method: "POST",
+      body: JSON.stringify({
+        ...(pluginZip ? { plugin_zip: pluginZip, plugin_version: VELOCITY_PLUGIN_VERSION } : {}),
+        ...(themeZip ? { theme_zip: themeZip, theme_version: VELOCITY_THEME_VERSION } : {}),
+      }),
+    });
+    if (r.status === 404) return { ok: false, error: "Bu sitedeki eklenti sürümü uzaktan güncellemeyi desteklemiyor (≥0.47.0 gerekir) — bir kez manuel yükleyin." };
+    if (!r.ok) return { ok: false, error: `Güncelleme başarısız (HTTP ${r.status}).` };
+    const data = (await r.json().catch(() => ({}))) as { ok?: boolean; errors?: Record<string, string>; results?: Record<string, { version?: string; error?: string }> };
+    if (data.ok === false) {
+      const parts = Object.entries(data.errors ?? {}).map(([k, v]) => `${k}: ${v}`);
+      return { ok: false, error: parts.length ? parts.join(" · ") : "Güncelleme uygulanamadı." };
+    }
+    // Taze durum kaydı (buton/rozet güncel sürümü göstersin).
+    const status = await getVstStatus(c);
+    await setChannelSettings(tid, channelId, {
+      velocityPlugin: { installed: status.installed, version: status.version, wcActive: status.wcActive, elementor: status.elementor, theme: status.theme, checkedAt: new Date().toISOString() },
+    });
+    return { ok: true, plugin: data.results?.plugin?.version ?? VELOCITY_PLUGIN_VERSION, theme: data.results?.theme?.version ?? VELOCITY_THEME_VERSION };
+  } catch {
+    return { ok: false, error: "Siteye bağlanılamadı." };
+  }
 }
 
 /** Gerçek-zamanlı sipariş webhook'u: URL + gizli anahtar (yoksa üretir). Woo panelinde ayarlanır. */
