@@ -19,6 +19,10 @@ class VST_Cache {
 	/** Tüm sayfa cache'ini temizle (LiteSpeed + WP Rocket + W3TC + WP Super Cache). */
 	public static function purge_all() {
 		do_action( 'litespeed_purge_all' );
+		// SUNUCU-seviyesi LSCache (WP eklentisi aktif olmasa da): yanıt başlığıyla tüm cache temizlenir.
+		if ( ! headers_sent() ) {
+			@header( 'X-LiteSpeed-Purge: *', false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
 		if ( function_exists( 'rocket_clean_domain' ) ) {
 			rocket_clean_domain();
 		}
@@ -44,6 +48,14 @@ class VST_Cache {
 		$url = get_permalink( $post_id );
 		if ( $url ) {
 			do_action( 'litespeed_purge_url', $url );
+			// KRİTİK: SUNUCU-seviyesi LSCache (WP eklentisi aktif OLMASA da) yalnız yanıt başlığıyla temizlenir.
+			// do_action('litespeed_purge_*') eklenti yoksa hiçbir şey yapmaz → fiyat/paket/renk sayfada bayat kalır.
+			if ( ! headers_sent() ) {
+				$rel = wp_make_link_relative( $url ); // ör. /urun/xxx/
+				if ( $rel ) {
+					@header( 'X-LiteSpeed-Purge: public,' . $rel, false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+				}
+			}
 		}
 		if ( function_exists( 'rocket_clean_post' ) ) {
 			rocket_clean_post( $post_id );

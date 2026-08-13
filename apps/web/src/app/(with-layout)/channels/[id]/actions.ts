@@ -625,6 +625,8 @@ export async function selfUpdatePluginAction(channelId: string): Promise<{ ok: b
       const parts = Object.entries(data.errors ?? {}).map(([k, v]) => `${k}: ${v}`);
       return { ok: false, error: parts.length ? parts.join(" · ") : "Güncelleme uygulanamadı." };
     }
+    // Güncel sürüm (0.51.2+) purge_all → X-LiteSpeed-Purge:* başlığı → sunucu LSCache dahil TÜM cache temizlenir.
+    try { await vstRequest(c, "/purge", { method: "POST", body: "{}" }); } catch { /* eklenti /purge yoksa atla */ }
     // Taze durum kaydı (buton/rozet güncel sürümü göstersin).
     const status = await getVstStatus(c);
     await setChannelSettings(tid, channelId, {
