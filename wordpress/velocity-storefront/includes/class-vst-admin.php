@@ -31,7 +31,7 @@ class VST_Admin {
 		'appearance' => 'Görünüm',
 		'content'    => 'İçerik',
 		'tools'      => 'Ürün Araçları',
-		'merchant'   => 'Merchant',
+		'merchant'   => 'XML Feedleri',
 		'setup'      => 'Kurulum',
 	);
 
@@ -767,7 +767,11 @@ JS;
 
 		$plugin = VST_Plugin::instance();
 		$st     = ( $plugin && $plugin->settings ) ? $plugin->settings->all() : array();
-		$on     = ! empty( $st['merchant_enabled'] );
+		// Checkbox GERÇEK etkin durumu yansıtsın (VST_Merchant::config varsayılanı AÇIK). Eskiden all()'ın false
+		// varsayılanı okunuyordu → kutu boş görünüp kaydedilince feed KAPANIYOR ve adres 404 dönüyordu.
+		$on     = ( $plugin && ! empty( $plugin->merchant ) && method_exists( $plugin->merchant, 'config' ) )
+			? (bool) ( $plugin->merchant->config()['enabled'] ?? true )
+			: ( ! isset( $st['merchant_enabled'] ) || ! empty( $st['merchant_enabled'] ) );
 		$gcat   = isset( $st['merchant_google_category'] ) ? (string) $st['merchant_google_category'] : '';
 		$brand  = isset( $st['merchant_brand_fallback'] ) ? (string) $st['merchant_brand_fallback'] : '';
 
@@ -776,8 +780,8 @@ JS;
 		echo '<input type="hidden" name="action" value="vst_save_merchant">';
 
 		$this->card_open(
-			__( 'Google Merchant Beslemesi', 'velocity-storefront' ),
-			__( 'Ürünlerinizi Google Alışveriş\'e gönderen ürün akışı. Aşağıdaki alanlar, üründe karşılığı boş olduğunda kullanılacak varsayılanlardır.', 'velocity-storefront' )
+			__( 'Google Merchant Ürün Akışı (XML)', 'velocity-storefront' ),
+			__( 'Ürünlerinizi Google Alışveriş\'e gönderen XML ürün akışı (Akakçe yakında). Feed CANLIDIR: adres her açıldığında güncel ürünlerle üretilir — ayrı "yenile" gerekmez. Aşağıdaki alanlar, üründe karşılığı boş olduğunda kullanılacak varsayılanlardır.', 'velocity-storefront' )
 		);
 		echo '<table class="form-table" role="presentation"><tbody>';
 
@@ -825,15 +829,20 @@ JS;
 			: '';
 		if ( '' !== $feed_url ) {
 			printf(
-				'<p><input type="text" class="large-text code" readonly onfocus="this.select()" value="%s"></p>',
-				esc_attr( $feed_url )
+				'<p style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="text" class="large-text code" readonly onfocus="this.select()" value="%1$s" style="flex:1;min-width:280px">'
+				. '<a class="button" href="%1$s" target="_blank" rel="noopener">%2$s</a></p>',
+				esc_attr( $feed_url ),
+				esc_html__( 'Feed\'i Görüntüle', 'velocity-storefront' )
 			);
+			if ( ! $on ) {
+				echo '<p class="description" style="color:#b32d2e">' . esc_html__( 'Uyarı: Besleme KAPALI — bu adres şu an 404 döner. Yukarıdan "etkinleştir"i işaretleyip kaydedin.', 'velocity-storefront' ) . '</p>';
+			}
 		} else {
 			echo '<p class="vst-empty">' . esc_html__( 'Akış anahtarı henüz yok — Velocity SaaS panelinden üretilecek.', 'velocity-storefront' ) . '</p>';
 		}
 		$this->card_close();
 
-		submit_button( __( 'Merchant Ayarlarını Kaydet', 'velocity-storefront' ) );
+		submit_button( __( 'XML Feed Ayarlarını Kaydet', 'velocity-storefront' ) );
 		echo '</form>';
 
 		echo '</div>'; // panel
