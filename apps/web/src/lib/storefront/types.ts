@@ -15,7 +15,7 @@ export interface KitColors {
 export interface StoreCard {
   preset: "bordered" | "shadow" | "minimal" | "boxed";
   imageFit: "contain" | "cover"; // görsel: içe sığdır (kırpmaz) / doldur (kırpar)
-  align: "left" | "center";      // metin hizası
+  align: "left" | "center" | "right";      // metin hizası
   button: "always" | "hover";    // sepete-ekle butonu: hep görünür / hover'da beliren
 }
 

@@ -271,9 +271,9 @@ function vt_card_conf() {
 	);
 	$p = $presets[ $preset ];
 	$p['img_fit'] = ( ( $c['imageFit'] ?? '' ) === 'cover' ) ? 'cover' : 'contain';
-	$p['align']   = ( ( $c['align'] ?? '' ) === 'center' ) ? 'center' : 'left';
+	$p['align']   = in_array( ( $c['align'] ?? '' ), array( 'center', 'right' ), true ) ? $c['align'] : 'left';
 	$p['btn_op']  = ( ( $c['button'] ?? '' ) === 'hover' ) ? '0' : '1';
-	// Sabit-genişlikli yıldız bloğu text-align:center ile ortalanmaz → merkez hizada margin-inline:auto ile ortala.
-	$p['star_mi'] = ( 'center' === $p['align'] ) ? 'auto' : '0';
+	// Sabit-genişlikli yıldız bloğu text-align ile hizalanmaz → merkez=iki yan auto, sağ=sol auto (sağa iter).
+	$p['star_mi'] = ( 'center' === $p['align'] ) ? 'auto' : ( ( 'right' === $p['align'] ) ? 'auto 0' : '0' );
 	return $p;
 }

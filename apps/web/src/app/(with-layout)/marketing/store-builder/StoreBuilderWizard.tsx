@@ -547,7 +547,7 @@ export function StoreBuilderWizard({ channels, facets, categories }: { channels:
                 </div>
                 <div className="mt-3 grid gap-3 sm:grid-cols-3">
                   <Field label="Görsel Oturma"><SearchSelect value={card.imageFit} onChange={(v) => uCard({ imageFit: (v as StoreCard["imageFit"]) || "contain" })} options={[{ value: "contain", label: "İçe sığdır (kırpmaz)" }, { value: "cover", label: "Doldur (kırpar)" }]} /></Field>
-                  <Field label="Metin Hizası"><SearchSelect value={card.align} onChange={(v) => uCard({ align: (v as StoreCard["align"]) || "left" })} options={[{ value: "left", label: "Sol" }, { value: "center", label: "Orta" }]} /></Field>
+                  <Field label="Metin Hizası"><SearchSelect value={card.align} onChange={(v) => uCard({ align: (v as StoreCard["align"]) || "left" })} options={[{ value: "left", label: "Sol" }, { value: "center", label: "Orta" }, { value: "right", label: "Sağ" }]} /></Field>
                   <Field label="Sepete Ekle Butonu"><SearchSelect value={card.button} onChange={(v) => uCard({ button: (v as StoreCard["button"]) || "always" })} options={[{ value: "always", label: "Hep görünür" }, { value: "hover", label: "Hover'da beliren" }]} /></Field>
                 </div>
               </>

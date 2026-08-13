@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits";
 import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
+import { DEFAULT_CARD, type StoreCard } from "@/lib/storefront/types";
 import { getDesignInfo, saveBrandKit } from "./actions";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
@@ -28,13 +29,14 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [plugin, setPlugin] = React.useState<Plugin | null>(null);
   const [kit, setKit] = React.useState<BrandKit>({});
+  const [card, setCard] = React.useState<StoreCard>(DEFAULT_CARD);
   const [saving, setSaving] = React.useState(false);
   const [rechecking, setRechecking] = React.useState(false);
 
   const load = React.useCallback((first = false) => {
     if (!first) setRechecking(true);
     getDesignInfo(channelId).then((r) => {
-      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) setKit(r.brandKit ?? {}); }
+      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setCard(r.card ?? DEFAULT_CARD); } }
       else toast.error(r.error ?? "Yüklenemedi");
     }).catch(() => {}).finally(() => { setLoading(false); setRechecking(false); });
   }, [channelId]);
@@ -43,12 +45,13 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const save = async () => {
     setSaving(true);
     try {
-      const r = await saveBrandKit(channelId, kit);
+      const r = await saveBrandKit(channelId, kit, card);
       if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
-      toast.success(r.pushed ? "Marka kiti kaydedildi ve siteye uygulandı." : "Kaydedildi (siteye push edilemedi — eklenti/kimlik).");
+      toast.success(r.pushed ? "Tasarım kaydedildi ve siteye uygulandı." : "Kaydedildi (siteye push edilemedi — eklenti/kimlik).");
     } catch { toast.error("Kaydetme hatası"); }
     finally { setSaving(false); }
   };
+  const uCard = (patch: Partial<StoreCard>) => setCard((c) => ({ ...c, ...patch }));
 
   if (loading) return <div className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yükleniyor…</div>;
 
@@ -145,9 +148,76 @@ export function DesignTab({ channelId }: { channelId: string }) {
         </div>
       </div>
 
+      {/* Ürün Kartı Tasarımı + canlı önizleme */}
+      <div className="space-y-3 border-t pt-4">
+        <Label className="flex items-center gap-1.5"><Palette className="size-4" /> Ürün Kartı Tasarımı</Label>
+        <div className="grid gap-4 md:grid-cols-[1fr_auto]">
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">Kart stili</span>
+              <div className="flex flex-wrap gap-2">
+                {([["bordered", "Çerçeveli"], ["shadow", "Gölgeli"], ["minimal", "Sade"], ["boxed", "Kutulu"]] as const).map(([v, l]) => (
+                  <Button key={v} type="button" size="sm" variant={card.preset === v ? "default" : "outline"} onClick={() => uCard({ preset: v })}>{l}</Button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">Metin hizası</span>
+              <div className="flex flex-wrap gap-2">
+                {([["left", "Sol"], ["center", "Orta"], ["right", "Sağ"]] as const).map(([v, l]) => (
+                  <Button key={v} type="button" size="sm" variant={card.align === v ? "default" : "outline"} onClick={() => uCard({ align: v })}>{l}</Button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">Görsel</span>
+              <div className="flex flex-wrap gap-2">
+                {([["contain", "İçe sığdır"], ["cover", "Doldur (kırpar)"]] as const).map(([v, l]) => (
+                  <Button key={v} type="button" size="sm" variant={card.imageFit === v ? "default" : "outline"} onClick={() => uCard({ imageFit: v })}>{l}</Button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-xs text-muted-foreground">Sepete ekle butonu</span>
+              <div className="flex flex-wrap gap-2">
+                {([["always", "Hep görünür"], ["hover", "Hover'da"]] as const).map(([v, l]) => (
+                  <Button key={v} type="button" size="sm" variant={card.button === v ? "default" : "outline"} onClick={() => uCard({ button: v })}>{l}</Button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <CardPreview card={card} accent={kit.accent || BRAND_PALETTES.find((p) => p.id === selected)?.accent || "#b0885f"} />
+        </div>
+        <p className="text-xs text-muted-foreground">Bu ayar tüm ürün kartlarına (kategori, arama, ana sayfa vitrinleri) uygulanır. Önizleme kaydetmeden değişikliği gösterir.</p>
+      </div>
+
       <div className="flex justify-end border-t pt-4">
         <Button onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Palette className="size-4" />} Kaydet ve Siteye Uygula</Button>
       </div>
+    </div>
+  );
+}
+
+/** Ürün kartı canlı önizlemesi — kart ayarları + vurgu rengiyle (temayla aynı preset mantığı). */
+function CardPreview({ card, accent }: { card: StoreCard; accent: string }) {
+  const CP: Record<StoreCard["preset"], React.CSSProperties> = {
+    bordered: { background: "#fff", border: "1px solid #e9ebee", boxShadow: "none", borderRadius: 12, padding: 14 },
+    shadow: { background: "#fff", border: "1px solid transparent", boxShadow: "0 8px 24px rgba(0,0,0,.08)", borderRadius: 12, padding: 14 },
+    minimal: { background: "transparent", border: "1px solid transparent", boxShadow: "none", borderRadius: 8, padding: 8 },
+    boxed: { background: "#f5f6f7", border: "1px solid transparent", boxShadow: "none", borderRadius: 12, padding: 14 },
+  };
+  const btnMargin = card.align === "center" ? "0 auto" : card.align === "right" ? "0 0 0 auto" : "0";
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div style={{ ...CP[card.preset], width: 180, textAlign: card.align }}>
+        <div style={{ aspectRatio: "1 / 1", background: "#eef0f2", borderRadius: 8, overflow: "hidden", marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <span style={{ fontSize: 10, color: "#9aa0a6" }}>{card.imageFit === "cover" ? "görsel: doldur" : "görsel: içe sığdır"}</span>
+        </div>
+        <div style={{ fontSize: 12.5, fontWeight: 600, color: "#1f2328", lineHeight: 1.3 }}>Örnek Ürün Adı</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: accent, marginTop: 2 }}>₺199,90</div>
+        <button type="button" style={{ display: "block", margin: btnMargin, marginTop: 8, background: accent, color: "#fff", border: 0, borderRadius: 8, padding: "6px 14px", fontSize: 12, fontWeight: 600, cursor: "default", opacity: card.button === "hover" ? 0.45 : 1 }}>Sepete Ekle</button>
+      </div>
+      <span className="text-[11px] text-muted-foreground">{card.button === "hover" ? "(buton hover'da belirir)" : "önizleme"}</span>
     </div>
   );
 }

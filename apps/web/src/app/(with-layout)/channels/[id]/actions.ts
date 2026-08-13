@@ -29,6 +29,7 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
+import { DEFAULT_CARD, type StoreCard } from "@/lib/storefront/types";
 import { smartRequest } from "@/lib/smartstore/client";
 
 /** SmartStore OrderStatusId → Woo benzeri durum slug'ı (ortak durum etiketleri/filtresi çalışsın diye). */
@@ -524,7 +525,7 @@ export async function detectVelocityPlugin(channelId: string): Promise<{ ok: boo
 }
 
 /** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti. */
-export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; error?: string }> {
+export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; card?: StoreCard; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
@@ -534,11 +535,12 @@ export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; p
   await setChannelSettings(tid, channelId, {
     velocityPlugin: { installed: status.installed, version: status.version, wcActive: status.wcActive, elementor: status.elementor, theme: status.theme, checkedAt: new Date().toISOString() },
   });
-  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {} };
+  const design = (ch.settings?.design as { card?: StoreCard } | undefined) ?? undefined;
+  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, card: design?.card ?? DEFAULT_CARD };
 }
 
-/** Marka kitini kaydet + plugin'e (velocity/v1/settings brand_kit) renkleri push et. */
-export async function saveBrandKit(channelId: string, kit: BrandKit): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
+/** Marka kitini (+ opsiyonel ürün kartı tasarımını) kaydet + plugin'e (velocity/v1/settings) push et. */
+export async function saveBrandKit(channelId: string, kit: BrandKit, card?: StoreCard): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const clip = (v?: string) => (v ? String(v).slice(0, 9) : undefined);
@@ -547,12 +549,23 @@ export async function saveBrandKit(channelId: string, kit: BrandKit): Promise<{ 
     template: kit.template ? String(kit.template).slice(0, 40) : undefined,
     accent: clip(kit.accent), primary: clip(kit.primary), bg: clip(kit.bg), text: clip(kit.text),
   };
-  await setChannelSettings(tid, channelId, { brandKit: clean });
+  // Ürün kartı tasarımını beyaz-liste ile temizle (tema/eklenti sözleşmesindeki değerler).
+  const cleanCard: StoreCard | undefined = card ? {
+    preset: (["bordered", "shadow", "minimal", "boxed"] as const).includes(card.preset as never) ? card.preset : "bordered",
+    imageFit: card.imageFit === "cover" ? "cover" : "contain",
+    align: (["left", "center", "right"] as const).includes(card.align as never) ? card.align : "left",
+    button: card.button === "hover" ? "hover" : "always",
+  } : undefined;
+  const ch = await getChannel(tid, channelId);
+  await setChannelSettings(tid, channelId, {
+    brandKit: clean,
+    ...(cleanCard ? { design: { ...((ch?.settings?.design as Record<string, unknown>) ?? {}), card: cleanCard } } : {}),
+  });
   let pushed = false;
   const c = await cred(channelId);
   if (c) {
     try {
-      const r = await vstRequest(c, "/settings", { method: "POST", body: JSON.stringify({ brand_kit: resolveKitColors(clean) }) });
+      const r = await vstRequest(c, "/settings", { method: "POST", body: JSON.stringify({ brand_kit: resolveKitColors(clean), ...(cleanCard ? { card_design: cleanCard } : {}) }) });
       pushed = r.ok;
     } catch { pushed = false; }
   }

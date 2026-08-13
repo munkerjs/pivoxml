@@ -170,7 +170,7 @@ class VST_Settings {
 		return array(
 			'preset'   => $pick( $raw['preset'] ?? '', array( 'bordered', 'shadow', 'minimal', 'boxed' ), 'bordered' ),
 			'imageFit' => $pick( $raw['imageFit'] ?? '', array( 'contain', 'cover' ), 'contain' ),
-			'align'    => $pick( $raw['align'] ?? '', array( 'left', 'center' ), 'left' ),
+			'align'    => $pick( $raw['align'] ?? '', array( 'left', 'center', 'right' ), 'left' ),
 			'button'   => $pick( $raw['button'] ?? '', array( 'always', 'hover' ), 'always' ),
 		);
 	}

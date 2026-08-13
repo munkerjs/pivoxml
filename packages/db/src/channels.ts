@@ -31,6 +31,9 @@ export interface ChannelSettings {
   velocityPlugin?: { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; theme?: string; checkedAt?: string };
   /** Site tasarımı: seçili marka kiti (palet id) + şablon stili + özelleştirilmiş renkler. */
   brandKit?: { kitId?: string; template?: string; accent?: string; primary?: string; bg?: string; text?: string };
+  /** Kanal başına kalıcı tasarım ayarları (Tasarım sekmesi): ürün kartı + (ileride) blok düzeni/hizalama/mobil.
+   *  `Record<string, unknown>`: db paketi SaaS/storefront tiplerine bağımlı olmasın (actions.ts cast eder). */
+  design?: Record<string, unknown>;
   /** AI Mağaza Kurucu'da bu siteye uygulanan son yapılandırma (blueprint JSON) — sihirbaza dönüp
    *  tema rengi/font/menü vb. düzenlenip yeniden uygulanabilir. `unknown`: db bağımlılığı SaaS tipine sızmasın. */
   storeBlueprint?: unknown;
