@@ -434,6 +434,20 @@ class VST_Settings {
 			$cur['card_qty'] = (bool) $request->get_param( 'card_qty' );
 		}
 
+		// --- "Ürünü Yapay Zekâya Sor" (shortcode [velocity_ask_ai] + ürün sayfası) — iletilecek metin panelden ---
+		$ai = $request->get_param( 'ask_ai' );
+		if ( is_array( $ai ) ) {
+			$cur['ask_ai'] = array(
+				'enabled' => ! isset( $ai['enabled'] ) || ! empty( $ai['enabled'] ),
+				'auto'    => ! isset( $ai['auto'] ) || ! empty( $ai['auto'] ),
+				'heading' => isset( $ai['heading'] ) ? sanitize_text_field( (string) $ai['heading'] ) : '',
+				'prompt'  => isset( $ai['prompt'] ) ? sanitize_textarea_field( (string) $ai['prompt'] ) : '',
+				'tools'   => ( isset( $ai['tools'] ) && is_array( $ai['tools'] ) )
+					? array_values( array_intersect( array( 'chatgpt', 'claude', 'perplexity', 'gemini' ), array_map( 'sanitize_key', $ai['tools'] ) ) )
+					: array( 'chatgpt', 'claude', 'perplexity', 'gemini' ),
+			);
+		}
+
 		// --- Merchant feed alanları (feed verisi ayrı option'da: vst_merchant) ---
 		if ( null !== $request->get_param( 'merchant_enabled' ) ) {
 			$cur['merchant_enabled'] = (bool) $request->get_param( 'merchant_enabled' );

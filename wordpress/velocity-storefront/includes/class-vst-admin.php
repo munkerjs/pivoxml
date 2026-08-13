@@ -630,6 +630,57 @@ JS;
 
 		$this->card_close();
 
+		// --- "Ürünü Yapay Zekâya Sor" ---
+		$all_st  = $settings ? $settings->all() : array();
+		$ai      = ( isset( $all_st['ask_ai'] ) && is_array( $all_st['ask_ai'] ) ) ? $all_st['ask_ai'] : array();
+		$ai_on   = ! isset( $ai['enabled'] ) || ! empty( $ai['enabled'] );
+		$ai_auto = ! isset( $ai['auto'] ) || ! empty( $ai['auto'] );
+		$ai_head = isset( $ai['heading'] ) ? (string) $ai['heading'] : '';
+		$ai_tpl  = ( isset( $ai['prompt'] ) && '' !== trim( (string) $ai['prompt'] ) ) ? (string) $ai['prompt'] : VST_Ask_AI::DEFAULT_PROMPT;
+		$ai_tool = ( isset( $ai['tools'] ) && is_array( $ai['tools'] ) && $ai['tools'] ) ? $ai['tools'] : array( 'chatgpt', 'claude', 'perplexity', 'gemini' );
+		$tool_lbl = array( 'chatgpt' => 'ChatGPT', 'claude' => 'Claude', 'perplexity' => 'Perplexity', 'gemini' => 'Gemini' );
+
+		$this->card_open(
+			__( 'Ürünü Yapay Zekâya Sor', 'velocity-storefront' ),
+			__( 'Ürün sayfasına ChatGPT / Claude / Perplexity / Gemini butonları ekler; müşteri tek tıkla ürünü yapay zekâya sorabilir. İstediğiniz sayfaya <code>[velocity_ask_ai]</code> kısa kodunu da koyabilirsiniz (belirli bir ürün için <code>[velocity_ask_ai id="123"]</code>).', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
+
+		echo '<tr><th>' . esc_html__( 'Durum', 'velocity-storefront' ) . '</th><td>';
+		printf( '<label><input type="checkbox" name="vst_ai_enabled" value="1"%s> %s</label><br>', checked( $ai_on, true, false ), esc_html__( 'Özelliği etkinleştir', 'velocity-storefront' ) );
+		printf( '<label><input type="checkbox" name="vst_ai_auto" value="1"%s> %s</label>', checked( $ai_auto, true, false ), esc_html__( 'Ürün sayfasına otomatik ekle (fiyatın altına)', 'velocity-storefront' ) );
+		echo '<p class="description">' . esc_html__( 'Otomatik ekleme kapalıyken yalnız kısa kodu koyduğunuz yerde görünür.', 'velocity-storefront' ) . '</p>';
+		echo '</td></tr>';
+
+		printf(
+			'<tr><th><label for="vst_ai_heading">%s</label></th><td><input type="text" id="vst_ai_heading" name="vst_ai_heading" value="%s" class="regular-text" placeholder="%s"></td></tr>',
+			esc_html__( 'Başlık', 'velocity-storefront' ),
+			esc_attr( $ai_head ),
+			esc_attr__( 'Bu ürünü yapay zekâya sor', 'velocity-storefront' )
+		);
+
+		echo '<tr><th><label for="vst_ai_prompt">' . esc_html__( 'İletilecek metin (prompt)', 'velocity-storefront' ) . '</label></th><td>';
+		printf( '<textarea id="vst_ai_prompt" name="vst_ai_prompt" rows="4" class="large-text code">%s</textarea>', esc_textarea( $ai_tpl ) );
+		echo '<p class="description">' . wp_kses(
+			__( 'Yapay zekâya gönderilecek soru. Yer tutucular otomatik doldurulur: <code>{ad}</code> ürün adı, <code>{fiyat}</code> güncel fiyat, <code>{url}</code> ürün bağlantısı, <code>{sku}</code> stok kodu, <code>{aciklama}</code> kısa açıklama, <code>{site}</code> mağaza adı.', 'velocity-storefront' ),
+			array( 'code' => array() )
+		) . '</p>';
+		echo '</td></tr>';
+
+		echo '<tr><th>' . esc_html__( 'Gösterilecek araçlar', 'velocity-storefront' ) . '</th><td>';
+		foreach ( $tool_lbl as $key => $lbl ) {
+			printf(
+				'<label style="margin-right:14px"><input type="checkbox" name="vst_ai_tools[]" value="%s"%s> %s</label>',
+				esc_attr( $key ),
+				checked( in_array( $key, $ai_tool, true ), true, false ),
+				esc_html( $lbl )
+			);
+		}
+		echo '</td></tr>';
+
+		echo '</tbody></table>';
+		$this->card_close();
+
 		submit_button( __( 'İçeriği Kaydet', 'velocity-storefront' ) );
 		echo '</form>';
 
@@ -862,6 +913,17 @@ JS;
 			$raw = isset( $_POST['vst_policy_tabs'] ) ? wp_unslash( $_POST['vst_policy_tabs'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitize_policy_tabs içinde başlık/içerik temizleniyor.
 
 			$st['policy_tabs'] = VST_Settings::sanitize_policy_tabs( $raw, isset( $st['policy_tabs'] ) ? $st['policy_tabs'] : array() );
+
+			// "Ürünü Yapay Zekâya Sor" alanları.
+			$tools_in  = isset( $_POST['vst_ai_tools'] ) && is_array( $_POST['vst_ai_tools'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['vst_ai_tools'] ) ) : array();
+			$tools_ok  = array_values( array_intersect( array( 'chatgpt', 'claude', 'perplexity', 'gemini' ), $tools_in ) );
+			$st['ask_ai'] = array(
+				'enabled' => isset( $_POST['vst_ai_enabled'] ),
+				'auto'    => isset( $_POST['vst_ai_auto'] ),
+				'heading' => isset( $_POST['vst_ai_heading'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_ai_heading'] ) ) : '',
+				'prompt'  => isset( $_POST['vst_ai_prompt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['vst_ai_prompt'] ) ) : '',
+				'tools'   => $tools_ok ? $tools_ok : array( 'chatgpt', 'claude', 'perplexity', 'gemini' ),
+			);
 
 			update_option( VST_Settings::OPTION, $st, false );
 			if ( class_exists( 'VST_Cache' ) ) {

@@ -1,16 +1,28 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits";
+import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
 import { getDesignInfo, saveBrandKit } from "./actions";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
+
+/** Basit sürüm karşılaştırması (semver benzeri). <0: a eski, 0: eşit, >0: a yeni. */
+function cmpVer(a: string, b: string): number {
+  const pa = a.split(".").map((n) => parseInt(n, 10) || 0);
+  const pb = b.split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
 
 export function DesignTab({ channelId }: { channelId: string }) {
   const [loading, setLoading] = React.useState(true);
@@ -41,6 +53,8 @@ export function DesignTab({ channelId }: { channelId: string }) {
   if (loading) return <div className="flex items-center gap-2 py-8 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Yükleniyor…</div>;
 
   const selected = kit.kitId ?? BRAND_PALETTES[0].id;
+  const latest = VELOCITY_PLUGIN_VERSION;
+  const outdated = !!(plugin?.installed && plugin.version && cmpVer(plugin.version, latest) < 0);
 
   return (
     <div className="space-y-5">
@@ -69,6 +83,28 @@ export function DesignTab({ channelId }: { channelId: string }) {
           </CardContent>
         </Card>
       )}
+
+      {/* Eklenti indirme — pivoxml sunucusundan HER ZAMAN en güncel sürüm (velocityPluginZipUrl ile aynı yol). */}
+      <Card className={outdated ? "border-primary/40 bg-primary/5" : undefined}>
+        <CardContent className="flex flex-wrap items-center gap-3 py-3 text-sm">
+          <Download className="size-5 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <div className="font-medium">Velocity Storefront eklentisi — en güncel: v{latest}</div>
+            <div className="text-xs text-muted-foreground">
+              {plugin?.installed
+                ? outdated
+                  ? `Sitede v${plugin.version} kurulu — yeni sürüm mevcut, indirip güncelleyin.`
+                  : `Sitede güncel sürüm kurulu (v${plugin.version}).`
+                : "Zip'i indirip WordPress → Eklentiler → Yeni Ekle → Eklenti Yükle ile kurun."}
+            </div>
+          </div>
+          <Button asChild variant={outdated || !plugin?.installed ? "default" : "outline"} size="sm" className="ml-auto">
+            <a href={`/wp/velocity-storefront-${latest}.zip`} download>
+              <Download className="size-4" /> Eklentiyi indir (v{latest})
+            </a>
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* Palet seçimi */}
       <div className="space-y-2">
