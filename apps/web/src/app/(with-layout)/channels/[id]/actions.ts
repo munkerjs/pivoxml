@@ -29,7 +29,7 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
-import { DEFAULT_CARD, type StoreCard } from "@/lib/storefront/types";
+import { DEFAULT_BUNDLE_STYLE, type BundleStyle } from "@/lib/storefront/types";
 import { smartRequest } from "@/lib/smartstore/client";
 
 /** SmartStore OrderStatusId → Woo benzeri durum slug'ı (ortak durum etiketleri/filtresi çalışsın diye). */
@@ -538,8 +538,22 @@ export async function detectVelocityPlugin(channelId: string): Promise<{ ok: boo
   return { ok: true, status };
 }
 
-/** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti. */
-export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; card?: StoreCard; error?: string }> {
+/** Adet-paketi görünüm ayarını beyaz-liste + HEX doğrulamasıyla temizle (renk boşsa = varsayılan). */
+function cleanBundleStyle(b: Partial<BundleStyle> | undefined): BundleStyle {
+  const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{3,8}$/.test(v.trim()) ? v.trim() : "");
+  const flag = (v: unknown) => v !== false; // gönderilmeyen/true = açık (geri uyumlu)
+  const src = b ?? {};
+  return {
+    showUnit: flag(src.showUnit), showSave: flag(src.showSave), showPct: flag(src.showPct),
+    showCompare: flag(src.showCompare), showBadge: flag(src.showBadge),
+    cardBg: hex(src.cardBg), cardBorder: hex(src.cardBorder), selBg: hex(src.selBg), selBorder: hex(src.selBorder),
+    heading: hex(src.heading), qty: hex(src.qty), price: hex(src.price), unit: hex(src.unit), save: hex(src.save),
+    compare: hex(src.compare), badgeBg: hex(src.badgeBg), badgeText: hex(src.badgeText), pctBg: hex(src.pctBg), pctText: hex(src.pctText),
+  };
+}
+
+/** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti + adet-paketi görünümü. */
+export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; bundle?: BundleStyle; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
@@ -549,12 +563,13 @@ export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; p
   await setChannelSettings(tid, channelId, {
     velocityPlugin: { installed: status.installed, version: status.version, wcActive: status.wcActive, elementor: status.elementor, theme: status.theme, checkedAt: new Date().toISOString() },
   });
-  const design = (ch.settings?.design as { card?: StoreCard } | undefined) ?? undefined;
-  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, card: design?.card ?? DEFAULT_CARD };
+  const design = (ch.settings?.design as { bundle?: Partial<BundleStyle> } | undefined) ?? undefined;
+  const bundle = design?.bundle ? cleanBundleStyle(design.bundle) : DEFAULT_BUNDLE_STYLE;
+  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, bundle };
 }
 
-/** Marka kitini (+ opsiyonel ürün kartı tasarımını) kaydet + plugin'e (velocity/v1/settings) push et. */
-export async function saveBrandKit(channelId: string, kit: BrandKit, card?: StoreCard): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
+/** Marka kitini (+ opsiyonel adet-paketi görünümünü) kaydet + plugin'e (velocity/v1/settings) push et. */
+export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: BundleStyle): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const clip = (v?: string) => (v ? String(v).slice(0, 9) : undefined);
@@ -563,23 +578,17 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, card?: Stor
     template: kit.template ? String(kit.template).slice(0, 40) : undefined,
     accent: clip(kit.accent), primary: clip(kit.primary), bg: clip(kit.bg), text: clip(kit.text),
   };
-  // Ürün kartı tasarımını beyaz-liste ile temizle (tema/eklenti sözleşmesindeki değerler).
-  const cleanCard: StoreCard | undefined = card ? {
-    preset: (["bordered", "shadow", "minimal", "boxed"] as const).includes(card.preset as never) ? card.preset : "bordered",
-    imageFit: card.imageFit === "cover" ? "cover" : "contain",
-    align: (["left", "center", "right"] as const).includes(card.align as never) ? card.align : "left",
-    button: card.button === "hover" ? "hover" : "always",
-  } : undefined;
+  const cleanBundle = bundle ? cleanBundleStyle(bundle) : undefined;
   const ch = await getChannel(tid, channelId);
   await setChannelSettings(tid, channelId, {
     brandKit: clean,
-    ...(cleanCard ? { design: { ...((ch?.settings?.design as Record<string, unknown>) ?? {}), card: cleanCard } } : {}),
+    ...(cleanBundle ? { design: { ...((ch?.settings?.design as Record<string, unknown>) ?? {}), bundle: cleanBundle } } : {}),
   });
   let pushed = false;
   const c = await cred(channelId);
   if (c) {
     try {
-      const r = await vstRequest(c, "/settings", { method: "POST", body: JSON.stringify({ brand_kit: resolveKitColors(clean), ...(cleanCard ? { card_design: cleanCard } : {}) }) });
+      const r = await vstRequest(c, "/settings", { method: "POST", body: JSON.stringify({ brand_kit: resolveKitColors(clean), ...(cleanBundle ? { bundle_style: cleanBundle } : {}) }) });
       pushed = r.ok;
     } catch { pushed = false; }
   }

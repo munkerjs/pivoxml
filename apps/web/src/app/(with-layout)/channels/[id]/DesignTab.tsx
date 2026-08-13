@@ -1,14 +1,16 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits";
 import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
+import { DEFAULT_BUNDLE_STYLE, type BundleStyle } from "@/lib/storefront/types";
 import { getDesignInfo, saveBrandKit } from "./actions";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
@@ -28,22 +30,25 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const [loading, setLoading] = React.useState(true);
   const [plugin, setPlugin] = React.useState<Plugin | null>(null);
   const [kit, setKit] = React.useState<BrandKit>({});
+  const [bundle, setBundle] = React.useState<BundleStyle>(DEFAULT_BUNDLE_STYLE);
   const [saving, setSaving] = React.useState(false);
   const [rechecking, setRechecking] = React.useState(false);
 
   const load = React.useCallback((first = false) => {
     if (!first) setRechecking(true);
     getDesignInfo(channelId).then((r) => {
-      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) setKit(r.brandKit ?? {}); }
+      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setBundle(r.bundle ?? DEFAULT_BUNDLE_STYLE); } }
       else toast.error(r.error ?? "Yüklenemedi");
     }).catch(() => {}).finally(() => { setLoading(false); setRechecking(false); });
   }, [channelId]);
   React.useEffect(() => { load(true); }, [load]);
 
+  const uBundle = (patch: Partial<BundleStyle>) => setBundle((b) => ({ ...b, ...patch }));
+
   const save = async () => {
     setSaving(true);
     try {
-      const r = await saveBrandKit(channelId, kit);
+      const r = await saveBrandKit(channelId, kit, bundle);
       if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
       toast.success(r.pushed ? "Tasarım kaydedildi ve siteye uygulandı." : "Kaydedildi (siteye push edilemedi — eklenti/kimlik).");
     } catch { toast.error("Kaydetme hatası"); }
@@ -146,16 +151,53 @@ export function DesignTab({ channelId }: { channelId: string }) {
         </div>
       </div>
 
-      {/* Adet-Paketi Widget'ı — canlı önizleme (marka rengiyle boyanır) */}
+      {/* Adet-Paketi Widget'ı — görünüm ayarları (göster/gizle + renkler) + canlı önizleme */}
       <div className="space-y-3 border-t pt-4">
-        <Label className="flex items-center gap-1.5"><Boxes className="size-4" /> Adet-Paketi Widget'ı — Önizleme</Label>
+        <Label className="flex items-center gap-1.5"><Boxes className="size-4" /> Adet-Paketi Widget'ı — Görünüm & Renkler</Label>
         <p className="text-xs text-muted-foreground">
-          Ürünlerine tanımladığın <strong>adet-paketi teklifi</strong> ürün detayında böyle görünür. Yukarıda seçtiğin
-          <strong> marka rengiyle</strong> canlı boyanır — rengi değiştir, önizleme anında güncellensin. Kademeleri
-          (adet / fiyat / rozet) her ürün için <strong>Ürün detayı → Adet Listesi</strong>'nden ayarlarsın.
+          Ürün detayındaki <strong>adet-paketi teklifinin</strong> hangi fiyat alanlarının görüneceğini ve tüm renklerini ayarla.
+          Renk kutusu <strong>boş = varsayılan/palet</strong>. Değişiklikler sağdaki önizlemeye anında yansır; <strong>sitede geçerli olması için</strong> eklentiyi en az v{latest}'e güncelle.
         </p>
-        <div className="max-w-sm">
-          <BundleWidgetPreview accent={accent} />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 space-y-4">
+            {/* Görünür alanlar */}
+            <div className="space-y-2">
+              <span className="text-xs font-medium text-muted-foreground">Görünür alanlar</span>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+                {TOGGLES.map((t) => (
+                  <label key={t.key} className="flex items-center gap-2 text-sm">
+                    <Switch checked={bundle[t.key]} onCheckedChange={(v) => uBundle({ [t.key]: v } as Partial<BundleStyle>)} /> {t.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+            {/* Renkler — gruplu */}
+            {(["Kart", "Yazılar", "Rozetler"] as const).map((grp) => (
+              <div key={grp} className="space-y-2">
+                <span className="text-xs font-medium text-muted-foreground">{grp} renkleri</span>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                  {COLOR_FIELDS.filter((f) => f.group === grp).map((f) => (
+                    <div key={f.key} className="space-y-1">
+                      <span className="text-[11px] text-muted-foreground">{f.label}</span>
+                      <div className="flex items-center gap-1.5">
+                        <input type="color" value={bColor(bundle[f.key]) || bundleDefault(f.key, accent)} onChange={(e) => uBundle({ [f.key]: e.target.value } as Partial<BundleStyle>)} className="size-8 shrink-0 cursor-pointer rounded border p-0.5" />
+                        <Input value={bundle[f.key]} onChange={(e) => uBundle({ [f.key]: e.target.value } as Partial<BundleStyle>)} placeholder="varsayılan" className="h-8 flex-1 font-mono text-[11px]" />
+                        {bundle[f.key] && <button type="button" onClick={() => uBundle({ [f.key]: "" } as Partial<BundleStyle>)} title="Varsayılana dön" className="shrink-0 text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* Canlı önizleme (sticky) */}
+          <div className="self-start lg:sticky lg:top-4 space-y-2">
+            <span className="text-xs uppercase tracking-wide text-muted-foreground">Canlı Önizleme</span>
+            <BundleWidgetPreview accent={accent} style={bundle} />
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              Kademe verisi (adet/fiyat) her ürün için <strong>Ürün detayı → Adet Listesi</strong>'nden; burada görünüm & renkler ayarlanır. Kademeye tıklayıp seçili durumu deneyebilirsin.
+            </p>
+          </div>
         </div>
       </div>
 
@@ -165,6 +207,40 @@ export function DesignTab({ channelId }: { channelId: string }) {
     </div>
   );
 }
+
+// Adet-paketi görünüm alan tanımları (Tasarım tabı kontrolleri + önizleme aynı listeyi kullanır).
+type BColorKey = "cardBg" | "cardBorder" | "selBg" | "selBorder" | "heading" | "qty" | "price" | "unit" | "save" | "compare" | "badgeBg" | "badgeText" | "pctBg" | "pctText";
+type BToggleKey = "showUnit" | "showSave" | "showPct" | "showCompare" | "showBadge";
+const TOGGLES: { key: BToggleKey; label: string }[] = [
+  { key: "showUnit", label: "Birim fiyat" },
+  { key: "showSave", label: "Kazanç (₺)" },
+  { key: "showPct", label: "% indirim" },
+  { key: "showCompare", label: "Eski fiyat" },
+  { key: "showBadge", label: "Rozet" },
+];
+const COLOR_FIELDS: { key: BColorKey; label: string; group: "Kart" | "Yazılar" | "Rozetler" }[] = [
+  { key: "cardBg", label: "Kart arka planı", group: "Kart" },
+  { key: "cardBorder", label: "Kart çerçevesi", group: "Kart" },
+  { key: "selBg", label: "Seçili arka plan", group: "Kart" },
+  { key: "selBorder", label: "Seçili çerçeve", group: "Kart" },
+  { key: "heading", label: "Başlık", group: "Yazılar" },
+  { key: "qty", label: "Adet", group: "Yazılar" },
+  { key: "price", label: "Fiyat", group: "Yazılar" },
+  { key: "unit", label: "Birim fiyat", group: "Yazılar" },
+  { key: "save", label: "Kazanç", group: "Yazılar" },
+  { key: "compare", label: "Eski fiyat", group: "Yazılar" },
+  { key: "badgeBg", label: "Rozet zemini", group: "Rozetler" },
+  { key: "badgeText", label: "Rozet yazısı", group: "Rozetler" },
+  { key: "pctBg", label: "İndirim zemini", group: "Rozetler" },
+  { key: "pctText", label: "İndirim yazısı", group: "Rozetler" },
+];
+const bColor = (v: string) => (/^#[0-9a-fA-F]{3,8}$/.test((v || "").trim()) ? v.trim() : "");
+// Varsayılan renkler (bundle.css ile aynı); boş alan bu renge döner, vurgu-türevleri accent alır.
+const bundleDefault = (key: BColorKey, accent: string): string => ({
+  cardBg: "#fbf8f4", cardBorder: "#e6e0d8", selBg: "#ffffff", selBorder: accent,
+  heading: "#222222", qty: "#222222", price: accent, unit: "#6b7280", save: "#7a6a56", compare: "#aaaaaa",
+  badgeBg: accent, badgeText: "#ffffff", pctBg: "#dcfce7", pctText: "#15803d",
+}[key]);
 
 // Örnek kademeler — gerçek tier verisi ürün bazında (Ürün detayı → Adet Listesi); burada temsilî.
 const PREVIEW_TIERS = [
@@ -177,36 +253,46 @@ const fmt2 = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2
 
 /**
  * Sitedeki `.vst-bundle` adet-paketi widget'ının birebir önizlemesi (class-vst-bundle.php render_widget + bundle.css).
- * Marka rengi CSS'e HEX olarak gömülür (yalnız #hex kabul edilir → <style> enjeksiyonu kapalı). Renk değişince canlı boyanır.
+ * Renkler + göster/gizle canlı uygulanır (inline stil → tema-bağımsız, enjeksiyonsuz). Boş renk = varsayılan (accent türevli).
  */
-function BundleWidgetPreview({ accent }: { accent: string }) {
+function BundleWidgetPreview({ accent, style }: { accent: string; style: BundleStyle }) {
   const [sel, setSel] = React.useState(1);
   const acc = /^#[0-9a-fA-F]{3,8}$/.test(accent.trim()) ? accent.trim() : "#b0885f";
+  const c = (k: BColorKey) => bColor(style[k]) || bundleDefault(k, acc);
   const baseUnit = PREVIEW_TIERS[0].price / PREVIEW_TIERS[0].qty;
   return (
-    <div className="vbp">
-      {/* eslint-disable-next-line react/no-danger -- accent HEX doğrulandı, statik güvenli stil */}
-      <style dangerouslySetInnerHTML={{ __html: vbpCss(acc) }} />
-      <div className="vbp-head">Çok Al Az Öde</div>
-      <div className="vbp-tiers">
+    <div style={{ background: "#fff", border: "1px solid #e6e0d8", borderRadius: 12, padding: 16 }}>
+      <div style={{ textAlign: "center", fontWeight: 800, letterSpacing: ".3px", textTransform: "uppercase", margin: "0 0 14px", color: c("heading"), fontSize: 14 }}>Çok Al Az Öde</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {PREVIEW_TIERS.map((t, i) => {
           const save = t.compare > t.price ? t.compare - t.price : 0;
           const unit = t.price / t.qty;
           const pct = unit < baseUnit ? Math.round((1 - unit / baseUnit) * 100) : 0;
-          const selected = i === sel;
+          const on = i === sel;
           return (
-            <button type="button" key={i} onClick={() => setSel(i)} className={`vbp-tier${selected ? " sel" : ""}`}>
-              {t.badge && <span className="vbp-badge">{t.badge}</span>}
-              <span className="vbp-main">
-                <span className="vbp-radio"><i /></span>
-                <span className="vbp-info">
-                  <span className="vbp-qty">{t.qty} ADET{pct > 0 && <span className="vbp-pct">%{pct} indirim</span>}</span>
-                  <span className="vbp-unit">{fmt2(unit)} ₺ / adet</span>
-                  {save > 0 && <span className="vbp-save">{fmtInt(save)} ₺ kazanç</span>}
+            <button type="button" key={i} onClick={() => setSel(i)} style={{
+              position: "relative", display: "block", width: "100%", textAlign: "left", borderRadius: 12, padding: "14px 16px",
+              cursor: "pointer", font: "inherit", transition: "border-color .15s, background .15s",
+              border: `2px solid ${on ? c("selBorder") : c("cardBorder")}`, background: on ? c("selBg") : c("cardBg"),
+            }}>
+              {style.showBadge && t.badge && (
+                <span style={{ position: "absolute", top: -11, right: 16, background: c("badgeBg"), color: c("badgeText"), fontSize: 12, fontWeight: 700, padding: "3px 12px", borderRadius: 6, whiteSpace: "nowrap" }}>{t.badge}</span>
+              )}
+              <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ width: 20, height: 20, borderRadius: "50%", border: `2px solid ${on ? c("selBorder") : "#cbb89f"}`, display: "inline-flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
+                  {on && <span style={{ width: 10, height: 10, borderRadius: "50%", background: c("selBorder") }} />}
                 </span>
-                <span className="vbp-price">
-                  <span className="vbp-now">{fmtInt(t.price)}₺</span>
-                  {t.compare > t.price && <span className="vbp-old">{fmtInt(t.compare)}₺</span>}
+                <span style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+                  <span style={{ fontWeight: 800, fontSize: 18, color: c("qty") }}>
+                    {t.qty} ADET
+                    {style.showPct && pct > 0 && <span style={{ display: "inline-block", marginLeft: 4, padding: "1px 7px", borderRadius: 999, background: c("pctBg"), color: c("pctText"), fontSize: 11, fontWeight: 700, verticalAlign: "middle" }}>%{pct} indirim</span>}
+                  </span>
+                  {style.showUnit && <span style={{ fontSize: 12.5, color: c("unit") }}>{fmt2(unit)} ₺ / adet</span>}
+                  {style.showSave && save > 0 && <span style={{ fontSize: 13, color: c("save") }}>{fmtInt(save)} ₺ kazanç</span>}
+                </span>
+                <span style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <span style={{ display: "block", fontWeight: 800, fontSize: 20, color: c("price") }}>{fmtInt(t.price)}₺</span>
+                  {style.showCompare && t.compare > t.price && <span style={{ display: "block", fontSize: 13, color: c("compare"), textDecoration: "line-through" }}>{fmtInt(t.compare)}₺</span>}
                 </span>
               </span>
             </button>
@@ -216,26 +302,3 @@ function BundleWidgetPreview({ accent }: { accent: string }) {
     </div>
   );
 }
-
-// bundle.css'ten uyarlandı, `.vbp` altına scope'landı; site açık-tema olduğu için sabit renkler, aksan gömülü.
-const vbpCss = (acc: string) => `
-.vbp{background:#fff;border:1px solid #e6e0d8;border-radius:12px;padding:16px;}
-.vbp-head{text-align:center;font-weight:800;letter-spacing:.3px;text-transform:uppercase;margin:0 0 14px;color:#222;font-size:14px;}
-.vbp-tiers{display:flex;flex-direction:column;gap:14px;}
-.vbp-tier{position:relative;display:block;width:100%;text-align:left;border:2px solid #e6e0d8;border-radius:12px;padding:14px 16px;cursor:pointer;background:#fbf8f4;transition:border-color .15s,background .15s;font:inherit;}
-.vbp-tier.sel{border-color:${acc};background:#fff;}
-.vbp-badge{position:absolute;top:-11px;right:16px;background:${acc};color:#fff;font-size:12px;font-weight:700;padding:3px 12px;border-radius:6px;white-space:nowrap;}
-.vbp-main{display:flex;align-items:center;gap:12px;}
-.vbp-radio{width:20px;height:20px;border-radius:50%;border:2px solid #cbb89f;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;}
-.vbp-tier.sel .vbp-radio{border-color:${acc};}
-.vbp-radio i{width:10px;height:10px;border-radius:50%;background:${acc};display:none;}
-.vbp-tier.sel .vbp-radio i{display:block;}
-.vbp-info{flex:1;display:flex;flex-direction:column;min-width:0;}
-.vbp-qty{font-weight:800;font-size:18px;color:#222;}
-.vbp-unit{font-size:12.5px;color:#6b7280;}
-.vbp-save{font-size:13px;color:#7a6a56;}
-.vbp-pct{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;background:#dcfce7;color:#15803d;font-size:11px;font-weight:700;vertical-align:middle;}
-.vbp-price{text-align:right;white-space:nowrap;}
-.vbp-now{display:block;font-weight:800;font-size:20px;color:${acc};}
-.vbp-old{display:block;font-size:13px;color:#aaa;text-decoration:line-through;}
-`;

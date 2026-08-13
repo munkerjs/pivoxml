@@ -111,6 +111,21 @@ class VST_Bundle {
 		wp_enqueue_script( 'vst-bundle', VST_URL . 'assets/bundle.js', array( 'jquery' ), VST_VERSION, true );
 	}
 
+	/**
+	 * Adet-paketi görünüm ayarı (SaaS Tasarım tabı → vst_settings['bundle_style']).
+	 * Eksik/boş = varsayılan (göster/gizle hepsi açık, renkler boş).
+	 *
+	 * @return array
+	 */
+	private function bundle_style() {
+		$plugin = VST_Plugin::instance();
+		$s      = ( $plugin && $plugin->settings ) ? $plugin->settings->get( 'bundle_style' ) : null;
+		if ( class_exists( 'VST_Settings' ) ) {
+			return array_merge( VST_Settings::default_bundle_style(), is_array( $s ) ? $s : array() );
+		}
+		return is_array( $s ) ? $s : array();
+	}
+
 	public function render_widget() {
 		global $product;
 		if ( ! $product instanceof WC_Product ) {
@@ -121,6 +136,40 @@ class VST_Bundle {
 			return;
 		}
 		$sym = get_woocommerce_currency_symbol();
+		$st  = $this->bundle_style();
+
+		// Fiyat alanı görünürlükleri (gönderilmemişse açık).
+		$show_unit    = ! isset( $st['showUnit'] ) || $st['showUnit'];
+		$show_save    = ! isset( $st['showSave'] ) || $st['showSave'];
+		$show_pct     = ! isset( $st['showPct'] ) || $st['showPct'];
+		$show_compare = ! isset( $st['showCompare'] ) || $st['showCompare'];
+		$show_badge   = ! isset( $st['showBadge'] ) || $st['showBadge'];
+
+		// Renkler → `.vst-bundle` üzerinde inline CSS değişkenleri (--vb-*); boş olan bundle.css var() fallback'ine döner.
+		$vmap = array(
+			'cardBg'     => '--vb-card-bg',
+			'cardBorder' => '--vb-card-border',
+			'selBg'      => '--vb-sel-bg',
+			'selBorder'  => '--vb-sel-border',
+			'heading'    => '--vb-heading',
+			'qty'        => '--vb-qty',
+			'price'      => '--vb-price',
+			'unit'       => '--vb-unit',
+			'save'       => '--vb-save',
+			'compare'    => '--vb-compare',
+			'badgeBg'    => '--vb-badge-bg',
+			'badgeText'  => '--vb-badge-text',
+			'pctBg'      => '--vb-pct-bg',
+			'pctText'    => '--vb-pct-text',
+		);
+		$vars = '';
+		foreach ( $vmap as $key => $cssvar ) {
+			$val = isset( $st[ $key ] ) ? (string) $st[ $key ] : '';
+			if ( '' !== $val && preg_match( '/^#[0-9a-fA-F]{3,8}$/', $val ) ) {
+				$vars .= $cssvar . ':' . $val . ';';
+			}
+		}
+		$style_attr = $vars ? ' style="' . esc_attr( $vars ) . '"' : '';
 
 		// "1 adet" referans birim fiyatı = ilk kademenin birim fiyatı → her kademedeki % indirim buna göre.
 		$base_unit = 0.0;
@@ -128,7 +177,7 @@ class VST_Bundle {
 			$base_unit = (float) $bundle['tiers'][0]['price'] / (int) $bundle['tiers'][0]['qty'];
 		}
 
-		echo '<div class="vst-bundle">';
+		echo '<div class="vst-bundle"' . $style_attr . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $style_attr yukarıda esc_attr'lı.
 		if ( $bundle['heading'] ) {
 			echo '<div class="vst-bundle-heading">' . esc_html( $bundle['heading'] ) . '</div>';
 		}
@@ -144,24 +193,26 @@ class VST_Bundle {
 			$pct  = ( $base_unit > 0 && $unit < $base_unit ) ? (int) round( ( 1 - $unit / $base_unit ) * 100 ) : 0;
 
 			printf( '<label class="vst-tier%s" data-idx="%d" data-qty="%d">', 0 === $i ? ' is-selected' : '', (int) $i, (int) $t['qty'] );
-			if ( $t['badge'] ) {
+			if ( $show_badge && $t['badge'] ) {
 				echo '<span class="vst-tier-badge">' . esc_html( $t['badge'] ) . '</span>';
 			}
 			echo '<span class="vst-tier-main">';
 			echo '<span class="vst-tier-radio"><input type="radio" name="vst_tier_radio" value="' . (int) $i . '"' . checked( $i, 0, false ) . '></span>';
 			echo '<span class="vst-tier-info"><span class="vst-tier-qty">' . esc_html( $t['qty'] ) . ' ' . esc_html__( 'ADET', 'velocity-storefront' );
-			if ( $pct > 0 ) {
+			if ( $show_pct && $pct > 0 ) {
 				/* translators: %d: indirim yüzdesi */
 				echo ' <span class="vst-tier-pct">' . esc_html( sprintf( __( '%%%d indirim', 'velocity-storefront' ), $pct ) ) . '</span>';
 			}
 			echo '</span>';
-			echo '<span class="vst-tier-unit">' . esc_html( number_format_i18n( $unit, 2 ) . ' ' . $sym . ' / ' . __( 'adet', 'velocity-storefront' ) ) . '</span>';
-			if ( $save > 0 ) {
+			if ( $show_unit ) {
+				echo '<span class="vst-tier-unit">' . esc_html( number_format_i18n( $unit, 2 ) . ' ' . $sym . ' / ' . __( 'adet', 'velocity-storefront' ) ) . '</span>';
+			}
+			if ( $show_save && $save > 0 ) {
 				echo '<span class="vst-tier-save">' . esc_html( number_format_i18n( $save ) . ' ' . $sym . ' ' . __( 'kazanç', 'velocity-storefront' ) ) . '</span>';
 			}
 			echo '</span>';
 			echo '<span class="vst-tier-price"><span class="vst-price-now">' . esc_html( number_format_i18n( $per_line ) . $sym ) . '</span>';
-			if ( $compare > $per_line ) {
+			if ( $show_compare && $compare > $per_line ) {
 				echo '<span class="vst-price-old">' . esc_html( number_format_i18n( $compare ) . $sym ) . '</span>';
 			}
 			echo '</span></span>';

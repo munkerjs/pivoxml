@@ -117,6 +117,8 @@ class VST_Settings {
 				'card_design'              => array( 'preset' => 'bordered', 'imageFit' => 'contain', 'align' => 'left', 'button' => 'always' ),
 				// Ürün kartında adet +/- inputu gösterilsin mi (arşiv/kategori).
 				'card_qty'                 => false,
+				// Adet-paketi widget'ı görünümü (SaaS Tasarım tabı): göster/gizle + renkler. Boş renk = varsayılan.
+				'bundle_style'             => self::default_bundle_style(),
 				// Merchant feed (feed'in kendi verisi ayrı option'da: vst_merchant).
 				'merchant_enabled'         => false,
 				'merchant_google_category' => '',
@@ -173,6 +175,50 @@ class VST_Settings {
 			'align'    => $pick( $raw['align'] ?? '', array( 'left', 'center', 'right' ), 'left' ),
 			'button'   => $pick( $raw['button'] ?? '', array( 'always', 'hover' ), 'always' ),
 		);
+	}
+
+	/** Adet-paketi görünüm varsayılanı — tüm alanlar açık, tüm renkler boş (mevcut görünüm korunur). */
+	public static function default_bundle_style() {
+		return array(
+			'showUnit'   => true,
+			'showSave'   => true,
+			'showPct'    => true,
+			'showCompare' => true,
+			'showBadge'  => true,
+			'cardBg'     => '',
+			'cardBorder' => '',
+			'selBg'      => '',
+			'selBorder'  => '',
+			'heading'    => '',
+			'qty'        => '',
+			'price'      => '',
+			'unit'       => '',
+			'save'       => '',
+			'compare'    => '',
+			'badgeBg'    => '',
+			'badgeText'  => '',
+			'pctBg'      => '',
+			'pctText'    => '',
+		);
+	}
+
+	/**
+	 * Adet-paketi görünümü: göster/gizle (bool) + renkler (yalnız #hex, geçersiz/boş = varsayılan).
+	 * Gönderilmeyen görünürlük anahtarı açık kabul edilir (geriye dönük uyumlu).
+	 */
+	public static function sanitize_bundle_style( $raw ) {
+		$raw = is_array( $raw ) ? $raw : array();
+		$out = self::default_bundle_style();
+		foreach ( array( 'showUnit', 'showSave', 'showPct', 'showCompare', 'showBadge' ) as $k ) {
+			if ( array_key_exists( $k, $raw ) ) {
+				$out[ $k ] = (bool) $raw[ $k ];
+			}
+		}
+		foreach ( array( 'cardBg', 'cardBorder', 'selBg', 'selBorder', 'heading', 'qty', 'price', 'unit', 'save', 'compare', 'badgeBg', 'badgeText', 'pctBg', 'pctText' ) as $k ) {
+			$v = ( isset( $raw[ $k ] ) && is_scalar( $raw[ $k ] ) ) ? trim( (string) $raw[ $k ] ) : '';
+			$out[ $k ] = preg_match( '/^#[0-9a-fA-F]{3,8}$/', $v ) ? $v : '';
+		}
+		return $out;
 	}
 
 	/**
@@ -432,6 +478,10 @@ class VST_Settings {
 		}
 		if ( null !== $request->get_param( 'card_qty' ) ) {
 			$cur['card_qty'] = (bool) $request->get_param( 'card_qty' );
+		}
+		// --- Adet-paketi widget görünümü (SaaS Tasarım tabı): göster/gizle + renkler ---
+		if ( null !== $request->get_param( 'bundle_style' ) ) {
+			$cur['bundle_style'] = self::sanitize_bundle_style( $request->get_param( 'bundle_style' ) );
 		}
 
 		// Kargo firma listesi (pivoxml Araçlar>Kargolar'dan) → WP-admin sipariş ekranında "Kargo Firması" selectbox'ı.

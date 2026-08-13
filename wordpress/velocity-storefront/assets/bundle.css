@@ -9,7 +9,7 @@
 	letter-spacing: .3px;
 	text-transform: uppercase;
 	margin: 0 0 14px;
-	color: #222;
+	color: var(--vb-heading, #222);
 }
 .vst-tiers {
 	display: flex;
@@ -19,23 +19,23 @@
 .vst-tier {
 	position: relative;
 	display: block;
-	border: 2px solid #e6e0d8;
+	border: 2px solid var(--vb-card-border, #e6e0d8);
 	border-radius: 12px;
 	padding: 14px 16px;
 	cursor: pointer;
-	background: #fbf8f4;
+	background: var(--vb-card-bg, #fbf8f4);
 	transition: border-color .15s, background .15s;
 }
 .vst-tier.is-selected {
-	border-color: var(--vst-accent);
-	background: #fff;
+	border-color: var(--vb-sel-border, var(--vst-accent));
+	background: var(--vb-sel-bg, #fff);
 }
 .vst-tier-badge {
 	position: absolute;
 	top: -11px;
 	right: 16px;
-	background: var(--vst-accent);
-	color: #fff;
+	background: var(--vb-badge-bg, var(--vst-accent));
+	color: var(--vb-badge-text, #fff);
 	font-size: 12px;
 	font-weight: 700;
 	padding: 3px 12px;
@@ -50,7 +50,7 @@
 .vst-tier-radio input {
 	width: 20px;
 	height: 20px;
-	accent-color: var(--vst-accent);
+	accent-color: var(--vb-sel-border, var(--vst-accent));
 	margin: 0;
 }
 .vst-tier-info {
@@ -62,23 +62,23 @@
 .vst-tier-qty {
 	font-weight: 800;
 	font-size: 18px;
-	color: #222;
+	color: var(--vb-qty, #222);
 }
 .vst-tier-save {
 	font-size: 13px;
-	color: #7a6a56;
+	color: var(--vb-save, #7a6a56);
 }
 .vst-tier-unit {
 	font-size: 12.5px;
-	color: #6b7280;
+	color: var(--vb-unit, #6b7280);
 }
 .vst-tier-pct {
 	display: inline-block;
 	margin-left: 4px;
 	padding: 1px 7px;
 	border-radius: 999px;
-	background: #dcfce7;
-	color: #15803d;
+	background: var(--vb-pct-bg, #dcfce7);
+	color: var(--vb-pct-text, #15803d);
 	font-size: 11px;
 	font-weight: 700;
 	vertical-align: middle;
@@ -91,12 +91,12 @@
 	display: block;
 	font-weight: 800;
 	font-size: 20px;
-	color: var(--vst-accent);
+	color: var(--vb-price, var(--vst-accent));
 }
 .vst-price-old {
 	display: block;
 	font-size: 13px;
-	color: #aaa;
+	color: var(--vb-compare, #aaa);
 	text-decoration: line-through;
 }
 .vst-tier-gift {

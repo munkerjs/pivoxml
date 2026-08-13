@@ -22,6 +22,41 @@ export interface StoreCard {
 /** Ürün kartı varsayılanı = mevcut görünüm (çerçeveli/contain/sol/hep-görünür) → hiçbir mağaza bozulmaz. */
 export const DEFAULT_CARD: StoreCard = { preset: "bordered", imageFit: "contain", align: "left", button: "always" };
 
+/**
+ * Adet-paketi widget'ı görünüm ayarı (site-geneli; plugin /settings `bundle_style`).
+ * show* = fiyat alanlarının görünürlüğü (varsayılan hepsi açık). Renkler HEX ("" = varsayılan/palet).
+ * Renkler eklenti tarafında `.vst-bundle` üzerinde CSS değişkeni (--vb-*) olarak yayılır; boş olan var()
+ * fallback'iyle mevcut görünüme döner → geriye dönük uyumlu.
+ */
+export interface BundleStyle {
+  showUnit: boolean;    // birim fiyat ("X ₺ / adet")
+  showSave: boolean;    // kazanç ("X ₺ kazanç")
+  showPct: boolean;     // "%X indirim" rozeti
+  showCompare: boolean; // eski (üstü çizili) fiyat
+  showBadge: boolean;   // rozet ("En Popüler")
+  cardBg: string;       // kart arka planı
+  cardBorder: string;   // kart çerçevesi
+  selBg: string;        // seçili kart arka planı
+  selBorder: string;    // seçili kart çerçevesi (varsayılan = vurgu)
+  heading: string;      // başlık yazısı
+  qty: string;          // adet yazısı
+  price: string;        // paket fiyatı (varsayılan = vurgu)
+  unit: string;         // birim fiyat yazısı
+  save: string;         // kazanç yazısı
+  compare: string;      // eski fiyat yazısı
+  badgeBg: string;      // rozet zemini (varsayılan = vurgu)
+  badgeText: string;    // rozet yazısı
+  pctBg: string;        // indirim rozeti zemini
+  pctText: string;      // indirim rozeti yazısı
+}
+
+/** Adet-paketi görünüm varsayılanı = tüm alanlar açık + tüm renkler boş (mevcut görünüm korunur). */
+export const DEFAULT_BUNDLE_STYLE: BundleStyle = {
+  showUnit: true, showSave: true, showPct: true, showCompare: true, showBadge: true,
+  cardBg: "", cardBorder: "", selBg: "", selBorder: "", heading: "", qty: "", price: "",
+  unit: "", save: "", compare: "", badgeBg: "", badgeText: "", pctBg: "", pctText: "",
+};
+
 /** Mağaza tasarımı: renk + tipografi + şablon karakteri. AI üretir, kullanıcı düzenler, üretici uygular. */
 export interface StoreDesign extends KitColors {
   headingFont: string; // ör. "Poppins"
