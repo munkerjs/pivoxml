@@ -23,7 +23,7 @@ export default async function ReportsOverviewPage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
 
-  const [sup, feed, pool, pending, published, chan, removed404, comp] = await Promise.all([
+  const [sup, feed, pool, pending, published, chan, removed404, comp, unlinked] = await Promise.all([
     listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
     listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
     getAllFeedProductTabCounts(tid),
@@ -32,12 +32,15 @@ export default async function ReportsOverviewPage() {
     listChannelsPage(tid, { pageIndex: 0, pageSize: 1 }),
     listRemovedPublications(tid),
     getCompetitorComparison(),
+    // Sitede aktif ama hiçbir feed'e bağlı OLMAYAN (feed'siz) ürünler — fiyat/stok otomatik güncellenmez.
+    listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { source: "manual", sold: "yes" } }),
   ]);
 
   const nPool = pool.all, nNew = pool.new, nFeedRemoved = pool.removed, nRestock = pool.restock ?? 0;
   const nPending = pending.total, nPublished = published.total;
   const nSup = sup.total, nFeed = feed.total, nChan = chan.total;
   const n404 = removed404.length;
+  const nUnlinked = unlinked.total;
 
   // Rakip fiyat durumu kovaları
   const cExp = comp.filter((r) => r.status === "expensive").length;
@@ -151,6 +154,7 @@ export default async function ReportsOverviewPage() {
               <MoveRow icon={<PackageCheck className="size-4 text-sky-600" />} label="Stoğa Gelenler" desc="Stoğu tükenmişken yeniden stoğa girenler" value={nRestock} href="/reports/restock" />
               <MoveRow icon={<Truck className="size-4 text-amber-600" />} label="Feed'den Kaldırılan" desc="Tedarikçiden düşen ham ürünler" value={nFeedRemoved} href="/reports/removed" />
               <MoveRow icon={<Unlink className="size-4 text-red-600" />} label="404 / Sitede Kapatılan" desc="Yayınken XML'den kaldırılıp stoğu sıfırlanan" value={n404} href="/reports/404" accent={n404 > 0} />
+              <MoveRow icon={<Unlink className="size-4 text-amber-600" />} label="Bağlantısız Yayınlar" desc="Sitede aktif ama XML/tedarikçi bağlantısı olmayan" value={nUnlinked} href="/reports/unlinked" accent={nUnlinked > 0} />
             </div>
           </CardContent>
         </Card>
@@ -164,6 +168,7 @@ export default async function ReportsOverviewPage() {
           { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
           { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
           { label: "404 Monitörü", href: "/reports/404", icon: Unlink },
+          { label: "Bağlantısız Yayınlar", href: "/reports/unlinked", icon: Unlink },
         ].map((q) => { const Icon = q.icon; return (
           <Link key={q.href} href={q.href} className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm hover:border-primary/50 hover:bg-muted/40">
             <Icon className="size-4 text-muted-foreground" /> {q.label}
