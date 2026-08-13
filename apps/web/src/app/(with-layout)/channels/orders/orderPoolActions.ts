@@ -152,7 +152,7 @@ export async function listShippingCarriersAction(): Promise<ShippingCarrierOptio
 }
 
 /** Siparişi seçili firmaya kargolar → gönderi + takip no + etiket; durum shipped. */
-export async function shipOrderAction(orderId: string, carrierId: string, desi?: number, trackingNo?: string): Promise<{ ok: boolean; shipmentId?: string; trackingNo?: string; error?: string }> {
+export async function shipOrderAction(orderId: string, carrierId: string, desi?: number, trackingNo?: string): Promise<{ ok: boolean; shipmentId?: string; trackingNo?: string; wooSynced?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const r = await shipOrder(tid, orderId, carrierId, { desi, trackingNo });

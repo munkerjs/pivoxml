@@ -494,7 +494,7 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
     const r = await shipOrderAction(detail.id, carrierId, shipDesi ? parseFloat(shipDesi) : undefined);
     setShipping(false);
     if (!r.ok) { toast.error(r.error ?? "Barkod oluşturulamadı"); return; }
-    toast.success(`Gönderi oluşturuldu · Takip: ${r.trackingNo}`);
+    toast.success(`Gönderi oluşturuldu · Takip: ${r.trackingNo}${detail.source === "woocommerce" ? (r.wooSynced ? " · Woo'ya 'Kargoya Verildi' yazıldı" : " · (Woo'ya yazılamadı — eklenti/bağlantı?)") : ""}`);
     if (r.shipmentId) window.open(`/channels/orders/label/${r.shipmentId}`, "_blank");
     listOrderShipmentsAction(detail.id).then((s) => setShipments(s.map((x) => ({ id: x.id, trackingNo: x.trackingNo, providerType: x.providerType })))).catch(() => {});
     onChanged();
