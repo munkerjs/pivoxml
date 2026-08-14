@@ -43,37 +43,8 @@ class VST_Checkout {
 		add_filter( 'woocommerce_get_privacy_policy_text', array( $this, 'strip_checkout_privacy_text' ), 10, 2 );
 		// Kredi kartı ödeme yöntemi (varsa) ilk sırada + varsayılan seçili gelsin (bacs/havale değil).
 		add_filter( 'woocommerce_available_payment_gateways', array( $this, 'card_gateway_first' ) );
-		// KDV'yi Ara Toplam→Kargo→KDV(oran başına)→Genel Toplam sırasıyla göster — TEMA BAĞIMSIZ (WoodMart/Astra dahil).
-		add_action( 'woocommerce_cart_totals_before_order_total', array( $this, 'itemized_tax_rows' ) );
-		add_action( 'woocommerce_review_order_before_order_total', array( $this, 'itemized_tax_rows' ) );
-		add_filter( 'woocommerce_cart_totals_order_total_html', array( $this, 'strip_includes_tax' ) );
 		// Sepet kupon alanı mobilde accordion ("Kuponunuz var mı?") — TEMA BAĞIMSIZ.
 		add_action( 'wp_enqueue_scripts', array( $this, 'cart_coupon_assets' ) );
-	}
-
-	/**
-	 * KDV'yi Kargo ile Genel Toplam ARASINA oran başına ayrı satır olarak ekle (sepet + checkout). KDV-dahil
-	 * mağazada WC bu satırları gizleyip yalnız Genel Toplam altında "(KDV dahil ₺X)" eki gösteriyor. TEMA
-	 * ŞABLONUNA değil WC action hook'una bağlı → WoodMart dahil tüm temalarda çalışır. Yalnız KDV-DAHİL modda
-	 * ekleriz (KDV-hariç modda çekirdek şablon zaten basar → çift olmasın).
-	 */
-	public function itemized_tax_rows() {
-		if ( ! function_exists( 'WC' ) || ! WC()->cart || ! function_exists( 'wc_tax_enabled' ) || ! wc_tax_enabled() ) {
-			return;
-		}
-		if ( ! WC()->cart->display_prices_including_tax() ) {
-			return;
-		}
-		foreach ( WC()->cart->get_tax_totals() as $code => $tax ) {
-			echo '<tr class="tax-rate tax-rate-' . esc_attr( sanitize_title( $code ) ) . '"><th>'
-				. esc_html( $tax->label ) . '</th><td data-title="' . esc_attr( $tax->label ) . '">'
-				. wp_kses_post( $tax->formatted_amount ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
-		}
-	}
-
-	/** Genel Toplam satırındaki "(KDV dahil ₺X)" ekini kaldır — KDV artık ayrı satır (sepet + checkout ortak). */
-	public function strip_includes_tax( $value ) {
-		return preg_replace( '#<small class="includes_tax">.*?</small>#s', '', (string) $value );
 	}
 
 	/** Sepet sayfası kupon alanını mobilde accordion yapar (tema-bağımsız satır içi CSS/JS; harici dosya yok). */

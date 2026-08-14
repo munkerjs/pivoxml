@@ -282,15 +282,18 @@ class VST_Settings {
 		return $out;
 	}
 
-	/** WhatsApp Destek: enabled/float bool, numara (rakam+ +/boşluk), mesaj + etiket düz metin. */
+	/** WhatsApp Destek: enabled/float/card bool, numara (rakam+ +/boşluk), mesaj/etiket/kart metinleri düz metin. */
 	public static function sanitize_whatsapp( $raw ) {
 		$raw = is_array( $raw ) ? $raw : array();
 		return array(
-			'enabled' => ! empty( $raw['enabled'] ),
-			'number'  => isset( $raw['number'] ) ? preg_replace( '/[^0-9+ ]/', '', (string) $raw['number'] ) : '',
-			'message' => isset( $raw['message'] ) ? sanitize_text_field( (string) $raw['message'] ) : '',
-			'float'   => ! empty( $raw['float'] ),
-			'label'   => isset( $raw['label'] ) ? sanitize_text_field( (string) $raw['label'] ) : '',
+			'enabled'     => ! empty( $raw['enabled'] ),
+			'number'      => isset( $raw['number'] ) ? preg_replace( '/[^0-9+ ]/', '', (string) $raw['number'] ) : '',
+			'message'     => isset( $raw['message'] ) ? sanitize_text_field( (string) $raw['message'] ) : '',
+			'float'       => ! empty( $raw['float'] ),
+			'label'       => isset( $raw['label'] ) ? sanitize_text_field( (string) $raw['label'] ) : '',
+			'card'        => ! empty( $raw['card'] ),
+			'cardHeading' => isset( $raw['cardHeading'] ) ? sanitize_text_field( (string) $raw['cardHeading'] ) : '',
+			'cardText'    => isset( $raw['cardText'] ) ? sanitize_textarea_field( (string) $raw['cardText'] ) : '',
 		);
 	}
 

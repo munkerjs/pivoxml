@@ -80,15 +80,18 @@ export interface AuthSellerStyle {
 /** Yetkili Satıcı kartı varsayılanı = açık + otomatik + belge görüntüleme açık (metinler eklenti varsayılanı). */
 export const DEFAULT_AUTH_SELLER_STYLE: AuthSellerStyle = { show: true, auto: true, showDoc: true, heading: "", docLabel: "" };
 
-/** WhatsApp Destek Hattı (site-bazlı; plugin /settings `whatsapp`). Yüzen buton + [velocity_whatsapp] shortcode. */
+/** WhatsApp Destek Hattı (site-bazlı; plugin /settings `whatsapp`). Yüzen buton + ürün-detay kartı + shortcode. */
 export interface WhatsappCfg {
-  enabled: boolean; // özellik açık mı
-  float: boolean;   // yüzen (fixed) WhatsApp butonu göster
-  number: string;   // telefon (0/5.. ya da 90.. — eklenti normalize eder)
-  message: string;  // hazır mesaj metni
-  label: string;    // buton/erişilebilirlik etiketi ("" = "WhatsApp Destek")
+  enabled: boolean;      // özellik açık mı
+  float: boolean;        // yüzen (fixed) WhatsApp butonu göster
+  card: boolean;         // ürün detayında yeşil "WhatsApp ile Soru Sor" kartı göster
+  number: string;        // telefon (0/5.. ya da 90.. — eklenti normalize eder)
+  message: string;       // hazır mesaj metni
+  label: string;         // buton/erişilebilirlik etiketi ("" = "WhatsApp Destek")
+  cardHeading: string;   // kart başlığı ("" = "WhatsApp ile Soru Sor")
+  cardText: string;      // kart metni ("" = varsayılan)
 }
-export const DEFAULT_WHATSAPP: WhatsappCfg = { enabled: false, float: true, number: "", message: "", label: "" };
+export const DEFAULT_WHATSAPP: WhatsappCfg = { enabled: false, float: true, card: true, number: "", message: "", label: "", cardHeading: "", cardText: "" };
 
 /** Mağaza tasarımı: renk + tipografi + şablon karakteri. AI üretir, kullanıcı düzenler, üretici uygular. */
 export interface StoreDesign extends KitColors {

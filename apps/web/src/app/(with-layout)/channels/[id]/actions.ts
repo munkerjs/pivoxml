@@ -573,9 +573,12 @@ function cleanWhatsapp(w: Partial<WhatsappCfg> | undefined): WhatsappCfg {
   return {
     enabled: !!src.enabled,
     float: src.float !== false,
+    card: src.card !== false,
     number: (typeof src.number === "string" ? src.number.replace(/[^0-9+ ]/g, "") : "").slice(0, 24),
     message: txt(src.message, 200),
     label: txt(src.label, 60),
+    cardHeading: txt(src.cardHeading, 80),
+    cardText: txt(src.cardText, 400),
   };
 }
 

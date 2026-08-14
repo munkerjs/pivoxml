@@ -102,7 +102,7 @@ defined( 'ABSPATH' ) || exit;
 			</tr>
 		<?php endforeach; ?>
 
-		<?php // KDV satırları: KDV-hariç modda çekirdek burada gösterir; KDV-dahil modda eklenti (VST_Checkout::itemized_tax_rows) woocommerce_review_order_before_order_total hook'uyla ekler (tema-bağımsız). ?>
+		<?php // KDV satırları: KDV-hariç modda çekirdek burada oran-bazlı gösterir; KDV-dahil modda WC, Genel Toplam altında "(KDV dahil ₺X)" small notu gösterir (varsayılan). ?>
 		<?php if ( wc_tax_enabled() && ! WC()->cart->display_prices_including_tax() ) : ?>
 			<?php if ( 'itemized' === get_option( 'woocommerce_tax_total_display' ) ) : ?>
 				<?php foreach ( WC()->cart->get_tax_totals() as $code => $tax ) : // phpcs:ignore WordPress.WhiteSpace.ControlStructureSpacing ?>

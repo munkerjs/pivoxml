@@ -18,8 +18,11 @@ class VST_Whatsapp {
 	public function hooks() {
 		add_shortcode( 'velocity_whatsapp', array( $this, 'shortcode' ) );
 		add_shortcode( 'vst_whatsapp', array( $this, 'shortcode' ) ); // takma ad
+		add_shortcode( 'velocity_whatsapp_card', array( $this, 'card_shortcode' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
 		add_action( 'wp_footer', array( $this, 'floating' ) );
+		// Ürün detayında yeşil "WhatsApp ile Soru Sor" kartı (Yetkili Satıcı ile aynı yer/mantık) — @38.
+		add_action( 'woocommerce_single_product_summary', array( $this, 'auto_card' ), 38 );
 	}
 
 	/** vst_settings['whatsapp'] (varsayılanlarla). */
@@ -27,11 +30,14 @@ class VST_Whatsapp {
 		$s = get_option( 'vst_settings', array() );
 		$w = ( is_array( $s ) && isset( $s['whatsapp'] ) && is_array( $s['whatsapp'] ) ) ? $s['whatsapp'] : array();
 		return array(
-			'enabled' => ! empty( $w['enabled'] ),
-			'number'  => isset( $w['number'] ) ? (string) $w['number'] : '',
-			'message' => ( isset( $w['message'] ) && '' !== trim( (string) $w['message'] ) ) ? (string) $w['message'] : __( 'Merhaba, bilgi almak istiyorum.', 'velocity-storefront' ),
-			'float'   => ! empty( $w['float'] ),
-			'label'   => ( isset( $w['label'] ) && '' !== trim( (string) $w['label'] ) ) ? (string) $w['label'] : __( 'WhatsApp Destek', 'velocity-storefront' ),
+			'enabled'     => ! empty( $w['enabled'] ),
+			'number'      => isset( $w['number'] ) ? (string) $w['number'] : '',
+			'message'     => ( isset( $w['message'] ) && '' !== trim( (string) $w['message'] ) ) ? (string) $w['message'] : __( 'Merhaba, bilgi almak istiyorum.', 'velocity-storefront' ),
+			'float'       => ! empty( $w['float'] ),
+			'label'       => ( isset( $w['label'] ) && '' !== trim( (string) $w['label'] ) ) ? (string) $w['label'] : __( 'WhatsApp Destek', 'velocity-storefront' ),
+			'card'        => ! empty( $w['card'] ),
+			'cardHeading' => ( isset( $w['cardHeading'] ) && '' !== trim( (string) $w['cardHeading'] ) ) ? (string) $w['cardHeading'] : __( 'WhatsApp ile Soru Sor', 'velocity-storefront' ),
+			'cardText'    => ( isset( $w['cardText'] ) && '' !== trim( (string) $w['cardText'] ) ) ? (string) $w['cardText'] : __( 'Bu üründe WhatsApp ile sipariş aktif. Ürün hakkında soru sorabilir, sipariş süreçlerini görüşebilirsiniz. Lütfen bize yazmak için buraya tıklayın.', 'velocity-storefront' ),
 		);
 	}
 
@@ -101,6 +107,36 @@ class VST_Whatsapp {
 		echo '<a class="vst-wa-float" href="' . esc_url( $link ) . '" target="_blank" rel="noopener nofollow" aria-label="' . esc_attr( $c['label'] ) . '">' . $this->icon() . '</a>'; // phpcs:ignore WordPress.Security.EscapeOutput -- icon() statik güvenli SVG.
 	}
 
+	/** Ürün detayı yeşil WhatsApp kartı (tüm kart tıklanınca WhatsApp açılır). */
+	public function render_card() {
+		$c = $this->conf();
+		if ( ! $c['enabled'] ) {
+			return '';
+		}
+		$link = $this->link();
+		if ( '' === $link ) {
+			return '';
+		}
+		return '<a class="vst-wa-card" href="' . esc_url( $link ) . '" target="_blank" rel="noopener nofollow">'
+			. '<span class="vst-wa-card-ico">' . $this->icon() . '</span>' // phpcs:ignore WordPress.Security.EscapeOutput -- icon() statik güvenli SVG.
+			. '<span class="vst-wa-card-body"><span class="vst-wa-card-title">' . esc_html( $c['cardHeading'] ) . '</span>'
+			. '<span class="vst-wa-card-text">' . esc_html( $c['cardText'] ) . '</span></span></a>';
+	}
+
+	/** Ürün sayfası otomatik kart. */
+	public function auto_card() {
+		$c = $this->conf();
+		if ( ! $c['enabled'] || ! $c['card'] ) {
+			return;
+		}
+		echo $this->render_card(); // phpcs:ignore WordPress.Security.EscapeOutput -- render_card zaten kaçışlı.
+	}
+
+	/** [velocity_whatsapp_card] — istediğin yere WhatsApp kartı. */
+	public function card_shortcode() {
+		return $this->render_card();
+	}
+
 	/** Tema-bağımsız stil (satır içi; harici dosya yok). */
 	public function assets() {
 		if ( is_admin() ) {
@@ -111,7 +147,16 @@ class VST_Whatsapp {
 			. '.vst-wa-float{position:fixed;right:18px;bottom:18px;z-index:2147482000;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#25d366;color:#fff!important;box-shadow:0 6px 18px rgba(0,0,0,.28);text-decoration:none}'
 			. '.vst-wa-float:hover{background:#1ebe5d}'
 			. '.vst-wa-float svg{width:28px;height:28px}'
-			. '@media(max-width:768px){.vst-wa-float{bottom:76px}}';
+			. '@media(max-width:768px){.vst-wa-float{bottom:76px}}'
+			// Ürün detayı yeşil WhatsApp kartı (görseldeki gibi).
+			. '.vst-wa-card{display:flex;gap:15px;align-items:center;margin:16px 0;padding:15px 18px;border-radius:14px;background:#e7f6ea;border:1px solid #cfe9d5;text-decoration:none}'
+			. '.vst-wa-card:hover{background:#ddf1e2}'
+			. '.vst-wa-card-ico{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:#25d366;color:#fff}'
+			. '.vst-wa-card-ico svg{width:30px;height:30px}'
+			. '.vst-wa-card-body{display:flex;flex-direction:column;gap:3px;min-width:0}'
+			. '.vst-wa-card-title{font-weight:800;font-size:16px;color:#14532d}'
+			. '.vst-wa-card-text{font-size:13.5px;line-height:1.5;color:#3f6e4b}'
+			. '@media(max-width:600px){.vst-wa-card{gap:12px;padding:13px 14px}.vst-wa-card-ico{width:44px;height:44px}.vst-wa-card-ico svg{width:26px;height:26px}}';
 		wp_register_style( 'vst-whatsapp', false, array(), VST_VERSION );
 		wp_enqueue_style( 'vst-whatsapp' );
 		wp_add_inline_style( 'vst-whatsapp', $css );

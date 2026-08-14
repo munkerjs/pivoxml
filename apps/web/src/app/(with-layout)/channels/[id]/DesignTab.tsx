@@ -291,6 +291,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           <label className="flex items-center gap-2 text-sm"><Switch checked={whatsapp.enabled} onCheckedChange={(v) => uWa({ enabled: v })} /> WhatsApp desteğini etkinleştir</label>
           <label className="flex items-center gap-2 text-sm"><Switch checked={whatsapp.float} onCheckedChange={(v) => uWa({ float: v })} /> Yüzen buton göster (sağ alt)</label>
+          <label className="flex items-center gap-2 text-sm"><Switch checked={whatsapp.card} onCheckedChange={(v) => uWa({ card: v })} /> Ürün detayında &quot;Soru Sor&quot; kartı göster</label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
@@ -306,6 +307,17 @@ export function DesignTab({ channelId }: { channelId: string }) {
           <span className="text-[11px] text-muted-foreground">Hazır mesaj (boş = varsayılan)</span>
           <Input value={whatsapp.message} onChange={(e) => uWa({ message: e.target.value })} placeholder="Merhaba, bilgi almak istiyorum." className="h-8 text-xs" />
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <span className="text-[11px] text-muted-foreground">Kart başlığı (boş = &quot;WhatsApp ile Soru Sor&quot;)</span>
+            <Input value={whatsapp.cardHeading} onChange={(e) => uWa({ cardHeading: e.target.value })} placeholder="WhatsApp ile Soru Sor" className="h-8 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <span className="text-[11px] text-muted-foreground">Kart metni (boş = varsayılan)</span>
+            <Input value={whatsapp.cardText} onChange={(e) => uWa({ cardText: e.target.value })} placeholder="Bu üründe WhatsApp ile sipariş aktif…" className="h-8 text-xs" />
+          </div>
+        </div>
+        <p className="text-[11px] text-muted-foreground">Ürün detayına <code className="rounded bg-muted px-1">[velocity_whatsapp_card]</code> ya da satır-içi buton için <code className="rounded bg-muted px-1">[velocity_whatsapp]</code> kısa kodunu da koyabilirsin.</p>
       </div>
 
       <div className="flex justify-end border-t pt-4">
