@@ -614,7 +614,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         </div>
         <Field label="Kategori (opsiyonel)">
           <SearchSelect value={pubCategoryId} onChange={setPubCategoryId}
-            options={siteCats.map((c) => ({ value: String(c.id), label: catLabel(c, siteCats), search: c.name }))}
+            options={siteCats.map((c) => { const lbl = catLabel(c, siteCats); return { value: String(c.id), label: lbl, search: lbl }; })}
             allLabel={siteCatsLoading ? "Kategoriler yükleniyor…" : (siteCats.length ? "— Ürünün kendi kategorisi —" : (pubTarget ? "Bu sitede kategori yok" : "Önce site seçin"))}
             placeholder="Kategori" />
         </Field>
