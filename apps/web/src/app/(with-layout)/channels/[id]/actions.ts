@@ -429,7 +429,7 @@ export async function listOrderCarriersAction(): Promise<{ id: string; name: str
   return list.map((c) => ({ id: c.id, name: c.name, trackingUrlTemplate: c.trackingUrlTemplate ?? "" }));
 }
 
-export async function setOrderShipped(channelId: string, orderId: number, carrier: string, tracking: string, statusSlug = "kargoya-verildi", trackingUrl = ""): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
+export async function setOrderShipped(channelId: string, orderId: number, carrier: string, tracking: string, statusSlug = "vst-shipped", trackingUrl = ""): Promise<{ ok: boolean; order?: WooOrderDetail; error?: string }> {
   // 1) Kargo bilgisini durumdan bağımsız garanti et (meta). Eklenti VST_Tracking bunları müşteri detayında
   //    "Kargonu Takip Et" butonu olarak da gösterir (_vst_tracking_* meta'ları).
   const meta: { key: string; value: string }[] = [
@@ -439,10 +439,9 @@ export async function setOrderShipped(channelId: string, orderId: number, carrie
   if (trackingUrl) meta.push({ key: "_vst_tracking_url", value: trackingUrl });
   let r = await putOrder(channelId, orderId, { meta_data: meta });
   if (!r.ok) return r;
-  // 2) Durumu değiştirmeyi dene; özel "kargoya-verildi" durumu store'da kayıtlı değilse (invalid status)
-  //    "completed"e düş — böylece "parametreler geçersiz: status" hatası kullanıcıya yansımaz.
-  let sr = await putOrder(channelId, orderId, { status: statusSlug });
-  if (!sr.ok && /status/i.test(sr.error ?? "")) sr = await putOrder(channelId, orderId, { status: "completed" });
+  // 2) Durumu "Kargoya Verildi" (vst-shipped) yap. Bu statü kayıtlı değilse (eklenti yok/pasif) statüyü
+  //    DEĞİŞTİRME — sipariş meta+notu yazılı kalır. ASLA "completed"e düşürme (yanlışlıkla tamamlandı olmasın).
+  const sr = await putOrder(channelId, orderId, { status: statusSlug });
   if (sr.ok) r = sr;
   const parts = [carrier ? `Kargo firması: ${carrier}` : "", tracking ? `Takip no: ${tracking}` : ""].filter(Boolean).join(" · ");
   await addOrderNote(channelId, orderId, `Siparişiniz kargoya verildi.${parts ? " " + parts : ""}`, true).catch(() => {});

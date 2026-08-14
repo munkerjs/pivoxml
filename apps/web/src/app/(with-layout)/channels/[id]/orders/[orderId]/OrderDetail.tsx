@@ -15,7 +15,7 @@ import {
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
-const SHIPPED = "kargoya-verildi";
+const SHIPPED = "vst-shipped"; // eklentinin kayıtlı statü slug'ı (wc-vst-shipped). "kargoya-verildi" WC'de YOK → completed'e düşerdi.
 const STATUS: { v: string; l: string }[] = [
   { v: "pending", l: "Bekliyor" }, { v: "processing", l: "Hazırlanıyor" }, { v: "on-hold", l: "Beklemede" },
   { v: SHIPPED, l: "Kargoya Verildi" },

@@ -224,15 +224,17 @@ class VST_Order_Statuses {
 				'options' => $carrier_opts,
 			)
 		);
-		// Takip URL'i ELLE GİRİLMEZ — seçilen kargo firmasının şablonundan (pivoxml'den gelir) otomatik oluşur.
-		$cur_url = trim( (string) $order->get_meta( self::META_TRACKING_URL ) );
-		echo '<p class="form-field" style="margin:2px 0 0"><span class="description">'
-			. esc_html__( 'Takip bağlantısı, seçilen kargo firmasının şablonundan otomatik oluşturulur (pivoxml). Elle URL girmenize gerek yok.', 'velocity-storefront' )
-			. '</span>';
-		if ( '' !== $cur_url ) {
-			echo ' <a href="' . esc_url( $cur_url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Mevcut takip bağlantısı', 'velocity-storefront' ) . '</a>';
-		}
-		echo '</p>';
+		// Takip URL: kargo firması seçip kaydedince firmanın şablonundan OTOMATİK dolar (elle girmeye gerek yok);
+		// şablon yoksa elle de girilebilir. Müşteri sipariş detayındaki karttan bu URL'e tıklayıp kargoyu takip eder.
+		woocommerce_wp_text_input(
+			array(
+				'id'          => 'vst_tracking_url',
+				'label'       => __( 'Takip URL', 'velocity-storefront' ),
+				'value'       => $order->get_meta( self::META_TRACKING_URL ),
+				'placeholder' => 'https://',
+				'description' => __( 'Kargo firması + takip no kaydedilince firmanın şablonundan otomatik oluşur. Elle girmenize gerek yok.', 'velocity-storefront' ),
+			)
+		);
 		echo '</div>';
 	}
 
@@ -250,11 +252,13 @@ class VST_Order_Statuses {
 		$carrier = isset( $_POST['vst_tracking_carrier'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_tracking_carrier'] ) ) : (string) $order->get_meta( self::META_TRACKING_CARRIER );
 		$order->update_meta_data( self::META_TRACKING_NO, $number );
 		$order->update_meta_data( self::META_TRACKING_CARRIER, $carrier );
-		// Takip URL'i firma şablonundan TÜRET (elle alan yok). Şablon varsa üret; no boşsa URL'i temizle;
-		// şablon yoksa mevcut URL'e DOKUNMA (pivoxml'den yazılmış olabilir).
+		// Takip URL: ÖNCELİK firma şablonundan türetilen (otomatik); yoksa formdaki değer (elle/fallback);
+		// takip no boşsa temizle. Şablon varsa elle girileni EZER (istek: "şablondan gelen URL'i bas").
 		$derived = $this->build_tracking_url( $carrier, $number );
 		if ( '' !== $derived ) {
 			$order->update_meta_data( self::META_TRACKING_URL, esc_url_raw( $derived ) );
+		} elseif ( isset( $_POST['vst_tracking_url'] ) ) {
+			$order->update_meta_data( self::META_TRACKING_URL, esc_url_raw( wp_unslash( $_POST['vst_tracking_url'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		} elseif ( '' === trim( $number ) ) {
 			$order->update_meta_data( self::META_TRACKING_URL, '' );
 		}
@@ -294,7 +298,7 @@ class VST_Order_Statuses {
 		echo '<div class="vst-ct">';
 		echo '<span class="vst-ct-ico">' . $truck . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput -- statik güvenli SVG.
 		echo '<div class="vst-ct-body">';
-		echo '<div class="vst-ct-title">' . esc_html__( 'Kargonuz Yolda', 'velocity-storefront' ) . '</div>';
+		echo '<div class="vst-ct-title">' . esc_html__( 'Siparişiniz Kargoya Verildi', 'velocity-storefront' ) . '</div>';
 		echo '<div class="vst-ct-meta">';
 		if ( '' !== $carrier ) {
 			echo esc_html( $carrier ) . ' &middot; ';

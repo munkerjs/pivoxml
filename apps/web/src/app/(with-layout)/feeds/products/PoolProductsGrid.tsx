@@ -120,6 +120,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
     { accessorKey: "supplierName", header: "Tedarikçi", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "feedName", header: "Feed", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => (getValue() as string) ?? "—" },
+    { accessorKey: "category", header: "Kategori", cell: ({ getValue }) => { const v = getValue() as string | null; return v ? <span className="block max-w-[180px] truncate" title={v}>{v}</span> : "—"; } },
     { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <Link href={`/feeds/${row.original.feedId}/products/${row.original.id}?from=pool`} title={row.original.name ?? undefined} className="block max-w-[220px] truncate font-medium text-foreground hover:underline">{row.original.name ?? row.original.matchValue}</Link> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => (getValue() as string) ?? "—" },
     { accessorKey: "price", header: "Ham Fiyat", cell: ({ row }) => fmtPrice(row.original.price, row.original.currency) },
@@ -136,7 +137,8 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
     })) as ColumnDef<PoolProductRow, unknown>[]),
   ], []);
 
-  const hiddenDiscounts = { discount1: false, discount2: false, discount3: false, discount4: false, discount5: false };
+  // Varsayılan gizli sütunlar: iskontolar + Kategori (kullanıcı sütun menüsünden açabilir).
+  const hiddenDiscounts = { discount1: false, discount2: false, discount3: false, discount4: false, discount5: false, category: false };
 
   const rowActions = (row: PoolProductRow): RowAction[] => [
     { label: "İşleme Al", onClick: () => setMscRow(row) },
