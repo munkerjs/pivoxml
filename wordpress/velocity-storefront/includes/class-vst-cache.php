@@ -50,15 +50,13 @@ class VST_Cache {
 		$url = get_permalink( $post_id );
 		if ( $url ) {
 			do_action( 'litespeed_purge_url', $url );
-			// KRİTİK: SUNUCU-seviyesi LSCache (WP eklentisi aktif OLMASA da) yalnız yanıt başlığıyla temizlenir.
-			// do_action('litespeed_purge_*') eklenti yoksa hiçbir şey yapmaz → fiyat/paket/renk sayfada bayat kalır.
-			if ( ! headers_sent() ) {
-				$rel = wp_make_link_relative( $url ); // ör. /urun/xxx/
-				if ( $rel ) {
-					@header( 'X-LiteSpeed-Purge: public,' . $rel, false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-				}
-			}
 		}
+		// SUNUCU-seviyesi LSCache: DOĞRU sözdizimi = URL değil ETİKET (x-litespeed-tag: ...Po.<id>).
+		// REST yanıtında çoğu LSWS purge başlığını yok sayar → admin yükünde emit edilmek üzere işaretle (yedek).
+		if ( ! headers_sent() ) {
+			@header( 'X-LiteSpeed-Purge: Po.' . $post_id, false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
+		update_option( 'vst_ls_purge_pending', 1, false );
 		if ( function_exists( 'rocket_clean_post' ) ) {
 			rocket_clean_post( $post_id );
 		}
@@ -88,6 +86,11 @@ class VST_Cache {
 
 	/** Bekleyen tam-cache-purge işareti varsa admin yükünde X-LiteSpeed-Purge:* emit et (LSWS güvenilir okur). */
 	public function flush_pending_purge() {
+		// Eklenti güncellendiyse (sürüm değişti) mevcut cache'i bir kez tam temizle — güncelleme sonrası bayat kalmasın.
+		if ( get_option( 'vst_cache_ver' ) !== VST_VERSION ) {
+			update_option( 'vst_cache_ver', VST_VERSION, false );
+			update_option( 'vst_ls_purge_pending', 1, false );
+		}
 		if ( get_option( 'vst_ls_purge_pending' ) && ! headers_sent() ) {
 			@header( 'X-LiteSpeed-Purge: *', false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 			delete_option( 'vst_ls_purge_pending' );
