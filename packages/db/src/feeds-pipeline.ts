@@ -127,7 +127,7 @@ const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
 /** Numeric kolonlara giden ham metni güvenli ondalık string'e çevirir (yoksa null → PG cast hatası olmaz).
  *  "199,90 TL" → "199.9", "1.234,56" → "1234.56", "1,299.00" → "1299", "N/A" → null.
  *  DB'de numeric ama XML'de çoğu zaman string/biçimli geldiğinden sisteme otomatik anlatır. */
-export function numStrOrNull(v?: string | null, opts?: { money?: boolean }): string | null {
+export function numStrOrNull(v?: string | null, opts?: { money?: boolean; int?: boolean }): string | null {
   if (v == null) return null;
   let s = String(v).trim();
   if (s === "") return null;
@@ -139,13 +139,16 @@ export function numStrOrNull(v?: string | null, opts?: { money?: boolean }): str
     if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
     else s = s.replace(/,/g, "");
   } else if (lastComma > -1) {
-    // yalnız virgül. PARA + son grup 3 hane → binlik ("1,679"→1679); değilse TR ondalık ("199,90"→199.9).
-    if (opts?.money && s.slice(lastComma + 1).length === 3) s = s.replace(/,/g, "");
+    // Yalnız virgül. TR'de virgül = ONDALIK ayırıcı → PARA'da DAİMA ondalık ("12,435"→12.435, "199,90"→199.9).
+    // (Eski "para+3 hane→binlik" heuristiği virgül-ondalık USD feed'lerinde 3 haneli fiyatları 1000× büyütüyordu.)
+    // İSTİSNA: çok virgül = binlik gruplama ("1,234,567"→1234567); tam-sayı alanları (int, stok) → binlik.
+    const commaCount = (s.match(/,/g) || []).length;
+    if (commaCount > 1 || (opts?.int && s.slice(lastComma + 1).length === 3)) s = s.replace(/,/g, "");
     else s = s.replace(",", ".");
-  } else if (lastDot > -1 && opts?.money) {
-    // yalnız nokta + PARA: son grup 3 hane VEYA birden çok nokta → BİNLİK ayıracı ("1.679 TRY"→1679,
+  } else if (lastDot > -1 && (opts?.money || opts?.int)) {
+    // yalnız nokta + PARA/int: son grup 3 hane VEYA birden çok nokta → BİNLİK ayıracı ("1.679 TRY"→1679,
     // "1.234.567"→1234567). 1-2 hane → ondalık ("199.90"→199.9). NOT: para-dışı (ağırlık "1.500"=1.5 kg)
-    // dokunulmaz — o yüzden bu dal yalnız money=true'da çalışır.
+    // dokunulmaz — o yüzden bu dal yalnız money/int'te çalışır.
     if (s.split(".").length > 2 || s.slice(lastDot + 1).length === 3) s = s.replace(/\./g, "");
   }
   const parts = s.split(".");
@@ -153,8 +156,8 @@ export function numStrOrNull(v?: string | null, opts?: { money?: boolean }): str
   const n = parseFloat(s);
   return isFinite(n) ? String(n) : null;
 };
-// Tam sayı alanları (stok/min/max) ASLA ondalık olmaz → ayıraç daima binliktir (money:true): "1.500" → 1500.
-const iOrNull = (v?: string) => { const s = numStrOrNull(v, { money: true }); return s == null ? null : Math.trunc(parseFloat(s)); };
+// Tam sayı alanları (stok/min/max) ASLA ondalık olmaz → ayıraç daima binliktir (int:true): "1.500"/"1,500" → 1500.
+const iOrNull = (v?: string) => { const s = numStrOrNull(v, { int: true }); return s == null ? null : Math.trunc(parseFloat(s)); };
 const snap = (p: Record<string, string>): ProductSnapshot => ({ name: sOrNull(p.name), sku: sOrNull(p.sku), price: sOrNull(p.price), stock: sOrNull(p.stock), currency: sOrNull(p.currency), stockUnit: sOrNull(p.stockUnit), vat: sOrNull(p.vat) });
 const EMPTY_SNAP: ProductSnapshot = { name: null, sku: null, price: null, stock: null, currency: null, stockUnit: null, vat: null };
 
