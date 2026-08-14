@@ -149,7 +149,7 @@ class VST_Whatsapp {
 			. '.vst-wa-float svg{width:28px;height:28px}'
 			. '@media(max-width:768px){.vst-wa-float{bottom:76px}}'
 			// Ürün detayı yeşil WhatsApp kartı (görseldeki gibi).
-			. '.vst-wa-card{display:flex;gap:15px;align-items:center;margin:16px 0;padding:15px 18px;border-radius:14px;background:#e7f6ea;border:1px solid #cfe9d5;text-decoration:none}'
+			. '.vst-wa-card{display:flex;gap:15px;align-items:center;padding:15px 18px;border-radius:14px;background:#e7f6ea;border:1px solid #cfe9d5;text-decoration:none}'
 			. '.vst-wa-card:hover{background:#ddf1e2}'
 			. '.vst-wa-card-ico{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:50%;background:#25d366;color:#fff}'
 			. '.vst-wa-card-ico svg{width:30px;height:30px}'
