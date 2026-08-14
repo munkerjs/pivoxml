@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from "react";
-import type { MscRow, MscFilters, PoolProductRow, PoolFacets, FeedProductTabCounts } from "@velocity/db";
+import type { MscRow, MscFilters, MscFacets, PoolProductRow, PoolFacets, FeedProductTabCounts } from "@velocity/db";
 import { cn } from "@/lib/utils";
 import { ShoppingCart, PackageCheck, PackagePlus, PackageSearch, Info } from "lucide-react";
 import { ProductBrowser } from "./ProductBrowser";
@@ -18,8 +18,9 @@ const TABS: { key: TabKey; label: string; icon: React.ElementType; filter?: MscF
   { key: "pool", label: "Bekleme Havuzu", icon: PackageSearch },
 ];
 
-export function PublishConsole({ targets, poolData }: {
+export function PublishConsole({ targets, facets, poolData }: {
   targets: PubTarget[];
+  facets: MscFacets;
   poolData: { initialData: { rows: PoolProductRow[]; total: number }; facets: PoolFacets; counts: FeedProductTabCounts };
 }) {
   const [tab, setTab] = useState<TabKey>("pending");
@@ -57,7 +58,7 @@ export function PublishConsole({ targets, poolData }: {
             <PoolProductsGrid initialData={poolData.initialData} facets={poolData.facets} counts={poolData.counts} />
           </div>
         ) : (
-          <ProductBrowser key={`${tab}-${browserKey}`} baseFilter={active.filter!} onSelectionChange={setSelIds} onInspect={setInspect} />
+          <ProductBrowser key={`${tab}-${browserKey}`} baseFilter={active.filter!} facets={facets} onSelectionChange={setSelIds} onInspect={setInspect} />
         )}
       </div>
 

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts } from "@velocity/db";
+import { listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts, getMscFacets } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
 import { requireModule } from "@/lib/moduleGate";
@@ -14,11 +14,12 @@ export default async function PublishConsolePage() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
 
-  const [targets, poolFirst, poolFacets, poolCounts] = await Promise.all([
+  const [targets, poolFirst, poolFacets, poolCounts, mscFacets] = await Promise.all([
     listPublishTargets(),
     listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: 10, view: "all", filters: { msc: "not" }, sort: { id: "stock", desc: true } }),
     getAllFeedProductFacets(tid),
     getAllFeedProductTabCounts(tid),
+    getMscFacets(tid),
   ]);
   // WooCommerce siteleri (SmartStore toplu yayına kapalı).
   const wooTargets = targets.filter((t) => t.type !== "smartstore");
@@ -29,7 +30,7 @@ export default async function PublishConsolePage() {
       <p className="mb-4 text-sm text-muted-foreground">
         Solda ürünleri seç, sağda hedef siteyi ve WooCommerce ayarlarını (kategori, marka, vergi, öne çıkan, ekstra kâr, nitelikler) tanımla, tek tıkla toplu yayınla.
       </p>
-      <PublishConsole targets={wooTargets} poolData={{ initialData: poolFirst, facets: poolFacets, counts: poolCounts }} />
+      <PublishConsole targets={wooTargets} facets={mscFacets} poolData={{ initialData: poolFirst, facets: poolFacets, counts: poolCounts }} />
     </div>
   );
 }
