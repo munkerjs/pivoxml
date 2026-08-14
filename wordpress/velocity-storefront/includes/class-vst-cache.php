@@ -77,10 +77,15 @@ class VST_Cache {
 		add_action( 'admin_init', array( $this, 'flush_pending_purge' ) );
 	}
 
-	/** Ürün detay (ve sepet/ödeme zaten hariç) sayfalarını cache'leme — her zaman taze fiyat/paket. */
+	/** Ürün detay sayfalarını cache'leme — her zaman taze fiyat/paket. */
 	public function no_cache_dynamic() {
-		if ( function_exists( 'is_product' ) && is_product() && ! headers_sent() ) {
-			@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		if ( function_exists( 'is_product' ) && is_product() ) {
+			// LiteSpeed WP EKLENTİSİ AKTİFSE doğru yol bu (ham başlığı eklenti ezer); e48_Po.<id> etiketleri = eklenti aktif.
+			do_action( 'litespeed_control_set_nocache', 'velocity: dinamik ürün (fiyat/paket pivoxml-yönetimli)' );
+			// Sunucu-seviyesi LSCache (eklenti yoksa) için ham başlık — yedek.
+			if ( ! headers_sent() ) {
+				@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			}
 		}
 	}
 
