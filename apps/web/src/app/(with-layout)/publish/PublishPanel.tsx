@@ -7,8 +7,10 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Plus, X, Rocket, Tags, ChevronDown } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
+import { Loader2, Plus, X, Rocket, Tags, ChevronDown, FolderTree } from "lucide-react";
 import type { MarginType } from "@/lib/msc/pricing";
+import { CategoryTreeEditor } from "./CategoryTreeEditor";
 import {
   listWooCategories, listWooBrands, listWooTaxClasses, listWooAttributes, listWooAttributeTerms,
   saveWooCategory, saveWooBrand, saveWooAttribute, saveWooAttributeTerm,
@@ -57,6 +59,7 @@ export function PublishPanel({ selIds, targets, onPublished }: {
   const [marginValue, setMarginValue] = useState("");
 
   const [assigned, setAssigned] = useState<PublishAttribute[]>([]);
+  const [treeOpen, setTreeOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [result, setResult] = useState<{ published: number; failed: number; failures?: { id: string; reason: string }[] } | null>(null);
 
@@ -132,6 +135,10 @@ export function PublishPanel({ selIds, targets, onPublished }: {
               loading={loading} count={cats.length}
               channelId={pubTarget} cats={cats} onCreatedList={setCats} onSelectId={(id) => setCategoryId(String(id))} />
 
+            <Button variant="outline" size="sm" className="w-full" onClick={() => setTreeOpen(true)} disabled={loading}>
+              <FolderTree className="size-4" /> Kategori Ağacını Düzenle (taşı / ekle / sil)
+            </Button>
+
             <BrandSection key={`brand-${pubTarget}`} brandOpts={brandOpts} value={brandId} onChange={setBrandId}
               loading={loading} count={brands.length}
               channelId={pubTarget} brands={brands} onCreatedList={setBrands} onSelectId={(id) => setBrandId(String(id))} />
@@ -182,6 +189,10 @@ export function PublishPanel({ selIds, targets, onPublished }: {
           {publishing ? "Yayınlanıyor…" : `Yayınla (${selIds.length} ürün)`}
         </Button>
       </div>
+
+      <Modal open={treeOpen} onClose={() => setTreeOpen(false)} title="Kategori Ağacı Düzenleyici" className="max-w-2xl">
+        <CategoryTreeEditor channelId={pubTarget} cats={cats} onChanged={setCats} />
+      </Modal>
     </div>
   );
 }
