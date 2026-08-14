@@ -500,7 +500,9 @@ export async function revertMscsToPool(tenantId: string, ids: string[]): Promise
         inArray(schema.masterStockCards.id, ids),
         sql`${schema.masterStockCards.deletedAt} is null`,
         sql`${schema.masterStockCards.sourceFeedProductId} is not null`,
-        sql`not exists (select 1 from msc_publications p where p.msc_id = ${schema.masterStockCards.id} and (p.woo_product_id is not null or (p.external_sku is not null and p.status = 'published')))`,
+        // Engel: yalnız AKTİF kanalda yayında olanlar (sold predikatıyla hizalı). Pasif/silinmiş kanaldaki
+        // bayat yayın kaydı "İşlem Bekleyenler"de görünüp revert'i bloke ediyordu (çelişki) → artık dönebilir.
+        sql`not exists (select 1 from msc_publications p join channels ch on ch.id = p.channel_id where p.msc_id = ${schema.masterStockCards.id} and (p.woo_product_id is not null or (p.external_sku is not null and p.status = 'published')) and ch.status = true)`,
       ))
       .returning({ id: schema.masterStockCards.id });
     return { reverted: r.length };

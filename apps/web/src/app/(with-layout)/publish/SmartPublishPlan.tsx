@@ -4,23 +4,47 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info } from "lucide-react";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2 } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
 import type { MscMarginType } from "@velocity/db";
+import type { WooCat } from "../channels/[id]/taxonomyActions";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
 
 type Opts = { marginType?: MscMarginType; marginValue?: number; taxClass?: string; featured?: boolean; attributes?: PublishAttribute[] };
 
-/** Akıllı eşleştirme planı: seçili ürünlerin kendi kategori/markasından plan kur, düzenle (manuel + AI), onayla-yayınla. */
-export function SmartPublishPlan({ channelId, selIds, opts, onDone }: {
-  channelId: string; selIds: string[]; opts: Opts; onDone: () => void;
+/** id→kategori haritasıyla tam yol etiketi (mevcut kategoriye bağlama seçici için). */
+function sitePath(c: WooCat, byId: Map<number, WooCat>): string {
+  const parts = [c.name]; let p = c.parent, g = 0;
+  while (p && g++ < 10) { const par = byId.get(p); if (!par) break; parts.unshift(par.name); p = par.parent; }
+  return parts.join(" › ");
+}
+
+/** Bir düğümün TÜM alt ağacının existingId'sini null yap: üst değişince (rename/bağla) alt öğeler
+ *  eski term'de kalmasın; yayında yeni üstün altına yeniden çözülür (ensureTerm name+parent → çift açmaz). */
+function nullSubtree(cats: PlanCatNode[], key: string): PlanCatNode[] {
+  const byParent = new Map<string | null, string[]>();
+  for (const c of cats) { const a = byParent.get(c.parentKey) ?? []; a.push(c.key); byParent.set(c.parentKey, a); }
+  const desc = new Set<string>();
+  const walk = (k: string) => { for (const ch of byParent.get(k) ?? []) { desc.add(ch); walk(ch); } };
+  walk(key);
+  return desc.size ? cats.map((c) => (desc.has(c.key) ? { ...c, existingId: null } : c)) : cats;
+}
+
+/** Akıllı eşleştirme planı: seçili ürünlerin kendi kategori/markasından plan kur, düzenle (manuel + AI + mevcut kategoriye bağla), onayla-yayınla. */
+export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: {
+  channelId: string; selIds: string[]; siteCats: WooCat[]; opts: Opts; onDone: () => void;
 }) {
   const [plan, setPlan] = useState<PublishPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [err, setErr] = useState("");
+  const [bindKey, setBindKey] = useState<string | null>(null); // hangi düğüm için "mevcut kategoriye bağla" seçici açık
   const [result, setResult] = useState<{ published: number; failed: number; createdCats?: number; createdBrands?: number; failures?: { id: string; reason: string }[] } | null>(null);
+
+  const siteById = useMemo(() => new Map(siteCats.map((c) => [c.id, c])), [siteCats]);
+  const siteCatOpts = useMemo(() => siteCats.map((c) => { const l = sitePath(c, siteById); return { value: String(c.id), label: l, search: l }; }), [siteCats, siteById]);
 
   const load = (useAi: boolean) => {
     (useAi ? setAiBusy : setLoading)(true); setErr("");
@@ -35,20 +59,20 @@ export function SmartPublishPlan({ channelId, selIds, opts, onDone }: {
     if (!p) return p;
     const same = (a: string, b: string) => a.trim().toLocaleLowerCase("tr") === b.trim().toLocaleLowerCase("tr");
     let cats = p.categories.map((c) => c.key === key ? { ...c, name, existingId: same(name, c.name) ? c.existingId : null } : c);
-    // Bir düğüm "yeni" olduysa (existingId=null), ALT AĞACI da yeni olmalı: alt kategoriler henüz
-    // OLUŞMAMIŞ bir üstün altına eşleşemez (aksi halde eski dalda kalıp boş yeni üst açılırdı).
-    const self = cats.find((c) => c.key === key);
-    if (self && self.existingId === null) {
-      const byParent = new Map<string | null, string[]>();
-      for (const c of cats) { const a = byParent.get(c.parentKey) ?? []; a.push(c.key); byParent.set(c.parentKey, a); }
-      const desc = new Set<string>();
-      const walk = (k: string) => { for (const ch of byParent.get(k) ?? []) { desc.add(ch); walk(ch); } };
-      walk(key);
-      if (desc.size) cats = cats.map((c) => desc.has(c.key) ? { ...c, existingId: null } : c);
-    }
+    // Düğüm "yeni" olduysa alt ağacı da yeni olmalı (oluşmamış üstün altına eşleşemez).
+    if (cats.find((c) => c.key === key)?.existingId === null) cats = nullSubtree(cats, key);
     return { ...p, categories: cats };
   });
   const toggleBrand = (name: string) => setPlan((p) => p && ({ ...p, brands: p.brands.map((b) => b.name === name ? { ...b, create: !b.create } : b) }));
+  // Düğümü MEVCUT bir site kategorisine bağla (yeni açma) — alt kategoriler yine bunun altında açılabilir.
+  // Boş seçim = "yeni olarak aç" (existingId=null). ensureTerm name+parent ile çalıştığından çift açmaz.
+  const bindNode = (key: string, catIdStr: string) => setPlan((p) => {
+    if (!p) return p;
+    const cat = catIdStr ? siteById.get(Number(catIdStr)) : null;
+    let cats = p.categories.map((c) => c.key === key ? (cat ? { ...c, existingId: cat.id, name: cat.name } : { ...c, existingId: null }) : c);
+    cats = nullSubtree(cats, key); // üst değişti → alt öğeler yeni üstün altına yeniden çözülsün
+    return { ...p, categories: cats };
+  });
 
   const childrenOf = useMemo(() => {
     const m = new Map<string | null, PlanCatNode[]>();
@@ -84,8 +108,17 @@ export function SmartPublishPlan({ channelId, selIds, opts, onDone }: {
         {node.existingId === null
           ? <Badge variant="success" className="shrink-0 text-[10px]">+ yeni</Badge>
           : <Badge variant="secondary" className="shrink-0 text-[10px]">var</Badge>}
-        <Input value={node.name} onChange={(e) => renameCat(node.key, e.target.value)} className="h-7 max-w-[300px] text-sm" />
+        <Input value={node.name} onChange={(e) => renameCat(node.key, e.target.value)} className="h-7 max-w-[260px] text-sm" />
+        <button type="button" title="Mevcut bir kategoriye bağla (yeni açma)"
+          onClick={() => setBindKey(bindKey === node.key ? null : node.key)}
+          className={`shrink-0 rounded p-1 hover:bg-accent ${node.existingId !== null ? "text-emerald-600" : "text-muted-foreground"}`}><Link2 className="size-3.5" /></button>
       </div>
+      {bindKey === node.key && (
+        <div className="py-1" style={{ paddingLeft: depth * 18 + 26 }}>
+          <SearchSelect value={node.existingId ? String(node.existingId) : ""} onChange={(v) => bindNode(node.key, v)}
+            options={siteCatOpts} allLabel="— Yeni olarak aç —" placeholder="Mevcut kategoriye bağla…" />
+        </div>
+      )}
       {(childrenOf.get(node.key) ?? []).map((ch) => renderNode(ch, depth + 1))}
     </div>
   );

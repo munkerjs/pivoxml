@@ -87,11 +87,12 @@ export function buildCategoryTreeFromPaths(products: { id: string; category?: st
  * Seçili ürünler → kategori ağacı önerisi. Kategoriler virgüllü YOL ise deterministik hiyerarşi
  * (AI'sız). Değilse AI önerir; AI yoksa/başarısızsa mevcut kategori adlarından düz ağaç. Asla null dönmez.
  */
-export async function suggestCategoryTree(tenantId: string, input: CatSuggestInput): Promise<CategoryTree> {
+export async function suggestCategoryTree(tenantId: string, input: CatSuggestInput, opts?: { forceAi?: boolean }): Promise<CategoryTree> {
   const validIds = new Set(input.products.map((p) => p.id));
 
   // Kategoriler virgüllü yol içeriyorsa deterministik grupla (AI harcamadan tam hiyerarşi; #7-10).
-  if (input.products.some((p) => (p.category ?? "").includes(","))) {
+  // forceAi: kullanıcı açıkça "AI ile öner" dediyse bu kısa-devreyi ATLA (aksi halde yol varken AI hiç çağrılmaz).
+  if (!opts?.forceAi && input.products.some((p) => (p.category ?? "").includes(","))) {
     const pathTree = buildCategoryTreeFromPaths(input.products);
     if (pathTree.nodes.length) return pathTree;
   }

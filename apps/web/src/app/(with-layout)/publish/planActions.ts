@@ -1,5 +1,5 @@
 "use server";
-import { getMscTaxonomyByIds, getChannelCredentials, type ChannelCredentials } from "@velocity/db";
+import { getMscTaxonomyByIds, getChannelCredentials, getActiveAiConfigForTenant, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { buildCategoryTreeFromPaths, suggestCategoryTree } from "@/lib/ai/categoryTree";
@@ -34,10 +34,15 @@ export async function buildPublishPlan(mscIds: string[], channelId: string, useA
   const prods = await getMscTaxonomyByIds(tid, mscIds);
   if (!prods.length) return { ok: false, error: "Ürün bulunamadı." };
 
-  // 1) Kategori ağacı: deterministik (ürünün virgüllü yolundan) veya AI.
-  const tree = useAi
-    ? await suggestCategoryTree(tid, { products: prods.map((p) => ({ id: p.id, name: p.name, category: p.category ?? undefined })) })
-    : buildCategoryTreeFromPaths(prods.map((p) => ({ id: p.id, category: p.category ?? undefined })));
+  // 1) Kategori ağacı: deterministik (ürünün virgüllü yolundan) veya AI (forceAi ile — yol varken de AI çalışsın).
+  let tree;
+  if (useAi) {
+    const cfg = await getActiveAiConfigForTenant(tid).catch(() => null);
+    if (!cfg) return { ok: false, error: "AI yapılandırması yok — Araçlar → Entegrasyonlar'dan API anahtarı + model seçin." };
+    tree = await suggestCategoryTree(tid, { products: prods.map((p) => ({ id: p.id, name: p.name, category: p.category ?? undefined })) }, { forceAi: true });
+  } else {
+    tree = buildCategoryTreeFromPaths(prods.map((p) => ({ id: p.id, category: p.category ?? undefined })));
+  }
 
   // 2) Sitedeki kategorileri çek → parent bazlı (normAd → id) tablo.
   const c = await getChannelCredentials(tid, channelId);

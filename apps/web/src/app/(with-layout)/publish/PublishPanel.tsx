@@ -223,7 +223,7 @@ export function PublishPanel({ selIds, targets, onPublished }: {
       </Modal>
 
       <Modal open={smartOpen} onClose={() => !publishing && setSmartOpen(false)} title="Akıllı Kategori & Marka Eşleştirme" className="max-w-2xl">
-        {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={selIds} opts={smartOpts()} onDone={onPublished} />}
+        {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={selIds} siteCats={cats} opts={smartOpts()} onDone={onPublished} />}
       </Modal>
     </div>
   );
