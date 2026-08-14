@@ -41,9 +41,13 @@ export async function generateTaxonomyDescription(kind: "category" | "brand", na
 export interface WooCat { id: number; name: string; slug: string; parent: number; description: string; count: number; display: string }
 export interface WooCatInput { id?: number; name: string; slug?: string; parent?: number; description?: string; display?: string }
 
+// TÜM kayıtları çeker (sayfa sayfa, her sayfa 100). Cap = 100 sayfa (10.000 kayıt): büyük
+// kataloglar (2000+ kategori) alfabenin sonuna kadar TAM yüklensin — aksi halde "Yapıştırıcı"
+// gibi son-harf kategoriler hiç gelmez ve toplu-yayın aramasında bulunamaz. Son sayfa <100 ise
+// erken durur, o yüzden normal siteler yalnız 1-2 istek atar.
 async function listPaged(c: ChannelCredentials, path: string): Promise<Record<string, any>[]> {
   const all: Record<string, any>[] = [];
-  for (let page = 1; page <= 20; page++) {
+  for (let page = 1; page <= 100; page++) {
     const sep = path.includes("?") ? "&" : "?";
     const r = await wooRequest(c, `${path}${sep}per_page=100&page=${page}`);
     if (!r.ok) throw new Error(await errMsg(r));

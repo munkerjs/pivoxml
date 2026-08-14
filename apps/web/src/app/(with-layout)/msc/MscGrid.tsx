@@ -23,11 +23,12 @@ import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, bulkUpdateMscFields, listPublishTargets } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
 
-/** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için. */
-function catLabel(c: WooCat, all: WooCat[]): string {
+/** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için.
+ *  byId = id→kategori haritası: üst-yol araması O(1) (dizide .find O(n) DEĞİL) → 2000+ kategoride donmaz. */
+function catLabel(c: WooCat, byId: Map<number, WooCat>): string {
   const parts = [c.name];
   let p = c.parent, guard = 0;
-  while (p && guard++ < 10) { const par = all.find((x) => x.id === p); if (!par) break; parts.unshift(par.name); p = par.parent; }
+  while (p && guard++ < 10) { const par = byId.get(p); if (!par) break; parts.unshift(par.name); p = par.parent; }
   return parts.join(" › ");
 }
 
@@ -186,6 +187,12 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       listWooTaxClasses(pubTarget).then((r) => setSiteTaxClasses(r.ok ? (r.items ?? []) : [])).catch(() => setSiteTaxClasses([])),
     ]).finally(() => setSiteCatsLoading(false));
   }, [pubOpen, pubTarget]);
+  // Kategori açılır-menü seçenekleri — siteCats DEĞİŞİNCE bir kez hesaplanır (her tuş vuruşunda DEĞİL).
+  // byId Map + memoize → 2000+ kategoride bile arama anlık ve bellekte (arama başına İSTEK ATILMAZ).
+  const catOpts = useMemo(() => {
+    const byId = new Map(siteCats.map((c) => [c.id, c]));
+    return siteCats.map((c) => { const lbl = catLabel(c, byId); return { value: String(c.id), label: lbl, search: lbl }; });
+  }, [siteCats]);
   // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler)
   const [bulkFieldOpen, setBulkFieldOpen] = useState(false);
   const [bulkRows, setBulkRows] = useState<BulkFieldRow[]>([{ field: "brand", value: "", lock: false }]);
@@ -614,7 +621,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         </div>
         <Field label="Kategori (opsiyonel)">
           <SearchSelect value={pubCategoryId} onChange={setPubCategoryId}
-            options={siteCats.map((c) => { const lbl = catLabel(c, siteCats); return { value: String(c.id), label: lbl, search: lbl }; })}
+            options={catOpts}
             allLabel={siteCatsLoading ? "Kategoriler yükleniyor…" : (siteCats.length ? "— Ürünün kendi kategorisi —" : (pubTarget ? "Bu sitede kategori yok" : "Önce site seçin"))}
             placeholder="Kategori" />
           {siteCats.length > 0 && (

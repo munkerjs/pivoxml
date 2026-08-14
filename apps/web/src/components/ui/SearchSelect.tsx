@@ -1,10 +1,15 @@
 "use client";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronsUpDown, Search, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface SelectOption { value: string; label: string; /** Arama METNİ (verilmezse label). Ör. hiyerarşik kategori etiketinde yalnız YAPRAK adıyla eşleşmek için. */ search?: string }
+
+// Türkçe-duyarsız + aksan-duyarsız normalizasyon: "yag" / "yağ" / "YAĞ" hepsi "Yağ"ı bulur (ğ→g, ş→s, İ→i…).
+// NOT: birleşik-aksan aralığı GÖRÜNMEZ karakterle değil AÇIK \u kaçışıyla — kaynak bozulmasına/eski
+// motorlara karşı; davranış birebir aynı (Next-SWC prod minify ile doğrulandı).
+const norm = (s: string) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 /** Aranabilir tekli seçim (select2 benzeri). Açılır liste body'ye portal + fixed konumlanır —
  *  modal/popup içinde ne yüksekliği iter ne de overflow tarafından kırpılır. */
@@ -26,13 +31,11 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   // allowCustom: seçili değer listede yoksa ham değeri göster (placeholder'a düşme).
   const displayLabel = selected ? selected.label : (allowCustom && value ? value : placeholder);
   const hasValue = !!selected || (allowCustom && !!value);
-  // Türkçe-duyarsız + aksan-duyarsız eşleşme: "yag" / "yağ" / "YAĞ" hepsi "Yağ"ı bulur (ğ→g, ş→s, İ→i…).
-  // Aksi halde kullanıcı Türkçe karakter yazmadığında (ör. "yag") sonuç boş/kafa karıştırıcı gelirdi.
-  // NOT: birleşik-aksan aralığı GÖRÜNMEZ karakterle değil AÇIK \u kaçışıyla yazılır — kaynak dosya
-  // düzenlenirken/aktarılırken bozulmasın ve her tarayıcı motorunda birebir aynı davransın.
-  const norm = (s: string) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const nq = norm(q);
-  const filtered = q ? options.filter((o) => norm(o.search ?? o.label).includes(nq)) : options;
+  // Normalize edilmiş arama metnini options DEĞİŞİNCE bir kez hesapla (her tuş vuruşunda binlerce
+  // normalize DEĞİL) → 2000+ kategorili açılır menüde arama anlık kalır, donma olmaz.
+  const normed = useMemo(() => options.map((o) => ({ o, n: norm(o.search ?? o.label) })), [options]);
+  const filtered = q ? normed.filter((x) => x.n.includes(nq)).map((x) => x.o) : options;
   // Çok uzun listelerde (ör. binlerce WooCommerce kategorisi) tümünü render etmek açılışı kilitler.
   // Arama TÜM sette çalışır; yalnızca gösterim ilk N ile sınırlanır (daraltınca hepsi bulunur).
   const RENDER_CAP = 300;
