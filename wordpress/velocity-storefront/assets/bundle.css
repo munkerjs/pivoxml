@@ -1,6 +1,6 @@
-/* Adet-paketi teklifi widget'ı. Marka rengi --vst-accent ile gelir (SaaS marka kiti ezebilir). */
+/* Adet-paketi teklifi widget'ı. Vurgu rengi = marka kiti/palet (:root'a yazılan --vst-accent).
+   NOT: .vst-bundle'a SABİT --vst-accent VERİLMEZ — verilirse palet accent'ini widget içinde ezerdi (renk değişmez bug'ı). */
 .vst-bundle {
-	--vst-accent: #b0885f;
 	margin: var(--vb-margin, 18px 0);
 }
 .vst-bundle-heading {
@@ -27,14 +27,14 @@
 	transition: border-color .15s, background .15s;
 }
 .vst-tier.is-selected {
-	border-color: var(--vb-sel-border, var(--vst-accent));
+	border-color: var(--vb-sel-border, var(--vst-accent, #b0885f));
 	background: var(--vb-sel-bg, #fff);
 }
 .vst-tier-badge {
 	position: absolute;
 	top: -11px;
 	right: 16px;
-	background: var(--vb-badge-bg, var(--vst-accent));
+	background: var(--vb-badge-bg, var(--vst-accent, #b0885f));
 	color: var(--vb-badge-text, #fff);
 	font-size: 12px;
 	font-weight: 700;
@@ -50,7 +50,7 @@
 .vst-tier-radio input {
 	width: 20px;
 	height: 20px;
-	accent-color: var(--vb-sel-border, var(--vst-accent));
+	accent-color: var(--vb-sel-border, var(--vst-accent, #b0885f));
 	margin: 0;
 }
 .vst-tier-info {
@@ -91,7 +91,7 @@
 	display: block;
 	font-weight: 800;
 	font-size: 20px;
-	color: var(--vb-price, var(--vst-accent));
+	color: var(--vb-price, var(--vst-accent, #b0885f));
 }
 .vst-price-old {
 	display: block;

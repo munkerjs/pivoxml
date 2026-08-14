@@ -182,6 +182,12 @@ class VST_Bundle {
 			isset( $st['padBottom'] ) ? (int) $st['padBottom'] : 14,
 			isset( $st['padLeft'] ) ? (int) $st['padLeft'] : 16
 		);
+		// Vurgu rengi = marka kiti/palet accent'i → widget'a inline yaz (tema --vst-accent yazmasa da uygulanır).
+		$plugin = VST_Plugin::instance();
+		$kit    = ( $plugin && $plugin->settings ) ? $plugin->settings->get( 'brand_kit' ) : null;
+		if ( is_array( $kit ) && ! empty( $kit['accent'] ) && preg_match( '/^#[0-9a-fA-F]{3,8}$/', (string) $kit['accent'] ) ) {
+			$vars .= '--vst-accent:' . $kit['accent'] . ';';
+		}
 		$style_attr = $vars ? ' style="' . esc_attr( $vars ) . '"' : '';
 
 		// "1 adet" referans birim fiyatı = ilk kademenin birim fiyatı → her kademedeki % indirim buna göre.
