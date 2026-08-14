@@ -43,6 +43,74 @@ class VST_Checkout {
 		add_filter( 'woocommerce_get_privacy_policy_text', array( $this, 'strip_checkout_privacy_text' ), 10, 2 );
 		// Kredi kartı ödeme yöntemi (varsa) ilk sırada + varsayılan seçili gelsin (bacs/havale değil).
 		add_filter( 'woocommerce_available_payment_gateways', array( $this, 'card_gateway_first' ) );
+		// KDV'yi Ara Toplam→Kargo→KDV(oran başına)→Genel Toplam sırasıyla göster — TEMA BAĞIMSIZ (WoodMart/Astra dahil).
+		add_action( 'woocommerce_cart_totals_before_order_total', array( $this, 'itemized_tax_rows' ) );
+		add_action( 'woocommerce_review_order_before_order_total', array( $this, 'itemized_tax_rows' ) );
+		add_filter( 'woocommerce_cart_totals_order_total_html', array( $this, 'strip_includes_tax' ) );
+		// Sepet kupon alanı mobilde accordion ("Kuponunuz var mı?") — TEMA BAĞIMSIZ.
+		add_action( 'wp_enqueue_scripts', array( $this, 'cart_coupon_assets' ) );
+	}
+
+	/**
+	 * KDV'yi Kargo ile Genel Toplam ARASINA oran başına ayrı satır olarak ekle (sepet + checkout). KDV-dahil
+	 * mağazada WC bu satırları gizleyip yalnız Genel Toplam altında "(KDV dahil ₺X)" eki gösteriyor. TEMA
+	 * ŞABLONUNA değil WC action hook'una bağlı → WoodMart dahil tüm temalarda çalışır. Yalnız KDV-DAHİL modda
+	 * ekleriz (KDV-hariç modda çekirdek şablon zaten basar → çift olmasın).
+	 */
+	public function itemized_tax_rows() {
+		if ( ! function_exists( 'WC' ) || ! WC()->cart || ! function_exists( 'wc_tax_enabled' ) || ! wc_tax_enabled() ) {
+			return;
+		}
+		if ( ! WC()->cart->display_prices_including_tax() ) {
+			return;
+		}
+		foreach ( WC()->cart->get_tax_totals() as $code => $tax ) {
+			echo '<tr class="tax-rate tax-rate-' . esc_attr( sanitize_title( $code ) ) . '"><th>'
+				. esc_html( $tax->label ) . '</th><td data-title="' . esc_attr( $tax->label ) . '">'
+				. wp_kses_post( $tax->formatted_amount ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+	}
+
+	/** Genel Toplam satırındaki "(KDV dahil ₺X)" ekini kaldır — KDV artık ayrı satır (sepet + checkout ortak). */
+	public function strip_includes_tax( $value ) {
+		return preg_replace( '#<small class="includes_tax">.*?</small>#s', '', (string) $value );
+	}
+
+	/** Sepet sayfası kupon alanını mobilde accordion yapar (tema-bağımsız satır içi CSS/JS; harici dosya yok). */
+	public function cart_coupon_assets() {
+		if ( is_admin() || ! function_exists( 'is_cart' ) || ! is_cart() ) {
+			return;
+		}
+		$css = '.vst-coupon-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin:0 0 12px;padding:12px 14px;cursor:pointer;background:#fff;border:1px solid #e5e7eb;border-radius:10px;font:inherit;font-size:14px;line-height:1.35;color:#111827;text-align:left}'
+			. '.vst-coupon-toggle b{font-weight:700}'
+			. '.vst-coupon-caret{flex:0 0 auto;font-size:16px;color:#e2401c;transition:transform .2s}'
+			. '.vst-coupon-toggle.is-open .vst-coupon-caret{transform:rotate(180deg)}'
+			. '@media(min-width:769px){.vst-coupon-toggle{display:none!important}}'
+			// Mobilde: işaretlenmiş kupon alanı kapalıyken CSS ile gizli (JS zamanlaması/jQuery'den bağımsız; doğal display bozulmaz).
+			. '@media(max-width:768px){.woocommerce-cart .coupon.vst-coupon-acc:not(.vst-coupon-open){display:none!important}}';
+		wp_register_style( 'vst-cart-coupon', false, array(), VST_VERSION );
+		wp_enqueue_style( 'vst-cart-coupon' );
+		wp_add_inline_style( 'vst-cart-coupon', $css );
+
+		// Gizleme CSS ile (marker sınıfı) → JS zamanlaması/jQuery gerekmez. JS yalnız marker+toggle ekler; AJAX
+		// güncellemesinde MutationObserver ile yeni kupon alanını tekrar işaretler (jQuery bağımsız).
+		$js = '(function(){'
+			. 'function el(){return document.querySelector(".woocommerce-cart .coupon");}'
+			. 'function ensure(){var c=el();if(!c)return;c.classList.add("vst-coupon-acc");'
+			. 'var p=c.previousElementSibling;if(p&&p.classList&&p.classList.contains("vst-coupon-toggle"))return;'
+			. 'var t=document.createElement("button");t.type="button";t.className="vst-coupon-toggle";t.setAttribute("aria-expanded","false");'
+			. 't.innerHTML="<span>Kuponunuz var mı? <b>Kupon kodu girin</b></span><span class=\\"vst-coupon-caret\\">▾</span>";'
+			. 'c.parentNode.insertBefore(t,c);}'
+			. 'ensure();'
+			. 'if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",ensure);}'
+			. 'document.addEventListener("click",function(e){var t=e.target.closest?e.target.closest(".vst-coupon-toggle"):null;if(!t)return;e.preventDefault();'
+			. 'var c=el();if(!c)return;var open=!c.classList.contains("vst-coupon-open");c.classList.toggle("vst-coupon-open",open);'
+			. 't.classList.toggle("is-open",open);t.setAttribute("aria-expanded",open?"true":"false");});'
+			. 'if(window.MutationObserver){var s=false;new MutationObserver(function(){if(s)return;s=true;setTimeout(function(){s=false;var c=el();if(c&&!c.classList.contains("vst-coupon-acc")){ensure();}},50);}).observe(document.body,{childList:true,subtree:true});}'
+			. '})();';
+		wp_register_script( 'vst-cart-coupon', false, array(), VST_VERSION, true );
+		wp_enqueue_script( 'vst-cart-coupon' );
+		wp_add_inline_script( 'vst-cart-coupon', $js );
 	}
 
 	/**
@@ -294,10 +362,7 @@ class VST_Checkout {
 		$css .= '.woocommerce-checkout #billing_ilce_field select,.woocommerce-checkout .form-row select{width:100%;box-sizing:border-box}';
 		// (4) Kurumsal alanlara görsel zorunlu * (sunucu kurumsalda zorunlu tutar; WC-required yapılırsa bireysel kırılır).
 		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after{content:" *";color:#e2401c}';
-		// Vergi Dairesi + Vergi No yan yana (masaüstü) / alt alta (mobil). İkisi de float:left (float:right kaymasın)
-		// + 48/48 (%3 boşluk = %99, taşma yok) + box-sizing → temadan bağımsız düzgün otursun. Mobilde tam genişlik.
-		$css .= '@media(min-width:769px){.woocommerce-checkout #billing_vergi_dairesi_field{float:left!important;clear:both!important;width:48%!important;margin-right:3%!important;box-sizing:border-box!important}.woocommerce-checkout #billing_vergi_no_field{float:left!important;clear:none!important;width:48%!important;margin-right:0!important;box-sizing:border-box!important}}';
-		$css .= '@media(max-width:768px){.woocommerce-checkout #billing_vergi_dairesi_field,.woocommerce-checkout #billing_vergi_no_field{float:none!important;clear:both!important;width:100%!important;margin-right:0!important}}';
+		// (Vergi Dairesi + Vergi No genişlik dayatması KALDIRILDI — temanın kendi form-row düzeni geçerli.)
 		// Vergi çiftinden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
 		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field,.woocommerce-checkout #shipping_address_1_field{clear:both!important}';
 		// Sözleşme aç bağlantısı: <button> ama LİNK gibi görünsün (buton chrome'u değil) — onay satırında metin-link.

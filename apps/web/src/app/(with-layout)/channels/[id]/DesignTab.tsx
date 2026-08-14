@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X, DownloadCloud, ShieldCheck } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X, DownloadCloud, ShieldCheck, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits";
 import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
-import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle } from "@/lib/storefront/types";
+import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
 import { getDesignInfo, saveBrandKit, selfUpdatePluginAction } from "./actions";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
@@ -32,6 +32,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const [kit, setKit] = React.useState<BrandKit>({});
   const [bundle, setBundle] = React.useState<BundleStyle>(DEFAULT_BUNDLE_STYLE);
   const [authSeller, setAuthSeller] = React.useState<AuthSellerStyle>(DEFAULT_AUTH_SELLER_STYLE);
+  const [whatsapp, setWhatsapp] = React.useState<WhatsappCfg>(DEFAULT_WHATSAPP);
   const [saving, setSaving] = React.useState(false);
   const [rechecking, setRechecking] = React.useState(false);
   const [updating, setUpdating] = React.useState(false);
@@ -39,7 +40,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const load = React.useCallback((first = false) => {
     if (!first) setRechecking(true);
     getDesignInfo(channelId).then((r) => {
-      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setBundle(r.bundle ?? DEFAULT_BUNDLE_STYLE); setAuthSeller(r.authSeller ?? DEFAULT_AUTH_SELLER_STYLE); } }
+      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setBundle(r.bundle ?? DEFAULT_BUNDLE_STYLE); setAuthSeller(r.authSeller ?? DEFAULT_AUTH_SELLER_STYLE); setWhatsapp(r.whatsapp ?? DEFAULT_WHATSAPP); } }
       else toast.error(r.error ?? "Yüklenemedi");
     }).catch(() => {}).finally(() => { setLoading(false); setRechecking(false); });
   }, [channelId]);
@@ -47,6 +48,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
 
   const uBundle = (patch: Partial<BundleStyle>) => setBundle((b) => ({ ...b, ...patch }));
   const uAuth = (patch: Partial<AuthSellerStyle>) => setAuthSeller((a) => ({ ...a, ...patch }));
+  const uWa = (patch: Partial<WhatsappCfg>) => setWhatsapp((w) => ({ ...w, ...patch }));
 
   const remoteUpdate = async () => {
     setUpdating(true);
@@ -62,7 +64,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const save = async () => {
     setSaving(true);
     try {
-      const r = await saveBrandKit(channelId, kit, bundle, authSeller);
+      const r = await saveBrandKit(channelId, kit, bundle, authSeller, whatsapp);
       if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
       toast.success(r.pushed ? "Tasarım kaydedildi ve siteye uygulandı." : "Kaydedildi (siteye push edilemedi — eklenti/kimlik).");
     } catch { toast.error("Kaydetme hatası"); }
@@ -277,6 +279,33 @@ export function DesignTab({ channelId }: { channelId: string }) {
         <p className="text-[11px] text-muted-foreground">
           Otomatik ekleme kapalıyken kart yalnız <code className="rounded bg-muted px-1">[velocity_yetkili_satici]</code> kısa kodunu koyduğun yerde görünür.
         </p>
+      </div>
+
+      {/* WhatsApp Destek Hattı — site-bazlı; yüzen buton + [velocity_whatsapp] kısa kodu (tema-bağımsız) */}
+      <div className="space-y-3 border-t pt-4">
+        <Label className="flex items-center gap-1.5"><MessageCircle className="size-4" /> WhatsApp Destek Hattı</Label>
+        <p className="text-xs text-muted-foreground">
+          Sitede yüzen bir WhatsApp destek butonu gösterir; müşteri tıklayınca hazır mesajla WhatsApp açılır.
+          İstediğin yere <code className="rounded bg-muted px-1">[velocity_whatsapp]</code> kısa koduyla da ekleyebilirsin.
+        </p>
+        <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 text-sm"><Switch checked={whatsapp.enabled} onCheckedChange={(v) => uWa({ enabled: v })} /> WhatsApp desteğini etkinleştir</label>
+          <label className="flex items-center gap-2 text-sm"><Switch checked={whatsapp.float} onCheckedChange={(v) => uWa({ float: v })} /> Yüzen buton göster (sağ alt)</label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <span className="text-[11px] text-muted-foreground">WhatsApp numarası</span>
+            <Input value={whatsapp.number} onChange={(e) => uWa({ number: e.target.value })} placeholder="05XX XXX XX XX" className="h-8 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <span className="text-[11px] text-muted-foreground">Buton etiketi (boş = &quot;WhatsApp Destek&quot;)</span>
+            <Input value={whatsapp.label} onChange={(e) => uWa({ label: e.target.value })} placeholder="WhatsApp Destek" className="h-8 text-xs" />
+          </div>
+        </div>
+        <div className="space-y-1">
+          <span className="text-[11px] text-muted-foreground">Hazır mesaj (boş = varsayılan)</span>
+          <Input value={whatsapp.message} onChange={(e) => uWa({ message: e.target.value })} placeholder="Merhaba, bilgi almak istiyorum." className="h-8 text-xs" />
+        </div>
       </div>
 
       <div className="flex justify-end border-t pt-4">

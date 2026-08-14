@@ -29,7 +29,7 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
-import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle } from "@/lib/storefront/types";
+import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
 import { velocityPluginZipUrl, velocityThemeZipUrl, VELOCITY_PLUGIN_VERSION, VELOCITY_THEME_VERSION } from "@/lib/storefront/theme";
 import { smartRequest } from "@/lib/smartstore/client";
 
@@ -566,8 +566,21 @@ function cleanAuthSellerStyle(a: Partial<AuthSellerStyle> | undefined): AuthSell
   return { show: flag(src.show), auto: flag(src.auto), showDoc: flag(src.showDoc), heading: txt(src.heading), docLabel: txt(src.docLabel) };
 }
 
-/** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti + adet-paketi + yetkili satıcı görünümü. */
-export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; bundle?: BundleStyle; authSeller?: AuthSellerStyle; error?: string }> {
+/** WhatsApp Destek ayarını temizle (numara yalnız rakam/+/boşluk; metinler kırpılır). */
+function cleanWhatsapp(w: Partial<WhatsappCfg> | undefined): WhatsappCfg {
+  const src = w ?? {};
+  const txt = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+  return {
+    enabled: !!src.enabled,
+    float: src.float !== false,
+    number: (typeof src.number === "string" ? src.number.replace(/[^0-9+ ]/g, "") : "").slice(0, 24),
+    message: txt(src.message, 200),
+    label: txt(src.label, 60),
+  };
+}
+
+/** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti + adet-paketi + yetkili satıcı + WhatsApp. */
+export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; bundle?: BundleStyle; authSeller?: AuthSellerStyle; whatsapp?: WhatsappCfg; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
@@ -577,14 +590,15 @@ export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; p
   await setChannelSettings(tid, channelId, {
     velocityPlugin: { installed: status.installed, version: status.version, wcActive: status.wcActive, elementor: status.elementor, theme: status.theme, checkedAt: new Date().toISOString() },
   });
-  const design = (ch.settings?.design as { bundle?: Partial<BundleStyle>; authSeller?: Partial<AuthSellerStyle> } | undefined) ?? undefined;
+  const design = (ch.settings?.design as { bundle?: Partial<BundleStyle>; authSeller?: Partial<AuthSellerStyle>; whatsapp?: Partial<WhatsappCfg> } | undefined) ?? undefined;
   const bundle = design?.bundle ? cleanBundleStyle(design.bundle) : DEFAULT_BUNDLE_STYLE;
   const authSeller = design?.authSeller ? cleanAuthSellerStyle(design.authSeller) : DEFAULT_AUTH_SELLER_STYLE;
-  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, bundle, authSeller };
+  const whatsapp = design?.whatsapp ? cleanWhatsapp(design.whatsapp) : DEFAULT_WHATSAPP;
+  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, bundle, authSeller, whatsapp };
 }
 
-/** Marka kitini (+ opsiyonel adet-paketi + yetkili satıcı görünümünü) kaydet + plugin'e (velocity/v1/settings) push et. */
-export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: BundleStyle, authSeller?: AuthSellerStyle): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
+/** Marka kitini (+ opsiyonel adet-paketi + yetkili satıcı + WhatsApp) kaydet + plugin'e (velocity/v1/settings) push et. */
+export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: BundleStyle, authSeller?: AuthSellerStyle, whatsapp?: WhatsappCfg): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const clip = (v?: string) => (v ? String(v).slice(0, 9) : undefined);
@@ -595,10 +609,11 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
   };
   const cleanBundle = bundle ? cleanBundleStyle(bundle) : undefined;
   const cleanAuth = authSeller ? cleanAuthSellerStyle(authSeller) : undefined;
+  const cleanWa = whatsapp ? cleanWhatsapp(whatsapp) : undefined;
   const ch = await getChannel(tid, channelId);
   const curDesign = (ch?.settings?.design as Record<string, unknown>) ?? {};
-  const nextDesign = (cleanBundle || cleanAuth)
-    ? { ...curDesign, ...(cleanBundle ? { bundle: cleanBundle } : {}), ...(cleanAuth ? { authSeller: cleanAuth } : {}) }
+  const nextDesign = (cleanBundle || cleanAuth || cleanWa)
+    ? { ...curDesign, ...(cleanBundle ? { bundle: cleanBundle } : {}), ...(cleanAuth ? { authSeller: cleanAuth } : {}), ...(cleanWa ? { whatsapp: cleanWa } : {}) }
     : undefined;
   await setChannelSettings(tid, channelId, {
     brandKit: clean,
@@ -614,6 +629,7 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
           brand_kit: resolveKitColors(clean),
           ...(cleanBundle ? { bundle_style: cleanBundle } : {}),
           ...(cleanAuth ? { authorized_seller: { enabled: cleanAuth.show, auto: cleanAuth.auto, show_doc: cleanAuth.showDoc, heading: cleanAuth.heading, doc_label: cleanAuth.docLabel } } : {}),
+          ...(cleanWa ? { whatsapp: cleanWa } : {}),
         }),
       });
       pushed = r.ok;

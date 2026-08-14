@@ -70,6 +70,9 @@ final class VST_Plugin {
 	/** @var VST_Seo */
 	public $seo;
 
+	/** @var VST_Whatsapp */
+	public $whatsapp;
+
 	/** @var VST_Schema */
 	public $schema;
 
@@ -132,6 +135,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-footer.php';
 		require_once VST_DIR . 'includes/class-vst-merchant.php';
 		require_once VST_DIR . 'includes/class-vst-seo.php';
+		require_once VST_DIR . 'includes/class-vst-whatsapp.php';
 		require_once VST_DIR . 'includes/class-vst-schema.php';
 		require_once VST_DIR . 'includes/class-vst-tracking.php';
 		require_once VST_DIR . 'includes/class-vst-carousel.php';
@@ -159,6 +163,7 @@ final class VST_Plugin {
 		$this->footer         = new VST_Footer();
 		$this->merchant       = new VST_Merchant();
 		$this->seo            = new VST_Seo();
+		$this->whatsapp       = new VST_Whatsapp();
 		$this->schema         = new VST_Schema();
 		$this->tracking       = new VST_Tracking();
 		$this->carousel       = new VST_Carousel();
@@ -186,6 +191,7 @@ final class VST_Plugin {
 		$this->footer->hooks();
 		$this->merchant->hooks();
 		$this->seo->hooks();
+		$this->whatsapp->hooks();
 		$this->schema->hooks();
 		$this->tracking->hooks();
 		$this->carousel->hooks();

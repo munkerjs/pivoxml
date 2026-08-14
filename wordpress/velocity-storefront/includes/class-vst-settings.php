@@ -282,6 +282,18 @@ class VST_Settings {
 		return $out;
 	}
 
+	/** WhatsApp Destek: enabled/float bool, numara (rakam+ +/boşluk), mesaj + etiket düz metin. */
+	public static function sanitize_whatsapp( $raw ) {
+		$raw = is_array( $raw ) ? $raw : array();
+		return array(
+			'enabled' => ! empty( $raw['enabled'] ),
+			'number'  => isset( $raw['number'] ) ? preg_replace( '/[^0-9+ ]/', '', (string) $raw['number'] ) : '',
+			'message' => isset( $raw['message'] ) ? sanitize_text_field( (string) $raw['message'] ) : '',
+			'float'   => ! empty( $raw['float'] ),
+			'label'   => isset( $raw['label'] ) ? sanitize_text_field( (string) $raw['label'] ) : '',
+		);
+	}
+
 	/**
 	 * Hizmet kartları: [{icon,title,text}] — ikon beyaz-listeden, başlık/metin düz metin,
 	 * tamamen boş satırlar atlanır, en fazla MAX_SERVICES kayıt.
@@ -577,6 +589,12 @@ class VST_Settings {
 		$as_list = $request->get_param( 'authorized_sellers' );
 		if ( is_array( $as_list ) ) {
 			$cur['authorized_sellers'] = self::sanitize_authorized_sellers( $as_list );
+		}
+
+		// --- WhatsApp Destek (yüzen buton + [velocity_whatsapp]) ---
+		$wa = $request->get_param( 'whatsapp' );
+		if ( is_array( $wa ) ) {
+			$cur['whatsapp'] = self::sanitize_whatsapp( $wa );
 		}
 
 		// --- Merchant feed alanları (feed verisi ayrı option'da: vst_merchant) ---
