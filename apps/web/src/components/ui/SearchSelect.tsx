@@ -26,6 +26,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   const [q, setQ] = useState("");
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number } | null>(null);
   const selected = options.find((o) => o.value === value);
   // allowCustom: seçili değer listede yoksa ham değeri göster (placeholder'a düşme).
@@ -56,6 +57,10 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   };
 
   useLayoutEffect(() => { if (open) place(); }, [open]);
+  // Arama METNİ değişince listeyi BAŞA SAR: filtre daralınca kaydırılmış (scrollTop>0) liste, kısalan
+  // içeriğin altına kayıp "boş/bulmuyor" görünüyordu (özellikle binlerce kategoride önce kaydırıp sonra
+  // yazınca; paste'te scrollTop=0 olduğu için çalışıyordu). Her tuşta en üstteki eşleşmeler görünür.
+  useLayoutEffect(() => { if (listRef.current) listRef.current.scrollTop = 0; }, [q]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -97,7 +102,7 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
             <Search className="size-3.5 text-muted-foreground" />
             <input autoFocus={finePointer} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ara…" className="w-full bg-transparent text-sm outline-none" />
           </div>
-          <div className="max-h-56 overflow-auto overscroll-contain p-1">
+          <div ref={listRef} className="max-h-56 overflow-auto overscroll-contain p-1">
             <button type="button" onClick={() => pick("")}
               className="block w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent">{allLabel}</button>
             {shown.map((o) => {
