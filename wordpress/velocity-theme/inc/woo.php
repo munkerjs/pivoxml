@@ -526,6 +526,32 @@ function vt_cart_page_shipbar() {
 }
 
 /**
+ * KDV sırası (istek): Ara Toplam → Kargo → KDV (oran başına ayrı) → Genel Toplam. KDV-dahil mağazada WC,
+ * KDV satırlarını gizleyip yalnız Genel Toplam altında "(KDV dahil ₺X)" eki gösteriyor (ekstraymış gibi).
+ * Sepette hook ile Kargo ile Genel Toplam ARASINA ayrı KDV satırları ekleriz; checkout'ta bunu şablon
+ * (review-order.php) yapar. Ek "(KDV dahil)" notu ise iki yüzeyde de aşağıdaki filtreyle kaldırılır.
+ * Yalnız KDV-DAHİL modda satır ekleriz (KDV-hariç modda çekirdek şablon zaten basar → çift olmasın).
+ */
+add_action( 'woocommerce_cart_totals_before_order_total', 'vt_cart_itemized_tax_rows' );
+function vt_cart_itemized_tax_rows() {
+	if ( ! function_exists( 'WC' ) || ! WC()->cart || ! wc_tax_enabled() || ! WC()->cart->display_prices_including_tax() ) {
+		return;
+	}
+	foreach ( WC()->cart->get_tax_totals() as $code => $tax ) {
+		echo '<tr class="tax-rate tax-rate-' . esc_attr( sanitize_title( $code ) ) . '"><th>'
+			. esc_html( $tax->label ) . '</th><td data-title="' . esc_attr( $tax->label ) . '">'
+			. wp_kses_post( $tax->formatted_amount ) . '</td></tr>';
+	}
+}
+
+/** Genel Toplam satırındaki "(KDV dahil ₺X)" ekini KALDIR — KDV artık ayrı satır gösteriliyor (sepet + checkout;
+ *  ikisi de wc_cart_totals_order_total_html kullanır). Yalnız KDV-dahil modda ek zaten oluşur. */
+add_filter( 'woocommerce_cart_totals_order_total_html', 'vt_strip_includes_tax_suffix' );
+function vt_strip_includes_tax_suffix( $value ) {
+	return preg_replace( '#<small class="includes_tax">.*?</small>#s', '', (string) $value );
+}
+
+/**
  * Ücretsiz kargo eşiği GEÇİLDİYSE: paketteki free_shipping DIŞINDAKİ tüm yöntemleri gizle → yalnız
  * "Kargo Ücretsiz" görünür ve otomatik seçilir (istek). Eşik geçilmediyse yöntemlere dokunma.
  */

@@ -47,9 +47,11 @@ class VST_Bundle {
 		add_filter( 'woocommerce_quantity_input_args', array( $this, 'min_qty_input' ), 10, 2 );
 		add_filter( 'woocommerce_add_to_cart_validation', array( $this, 'min_qty_validate' ), 10, 3 );
 
-		// Kategori/liste (loop): min-adet veya adet-paketi olan ürünlerde "Sepete Ekle" yerine "Ürüne Git"
-		// (loop'tan sepete ekleme ne min-adedi ne kademe fiyatını uygulayamaz → detayda seçilmeli).
-		add_filter( 'woocommerce_loop_add_to_cart_link', array( $this, 'loop_button' ), 10, 2 );
+		// Kategori/liste (loop): standart "Sepete Ekle" AJAX butonu KALIR ("Ürüne Git" kaldırıldı — bazı
+		// arşivlerde kart düzenini bozuyordu). Yalnız eklenecek adedi min'e çekeriz → min-adet doğrulaması
+		// loop'tan da geçer. args = AJAX yolu (data-quantity); link = JS kapalı yolu (href'e &quantity ekle).
+		add_filter( 'woocommerce_loop_add_to_cart_args', array( $this, 'loop_add_to_cart_args' ), 10, 2 );
+		add_filter( 'woocommerce_loop_add_to_cart_link', array( $this, 'loop_min_qty_href' ), 10, 2 );
 
 		// Paket/hediye satırının adedini sepette KİLİTLE (müşteri adedi oynatıp fiyatı düşüremesin).
 		add_filter( 'woocommerce_cart_item_quantity', array( $this, 'lock_bundle_qty' ), 10, 3 );
@@ -381,24 +383,34 @@ class VST_Bundle {
 	}
 
 	/**
-	 * Loop (kategori/arama/vitrin) sepete-ekle butonu: min-adet>1 VEYA adet-paketi olan ürünlerde
-	 * "Ürüne Git" bağlantısına çevir → müşteri detayda adedi/kademeyi seçsin (loop'tan ekleme min-adet
-	 * doğrulamasına takılıp WC hata+yönlendirme akışına düşüyordu). Basit ürün butonu değişmez.
+	 * Loop (kategori/arama/vitrin) "Sepete Ekle" AJAX butonu: min-adet>1 ürünlerde eklenecek miktarı min'e
+	 * çeker → min_qty_validate loop'tan da geçer, tek tıkla min adet sepete eklenir. Basit ürün değişmez.
+	 * Kademeli fiyat kademe SEÇİMİ gerektirir → o müşteri detay sayfasında seçer; loop temel fiyattan ekler.
 	 */
-	public function loop_button( $html, $product ) {
+	public function loop_add_to_cart_args( $args, $product ) {
+		// $args['quantity'] şablonda data-quantity olarak basılır → AJAX ekleme min adet POST'lar. Ayrıca
+		// data-quantity ATTRIBUTE'u eklemeyiz (şablon zaten basar; çift-attribute olurdu).
+		if ( $product instanceof WC_Product && $this->get_min_qty( $product->get_id() ) > 1 ) {
+			$args['quantity'] = $this->get_min_qty( $product->get_id() );
+		}
+		return $args;
+	}
+
+	/**
+	 * JS KAPALI yol: standart loop butonunun href'i "?add-to-cart=ID" (adet yok) → min-adetli üründe
+	 * sunucu qty=1 ekler ve min_qty_validate reddeder. Bu yüzden min-adetli üründe href'e "&quantity=min"
+	 * ekleriz (WC GET add-to-cart handler'ı quantity parametresini okur). JS açıkken AJAX zaten data-quantity kullanır.
+	 */
+	public function loop_min_qty_href( $html, $product ) {
 		if ( ! $product instanceof WC_Product ) {
 			return $html;
 		}
-		$id     = $product->get_id();
-		$bundle = $this->get_bundle( $id );
-		if ( $this->get_min_qty( $id ) <= 1 && empty( $bundle['enabled'] ) ) {
-			return $html;
+		$min = $this->get_min_qty( $product->get_id() );
+		if ( $min > 1 && false !== strpos( $html, 'add-to-cart=' ) ) {
+			$url  = add_query_arg( 'quantity', $min, $product->add_to_cart_url() );
+			$html = preg_replace( '/href="[^"]*"/', 'href="' . esc_url( $url ) . '"', $html, 1 );
 		}
-		return sprintf(
-			'<a href="%s" class="button product_type_simple vst-go-product">%s</a>',
-			esc_url( $product->get_permalink() ),
-			esc_html__( 'Ürüne Git', 'velocity-storefront' )
-		);
+		return $html;
 	}
 
 	/* ------------------------------------------------------------------ Admin metabox */

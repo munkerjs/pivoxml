@@ -41,6 +41,50 @@ class VST_Checkout {
 		// WC'nin checkout gizlilik ilkesi metnini KALDIR ("Your personal data will be used…") — kendi
 		// sözleşme onaylarımız var.
 		add_filter( 'woocommerce_get_privacy_policy_text', array( $this, 'strip_checkout_privacy_text' ), 10, 2 );
+		// Kredi kartı ödeme yöntemi (varsa) ilk sırada + varsayılan seçili gelsin (bacs/havale değil).
+		add_filter( 'woocommerce_available_payment_gateways', array( $this, 'card_gateway_first' ) );
+	}
+
+	/**
+	 * Etkin bir kredi-kartı geçidini ödeme listesinde İLK sıraya taşır. WC, listeye açık seçim yoksa
+	 * ilk geçidi varsayılan işaretlediği için bu tek filtre hem SIRAYI hem VARSAYILANI düzeltir.
+	 * Kart geçidi id/başlık kalıbıyla bulunur (tek bir id'ye sabitlenmez); kart yoksa sıra değişmez.
+	 */
+	public function card_gateway_first( $gateways ) {
+		if ( ! is_array( $gateways ) || count( $gateways ) < 2 ) {
+			return $gateways;
+		}
+		// ÖNCE ele: kapıda ödeme / havale / nakit gibi ÇEVRİMİÇİ-KART OLMAYAN geçitler ("Kapıda Kredi Kartı"
+		// da 'kredi' içerir ama online kart DEĞİL → bunları asla başa alma).
+		$exclude  = array( 'cod', 'kapıda', 'kapida', 'kapi', 'nakit', 'havale', 'eft', 'banka', 'bacs', 'cheque', 'money_order', 'transfer' );
+		// SONRA eşleştir: bilinen çevrimiçi kart geçitleri (id/başlık) + "kredi kart"/"credit card" ifadesi.
+		$patterns = array( 'iyzico', 'paytr', 'stripe', 'craftgate', 'param', 'sipay', 'payten', 'moka', 'shopier', 'ininal', 'vallet', 'birlesik', 'esnekpos', 'kredi kart', 'kredi karti', 'credit card', 'creditcard' );
+		$card_id  = '';
+		foreach ( $gateways as $id => $gw ) {
+			$hay = strtolower( (string) $id . ' ' . ( is_object( $gw ) && method_exists( $gw, 'get_title' ) ? (string) $gw->get_title() : '' ) );
+			$skip = false;
+			foreach ( $exclude as $x ) {
+				if ( false !== strpos( $hay, $x ) ) {
+					$skip = true;
+					break;
+				}
+			}
+			if ( $skip ) {
+				continue;
+			}
+			foreach ( $patterns as $p ) {
+				if ( false !== strpos( $hay, $p ) ) {
+					$card_id = $id;
+					break 2;
+				}
+			}
+		}
+		if ( '' === $card_id || ! isset( $gateways[ $card_id ] ) ) {
+			return $gateways; // kart geçidi yok → mevcut sırayı bozma
+		}
+		$card = $gateways[ $card_id ];
+		unset( $gateways[ $card_id ] );
+		return array( $card_id => $card ) + $gateways; // kart başa, kalan sıra korunur
 	}
 
 	/** Checkout gizlilik ilkesi metnini boşalt (WC alt bilgisi). */
@@ -250,10 +294,10 @@ class VST_Checkout {
 		$css .= '.woocommerce-checkout #billing_ilce_field select,.woocommerce-checkout .form-row select{width:100%;box-sizing:border-box}';
 		// (4) Kurumsal alanlara görsel zorunlu * (sunucu kurumsalda zorunlu tutar; WC-required yapılırsa bireysel kırılır).
 		$css .= '.woocommerce-checkout #billing_firma_field label::after,.woocommerce-checkout #billing_vergi_dairesi_field label::after,.woocommerce-checkout #billing_vergi_no_field label::after{content:" *";color:#e2401c}';
-		// İl/İlçe artık form-row-wide (tam satır) — 47% yarışından çıkarıldı. Yalnız Vergi Dairesi + Vergi No
-		// (custom alanlar; address-i18n dokunmaz → 47% güvenle tutar) yan yana kalır.
-		$css .= '.woocommerce-checkout #billing_vergi_dairesi_field{float:left!important;clear:both!important;width:47%!important;margin-right:0!important}';
-		$css .= '.woocommerce-checkout #billing_vergi_no_field{float:right!important;clear:none!important;width:47%!important}';
+		// Vergi Dairesi + Vergi No yan yana (masaüstü) / alt alta (mobil). İkisi de float:left (float:right kaymasın)
+		// + 48/48 (%3 boşluk = %99, taşma yok) + box-sizing → temadan bağımsız düzgün otursun. Mobilde tam genişlik.
+		$css .= '@media(min-width:769px){.woocommerce-checkout #billing_vergi_dairesi_field{float:left!important;clear:both!important;width:48%!important;margin-right:3%!important;box-sizing:border-box!important}.woocommerce-checkout #billing_vergi_no_field{float:left!important;clear:none!important;width:48%!important;margin-right:0!important;box-sizing:border-box!important}}';
+		$css .= '@media(max-width:768px){.woocommerce-checkout #billing_vergi_dairesi_field,.woocommerce-checkout #billing_vergi_no_field{float:none!important;clear:both!important;width:100%!important;margin-right:0!important}}';
 		// Vergi çiftinden SONRAKİ tam-genişlik alanlar yeni satıra insin (float temizle).
 		$css .= '.woocommerce-checkout #billing_address_1_field,.woocommerce-checkout #billing_fatura_tipi_field,.woocommerce-checkout #shipping_address_1_field{clear:both!important}';
 		// Sözleşme aç bağlantısı: <button> ama LİNK gibi görünsün (buton chrome'u değil) — onay satırında metin-link.
@@ -422,9 +466,14 @@ class VST_Checkout {
 			}
 		} else {
 			$tc = isset( $_POST['billing_tckn'] ) ? preg_replace( '/\D/', '', (string) wp_unslash( $_POST['billing_tckn'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-			// TC opsiyonel (istek): yalnız GİRİLDİYSE doğrula; boşsa geç.
-			if ( '' !== $tc && ! $this->valid_tckn( $tc ) ) {
-				wc_add_notice( __( 'Geçerli bir TC Kimlik No girin (11 hane) veya alanı boş bırakın.', 'velocity-storefront' ), 'error' );
+			// TC opsiyonel (istek): yalnız GİRİLDİYSE doğrula; boşsa geç. Uzunluk ile sağlama hatasını AYIR
+			// (11 hane girip yine "11 hane" uyarısı almak kafa karıştırıyordu → geçersizse "kontrol edin").
+			if ( '' !== $tc ) {
+				if ( 11 !== strlen( $tc ) ) {
+					wc_add_notice( __( 'TC Kimlik No 11 haneli olmalıdır ya da alanı boş bırakın.', 'velocity-storefront' ), 'error' );
+				} elseif ( ! $this->valid_tckn( $tc ) ) {
+					wc_add_notice( __( 'Girdiğiniz TC Kimlik No geçersiz görünüyor; lütfen kontrol edin ya da alanı boş bırakın.', 'velocity-storefront' ), 'error' );
+				}
 			}
 		}
 

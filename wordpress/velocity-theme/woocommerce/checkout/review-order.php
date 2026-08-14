@@ -102,21 +102,21 @@ defined( 'ABSPATH' ) || exit;
 			</tr>
 		<?php endforeach; ?>
 
-		<?php if ( wc_tax_enabled() && ! WC()->cart->display_prices_including_tax() ) : ?>
-			<?php if ( 'itemized' === get_option( 'woocommerce_tax_total_display' ) ) : ?>
-				<?php foreach ( WC()->cart->get_tax_totals() as $code => $tax ) : // phpcs:ignore WordPress.WhiteSpace.ControlStructureSpacing ?>
-					<tr class="tax-rate tax-rate-<?php echo esc_attr( sanitize_title( $code ) ); ?>">
-						<th><?php echo esc_html( $tax->label ); ?></th>
-						<td><?php echo wp_kses_post( $tax->formatted_amount ); ?></td>
-					</tr>
-				<?php endforeach; ?>
-			<?php else : ?>
-				<tr class="tax-total">
-					<th><?php echo esc_html( WC()->countries->tax_or_vat() ); ?></th>
-					<td><?php wc_cart_totals_taxes_total_html(); ?></td>
+		<?php
+		// KDV'yi HER ZAMAN ayrı satır(lar) olarak, Kargo ile Genel Toplam ARASINDA göster (KDV-dahil mağazada
+		// bile). Aksi halde WC, KDV-dahil modda bu satırları gizler ve KDV yalnız Genel Toplam altında
+		// "(KDV dahil ₺X)" eki olarak çıkar → müşteriye ekstraymış gibi görünür. Oran başına ayrı satır.
+		if ( wc_tax_enabled() ) :
+			foreach ( WC()->cart->get_tax_totals() as $code => $tax ) : // phpcs:ignore WordPress.WhiteSpace.ControlStructureSpacing
+				?>
+				<tr class="tax-rate tax-rate-<?php echo esc_attr( sanitize_title( $code ) ); ?>">
+					<th><?php echo esc_html( $tax->label ); ?></th>
+					<td><?php echo wp_kses_post( $tax->formatted_amount ); ?></td>
 				</tr>
-			<?php endif; ?>
-		<?php endif; ?>
+				<?php
+			endforeach;
+		endif;
+		?>
 
 		<?php do_action( 'woocommerce_review_order_before_order_total' ); ?>
 

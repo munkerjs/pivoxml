@@ -99,6 +99,7 @@
 		fillDistricts();
 		toggleFatura();
 		vknHint();
+		tcknHint();
 		setTimeout( function () { sortFields(); fixLabels(); }, 0 ); // WC init re-append'inden SONRA sırala + etiketle
 		relocateNotices();
 	} );
@@ -114,6 +115,7 @@
 		fillDistricts();
 		toggleFatura();
 		vknHint();
+		tcknHint();
 		setTimeout( function () { sortFields(); fixLabels(); }, 0 ); // WC'nin bu olaydaki olası re-append'inden SONRA sırala + etiketle
 		// Onay kutuları fragment ile UNCHECKED yeniden çizilir → tutulan durumu geri uygula (yoksa adet değişince onay sıfırlanıp sipariş engellenir).
 		$.each( vstConsent, function ( id, on ) { $( '#' + id ).prop( 'checked', !! on ); } );
@@ -135,6 +137,30 @@
 	// Sözleşme POPUP: "oku" → modal (yeni sekme YOK). Buton label içinde → checkbox toggle'ını engelle.
 	function closeDoc() { $( '.vst-doc-modal' ).prop( 'hidden', true ); $( 'body' ).removeClass( 'vst-doc-lock' ); }
 	$( document ).on( 'input', '#billing_vergi_no', vknHint );
+	// TC Kimlik No canlı doğrulama ipucu (11 hane + sağlama algoritması) — 11 hane girip yine hata almanın
+	// nedenini (geçersiz sağlama) anında gösterir; sunucu doğrulamasıyla aynı kural.
+	function tcknValid( tc ) {
+		if ( ! /^[1-9][0-9]{10}$/.test( tc ) ) { return false; }
+		var d = tc.split( '' ).map( Number );
+		var d10 = ( ( ( d[0] + d[2] + d[4] + d[6] + d[8] ) * 7 ) - ( d[1] + d[3] + d[5] + d[7] ) ) % 10;
+		d10 = ( d10 + 10 ) % 10;
+		if ( d10 !== d[9] ) { return false; }
+		var s = 0; for ( var i = 0; i < 10; i++ ) { s += d[ i ]; }
+		return ( s % 10 ) === d[10];
+	}
+	function tcknHint() {
+		var $f = $( '#billing_tckn' );
+		if ( ! $f.length ) { return; }
+		var $row = $f.closest( '.form-row' );
+		var $h = $row.find( '.vst-tckn-hint' );
+		if ( ! $h.length ) { $h = $( '<small class="vst-tckn-hint"></small>' ).appendTo( $row ); }
+		var n = ( $f.val() || '' ).replace( /\D/g, '' );
+		if ( 0 === n.length ) { $h.hide(); return; }
+		if ( 11 === n.length && tcknValid( n ) ) { $h.text( 'TC Kimlik No doğrulandı.' ).css( 'color', '#15803d' ).show(); }
+		else if ( 11 === n.length ) { $h.text( 'TC Kimlik No geçersiz görünüyor, kontrol edin.' ).css( 'color', '#dc2626' ).show(); }
+		else { $h.text( n.length + '/11 hane' ).css( 'color', '#6b7280' ).show(); }
+	}
+	$( document ).on( 'input', '#billing_tckn', tcknHint );
 	$( document ).on( 'click', '.vst-doc-open', function ( e ) {
 		e.preventDefault(); e.stopPropagation();
 		var doc = $( this ).data( 'doc' );

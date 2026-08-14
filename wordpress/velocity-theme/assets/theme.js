@@ -195,6 +195,23 @@
 						if ($b.length) { $b.prop("disabled", false).trigger("click"); }
 					}, 700);
 				});
+				// Kupon alanı MOBİLDE accordion: başlık butonu ekle → tıklayınca aç/kapa. Masaüstünde CSS her zaman açık gösterir.
+				function vtEnsureCouponToggle() {
+					var $coupon = $(".woocommerce-cart .woocommerce-cart-form .coupon");
+					if ($coupon.length && !$coupon.prev(".vt-coupon-toggle").length) {
+						var couponLbl = $coupon.find("#coupon_code").attr("placeholder") || "Kupon Kodu";
+						$('<button type="button" class="vt-coupon-toggle" aria-expanded="false"><span></span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></button>')
+							.insertBefore($coupon).find("span").text(couponLbl);
+					}
+				}
+				vtEnsureCouponToggle();
+				// WooCommerce AJAX (satır/kupon silme) sepet formunu yeniden basınca enjekte edilen butonu KAYBEDER → tekrar ekle.
+				$body.on("updated_wc_div updated_cart_totals", vtEnsureCouponToggle);
+				$body.on("click", ".vt-coupon-toggle", function () {
+					var open = !$(this).hasClass("is-open");
+					$(this).toggleClass("is-open", open).attr("aria-expanded", open ? "true" : "false")
+						.next(".coupon").toggleClass("vt-coupon-open", open);
+				});
 			}
 			// Tekil ürün formunu AJAX'a çevir (WooCommerce tekil sayfada varsayılan olarak sayfa yeniler)
 		$body.on("submit", "form.cart", function (e) {

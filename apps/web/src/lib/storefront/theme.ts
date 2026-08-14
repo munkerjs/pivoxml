@@ -9,12 +9,12 @@
  * Sürüm eklentiye de gönderilir: hedef sitede kurulu sürüm >= ise indirme yapılmaz (idempotent).
  */
 export const VELOCITY_THEME_SLUG = "velocity-theme";
-export const VELOCITY_THEME_VERSION = "1.7.26";
+export const VELOCITY_THEME_VERSION = "1.7.27";
 export const VELOCITY_THEME_NAME = "Velocity Storefront";
 
 /** Velocity companion EKLENTİSİ — kendini SaaS zip'inden güncelleyebilir (bkz. VST_Provision /self-update). */
 export const VELOCITY_PLUGIN_SLUG = "velocity-storefront";
-export const VELOCITY_PLUGIN_VERSION = "0.51.9";
+export const VELOCITY_PLUGIN_VERSION = "0.51.10";
 
 /** Sihirbazdaki tema seçimi. */
 export type StoreThemeChoice = "velocity" | "astra";
