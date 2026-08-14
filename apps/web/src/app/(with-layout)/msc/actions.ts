@@ -411,7 +411,7 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
  */
 export async function bulkPublishManual(
   mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>,
-  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number; brandId?: number; brandName?: string; taxClass?: string; featured?: boolean; attributes?: PublishAttribute[] },
+  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number; brandId?: number; brandName?: string; taxClass?: string; featured?: boolean; attributes?: PublishAttribute[]; brandIdByMsc?: Record<string, number> },
 ): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
@@ -453,9 +453,13 @@ export async function bulkPublishManual(
   // fazını nginx 300s'ye takıyordu. Eşzamanlılık düşük tutulur ki zayıf WP hostları boğulmasın.
   const CONCURRENCY = 5;
   const pub1 = async (id: string): Promise<{ ok: true } | { ok: false; id: string; reason: string }> => {
-    // Kategori ağacı ataması varsa TERM ID ile yayınla (isim değil — aynı isimli farklı-parent
-    // kategorilerde yanlış term'e gitmesini önler). ID yoksa publishToChannel MSC'nin kendi kategorisine düşer.
-    const settings = catIdByMsc?.[id] ? { ...baseSettings, categoryId: catIdByMsc[id] } : baseSettings;
+    // Ürün-başına kategori/marka ataması varsa TERM ID ile yayınla (isim değil — aynı isimli farklı-parent
+    // kategorilerde yanlış term'e gitmesini önler). Yoksa publishToChannel MSC'nin kendi kategorisine düşer.
+    const perCat = catIdByMsc?.[id];
+    const perBrand = opts?.brandIdByMsc?.[id];
+    const settings = (perCat || perBrand)
+      ? { ...baseSettings, ...(perCat ? { categoryId: perCat } : {}), ...(perBrand ? { brandId: perBrand, brandName: null } : {}) }
+      : baseSettings;
     try {
       const r = await publishToChannel(id, channelId, settings);
       return r.ok ? { ok: true } : { ok: false, id, reason: (r as { error?: string }).error || "bilinmeyen hata" };

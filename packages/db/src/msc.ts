@@ -575,6 +575,16 @@ export async function listMasterStockCards(tenantId: string): Promise<MscRow[]> 
   });
 }
 
+/** Toplu yayın "akıllı eşleştirme" planı için seçili ürünlerin taksonomisi (kategori YOLU + marka). */
+export async function getMscTaxonomyByIds(tenantId: string, ids: string[]): Promise<{ id: string; name: string; category: string | null; brand: string | null }[]> {
+  if (!ids.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const rows = await tx.select({ id: c.id, name: c.name, category: c.category, brand: c.brand }).from(c).where(inArray(c.id, ids));
+    return rows.map((r) => ({ id: r.id, name: r.name ?? "", category: r.category, brand: r.brand }));
+  });
+}
+
 export interface MscSkuHit { id: string; name: string; sku: string }
 /** SKU/ad ile ürün arama (Fiyat Kuralı SKU seçimi için). */
 export async function searchMscBySku(tenantId: string, query: string, limit = 20): Promise<MscSkuHit[]> {

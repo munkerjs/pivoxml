@@ -8,10 +8,11 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Modal } from "@/components/ui/Modal";
-import { Loader2, Plus, X, Rocket, Tags, ChevronDown, FolderTree, Menu as MenuIcon } from "lucide-react";
+import { Loader2, Plus, X, Rocket, Tags, ChevronDown, FolderTree, Menu as MenuIcon, Wand2 } from "lucide-react";
 import type { MarginType } from "@/lib/msc/pricing";
 import { CategoryTreeEditor } from "./CategoryTreeEditor";
 import { MenuBuilder } from "./MenuBuilder";
+import { SmartPublishPlan } from "./SmartPublishPlan";
 import {
   listWooCategories, listWooBrands, listWooTaxClasses, listWooAttributes, listWooAttributeTerms,
   saveWooCategory, saveWooBrand, saveWooAttribute, saveWooAttributeTerm,
@@ -62,7 +63,20 @@ export function PublishPanel({ selIds, targets, onPublished }: {
   const [assigned, setAssigned] = useState<PublishAttribute[]>([]);
   const [treeOpen, setTreeOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [smartOpen, setSmartOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
+
+  // Akıllı yayın için ortak opts (kategori/marka HARİÇ — onları plan ürün-başına çözer).
+  const smartOpts = () => {
+    const mv = parseFloat(marginValue.replace(",", "."));
+    const hasMargin = marginValue.trim() !== "" && Number.isFinite(mv);
+    return {
+      ...(hasMargin ? { marginType, marginValue: mv } : {}),
+      ...(taxClass ? { taxClass } : {}),
+      ...(featured ? { featured: true } : {}),
+      ...(assigned.length ? { attributes: assigned } : {}),
+    };
+  };
   const [result, setResult] = useState<{ published: number; failed: number; failures?: { id: string; reason: string }[] } | null>(null);
 
   // Site seçilince taksonomiyi (kategori/marka/vergi/nitelik) çek. cancelled bayrağı: hızlı site
@@ -190,10 +204,13 @@ export function PublishPanel({ selIds, targets, onPublished }: {
         )}
       </div>
 
-      <div className="border-t p-4">
-        <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg">
+      <div className="space-y-2 border-t p-4">
+        <Button onClick={() => setSmartOpen(true)} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg">
+          <Wand2 className="size-4" /> Akıllı Kategori/Marka ile Yayınla ({selIds.length})
+        </Button>
+        <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" variant="outline">
           {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
-          {publishing ? "Yayınlanıyor…" : `Yayınla (${selIds.length} ürün)`}
+          {publishing ? "Yayınlanıyor…" : "Yukarıdaki seçili kategoriyle yayınla"}
         </Button>
       </div>
 
@@ -203,6 +220,10 @@ export function PublishPanel({ selIds, targets, onPublished }: {
 
       <Modal open={menuOpen} onClose={() => setMenuOpen(false)} title="WordPress Menü Kurucu" className="max-w-2xl">
         <MenuBuilder channelId={pubTarget} cats={cats} brands={brands} />
+      </Modal>
+
+      <Modal open={smartOpen} onClose={() => !publishing && setSmartOpen(false)} title="Akıllı Kategori & Marka Eşleştirme" className="max-w-2xl">
+        {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={selIds} opts={smartOpts()} onDone={onPublished} />}
       </Modal>
     </div>
   );
