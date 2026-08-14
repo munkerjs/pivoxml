@@ -67,6 +67,9 @@ final class VST_Plugin {
 	/** @var VST_Merchant */
 	public $merchant;
 
+	/** @var VST_Seo */
+	public $seo;
+
 	/** @var VST_Schema */
 	public $schema;
 
@@ -128,6 +131,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-sidecart.php';
 		require_once VST_DIR . 'includes/class-vst-footer.php';
 		require_once VST_DIR . 'includes/class-vst-merchant.php';
+		require_once VST_DIR . 'includes/class-vst-seo.php';
 		require_once VST_DIR . 'includes/class-vst-schema.php';
 		require_once VST_DIR . 'includes/class-vst-tracking.php';
 		require_once VST_DIR . 'includes/class-vst-carousel.php';
@@ -154,6 +158,7 @@ final class VST_Plugin {
 		$this->sidecart       = new VST_SideCart();
 		$this->footer         = new VST_Footer();
 		$this->merchant       = new VST_Merchant();
+		$this->seo            = new VST_Seo();
 		$this->schema         = new VST_Schema();
 		$this->tracking       = new VST_Tracking();
 		$this->carousel       = new VST_Carousel();
@@ -180,6 +185,7 @@ final class VST_Plugin {
 		$this->sidecart->hooks();
 		$this->footer->hooks();
 		$this->merchant->hooks();
+		$this->seo->hooks();
 		$this->schema->hooks();
 		$this->tracking->hooks();
 		$this->carousel->hooks();

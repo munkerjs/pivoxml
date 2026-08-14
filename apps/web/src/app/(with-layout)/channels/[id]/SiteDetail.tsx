@@ -23,6 +23,7 @@ import { DesignTab } from "./DesignTab";
 import { channelOrdersEnabled } from "@/lib/channels/ordersEnabled";
 import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/TaxonomyManagers";
 import { BlogManager } from "./blog/BlogManager";
+import { PageManager } from "./pages/PageManager";
 import { ReconcileTab } from "./ReconcileTab";
 import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, type WooProduct, type WooOrder } from "./actions";
 import { confirmDialog } from "@/lib/confirm";
@@ -90,6 +91,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <TabsTrigger value="categories">Kategoriler</TabsTrigger>
             <TabsTrigger value="brands">Markalar</TabsTrigger>
             <TabsTrigger value="attributes">Nitelikler</TabsTrigger>
+            <TabsTrigger value="pages">Sayfalar</TabsTrigger>
             <TabsTrigger value="blog">Yazılar</TabsTrigger>
             <TabsTrigger value="reconcile">Devralma</TabsTrigger>
             <TabsTrigger value="design">Tasarım</TabsTrigger>
@@ -109,6 +111,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsContent value="categories" className="pt-4"><CategoryManager channelId={channel.id} /></TabsContent>
           <TabsContent value="brands" className="pt-4"><BrandManager channelId={channel.id} /></TabsContent>
           <TabsContent value="attributes" className="pt-4"><AttributeManager channelId={channel.id} /></TabsContent>
+          <TabsContent value="pages" className="pt-4"><PageManager channelId={channel.id} /></TabsContent>
           <TabsContent value="blog" className="pt-4"><BlogManager channelId={channel.id} /></TabsContent>
           <TabsContent value="reconcile" className="pt-4"><ReconcileTab channelId={channel.id} /></TabsContent>
           <TabsContent value="design" className="pt-4"><DesignTab channelId={channel.id} /></TabsContent>

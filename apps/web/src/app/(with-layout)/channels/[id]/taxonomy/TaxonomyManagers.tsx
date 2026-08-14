@@ -20,6 +20,43 @@ import {
   listWooAttributeTerms, saveWooAttributeTerm, deleteWooAttributeTerm, type WooTermRow,
   generateTaxonomyDescription,
 } from "../taxonomyActions";
+import { SeoEditor } from "../SeoEditor";
+import { getSeo, saveSeo, generateSeo } from "../seoActions";
+
+/** Toplu SEO doldurma (kategori/marka term'leri) — SEO'su boş olanlarda AI ile meta üretip yazar. */
+function useBulkTermSeo(channelId: string, kind: "category" | "brand") {
+  const [state, setState] = React.useState({ running: false, done: 0, total: 0 });
+  const run = async (terms: { id: number; name: string }[]) => {
+    if (!terms.length) return;
+    const label = kind === "category" ? "kategori" : "marka";
+    if (!window.confirm(`${terms.length} ${label} için SEO'su BOŞ olanlarda AI ile meta üretilip yazılacak (mevcut SEO korunur). Bu AI kotanızı kullanır. Devam edilsin mi?`)) return;
+    setState({ running: true, done: 0, total: terms.length });
+    let filled = 0, skipped = 0, failed = 0;
+    for (let i = 0; i < terms.length; i++) {
+      const t = terms[i];
+      try {
+        const cur = await getSeo(channelId, "term", t.id);
+        if (cur.ok && cur.plugin === "") { setState({ running: false, done: 0, total: 0 }); toast.error("Bu sitede Rank Math / SeoPress yok — Site → İzinler'den SEO eklentisi seçin/kurun."); return; }
+        if (cur.ok && cur.seo && cur.seo.title.trim()) skipped++;
+        else {
+          const g = await generateSeo(channelId, { kind, name: t.name });
+          if (g.ok && g.seo) { const s = await saveSeo(channelId, "term", t.id, g.seo); if (s.ok) filled++; else failed++; }
+          else failed++;
+        }
+      } catch { failed++; }
+      setState({ running: true, done: i + 1, total: terms.length });
+    }
+    setState({ running: false, done: terms.length, total: terms.length });
+    toast.success(`Tamam — ${filled} dolduruldu, ${skipped} zaten doluydu${failed ? `, ${failed} başarısız` : ""}.`);
+  };
+  return { state, run };
+}
+
+/** Modal içinde SEO bölümü: mevcut term'de SeoEditor, yeni term'de "önce kaydet" ipucu. */
+function TermSeoBlock({ channelId, id, name, kind }: { channelId: string; id?: number; name: string; kind: "category" | "brand" }) {
+  if (!id) return <p className="border-t pt-3 text-xs text-muted-foreground">SEO (meta başlık/açıklama/OG) alanlarını düzenlemek için önce {kind === "category" ? "kategoriyi" : "markayı"} kaydedin.</p>;
+  return <div className="border-t pt-3"><SeoEditor channelId={channelId} type="term" id={id} name={name} kind={kind} /></div>;
+}
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
 const ta = "min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -101,6 +138,7 @@ export function CategoryManager({ channelId }: { channelId: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [rows]);
 
+  const catSeo = useBulkTermSeo(channelId, "category");
   const rowActions = (r: WooCat): RowAction[] => [
     { label: "Düzenle", onClick: () => setDraft(r) },
     { label: "Sil", danger: true, onClick: async () => { if (!(await confirmDialog({ text: `"${r.name}" kategorisi silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return; const res = await deleteWooCategory(channelId, r.id); if (res.ok) { toast.success("Silindi"); reload(); } else toast.error(res.error ?? "Silinemedi"); } },
@@ -127,6 +165,9 @@ export function CategoryManager({ channelId }: { channelId: string }) {
     <div className="space-y-3">
       <div className="flex justify-end gap-2">
         <Button variant="outline" size="sm" onClick={reload}><RefreshCw className="size-4" /> Yenile</Button>
+        <Button variant="outline" size="sm" onClick={() => catSeo.run(rows.map((r) => ({ id: r.id, name: r.name })))} disabled={catSeo.state.running || rows.length === 0}>
+          {catSeo.state.running ? <><Loader2 className="size-4 animate-spin" /> SEO {catSeo.state.done}/{catSeo.state.total}</> : <><Sparkles className="size-4" /> Tümünü AI SEO ile Doldur</>}
+        </Button>
         <Button size="sm" onClick={() => setDraft({ name: "", parent: 0, display: "default" })}><Plus className="size-4" /> Yeni Kategori</Button>
       </div>
       <DataGrid<WooCat> columns={columns} fetcher={fetcher} getRowId={(r) => String(r.id)} searchPlaceholder="Ad / slug ile ara…" rowActions={rowActions}
@@ -141,6 +182,7 @@ export function CategoryManager({ channelId }: { channelId: string }) {
             <Field label="Üst Kategori"><SearchSelect value={String(draft.parent ?? 0) === "0" ? "" : String(draft.parent)} onChange={(v) => setDraft({ ...draft, parent: Number(v) || 0 })} options={rows.filter((r) => r.id !== draft.id).map((r) => ({ value: String(r.id), label: r.name }))} placeholder="— Yok —" allLabel="— Yok —" /></Field>
             <DescriptionField kind="category" name={draft.name ?? ""} defaultValue={draft.description ?? ""} editorKey={`cat-${draft.id ?? "new"}`} />
             <Field label="Görünüm"><select className={sel} value={draft.display || "default"} onChange={(e) => setDraft({ ...draft, display: e.target.value })}><option value="default">Varsayılan</option><option value="products">Ürünler</option><option value="subcategories">Alt kategoriler</option><option value="both">İkisi</option></select></Field>
+            <TermSeoBlock channelId={channelId} id={draft.id} name={draft.name ?? ""} kind="category" />
             <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button type="submit" disabled={saving || !draft.name?.trim()}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
           </form>
         )}
@@ -177,6 +219,7 @@ export function BrandManager({ channelId }: { channelId: string }) {
     { accessorKey: "count", header: "Ürün", cell: ({ row }) => <span className="tabular-nums">{nf(row.original.count)}</span> },
   ], []);
 
+  const brandSeo = useBulkTermSeo(channelId, "brand");
   const rowActions = (r: WooBrand): RowAction[] => [
     { label: "Düzenle", onClick: () => setDraft(r) },
     { label: "Sil", danger: true, onClick: async () => { if (!(await confirmDialog({ text: `"${r.name}" markası silinsin mi?`, danger: true, confirmText: "Evet, sil" }))) return; const res = await deleteWooBrand(channelId, r.id); if (res.ok) { toast.success("Silindi"); reload(); } else toast.error(res.error ?? "Silinemedi"); } },
@@ -198,6 +241,9 @@ export function BrandManager({ channelId }: { channelId: string }) {
     <div className="space-y-3">
       <div className="flex justify-end gap-2">
         <Button variant="outline" size="sm" onClick={reload}><RefreshCw className="size-4" /> Yenile</Button>
+        <Button variant="outline" size="sm" onClick={() => brandSeo.run(rows.map((r) => ({ id: r.id, name: r.name })))} disabled={brandSeo.state.running || rows.length === 0}>
+          {brandSeo.state.running ? <><Loader2 className="size-4 animate-spin" /> SEO {brandSeo.state.done}/{brandSeo.state.total}</> : <><Sparkles className="size-4" /> Tümünü AI SEO ile Doldur</>}
+        </Button>
         <Button size="sm" onClick={() => setDraft({ name: "" })}><Plus className="size-4" /> Yeni Marka</Button>
       </div>
       <DataGrid<WooBrand> columns={columns} fetcher={fetcher} getRowId={(r) => String(r.id)} searchPlaceholder="Ad / slug ile ara…" rowActions={rowActions}
@@ -210,6 +256,7 @@ export function BrandManager({ channelId }: { channelId: string }) {
             <Field label="Ad"><Input value={draft.name ?? ""} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             <Field label="Slug (opsiyonel)"><Input value={draft.slug ?? ""} onChange={(e) => setDraft({ ...draft, slug: e.target.value })} placeholder="otomatik" /></Field>
             <DescriptionField kind="brand" name={draft.name ?? ""} defaultValue={draft.description ?? ""} editorKey={`brand-${draft.id ?? "new"}`} />
+            <TermSeoBlock channelId={channelId} id={draft.id} name={draft.name ?? ""} kind="brand" />
             <div className="flex justify-end gap-2 border-t pt-3"><Button type="button" variant="outline" onClick={() => setDraft(null)}>Vazgeç</Button><Button type="submit" disabled={saving || !draft.name?.trim()}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
           </form>
         )}
