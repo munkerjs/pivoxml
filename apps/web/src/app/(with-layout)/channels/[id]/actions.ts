@@ -625,11 +625,15 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
   let pushed = false;
   const c = await cred(channelId);
   if (c) {
+    // Kargo firmaları + takip-URL şablonlarını da senkronla → WP-admin sipariş ekranı takip URL'ini şablondan türetir (elle yazılmaz).
+    // catch(()=>[]): en-iyi-çaba; marka kiti zaten kaydedildi, kargo çekimi patlarsa save'i düşürme.
+    const carriers = (await listShippingCarriers(tid).catch(() => [])).filter((k) => k.active).map((k) => ({ name: k.name, template: (k.trackingUrlTemplate ?? "").trim() }));
     try {
       const r = await vstRequest(c, "/settings", {
         method: "POST",
         body: JSON.stringify({
           brand_kit: resolveKitColors(clean),
+          carriers,
           ...(cleanBundle ? { bundle_style: cleanBundle } : {}),
           ...(cleanAuth ? { authorized_seller: { enabled: cleanAuth.show, auto: cleanAuth.auto, show_doc: cleanAuth.showDoc, heading: cleanAuth.heading, doc_label: cleanAuth.docLabel } } : {}),
           ...(cleanWa ? { whatsapp: cleanWa } : {}),

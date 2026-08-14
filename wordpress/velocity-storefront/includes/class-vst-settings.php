@@ -560,15 +560,29 @@ class VST_Settings {
 			$cur['bundle_style'] = self::sanitize_bundle_style( $request->get_param( 'bundle_style' ) );
 		}
 
-		// Kargo firma listesi (pivoxml Araçlar>Kargolar'dan) → WP-admin sipariş ekranında "Kargo Firması" selectbox'ı.
+		// Kargo firmaları (pivoxml Araçlar>Kargolar'dan): {name, template} → selectbox + takip-URL şablonu.
+		// Geriye dönük: düz string listesi de kabul (şablonsuz). Şablon {tracking} yer tutuculu URL.
 		$carriers = $request->get_param( 'carriers' );
 		if ( is_array( $carriers ) ) {
-			$cur['carriers'] = array_values( array_unique( array_filter( array_map(
-				static function ( $n ) {
-					return sanitize_text_field( (string) $n );
-				},
-				$carriers
-			) ) ) );
+			$clean = array();
+			$seen  = array();
+			foreach ( $carriers as $c ) {
+				if ( is_array( $c ) ) {
+					$name = isset( $c['name'] ) ? sanitize_text_field( (string) $c['name'] ) : '';
+					$tpl  = isset( $c['template'] ) ? sanitize_text_field( (string) $c['template'] ) : '';
+				} elseif ( is_scalar( $c ) ) {
+					$name = sanitize_text_field( (string) $c );
+					$tpl  = '';
+				} else {
+					continue;
+				}
+				if ( '' === $name || isset( $seen[ $name ] ) ) {
+					continue;
+				}
+				$seen[ $name ] = true;
+				$clean[]       = array( 'name' => $name, 'template' => $tpl );
+			}
+			$cur['carriers'] = $clean;
 		}
 
 		// --- "Ürünü Yapay Zekâya Sor" (shortcode [velocity_ask_ai] + ürün sayfası) — iletilecek metin panelden ---

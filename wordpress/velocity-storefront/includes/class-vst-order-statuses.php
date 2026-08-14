@@ -75,8 +75,8 @@ class VST_Order_Statuses {
 		add_action( 'woocommerce_admin_order_data_after_shipping_address', array( $this, 'admin_tracking_fields' ) );
 		add_action( 'woocommerce_process_shop_order_meta', array( $this, 'save_tracking_fields' ) );
 
-		// Müşteriye görünürlük: sipariş detayı + sipariş e-postası.
-		add_action( 'woocommerce_order_details_after_order_table', array( $this, 'customer_tracking_display' ) );
+		// Müşteriye görünürlük: sipariş detayının ÜSTÜNDE (before_order_table) belirgin kart + sipariş e-postası.
+		add_action( 'woocommerce_order_details_before_order_table', array( $this, 'customer_tracking_display' ) );
 		add_action( 'woocommerce_email_after_order_table', array( $this, 'email_tracking_display' ), 10, 4 );
 	}
 
@@ -140,16 +140,57 @@ class VST_Order_Statuses {
 		return $order_statuses;
 	}
 
-	/** Kargo firma listesi: pivoxml'den push edilen (vst_settings['carriers']) varsa onlar, yoksa yaygın TR firmalar. */
+	/**
+	 * Pivoxml'den push edilen kargo firmaları → ad => takip-URL şablonu haritası.
+	 * Yeni biçim: [{name, template}]; eski biçim: [string] (şablonsuz). İkisini de destekler.
+	 *
+	 * @return array<string,string> ad => şablon ({tracking} yer tutuculu).
+	 */
+	private function carriers_map() {
+		$s   = get_option( 'vst_settings', array() );
+		$raw = ( is_array( $s ) && ! empty( $s['carriers'] ) && is_array( $s['carriers'] ) ) ? $s['carriers'] : array();
+		$out = array();
+		foreach ( $raw as $item ) {
+			if ( is_array( $item ) ) {
+				$name = isset( $item['name'] ) ? trim( (string) $item['name'] ) : '';
+				if ( '' !== $name ) {
+					$out[ $name ] = isset( $item['template'] ) ? (string) $item['template'] : '';
+				}
+			} elseif ( is_string( $item ) ) {
+				$name = trim( $item );
+				if ( '' !== $name ) {
+					$out[ $name ] = '';
+				}
+			}
+		}
+		return $out;
+	}
+
+	/** Kargo firma adları (selectbox): pivoxml'den geldiyse onlar, yoksa yaygın TR firmalar. */
 	private function carrier_names() {
-		$s      = get_option( 'vst_settings', array() );
-		$pushed = ( is_array( $s ) && ! empty( $s['carriers'] ) && is_array( $s['carriers'] ) )
-			? array_values( array_unique( array_filter( array_map( 'strval', $s['carriers'] ) ) ) )
-			: array();
-		if ( $pushed ) {
-			return $pushed;
+		$map = $this->carriers_map();
+		if ( ! empty( $map ) ) {
+			return array_keys( $map );
 		}
 		return array( 'Aras Kargo', 'Yurtiçi Kargo', 'MNG Kargo', 'PTT Kargo', 'Sürat Kargo', 'UPS Kargo', 'HepsiJET', 'Trendyol Express', 'Kolay Gelsin', 'Sendeo', 'Ceva Kargo', 'DHL' );
+	}
+
+	/** Bir kargo firmasının takip-URL şablonu (yoksa ''). */
+	private function carrier_template( $name ) {
+		$map = $this->carriers_map();
+		return isset( $map[ $name ] ) ? $map[ $name ] : '';
+	}
+
+	/** Takip no + şablondan takip URL'i üret ({tracking} yer tutucu; yoksa sona ekle). Şablon/no boş ya da http değilse ''. */
+	private function build_tracking_url( $carrier, $number ) {
+		$tpl = trim( (string) $this->carrier_template( $carrier ) );
+		$num = trim( (string) $number );
+		if ( '' === $tpl || '' === $num || 0 !== stripos( $tpl, 'http' ) ) {
+			return '';
+		}
+		return ( false !== strpos( $tpl, '{tracking}' ) )
+			? str_replace( '{tracking}', rawurlencode( $num ), $tpl )
+			: $tpl . rawurlencode( $num );
 	}
 
 	/** Admin sipariş ekranında kargo takip giriş alanları. */
@@ -183,14 +224,15 @@ class VST_Order_Statuses {
 				'options' => $carrier_opts,
 			)
 		);
-		woocommerce_wp_text_input(
-			array(
-				'id'          => 'vst_tracking_url',
-				'label'       => __( 'Takip URL', 'velocity-storefront' ),
-				'value'       => $order->get_meta( self::META_TRACKING_URL ),
-				'placeholder' => 'https://',
-			)
-		);
+		// Takip URL'i ELLE GİRİLMEZ — seçilen kargo firmasının şablonundan (pivoxml'den gelir) otomatik oluşur.
+		$cur_url = trim( (string) $order->get_meta( self::META_TRACKING_URL ) );
+		echo '<p class="form-field" style="margin:2px 0 0"><span class="description">'
+			. esc_html__( 'Takip bağlantısı, seçilen kargo firmasının şablonundan otomatik oluşturulur (pivoxml). Elle URL girmenize gerek yok.', 'velocity-storefront' )
+			. '</span>';
+		if ( '' !== $cur_url ) {
+			echo ' <a href="' . esc_url( $cur_url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Mevcut takip bağlantısı', 'velocity-storefront' ) . '</a>';
+		}
+		echo '</p>';
 		echo '</div>';
 	}
 
@@ -204,41 +246,66 @@ class VST_Order_Statuses {
 		if ( ! $order ) {
 			return;
 		}
-		if ( isset( $_POST['vst_tracking_number'] ) ) {
-			$order->update_meta_data( self::META_TRACKING_NO, sanitize_text_field( wp_unslash( $_POST['vst_tracking_number'] ) ) );
-		}
-		if ( isset( $_POST['vst_tracking_carrier'] ) ) {
-			$order->update_meta_data( self::META_TRACKING_CARRIER, sanitize_text_field( wp_unslash( $_POST['vst_tracking_carrier'] ) ) );
-		}
-		if ( isset( $_POST['vst_tracking_url'] ) ) {
-			$order->update_meta_data( self::META_TRACKING_URL, esc_url_raw( wp_unslash( $_POST['vst_tracking_url'] ) ) );
+		$number  = isset( $_POST['vst_tracking_number'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_tracking_number'] ) ) : (string) $order->get_meta( self::META_TRACKING_NO );
+		$carrier = isset( $_POST['vst_tracking_carrier'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_tracking_carrier'] ) ) : (string) $order->get_meta( self::META_TRACKING_CARRIER );
+		$order->update_meta_data( self::META_TRACKING_NO, $number );
+		$order->update_meta_data( self::META_TRACKING_CARRIER, $carrier );
+		// Takip URL'i firma şablonundan TÜRET (elle alan yok). Şablon varsa üret; no boşsa URL'i temizle;
+		// şablon yoksa mevcut URL'e DOKUNMA (pivoxml'den yazılmış olabilir).
+		$derived = $this->build_tracking_url( $carrier, $number );
+		if ( '' !== $derived ) {
+			$order->update_meta_data( self::META_TRACKING_URL, esc_url_raw( $derived ) );
+		} elseif ( '' === trim( $number ) ) {
+			$order->update_meta_data( self::META_TRACKING_URL, '' );
 		}
 		$order->save();
 	}
 
-	/** Müşteri sipariş detayında kargo takip. */
+	/** Müşteri sipariş detayında BELİRGİN kargo takip kartı (sipariş tablosunun ÜSTÜNDE). Tema-bağımsız satır içi CSS. */
 	public function customer_tracking_display( $order ) {
 		if ( ! $order instanceof WC_Order ) {
 			return;
 		}
-		$no = $order->get_meta( self::META_TRACKING_NO );
-		if ( ! $no ) {
+		$no = trim( (string) $order->get_meta( self::META_TRACKING_NO ) );
+		if ( '' === $no ) {
 			return;
 		}
-		$carrier = $order->get_meta( self::META_TRACKING_CARRIER );
-		$url     = $order->get_meta( self::META_TRACKING_URL );
+		$carrier = trim( (string) $order->get_meta( self::META_TRACKING_CARRIER ) );
+		$url     = trim( (string) $order->get_meta( self::META_TRACKING_URL ) );
+
+		static $css_done = false;
+		if ( ! $css_done ) {
+			$css_done = true;
+			echo '<style>.vst-ct{margin:0 0 22px;border:1px solid #d6e6f5;background:linear-gradient(180deg,#f2f8ff,#eaf3fe);border-radius:14px;padding:16px 18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}'
+				. '.vst-ct-ico{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:12px;background:#1e6fd6;color:#fff}'
+				. '.vst-ct-ico svg{width:28px;height:28px}'
+				. '.vst-ct-body{flex:1 1 200px;min-width:0}'
+				. '.vst-ct-title{font-weight:800;font-size:16px;color:#0f2c52;margin:0 0 3px}'
+				. '.vst-ct-meta{font-size:14px;color:#3a5476;line-height:1.5}'
+				. '.vst-ct-meta b{color:#0f2c52;letter-spacing:.3px}'
+				. '.vst-ct-btn{flex:0 0 auto;display:inline-flex;align-items:center;gap:8px;background:#1e6fd6;color:#fff!important;font-weight:700;font-size:14px;text-decoration:none;padding:11px 18px;border-radius:10px;line-height:1}'
+				. '.vst-ct-btn:hover{background:#175bb0;color:#fff!important}'
+				. '@media(max-width:600px){.vst-ct-btn{width:100%;justify-content:center}}</style>';
+		}
+
+		$truck = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="14" height="11" rx="1.5"/><path d="M15 8h4l3 3v4h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>';
 
 		echo '<section class="vst-customer-tracking woocommerce-order-tracking">';
-		echo '<h2>' . esc_html__( 'Kargo Takip', 'velocity-storefront' ) . '</h2><p>';
-		if ( $carrier ) {
-			echo '<strong>' . esc_html( $carrier ) . ':</strong> ';
+		echo '<div class="vst-ct">';
+		echo '<span class="vst-ct-ico">' . $truck . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput -- statik güvenli SVG.
+		echo '<div class="vst-ct-body">';
+		echo '<div class="vst-ct-title">' . esc_html__( 'Kargonuz Yolda', 'velocity-storefront' ) . '</div>';
+		echo '<div class="vst-ct-meta">';
+		if ( '' !== $carrier ) {
+			echo esc_html( $carrier ) . ' &middot; ';
 		}
-		if ( $url ) {
-			echo '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener nofollow">' . esc_html( $no ) . '</a>';
-		} else {
-			echo esc_html( $no );
+		echo esc_html__( 'Takip No', 'velocity-storefront' ) . ': <b>' . esc_html( $no ) . '</b>';
+		echo '</div></div>';
+		if ( '' !== $url ) {
+			echo '<a class="vst-ct-btn" href="' . esc_url( $url ) . '" target="_blank" rel="noopener nofollow">'
+				. esc_html__( 'Kargonu Takip Et', 'velocity-storefront' ) . ' &rarr;</a>';
 		}
-		echo '</p></section>';
+		echo '</div></section>';
 	}
 
 	/** Sipariş e-postasında kargo takip. */
