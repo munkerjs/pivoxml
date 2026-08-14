@@ -168,6 +168,20 @@ class VST_Bundle {
 				$vars .= $cssvar . ':' . $val . ';';
 			}
 		}
+		// Başlık hizası + dış/iç boşluklar (varsayılanlı → daima yayılır).
+		$align = ( isset( $st['headingAlign'] ) && in_array( $st['headingAlign'], array( 'left', 'center', 'right' ), true ) ) ? $st['headingAlign'] : 'center';
+		$vars .= '--vb-heading-align:' . $align . ';';
+		$vars .= sprintf(
+			'--vb-margin:%dpx %dpx %dpx %dpx;--vb-pad:%dpx %dpx %dpx %dpx;',
+			isset( $st['marginTop'] ) ? (int) $st['marginTop'] : 18,
+			isset( $st['marginRight'] ) ? (int) $st['marginRight'] : 0,
+			isset( $st['marginBottom'] ) ? (int) $st['marginBottom'] : 18,
+			isset( $st['marginLeft'] ) ? (int) $st['marginLeft'] : 0,
+			isset( $st['padTop'] ) ? (int) $st['padTop'] : 14,
+			isset( $st['padRight'] ) ? (int) $st['padRight'] : 16,
+			isset( $st['padBottom'] ) ? (int) $st['padBottom'] : 14,
+			isset( $st['padLeft'] ) ? (int) $st['padLeft'] : 16
+		);
 		$style_attr = $vars ? ' style="' . esc_attr( $vars ) . '"' : '';
 
 		// "1 adet" referans birim fiyatı = ilk kademenin birim fiyatı → her kademedeki % indirim buna göre.

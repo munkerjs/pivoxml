@@ -208,6 +208,29 @@ export function DesignTab({ channelId }: { channelId: string }) {
                 </div>
               </div>
             ))}
+            {/* Düzen: başlık hizası + boşluklar */}
+            <div className="space-y-2">
+              <span className="text-xs font-medium text-muted-foreground">Düzen & boşluklar</span>
+              <div className="space-y-1">
+                <span className="text-[11px] text-muted-foreground">Başlık hizası</span>
+                <div className="flex gap-2">
+                  {([["left", "Sol"], ["center", "Orta"], ["right", "Sağ"]] as const).map(([v, l]) => (
+                    <Button key={v} type="button" size="sm" variant={bundle.headingAlign === v ? "default" : "outline"} onClick={() => uBundle({ headingAlign: v })}>{l}</Button>
+                  ))}
+                </div>
+              </div>
+              {([["Dış boşluk (margin)", ["marginTop", "marginRight", "marginBottom", "marginLeft"]], ["İç boşluk (padding)", ["padTop", "padRight", "padBottom", "padLeft"]]] as const).map(([label, keys]) => (
+                <div key={label} className="space-y-1">
+                  <span className="text-[11px] text-muted-foreground">{label} <span className="opacity-60">— px · Üst / Sağ / Alt / Sol</span></span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {keys.map((k, idx) => (
+                      <Input key={k} type="number" min={0} max={200} value={bundle[k]} title={["Üst", "Sağ", "Alt", "Sol"][idx]}
+                        onChange={(e) => uBundle({ [k]: Math.max(0, Math.min(200, Number(e.target.value) || 0)) } as Partial<BundleStyle>)} className="h-8 text-center text-xs" />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
           {/* Canlı önizleme (sticky) */}
           <div className="self-start lg:sticky lg:top-4 space-y-2">
@@ -279,9 +302,11 @@ function BundleWidgetPreview({ accent, style }: { accent: string; style: BundleS
   const acc = /^#[0-9a-fA-F]{3,8}$/.test(accent.trim()) ? accent.trim() : "#b0885f";
   const c = (k: BColorKey) => bColor(style[k]) || bundleDefault(k, acc);
   const baseUnit = PREVIEW_TIERS[0].price / PREVIEW_TIERS[0].qty;
+  const pad = `${style.padTop}px ${style.padRight}px ${style.padBottom}px ${style.padLeft}px`;
   return (
     <div style={{ background: "#fff", border: "1px solid #e6e0d8", borderRadius: 12, padding: 16 }}>
-      <div style={{ textAlign: "center", fontWeight: 800, letterSpacing: ".3px", textTransform: "uppercase", margin: "0 0 14px", color: c("heading"), fontSize: 14 }}>Çok Al Az Öde</div>
+      <div style={{ margin: `${style.marginTop}px ${style.marginRight}px ${style.marginBottom}px ${style.marginLeft}px` }}>
+      <div style={{ textAlign: style.headingAlign, fontWeight: 800, letterSpacing: ".3px", textTransform: "uppercase", margin: "0 0 14px", color: c("heading"), fontSize: 14 }}>Çok Al Az Öde</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {PREVIEW_TIERS.map((t, i) => {
           const save = t.compare > t.price ? t.compare - t.price : 0;
@@ -290,7 +315,7 @@ function BundleWidgetPreview({ accent, style }: { accent: string; style: BundleS
           const on = i === sel;
           return (
             <button type="button" key={i} onClick={() => setSel(i)} style={{
-              position: "relative", display: "block", width: "100%", textAlign: "left", borderRadius: 12, padding: "14px 16px",
+              position: "relative", display: "block", width: "100%", textAlign: "left", borderRadius: 12, padding: pad,
               cursor: "pointer", font: "inherit", transition: "border-color .15s, background .15s",
               border: `2px solid ${on ? c("selBorder") : c("cardBorder")}`, background: on ? c("selBg") : c("cardBg"),
             }}>
@@ -317,6 +342,7 @@ function BundleWidgetPreview({ accent, style }: { accent: string; style: BundleS
             </button>
           );
         })}
+      </div>
       </div>
     </div>
   );

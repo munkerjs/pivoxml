@@ -543,13 +543,18 @@ export async function detectVelocityPlugin(channelId: string): Promise<{ ok: boo
 function cleanBundleStyle(b: Partial<BundleStyle> | undefined): BundleStyle {
   const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-fA-F]{3,8}$/.test(v.trim()) ? v.trim() : "");
   const flag = (v: unknown) => v !== false; // gönderilmeyen/true = açık (geri uyumlu)
+  const px = (v: unknown, def: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(0, Math.min(200, n)) : def; };
   const src = b ?? {};
+  const align = src.headingAlign === "left" || src.headingAlign === "right" ? src.headingAlign : "center";
   return {
     showUnit: flag(src.showUnit), showSave: flag(src.showSave), showPct: flag(src.showPct),
     showCompare: flag(src.showCompare), showBadge: flag(src.showBadge),
     cardBg: hex(src.cardBg), cardBorder: hex(src.cardBorder), selBg: hex(src.selBg), selBorder: hex(src.selBorder),
     heading: hex(src.heading), qty: hex(src.qty), price: hex(src.price), unit: hex(src.unit), save: hex(src.save),
     compare: hex(src.compare), badgeBg: hex(src.badgeBg), badgeText: hex(src.badgeText), pctBg: hex(src.pctBg), pctText: hex(src.pctText),
+    headingAlign: align,
+    marginTop: px(src.marginTop, 18), marginRight: px(src.marginRight, 0), marginBottom: px(src.marginBottom, 18), marginLeft: px(src.marginLeft, 0),
+    padTop: px(src.padTop, 14), padRight: px(src.padRight, 16), padBottom: px(src.padBottom, 14), padLeft: px(src.padLeft, 16),
   };
 }
 

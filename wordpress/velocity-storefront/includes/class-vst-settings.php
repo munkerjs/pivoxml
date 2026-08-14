@@ -199,6 +199,15 @@ class VST_Settings {
 			'badgeText'  => '',
 			'pctBg'      => '',
 			'pctText'    => '',
+			'headingAlign' => 'center',
+			'marginTop'  => 18,
+			'marginRight' => 0,
+			'marginBottom' => 18,
+			'marginLeft' => 0,
+			'padTop'     => 14,
+			'padRight'   => 16,
+			'padBottom'  => 14,
+			'padLeft'    => 16,
 		);
 	}
 
@@ -217,6 +226,15 @@ class VST_Settings {
 		foreach ( array( 'cardBg', 'cardBorder', 'selBg', 'selBorder', 'heading', 'qty', 'price', 'unit', 'save', 'compare', 'badgeBg', 'badgeText', 'pctBg', 'pctText' ) as $k ) {
 			$v = ( isset( $raw[ $k ] ) && is_scalar( $raw[ $k ] ) ) ? trim( (string) $raw[ $k ] ) : '';
 			$out[ $k ] = preg_match( '/^#[0-9a-fA-F]{3,8}$/', $v ) ? $v : '';
+		}
+		// Başlık hizası (enum) + boşluklar (0–200 px tamsayı).
+		if ( isset( $raw['headingAlign'] ) && in_array( $raw['headingAlign'], array( 'left', 'center', 'right' ), true ) ) {
+			$out['headingAlign'] = $raw['headingAlign'];
+		}
+		foreach ( array( 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'padTop', 'padRight', 'padBottom', 'padLeft' ) as $k ) {
+			if ( isset( $raw[ $k ] ) && is_numeric( $raw[ $k ] ) ) {
+				$out[ $k ] = max( 0, min( 200, (int) $raw[ $k ] ) );
+			}
 		}
 		return $out;
 	}

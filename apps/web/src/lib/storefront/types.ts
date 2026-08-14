@@ -48,13 +48,19 @@ export interface BundleStyle {
   badgeText: string;    // rozet yazısı
   pctBg: string;        // indirim rozeti zemini
   pctText: string;      // indirim rozeti yazısı
+  headingAlign: "left" | "center" | "right"; // başlık hizası
+  marginTop: number; marginRight: number; marginBottom: number; marginLeft: number; // widget dış boşluk (px)
+  padTop: number; padRight: number; padBottom: number; padLeft: number;             // kademe iç boşluk (px)
 }
 
-/** Adet-paketi görünüm varsayılanı = tüm alanlar açık + tüm renkler boş (mevcut görünüm korunur). */
+/** Adet-paketi görünüm varsayılanı = tüm alanlar açık + tüm renkler boş + boşluklar mevcut CSS ile aynı. */
 export const DEFAULT_BUNDLE_STYLE: BundleStyle = {
   showUnit: true, showSave: true, showPct: true, showCompare: true, showBadge: true,
   cardBg: "", cardBorder: "", selBg: "", selBorder: "", heading: "", qty: "", price: "",
   unit: "", save: "", compare: "", badgeBg: "", badgeText: "", pctBg: "", pctText: "",
+  headingAlign: "center",
+  marginTop: 18, marginRight: 0, marginBottom: 18, marginLeft: 0,
+  padTop: 14, padRight: 16, padBottom: 14, padLeft: 16,
 };
 
 /** Mağaza tasarımı: renk + tipografi + şablon karakteri. AI üretir, kullanıcı düzenler, üretici uygular. */

@@ -1,10 +1,10 @@
 /* Adet-paketi teklifi widget'ı. Marka rengi --vst-accent ile gelir (SaaS marka kiti ezebilir). */
 .vst-bundle {
 	--vst-accent: #b0885f;
-	margin: 18px 0;
+	margin: var(--vb-margin, 18px 0);
 }
 .vst-bundle-heading {
-	text-align: center;
+	text-align: var(--vb-heading-align, center);
 	font-weight: 800;
 	letter-spacing: .3px;
 	text-transform: uppercase;
@@ -21,7 +21,7 @@
 	display: block;
 	border: 2px solid var(--vb-card-border, #e6e0d8);
 	border-radius: 12px;
-	padding: 14px 16px;
+	padding: var(--vb-pad, 14px 16px);
 	cursor: pointer;
 	background: var(--vb-card-bg, #fbf8f4);
 	transition: border-color .15s, background .15s;
