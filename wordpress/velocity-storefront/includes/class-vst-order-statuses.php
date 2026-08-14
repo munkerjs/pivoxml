@@ -77,6 +77,8 @@ class VST_Order_Statuses {
 
 		// Müşteriye görünürlük: sipariş detayının ÜSTÜNDE (before_order_table) belirgin kart + sipariş e-postası.
 		add_action( 'woocommerce_order_details_before_order_table', array( $this, 'customer_tracking_display' ) );
+		// Sipariş EN ALTINDA "Sipariş Güncellenme Geçmişi" (müşteri notları); WC'nin üstteki varsayılanı CSS ile gizlenir.
+		add_action( 'woocommerce_order_details_after_order_table', array( $this, 'order_updates_history' ) );
 		add_action( 'woocommerce_email_after_order_table', array( $this, 'email_tracking_display' ), 10, 4 );
 	}
 
@@ -310,6 +312,49 @@ class VST_Order_Statuses {
 				. esc_html__( 'Kargonu Takip Et', 'velocity-storefront' ) . ' &rarr;</a>';
 		}
 		echo '</div></section>';
+	}
+
+	/**
+	 * Sipariş EN ALTINDA "Sipariş Güncellenme Geçmişi" (müşteriye açık sipariş notları) — dikey timeline kartı.
+	 * WC/temanın üstte gösterdiği varsayılan `.woocommerce-OrderUpdates` listesi CSS ile gizlenir (buraya taşındı).
+	 */
+	public function order_updates_history( $order ) {
+		if ( ! $order instanceof WC_Order || ! function_exists( 'wc_get_order_notes' ) ) {
+			return;
+		}
+		$notes = wc_get_order_notes( array( 'order_id' => $order->get_id(), 'type' => 'customer' ) );
+		if ( empty( $notes ) ) {
+			return;
+		}
+		static $css = false;
+		if ( ! $css ) {
+			$css = true;
+			echo '<style>.woocommerce-OrderUpdates,ul.order_notes{display:none!important}'
+				. '.vst-oh{margin:24px 0 0;border:1px solid #e5e7eb;border-radius:14px;padding:16px 18px;background:#fafafa}'
+				. '.vst-oh-title{font-weight:800;font-size:16px;color:#111827;margin:0 0 14px}'
+				. '.vst-oh-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}'
+				. '.vst-oh-item{position:relative;padding:0 0 0 22px}'
+				. '.vst-oh-item::before{content:"";position:absolute;left:3px;top:5px;width:9px;height:9px;border-radius:50%;background:#1e6fd6;z-index:1}'
+				. '.vst-oh-item::after{content:"";position:absolute;left:7px;top:16px;bottom:-16px;width:1px;background:#e0e0e0}'
+				. '.vst-oh-item:last-child::after{display:none}'
+				. '.vst-oh-date{font-size:12.5px;color:#6b7280;margin:0 0 2px}'
+				. '.vst-oh-text{font-size:14px;color:#374151;margin:0;line-height:1.5}.vst-oh-text p{margin:0}</style>';
+		}
+		echo '<section class="vst-oh woocommerce-OrderUpdates-vst">';
+		echo '<h2 class="vst-oh-title">' . esc_html__( 'Sipariş Güncellenme Geçmişi', 'velocity-storefront' ) . '</h2>';
+		echo '<ul class="vst-oh-list">';
+		foreach ( $notes as $note ) {
+			$when = ( isset( $note->date_created ) && is_object( $note->date_created ) && is_callable( array( $note->date_created, 'date_i18n' ) ) )
+				? $note->date_created->date_i18n( 'd.m.Y H:i' )
+				: '';
+			echo '<li class="vst-oh-item">';
+			if ( '' !== $when ) {
+				echo '<div class="vst-oh-date">' . esc_html( $when ) . '</div>';
+			}
+			echo '<div class="vst-oh-text">' . wp_kses_post( wpautop( (string) $note->content ) ) . '</div>';
+			echo '</li>';
+		}
+		echo '</ul></section>';
 	}
 
 	/** Sipariş e-postasında kargo takip. */

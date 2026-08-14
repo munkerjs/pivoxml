@@ -27,6 +27,7 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
   return readForceSyncProgress(tid, channelId);
 }
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
+import { presetTrackingTemplate } from "@/lib/shipping-carriers/presets";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
@@ -625,8 +626,9 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
   const c = await cred(channelId);
   if (c) {
     // Kargo firmaları + takip-URL şablonlarını da senkronla → WP-admin sipariş ekranı takip URL'ini şablondan türetir (elle yazılmaz).
+    // Şablon boşsa firma adına göre HAZIR TR şablonu kullan (kullanıcı Araçlar>Kargolar'dan güncelleyebilir).
     // catch(()=>[]): en-iyi-çaba; marka kiti zaten kaydedildi, kargo çekimi patlarsa save'i düşürme.
-    const carriers = (await listShippingCarriers(tid).catch(() => [])).filter((k) => k.active).map((k) => ({ name: k.name, template: (k.trackingUrlTemplate ?? "").trim() }));
+    const carriers = (await listShippingCarriers(tid).catch(() => [])).filter((k) => k.active).map((k) => ({ name: k.name, template: (k.trackingUrlTemplate ?? "").trim() || presetTrackingTemplate(k.name) }));
     try {
       const r = await vstRequest(c, "/settings", {
         method: "POST",

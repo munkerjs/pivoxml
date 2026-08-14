@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Modal } from "@/components/ui/Modal";
 import { SHIPPING_PROVIDERS, providerMeta } from "@/lib/shipping-carriers/registry";
 import { getCarriers, saveCarrier, removeCarrier, estimateForDesi, getCarrierIntegration, saveCarrierIntegrationAction } from "./actions";
+import { presetTrackingTemplate } from "@/lib/shipping-carriers/presets";
 
 const SENDER_FIELDS: { key: string; label: string }[] = [
   { key: "name", label: "Gönderici Adı" }, { key: "phone", label: "Telefon" },
@@ -198,15 +199,17 @@ function CarrierForm({ draft, onDone, onCancel }: { draft: Draft; onDone: () => 
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1"><Label className="text-xs text-muted-foreground">Firma Adı</Label>
-          <Input value={d.name} onChange={(e) => upd({ name: e.target.value })} placeholder="Kargo firması adı" className="max-w-xs" autoFocus /></div>
+          <Input value={d.name} onChange={(e) => upd({ name: e.target.value })}
+            onBlur={(e) => { if (!d.trackingUrl.trim()) { const t = presetTrackingTemplate(e.target.value); if (t) upd({ trackingUrl: t }); } }}
+            placeholder="Kargo firması adı" className="max-w-xs" autoFocus /></div>
         <div className="space-y-1"><Label className="text-xs text-muted-foreground">KDV Oranı (%)</Label>
           <Input type="number" step="0.01" value={d.vat} onChange={(e) => upd({ vat: e.target.value })} placeholder="ör. 20" className="w-28" /></div>
         <label className="flex h-9 items-center gap-2 text-sm"><Switch checked={d.active} onCheckedChange={(v) => upd({ active: v })} /> Aktif</label>
       </div>
       <div className="space-y-1">
-        <Label className="text-xs text-muted-foreground">Takip URL Şablonu <span className="font-normal">(opsiyonel)</span></Label>
-        <Input value={d.trackingUrl} onChange={(e) => upd({ trackingUrl: e.target.value })} placeholder="https://kargotakip.aras.com.tr/?code={tracking}" className="max-w-xl font-mono text-xs" />
-        <p className="text-xs text-muted-foreground"><code>{"{tracking}"}</code> yerine takip numarası yazılır. Kargolayınca müşterinin sipariş detayında tıklanabilir takip bağlantısı olur.</p>
+        <Label className="text-xs text-muted-foreground">Takip URL Şablonu <span className="font-normal">(opsiyonel — bilinen firmalarda otomatik dolar)</span></Label>
+        <Input value={d.trackingUrl} onChange={(e) => upd({ trackingUrl: e.target.value })} placeholder="https://kargotakip.araskargo.com.tr/mainpage.aspx?code={tracking}" className="max-w-xl font-mono text-xs" />
+        <p className="text-xs text-muted-foreground"><code>{"{tracking}"}</code> yerine takip numarası yazılır. Firma adı bilinen bir TR kargosuysa şablon otomatik gelir (gerekirse düzenleyin). Kargolayınca müşterinin sipariş detayında tıklanabilir takip bağlantısı olur.</p>
       </div>
       <p className="-mt-1 text-xs text-muted-foreground">Tarife ve ekstra tutarları <strong>KDV hariç</strong> girilir; KDV oranı hesapta üzerine eklenir.</p>
 
