@@ -53,6 +53,7 @@ final class VST_Plugin {
 	public $contracts;
 	public $ask_ai;
 	public $delivery;
+	public $authorized_seller;
 
 	/** @var VST_Header */
 	public $header;
@@ -122,6 +123,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-contracts.php';
 		require_once VST_DIR . 'includes/class-vst-ask-ai.php';
 		require_once VST_DIR . 'includes/class-vst-delivery.php';
+		require_once VST_DIR . 'includes/class-vst-authorized-seller.php';
 		require_once VST_DIR . 'includes/class-vst-header.php';
 		require_once VST_DIR . 'includes/class-vst-sidecart.php';
 		require_once VST_DIR . 'includes/class-vst-footer.php';
@@ -145,8 +147,9 @@ final class VST_Plugin {
 		$this->builder        = new VST_Builder();
 		$this->mail           = new VST_Mail();
 		$this->contracts      = new VST_Contracts();
-		$this->ask_ai         = new VST_Ask_AI();
-		$this->delivery       = new VST_Delivery();
+		$this->ask_ai            = new VST_Ask_AI();
+		$this->delivery          = new VST_Delivery();
+		$this->authorized_seller = new VST_Authorized_Seller();
 		$this->header         = new VST_Header();
 		$this->sidecart       = new VST_SideCart();
 		$this->footer         = new VST_Footer();
@@ -172,6 +175,7 @@ final class VST_Plugin {
 		$this->contracts->hooks();
 		$this->ask_ai->hooks();
 		$this->delivery->hooks();
+		$this->authorized_seller->hooks();
 		$this->header->hooks();
 		$this->sidecart->hooks();
 		$this->footer->hooks();

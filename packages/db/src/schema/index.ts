@@ -14,6 +14,7 @@ export * from "./blog";
 export * from "./ai-visibility";
 export * from "./reconcile";
 export * from "./product-catalog";
+export * from "./brand-authorizations";
 export * from "./sync-logs";
 export * from "./smtp";
 export * from "./purchasing";

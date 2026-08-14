@@ -239,6 +239,49 @@ class VST_Settings {
 		return $out;
 	}
 
+	/** Yetkili Satıcı kartı görünümü (site-bazlı): göster/otomatik/belge + başlık/etiket. */
+	public static function sanitize_authorized_seller_style( $raw ) {
+		$raw = is_array( $raw ) ? $raw : array();
+		return array(
+			'enabled'   => ! isset( $raw['enabled'] ) || ! empty( $raw['enabled'] ),
+			'auto'      => ! isset( $raw['auto'] ) || ! empty( $raw['auto'] ),
+			'show_doc'  => ! isset( $raw['show_doc'] ) || ! empty( $raw['show_doc'] ),
+			'heading'   => isset( $raw['heading'] ) ? sanitize_text_field( (string) $raw['heading'] ) : '',
+			'doc_label' => isset( $raw['doc_label'] ) ? sanitize_text_field( (string) $raw['doc_label'] ) : '',
+		);
+	}
+
+	/**
+	 * Yetkili-marka listesi [{brand,doc_url,doc_title,text,enabled}] — pivoxml'den push edilir.
+	 * Boş markalı satırlar atlanır; en fazla 500 kayıt. Marka eşleştirmesi ön yüzde küçük-harf normalize ile.
+	 */
+	public static function sanitize_authorized_sellers( $raw ) {
+		$out = array();
+		if ( ! is_array( $raw ) ) {
+			return $out;
+		}
+		foreach ( $raw as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$brand = isset( $row['brand'] ) ? sanitize_text_field( (string) $row['brand'] ) : '';
+			if ( '' === trim( $brand ) ) {
+				continue;
+			}
+			$out[] = array(
+				'brand'     => $brand,
+				'doc_url'   => isset( $row['doc_url'] ) ? esc_url_raw( (string) $row['doc_url'] ) : '',
+				'doc_title' => isset( $row['doc_title'] ) ? sanitize_text_field( (string) $row['doc_title'] ) : '',
+				'text'      => isset( $row['text'] ) ? sanitize_textarea_field( (string) $row['text'] ) : '',
+				'enabled'   => ! isset( $row['enabled'] ) || ! empty( $row['enabled'] ),
+			);
+			if ( count( $out ) >= 500 ) {
+				break;
+			}
+		}
+		return $out;
+	}
+
 	/**
 	 * Hizmet kartları: [{icon,title,text}] — ikon beyaz-listeden, başlık/metin düz metin,
 	 * tamamen boş satırlar atlanır, en fazla MAX_SERVICES kayıt.
@@ -525,6 +568,15 @@ class VST_Settings {
 					? array_values( array_intersect( array( 'chatgpt', 'claude', 'perplexity', 'gemini' ), array_map( 'sanitize_key', $ai['tools'] ) ) )
 					: array( 'chatgpt', 'claude', 'perplexity', 'gemini' ),
 			);
+		}
+
+		// --- Yetkili Satıcı: kart görünümü (site-bazlı) + marka→belge listesi (pivoxml merkezî) ---
+		if ( null !== $request->get_param( 'authorized_seller' ) ) {
+			$cur['authorized_seller'] = self::sanitize_authorized_seller_style( $request->get_param( 'authorized_seller' ) );
+		}
+		$as_list = $request->get_param( 'authorized_sellers' );
+		if ( is_array( $as_list ) ) {
+			$cur['authorized_sellers'] = self::sanitize_authorized_sellers( $as_list );
 		}
 
 		// --- Merchant feed alanları (feed verisi ayrı option'da: vst_merchant) ---

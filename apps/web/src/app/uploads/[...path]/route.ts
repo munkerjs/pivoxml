@@ -18,6 +18,7 @@ const MIME: Record<string, string> = {
   svg: "image/svg+xml",
   ico: "image/x-icon",
   avif: "image/avif",
+  pdf: "application/pdf",
 };
 
 export async function GET(_req: Request, { params }: { params: Promise<{ path: string[] }> }): Promise<Response> {

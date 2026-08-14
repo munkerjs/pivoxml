@@ -932,6 +932,13 @@
 			"when": 1784001200000,
 			"tag": "0132_carrier_tracking_url",
 			"breakpoints": true
+		},
+		{
+			"idx": 133,
+			"version": "7",
+			"when": 1784001300000,
+			"tag": "0133_brand_authorizations",
+			"breakpoints": true
 		}
 	]
 }

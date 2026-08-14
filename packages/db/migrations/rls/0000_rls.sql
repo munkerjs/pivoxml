@@ -41,7 +41,9 @@ BEGIN
     -- 2026-07 kapsam düzeltmesi — önceden politikasız (çapraz-tenant okunabilir/yazılabilirdi):
     'purchase_orders','purchase_order_items','goods_receipts','goods_receipt_lines','purchasing_settings','supplier_activities','marketplace_commissions','subscriptions','payment_orders','company_profiles','smtp_settings','ai_usage_logs','user_activity',
     -- Ayrı migration'larda ENABLE edilmiş ama FORCE + tek-yer yönetimi için buraya alındı:
-    'export_feeds','export_feed_items','orders','order_items','order_automations','order_shipments'
+    'export_feeds','export_feed_items','orders','order_items','order_automations','order_shipments',
+    -- 2026-08: marka-bazlı Yetkili Satıcı beyanı
+    'brand_authorizations'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);

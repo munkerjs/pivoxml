@@ -29,7 +29,7 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
-import { DEFAULT_BUNDLE_STYLE, type BundleStyle } from "@/lib/storefront/types";
+import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle } from "@/lib/storefront/types";
 import { velocityPluginZipUrl, velocityThemeZipUrl, VELOCITY_PLUGIN_VERSION, VELOCITY_THEME_VERSION } from "@/lib/storefront/theme";
 import { smartRequest } from "@/lib/smartstore/client";
 
@@ -558,8 +558,16 @@ function cleanBundleStyle(b: Partial<BundleStyle> | undefined): BundleStyle {
   };
 }
 
-/** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti + adet-paketi görünümü. */
-export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; bundle?: BundleStyle; error?: string }> {
+/** Yetkili Satıcı kartı görünüm ayarını (site-bazlı) beyaz-liste + kırpma ile temizle. */
+function cleanAuthSellerStyle(a: Partial<AuthSellerStyle> | undefined): AuthSellerStyle {
+  const flag = (v: unknown) => v !== false; // gönderilmeyen/true = açık (geri uyumlu)
+  const txt = (v: unknown) => (typeof v === "string" ? v.slice(0, 160) : "");
+  const src = a ?? {};
+  return { show: flag(src.show), auto: flag(src.auto), showDoc: flag(src.showDoc), heading: txt(src.heading), docLabel: txt(src.docLabel) };
+}
+
+/** Tasarım tab'ı: taze plugin tespiti + kayıtlı marka kiti + adet-paketi + yetkili satıcı görünümü. */
+export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; plugin?: VstStatus; brandKit?: BrandKit; bundle?: BundleStyle; authSeller?: AuthSellerStyle; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
@@ -569,13 +577,14 @@ export async function getDesignInfo(channelId: string): Promise<{ ok: boolean; p
   await setChannelSettings(tid, channelId, {
     velocityPlugin: { installed: status.installed, version: status.version, wcActive: status.wcActive, elementor: status.elementor, theme: status.theme, checkedAt: new Date().toISOString() },
   });
-  const design = (ch.settings?.design as { bundle?: Partial<BundleStyle> } | undefined) ?? undefined;
+  const design = (ch.settings?.design as { bundle?: Partial<BundleStyle>; authSeller?: Partial<AuthSellerStyle> } | undefined) ?? undefined;
   const bundle = design?.bundle ? cleanBundleStyle(design.bundle) : DEFAULT_BUNDLE_STYLE;
-  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, bundle };
+  const authSeller = design?.authSeller ? cleanAuthSellerStyle(design.authSeller) : DEFAULT_AUTH_SELLER_STYLE;
+  return { ok: true, plugin: status, brandKit: ch.settings?.brandKit ?? {}, bundle, authSeller };
 }
 
-/** Marka kitini (+ opsiyonel adet-paketi görünümünü) kaydet + plugin'e (velocity/v1/settings) push et. */
-export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: BundleStyle): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
+/** Marka kitini (+ opsiyonel adet-paketi + yetkili satıcı görünümünü) kaydet + plugin'e (velocity/v1/settings) push et. */
+export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: BundleStyle, authSeller?: AuthSellerStyle): Promise<{ ok: boolean; pushed?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const clip = (v?: string) => (v ? String(v).slice(0, 9) : undefined);
@@ -585,16 +594,28 @@ export async function saveBrandKit(channelId: string, kit: BrandKit, bundle?: Bu
     accent: clip(kit.accent), primary: clip(kit.primary), bg: clip(kit.bg), text: clip(kit.text),
   };
   const cleanBundle = bundle ? cleanBundleStyle(bundle) : undefined;
+  const cleanAuth = authSeller ? cleanAuthSellerStyle(authSeller) : undefined;
   const ch = await getChannel(tid, channelId);
+  const curDesign = (ch?.settings?.design as Record<string, unknown>) ?? {};
+  const nextDesign = (cleanBundle || cleanAuth)
+    ? { ...curDesign, ...(cleanBundle ? { bundle: cleanBundle } : {}), ...(cleanAuth ? { authSeller: cleanAuth } : {}) }
+    : undefined;
   await setChannelSettings(tid, channelId, {
     brandKit: clean,
-    ...(cleanBundle ? { design: { ...((ch?.settings?.design as Record<string, unknown>) ?? {}), bundle: cleanBundle } } : {}),
+    ...(nextDesign ? { design: nextDesign } : {}),
   });
   let pushed = false;
   const c = await cred(channelId);
   if (c) {
     try {
-      const r = await vstRequest(c, "/settings", { method: "POST", body: JSON.stringify({ brand_kit: resolveKitColors(clean), ...(cleanBundle ? { bundle_style: cleanBundle } : {}) }) });
+      const r = await vstRequest(c, "/settings", {
+        method: "POST",
+        body: JSON.stringify({
+          brand_kit: resolveKitColors(clean),
+          ...(cleanBundle ? { bundle_style: cleanBundle } : {}),
+          ...(cleanAuth ? { authorized_seller: { enabled: cleanAuth.show, auto: cleanAuth.auto, show_doc: cleanAuth.showDoc, heading: cleanAuth.heading, doc_label: cleanAuth.docLabel } } : {}),
+        }),
+      });
       pushed = r.ok;
     } catch { pushed = false; }
   }

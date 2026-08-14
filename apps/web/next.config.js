@@ -16,15 +16,25 @@ const nextConfig = {
   // Güvenlik başlıkları (clickjacking / MIME-sniff / TLS zorlama / referrer). CSP frame-ancestors
   // ile çerçeveleme engellenir; kaynak-yükleme kırılmasın diye tam script-src CSP eklenmedi (nginx katmanında öneri).
   async headers() {
+    const base = [
+      { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    ];
     return [
       {
-        source: "/:path*",
+        // Yüklenen dosyalar (yetki belgeleri, görseller) mağaza sitelerinde iframe ile GÖMÜLEBİLMELİ →
+        // çerçeveleme engeli YOK. İçerik statik/genel (etkileşimsiz) olduğundan clickjacking riski taşımaz.
+        source: "/uploads/:path*",
+        headers: base,
+      },
+      {
+        // /uploads dışındaki her yol: çerçeveleme tamamen engellenir (panel clickjacking'e karşı).
+        source: "/((?!uploads/).*)",
         headers: [
-          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+          ...base,
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       },

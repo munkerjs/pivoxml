@@ -6,6 +6,8 @@ export { getPlatformSettings, updatePlatformSettings, getDecryptedSecret, getAct
 export type { PlatformSettingsView, PlatformSettingsPatch, ActiveAiConfig, CompanyInfo } from "./settings";
 export { listUsersPage, deleteUsers } from "./users";
 export type { UsersPageQuery, UserRow } from "./users";
+export { listBrandAuthorizations, upsertBrandAuthorization, deleteBrandAuthorization } from "./brand-authorizations";
+export type { BrandAuthorizationRow, BrandAuthorizationInput } from "./brand-authorizations";
 export { MODULES, LIMITS, MODULE_GROUPS } from "./catalog";
 export type { ModuleKey, LimitKey, PackageLimits, ModuleGroupKey } from "./catalog";
 export {

@@ -739,6 +739,52 @@ JS;
 		echo '</tbody></table>';
 		$this->card_close();
 
+		/* --- Yetkili Satıcı --- */
+		$as       = ( isset( $st['authorized_seller'] ) && is_array( $st['authorized_seller'] ) ) ? $st['authorized_seller'] : array();
+		$as_on    = ! isset( $as['enabled'] ) || ! empty( $as['enabled'] );
+		$as_auto  = ! isset( $as['auto'] ) || ! empty( $as['auto'] );
+		$as_doc   = ! isset( $as['show_doc'] ) || ! empty( $as['show_doc'] );
+		$as_head  = isset( $as['heading'] ) ? (string) $as['heading'] : '';
+		$as_lbl   = isset( $as['doc_label'] ) ? (string) $as['doc_label'] : '';
+		$as_list  = ( isset( $st['authorized_sellers'] ) && is_array( $st['authorized_sellers'] ) ) ? $st['authorized_sellers'] : array();
+
+		$this->card_open(
+			__( 'Yetkili Satıcı', 'velocity-storefront' ),
+			__( 'Yetkili olduğunuz markaların ürün sayfasında "Yetkili Satıcı" kartı gösterir; belge yüklüyse tıklandığında popup\'ta görüntülenir. Markalar ve belgeler pivoxml (Araçlar → Yetkili Satıcı) panelinden yönetilir; burada yalnız bu sitedeki görünüm ayarlanır.', 'velocity-storefront' )
+		);
+		$this->shortcode_row( '[velocity_yetkili_satici]', __( 'Belirli bir ürün için:', 'velocity-storefront' ) . ' <code>[velocity_yetkili_satici id="123"]</code>' );
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th>' . esc_html__( 'Durum', 'velocity-storefront' ) . '</th><td>';
+		printf( '<label><input type="checkbox" name="vst_as_enabled" value="1"%s> %s</label><br>', checked( $as_on, true, false ), esc_html__( 'Özelliği etkinleştir', 'velocity-storefront' ) );
+		printf( '<label><input type="checkbox" name="vst_as_auto" value="1"%s> %s</label><br>', checked( $as_auto, true, false ), esc_html__( 'Ürün sayfasına otomatik ekle', 'velocity-storefront' ) );
+		printf( '<label><input type="checkbox" name="vst_as_showdoc" value="1"%s> %s</label>', checked( $as_doc, true, false ), esc_html__( 'Belgeyi popup\'ta göster (yüklüyse)', 'velocity-storefront' ) );
+		echo '<p class="description">' . esc_html__( 'Otomatik ekleme kapalıyken yalnız kısa kodu koyduğunuz yerde görünür.', 'velocity-storefront' ) . '</p>';
+		echo '</td></tr>';
+		printf(
+			'<tr><th><label for="vst_as_heading">%s</label></th><td><input type="text" id="vst_as_heading" name="vst_as_heading" value="%s" class="regular-text" placeholder="%s"></td></tr>',
+			esc_html__( 'Başlık', 'velocity-storefront' ), esc_attr( $as_head ), esc_attr__( 'Yetkili Satıcı', 'velocity-storefront' )
+		);
+		printf(
+			'<tr><th><label for="vst_as_doclabel">%s</label></th><td><input type="text" id="vst_as_doclabel" name="vst_as_doclabel" value="%s" class="regular-text" placeholder="%s"></td></tr>',
+			esc_html__( 'Belge bağlantı metni', 'velocity-storefront' ), esc_attr( $as_lbl ), esc_attr__( 'Yetki belgesini görüntüle', 'velocity-storefront' )
+		);
+		echo '<tr><th>' . esc_html__( 'Yetkili markalar', 'velocity-storefront' ) . '</th><td>';
+		$names = array();
+		foreach ( $as_list as $r ) {
+			if ( is_array( $r ) && ! empty( $r['enabled'] ) && ! empty( $r['brand'] ) ) {
+				$names[] = (string) $r['brand'];
+			}
+		}
+		if ( $names ) {
+			echo '<p style="margin:0 0 4px">' . esc_html( implode( ', ', $names ) ) . '</p>';
+		} else {
+			echo '<p class="description" style="margin:0 0 4px">' . esc_html__( 'Henüz aktif marka yok — pivoxml Araçlar → Yetkili Satıcı\'dan ekleyip "Sitelere Gönder" deyin.', 'velocity-storefront' ) . '</p>';
+		}
+		echo '<p class="description">' . esc_html__( 'Bu liste pivoxml\'den gelir (salt-okunur).', 'velocity-storefront' ) . '</p>';
+		echo '</td></tr>';
+		echo '</tbody></table>';
+		$this->card_close();
+
 		submit_button( __( 'Araçları Kaydet', 'velocity-storefront' ) );
 		echo '</form>';
 
@@ -1095,6 +1141,15 @@ JS;
 				'auto'     => isset( $_POST['vst_dl_auto'] ),
 				'template' => isset( $_POST['vst_dl_template'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_dl_template'] ) ) : '',
 				'fallback' => isset( $_POST['vst_dl_fallback'] ) ? max( 0, min( 60, (int) wp_unslash( $_POST['vst_dl_fallback'] ) ) ) : 0,
+			);
+
+			// Yetkili Satıcı kartı görünümü (marka listesi pivoxml'den gelir; DOKUNULMAZ).
+			$st['authorized_seller'] = array(
+				'enabled'   => isset( $_POST['vst_as_enabled'] ),
+				'auto'      => isset( $_POST['vst_as_auto'] ),
+				'show_doc'  => isset( $_POST['vst_as_showdoc'] ),
+				'heading'   => isset( $_POST['vst_as_heading'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_as_heading'] ) ) : '',
+				'doc_label' => isset( $_POST['vst_as_doclabel'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_as_doclabel'] ) ) : '',
 			);
 
 			update_option( VST_Settings::OPTION, $st, false );

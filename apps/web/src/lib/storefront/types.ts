@@ -63,6 +63,23 @@ export const DEFAULT_BUNDLE_STYLE: BundleStyle = {
   padTop: 14, padRight: 16, padBottom: 14, padLeft: 16,
 };
 
+/**
+ * "Yetkili Satıcı" kartı — SİTE-BAZLI görünüm ayarı (plugin /settings `authorized_seller`).
+ * Marka→belge eşlemesinin kendisi tenant-geneldir (pivoxml'de yönetilir, `authorized_sellers`
+ * listesi olarak push edilir); bu tip yalnız o SİTEDEKİ gösterimi kontrol eder — Adet-Paketi
+ * `bundle_style` gibi kanal başına ayrı push edilir → "X kanalda göster, Y'de gizle".
+ */
+export interface AuthSellerStyle {
+  show: boolean;     // kartı bu sitede göster
+  auto: boolean;     // ürün detayına otomatik ekle (false = yalnız [velocity_yetkili_satici] kısa koduyla)
+  showDoc: boolean;  // belge yüklüyse "yetki belgesini görüntüle" popup bağlantısını göster
+  heading: string;   // kart başlığı ("" = varsayılan "Yetkili Satıcı")
+  docLabel: string;  // belge bağlantı metni ("" = varsayılan)
+}
+
+/** Yetkili Satıcı kartı varsayılanı = açık + otomatik + belge görüntüleme açık (metinler eklenti varsayılanı). */
+export const DEFAULT_AUTH_SELLER_STYLE: AuthSellerStyle = { show: true, auto: true, showDoc: true, heading: "", docLabel: "" };
+
 /** Mağaza tasarımı: renk + tipografi + şablon karakteri. AI üretir, kullanıcı düzenler, üretici uygular. */
 export interface StoreDesign extends KitColors {
   headingFont: string; // ör. "Poppins"

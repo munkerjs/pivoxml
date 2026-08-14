@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X, DownloadCloud } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, Palette, RefreshCw, Download, Boxes, X, DownloadCloud, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { BRAND_PALETTES, TEMPLATE_STYLES, type BrandKit } from "@/lib/brandKits";
 import { VELOCITY_PLUGIN_VERSION } from "@/lib/storefront/theme";
-import { DEFAULT_BUNDLE_STYLE, type BundleStyle } from "@/lib/storefront/types";
+import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle } from "@/lib/storefront/types";
 import { getDesignInfo, saveBrandKit, selfUpdatePluginAction } from "./actions";
 
 interface Plugin { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; elementorPro?: boolean; theme?: string }
@@ -31,6 +31,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const [plugin, setPlugin] = React.useState<Plugin | null>(null);
   const [kit, setKit] = React.useState<BrandKit>({});
   const [bundle, setBundle] = React.useState<BundleStyle>(DEFAULT_BUNDLE_STYLE);
+  const [authSeller, setAuthSeller] = React.useState<AuthSellerStyle>(DEFAULT_AUTH_SELLER_STYLE);
   const [saving, setSaving] = React.useState(false);
   const [rechecking, setRechecking] = React.useState(false);
   const [updating, setUpdating] = React.useState(false);
@@ -38,13 +39,14 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const load = React.useCallback((first = false) => {
     if (!first) setRechecking(true);
     getDesignInfo(channelId).then((r) => {
-      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setBundle(r.bundle ?? DEFAULT_BUNDLE_STYLE); } }
+      if (r.ok) { setPlugin(r.plugin ?? { installed: false }); if (first) { setKit(r.brandKit ?? {}); setBundle(r.bundle ?? DEFAULT_BUNDLE_STYLE); setAuthSeller(r.authSeller ?? DEFAULT_AUTH_SELLER_STYLE); } }
       else toast.error(r.error ?? "Yüklenemedi");
     }).catch(() => {}).finally(() => { setLoading(false); setRechecking(false); });
   }, [channelId]);
   React.useEffect(() => { load(true); }, [load]);
 
   const uBundle = (patch: Partial<BundleStyle>) => setBundle((b) => ({ ...b, ...patch }));
+  const uAuth = (patch: Partial<AuthSellerStyle>) => setAuthSeller((a) => ({ ...a, ...patch }));
 
   const remoteUpdate = async () => {
     setUpdating(true);
@@ -60,7 +62,7 @@ export function DesignTab({ channelId }: { channelId: string }) {
   const save = async () => {
     setSaving(true);
     try {
-      const r = await saveBrandKit(channelId, kit, bundle);
+      const r = await saveBrandKit(channelId, kit, bundle, authSeller);
       if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi"); return; }
       toast.success(r.pushed ? "Tasarım kaydedildi ve siteye uygulandı." : "Kaydedildi (siteye push edilemedi — eklenti/kimlik).");
     } catch { toast.error("Kaydetme hatası"); }
@@ -241,6 +243,40 @@ export function DesignTab({ channelId }: { channelId: string }) {
             </p>
           </div>
         </div>
+      </div>
+
+      {/* Yetkili Satıcı kartı — site-bazlı gösterim (marka→belge eşlemesi pivoxml'de, Araçlar → Yetkili Satıcı) */}
+      <div className="space-y-3 border-t pt-4">
+        <Label className="flex items-center gap-1.5"><ShieldCheck className="size-4" /> Yetkili Satıcı Kartı</Label>
+        <p className="text-xs text-muted-foreground">
+          Yetkili olduğun markaların ürün detayında <strong>&quot;Yetkili Satıcı&quot;</strong> kartı gösterilir (belge yüklüyse popup&apos;ta görüntülenir).
+          Hangi markalara yetkili olduğunu ve belgeleri <a href="/tools/authorized-seller" className="text-primary underline">Araçlar → Yetkili Satıcı</a>&apos;dan yönet.
+          Buradaki ayar <strong>yalnız bu sitedeki gösterimi</strong> kontrol eder.
+        </p>
+        <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={authSeller.show} onCheckedChange={(v) => uAuth({ show: v })} /> Bu sitede kartı göster
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={authSeller.auto} onCheckedChange={(v) => uAuth({ auto: v })} /> Ürün sayfasına otomatik ekle
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch checked={authSeller.showDoc} onCheckedChange={(v) => uAuth({ showDoc: v })} /> Belgeyi popup&apos;ta göster
+          </label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <span className="text-[11px] text-muted-foreground">Kart başlığı (boş = &quot;Yetkili Satıcı&quot;)</span>
+            <Input value={authSeller.heading} onChange={(e) => uAuth({ heading: e.target.value })} placeholder="Yetkili Satıcı" className="h-8 text-xs" />
+          </div>
+          <div className="space-y-1">
+            <span className="text-[11px] text-muted-foreground">Belge bağlantı metni (boş = varsayılan)</span>
+            <Input value={authSeller.docLabel} onChange={(e) => uAuth({ docLabel: e.target.value })} placeholder="Yetki belgesini görüntüle" className="h-8 text-xs" />
+          </div>
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          Otomatik ekleme kapalıyken kart yalnız <code className="rounded bg-muted px-1">[velocity_yetkili_satici]</code> kısa kodunu koyduğun yerde görünür.
+        </p>
       </div>
 
       <div className="flex justify-end border-t pt-4">
