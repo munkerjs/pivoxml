@@ -19,7 +19,9 @@ class VST_Cache {
 	/** Tüm sayfa cache'ini temizle (LiteSpeed + WP Rocket + W3TC + WP Super Cache). */
 	public static function purge_all() {
 		do_action( 'litespeed_purge_all' );
-		// SUNUCU-seviyesi LSCache (WP eklentisi aktif olmasa da): yanıt başlığıyla tüm cache temizlenir.
+		// SUNUCU-seviyesi LSCache: X-LiteSpeed-Purge REST yanıtında çoğu LSWS'de ONURLANMAZ → bir sonraki
+		// ADMIN sayfa yükünde (non-cache HTML yanıt, LSWS başlığı okur) emit edilmek üzere işaretle.
+		update_option( 'vst_ls_purge_pending', 1, false );
 		if ( ! headers_sent() ) {
 			@header( 'X-LiteSpeed-Purge: *', false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		}
@@ -70,6 +72,26 @@ class VST_Cache {
 
 	public function hooks() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
+		// KESİN ÇÖZÜM: ürün detay sayfalarını LiteSpeed'de HİÇ cache'leme → fiyat/paket/başlık/renk pivoxml'den
+		// güncellenince ANINDA yansır (bu sitede sunucu LSCache var, purge güvenilir değil). Diğer sayfalar cache'li kalır.
+		add_action( 'template_redirect', array( $this, 'no_cache_dynamic' ), 1 );
+		// Bekleyen tam-purge'ü ADMIN sayfa yükünde (non-cache HTML) emit et — REST yanıtındaki purge onurlanmadığında yedek.
+		add_action( 'admin_init', array( $this, 'flush_pending_purge' ) );
+	}
+
+	/** Ürün detay (ve sepet/ödeme zaten hariç) sayfalarını cache'leme — her zaman taze fiyat/paket. */
+	public function no_cache_dynamic() {
+		if ( function_exists( 'is_product' ) && is_product() && ! headers_sent() ) {
+			@header( 'X-LiteSpeed-Cache-Control: no-cache' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
+	}
+
+	/** Bekleyen tam-cache-purge işareti varsa admin yükünde X-LiteSpeed-Purge:* emit et (LSWS güvenilir okur). */
+	public function flush_pending_purge() {
+		if ( get_option( 'vst_ls_purge_pending' ) && ! headers_sent() ) {
+			@header( 'X-LiteSpeed-Purge: *', false ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			delete_option( 'vst_ls_purge_pending' );
+		}
 	}
 
 	public function routes() {
