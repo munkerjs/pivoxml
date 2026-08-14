@@ -1,0 +1,397 @@
+"use client";
+import React, { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Loader2, Plus, X, Rocket, Tags, ChevronDown } from "lucide-react";
+import type { MarginType } from "@/lib/msc/pricing";
+import {
+  listWooCategories, listWooBrands, listWooTaxClasses, listWooAttributes, listWooAttributeTerms,
+  saveWooCategory, saveWooBrand, saveWooAttribute, saveWooAttributeTerm,
+  type WooCat, type WooBrand, type WooTaxClassRow, type WooAttr, type WooTermRow,
+} from "../channels/[id]/taxonomyActions";
+import { bulkPublishManual } from "../msc/actions";
+import type { PublishAttribute } from "../msc/[id]/publishActions";
+
+/** id→kategori haritasıyla hiyerarşik etiket (O(1) üst-yol) — tam-yol arama için. */
+function catLabel(c: WooCat, byId: Map<number, WooCat>): string {
+  const parts = [c.name];
+  let p = c.parent, guard = 0;
+  while (p && guard++ < 10) { const par = byId.get(p); if (!par) break; parts.unshift(par.name); p = par.parent; }
+  return parts.join(" › ");
+}
+
+function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+type PubTarget = { id: string; name: string; type: string };
+
+export function PublishPanel({ selIds, targets, onPublished }: {
+  selIds: string[];
+  targets: PubTarget[];
+  onPublished: () => void;
+}) {
+  const [pubTarget, setPubTarget] = useState("");
+  const [cats, setCats] = useState<WooCat[]>([]);
+  const [brands, setBrands] = useState<WooBrand[]>([]);
+  const [taxClasses, setTaxClasses] = useState<WooTaxClassRow[]>([]);
+  const [attrs, setAttrs] = useState<WooAttr[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const [categoryId, setCategoryId] = useState("");
+  const [brandId, setBrandId] = useState("");
+  const [taxClass, setTaxClass] = useState("");
+  const [featured, setFeatured] = useState(false);
+  const [marginType, setMarginType] = useState<MarginType>("percent");
+  const [marginValue, setMarginValue] = useState("");
+
+  const [assigned, setAssigned] = useState<PublishAttribute[]>([]);
+  const [publishing, setPublishing] = useState(false);
+  const [result, setResult] = useState<{ published: number; failed: number; failures?: { id: string; reason: string }[] } | null>(null);
+
+  // Site seçilince taksonomiyi (kategori/marka/vergi/nitelik) çek. cancelled bayrağı: hızlı site
+  // değişiminde önceki sitenin GEÇ dönen yanıtı yeni sitenin verisini EZMESİN (out-of-order yarışı).
+  useEffect(() => {
+    setCategoryId(""); setBrandId(""); setTaxClass(""); setFeatured(false); setAssigned([]); setResult(null);
+    setCats([]); setBrands([]); setTaxClasses([]); setAttrs([]);
+    if (!pubTarget) return;
+    let cancelled = false;
+    setLoading(true);
+    Promise.all([
+      listWooCategories(pubTarget).then((r) => { if (!cancelled) setCats(r.ok ? (r.items ?? []) : []); }).catch(() => { if (!cancelled) setCats([]); }),
+      listWooBrands(pubTarget).then((r) => { if (!cancelled) setBrands(r.ok ? (r.items ?? []) : []); }).catch(() => { if (!cancelled) setBrands([]); }),
+      listWooTaxClasses(pubTarget).then((r) => { if (!cancelled) setTaxClasses(r.ok ? (r.items ?? []) : []); }).catch(() => { if (!cancelled) setTaxClasses([]); }),
+      listWooAttributes(pubTarget).then((r) => { if (!cancelled) setAttrs(r.ok ? (r.items ?? []) : []); }).catch(() => { if (!cancelled) setAttrs([]); }),
+    ]).finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [pubTarget]);
+
+  const catOpts = useMemo(() => {
+    const byId = new Map(cats.map((c) => [c.id, c]));
+    return cats.map((c) => { const lbl = catLabel(c, byId); return { value: String(c.id), label: lbl, search: lbl }; });
+  }, [cats]);
+  const brandOpts = useMemo(() => brands.map((b) => ({ value: String(b.id), label: b.name })), [brands]);
+  const taxOpts = useMemo(() => [{ value: "", label: "Standart" }, ...taxClasses.filter((t) => t.slug !== "standard").map((t) => ({ value: t.slug, label: t.name }))], [taxClasses]);
+
+  const publish = async () => {
+    if (!pubTarget) { toast.error("Önce hedef site seçin."); return; }
+    if (!selIds.length) { toast.error("Önce sol taraftan ürün seçin."); return; }
+    setPublishing(true); setResult(null);
+    try {
+      const cat = cats.find((c) => String(c.id) === categoryId);
+      const brand = brands.find((b) => String(b.id) === brandId);
+      const mv = parseFloat(marginValue.replace(",", "."));
+      const hasMargin = marginValue.trim() !== "" && Number.isFinite(mv);
+      const opts = {
+        ...(hasMargin ? { marginType, marginValue: mv } : {}),
+        ...(cat ? { categoryId: cat.id, categoryName: cat.name } : {}),
+        ...(brand ? { brandId: brand.id, brandName: brand.name } : {}),
+        ...(taxClass ? { taxClass } : {}),
+        ...(featured ? { featured: true } : {}),
+        ...(assigned.length ? { attributes: assigned } : {}),
+      };
+      const r = await bulkPublishManual(selIds, pubTarget, undefined, opts);
+      if (!r.ok) { toast.error(r.error || "Yayın başarısız."); return; }
+      setResult({ published: r.published, failed: r.failed, failures: r.failures });
+      if (r.failed === 0) toast.success(`${r.published} ürün yayınlandı.`);
+      else toast.warning(`${r.published} yayınlandı, ${r.failed} başarısız.`);
+      onPublished();
+    } catch (e) {
+      toast.error((e as Error).message || "Beklenmeyen hata.");
+    } finally { setPublishing(false); }
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between border-b px-4 py-3">
+        <h2 className="text-sm font-semibold">Yayın Hedefi & Ayarlar</h2>
+        <Badge variant={selIds.length ? "default" : "secondary"}>{selIds.length} ürün seçili</Badge>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4">
+        <Field label="Hedef Site" hint={loading ? "Taksonomi yükleniyor…" : undefined}>
+          <SearchSelect value={pubTarget} onChange={setPubTarget}
+            options={targets.map((t) => ({ value: t.id, label: t.name }))}
+            allLabel="— Site seçin —" placeholder="WooCommerce sitesi" />
+        </Field>
+
+        {pubTarget && (
+          <>
+            <CategorySection key={`cat-${pubTarget}`} catOpts={catOpts} value={categoryId} onChange={setCategoryId}
+              loading={loading} count={cats.length}
+              channelId={pubTarget} cats={cats} onCreatedList={setCats} onSelectId={(id) => setCategoryId(String(id))} />
+
+            <BrandSection key={`brand-${pubTarget}`} brandOpts={brandOpts} value={brandId} onChange={setBrandId}
+              loading={loading} count={brands.length}
+              channelId={pubTarget} brands={brands} onCreatedList={setBrands} onSelectId={(id) => setBrandId(String(id))} />
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Vergi Sınıfı">
+                <SearchSelect value={taxClass} onChange={setTaxClass} options={taxOpts} allLabel="Standart" placeholder="Vergi sınıfı" />
+              </Field>
+              <Field label="Öne Çıkan">
+                <label className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm">
+                  <Switch checked={featured} onCheckedChange={setFeatured} /> {featured ? "Evet" : "Hayır"}
+                </label>
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Ekstra Kâr Tipi">
+                <SearchSelect value={marginType} onChange={(v) => setMarginType(v as MarginType)}
+                  options={[{ value: "percent", label: "Yüzde (%)" }, { value: "fixed", label: "Sabit (₺)" }]} placeholder="Tip" />
+              </Field>
+              <Field label="Ekstra Kâr" hint="Boş = kartın kendi kârı">
+                <Input inputMode="decimal" value={marginValue} onChange={(e) => setMarginValue(e.target.value)} placeholder="ör. 20" />
+              </Field>
+            </div>
+
+            <AttributeSection key={`attr-${pubTarget}`} channelId={pubTarget} attrs={attrs} assigned={assigned} setAssigned={setAssigned} onAttrCreatedList={setAttrs} />
+
+            {result && (
+              <div className="rounded-md border p-3 text-sm">
+                <p className="font-medium text-emerald-600">{result.published} ürün yayınlandı</p>
+                {result.failed > 0 && (
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-red-600">{result.failed} başarısız — sebepler</summary>
+                    <ul className="mt-1 max-h-32 space-y-0.5 overflow-auto text-xs text-muted-foreground">
+                      {result.failures?.slice(0, 30).map((f, i) => <li key={i}>• {f.reason}</li>)}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className="border-t p-4">
+        <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg">
+          {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
+          {publishing ? "Yayınlanıyor…" : `Yayınla (${selIds.length} ürün)`}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────── Kategori (seç + hızlı ekle) ─────────────────────────── */
+function CategorySection({ catOpts, value, onChange, loading, count, channelId, cats, onCreatedList, onSelectId }: {
+  catOpts: { value: string; label: string; search: string }[]; value: string; onChange: (v: string) => void;
+  loading: boolean; count: number; channelId: string; cats: WooCat[]; onCreatedList: (fresh: WooCat[]) => void; onSelectId: (id: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [parent, setParent] = useState("");
+  const [busy, setBusy] = useState(false);
+  const parentOpts = useMemo(() => cats.map((c) => ({ value: String(c.id), label: c.name })), [cats]);
+  const add = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      // Ekleme ÖNCESİ id kümesi → sonra YENİ id'yi seç. WooCommerce aynı kategori adına farklı üstte
+      // izin verdiğinden ada göre eşleşme (find by name) yanlış (mevcut) kaydı seçebilirdi.
+      const before = new Set(cats.map((c) => c.id));
+      const r = await saveWooCategory(channelId, { name: name.trim(), parent: parent ? Number(parent) : 0 });
+      if (!r.ok) { toast.error(r.error || "Kategori eklenemedi."); return; }
+      const fresh = (await listWooCategories(channelId)).items ?? [];
+      onCreatedList(fresh);
+      const created = fresh.find((c) => !before.has(c.id)) ?? fresh.find((c) => c.name === name.trim());
+      if (created) onSelectId(created.id);
+      toast.success("Kategori eklendi.");
+      setName(""); setParent(""); setOpen(false);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Field label="Kategori" hint={loading ? "Yükleniyor…" : `${count.toLocaleString("tr-TR")} kategori — boş = ürünün kendi kategorisi`}>
+      <SearchSelect value={value} onChange={onChange} options={catOpts} allLabel="— Ürünün kendi kategorisi —" placeholder="Kategori" />
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-1 text-xs text-primary hover:underline">
+        <Plus className="size-3" /> Hızlı kategori ekle <ChevronDown className={`size-3 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="space-y-2 rounded-md border bg-muted/30 p-2">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Kategori adı" />
+          <SearchSelect value={parent} onChange={setParent} options={parentOpts} allLabel="Üst kategori yok" placeholder="Üst kategori (opsiyonel)" />
+          <Button size="sm" onClick={add} disabled={busy || !name.trim()} className="w-full">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Ekle
+          </Button>
+        </div>
+      )}
+    </Field>
+  );
+}
+
+/* ─────────────────────────── Marka (seç + hızlı ekle) ─────────────────────────── */
+function BrandSection({ brandOpts, value, onChange, loading, count, channelId, brands, onCreatedList, onSelectId }: {
+  brandOpts: { value: string; label: string }[]; value: string; onChange: (v: string) => void;
+  loading: boolean; count: number; channelId: string; brands: WooBrand[]; onCreatedList: (fresh: WooBrand[]) => void; onSelectId: (id: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const add = async () => {
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      const before = new Set(brands.map((b) => b.id));
+      const r = await saveWooBrand(channelId, { name: name.trim() });
+      if (!r.ok) { toast.error(r.error || "Marka eklenemedi."); return; }
+      const fresh = (await listWooBrands(channelId)).items ?? [];
+      onCreatedList(fresh);
+      const created = fresh.find((b) => !before.has(b.id)) ?? fresh.find((b) => b.name === name.trim());
+      if (created) onSelectId(created.id);
+      toast.success("Marka eklendi.");
+      setName(""); setOpen(false);
+    } finally { setBusy(false); }
+  };
+  return (
+    <Field label="Marka" hint={loading ? "Yükleniyor…" : `${count.toLocaleString("tr-TR")} marka — boş = marka atama`}>
+      <SearchSelect value={value} onChange={onChange} options={brandOpts} allLabel="— Marka atama —" placeholder="Marka" />
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-1 text-xs text-primary hover:underline">
+        <Plus className="size-3" /> Hızlı marka ekle <ChevronDown className={`size-3 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="flex gap-2 rounded-md border bg-muted/30 p-2">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Marka adı" />
+          <Button size="sm" onClick={add} disabled={busy || !name.trim()}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : "Ekle"}
+          </Button>
+        </div>
+      )}
+    </Field>
+  );
+}
+
+/* ─────────────────────────── Nitelikler (seç terim + oluştur + ata) ─────────────────────────── */
+function AttributeSection({ channelId, attrs, assigned, setAssigned, onAttrCreatedList }: {
+  channelId: string; attrs: WooAttr[]; assigned: PublishAttribute[];
+  setAssigned: React.Dispatch<React.SetStateAction<PublishAttribute[]>>; onAttrCreatedList: (fresh: WooAttr[]) => void;
+}) {
+  const [attrId, setAttrId] = useState("");
+  const [terms, setTerms] = useState<WooTermRow[]>([]);
+  const [termsLoading, setTermsLoading] = useState(false);
+  const [selTerms, setSelTerms] = useState<string[]>([]);
+  const [visible, setVisible] = useState(true);
+  const [newTerm, setNewTerm] = useState("");
+  const [newAttr, setNewAttr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const attrOpts = useMemo(() => attrs.map((a) => ({ value: String(a.id), label: a.name })), [attrs]);
+  const curAttr = attrs.find((a) => String(a.id) === attrId);
+
+  useEffect(() => {
+    setTerms([]); setSelTerms([]); setNewTerm("");
+    if (!attrId) return;
+    // cancelled: nitelik hızlı değişince önceki niteliğin GEÇ dönen terimleri, yeni niteliğin
+    // terimlerini EZMESİN (out-of-order yarışı → yanlış nitelik-terim atanabilirdi).
+    let cancelled = false;
+    setTermsLoading(true);
+    listWooAttributeTerms(channelId, Number(attrId))
+      .then((r) => { if (!cancelled) setTerms(r.ok ? (r.items ?? []) : []); })
+      .catch(() => { if (!cancelled) setTerms([]); })
+      .finally(() => { if (!cancelled) setTermsLoading(false); });
+    return () => { cancelled = true; };
+  }, [attrId, channelId]);
+
+  const toggleTerm = (name: string) => setSelTerms((s) => s.includes(name) ? s.filter((x) => x !== name) : [...s, name]);
+
+  const addTerm = async () => {
+    if (!newTerm.trim() || !attrId) return;
+    setBusy(true);
+    try {
+      const r = await saveWooAttributeTerm(channelId, Number(attrId), { name: newTerm.trim() });
+      if (!r.ok) { toast.error(r.error || "Terim eklenemedi."); return; }
+      const list = await listWooAttributeTerms(channelId, Number(attrId));
+      if (list.ok) setTerms(list.items ?? []);
+      setSelTerms((s) => (s.includes(newTerm.trim()) ? s : [...s, newTerm.trim()]));
+      setNewTerm("");
+    } finally { setBusy(false); }
+  };
+
+  const createAttr = async () => {
+    if (!newAttr.trim()) return;
+    setBusy(true);
+    try {
+      const before = new Set(attrs.map((a) => a.id));
+      const r = await saveWooAttribute(channelId, { name: newAttr.trim() });
+      if (!r.ok) { toast.error(r.error || "Nitelik oluşturulamadı."); return; }
+      const fresh = (await listWooAttributes(channelId)).items ?? [];
+      onAttrCreatedList(fresh);
+      const created = fresh.find((a) => !before.has(a.id)) ?? fresh.find((a) => a.name === newAttr.trim());
+      if (created) setAttrId(String(created.id));
+      toast.success("Nitelik oluşturuldu.");
+      setNewAttr("");
+    } finally { setBusy(false); }
+  };
+
+  const assign = () => {
+    if (!curAttr || !selTerms.length) return;
+    setAssigned((list) => {
+      const rest = list.filter((a) => a.id !== curAttr.id);
+      return [...rest, { id: curAttr.id, name: curAttr.name, options: selTerms, visible }];
+    });
+    setAttrId(""); setSelTerms([]); setVisible(true);
+  };
+
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <div className="flex items-center gap-2 text-sm font-medium"><Tags className="size-4" /> Nitelikler (Ek Bilgiler)</div>
+
+      {assigned.length > 0 && (
+        <div className="space-y-1.5">
+          {assigned.map((a) => (
+            <div key={a.id} className="flex items-start justify-between gap-2 rounded-md bg-muted/40 px-2 py-1.5">
+              <div className="min-w-0">
+                <div className="text-xs font-medium">{a.name} {!a.visible && <span className="text-muted-foreground">(gizli)</span>}</div>
+                <div className="flex flex-wrap gap-1 pt-0.5">{a.options.map((o) => <Badge key={o} variant="secondary" className="text-[10px]">{o}</Badge>)}</div>
+              </div>
+              <button type="button" onClick={() => setAssigned((l) => l.filter((x) => x.id !== a.id))} className="text-muted-foreground hover:text-red-600"><X className="size-4" /></button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <SearchSelect value={attrId} onChange={setAttrId} options={attrOpts} allLabel="— Nitelik seç —" placeholder="Nitelik" />
+
+      {/* Yeni nitelik oluştur */}
+      <div className="flex gap-2">
+        <Input value={newAttr} onChange={(e) => setNewAttr(e.target.value)} placeholder="Yeni nitelik adı (ör. Renk)" className="h-8 text-xs" />
+        <Button size="sm" variant="outline" onClick={createAttr} disabled={busy || !newAttr.trim()}>Oluştur</Button>
+      </div>
+
+      {attrId && (
+        <div className="space-y-2 rounded-md border bg-muted/20 p-2">
+          <div className="text-xs text-muted-foreground">{termsLoading ? "Terimler yükleniyor…" : `"${curAttr?.name}" terimleri — seç:`}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {terms.map((t) => (
+              <button key={t.id} type="button" onClick={() => toggleTerm(t.name)}
+                className={`rounded-full border px-2 py-0.5 text-xs transition ${selTerms.includes(t.name) ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"}`}>
+                {t.name}
+              </button>
+            ))}
+            {!termsLoading && terms.length === 0 && <span className="text-xs text-muted-foreground">Terim yok — aşağıdan ekle.</span>}
+          </div>
+          <div className="flex gap-2">
+            <Input value={newTerm} onChange={(e) => setNewTerm(e.target.value)} placeholder="Yeni terim (ör. Kırmızı)" className="h-8 text-xs" />
+            <Button size="sm" variant="outline" onClick={addTerm} disabled={busy || !newTerm.trim()}>Ekle</Button>
+          </div>
+          <label className="flex items-center justify-between text-xs"><span>Üründe görünür (Ek Bilgiler)</span><Switch checked={visible} onCheckedChange={setVisible} /></label>
+          <Button size="sm" onClick={assign} disabled={!selTerms.length} className="w-full">
+            <Plus className="size-4" /> Bu niteliği ata ({selTerms.length} terim)
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

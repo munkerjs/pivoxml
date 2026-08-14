@@ -9,7 +9,7 @@ import type { PrRule } from "@/lib/msc/pricingRules";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
 import { generateText, extractJson } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
-import { resyncPublishedFull, publishToChannel, siteTrashMscPublications, siteRestoreMscPublications, type PublishSettings } from "./[id]/publishActions";
+import { resyncPublishedFull, publishToChannel, siteTrashMscPublications, siteRestoreMscPublications, type PublishSettings, type PublishAttribute } from "./[id]/publishActions";
 import { updateMscFromSite } from "../channels/[id]/reconcileActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
@@ -411,7 +411,7 @@ const BULK_PUBLISH_DEFAULTS: PublishSettings = {
  */
 export async function bulkPublishManual(
   mscIds: string[], channelId: string, catIdByMsc?: Record<string, number>,
-  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number; brandId?: number; brandName?: string; taxClass?: string; featured?: boolean },
+  opts?: { marginType?: MscMarginType; marginValue?: number; categoryName?: string; categoryId?: number; brandId?: number; brandName?: string; taxClass?: string; featured?: boolean; attributes?: PublishAttribute[] },
 ): Promise<{ ok: boolean; published: number; failed: number; failures?: { id: string; reason: string }[]; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, published: 0, failed: 0, error: "Oturum yok." };
@@ -442,6 +442,8 @@ export async function bulkPublishManual(
     // WooCommerce gereklilikleri: vergi sınıfı + öne çıkan (seçildiyse; boşsa varsayılan).
     ...(opts?.taxClass ? { taxClass: opts.taxClass } : {}),
     ...(opts?.featured ? { featured: true } : {}),
+    // Basit ürün nitelikleri (global nitelik + seçili terimler) — seçildiyse tüm ürünlere uygulanır.
+    ...(opts?.attributes?.length ? { attributes: opts.attributes } : {}),
   };
   let published = 0, failed = 0;
   // NEDENİ topla: eskiden sessizce yalnız sayı dönüyordu ("5 başarısız") → satıcı NEDEN olduğunu

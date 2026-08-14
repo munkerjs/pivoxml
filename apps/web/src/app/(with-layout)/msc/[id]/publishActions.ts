@@ -333,10 +333,15 @@ export async function getPublications(mscId: string): Promise<PublicationRow[]> 
   return listPublicationsForMsc(tid, mscId);
 }
 
+/** Ürüne atanacak WooCommerce (global) niteliği: id = global nitelik id, options = seçili terim ADLARI. */
+export interface PublishAttribute { id: number; name: string; options: string[]; visible: boolean }
+
 export interface PublishSettings {
   taxClass: string; brandId: number | null; brandName: string | null;
   categoryId: number | null; categoryName: string | null; manualStock: number; featured: boolean;
   saleEnabled: boolean; salePercent: string; saleFrom: string; saleTo: string;
+  // Basit ürün nitelikleri (global nitelik + seçili terimler). Boş/undefined = dokunma.
+  attributes?: PublishAttribute[] | null;
   // SmartStore
   externalSku?: string | null; quantityUnitId?: number | null; taxCategoryId?: number | null;
   // Bu sitede güncellenecek alanlar (null = hepsi). Güncellemede/senkronda geçerli.
@@ -404,6 +409,14 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     if (catId) body.categories = [{ id: catId }];
   }
   if (want("brand") && s.brandId) body.brands = [{ id: s.brandId }];
+  // Basit ürün nitelikleri (global nitelik id + seçili terim ADLARI). Yalnız seçim VARSA gönderilir —
+  // boş `attributes: []` göndermek üründeki mevcut nitelikleri SİLER. Oluşturmada hep; toplu yayında
+  // (updateFields=null → want true) mevcut ürünlere de uygulanır. Tekil modal nitelik toplamadığı için
+  // "attributes" WOO_FIELDS'te yok → güncellemede istemeden gönderilmez (regresyon yok).
+  if (s.attributes?.length && (want("attributes") || !existingId)) {
+    const attrs = s.attributes.filter((a) => a.id > 0 && a.options.length);
+    if (attrs.length) body.attributes = attrs.map((a, i) => ({ id: a.id, position: i, visible: a.visible !== false, variation: false, options: a.options }));
+  }
   // Boyut: en=genişlik, boy=uzunluk, yükseklik=height. Değer yoksa boş → Woo o boyutu temizler.
   if (want("dimensions")) {
     const dstr = (v?: string | null) => { const n = parseFloat(v ?? "") || 0; return n > 0 ? String(n) : ""; };
