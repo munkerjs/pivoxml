@@ -1,7 +1,7 @@
 "use server";
 import { getChannelCredentials, getActiveAiConfigForTenant, type ChannelCredentials } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { wooRequest } from "@/lib/woo/client";
+import { wooRequest, vstRequest } from "@/lib/woo/client";
 import { generateText } from "@/lib/ai/generate";
 
 // ————————————————————————————————————————————————————————————————
@@ -215,5 +215,74 @@ export async function deleteWooAttributeTerm(channelId: string, attrId: number, 
     const res = await wooRequest(c, `/products/attributes/${attrId}/terms/${id}?force=true`, { method: "DELETE" });
     if (!res.ok) return { ok: false, error: await errMsg(res) };
     return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+// ————————————————————————————————————————————————————————————————
+// WordPress Nav-Menü Yöneticisi — Velocity eklentisi (velocity/v1/menus) üzerinden.
+// Menü işlemleri WordPress admin yetkisi (manage_options) ister → kanal APP-PASSWORD ile bağlı olmalı.
+// ————————————————————————————————————————————————————————————————
+export interface WooMenu { id: number; name: string; count: number; locations: string[] }
+export interface WooMenuLocation { slug: string; label: string }
+export interface WooMenuPage { id: number; title: string }
+export interface WooMenuItem { id: number; title: string; type: string; object: string; objectId: number; url: string; parent: number; order: number }
+/** Kaydetmek için düz öğe listesi (üstler alt öğelerden ÖNCE; parent dizideki İNDEKSLE). id verilirse günceller. */
+export interface WooMenuSaveItem { id?: number; type: "taxonomy" | "post_type" | "custom"; object?: string; objectId?: number; url?: string; title: string; parent_index?: number | null }
+
+const APP_PW_HINT = "Menü yönetimi için site 'Uygulama Şifresi' (app password) yöntemiyle bağlı olmalı. Siteler → ilgili site → bağlantı ayarlarından uygulama şifresi girin.";
+
+export async function listWooMenus(channelId: string): Promise<{ ok: boolean; menus?: WooMenu[]; locations?: WooMenuLocation[]; pages?: WooMenuPage[]; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.authMethod !== "app_password") return { ok: false, error: APP_PW_HINT };
+  try {
+    const r = await vstRequest(c, "/menus");
+    if (!r.ok) return { ok: false, error: r.status === 401 || r.status === 403 ? APP_PW_HINT : await errMsg(r) };
+    const j = await r.json() as { menus?: WooMenu[]; locations?: WooMenuLocation[]; pages?: WooMenuPage[] };
+    return { ok: true, menus: j.menus ?? [], locations: j.locations ?? [], pages: j.pages ?? [] };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function createWooMenu(channelId: string, name: string): Promise<{ ok: boolean; id?: number; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (!name.trim()) return { ok: false, error: "Menü adı gerekli." };
+  try {
+    const r = await vstRequest(c, "/menus", { method: "POST", body: JSON.stringify({ name: name.trim() }) });
+    if (!r.ok) return { ok: false, error: r.status === 401 || r.status === 403 ? APP_PW_HINT : await errMsg(r) };
+    const j = await r.json() as { id?: number };
+    return { ok: true, id: Number(j.id) || undefined };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function deleteWooMenu(channelId: string, id: number): Promise<{ ok: boolean; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const r = await vstRequest(c, "/menus/delete", { method: "POST", body: JSON.stringify({ id }) });
+    if (!r.ok) return { ok: false, error: await errMsg(r) };
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function getWooMenuItems(channelId: string, menuId: number): Promise<{ ok: boolean; items?: WooMenuItem[]; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const r = await vstRequest(c, `/menus/${menuId}/items`);
+    if (!r.ok) return { ok: false, error: await errMsg(r) };
+    const j = await r.json() as { items?: WooMenuItem[] };
+    return { ok: true, items: j.items ?? [] };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+export async function saveWooMenu(channelId: string, menuId: number, items: WooMenuSaveItem[], location?: string): Promise<{ ok: boolean; saved?: number; assigned?: boolean; error?: string }> {
+  const c = await cred(channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  try {
+    const r = await vstRequest(c, `/menus/${menuId}/save`, { method: "POST", body: JSON.stringify({ items, ...(location ? { location } : {}) }) });
+    if (!r.ok) return { ok: false, error: await errMsg(r) };
+    const j = await r.json() as { saved?: number; assigned?: boolean };
+    return { ok: true, saved: j.saved, assigned: j.assigned };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

@@ -125,6 +125,7 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-templates.php';
 		require_once VST_DIR . 'includes/class-vst-bundle.php';
 		require_once VST_DIR . 'includes/class-vst-builder.php';
+		require_once VST_DIR . 'includes/class-vst-menus.php';
 		require_once VST_DIR . 'includes/class-vst-mail.php';
 		require_once VST_DIR . 'includes/class-vst-contracts.php';
 		require_once VST_DIR . 'includes/class-vst-ask-ai.php';
@@ -181,6 +182,7 @@ final class VST_Plugin {
 		$this->templates->hooks();
 		$this->bundle->hooks();
 		$this->builder->hooks();
+		( new VST_Menus() )->hooks();
 		$this->mail->hooks();
 		$this->contracts->hooks();
 		$this->ask_ai->hooks();
