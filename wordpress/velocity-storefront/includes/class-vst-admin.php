@@ -817,6 +817,60 @@ JS;
 		echo '</tbody></table>';
 		$this->card_close();
 
+		/* --- Yenileme zamanlaması (canlı / zamanlı önbellek) --- */
+		$cfg_m      = ( $plugin && ! empty( $plugin->merchant ) && method_exists( $plugin->merchant, 'config' ) )
+			? $plugin->merchant->config() : array();
+		$cache_mode = ( isset( $cfg_m['cache_mode'] ) && 'scheduled' === $cfg_m['cache_mode'] ) ? 'scheduled' : 'live';
+		$cron_hour  = isset( $cfg_m['cron_hour'] ) ? max( 0, min( 23, (int) $cfg_m['cron_hour'] ) ) : 3;
+		$built      = (int) get_option( 'vst_merchant_built', 0 );
+
+		$this->card_open(
+			__( 'Yenileme Zamanlaması', 'velocity-storefront' ),
+			__( 'Feed varsayılan olarak CANLIDIR — adres her açıldığında güncel ürünlerle üretilir. Çok büyük kataloglarda bu üretim ağır olabilir; "Zamanlı" modda feed günde bir kez belirlediğiniz saatte üretilip dosyaya yazılır ve sonraki isteklere anında bu dosya sunulur.', 'velocity-storefront' )
+		);
+		echo '<table class="form-table" role="presentation"><tbody>';
+
+		echo '<tr><th>' . esc_html__( 'Yenileme modu', 'velocity-storefront' ) . '</th><td>';
+		printf(
+			'<label style="display:block;margin-bottom:6px"><input type="radio" name="vst_merchant_cache_mode" value="live"%s> <strong>%s</strong> — %s</label>',
+			checked( $cache_mode, 'live', false ),
+			esc_html__( 'Canlı', 'velocity-storefront' ),
+			esc_html__( 'her istekte güncel üretilir (varsayılan, her zaman en taze).', 'velocity-storefront' )
+		);
+		printf(
+			'<label style="display:block"><input type="radio" name="vst_merchant_cache_mode" value="scheduled"%s> <strong>%s</strong> — %s</label>',
+			checked( $cache_mode, 'scheduled', false ),
+			esc_html__( 'Zamanlı', 'velocity-storefront' ),
+			esc_html__( 'günde bir belirli saatte üretilir, aradaki isteklere dosyadan hızlı yanıt verilir.', 'velocity-storefront' )
+		);
+		echo '</td></tr>';
+
+		echo '<tr><th><label for="vst_merchant_cron_hour">' . esc_html__( 'Üretim saati', 'velocity-storefront' ) . '</label></th><td>';
+		echo '<select id="vst_merchant_cron_hour" name="vst_merchant_cron_hour">';
+		for ( $h = 0; $h < 24; $h++ ) {
+			printf(
+				'<option value="%1$d"%2$s>%3$02d:00</option>',
+				$h,
+				selected( $cron_hour, $h, false ),
+				$h
+			);
+		}
+		echo '</select>';
+		echo '<p class="description">' . esc_html__( 'Yalnızca "Zamanlı" modda kullanılır. Sitenizin saat dilimine göredir. (WP-Cron trafikle tetiklenir; saat yaklaşık olabilir.)', 'velocity-storefront' ) . '</p>';
+		echo '</td></tr>';
+
+		echo '<tr><th>' . esc_html__( 'Son üretim', 'velocity-storefront' ) . '</th><td>';
+		if ( $built > 0 ) {
+			echo '<code>' . esc_html( wp_date( 'd.m.Y H:i', $built ) ) . '</code>';
+		} else {
+			echo '<span class="description">' . esc_html__( 'Henüz zamanlı üretim yapılmadı.', 'velocity-storefront' ) . '</span>';
+		}
+		echo '<p style="margin-top:8px"><label><input type="checkbox" name="vst_merchant_rebuild_now" value="1"> ' . esc_html__( 'Kaydederken feed\'i şimdi yeniden üret', 'velocity-storefront' ) . '</label></p>';
+		echo '</td></tr>';
+
+		echo '</tbody></table>';
+		$this->card_close();
+
 		$this->card_open(
 			__( 'Feed Adresleri', 'velocity-storefront' ),
 			__( 'Google Merchant Center ve Akakçe\'ye ekleyeceğiniz adresler. Adres gizli bir anahtar içerir; herkese açık paylaşmayın.', 'velocity-storefront' )
@@ -1064,7 +1118,20 @@ JS;
 			$st['merchant_enabled']         = ! empty( $_POST['vst_merchant_enabled'] );
 			$st['merchant_google_category'] = sanitize_text_field( wp_unslash( $_POST['vst_merchant_google_category'] ?? '' ) );
 			$st['merchant_brand_fallback']  = sanitize_text_field( wp_unslash( $_POST['vst_merchant_brand_fallback'] ?? '' ) );
+			$st['merchant_cache_mode']      = ( 'scheduled' === ( $_POST['vst_merchant_cache_mode'] ?? 'live' ) ) ? 'scheduled' : 'live';
+			$st['merchant_cron_hour']       = max( 0, min( 23, (int) ( $_POST['vst_merchant_cron_hour'] ?? 3 ) ) );
 			update_option( VST_Settings::OPTION, $st, false );
+
+			// Zamanlamayı yeni ayara göre yeniden kur: her durumda temizle, "zamanlı" ise yeni saatten kur.
+			wp_clear_scheduled_hook( 'vst_merchant_rebuild' );
+			if ( 'scheduled' === $st['merchant_cache_mode'] && class_exists( 'VST_Merchant' ) ) {
+				wp_schedule_event( VST_Merchant::next_hour_ts( $st['merchant_cron_hour'] ), 'daily', 'vst_merchant_rebuild' );
+			}
+
+			// İsteğe bağlı: kaydederken hemen üret (zamanlı moda geçişte ilk dosyayı oluşturmak için pratik).
+			if ( ! empty( $_POST['vst_merchant_rebuild_now'] ) && $plugin->merchant && method_exists( $plugin->merchant, 'rebuild_feeds' ) ) {
+				$plugin->merchant->rebuild_feeds();
+			}
 		}
 
 		$this->redirect( array( 'saved' => 1, 'tab' => 'merchant' ) );

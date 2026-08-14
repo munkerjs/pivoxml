@@ -45,6 +45,87 @@ class VST_Merchant {
 
 	public function hooks() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
+		// Zamanlı önbellek: WP-Cron ile belirli saatte feed'i üret + dosyaya yaz.
+		add_action( 'vst_merchant_rebuild', array( $this, 'rebuild_feeds' ) );
+		add_action( 'init', array( $this, 'maybe_schedule_cron' ) );
+	}
+
+	/* ---------------------------------------------------------------------
+	 * Zamanlı önbellek (WP-Cron) — büyük katalogda canlı üretim ağır; belirli saatte üret + servis et.
+	 * ------------------------------------------------------------------- */
+
+	/** Önbellek dizini (uploads/velocity-feed). Yoksa oluşturur. @return string yol veya '' */
+	private function cache_dir() {
+		$up = wp_upload_dir();
+		if ( ! empty( $up['error'] ) ) {
+			return '';
+		}
+		$dir = trailingslashit( $up['basedir'] ) . 'velocity-feed';
+		if ( ! is_dir( $dir ) ) {
+			wp_mkdir_p( $dir );
+			@file_put_contents( $dir . '/index.html', '' ); // phpcs:ignore -- dizin listelemesini engelle
+		}
+		return is_dir( $dir ) ? $dir : '';
+	}
+
+	/** Önbelleklenmiş feed dosyasının yolu (varsa + boş değilse). Token adı içinde → doğrudan tahmin zor. */
+	private function cached_file( $which ) {
+		$dir = $this->cache_dir();
+		if ( ! $dir ) {
+			return '';
+		}
+		$path = $dir . '/' . $which . '-' . $this->token() . '.xml';
+		return ( is_file( $path ) && filesize( $path ) > 0 ) ? $path : '';
+	}
+
+	/** Cron: her iki feed'i üret + dosyaya yaz + son-üretim zamanını kaydet. */
+	public function rebuild_feeds() {
+		if ( empty( $this->config()['enabled'] ) || ! class_exists( 'WooCommerce' ) ) {
+			return;
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 900 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		$dir = $this->cache_dir();
+		if ( ! $dir ) {
+			return;
+		}
+		$token = $this->token();
+		ob_start(); $this->stream_feed( false ); $g = ob_get_clean();
+		ob_start(); $this->stream_akakce_feed( false ); $a = ob_get_clean();
+		if ( is_string( $g ) && '' !== $g ) {
+			@file_put_contents( $dir . '/google-' . $token . '.xml', $g ); // phpcs:ignore
+		}
+		if ( is_string( $a ) && '' !== $a ) {
+			@file_put_contents( $dir . '/akakce-' . $token . '.xml', $a ); // phpcs:ignore
+		}
+		update_option( 'vst_merchant_built', time(), false );
+	}
+
+	/** Ayara göre günlük cron'u kur/kaldır (init'te). */
+	public function maybe_schedule_cron() {
+		$cfg       = $this->config();
+		$scheduled = wp_next_scheduled( 'vst_merchant_rebuild' );
+		if ( 'scheduled' === $cfg['cache_mode'] ) {
+			if ( ! $scheduled ) {
+				wp_schedule_event( self::next_hour_ts( (int) $cfg['cron_hour'] ), 'daily', 'vst_merchant_rebuild' );
+			}
+		} elseif ( $scheduled ) {
+			wp_unschedule_event( $scheduled, 'vst_merchant_rebuild' );
+		}
+	}
+
+	/** Site saat dilimine göre HH:00'ın bir sonraki oluşumu (timestamp). */
+	public static function next_hour_ts( $hour ) {
+		$hour   = max( 0, min( 23, (int) $hour ) );
+		$tz     = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+		$now    = new DateTime( 'now', $tz );
+		$target = new DateTime( 'now', $tz );
+		$target->setTime( $hour, 0, 0 );
+		if ( $target <= $now ) {
+			$target->modify( '+1 day' );
+		}
+		return $target->getTimestamp();
 	}
 
 	/* ---------------------------------------------------------------------
@@ -66,6 +147,10 @@ class VST_Merchant {
 				'brand_fallback'   => '',
 				// g:google_product_category — Google taksonomi kimliği veya tam yol metni.
 				'google_category'  => '',
+				// Önbellek modu: 'live' = her istekte canlı üret; 'scheduled' = günde bir üret + dosyadan servis et.
+				'cache_mode'       => 'live',
+				// Zamanlı modda üretim saati (site saat dilimine göre 0-23).
+				'cron_hour'        => 3,
 			)
 		);
 		// enabled/brand_fallback/google_category satıcı tarafından Velocity panelinde (vst_settings
@@ -81,6 +166,12 @@ class VST_Merchant {
 			}
 			if ( ! empty( $set['merchant_google_category'] ) ) {
 				$cfg['google_category'] = (string) $set['merchant_google_category'];
+			}
+			if ( isset( $set['merchant_cache_mode'] ) ) {
+				$cfg['cache_mode'] = 'scheduled' === $set['merchant_cache_mode'] ? 'scheduled' : 'live';
+			}
+			if ( isset( $set['merchant_cron_hour'] ) ) {
+				$cfg['cron_hour'] = max( 0, min( 23, (int) $set['merchant_cron_hour'] ) );
 			}
 		}
 		return $cfg;
@@ -221,7 +312,22 @@ class VST_Merchant {
 			return new WP_Error( 'vst_no_wc', __( 'WooCommerce etkin değil.', 'velocity-storefront' ), array( 'status' => 409 ) );
 		}
 
+		// Zamanlı mod + hazır dosya varsa canlı üretim yerine önbellekten servis et (büyük katalogda hızlı).
+		$cached = ( 'scheduled' === $cfg['cache_mode'] ) ? $this->cached_file( 'google' ) : '';
+		if ( '' !== $cached ) {
+			$this->serve_cached( $cached );
+		}
+
 		$this->stream_feed();
+		exit;
+	}
+
+	/** Önbelleklenmiş XML dosyasını başlıklarla akıtır ve süreci sonlandırır. */
+	private function serve_cached( $path ) {
+		header_remove( 'X-Robots-Tag' );
+		nocache_headers();
+		header( 'Content-Type: application/xml; charset=utf-8' );
+		readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- statik dosya servisi
 		exit;
 	}
 
@@ -321,6 +427,10 @@ class VST_Merchant {
 		}
 		if ( ! class_exists( 'WooCommerce' ) || ! function_exists( 'wc_get_products' ) ) {
 			return new WP_Error( 'vst_no_wc', __( 'WooCommerce etkin değil.', 'velocity-storefront' ), array( 'status' => 409 ) );
+		}
+		$cached = ( 'scheduled' === $cfg['cache_mode'] ) ? $this->cached_file( 'akakce' ) : '';
+		if ( '' !== $cached ) {
+			$this->serve_cached( $cached );
 		}
 		$this->stream_akakce_feed();
 		exit;
