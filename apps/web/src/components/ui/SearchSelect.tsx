@@ -28,7 +28,9 @@ export function SearchSelect({ value, onChange, options, placeholder = "Hepsi", 
   const hasValue = !!selected || (allowCustom && !!value);
   // Türkçe-duyarsız + aksan-duyarsız eşleşme: "yag" / "yağ" / "YAĞ" hepsi "Yağ"ı bulur (ğ→g, ş→s, İ→i…).
   // Aksi halde kullanıcı Türkçe karakter yazmadığında (ör. "yag") sonuç boş/kafa karıştırıcı gelirdi.
-  const norm = (s: string) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  // NOT: birleşik-aksan aralığı GÖRÜNMEZ karakterle değil AÇIK \u kaçışıyla yazılır — kaynak dosya
+  // düzenlenirken/aktarılırken bozulmasın ve her tarayıcı motorunda birebir aynı davransın.
+  const norm = (s: string) => s.toLocaleLowerCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const nq = norm(q);
   const filtered = q ? options.filter((o) => norm(o.search ?? o.label).includes(nq)) : options;
   // Çok uzun listelerde (ör. binlerce WooCommerce kategorisi) tümünü render etmek açılışı kilitler.

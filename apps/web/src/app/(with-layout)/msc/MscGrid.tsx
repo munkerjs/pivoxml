@@ -617,6 +617,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             options={siteCats.map((c) => { const lbl = catLabel(c, siteCats); return { value: String(c.id), label: lbl, search: lbl }; })}
             allLabel={siteCatsLoading ? "Kategoriler yükleniyor…" : (siteCats.length ? "— Ürünün kendi kategorisi —" : (pubTarget ? "Bu sitede kategori yok" : "Önce site seçin"))}
             placeholder="Kategori" />
+          {siteCats.length > 0 && (
+            <p className="mt-1 text-xs text-muted-foreground">🔎 {siteCats.length.toLocaleString("tr-TR")} kategori yüklü — adını yazarak arayın (tam yol üzerinde eşleşir); eşleşme yoksa “Sonuç yok” görünür.</p>
+          )}
         </Field>
         <Field label="Marka (opsiyonel)">
           <SearchSelect value={pubBrandId} onChange={setPubBrandId}
