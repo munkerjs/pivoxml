@@ -159,7 +159,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       async (obj) => {
         processed++;
         const fields = flatten(obj) as PField[];
-        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, rates, customTemplates });
+        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, numberFormat: feed.numberFormat, rates, customTemplates });
         if (out.kind === "skip") {
           skipped++; lastRef = out.ref || out.snapshot.name || "";
           if (eventCount < MAX_EVENTS) {

@@ -3,6 +3,7 @@ import { withTenant, getDb } from "./client";
 import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 import type { MatchMethod, FeedCurrency } from "./feeds-catalog";
+import type { NumberFormat } from "./feeds-pipeline";
 
 export interface FeedRow {
   id: string; tenantId: string; supplierId: string; name: string; xmlUrl: string; status: boolean;
@@ -10,6 +11,7 @@ export interface FeedRow {
   authUsername: string | null; authHeaders: Record<string, string>; encoding: string;
   userAgent: string | null; proxyIp: string | null; newProductDays: number;
   discountsEnabled: boolean; defaultProfitMargin: string | null; fallbackCurrency: FeedCurrency;
+  numberFormat: NumberFormat;
   fxSource: "tcmb" | "manual" | "xml"; fxManualUsd: string | null; fxManualEur: string | null; fxManualGbp: string | null;
   fxXmlUsdAttr: string | null; fxXmlEurAttr: string | null; fxXmlGbpAttr: string | null;
   scheduleStatus: boolean; cronExpr: string | null;
@@ -23,6 +25,7 @@ export interface FeedInput {
   authPassword?: string; authHeaders?: Record<string, string>; encoding?: string;
   userAgent?: string | null; proxyIp?: string | null; newProductDays?: number;
   discountsEnabled?: boolean; defaultProfitMargin?: string | null; fallbackCurrency?: FeedCurrency;
+  numberFormat?: NumberFormat;
   fxSource?: "tcmb" | "manual" | "xml"; fxManualUsd?: string | null; fxManualEur?: string | null; fxManualGbp?: string | null;
   fxXmlUsdAttr?: string | null; fxXmlEurAttr?: string | null; fxXmlGbpAttr?: string | null;
   scheduleStatus?: boolean; cronExpr?: string | null;
@@ -30,7 +33,7 @@ export interface FeedInput {
 
 const ASSIGNABLE = [
   "supplierId", "name", "xmlUrl", "status", "productBatchSize", "matchMethod", "productNodePath",
-  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "discountsEnabled", "defaultProfitMargin", "fallbackCurrency", "fxSource",
+  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "discountsEnabled", "defaultProfitMargin", "fallbackCurrency", "numberFormat", "fxSource",
   "fxManualUsd", "fxManualEur", "fxManualGbp", "fxXmlUsdAttr", "fxXmlEurAttr", "fxXmlGbpAttr", "scheduleStatus", "cronExpr",
 ] as const;
 

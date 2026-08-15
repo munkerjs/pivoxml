@@ -939,6 +939,13 @@
 			"when": 1784001300000,
 			"tag": "0133_brand_authorizations",
 			"breakpoints": true
+		},
+		{
+			"idx": 134,
+			"version": "7",
+			"when": 1784001400000,
+			"tag": "0134_feed_number_format",
+			"breakpoints": true
 		}
 	]
 }

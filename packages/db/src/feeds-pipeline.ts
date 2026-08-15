@@ -78,13 +78,14 @@ export function applyRules(fields: PField[], mapped: Record<string, string>, rul
 
 /** Para birimi fallback + dövizli ürünlerde TRY karşılığını (rate ile) yazar. */
 /** rates: para birimi → 1 birim için TRY karşılığı (ör. { USD: 32.5, EUR: 35, GBP: 41 }). */
-export function applyFinance(product: Record<string, string>, fallbackCurrency: string, rates: Record<string, number>): Record<string, string> {
+export function applyFinance(product: Record<string, string>, fallbackCurrency: string, rates: Record<string, number>, numberFormat: NumberFormat = "auto"): Record<string, string> {
   const p = { ...product };
   const cur = p.currency && p.currency.trim() ? p.currency.trim().toUpperCase() : fallbackCurrency;
   p.currency = cur;
   // numStrOrNull TR/EN karışık formatı doğru çözer ("1.234,56" -> 1234.56). Ham replace(",",".")
   // yalnız İLK virgülü çevirip binlik-ayraçlı fiyatı ~1000 kat küçük okuyordu (priceConverted/fx_rate bozuluyordu).
-  const price = parseFloat(numStrOrNull(p.price, { money: true }) ?? "0") || 0;
+  // sep: feed-bazlı ondalık ayırıcı (auto/comma/dot) — feed'ler ayracı çelişkili kullandığı için.
+  const price = parseFloat(numStrOrNull(p.price, { money: true, sep: numberFormat }) ?? "0") || 0;
   const rate = cur === "TRY" ? 1 : (rates[cur] ?? 0);
   p.priceConverted = cur === "TRY" ? String(price) : (rate ? String(Math.round(price * rate * 100) / 100) : "");
   expandCombinedDiscounts(p);
@@ -124,36 +125,92 @@ export type EvalOutcome =
   | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot; missingField?: string };
 
 const sOrNull = (v?: string) => (v != null && v !== "" ? v : null);
+
+/** Feed-BAZLI sayı biçimi. 'auto' = sezgisel (aşağıdaki heuristik); 'comma' = virgül DAİMA ondalık ayırıcı
+ *  (nokta binlik); 'dot' = nokta DAİMA ondalık ayırıcı (virgül binlik). Feed'ler ayracı çelişkili kullandığı
+ *  için ("25,555"=25555 vs "556,2480"=556.248) global heuristik ikisine birden çalışmaz; feed başına seçilir. */
+export type NumberFormat = "auto" | "comma" | "dot";
+
 /** Numeric kolonlara giden ham metni güvenli ondalık string'e çevirir (yoksa null → PG cast hatası olmaz).
  *  "199,90 TL" → "199.9", "1.234,56" → "1234.56", "1,299.00" → "1299", "N/A" → null.
- *  DB'de numeric ama XML'de çoğu zaman string/biçimli geldiğinden sisteme otomatik anlatır. */
-export function numStrOrNull(v?: string | null, opts?: { money?: boolean }): string | null {
+ *  DB'de numeric ama XML'de çoğu zaman string/biçimli geldiğinden sisteme otomatik anlatır.
+ *  opts.sep: feed-bazlı ondalık ayırıcı ('comma'/'dot' → deterministik; boş/'auto' → sezgisel). */
+export function numStrOrNull(v?: string | null, opts?: { money?: boolean; sep?: NumberFormat }): string | null {
   if (v == null) return null;
   let s = String(v).trim();
   if (s === "") return null;
   s = s.replace(/[^0-9.,-]/g, ""); // para birimi/harf/boşluk temizle
   if (!/[0-9]/.test(s)) return null;
-  const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
-  if (lastComma > -1 && lastDot > -1) {
-    // hem virgül hem nokta → sonuncusu ondalık ayırıcı, diğerleri binlik
-    if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
+  const sep = opts?.sep ?? "auto";
+  if (sep === "comma") {
+    // Virgül = ondalık ayırıcı, nokta = binlik. Son virgülden sonrası kesir; tam kısımdaki TÜM ayraçlar atılır.
+    // "556,2480"→556.248, "1.234,56"→1234.56, "25.555"(virgülsüz)→25555.
+    const i = s.lastIndexOf(",");
+    if (i > -1) s = s.slice(0, i).replace(/[.,]/g, "") + "." + s.slice(i + 1).replace(/[.,]/g, "");
+    else s = s.replace(/\./g, "");
+  } else if (sep === "dot") {
+    // Nokta = ondalık ayırıcı, virgül = binlik. "1,234.56"→1234.56, "25,555"(noktasız)→25555, "12.435"→12.435.
+    const i = s.lastIndexOf(".");
+    if (i > -1) s = s.slice(0, i).replace(/[.,]/g, "") + "." + s.slice(i + 1).replace(/[.,]/g, "");
     else s = s.replace(/,/g, "");
-  } else if (lastComma > -1) {
-    // yalnız virgül. PARA + son grup 3 hane → binlik ("1,679"→1679); değilse TR ondalık ("199,90"→199.9).
-    if (opts?.money && s.slice(lastComma + 1).length === 3) s = s.replace(/,/g, "");
-    else s = s.replace(",", ".");
-  } else if (lastDot > -1 && opts?.money) {
-    // yalnız nokta + PARA: son grup 3 hane VEYA birden çok nokta → BİNLİK ayıracı ("1.679 TRY"→1679,
-    // "1.234.567"→1234567). 1-2 hane → ondalık ("199.90"→199.9). NOT: para-dışı (ağırlık "1.500"=1.5 kg)
-    // dokunulmaz — o yüzden bu dal yalnız money=true'da çalışır.
-    if (s.split(".").length > 2 || s.slice(lastDot + 1).length === 3) s = s.replace(/\./g, "");
+  } else {
+    // auto (sezgisel): son ayraç ondalık, tümü belirsizse PARA heuristiği devreye girer.
+    const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
+    if (lastComma > -1 && lastDot > -1) {
+      // hem virgül hem nokta → sonuncusu ondalık ayırıcı, diğerleri binlik
+      if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
+      else s = s.replace(/,/g, "");
+    } else if (lastComma > -1) {
+      // yalnız virgül. PARA + son grup 3 hane → binlik ("1,679"→1679); değilse TR ondalık ("199,90"→199.9).
+      if (opts?.money && s.slice(lastComma + 1).length === 3) s = s.replace(/,/g, "");
+      else s = s.replace(",", ".");
+    } else if (lastDot > -1 && opts?.money) {
+      // yalnız nokta + PARA: son grup 3 hane VEYA birden çok nokta → BİNLİK ayıracı ("1.679 TRY"→1679,
+      // "1.234.567"→1234567). 1-2 hane → ondalık ("199.90"→199.9). NOT: para-dışı (ağırlık "1.500"=1.5 kg)
+      // dokunulmaz — o yüzden bu dal yalnız money=true'da çalışır.
+      if (s.split(".").length > 2 || s.slice(lastDot + 1).length === 3) s = s.replace(/\./g, "");
+    }
   }
   const parts = s.split(".");
   if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1]; // fazladan nokta = binlik
   const n = parseFloat(s);
   return isFinite(n) ? String(n) : null;
 };
+
+/** applyFinance'ın ürettiği priceConverted DAİMA temiz JS-sayı stringidir ("556.248"/"17825.44"): nokta = ondalık.
+ *  Ona PARA/binlik heuristiği ("nokta+3hane→binlik") UYGULANMAMALI — yoksa "556.248"→556248 olurdu. Bu yüzden
+ *  türev değerler bu ondalık-güvenli yol ile çözülür (heuristik ve sep KAPALI). */
+const numFromNormalized = (v?: string | null): string | null => numStrOrNull(v);
+
+/** Örnek fiyat metinlerinden feed'in ondalık ayırıcısını TAHMİN eder (kullanıcı canlı önizlemede onaylar).
+ *  Belirsiz kalırsa (tek işaret + tam 3 hane: "25,555") o örnek OY VERMEZ; net örnekler çoğunluğu belirler. */
+export function detectNumberFormat(samples: (string | null | undefined)[]): NumberFormat {
+  let comma = 0, dot = 0;
+  for (const raw of samples) {
+    if (raw == null) continue;
+    const s = String(raw).replace(/[^0-9.,]/g, "");
+    if (!/[0-9]/.test(s)) continue;
+    const commas = (s.match(/,/g) ?? []).length;
+    const dots = (s.match(/\./g) ?? []).length;
+    if (commas === 0 && dots === 0) continue;
+    if (commas > 0 && dots > 0) {
+      // ikisi de var → sonuncusu ondalık ayırıcı (net sinyal)
+      if (s.lastIndexOf(",") > s.lastIndexOf(".")) comma++; else dot++;
+    } else if (commas > 0) {
+      if (commas > 1) dot++;                                    // "1,234,567" → virgül binlik → nokta ondalık
+      else if (s.length - s.lastIndexOf(",") - 1 !== 3) comma++; // "199,9"/"12,4350" → virgül ondalık; 3 hane belirsiz
+    } else {
+      if (dots > 1) comma++;                                    // "1.234.567" → nokta binlik → virgül ondalık
+      else if (s.length - s.lastIndexOf(".") - 1 !== 3) dot++;   // "199.9"/"17825.44" → nokta ondalık; 3 hane belirsiz
+    }
+  }
+  if (comma > dot) return "comma";
+  if (dot > comma) return "dot";
+  return "auto";
+}
+
 // Tam sayı alanları (stok/min/max) ASLA ondalık olmaz → ayıraç daima binliktir (money:true): "1.500" → 1500.
+// sep GEÇİLMEZ: virgül/nokta bu alanlarda her zaman binliktir; feed ondalık seçimi tam-sayıyı bozmamalı ("1,500"→1500).
 const iOrNull = (v?: string) => { const s = numStrOrNull(v, { money: true }); return s == null ? null : Math.trunc(parseFloat(s)); };
 const snap = (p: Record<string, string>): ProductSnapshot => ({ name: sOrNull(p.name), sku: sOrNull(p.sku), price: sOrNull(p.price), stock: sOrNull(p.stock), currency: sOrNull(p.currency), stockUnit: sOrNull(p.stockUnit), vat: sOrNull(p.vat) });
 const EMPTY_SNAP: ProductSnapshot = { name: null, sku: null, price: null, stock: null, currency: null, stockUnit: null, vat: null };
@@ -163,20 +220,21 @@ export function evaluateProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; customTemplates?: Record<string, string | null> },
+  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat; customTemplates?: Record<string, string | null> },
 ): EvalOutcome {
+  const nf: NumberFormat = opts.numberFormat ?? "auto";
   const mapped = mapProduct(fields, mappings);
   const ruled = applyRules(fields, mapped.product, rules);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
   if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };
-  const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates);
+  const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates, nf);
   const matchValue = (fin.matchValue ?? "").trim();
   if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref, snapshot: snap(fin) };
   // Zorunlu alan eksik: kart AÇILAMAZ ama mevcut kart ÖLDÜRÜLMEZ → fiyat/stok kısmi güncellenir.
   if (mapped.missingField) {
     return {
       kind: "partial", matchValue, ref, snapshot: snap(fin), missingField: mapped.missingField,
-      price: numStrOrNull(fin.price, { money: true }), priceConverted: numStrOrNull(fin.priceConverted, { money: true }), stock: iOrNull(fin.stock),
+      price: numStrOrNull(fin.price, { money: true, sep: nf }), priceConverted: numFromNormalized(fin.priceConverted), stock: iOrNull(fin.stock),
     };
   }
   // Değişiklik tespiti (dataHash): priceConverted (kur türevli TRY) DAHİL. Eskiden dışlanıyordu ki
@@ -200,11 +258,14 @@ export function evaluateProduct(
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     sefUrl: sOrNull(fin.sefUrl), metaTitle: sOrNull(fin.metaTitle), metaDescription: sOrNull(fin.metaDescription),
-    price: numStrOrNull(fin.price, { money: true }), priceConverted: numStrOrNull(fin.priceConverted, { money: true }), currency: sOrNull(fin.currency),
+    price: numStrOrNull(fin.price, { money: true, sep: nf }), priceConverted: numFromNormalized(fin.priceConverted), currency: sOrNull(fin.currency),
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
+    // Fiziksel ölçüler (en/boy/yükseklik/genişlik/ağırlık): sep GEÇMEZ. Bunlar doğası gereği küçük ondalıktır
+    // (1,5 kg — 1500 değil); money bayrağı olmadığı için "auto" zaten güvenli ondalık okur ("1.5"→1.5, "1,5"→1.5).
+    // Para-sep'i buraya uygulamak, parası nokta-binlik olan bir feed'de 1,5'i 15 yapabilir → dokunma.
     stockUnit: sOrNull(fin.stockUnit), en: numStrOrNull(fin.en), boy: numStrOrNull(fin.boy), yukseklik: numStrOrNull(fin.yukseklik),
-    genislik: numStrOrNull(fin.genislik), weight: numStrOrNull(fin.weight), extraShipping: numStrOrNull(fin.extraShipping, { money: true }),
-    discount1: numStrOrNull(fin.discount1, { money: true }), discount2: numStrOrNull(fin.discount2, { money: true }), discount3: numStrOrNull(fin.discount3, { money: true }), discount4: numStrOrNull(fin.discount4, { money: true }), discount5: numStrOrNull(fin.discount5, { money: true }),
+    genislik: numStrOrNull(fin.genislik), weight: numStrOrNull(fin.weight), extraShipping: numStrOrNull(fin.extraShipping, { money: true, sep: nf }),
+    discount1: numStrOrNull(fin.discount1, { money: true, sep: nf }), discount2: numStrOrNull(fin.discount2, { money: true, sep: nf }), discount3: numStrOrNull(fin.discount3, { money: true, sep: nf }), discount4: numStrOrNull(fin.discount4, { money: true, sep: nf }), discount5: numStrOrNull(fin.discount5, { money: true, sep: nf }),
     images: mapped.images, status: true, customValues: Object.keys(customValues).length ? customValues : undefined, dataHash: dataHash(hashSrc, mapped.images),
   };
   return { kind: "ready", input };
@@ -269,7 +330,7 @@ export function diagnoseProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { fallbackCurrency: string; rates: Record<string, number> },
+  opts: { fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat },
 ): DiagnoseResult {
   const mapped = mapProductTrace(fields, mappings);
   const getVal = (path: string) => fields.find((f) => f.path === path)?.value ?? "";
@@ -303,7 +364,7 @@ export function diagnoseProduct(
   if (mapped.missingField) outcome = "mapping_failed";
   else if (skippedByRule) outcome = "skipped_rule";
   else {
-    product = applyFinance(product, opts.fallbackCurrency, opts.rates);
+    product = applyFinance(product, opts.fallbackCurrency, opts.rates, opts.numberFormat ?? "auto");
     outcome = matchValue ? "ready" : "skipped_no_value";
   }
   return { mapping: mapped.trace, images: mapped.images, missingField: mapped.missingField, rules: rulesTrace, skippedByRule, matchValue, outcome, finalProduct: product };

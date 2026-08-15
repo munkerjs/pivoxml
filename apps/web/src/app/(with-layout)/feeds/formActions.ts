@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { createFeed, updateFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, countFeeds, type MatchMethod, type FeedCurrency } from "@velocity/db";
+import { createFeed, updateFeed, applyFeedDiscountSetting, applyFeedDefaultMarginToMscs, countFeeds, getFeedSampleCache, listMappings, mapProduct, numStrOrNull, detectNumberFormat, type MatchMethod, type FeedCurrency, type NumberFormat, type PField } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
 
@@ -65,6 +65,7 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     userAgent: ua === "manual" ? (uaManual || null) : (ua || null),
     proxyIp: str("proxyIp"),
     fallbackCurrency: (String(formData.get("fallbackCurrency") ?? "TRY")) as FeedCurrency,
+    numberFormat: (["auto", "comma", "dot"].includes(String(formData.get("numberFormat"))) ? String(formData.get("numberFormat")) : "auto") as NumberFormat,
     fxSource: (String(formData.get("fxSource") ?? "tcmb")) as "tcmb" | "manual" | "xml",
     fxManualUsd: str("fxManualUsd"),
     fxManualEur: str("fxManualEur"),
@@ -88,4 +89,52 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
   if (lim) return { ok: false, id: "", error: lim };
   const created = await createFeed(tid, data);
   return { ok: true, id: created.id };
+}
+
+export interface NumberFormatPreviewRow { raw: string; parsed: string | null }
+export interface NumberFormatPreview {
+  ok: boolean;
+  error?: string;
+  suggested: NumberFormat;      // örneklerden otomatik tahmin
+  hasPriceMapping: boolean;
+  rows: NumberFormatPreviewRow[]; // seçili biçimle ham→çözülmüş
+}
+
+/**
+ * Feed'in örnek önbelleğinden (sampleCache) fiyat alanının HAM değerlerini alıp seçili sayı biçimiyle
+ * çözer — kullanıcı kaydetmeden önce "556,2480 → 556.248 mi 556248 mi?" farkını CANLI görür. Ayrıca
+ * örneklerden ayracı otomatik tahmin eder (detectNumberFormat). mapProduct kullanır → mevcut transform'lar
+ * dahil, yani üretimdeki değere BİREBİR sadık. Fiyat = kritik alan olduğu için yalnız onu önizler.
+ */
+export async function previewNumberFormat(feedId: string, format: NumberFormat): Promise<NumberFormatPreview> {
+  const empty: NumberFormatPreview = { ok: false, suggested: "auto", hasPriceMapping: false, rows: [] };
+  const tid = await currentTenantId();
+  if (!tid) return { ...empty, error: "Oturum bulunamadı." };
+  if (!feedId) return { ...empty, error: "Önizleme için önce feed'i kaydedin." };
+  const fmt: NumberFormat = (["auto", "comma", "dot"].includes(format) ? format : "auto") as NumberFormat;
+
+  const { cache } = await getFeedSampleCache(tid, feedId);
+  if (!cache || !cache.products?.length) return { ...empty, error: "Örnek verisi yok. Önce Eşleştirme sekmesinden 'XML Yapısını Getir' ile örnek çekin." };
+  const mappings = await listMappings(tid, feedId);
+  const hasPriceMapping = mappings.some((m) => m.targetField === "price");
+  if (!hasPriceMapping) return { ...empty, error: "Fiyat alanı eşlenmemiş. Önce Eşleştirme sekmesinde 'Fiyat' alanını bir XML yoluna bağlayın." };
+
+  const rawValues: string[] = [];
+  for (const p of cache.products.slice(0, 40)) {
+    const raw = (mapProduct(p.fields as PField[], mappings).product.price ?? "").trim();
+    if (raw !== "") rawValues.push(raw);
+  }
+  if (rawValues.length === 0) return { ...empty, hasPriceMapping, error: "Örneklerde fiyat değeri bulunamadı." };
+
+  const suggested = detectNumberFormat(rawValues);
+  // Tekilleştir (aynı ham değer tekrarını gösterme) ama en çok 15 satır göster.
+  const seen = new Set<string>();
+  const rows: NumberFormatPreviewRow[] = [];
+  for (const raw of rawValues) {
+    if (seen.has(raw)) continue;
+    seen.add(raw);
+    rows.push({ raw, parsed: numStrOrNull(raw, { money: true, sep: fmt }) });
+    if (rows.length >= 15) break;
+  }
+  return { ok: true, suggested, hasPriceMapping, rows };
 }

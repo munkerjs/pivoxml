@@ -139,7 +139,7 @@ export async function inspectProduct(feedId: string, matchValueInput: string): P
   if (!foundObj) return { ...empty, productTag, error: `"${target}" matchValue'suna sahip ürün bulunamadı (${scanned.toLocaleString("tr-TR")} ürün tarandı).` };
 
   // Kesin sonuç: nihai kurlarla yeniden değerlendir + ham bloğu serileştir.
-  const diagnose = diagnoseProduct(flatten(foundObj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, rates });
+  const diagnose = diagnoseProduct(flatten(foundObj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, numberFormat: feed.numberFormat, rates });
   const xml = serializeNode(productTag, foundObj);
 
   const fp = diagnose.finalProduct;

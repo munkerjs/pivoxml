@@ -31,6 +31,9 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   discountsEnabled: boolean("discounts_enabled").notNull().default(true),
   defaultProfitMargin: numeric("default_profit_margin", { precision: 6, scale: 2 }),
   fallbackCurrency: feedCurrency("fallback_currency").notNull().default("TRY"),
+  // Feed-BAZLI sayı biçimi: numStrOrNull'a geçer. 'auto' = sezgisel, 'comma' = virgül ondalık, 'dot' = nokta ondalık.
+  // Feed'ler ayracı çelişkili kullandığı için GLOBAL çözülemez (bkz. migration 0134).
+  numberFormat: text("number_format").notNull().default("auto"),
   fxSource: feedFxSource("fx_source").notNull().default("tcmb"),
   fxManualUsd: numeric("fx_manual_usd", { precision: 12, scale: 4 }),
   fxManualEur: numeric("fx_manual_eur", { precision: 12, scale: 4 }),

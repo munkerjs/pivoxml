@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import type { FeedRow } from "@velocity/db";
+import type { FeedRow, NumberFormat } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Accordion } from "@/components/ui/Accordion";
 import { Network } from "lucide-react";
-import { saveFeed } from "./formActions";
+import { saveFeed, previewNumberFormat, type NumberFormatPreview } from "./formActions";
 import { XmlExplorer } from "./XmlExplorer";
 import { ServerIpInfo } from "./ServerIpInfo";
 
@@ -23,6 +23,8 @@ export interface FeedCatalogs {
   currencies: readonly string[];
   fxSources: readonly { key: string; label: string }[];
 }
+
+const FMT_LABEL: Record<NumberFormat, string> = { auto: "Otomatik (sezgisel)", comma: "Virgül ondalık (1.234,56)", dot: "Nokta ondalık (1,234.56)" };
 
 function Field({ label, tip, children }: { label: string; tip?: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><Label className="flex items-center">{label}{tip && <InfoTip text={tip} />}</Label>{children}</div>;
@@ -50,6 +52,20 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
   );
   const [fxSource, setFxSource] = useState<string>(feed?.fxSource ?? "tcmb");
   const [discountsOn, setDiscountsOn] = useState<boolean>(feed?.discountsEnabled ?? true);
+  const [numberFormat, setNumberFormat] = useState<NumberFormat>(feed?.numberFormat ?? "auto");
+  const [preview, setPreview] = useState<NumberFormatPreview | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+
+  const runPreview = async (fmt: NumberFormat = numberFormat) => {
+    if (!feed) return;
+    setPreviewing(true);
+    try {
+      const r = await previewNumberFormat(feed.id, fmt);
+      setPreview(r);
+      if (!r.ok && r.error) toast.error(r.error);
+    } catch { toast.error("Önizleme alınamadı"); }
+    finally { setPreviewing(false); }
+  };
 
   return (
     <form
@@ -173,6 +189,53 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
                 {catalogs.fxSources.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
               </NativeSelect>
             </Field>
+            <div className="sm:col-span-2">
+              <Field label="Sayı Biçimi (Ondalık Ayırıcı)" tip="Feed'ler fiyat ayracını farklı kullanır. 'Virgül ondalık': 556,2480 = 556,25 ₺ · 1.234,56 = 1.234,56. 'Nokta ondalık': 1,234.56 = 1.234,56 · 25,555 = 25.555. Emin değilseniz Otomatik bırakın ya da aşağıdan 'Önizle / Otomatik Algıla' ile örneklerinizi test edin. Stok/adet alanları bundan ETKİLENMEZ (daima tam sayı).">
+                <NativeSelect name="numberFormat" value={numberFormat} onChange={(v) => { const nf = v as NumberFormat; setNumberFormat(nf); if (preview) void runPreview(nf); }}>
+                  <option value="auto">{FMT_LABEL.auto}</option>
+                  <option value="comma">{FMT_LABEL.comma}</option>
+                  <option value="dot">{FMT_LABEL.dot}</option>
+                </NativeSelect>
+              </Field>
+            </div>
+          </div>
+
+          {/* Canlı önizleme: örnek fiyatların seçili biçimle nasıl çözüldüğünü göster (yalnız kayıtlı feed'de). */}
+          <div className="mt-4 rounded-md border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">Sayı Biçimi Önizleme <span className="font-normal text-muted-foreground">(fiyat alanı)</span></p>
+              {feed && <Button type="button" variant="outline" size="sm" onClick={() => runPreview()} disabled={previewing}>{previewing ? "Yükleniyor…" : "Önizle / Otomatik Algıla"}</Button>}
+            </div>
+            {!feed && <p className="mt-2 text-xs text-muted-foreground">Önizleme için önce feed&apos;i kaydedin, sonra Eşleştirme sekmesinden örnek çekin.</p>}
+            {preview?.ok && (
+              <div className="mt-3 space-y-3">
+                {preview.suggested !== "auto" && preview.suggested !== numberFormat && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    <span>Öneri: <b>{FMT_LABEL[preview.suggested]}</b> — örnek fiyatlar bu biçimi işaret ediyor.</span>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => { setNumberFormat(preview.suggested); void runPreview(preview.suggested); }}>Öneriyi Uygula</Button>
+                  </div>
+                )}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-muted-foreground">
+                        <th className="py-1 pr-6 font-medium">Ham (XML)</th>
+                        <th className="py-1 font-medium">Çözülmüş — {FMT_LABEL[numberFormat]}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.rows.map((r, i) => (
+                        <tr key={i} className="border-t">
+                          <td className="py-1 pr-6 font-mono">{r.raw}</td>
+                          <td className={`py-1 font-mono ${r.parsed == null ? "text-muted-foreground" : ""}`}>{r.parsed ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-xs text-muted-foreground">Çözülmüş değerler doğruysa Kaydet&apos;e basın; feed&apos;i yeniden çalıştırınca fiyatlar bu biçimle işlenir (mevcut ürünler de düzelir).</p>
+              </div>
+            )}
           </div>
           {fxSource === "manual" && (
             <div className="mt-4 rounded-md border p-4">
