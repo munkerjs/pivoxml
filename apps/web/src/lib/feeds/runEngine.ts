@@ -1,6 +1,6 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
-  bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
+  bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
@@ -236,6 +236,20 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
         + (updated === 0 && unchanged > 0 ? " · NOT: hiçbir üründe değişiklik yok — XML'den okunan değerler kayıtlıyla birebir aynı." : ""),
     }).catch(() => {});
 
+    // GÜVENLİK AĞI (katalog silme koruması): tur 0 ürün okuduysa YA DA mevcut aktif ürünlerin ~tamamı (≥%90,
+    // kalabalık katalogda) bu turda görülmediyse, tedarikçi kaynağı BOZUK/LİMİTLİ olabilir (boş/hata XML —
+    // "günlük erişim limiti aşıldı", HTTP→HTTPS 301 yönlendirmesi, erişim hatası). Bu durumda HİÇBİRİNİ kaldırma:
+    // geçici bir tedarikçi hatası, tüm katalogu "kaldırıldı" yapıp yayındaki ürünlerin sitede stoğunu sıfırlamasın.
+    const guard = await getRemovalGuardCounts(tid, feedId, runId);
+    const wipeSuspected = processed === 0 || (guard.active >= 100 && guard.stale >= guard.active * 0.9);
+    if (wipeSuspected) {
+      const msg = `GÜVENLİK: kaynak ${nf(processed)} ürün döndürdü ama ${nf(guard.stale)}/${nf(guard.active)} aktif ürün bu turda görülmedi — tedarikçi XML'i boş/hatalı olabilir (günlük erişim limiti, HTTP→HTTPS yönlendirmesi veya erişim hatası). Ürünler KALDIRILMADI, mevcut fiyat/stok korundu.`;
+      await addFeedRunEvent(tid, { runId, feedId, level: "error", type: "http_error", message: msg }).catch(() => {});
+      await finishFeedRun(tid, runId, { status: "error", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 1, errorMessage: "Kaynak neredeyse hiç ürün döndürmedi — güvenlik gereği kaldırma iptal, ürünler korundu." });
+      await notify("error", `${trg} güvenlik durdurma — ${feed.name}`, `Kaynak ${nf(processed)} ürün döndürdü; ${nf(guard.stale)} ürün kaldırılacaktı. Tedarikçi XML'i bozuk/limitli olabilir — ürünler KORUNDU.`);
+      yield { type: "error", message: "Güvenlik: kaynak neredeyse boş döndü — ürünler kaldırılmadı." };
+      return;
+    }
     // Havuz senkronu (asıl "senkron"): görülmeyenleri "kaldırıldı" işaretle + MSC'lere yay + son çalışma.
     await markRemovedProducts(tid, feedId, runId);
     // propagate NEYİN değiştiğini raporlar: volatile (fiyat/stok) + content (kilitsiz içerik alanları).

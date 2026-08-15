@@ -330,6 +330,23 @@ export async function markRemovedProducts(tenantId: string, feedId: string, runI
   });
 }
 
+/**
+ * Kaldırma GÜVENLİK-AĞI sayaçları: `active` = feed'in aktif (kaldırılmamış) ürün sayısı; `stale` = bu turda
+ * GÖRÜLMEYEN (lastSeenRunId ≠ runId) aktif ürün sayısı = markRemovedProducts'ın kaldıracağı adet. runEngine,
+ * `stale` aktifin neredeyse tamamıysa (kaynak boş/hatalı XML, 301 yönlendirme, günlük limit) markRemovedProducts'ı
+ * ATLAR → geçici bir tedarikçi hatası tüm katalogu 'kaldırıldı' yapamaz.
+ */
+export async function getRemovalGuardCounts(tenantId: string, feedId: string, runId: string): Promise<{ active: number; stale: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts;
+    const [row] = await tx.select({
+      active: sql<number>`count(*) FILTER (WHERE ${p.removedAt} IS NULL)`,
+      stale: sql<number>`count(*) FILTER (WHERE ${p.removedAt} IS NULL AND ${p.lastSeenRunId} IS DISTINCT FROM ${runId}::uuid)`,
+    }).from(p).where(eq(p.feedId, feedId));
+    return { active: Number(row?.active ?? 0), stale: Number(row?.stale ?? 0) };
+  });
+}
+
 export type ProductView = "all" | "new" | "removed" | "restock";
 export interface FeedProductTabCounts { all: number; new: number; removed: number; restock?: number }
 
