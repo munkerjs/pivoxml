@@ -1,5 +1,5 @@
 import {
-  getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates,
+  getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
   updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
@@ -79,6 +79,9 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     const mappings = await listMappings(tid, feedId);
     const rules = await getRulesWithConditions(tid, feedId);
     const customTemplates: Record<string, string | null> = Object.fromEntries((await listCustomFields(tid)).map((d) => [d.id, d.template]));
+    // Fiyat Denetimi: ürün-bazlı sayı biçimi override haritası (matchValue → biçim). Kullanıcının tek ürüne
+    // verdiği biçim feed yeniden çalışsa da uygulansın. Genelde boş/çok küçük → sıcak yola yük getirmez.
+    const productFormatOverrides = await getFeedProductFormatOverrides(tid, feedId);
     // Döviz kurları (para birimi → TRY). Manuel: feed'deki 3 kur; XML: akışta attribute'tan; TCMB: USD/TRY.
     const rates: Record<string, number> = {};
     let fxAttrs: { usd?: string | null; eur?: string | null; gbp?: string | null } | undefined;
@@ -159,7 +162,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       async (obj) => {
         processed++;
         const fields = flatten(obj) as PField[];
-        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, numberFormat: feed.numberFormat, rates, customTemplates });
+        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, numberFormat: feed.numberFormat, numberFormatByCurrency: feed.numberFormatByCurrency, productFormatOverrides, rates, customTemplates });
         if (out.kind === "skip") {
           skipped++; lastRef = out.ref || out.snapshot.name || "";
           if (eventCount < MAX_EVENTS) {

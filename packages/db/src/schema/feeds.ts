@@ -34,6 +34,8 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   // Feed-BAZLI sayı biçimi: numStrOrNull'a geçer. 'auto' = sezgisel, 'comma' = virgül ondalık, 'dot' = nokta ondalık.
   // Feed'ler ayracı çelişkili kullandığı için GLOBAL çözülemez (bkz. migration 0134).
   numberFormat: text("number_format").notNull().default("auto"),
+  // PARA BİRİMİ bazlı biçim override ({"USD":"dot","TRY":"comma"}). Çözüm önceliği: ürün > para-birimi > feed (0135).
+  numberFormatByCurrency: jsonb("number_format_by_currency").$type<Record<string, string>>().notNull().default({}),
   fxSource: feedFxSource("fx_source").notNull().default("tcmb"),
   fxManualUsd: numeric("fx_manual_usd", { precision: 12, scale: 4 }),
   fxManualEur: numeric("fx_manual_eur", { precision: 12, scale: 4 }),
@@ -126,6 +128,11 @@ export const feedProducts = pgTable("feed_products", {
   metaDescription: text("meta_description"),
   price: numeric("price", { precision: 14, scale: 4 }),
   priceConverted: numeric("price_converted", { precision: 14, scale: 4 }),
+  // Ham (parse ÖNCESİ) fiyat metni — Fiyat Denetimi'nde ham→çözülmüş göstermek + feed'i baştan çalıştırmadan
+  // yeniden hesap için (0135). Eski satırlarda NULL; sonraki ingest doldurur.
+  priceRaw: text("price_raw"),
+  // ÜRÜN-bazlı sayı biçimi override ('auto'/'comma'/'dot'). NULL = override yok. INGEST bu kolonu EZMEZ (0135).
+  numberFormat: text("number_format"),
   currency: text("currency"),
   vat: numeric("vat", { precision: 6, scale: 2 }),
   stock: integer("stock"),

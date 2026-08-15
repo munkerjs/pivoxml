@@ -11,7 +11,7 @@ export interface FeedRow {
   authUsername: string | null; authHeaders: Record<string, string>; encoding: string;
   userAgent: string | null; proxyIp: string | null; newProductDays: number;
   discountsEnabled: boolean; defaultProfitMargin: string | null; fallbackCurrency: FeedCurrency;
-  numberFormat: NumberFormat;
+  numberFormat: NumberFormat; numberFormatByCurrency: Record<string, string>;
   fxSource: "tcmb" | "manual" | "xml"; fxManualUsd: string | null; fxManualEur: string | null; fxManualGbp: string | null;
   fxXmlUsdAttr: string | null; fxXmlEurAttr: string | null; fxXmlGbpAttr: string | null;
   scheduleStatus: boolean; cronExpr: string | null;
@@ -25,7 +25,7 @@ export interface FeedInput {
   authPassword?: string; authHeaders?: Record<string, string>; encoding?: string;
   userAgent?: string | null; proxyIp?: string | null; newProductDays?: number;
   discountsEnabled?: boolean; defaultProfitMargin?: string | null; fallbackCurrency?: FeedCurrency;
-  numberFormat?: NumberFormat;
+  numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>;
   fxSource?: "tcmb" | "manual" | "xml"; fxManualUsd?: string | null; fxManualEur?: string | null; fxManualGbp?: string | null;
   fxXmlUsdAttr?: string | null; fxXmlEurAttr?: string | null; fxXmlGbpAttr?: string | null;
   scheduleStatus?: boolean; cronExpr?: string | null;
@@ -33,7 +33,7 @@ export interface FeedInput {
 
 const ASSIGNABLE = [
   "supplierId", "name", "xmlUrl", "status", "productBatchSize", "matchMethod", "productNodePath",
-  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "discountsEnabled", "defaultProfitMargin", "fallbackCurrency", "numberFormat", "fxSource",
+  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "discountsEnabled", "defaultProfitMargin", "fallbackCurrency", "numberFormat", "numberFormatByCurrency", "fxSource",
   "fxManualUsd", "fxManualEur", "fxManualGbp", "fxXmlUsdAttr", "fxXmlEurAttr", "fxXmlGbpAttr", "scheduleStatus", "cronExpr",
 ] as const;
 

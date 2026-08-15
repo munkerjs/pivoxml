@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FeedTabs } from "../../FeedTabs";
 import { ManualTrigger } from "./ManualTrigger";
 import { ProductInspector } from "./ProductInspector";
+import { PriceAudit } from "./PriceAudit";
 import { getFeedOpsSummary } from "./actions";
 import { FeedResyncButton, FeedConvertAdoptedButton } from "./FeedQuickOps";
 
@@ -86,6 +87,15 @@ export default async function FeedOperationsPage({ params }: { params: Promise<{
             XML kaynağını şimdi okuyup ürünleri Ürün Havuzu&apos;na getirir. Zamanlanmış görevlerden bağımsız çalışır.
           </p>
           <ManualTrigger feedId={id} locked={!canManual} />
+        </CardContent>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Fiyat Denetimi</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PriceAudit feedId={id} />
         </CardContent>
       </Card>
 

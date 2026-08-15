@@ -222,6 +222,22 @@ export function detectNumberFormat(samples: (string | null | undefined)[]): Numb
   return "auto";
 }
 
+const isNumberFormat = (v: unknown): v is NumberFormat => v === "auto" || v === "comma" || v === "dot";
+
+/** Efektif sayı biçimini önceliğe göre çözer: ÜRÜN override > PARA BİRİMİ override > feed varsayılanı.
+ *  Karışık-format feed'lerde (aynı feed'de USD nokta, TL virgül) her ürün doğru biçimle ayrıştırılır (0135). */
+export function resolveNumberFormat(
+  normCurrency: string,
+  feedDefault: NumberFormat,
+  byCurrency?: Record<string, string> | null,
+  productOverride?: string | null,
+): NumberFormat {
+  if (isNumberFormat(productOverride)) return productOverride;
+  const byc = byCurrency?.[normCurrency];
+  if (isNumberFormat(byc)) return byc;
+  return isNumberFormat(feedDefault) ? feedDefault : "auto";
+}
+
 // Tam sayı alanları (stok/min/max) ASLA ondalık olmaz → ayıraç daima binliktir (money:true): "1.500" → 1500.
 // sep GEÇİLMEZ: virgül/nokta bu alanlarda her zaman binliktir; feed ondalık seçimi tam-sayıyı bozmamalı ("1,500"→1500).
 const iOrNull = (v?: string) => { const s = numStrOrNull(v, { money: true }); return s == null ? null : Math.trunc(parseFloat(s)); };
@@ -233,13 +249,19 @@ export function evaluateProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat; customTemplates?: Record<string, string | null> },
+  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>; productFormatOverrides?: Record<string, string>; customTemplates?: Record<string, string | null> },
 ): EvalOutcome {
-  const nf: NumberFormat = opts.numberFormat ?? "auto";
   const mapped = mapProduct(fields, mappings);
   const ruled = applyRules(fields, mapped.product, rules);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
   if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };
+  // Efektif sayı biçimi: ürün override > para-birimi override > feed varsayılanı (0135). applyFinance de aynı
+  // normalizeCurrency'yi uygular (idempotent) → burada yalnız biçim çözümü için normalize ediyoruz.
+  const rawCurForFmt = (ruled.product.currency ?? "").trim() ? ruled.product.currency : opts.fallbackCurrency;
+  const nf: NumberFormat = resolveNumberFormat(
+    normalizeCurrency(rawCurForFmt), opts.numberFormat ?? "auto",
+    opts.numberFormatByCurrency, opts.productFormatOverrides?.[(ruled.product.matchValue ?? "").trim()],
+  );
   const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates, nf);
   const matchValue = (fin.matchValue ?? "").trim();
   if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref, snapshot: snap(fin) };
@@ -271,7 +293,7 @@ export function evaluateProduct(
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     sefUrl: sOrNull(fin.sefUrl), metaTitle: sOrNull(fin.metaTitle), metaDescription: sOrNull(fin.metaDescription),
-    price: numStrOrNull(fin.price, { money: true, sep: nf }), priceConverted: numFromNormalized(fin.priceConverted), currency: sOrNull(fin.currency),
+    price: numStrOrNull(fin.price, { money: true, sep: nf }), priceConverted: numFromNormalized(fin.priceConverted), priceRaw: sOrNull(fin.price), currency: sOrNull(fin.currency),
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
     // Fiziksel ölçüler (en/boy/yükseklik/genişlik/ağırlık): sep GEÇMEZ. Bunlar doğası gereği küçük ondalıktır
     // (1,5 kg — 1500 değil); money bayrağı olmadığı için "auto" zaten güvenli ondalık okur ("1.5"→1.5, "1,5"→1.5).
