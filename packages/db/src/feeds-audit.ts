@@ -120,13 +120,23 @@ export async function auditFeedPrices(tenantId: string, feedId: string): Promise
     for (const c of perCurrency) {
       if (flagged.length >= FLAG_TOTAL) { flaggedCapped = true; break; }
       if (c.median == null || c.median <= 0) continue;
+      // Medyanı SQL içinde CTE ile hesapla (float8). JS'ten parametre olarak geçmek "invalid input syntax for
+      // integer: 45.715" hatası veriyordu: NULLIF(param, 0)'daki 0 tamsayı literali param'ı int çıkarsatıyordu.
+      const cur = c.currency || null;
       const out = rowsOf(await tx.execute(sql`
-        SELECT id, match_value, name, sku, currency, price::text AS price, price_raw, number_format
-        FROM feed_products
-        WHERE feed_id = ${feedId}::uuid AND removed_at IS NULL AND price IS NOT NULL
-          AND currency IS NOT DISTINCT FROM ${c.currency || null}
-          AND (price > ${c.median * MAGNITUDE_K} OR price < ${c.median / MAGNITUDE_K})
-        ORDER BY GREATEST(price / NULLIF(${c.median}, 0), ${c.median} / NULLIF(price, 0)) DESC
+        WITH med AS (
+          SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS m
+          FROM feed_products
+          WHERE feed_id = ${feedId}::uuid AND removed_at IS NULL AND price IS NOT NULL
+            AND currency IS NOT DISTINCT FROM ${cur}
+        )
+        SELECT p.id, p.match_value, p.name, p.sku, p.currency, p.price::text AS price, p.price_raw, p.number_format
+        FROM feed_products p, med
+        WHERE p.feed_id = ${feedId}::uuid AND p.removed_at IS NULL AND p.price IS NOT NULL
+          AND p.currency IS NOT DISTINCT FROM ${cur}
+          AND med.m > 0
+          AND (p.price > med.m * ${MAGNITUDE_K} OR p.price < med.m / ${MAGNITUDE_K})
+        ORDER BY GREATEST(p.price / NULLIF(med.m, 0), med.m / NULLIF(p.price, 0)) DESC
         LIMIT ${FLAG_PER_CURRENCY}`));
       if (out.length >= FLAG_PER_CURRENCY) flaggedCapped = true;
       for (const o of out) {
