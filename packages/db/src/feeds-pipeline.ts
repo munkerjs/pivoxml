@@ -76,11 +76,24 @@ export function applyRules(fields: PField[], mapped: Record<string, string>, rul
   return { product, skipped: false };
 }
 
+/** Feed'lerde para birimi serbest metindir; yaygın yazımları enum'daki kanonik koda çevirir. KRİTİK: "TL"/"₺"
+ *  → "TRY" — yoksa cur !== "TRY" olur, rate bulunamaz ve priceConverted BOŞ kalır (TL ürünlerinde TL karşılığı
+ *  hiç yazılmaz → yayında fiyatlanamaz). Tanınmayan kodlar büyük harfe çevrilip aynen döner. */
+export function normalizeCurrency(cur: string): string {
+  const c = cur.trim().toUpperCase();
+  if (["TRY", "TL", "TRL", "₺", "TÜRK LİRASI", "TURK LIRASI", "TL.", "TRY."].includes(c)) return "TRY";
+  if (["USD", "$", "US$", "USD$", "DOLAR", "AMERİKAN DOLARI"].includes(c)) return "USD";
+  if (["EUR", "€", "EURO", "AVRO"].includes(c)) return "EUR";
+  if (["GBP", "£", "STERLIN", "STERLİN", "İNGİLİZ STERLİNİ"].includes(c)) return "GBP";
+  return c;
+}
+
 /** Para birimi fallback + dövizli ürünlerde TRY karşılığını (rate ile) yazar. */
 /** rates: para birimi → 1 birim için TRY karşılığı (ör. { USD: 32.5, EUR: 35, GBP: 41 }). */
 export function applyFinance(product: Record<string, string>, fallbackCurrency: string, rates: Record<string, number>, numberFormat: NumberFormat = "auto"): Record<string, string> {
   const p = { ...product };
-  const cur = p.currency && p.currency.trim() ? p.currency.trim().toUpperCase() : fallbackCurrency;
+  // "TL"/"₺" gibi yazımları "TRY"'ye normalize et → yoksa rate bulunamayıp priceConverted boş kalır.
+  const cur = normalizeCurrency(p.currency && p.currency.trim() ? p.currency : fallbackCurrency);
   p.currency = cur;
   // numStrOrNull TR/EN karışık formatı doğru çözer ("1.234,56" -> 1234.56). Ham replace(",",".")
   // yalnız İLK virgülü çevirip binlik-ayraçlı fiyatı ~1000 kat küçük okuyordu (priceConverted/fx_rate bozuluyordu).
