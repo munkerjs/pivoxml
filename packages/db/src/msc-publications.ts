@@ -253,6 +253,40 @@ export async function listPublishedMscsRemovedFromFeed(tenantId: string, feedId:
   });
 }
 
+/**
+ * SİMETRİK GERİ-AÇMA — listPublishedMscsRemovedFromFeed'in tersi. Bir ürün feed'den düşünce markRemovedOnSites
+ * yayını 'removed' yapıp sitede stoğu 0'lar; ürün feed'e GERİ GELİNCE (removed_at temizlenir) hiçbir şey yayını
+ * geri açmıyordu — çünkü senkron (listUnsyncedPublishedMscIdsByFeed + markPublicationsPendingSync) 'removed'
+ * yayınları DIŞLAR. Sonuç: "stok tükendi → tekrar geldi" ürünü sitede kalıcı ölü kalıyordu. Bu fonksiyon:
+ * kaynağı AKTİF (removed_at NULL) + MSC yayında olan 'removed' yayınları 'published'a çevirir + senkron
+ * kuyruğuna alır (pending_at + last_synced NULL → tam yeniden gönderim). Etkilenen MSC id'lerini döner; çağıran
+ * (runEngine tail) sonraki senkronda gerçek stok/fiyatı siteye yeniden yazar. Yalnız FEED-kaynaklı 'removed'
+ * dokunulur; kullanıcının elle taslağa aldığı ('draft') yayınlar etkilenmez.
+ */
+export async function reactivateReturnedPublications(tenantId: string, feedId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, m = schema.masterStockCards, fp = schema.feedProducts;
+    const targets = await tx.selectDistinct({ id: p.id })
+      .from(p)
+      .innerJoin(m, eq(m.id, p.mscId))
+      .innerJoin(fp, eq(fp.id, m.sourceFeedProductId))
+      .where(and(
+        eq(m.feedId, feedId),
+        eq(p.status, "removed"),
+        isNull(fp.removedAt),         // kaynak ürün feed'e GERİ DÖNDÜ
+        eq(m.published, true),
+        isNull(m.deletedAt),
+      ));
+    const pubIds = targets.map((r) => r.id);
+    if (pubIds.length === 0) return [];
+    const res = await tx.update(p)
+      .set({ status: "published", pendingAt: new Date(), lastSyncedPrice: null, lastSyncedStock: null, syncAttempts: 0, lastSyncAttemptAt: null, updatedAt: new Date() })
+      .where(inArray(p.id, pubIds))
+      .returning({ mscId: p.mscId });
+    return [...new Set(res.map((r) => r.mscId))];
+  });
+}
+
 /** Belirli bir feed'e ait, en az bir kanalda yayında olan benzersiz MSC id'leri (feed sonrası canlı senkron için). */
 export async function listPublishedMscIdsByFeed(tenantId: string, feedId: string): Promise<string[]> {
   return withTenant(tenantId, async (tx) => {

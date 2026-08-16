@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, listCustomFields,
+  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -296,6 +296,14 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
               `"${m.name}" ürünü tedarikçi beslemesinden kaldırıldı. ${r.count} sitede stok sıfırlandı; ürün silinmedi.`);
           }
         } catch (e) { console.error(`[feed-sync] markRemovedOnSites ${feed.name}: ${(e as Error).message}`); }
+        // SİMETRİK GERİ-AÇMA: feed'e GERİ DÖNEN ürünlerin 'removed' bırakılmış yayınlarını yeniden 'published'
+        // yapar + senkron kuyruğuna alır. Yoksa "stok tükendi → tekrar geldi" ürünü sitede kalıcı ölü kalırdı
+        // (senkron 'removed'ları atlar). Aşağıdaki syncManyPublished bunları (pending_at ile) gerçek stok/fiyatla yazar.
+        try {
+          const reactivated = await reactivateReturnedPublications(tid, feedId);
+          if (reactivated.length) await notify("success", `Ürünler feed'e geri döndü — ${feed.name}`,
+            `${reactivated.length} ürün tedarikçi beslemesine geri geldi; yayınları yeniden açıldı, stok/fiyatları sitelere yazılıyor.`);
+        } catch (e) { console.error(`[feed-sync] reactivateReturnedPublications ${feed.name}: ${(e as Error).message}`); }
         // Yayındaki ürünlerin fiyat/stoğunu sitelere gönder — HEDEFLİ ve KALICI: bekleyenler DB'den
         // okunur ("senkron bekliyor" işareti = bu turda değişenler + repricing düzelenler + ilk kez
         // yayınlananlar + ÖNCEKİ turlardan yarım kalanlar). Başarılı yazım işareti siler; süre sınırı
