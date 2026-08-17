@@ -147,9 +147,10 @@ export function PublishPanel({ selIds, targets, onPublished }: {
 
         {pubTarget && (
           <>
-            <CategorySection key={`cat-${pubTarget}`} catOpts={catOpts} value={categoryId} onChange={setCategoryId}
-              loading={loading} count={cats.length}
-              channelId={pubTarget} cats={cats} onCreatedList={setCats} onSelectId={(id) => setCategoryId(String(id))} />
+            <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-xs text-muted-foreground">
+              <Wand2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              <span><strong className="text-foreground">Kategoriler otomatik.</strong> Aşağıdaki <strong>Kategorileri otomatik çıkar &amp; yayınla</strong> ile, seçili ürünlerin kendi kategorileri sitede yoksa açılır (gerekirse alt/üst kırılımıyla) ve her ürün kendi kategori + markasına yayınlanır. Elle kategori/marka seçmen gerekmez.</span>
+            </div>
 
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" size="sm" onClick={() => setTreeOpen(true)} disabled={loading}>
@@ -159,10 +160,6 @@ export function PublishPanel({ selIds, targets, onPublished }: {
                 <MenuIcon className="size-4" /> WordPress Menüsü
               </Button>
             </div>
-
-            <BrandSection key={`brand-${pubTarget}`} brandOpts={brandOpts} value={brandId} onChange={setBrandId}
-              loading={loading} count={brands.length}
-              channelId={pubTarget} brands={brands} onCreatedList={setBrands} onSelectId={(id) => setBrandId(String(id))} />
 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Vergi Sınıfı">
@@ -187,6 +184,19 @@ export function PublishPanel({ selIds, targets, onPublished }: {
 
             <AttributeSection key={`attr-${pubTarget}`} channelId={pubTarget} attrs={attrs} assigned={assigned} setAssigned={setAssigned} onAttrCreatedList={setAttrs} />
 
+            {/* Manuel kategori/marka OPSİYONEL: varsayılan otomatik. Tümünü tek kategoriye almak isteyen için katlanır. */}
+            <details className="rounded-md border">
+              <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium">Manuel kategori &amp; marka <span className="font-normal text-muted-foreground">(opsiyonel — hepsini tek kategoriye almak istersen)</span></summary>
+              <div className="space-y-3 border-t p-3">
+                <CategorySection key={`cat-${pubTarget}`} catOpts={catOpts} value={categoryId} onChange={setCategoryId}
+                  loading={loading} count={cats.length}
+                  channelId={pubTarget} cats={cats} onCreatedList={setCats} onSelectId={(id) => setCategoryId(String(id))} />
+                <BrandSection key={`brand-${pubTarget}`} brandOpts={brandOpts} value={brandId} onChange={setBrandId}
+                  loading={loading} count={brands.length}
+                  channelId={pubTarget} brands={brands} onCreatedList={setBrands} onSelectId={(id) => setBrandId(String(id))} />
+              </div>
+            </details>
+
             {result && (
               <div className="rounded-md border p-3 text-sm">
                 <p className="font-medium text-emerald-600">{result.published} ürün yayınlandı</p>
@@ -206,11 +216,11 @@ export function PublishPanel({ selIds, targets, onPublished }: {
 
       <div className="space-y-2 border-t p-4">
         <Button onClick={() => setSmartOpen(true)} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg">
-          <Wand2 className="size-4" /> Akıllı Kategori/Marka ile Yayınla ({selIds.length})
+          <Wand2 className="size-4" /> Kategorileri otomatik çıkar &amp; yayınla ({selIds.length})
         </Button>
-        <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" variant="outline">
+        <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" variant="outline" size="sm">
           {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
-          {publishing ? "Yayınlanıyor…" : "Yukarıdaki seçili kategoriyle yayınla"}
+          {publishing ? "Yayınlanıyor…" : "Manuel: yukarıdaki kategoriyle yayınla"}
         </Button>
       </div>
 
