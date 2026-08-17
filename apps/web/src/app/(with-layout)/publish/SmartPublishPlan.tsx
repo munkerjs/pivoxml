@@ -73,19 +73,22 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
     cats = nullSubtree(cats, key); // üst değişti → alt öğeler yeni üstün altına yeniden çözülsün
     return { ...p, categories: cats };
   });
-  // Düğümü (ve TÜM alt ağacını) plandan çıkar: o kategori açılmaz; altındaki ürünler ÜST kategoriye taşınır
-  // (üst yoksa kategorisiz yayınlanır). Ürünler yayın setinden DÜŞMEZ — yalnız kategori ataması değişir.
+  // YALNIZ bu düğümü çıkar: doğrudan alt kategorileri SİLİNMEZ, bir ÜST kategoriye TAŞINIR (promote); bu
+  // düğüme atanmış ürünler de üst kategoriye gider (üst yoksa kategorisiz). Ürünler yayın setinden DÜŞMEZ.
   const removeNode = (key: string) => setPlan((p) => {
     if (!p) return p;
-    const byParent = new Map<string | null, string[]>();
-    for (const c of p.categories) { const a = byParent.get(c.parentKey) ?? []; a.push(c.key); byParent.set(c.parentKey, a); }
-    const removed = new Set<string>([key]);
-    const walk = (k: string) => { for (const ch of byParent.get(k) ?? []) { removed.add(ch); walk(ch); } };
-    walk(key);
-    const parentKey = p.categories.find((c) => c.key === key)?.parentKey ?? null;
+    const node = p.categories.find((c) => c.key === key);
+    if (!node) return p;
+    const parentKey = node.parentKey ?? null;
+    const promoted = p.categories.filter((c) => c.parentKey === key).map((c) => c.key);
+    // Düğümü çıkar; doğrudan çocukları grandparent'a bağla.
+    let categories = p.categories.filter((c) => c.key !== key).map((c) => (c.parentKey === key ? { ...c, parentKey } : c));
+    // Taşınan çocuğun kendisi + alt ağacı yeni üstün altında yeniden çözülsün (existingId null → ensureTerm
+    // name+parent ile idempotent bulur/açar; eski eşleşme yeni konumda geçersiz olabilir).
+    for (const ck of promoted) { categories = categories.map((c) => (c.key === ck ? { ...c, existingId: null } : c)); categories = nullSubtree(categories, ck); }
     const productCat = { ...p.productCat };
-    for (const [mscId, k] of Object.entries(productCat)) { if (removed.has(k)) { if (parentKey) productCat[mscId] = parentKey; else delete productCat[mscId]; } }
-    return { ...p, categories: p.categories.filter((c) => !removed.has(c.key)), productCat };
+    for (const [mscId, k] of Object.entries(productCat)) { if (k === key) { if (parentKey) productCat[mscId] = parentKey; else delete productCat[mscId]; } }
+    return { ...p, categories, productCat };
   });
 
   const childrenOf = useMemo(() => {
@@ -126,7 +129,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
         <button type="button" title="Mevcut bir kategoriye bağla (yeni açma)"
           onClick={() => setBindKey(bindKey === node.key ? null : node.key)}
           className={`shrink-0 rounded p-1 hover:bg-accent ${node.existingId !== null ? "text-emerald-600" : "text-muted-foreground"}`}><Link2 className="size-3.5" /></button>
-        <button type="button" title="Bu kategoriyi kaldır (alt kategorileriyle) — ürünleri üst kategoriye taşınır"
+        <button type="button" title="Bu kategoriyi kaldır — alt kategorileri bir üste taşınır, silinmez"
           onClick={() => removeNode(node.key)}
           className="shrink-0 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><X className="size-3.5" /></button>
       </div>
