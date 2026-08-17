@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2 } from "lucide-react";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
 import type { MscMarginType } from "@velocity/db";
 import type { WooCat } from "../channels/[id]/taxonomyActions";
@@ -73,6 +73,20 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
     cats = nullSubtree(cats, key); // üst değişti → alt öğeler yeni üstün altına yeniden çözülsün
     return { ...p, categories: cats };
   });
+  // Düğümü (ve TÜM alt ağacını) plandan çıkar: o kategori açılmaz; altındaki ürünler ÜST kategoriye taşınır
+  // (üst yoksa kategorisiz yayınlanır). Ürünler yayın setinden DÜŞMEZ — yalnız kategori ataması değişir.
+  const removeNode = (key: string) => setPlan((p) => {
+    if (!p) return p;
+    const byParent = new Map<string | null, string[]>();
+    for (const c of p.categories) { const a = byParent.get(c.parentKey) ?? []; a.push(c.key); byParent.set(c.parentKey, a); }
+    const removed = new Set<string>([key]);
+    const walk = (k: string) => { for (const ch of byParent.get(k) ?? []) { removed.add(ch); walk(ch); } };
+    walk(key);
+    const parentKey = p.categories.find((c) => c.key === key)?.parentKey ?? null;
+    const productCat = { ...p.productCat };
+    for (const [mscId, k] of Object.entries(productCat)) { if (removed.has(k)) { if (parentKey) productCat[mscId] = parentKey; else delete productCat[mscId]; } }
+    return { ...p, categories: p.categories.filter((c) => !removed.has(c.key)), productCat };
+  });
 
   const childrenOf = useMemo(() => {
     const m = new Map<string | null, PlanCatNode[]>();
@@ -112,6 +126,9 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
         <button type="button" title="Mevcut bir kategoriye bağla (yeni açma)"
           onClick={() => setBindKey(bindKey === node.key ? null : node.key)}
           className={`shrink-0 rounded p-1 hover:bg-accent ${node.existingId !== null ? "text-emerald-600" : "text-muted-foreground"}`}><Link2 className="size-3.5" /></button>
+        <button type="button" title="Bu kategoriyi kaldır (alt kategorileriyle) — ürünleri üst kategoriye taşınır"
+          onClick={() => removeNode(node.key)}
+          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><X className="size-3.5" /></button>
       </div>
       {bindKey === node.key && (
         <div className="py-1" style={{ paddingLeft: depth * 18 + 26 }}>
