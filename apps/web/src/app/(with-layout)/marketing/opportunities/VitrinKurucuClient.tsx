@@ -1,7 +1,7 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import type { OpportunityCategory, OpportunityWeights, PotentialProductRow } from "@velocity/db";
+import type { OpportunityWeights, PotentialProductRow } from "@velocity/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,77 +9,81 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Store, SlidersHorizontal, Check, X, ImageOff } from "lucide-react";
-import { fetchOpportunityCategories, fetchPotentialProducts, type Margin } from "./actions";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Loader2, Store, Check, ImageOff, ThumbsUp, ThumbsDown, HelpCircle } from "lucide-react";
+import { fetchPotentialProducts, type Margin, type ProductFilters } from "./actions";
 import { BuildStoreModal } from "./BuildStoreModal";
 
 const fmtTRY = (v: number | string) => `₺${Number(v).toLocaleString("tr-TR", { maximumFractionDigits: 0 })}`;
-const DRILL_CAP = 500; // ayıklama görünümünde kategori başına en fazla ürün (skora göre en iyileri)
+const PAGE = 60;
 
-/** Ürün "kaliteli" mi (ön-seçim için): iyi skor + stok var + görsel var. Zayıflar (görselsiz/stoksuz/düşük
- *  skor) baştan seçilmez → kullanıcının işi "ayıkla" değil "onayla" olur. */
-const isQuality = (r: PotentialProductRow) => (r.score ?? 0) >= 40 && (r.stock ?? 0) > 0 && (r.images?.length ?? 0) > 0;
-const scoreTone = (s: number): "success" | "secondary" | "outline" => (s >= 70 ? "success" : s >= 40 ? "secondary" : "outline");
+/** Skor bandına göre analiz kovaları — sistem her ürünü marj + veri kalitesi + stok/fiyat istikrarı ile skorlar. */
+const BUCKETS = [
+  { key: "sellable", label: "Satılabilir", scoreMin: 60, scoreMax: undefined, icon: ThumbsUp, tone: "success" as const },
+  { key: "maybe", label: "Kararsız", scoreMin: 40, scoreMax: 59.999, icon: HelpCircle, tone: "secondary" as const },
+  { key: "avoid", label: "Tavsiye etmiyorum", scoreMin: undefined, scoreMax: 39.999, icon: ThumbsDown, tone: "outline" as const },
+] as const;
+type BucketKey = (typeof BUCKETS)[number]["key"];
+
+/** Ürünün neden bu kovada olduğunu açıklayan güçlü/zayıf yönler (satırdaki sinyallerden anında türetilir). */
+function reasonsFor(r: PotentialProductRow): { pros: string[]; cons: string[] } {
+  const pros: string[] = [], cons: string[] = [];
+  (r.images?.length ?? 0) > 0 ? pros.push("Görselli") : cons.push("Görsel yok");
+  (r.brand ?? "").trim() ? pros.push("Markalı") : cons.push("Marka yok");
+  (r.vat ?? "").trim() ? null : cons.push("KDV yok");
+  (r.category ?? "").trim() ? null : cons.push("Kategori yok");
+  const stock = r.stock ?? 0;
+  if (stock <= 0) cons.push("Stok yok"); else if (stock < 3) cons.push("Stok az"); else pros.push("Stokta");
+  return { pros, cons };
+}
 
 export function VitrinKurucuClient({ initialWeights: _initialWeights }: { initialWeights: OpportunityWeights }) {
   const [mType, setMType] = React.useState<Margin["type"]>("percent");
   const [mValue, setMValue] = React.useState("40");
   const margin: Margin = React.useMemo(() => ({ type: mType, value: Number(mValue) || 0 }), [mType, mValue]);
-
-  const [cats, setCats] = React.useState<OpportunityCategory[]>([]);
-  const [catBusy, setCatBusy] = React.useState(false);
+  const [applied, setApplied] = React.useState<{ margin: Margin; search: string }>({ margin: { type: "percent", value: 40 }, search: "" });
   const [search, setSearch] = React.useState("");
-  const [applied, setApplied] = React.useState({ margin, search: "" });
 
-  // Çapraz-kategori birikim: kategori → seçili HAVUZ ürün id'leri.
-  const [selByCat, setSelByCat] = React.useState<Record<string, string[]>>({});
+  const [tab, setTab] = React.useState<BucketKey>("sellable");
+  const [rows, setRows] = React.useState<PotentialProductRow[]>([]);
+  const [page, setPage] = React.useState(0);
+  const [total, setTotal] = React.useState(0);
+  const [busy, setBusy] = React.useState(false);
+  const [counts, setCounts] = React.useState<Record<BucketKey, number>>({ sellable: 0, maybe: 0, avoid: 0 });
+
+  // Çapraz-sekme + çapraz-sayfa seçim (tek Set). Analiz bilgisi de tutulur ki alt çubuk özetleyebilsin.
+  const [sel, setSel] = React.useState<Set<string>>(new Set());
   const [buildOpen, setBuildOpen] = React.useState(false);
 
-  // Ayıklama (drill) modalı durumu.
-  const [drillCat, setDrillCat] = React.useState<string | null>(null);
-  const [drillRows, setDrillRows] = React.useState<PotentialProductRow[]>([]);
-  const [drillSel, setDrillSel] = React.useState<Set<string>>(new Set());
-  const [drillBusy, setDrillBusy] = React.useState(false);
-  const [drillTotal, setDrillTotal] = React.useState(0);
-  const [topN, setTopN] = React.useState("");
+  const bucket = BUCKETS.find((b) => b.key === tab)!;
+  const bandFilters = React.useCallback((b: (typeof BUCKETS)[number]): ProductFilters => ({ scoreMin: b.scoreMin, scoreMax: b.scoreMax }), []);
 
-  const loadCats = React.useCallback(async () => {
-    setCatBusy(true);
-    try {
-      const r = await fetchOpportunityCategories({ pageIndex: 0, pageSize: 30, margin: applied.margin, sort: { id: "avgScore", desc: true }, search: applied.search || undefined });
-      setCats(r.rows);
-    } catch { toast.error("Kategoriler yüklenemedi"); }
-    finally { setCatBusy(false); }
-  }, [applied]);
-  React.useEffect(() => { void loadCats(); }, [loadCats]);
+  // Sekme rozetleri için 3 kovanın adetleri (marj/arama değişince).
+  React.useEffect(() => {
+    let alive = true;
+    Promise.all(BUCKETS.map((b) => fetchPotentialProducts({ pageIndex: 0, pageSize: 1, margin: applied.margin, search: applied.search || undefined, sort: { id: "score", desc: true }, filters: bandFilters(b) }).then((r) => r.total).catch(() => 0)))
+      .then((ts) => { if (alive) setCounts({ sellable: ts[0], maybe: ts[1], avoid: ts[2] }); });
+    return () => { alive = false; };
+  }, [applied, bandFilters]);
 
-  const openDrill = async (cat: string) => {
-    setDrillCat(cat); setDrillBusy(true); setDrillRows([]); setTopN("");
+  const load = React.useCallback(async (pageIndex: number, append: boolean) => {
+    setBusy(true);
     try {
-      const r = await fetchPotentialProducts({ pageIndex: 0, pageSize: DRILL_CAP, margin: applied.margin, category: cat, sort: { id: "score", desc: true } });
-      setDrillRows(r.rows); setDrillTotal(r.total);
-      // Daha önce ayıklandıysa o seçimi geri getir; ilk kez ise kaliteli olanları ön-seç.
-      const prev = selByCat[cat];
-      setDrillSel(new Set(prev ?? r.rows.filter(isQuality).map((p) => p.id)));
+      const r = await fetchPotentialProducts({ pageIndex, pageSize: PAGE, margin: applied.margin, search: applied.search || undefined, sort: { id: "score", desc: true }, filters: bandFilters(bucket) });
+      setTotal(r.total); setPage(pageIndex);
+      setRows((prev) => (append ? [...prev, ...r.rows] : r.rows));
     } catch { toast.error("Ürünler yüklenemedi"); }
-    finally { setDrillBusy(false); }
-  };
+    finally { setBusy(false); }
+  }, [applied, bucket, bandFilters]);
+  React.useEffect(() => { setRows([]); void load(0, false); /* sekme ya da filtre değişince baştan */ }, [tab, applied, load]);
 
-  const toggleRow = (id: string) => setDrillSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const selectTopN = (n: number) => setDrillSel(new Set(drillRows.slice(0, Math.max(0, n)).map((p) => p.id)));
-  const applyTopN = () => { const n = Number(topN); if (Number.isFinite(n) && n > 0) selectTopN(n); };
-  const selectQuality = () => setDrillSel(new Set(drillRows.filter(isQuality).map((p) => p.id)));
-  const selectNone = () => setDrillSel(new Set());
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const selectVisible = () => setSel((s) => { const n = new Set(s); rows.forEach((r) => n.add(r.id)); return n; });
+  const unselectVisible = () => setSel((s) => { const n = new Set(s); rows.forEach((r) => n.delete(r.id)); return n; });
+  const clearAll = () => setSel(new Set());
 
-  const confirmDrill = () => {
-    if (!drillCat) return;
-    setSelByCat((m) => { const n = { ...m }; if (drillSel.size) n[drillCat] = [...drillSel]; else delete n[drillCat]; return n; });
-    setDrillCat(null);
-  };
-  const clearCat = (cat: string) => setSelByCat((m) => { const n = { ...m }; delete n[cat]; return n; });
-
-  const allSelectedIds = React.useMemo(() => Object.values(selByCat).flat(), [selByCat]);
-  const selectedCatCount = Object.keys(selByCat).length;
+  const apply = () => setApplied({ margin, search: search.trim() });
+  const visibleSelected = rows.filter((r) => sel.has(r.id)).length;
 
   return (
     <div className="space-y-4">
@@ -88,111 +92,85 @@ export function VitrinKurucuClient({ initialWeights: _initialWeights }: { initia
           <SearchSelect value={mType} onChange={(v) => setMType(v as Margin["type"])} options={[{ value: "percent", label: "Yüzde (%)" }, { value: "multiplier", label: "Katına (×)" }, { value: "fixed", label: "Sabit (₺)" }]} />
         </div>
         <div className="space-y-1"><Label>Değer</Label><Input type="number" value={mValue} onChange={(e) => setMValue(e.target.value)} className="w-24" /></div>
-        <div className="space-y-1 grow"><Label>Kategori ara</Label><Input value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") setApplied({ margin, search: search.trim() }); }} placeholder="Kategori adı" /></div>
-        <Button variant="outline" onClick={() => setApplied({ margin, search: search.trim() })}>Uygula</Button>
+        <div className="space-y-1 grow"><Label>Ürün ara</Label><Input value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") apply(); }} placeholder="Ürün adı" /></div>
+        <Button variant="outline" onClick={apply}>Uygula</Button>
       </CardContent></Card>
 
-      <p className="text-xs text-muted-foreground">Karışık mağaza için birden çok kategori ayıkla; skor <strong>tahmini satılabilirlik</strong>tir (marj + veri kalitesi + stok istikrarı) — garanti satış değildir.</p>
+      <p className="text-xs text-muted-foreground">Sistem her ürünü <strong>marj + veri kalitesi + stok/fiyat istikrarı</strong> ile analiz edip kovalara ayırır ve nedenini gösterir. Skor <strong>tahmini satılabilirlik</strong>tir (arz-tarafı) — garanti satış değildir.</p>
 
-      {catBusy && cats.length === 0 ? (
-        <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="size-5 animate-spin" /></div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {cats.map((c) => {
-            const sel = selByCat[c.category]?.length ?? 0;
-            return (
-              <Card key={c.category} className={sel ? "border-primary" : ""}>
-                <CardContent className="space-y-2.5 pt-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="line-clamp-2 text-sm font-medium">{c.category}</p>
-                    <Badge variant={scoreTone(c.avgScore)}>{c.avgScore}</Badge>
-                  </div>
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span>Ürün: <span className="text-foreground">{c.productCount.toLocaleString("tr-TR")}</span></span>
-                    <span>Veri: <span className="text-foreground">%{c.avgDataQuality}</span></span>
-                    <span className="col-span-2">Potansiyel kâr: <span className="font-medium text-emerald-600">{fmtTRY(c.potentialProfit)}</span></span>
-                  </div>
-                  {sel > 0 ? (
-                    <div className="flex items-center gap-2">
-                      <Badge variant="success" className="gap-1"><Check className="size-3" />{sel} ürün seçili</Badge>
-                      <Button variant="ghost" size="sm" className="ml-auto h-7 px-2" onClick={() => openDrill(c.category)}>Düzenle</Button>
-                      <Button variant="ghost" size="icon" className="size-7" onClick={() => clearCat(c.category)} aria-label="Seçimi temizle"><X className="size-3.5" /></Button>
-                    </div>
-                  ) : (
-                    <Button variant="outline" size="sm" className="w-full" onClick={() => openDrill(c.category)}><SlidersHorizontal className="size-3.5" /> Ayıkla ve seç</Button>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-          {cats.length === 0 && !catBusy && <p className="col-span-full py-10 text-center text-sm text-muted-foreground">Kategori bulunamadı.</p>}
-        </div>
-      )}
+      <Tabs value={tab} onValueChange={(v) => setTab(v as BucketKey)}>
+        <TabsList>
+          {BUCKETS.map((b) => (
+            <TabsTrigger key={b.key} value={b.key} className="gap-1.5">
+              <b.icon className="size-3.5" /> {b.label}
+              <Badge variant={b.tone} className="ml-1 h-5 px-1.5 text-[11px]">{counts[b.key].toLocaleString("tr-TR")}</Badge>
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      {allSelectedIds.length > 0 && (
-        <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 backdrop-blur">
-          <div className="text-sm">
-            <span className="font-medium text-primary">{selectedCatCount} kategori · {allSelectedIds.length} ürün</span>
-            <span className="text-muted-foreground"> seçili — kategori ağacı + markalar tek tuşla kurulur</span>
-          </div>
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setSelByCat({})}>Tümünü temizle</Button>
-          <Button onClick={() => setBuildOpen(true)}><Store className="size-4" /> Vitrini kur</Button>
-        </div>
-      )}
-
-      {/* Ayıklama modalı */}
-      <Modal open={!!drillCat} onClose={() => setDrillCat(null)} title={drillCat ?? "Ürün ayıklama"} className="sm:max-w-3xl">
-        {drillCat && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm"><span className="font-medium text-primary">{drillSel.size}</span> / {drillRows.length} seçili{drillTotal > drillRows.length ? ` (en iyi ${drillRows.length} gösteriliyor)` : ""}</span>
+        {BUCKETS.map((b) => (
+          <TabsContent key={b.key} value={b.key} className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">{total.toLocaleString("tr-TR")} ürün · {visibleSelected} görünende seçili</span>
               <div className="ml-auto flex items-center gap-1.5">
-                <Label className="text-xs text-muted-foreground">En iyi</Label>
-                <Input type="number" value={topN} onChange={(e) => setTopN(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") applyTopN(); }} className="h-8 w-20" placeholder={String(drillSel.size || drillRows.length)} />
-                <Button variant="outline" size="sm" className="h-8" onClick={applyTopN}>Al</Button>
+                <Button variant="ghost" size="sm" className="h-8" onClick={selectVisible}>Görünenleri seç</Button>
+                <Button variant="ghost" size="sm" className="h-8" onClick={unselectVisible}>Kaldır</Button>
               </div>
             </div>
-            <div className="flex items-center gap-2 text-xs">
-              <Button variant="ghost" size="sm" className="h-7 px-2" onClick={selectQuality}>Kaliteli olanlar</Button>
-              <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => selectTopN(drillRows.length)}>Tümü</Button>
-              <Button variant="ghost" size="sm" className="h-7 px-2" onClick={selectNone}>Hiçbiri</Button>
-            </div>
-            {drillBusy ? (
+
+            {busy && rows.length === 0 ? (
               <div className="flex items-center justify-center py-16 text-muted-foreground"><Loader2 className="size-5 animate-spin" /></div>
             ) : (
-              <div className="max-h-[52vh] divide-y overflow-y-auto rounded-md border">
-                {drillRows.map((p) => {
-                  const on = drillSel.has(p.id); const weak = !isQuality(p); const img = p.images?.[0];
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {rows.map((p) => {
+                  const on = sel.has(p.id); const { pros, cons } = reasonsFor(p); const img = p.images?.[0];
                   return (
-                    <button key={p.id} type="button" onClick={() => toggleRow(p.id)}
-                      className={`flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 ${!on ? "opacity-55" : ""}`}>
+                    <button key={p.id} type="button" onClick={() => toggle(p.id)}
+                      className={`flex items-start gap-3 rounded-lg border p-2.5 text-left transition-colors hover:bg-muted/40 ${on ? "border-primary bg-primary/5" : ""}`}>
                       {img
-                        ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={img} alt="" className="size-9 shrink-0 rounded object-cover" />
-                        : <div className="flex size-9 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground"><ImageOff className="size-4" /></div>}
+                        ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={img} alt="" className="size-12 shrink-0 rounded object-cover" />
+                        : <div className="flex size-12 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground"><ImageOff className="size-4" /></div>}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-medium">{p.name ?? p.matchValue}</p>
-                        <p className={`truncate text-[11px] ${weak ? "text-amber-600" : "text-muted-foreground"}`}>
-                          skor {p.score ?? 0} · {p.priceConverted ? fmtTRY(p.priceConverted) : "fiyat yok"} · stok {p.stock ?? 0}{weak ? " · zayıf" : ""}
-                        </p>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="line-clamp-2 text-[13px] font-medium">{p.name ?? p.matchValue}</p>
+                          <Badge variant={b.tone} className="shrink-0">{p.score ?? 0}</Badge>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">{p.brand ?? "markasız"} · {p.priceConverted ? fmtTRY(p.priceConverted) : "fiyat yok"} · stok {p.stock ?? 0}</p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {cons.map((c) => <span key={c} className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-700 dark:text-amber-400">{c}</span>)}
+                          {cons.length === 0 && pros.slice(0, 2).map((c) => <span key={c} className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-400">{c}</span>)}
+                        </div>
                       </div>
-                      <span className={`flex size-5 shrink-0 items-center justify-center rounded border ${on ? "border-primary bg-primary text-primary-foreground" : "border-input"}`}>{on && <Check className="size-3.5" />}</span>
+                      <span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border ${on ? "border-primary bg-primary text-primary-foreground" : "border-input"}`}>{on && <Check className="size-3.5" />}</span>
                     </button>
                   );
                 })}
-                {drillRows.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Bu kategoride uygun ürün yok.</p>}
+                {rows.length === 0 && !busy && <p className="col-span-full py-10 text-center text-sm text-muted-foreground">Bu kovada ürün yok.</p>}
               </div>
             )}
-            <div className="flex justify-end gap-2 border-t pt-3">
-              <Button variant="outline" onClick={() => setDrillCat(null)}>Vazgeç</Button>
-              <Button onClick={confirmDrill}><Check className="size-4" /> Seçimi onayla ({drillSel.size})</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
 
-      {/* Kurulum modalı — birikmiş tüm ürünler */}
-      <Modal open={buildOpen} onClose={() => setBuildOpen(false)} title="Vitrini kur">
-        {buildOpen && <BuildStoreModal ids={allSelectedIds} margin={applied.margin} onClose={() => setBuildOpen(false)} onDone={() => { setBuildOpen(false); setSelByCat({}); void loadCats(); }} />}
+            {rows.length < total && (
+              <div className="flex justify-center">
+                <Button variant="outline" size="sm" onClick={() => void load(page + 1, true)} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Daha fazla ({(total - rows.length).toLocaleString("tr-TR")})</Button>
+              </div>
+            )}
+          </TabsContent>
+        ))}
+      </Tabs>
+
+      {sel.size > 0 && (
+        <div className="sticky bottom-3 z-10 flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 backdrop-blur">
+          <div className="text-sm">
+            <span className="font-medium text-primary">{sel.size} ürün seçili</span>
+            <span className="text-muted-foreground"> — kategori ağacı (mevcuda uyanı ekle, gerekirse genişlet) + marka + vergi otomatik</span>
+          </div>
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={clearAll}>Temizle</Button>
+          <Button onClick={() => setBuildOpen(true)}><Store className="size-4" /> İşleme başla</Button>
+        </div>
+      )}
+
+      <Modal open={buildOpen} onClose={() => setBuildOpen(false)} title="İşleme başla — WooCommerce'ye aktar">
+        {buildOpen && <BuildStoreModal ids={[...sel]} margin={applied.margin} onClose={() => setBuildOpen(false)} onDone={() => { setBuildOpen(false); setSel(new Set()); void load(0, false); }} />}
       </Modal>
     </div>
   );
