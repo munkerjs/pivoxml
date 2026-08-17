@@ -19,6 +19,37 @@ test("slugify", () => {
   expect(applyTransform("Çelik Şişe Ürünü", "slugify")).toBe("celik-sise-urunu");
 });
 
+// REGRESYON (#6): num() binlik-ayraç bilir → "12.500,00" artık 12.5'e çökmez (eskiden 1000× fiyat hatası).
+// money PARAMETRESİ: para/adet alanlarında (money=true) tek-ayraç+3hane binliktir; iki-ayraçlı biçim money'den bağımsız.
+test("numeric transforms — iki-ayraçlı biçim (money'den bağımsız)", () => {
+  // İki farklı ayraç → son ondalık, diğeri binlik: kesin, money gerekmez
+  expect(applyTransform("1.234,56", "to_int")).toBe("1234");
+  expect(applyTransform("12.500,00", "to_int")).toBe("12500");
+  expect(applyTransform("1.234,56", "to_float")).toBe("1234.56");
+  expect(applyTransform("1,234.56", "to_float")).toBe("1234.56"); // ABD biçimi
+  // Kuruşlu tek-virgül değer to_int ile kesilir (beklenen), 1000×'e çökmez
+  expect(applyTransform("199,90", "to_int")).toBe("199");
+  expect(applyTransform("199,90", "round2")).toBe("199.9");
+  expect(combineValues(["1.250,00", "2.750,50"], "sum")).toBe("4000.5");
+});
+
+// PARA/ADET alanı (money=true): tek-ayraç + 3 haneli grup BİNLİK'tir ("12.500,00"→12500, "25.000"→25000).
+test("numeric transforms — money=true tek-ayraç binlik (price/stock)", () => {
+  expect(applyTransform("25.000", "to_int", true)).toBe("25000");
+  expect(applyTransform("1.500", "to_int", true)).toBe("1500");
+  expect(applyMultiValue(["1.500", "2.000"], "sum", true)).toBe("3500");
+  expect(combineValues(["1.250", "2.750"], "sum", "", true)).toBe("4000"); // money 4. argüman (3. = separator)
+});
+
+// PARA-DIŞI alan (money=false, VARSAYILAN): ağırlık/en/boy "1.500" = 1.5 (ondalık) KORUNUR — 1000× bozulma yok.
+test("numeric transforms — money=false tek-ayraç ondalık korunur (ağırlık/ölçü)", () => {
+  expect(applyTransform("1.500", "to_float")).toBe("1.5");   // 1.5 kg, 1500 DEĞİL
+  expect(applyTransform("2.750", "to_float")).toBe("2.75");
+  expect(applyTransform("0.500", "to_float")).toBe("0.5");
+  expect(applyTransform("2,750", "to_float")).toBe("2.75");  // virgül de ondalık kalır
+  expect(applyMultiValue(["1.500", "2.000"], "sum")).toBe("3.5"); // 1.5+2.0
+});
+
 test("multi-value strategies", () => {
   expect(applyMultiValue(["a", "b", "c"], "first")).toBe("a");
   expect(applyMultiValue(["a", "b", "c"], "last")).toBe("c");

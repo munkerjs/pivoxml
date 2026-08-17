@@ -307,7 +307,10 @@ export async function bulkUpdateVolatileIfExists(
     const res = await tx.execute(sql`
       update feed_products p set
         price = coalesce(v.price, p.price),
-        price_converted = coalesce(v.price_converted, p.price_converted),
+        -- price DEĞİŞTİYSE price_converted ONA BAĞLANIR (tam-yol semantiği): yeni price + kur-yok durumunda
+        -- v.price_converted null yazılır → propagate fx_rate'i son geçerli m.fx_rate'ten KORUR. Aksi halde eski
+        -- conv + yeni price → fx_rate=eskiConv/yeniPrice (yanlış) türetilip TL satış fiyatı donardı.
+        price_converted = case when v.price is not null then v.price_converted else coalesce(v.price_converted, p.price_converted) end,
         stock = coalesce(v.stock, p.stock),
         last_seen_run_id = ${runId}::uuid,
         removed_at = null,

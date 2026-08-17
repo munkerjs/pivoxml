@@ -388,7 +388,10 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
   if (want("shortDescription")) body.short_description = msc.shortDescription ?? "";
   if (want("price")) {
     body.regular_price = regular.toFixed(2);
-    const pct = parseFloat(s.salePercent) || 0;
+    // İndirim yüzdesi [0,100) DIŞINDA (yanlış giriş 100/150…) → sale_price 0/negatif olur: Woo ya bedavaya
+    // satar ya PUT'u 400'ler (fiyat+stok da bloke). Geçersiz yüzde → indirim uygulama.
+    const pctRaw = parseFloat(s.salePercent) || 0;
+    const pct = pctRaw > 0 && pctRaw < 100 ? pctRaw : 0;
     if (s.saleEnabled && pct > 0) {
       body.sale_price = (regular * (1 - pct / 100)).toFixed(2);
       if (s.saleFrom) body.date_on_sale_from = new Date(s.saleFrom).toISOString();

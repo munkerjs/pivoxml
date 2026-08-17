@@ -1,7 +1,7 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
 import { Worker } from "bullmq";
 import * as cron from "cron-parser";
-import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
+import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
 import { syncChannelOrders } from "../src/lib/orders/sync";
 import { sendTemplateMail } from "../src/lib/mail-send";
@@ -16,7 +16,7 @@ import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/
 import { runVisibilityTarget } from "../src/lib/aiVisibility/runEngine";
 import { MANUAL_SYNC_QUEUE, enqueueManualSync, type ManualSyncJob } from "../src/lib/manualSync/queue";
 import { runManualSync } from "../src/lib/manualSync/run";
-import { syncManyPublished } from "../src/lib/msc/publishCore";
+import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
@@ -153,6 +153,8 @@ let lastSubMailCron = 0; // abonelik hatırlatma mailleri (6 saatte bir)
 let lastOrderSyncCron = 0; // sipariş havuzu senkronu (30 dakikada bir)
 let lastSiteDrain = 0; // site senkron boşaltma (5 dakikada bir)
 let siteDrainRunning = false; // drain uzun sürerse üst üste binmesin
+let lastMpReconcile = 0; // pazaryeri batch-durum uzlaştırma (5 dakikada bir)
+let mpReconcileRunning = false; // reconcile uzun sürerse üst üste binmesin
 // Zamanlayıcı: her dakika, zamanı gelen aktif-zamanlı feed'leri kuyruğa at.
 setInterval(async () => {
   try {
@@ -312,6 +314,29 @@ setInterval(async () => {
           console.log(`[site-drain] ${pending.length} bekleyen yayın işlendi (${sent} gönderildi, ${fail} hata)`);
         } catch (e) { console.error("[site-drain]", (e as Error).message); }
         finally { siteDrainRunning = false; }
+      })();
+    }
+
+    // Pazaryeri batch-durum uzlaştırma (5 dk): gönderilen ama sonucu doğrulanmamış Trendyol/HB/N11 batch'lerini
+    // getBatchStatus ile kontrol et. FAILED batch (kabul edildi ama uygulanmadı) sessizce "senkronlandı"
+    // kalmasın → last_synced sıfırlanıp yeniden gönderilir; done → izleme bırakılır. (Woo yaz-doğrula'nın
+    // pazaryeri karşılığı.)
+    if (!mpReconcileRunning && now.getTime() - lastMpReconcile >= 5 * 60_000) {
+      lastMpReconcile = now.getTime(); mpReconcileRunning = true;
+      (async () => {
+        try {
+          const open = await listOpenMpBatchPublications(400);
+          if (open.length === 0) return;
+          const byTenant = new Map<string, typeof open>();
+          for (const p of open) byTenant.set(p.tenantId, [...(byTenant.get(p.tenantId) ?? []), p]);
+          let conf = 0, fail = 0, pend = 0, exp = 0;
+          for (const [tid, rows] of byTenant) {
+            try { const r = await reconcileMarketplaceBatches(tid, rows); conf += r.confirmed; fail += r.failed; pend += r.pending; exp += r.expired; }
+            catch (e) { console.error("[mp-reconcile]", tid, (e as Error).message); }
+          }
+          console.log(`[mp-reconcile] ${open.length} açık batch (${conf} teyit, ${fail} başarısız→yeniden, ${pend} beklemede, ${exp} yaş-sınırı)`);
+        } catch (e) { console.error("[mp-reconcile]", (e as Error).message); }
+        finally { mpReconcileRunning = false; }
       })();
     }
 

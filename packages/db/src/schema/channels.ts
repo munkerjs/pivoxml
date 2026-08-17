@@ -69,6 +69,9 @@ export const mscPublications = pgTable("msc_publications", {
   // Pazaryeri yayını: kategori nitelikleri (Trendyol attributes payload'ı), son batch id, kargo firması.
   mpAttributes: jsonb("mp_attributes").$type<{ attributeId: number; attributeValueId?: number; customAttributeValue?: string }[]>(),
   mpBatchId: text("mp_batch_id"),
+  // Son pazaryeri batch'inin gönderim zamanı → worker reconcile'da YAŞ sınırı: durumu (done/failed) çok uzun
+  // (>45 dk) çözülemeyen batch (ör. sağlayıcı sorgu ucu id'yi tanımıyor) izlemeden düşürülür (sızıntı önlenir).
+  mpBatchAt: timestamp("mp_batch_at", { withTimezone: true }),
   cargoCompanyId: integer("cargo_company_id"),
   mpShipmentTemplate: text("mp_shipment_template"), // n11: satıcı panelindeki teslimat şablonu ADI (kargo id yerine)
   mpMaxStock: integer("mp_max_stock"), // pazaryerine gönderilecek maksimum stok (Trendyol 20000 limiti; null=sınırsız→hard cap)

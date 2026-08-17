@@ -3,7 +3,7 @@
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
 import {
   getChannelCredentials, getChannel, getMasterStockCard, getPublication, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
-  clearPublicationPending, bumpPublicationSyncAttempt,
+  clearPublicationPending, bumpPublicationSyncAttempt, markPublicationBatchFailed, markPublicationBatchDone,
   type PricingRuleRow, type ChannelCredentials, type MscRow, type PublicationRow,
 } from "@velocity/db";
 
@@ -200,7 +200,13 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // "Ek Kargo Ücreti" seçiliyse gider. null/varsayılan (yalnız fiyat+stok) → GİTMEZ; müşterinin SmartStore'daki
     // kendi ek nakliye değeri seçilmedikçe ezilmez. (SmartStore'a özel; Woo'da ek kargo fiyata gömülür.)
     const wantExtraShipping = Array.isArray(uf) && uf.includes("additionalShipping");
-    if (!wantPrice && !wantStock && !wantExtraShipping) { await clearDead(); continue; }
+    // İçerik-yalnız yayın (kullanıcı Fiyat+Stok'u kapatıp yalnız name/images/description/meta seçti):
+    // Woo içerik push'u ERKEN-ÇIKIŞLA düşmesin — aksi hâlde feed'in değiştirdiği ad/görsel siteye HİÇ
+    // gitmez ve clearDead bekleyen içerik işaretini de siler. MP/SmartStore içerik göndermez → onlar için
+    // eski davranış (yalnız fiyat/stok/ek-kargo yoksa çık); wooContentPending yalnız Woo'da true olur.
+    const wooContentPending = c.type !== "smartstore" && !isMarketplace(c.type)
+      && (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
+    if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending) { await clearDead(); continue; }
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) { await clearDead(); continue; }
@@ -215,8 +221,16 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         const r = await getMarketplaceAdapter(c.type).updatePriceStock(c, [item]);
         if (r.ok) {
           updated++;
+          // r.ok = batch KABUL edildi (2xx + batchId); fiyat/stok UYGULAMASI asenkron olup sonra FAILED
+          // olabilir (ürün pasif/arşiv, fiyat-bandı/buybox ihlali, format hatası). Optimistik olarak last_synced
+          // yazıp pending temizliyoruz (drain aynı değeri tekrar POST edip batch SELİ üretmesin) AMA:
+          //  • keepAttempts: syncAttempts'i SIFIRLAMA — reconcile-fail +1'leri birikip backoff büyüsün (kalıcı-
+          //    hatalı üründe her ~15 dk'da bir sonsuz resend olmasın; done olunca markPublicationBatchDone 0'lar).
+          //  • batchId + batchAt KAYDET → worker reconcile getBatchStatus ile sonucu doğrular (yaz-doğrula'nın
+          //    pazaryeri karşılığı): done→teyit, failed→sıfırla+yeniden-kuyruk, uzun-pending→yaş sınırıyla düş.
           await setPublicationSynced(tid, pub.id, item.salePrice ?? null, item.quantity ?? null).catch(() => {});
-          await clearPublicationPending(tid, pub.id, pend).catch(() => {});
+          await clearPublicationPending(tid, pub.id, pend, { keepAttempts: true }).catch(() => {});
+          if (r.batchId) await setPublicationResult(tid, pub.id, { mpBatchId: r.batchId, mpBatchAt: new Date() }).catch(() => {});
           // Geçmiş'e YALNIZ fiyat/stok gerçekten değiştiyse yaz (force tam-senkron aynı değeri loglamaz).
           if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {}); }
         } else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); }
@@ -264,8 +278,13 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     const body: Record<string, unknown> = {};
     if (wantPrice) {
       body.regular_price = regular.toFixed(2);
+      // İndirim yüzdesi [0,100) DIŞINDA ise sale_price 0/negatif olur: Woo ya ürünü bedavaya satar ya da
+      // PUT'u 400'ler — 400 durumunda regular_price+stok AYNI gövdede olduğundan o ürünün fiyat VE stok
+      // güncellemesi hiç uygulanmaz ve her retry aynı bozuk değerle 400 alır (kalıcı bloke). Geçersiz
+      // yüzde (yanlış giriş: 100/150…) → indirim UYGULAMA (boş sale_price gönder).
       const pct = parseFloat(pub.salePercent ?? "") || 0;
-      body.sale_price = pub.saleEnabled && pct > 0 ? (regular * (1 - pct / 100)).toFixed(2) : "";
+      const validPct = pct > 0 && pct < 100 ? pct : 0;
+      body.sale_price = pub.saleEnabled && validPct > 0 ? (regular * (1 - validPct / 100)).toFixed(2) : "";
     }
     const wooQty = channelStock(msc, pub.manualStock);
     // stock_status AÇIKÇA gönderilir (WC qty=0'da durumu her zaman çevirmez; tema stok sayısını gizlediğinden
@@ -328,7 +347,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         // yük altında 200 deyip fiyatı işlemeyebilir. 2026-07-13/14 fırtınasında (83K istek/gün) tam
         // bu yaşandı: last_synced=61.31 yazıldı, sitede 62.30 kaldı; alreadySynced de "değişmedi"
         // deyip sapmayı SONSUZA DEK korudu. Bu yüzden yanıt gövdesi artık okunup doğrulanıyor.
-        const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown } | null;
+        const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown; stock_quantity?: unknown } | null;
         if (!j || typeof j !== "object" || j.id == null) {
           // Sahte 200: gövde Woo ürünü değil → başarı SAYMA, last_synced YAZMA → sonraki senkron
           // yeniden dener (kendini onarır). Backoff sayesinde bozuk hedef 5dk→…→5sa aralıklarla denenir.
@@ -337,14 +356,22 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: "Woo 2xx döndü ama yanıt ürün JSON'u değil (WAF/redirect/bakım sayfası?) — senkron sayılmadı, yeniden denenecek" }]).catch(() => {});
         } else {
           const applied = parseFloat(String(j.regular_price ?? ""));
-          const mismatch = wooPriceToSync != null && Number.isFinite(applied) && Math.abs(applied - wooPriceToSync) >= 0.01;
+          const priceMismatch = wooPriceToSync != null && Number.isFinite(applied) && Math.abs(applied - wooPriceToSync) >= 0.01;
+          // STOK yaz-doğrula (fiyatla SİMETRİK): Woo 200 dönüp stoğu uygulamazsa (WAF/cache/yük — fiyat
+          // için 3+ kez loglanmış aynı koşul) yalnız fiyat kontrol edilseydi mismatch=false çıkıp pending
+          // temizlenir, alreadySynced stoğu bir daha GÖNDERMEZ → sapma kalıcı (aşırı satış / satış kaybı).
+          // Woo PUT yanıtı stock_quantity'yi döndürür; salt-fiyat değişiminde stok body'de yoksa (wantStock
+          // false) doğrulama atlanır.
+          const appliedStock = Number(j.stock_quantity);
+          const stockMismatch = wantStock && Number.isFinite(appliedStock) && appliedStock !== wooQty;
+          const mismatch = priceMismatch || stockMismatch;
           updated++;
           // Sapmada last_synced'e GÖNDERİLEN değil Woo'nun GERÇEKTEN kaydettiği fiyat yazılır
           // (alreadySynced "değişmedi" diyemez) ve işaret KALIR + backoff büyür (ensurePending:
           // priming'ten gelindiyse pending boş olabilirdi; o zaman tek denemede kuyruğun dışına
           // düşer, "uygulanana kadar dene" vaadi kırılırdı). Uygulamayan siteye istekler
           // 5dk→…→5sa aralıkla sürer — sonsuz spam yok, vazgeçme de yok.
-          await setPublicationSynced(tid, pub.id, mismatch ? applied : wooPriceToSync, wantStock ? wooQty : null).catch(() => {});
+          await setPublicationSynced(tid, pub.id, priceMismatch ? applied : wooPriceToSync, wantStock ? (stockMismatch ? appliedStock : wooQty) : null).catch(() => {});
           // Görsel gönderildiyse medya defteri HER durumda (fiyat SAPMASINDA bile) güncellenir: Woo her
           // PUT'ta harici görselleri yeniden indirip YENİ attachment üretir; defter güncellenmezse mismatch
           // yolunda her backoff denemesi galerinin tam bir kopyasını WP medyaya bırakır (L5). newMediaIds
@@ -359,7 +386,10 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           }
           if (mismatch) {
             await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true }).catch(() => {});
-            await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo fiyatı uygulamadı: gönderilen ${wooPriceToSync}, sitede kalan ${applied} — aralıklı yeniden denenecek` }]).catch(() => {});
+            const notes: string[] = [];
+            if (priceMismatch) notes.push(`fiyat gönderilen ${wooPriceToSync}, sitede kalan ${applied}`);
+            if (stockMismatch) notes.push(`stok gönderilen ${wooQty}, sitede kalan ${appliedStock}`);
+            await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo uygulamadı (${notes.join("; ")}) — aralıklı yeniden denenecek` }]).catch(() => {});
           } else {
             await clearPublicationPending(tid, pub.id, pend).catch(() => {});
             if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {}); }
@@ -373,7 +403,18 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             }
           }
         }
-      } else if (r.status === 404) { await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
+      } else if (r.status === 404) {
+        // 404 İKİ ayrı şey olabilir: (a) ÜRÜN sitede silinmiş (woocommerce_rest_product_invalid_id /
+        // rest_post_invalid_id) → yayından düşür; (b) SİTE-GENELİ 404 (rest_no_route: WooCommerce eklentisi
+        // devre-dışı / REST route bozuk) → GEÇİCİ. Gövdedeki hata koduna bakmadan koşulsuz draft'lamak,
+        // eklenti birkaç dakika kapalıyken o turda senkronlanan TÜM katalogu yayından düşürürdü (wooProductId
+        // null → sonraki senkron atlar → kendiliğinden geri gelmez). Ürün-düzeyi değilse → backoff'la beklet,
+        // wooProductId'yi KORU, draft'lama (feed tarafındaki katalog-silme guard'ıyla simetrik).
+        const eb404 = await r.text().catch(() => "");
+        const productLevel = /woocommerce_rest_product_invalid_id|rest_post_invalid_id/.test(eb404);
+        if (productLevel) { await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
+        else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo 404 (site-geneli? WooCommerce REST route yok) — yayın korundu, yeniden denenecek: ${eb404.replace(/\s+/g, " ").slice(0, 160)}` }]).catch(() => {}); }
+      }
       else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); const eb = await r.text().catch(() => ""); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}: ${eb.replace(/\s+/g, " ").slice(0, 220)}` }]).catch(() => {}); }
     } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
   }
@@ -390,11 +431,14 @@ export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ 
     if (!c) continue;
     try {
       if (isMarketplace(c.type)) {
-        // Pazaryeri: stoğu 0'a çek (ürünü silme), yayını removed işaretle.
-        if (pub.externalSku) {
-          await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
-          await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "stock-zero", quantity: 0, source: "feed-sync", note: "Ürün XML'den kaldırıldı" }]).catch(() => {});
-        }
+        // Pazaryeri: stoğu 0'a çek (ürünü silme). YALNIZ çağrı başarılıysa "removed" işaretle — aksi hâlde
+        // yayın 'removed' olunca listPublishedMscsRemovedFromFeed onu bir daha SEÇMEZ, sıfırlama asla
+        // yeniden denenmez (pazaryerinde bayat stokla satış sürer/oversell). Başarısızsa non-removed bırak →
+        // sonraki feed turu (fp.removedAt hâlâ dolu) tekrar dener.
+        if (!pub.externalSku) continue;
+        const res = await getMarketplaceAdapter(c.type).updatePriceStock(c, [{ barcode: pub.externalSku, quantity: 0 }]);
+        if (!res.ok) continue;
+        await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "stock-zero", quantity: 0, source: "feed-sync", note: "Ürün XML'den kaldırıldı" }]).catch(() => {});
         await setPublicationResult(tid, pub.id, { status: "removed" });
         count++;
         continue;
@@ -404,9 +448,11 @@ export async function markRemovedOnSites(tid: string, mscId: string): Promise<{ 
         const id = pub.wooProductId!;
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify({ StockQuantity: 0, Published: true }) });
         if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
+        if (!(r.ok || r.status === 204)) continue; // sıfırlama UYGULANMADI (5xx/WAF) → 'removed' YAPMA, sonraki turda yeniden dene
       } else {
         const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify({ manage_stock: true, stock_quantity: 0 }) });
         if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
+        if (!r.ok) continue; // stok 0 uygulanmadı (5xx/WAF sahte-yanıt) → 'removed' YAPMA, sonraki feed turunda yeniden dene
       }
       // Ürünü SİLMEDEN yalnız yayın durumunu "removed" yap (wooProductId korunur).
       await setPublicationResult(tid, pub.id, { status: "removed" });
@@ -435,4 +481,52 @@ export async function syncManyPublished(
     if (onProgress) { try { await onProgress({ done: i + 1, total, updated, failed, changed, currentName }); } catch { /* ilerleme best-effort */ } }
   }
   return { products: total, updated, failed, changed };
+}
+
+/** Bir batch'in durumu bu süreden uzun (dk) çözülemezse izlemeden düşürülür — sağlayıcı sorgu ucu batch id'yi
+ *  tanımıyorsa (ör. Hepsiburada fiyat/stok id'si ürün-durum ucunda çözülmez) sonsuz sorgu/sızıntıyı önler. */
+const MP_BATCH_MAX_AGE_MS = 45 * 60_000;
+
+/** Açık (gönderilmiş ama sonucu doğrulanmamış) pazaryeri batch'lerini uzlaştırır (worker reconcile pass).
+ *  getBatchStatus ile: done&&failed=0 → teyit (batchId temizle + attempts=0); failed → last_synced sıfırla +
+ *  pending + backoff (+1) + hata logu; pending → yaş sınırına kadar bırak, aşınca izlemeyi bırak (optimistik
+ *  değer korunur). TÜM batch-id yazımları CAS'li (markPublicationBatch*): reconcile beklerken drain yeni bir
+ *  batch bastıysa eskisinin sonucu YENİsinin izlemesini EZMEZ. rows: listOpenMpBatchPublications tek-tenant dilimi. */
+export async function reconcileMarketplaceBatches(
+  tid: string, rows: { pubId: string; mscId: string; channelId: string; mpBatchId: string; externalSku: string | null; mpBatchAt: Date | null }[],
+): Promise<{ confirmed: number; failed: number; pending: number; expired: number }> {
+  let confirmed = 0, failed = 0, pending = 0, expired = 0;
+  const ageMs = (at: Date | null) => (at ? Date.now() - new Date(at).getTime() : Infinity);
+  for (const row of rows) {
+    const c = await getChannelCredentials(tid, row.channelId);
+    // Kanal çözülemedi/pazaryeri değil/pasif → izlemeyi bırak (CAS'li), aksi hâlde sonsuz seçilir.
+    if (!c || !isMarketplace(c.type)) { await markPublicationBatchDone(tid, row.pubId, row.mpBatchId).catch(() => {}); continue; }
+    let res: { status: "pending" | "done" | "failed"; total: number; failed: number; errors: string[] } | null = null;
+    try { res = await getMarketplaceAdapter(c.type).getBatchStatus(c, row.mpBatchId); }
+    catch { res = null; } // geçici sorgu hatası → pending gibi ele al (yaş sınırı yine de uygulanır)
+    // "Çözüldü" = pending değil (done ya da failed). BAŞARISIZLIK sinyali res.failed>0 (öğe düzeyi) YA DA
+    // status="failed" (tüm-görev reddi) — sağlayıcılar farklı kodluyor: Trendyol/HB failed>0'ı status:"failed"
+    // içine katlar; N11 ise SKU reddinde {status:"done", failed:1} döndürür. Bu yüzden dallanma res.failed>0
+    // üzerinden yapılır — aksi halde N11 SKU-hatası ne confirmed ne failed olup 45dk sonra 'başarı varsayılıp'
+    // sessizce sapardı (yanlış fiyat/stok pazaryerinde kalır).
+    const resolved = !!res && res.status !== "pending";
+    if (resolved && res!.status === "done" && res!.failed === 0) {
+      confirmed++;
+      await markPublicationBatchDone(tid, row.pubId, row.mpBatchId).catch(() => {}); // teyit → izlemeyi bırak + attempts=0
+    } else if (resolved && (res!.failed > 0 || res!.status === "failed")) {
+      // FAILED (status="failed" YA DA done ama failed>0): gönderilen fiyat/stok UYGULANMADI. Yeniden gönderilmek
+      // üzere sıfırla (backoff büyür — keepAttempts sayesinde +1'ler birikir). CAS: daha yeni batch geldiyse dokunma.
+      failed++;
+      await markPublicationBatchFailed(tid, row.pubId, row.mpBatchId).catch(() => {});
+      await insertSyncLogs(tid, [{ channelId: row.channelId, mscId: row.mscId, sku: row.externalSku ?? "", action: "error", source: "feed-sync", note: `Pazaryeri batch başarısız (${res!.failed}/${res!.total}) — yeniden denenecek: ${(res!.errors ?? []).slice(0, 3).join(" | ").slice(0, 240)}` }]).catch(() => {});
+    } else if (ageMs(row.mpBatchAt) > MP_BATCH_MAX_AGE_MS) {
+      // Uzun süredir çözülemeyen (pending/hata/durumu tanınmayan) batch → izlemeyi bırak (optimistik değer kalır).
+      expired++;
+      await markPublicationBatchDone(tid, row.pubId, row.mpBatchId).catch(() => {});
+      await insertSyncLogs(tid, [{ channelId: row.channelId, mscId: row.mscId, sku: row.externalSku ?? "", action: "error", source: "feed-sync", note: "Pazaryeri batch durumu 45 dk içinde doğrulanamadı — izleme bırakıldı (gönderilen değer varsayıldı)." }]).catch(() => {});
+    } else {
+      pending++; // henüz genç + hâlâ pending/geçici hata → sonraki turda tekrar sorgula
+    }
+  }
+  return { confirmed, failed, pending, expired };
 }

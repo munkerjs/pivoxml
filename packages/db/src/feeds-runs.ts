@@ -160,6 +160,22 @@ export async function getLastSuccessfulReadCount(tenantId: string, feedId: strin
   });
 }
 
+/** Son N BAŞARILI turun EN BÜYÜK okuma sayısı — katalog-silme guard'ının tabanı. Neden max(son N) yerine
+ *  yalnız son başarılı DEĞİL: büyük düşüş turu "success" bittiğinden (fiyat/stok yine yayılsın diye), yalnız-son
+ *  taban bir sonraki tur düşük değere ÇÖKER ve koruma 1 turdan sonra biter → tedarikçi 2+ tur boyunca kısmi
+ *  (truncated) dönerse 2. turda katalog yanlışlıkla kaldırılıp sitede stok sıfırlanırdı. max(son N) ile koruma
+ *  ~N tur sürer (geçici kesinti tamamen korunur); N tur boyunca DÜŞÜK kalırsa (gerçek kalıcı daralma) taban
+ *  doğal olarak düşer ve kaldırma devreye girer — sınırlı, kendini onaran koruma. */
+export async function getRecentMaxSuccessReadCount(tenantId: string, feedId: string, lastN = 5): Promise<number | null> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ readCount: schema.feedRuns.readCount }).from(schema.feedRuns)
+      .where(and(eq(schema.feedRuns.feedId, feedId), eq(schema.feedRuns.status, "success")))
+      .orderBy(desc(schema.feedRuns.startedAt)).limit(lastN);
+    const counts = rows.map((r) => r.readCount).filter((n): n is number => typeof n === "number");
+    return counts.length ? Math.max(...counts) : null;
+  });
+}
+
 export interface RunEventFilters {
   type?: string; productName?: string; sku?: string; currency?: string; stockUnit?: string; vat?: string;
 }

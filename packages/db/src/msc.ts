@@ -81,12 +81,14 @@ export async function mscFinanceSummary(tenantId: string): Promise<MscFinanceSum
       ), c as (
         select
           cost_foreign * fx as net_cost_try,
+          -- Sabit (fixed) marj TL cinsindendir → ×fx yapılMAZ (yoksa dövizli üründe +100₺ → +100×kur şişerdi).
+          -- percent/multiplier birimsizdir, dövize uygulanıp ×fx ile TL'ye çevrilir; fixed dövize eklenmez, TL'de eklenir.
           (case margin_type
-            when 'percent'    then (cost_foreign*(1+sup/100)) * (1 + mv/100)
-            when 'fixed'      then (cost_foreign*(1+sup/100)) + mv
-            when 'multiplier' then (case when mv=0 then cost_foreign*(1+sup/100) else (cost_foreign*(1+sup/100))*mv end)
-            else (cost_foreign*(1+sup/100))
-          end) * fx as sale_exvat_try,
+            when 'percent'    then (cost_foreign*(1+sup/100)) * (1 + mv/100) * fx
+            when 'fixed'      then (cost_foreign*(1+sup/100)) * fx + mv
+            when 'multiplier' then (case when mv=0 then cost_foreign*(1+sup/100) else (cost_foreign*(1+sup/100))*mv end) * fx
+            else (cost_foreign*(1+sup/100)) * fx
+          end) as sale_exvat_try,
           extra, stock, min_stock
         from p
       )
@@ -207,7 +209,10 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
         FROM master_stock_cards WHERE feed_id = ${feedId} ${beforeFilter}
       ), upd AS (
         UPDATE master_stock_cards m SET
-          list_price = p.price,
+          -- list_price KORUMASI (fx_rate/stok/görsel gibi): tedarikçi geçici 0/boş/sayısal-olmayan fiyat
+          -- gönderirse (numStrOrNull null=0'a düşer; "Arayınız"/"Tükendi") canlı ürünü ₺0 yapmasın → son
+          -- geçerli fiyatı KORU. Hiçbir gerçek ürünün liste fiyatı 0/negatif değildir.
+          list_price = CASE WHEN p.price IS NULL OR p.price::numeric <= 0 THEN m.list_price ELSE p.price END,
           cost_currency = COALESCE(p.currency, 'TRY'),
           -- Kur bulunamazsa (price_converted boş/0) fx_rate'i 1'e DÜŞÜRME: dövizli ürünü TRY sanıp
           -- satış fiyatını ~kur katı düşürürdü. Son geçerli kuru KORU (m.fx_rate). TRY ürünlerde 1.
@@ -850,12 +855,12 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
  * Seçili havuz ürünlerini toplu MSC'ye çevirir (soru sormadan, mirasla).
  * Zaten MSC'si olanlar atlanır. Fiyat/stok kural bazlı canlı güncellenecek; taslak olarak published=true.
  */
-export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[], targetMargin?: { type: MscMarginType; value: number }): Promise<{ created: number; skipped: number; mscIds: string[] }> {
-  if (productIds.length === 0) return { created: 0, skipped: 0, mscIds: [] };
+export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[], targetMargin?: { type: MscMarginType; value: number }): Promise<{ created: number; skipped: number; skippedNoRate: number; mscIds: string[] }> {
+  if (productIds.length === 0) return { created: 0, skipped: 0, skippedNoRate: 0, mscIds: [] };
   return withTenant(tenantId, async (tx) => {
     const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers, msc = schema.masterStockCards;
     const products = await tx.select().from(fp).where(inArray(fp.id, productIds));
-    if (products.length === 0) return { created: 0, skipped: 0, mscIds: [] };
+    if (products.length === 0) return { created: 0, skipped: 0, skippedNoRate: 0, mscIds: [] };
     const existing = await tx.select({ src: msc.sourceFeedProductId }).from(msc).where(inArray(msc.sourceFeedProductId, productIds));
     const done = new Set(existing.map((e) => e.src));
     // Feed → supplier eşlemesi + feed/tedarikçi varsayılan marjı + iskonto ayarı
@@ -868,7 +873,19 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
     const feedDiscounts = new Map(feeds.map((f) => [f.id, f.discountsEnabled]));
     const supMargin = new Map(sups.map((s) => [s.id, s.margin]));
 
-    const values = products.filter((p) => !done.has(p.id)).map((p) => {
+    // FX GUARD: dövizli (currency != TRY) ama dönüşümü (price_converted) boş/0 olan ürün için fx_rate="1"
+    // yazılırsa costCurrency=USD/EUR + list_price=döviz tutarı kalır → computeMscPricing döviz tutarını TL
+    // sanıp satış fiyatını ~1/kur'a düşürür (zararına satış). Böyle ürünün kartını AÇMA; kur gelince (feed
+    // yeniden çalışıp priceConverted dolunca) yeniden denenir. (propagate'teki 'son geçerli kuru koru'
+    // düzeltmesi yalnız MEVCUT kartı korur; ilk oluşturmada simetrik koruma buydu.)
+    const skippedNoRate: string[] = [];
+    const values = products.filter((p) => {
+      if (done.has(p.id)) return false;
+      const foreign = !!p.currency && p.currency !== "TRY";
+      const conv = parseFloat(p.priceConverted ?? "");
+      if (foreign && !(conv > 0)) { skippedNoRate.push(p.id); return false; }
+      return true;
+    }).map((p) => {
       const supplierId = feedSupplier.get(p.feedId) ?? p.supplierId ?? null;
       // Marj: önce feed'in kendi marjı, yoksa tedarikçi marjı.
       const margin = feedMargin.get(p.feedId) ?? (supplierId ? supMargin.get(supplierId) ?? null : null) ?? null;
@@ -899,7 +916,7 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
       const inserted = await tx.insert(msc).values(values as (typeof schema.masterStockCards.$inferInsert)[]).returning({ id: msc.id });
       mscIds = inserted.map((r) => r.id);
     }
-    return { created: values.length, skipped: products.length - values.length, mscIds };
+    return { created: values.length, skipped: products.length - values.length, skippedNoRate: skippedNoRate.length, mscIds };
   });
 }
 
@@ -1009,6 +1026,9 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
     const useDiscounts = feed?.discountsEnabled ?? true;
     const price = parseFloat(p.price ?? ""), conv = parseFloat(p.priceConverted ?? "");
     const foreign = !!p.currency && p.currency !== "TRY";
+    // FX GUARD (bkz. bulkCreateMscFromProducts): dövizli ama dönüşümü boş/0 ürünü bağlarsak fx_rate="1"
+    // yazılır → kart maliyetin ~1/kur'una yayınlanır (zararına satış). Kur gelene dek bağlamayı reddet.
+    if (foreign && !(conv > 0)) return { ok: false, error: `Bu ürünün ${p.currency} dönüşümü (price_converted) boş — bağlanırsa kart, kur "1" varsayılıp maliyetin ~1/kur'una yayınlanır (zararına satış). Feed yeniden çalışıp kur dolunca tekrar deneyin.` };
     const fxRate = foreign && price > 0 && conv > 0 ? (conv / price).toFixed(6) : "1";
     await tx.update(msc).set({
       feedId: p.feedId, supplierId, sourceFeedProductId: p.id,

@@ -246,7 +246,11 @@ export async function listPublishedMscsRemovedFromFeed(tenantId: string, feedId:
       .where(and(
         eq(m.feedId, feedId),
         isNotNull(fp.removedAt),
-        isNotNull(p.wooProductId),
+        // Woo/SmartStore (wooProductId) VE pazaryeri (externalSku) yayınlarını KAPSA — yalnız-pazaryeri ürün
+        // feed'den kalkınca markRemovedOnSites çağrılmıyordu (stok sitede kalıp aşırı satış). Kardeş sorgularla
+        // (listUnsyncedPublishedMscIdsByFeed / listPublishedMscIdsByFeed) simetrik. markRemovedOnSites zaten
+        // externalSku ile pazaryeri stoğunu 0'lar.
+        or(isNotNull(p.wooProductId), ne(p.externalSku, "")),
         ne(p.status, "removed"),
       ));
     return rows as { id: string; name: string }[];
@@ -373,10 +377,16 @@ export async function markPublicationsPendingSync(tenantId: string, mscIds: stri
  * P2'yi işleyip YENİ pending_at basar; drain koşulsuz temizleseydi P2'nin işareti silinir ve
  * yeni fiyat ürün bir daha değişene dek siteye HİÇ gitmezdi. CAS'te eski damga uyuşmaz →
  * işaret kalır → P2 sonraki turda gider. Başarılı temizlikte backoff sayaçları da sıfırlanır. */
-export async function clearPublicationPending(tenantId: string, id: string, expectedPendingAt: Date | null): Promise<void> {
+export async function clearPublicationPending(tenantId: string, id: string, expectedPendingAt: Date | null, opts: { keepAttempts?: boolean } = {}): Promise<void> {
   return withTenant(tenantId, async (tx) => {
+    // keepAttempts: pazaryeri OPTİMİSTİK-kabul yolunda kullanılır — batch KABUL edildi (uygulandığı henüz
+    // doğrulanmadı) → pending temizlenir ama syncAttempts KORUNUR. Aksi halde her kabul sayacı 0'a çekip
+    // reconcile-fail'in +1'ini sürekli ezer, üstel backoff hiç büyümez (kalıcı-hatalı üründe sonsuz resend).
+    const set = opts.keepAttempts
+      ? { pendingAt: null, pendingFields: null }
+      : { pendingAt: null, pendingFields: null, syncAttempts: 0, lastSyncAttemptAt: null };
     await tx.update(schema.mscPublications)
-      .set({ pendingAt: null, pendingFields: null, syncAttempts: 0, lastSyncAttemptAt: null })
+      .set(set)
       .where(and(
         eq(schema.mscPublications.id, id),
         expectedPendingAt == null
@@ -587,10 +597,62 @@ export async function listPublicationsForMsc(tenantId: string, mscId: string): P
   });
 }
 
-export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; mediaIds?: number[]; status?: PublicationStatus; lastPublishedAt?: Date | null }): Promise<void> {
+export async function setPublicationResult(tenantId: string, id: string, r: { wooProductId?: number | null; mediaIds?: number[]; status?: PublicationStatus; lastPublishedAt?: Date | null; mpBatchId?: string | null; mpBatchAt?: Date | null }): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.update(schema.mscPublications).set({ ...r, updatedAt: new Date() }).where(eq(schema.mscPublications.id, id));
   });
+}
+
+/** Pazaryeri batch'i BAŞARISIZ döndü (kabul edildi ama uygulanmadı): last_synced'i sıfırla → alreadySynced
+ *  "değişti" desin, pending işaretle → drain backoff'la YENİDEN gönderir; izlenen batch id'yi temizle. */
+export async function markPublicationBatchFailed(tenantId: string, id: string, expectedBatchId: string): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.update(schema.mscPublications).set({
+      lastSyncedPrice: null, lastSyncedStock: null, mpBatchId: null, mpBatchAt: null,
+      pendingAt: sql`coalesce(${schema.mscPublications.pendingAt}, now())`,
+      syncAttempts: sql`${schema.mscPublications.syncAttempts} + 1`,
+      lastSyncAttemptAt: new Date(), updatedAt: new Date(),
+    // CAS: yalnız DOĞRULANAN batch hâlâ açıksa yaz. Reconcile getBatchStatus beklerken drain yeni bir batch
+    // (B2) basıp mpBatchId'yi değiştirdiyse eski (B1) sonucuna göre last_synced'i sıfırlamak B2'nin optimistik
+    // durumunu bozardı → eşleşmezse hiçbir şey yapma (B2 korunur, kendi turunda reconcile edilir).
+    }).where(and(eq(schema.mscPublications.id, id), eq(schema.mscPublications.mpBatchId, expectedBatchId)));
+  });
+}
+
+/** Pazaryeri batch'i TEYİT edildi (done&failed=0) YA DA yaş sınırıyla izlemeden düşürüldü: batch id'yi temizle
+ *  + syncAttempts'i sıfırla (temiz başarı). CAS'li — yalnız doğrulanan batch hâlâ açıksa (daha yeni B2 gelmemişse). */
+export async function markPublicationBatchDone(tenantId: string, id: string, expectedBatchId: string): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    await tx.update(schema.mscPublications)
+      .set({ mpBatchId: null, mpBatchAt: null, syncAttempts: 0, updatedAt: new Date() })
+      .where(and(eq(schema.mscPublications.id, id), eq(schema.mscPublications.mpBatchId, expectedBatchId)));
+  });
+}
+
+/** TÜM müşterilerde açık (henüz teyit edilmemiş) pazaryeri batch'i olan yayınlar — worker'ın bağımsız
+ *  reconciliation döngüsü için. Batch id'si dolu = gönderim kabul edildi ama sonucu (done/failed) sorgulanmadı. */
+export async function listOpenMpBatchPublications(limit = 400): Promise<{ tenantId: string; pubId: string; mscId: string; channelId: string; mpBatchId: string; externalSku: string | null; mpBatchAt: Date | null }[]> {
+  const db = getDb();
+  const rows = await db.select({
+    tenantId: schema.mscPublications.tenantId, pubId: schema.mscPublications.id, mscId: schema.mscPublications.mscId,
+    channelId: schema.mscPublications.channelId, mpBatchId: schema.mscPublications.mpBatchId, externalSku: schema.mscPublications.externalSku,
+    mpBatchAt: schema.mscPublications.mpBatchAt,
+  })
+    .from(schema.mscPublications)
+    .innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
+    .where(and(
+      isNotNull(schema.mscPublications.mpBatchId),
+      ne(schema.mscPublications.mpBatchId, ""),
+      // mpBatchAt YALNIZ fiyat/stok senkron accept yolunda set edilir → reconcile SADECE onları alır. Ürün
+      // OLUŞTURMA batch'i (publishToMarketplace, upsertPublication ile mpBatchId yazar ama mpBatchAt yazmaz)
+      // ve migration öncesi eski satırlar HARİÇ tutulur (yanlış endpoint/semantikle uzlaştırma yapılmasın).
+      isNotNull(schema.mscPublications.mpBatchAt),
+      ne(schema.mscPublications.status, "removed"),
+      eq(schema.channels.status, true),
+    ))
+    .orderBy(schema.mscPublications.lastSyncAttemptAt)
+    .limit(limit);
+  return rows.map((r) => ({ ...r, mpBatchId: r.mpBatchId as string }));
 }
 
 /** Siteye başarıyla gönderilen fiyat/stoğu kaydeder (sonraki senkronda değişmediyse atlamak için).

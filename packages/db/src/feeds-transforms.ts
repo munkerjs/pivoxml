@@ -115,11 +115,47 @@ export function parseCombinedDiscounts(raw: string | null | undefined): string[]
 /** Sistemin sağlıklı çalışması için bir ürünün mutlaka taşıması gereken hedef alanlar. */
 export const REQUIRED_PRODUCT_FIELDS: readonly string[] = ["name", "matchValue", "price", "stock", "sefUrl", "stockUnit", "currency", "vat"];
 
+/** Sayısal transformlarda binlik-ayraç sezgisinin (money=true) uygulanacağı PARA/ADET hedef alanları.
+ *  numStrOrNull final-parse'ıyla simetrik (feeds-pipeline: price/stock/extraShipping/discount1..5 = money:true).
+ *  Ağırlık/en/boy/yükseklik/genişlik burada YOK → "1.500" ondalık (1.5) kalır, 1000× bozulmaz. */
+export const MONEY_TARGET_FIELDS: ReadonlySet<string> = new Set([
+  "price", "stock", "extraShipping", "discount1", "discount2", "discount3", "discount4", "discount5",
+]);
+
 const trUpper = (s: string) => s.replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
 const trLower = (s: string) => s.replace(/I/g, "ı").replace(/İ/g, "i").toLowerCase();
-const num = (v: string) => parseFloat(v.replace(",", ".")) || 0;
+// Sağlam sayısal ayrıştırma (to_int/to_float/round/ceil/floor/abs + multi-value sum/avg/max/min için).
+// Eski `parseFloat(v.replace(",","."))` yalnız İLK virgülü çevirir + binlik ayracı bilmez → "12.500,00"'ı
+// 12.5'e, to_int ile 12'ye çökertiyordu (1000× fiyat hatası). Burada numStrOrNull'un auto sezgisi yansıtılır
+// (feeds-pipeline döngüsel import olmasın diye kopya): son ayraç ondalık, önündekiler binlik.
+// money PARAMETRESİ KRİTİK: numStrOrNull binlik-nokta kuralını yalnız money=true iken uygular. TEK ayraç + 3
+// haneli grup ("1.500") money'de binlik=1500, PARA-DIŞI'nda (ağırlık/en/boy) ondalık=1.5'tir. money-gate
+// olmadan ağırlık "1.500" kg → 1500 kg olup kargo/desi'yi 1000× bozuyordu (regresyon). İKİ ayraçlı ("12.500,00")
+// ve ÇOK-ayraçlı ("1.234.567") durumlar zaten kesin binliktir → money'den bağımsız çözülür.
+const num = (v: string, money = false): number => {
+  let s = String(v).replace(/[^0-9.,-]/g, "");
+  if (!s || !/[0-9]/.test(s)) return 0;
+  const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
+  if (lc > -1 && ld > -1) {
+    // İki farklı ayraç: son gelen ondalık, diğeri binlik (para/olmayan farketmez — kesin).
+    if (lc > ld) s = s.replace(/\./g, "").replace(",", ".");
+    else s = s.replace(/,/g, "");
+  } else if (lc > -1) {
+    if (s.split(",").length > 2) s = s.replace(/,/g, "");                              // çok virgül → kesin binlik
+    else if (money && s.slice(lc + 1).length === 3) s = s.replace(/,/g, "");           // tek virgül+3hane → yalnız money'de binlik
+    else s = s.replace(",", ".");                                                       // aksi halde ondalık
+  } else if (ld > -1) {
+    if (s.split(".").length > 2) s = s.replace(/\./g, "");                              // çok nokta → kesin binlik
+    else if (money && s.slice(ld + 1).length === 3) s = s.replace(/\./g, "");           // tek nokta+3hane → yalnız money'de binlik
+    // aksi halde nokta ONDALIK kalır (ağırlık "1.500"=1.5)
+  }
+  const parts = s.split(".");
+  if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
+  return parseFloat(s) || 0;
+};
 
-export function applyTransform(value: string, key: TransformKey): string {
+// money: sayısal transformlarda binlik-ayraç sezgisi (yalnız para/adet alanlarında; ağırlık/ölçüde ondalık korunur).
+export function applyTransform(value: string, key: TransformKey, money = false): string {
   switch (key) {
     case "trim": return value.trim();
     case "collapse_spaces": return value.replace(/\s+/g, " ").trim();
@@ -132,24 +168,24 @@ export function applyTransform(value: string, key: TransformKey): string {
     case "dot_to_comma": return value.replace(".", ",");
     case "strip_currency_symbols": return value.replace(/[₺$€£]/g, "").trim();
     case "strip_non_numeric": return value.replace(/[^0-9.,-]/g, "");
-    case "to_int": return String(Math.trunc(num(value)));
-    case "to_float": return String(num(value));
-    case "round0": return String(Math.round(num(value)));
-    case "round2": return String(Math.round(num(value) * 100) / 100);
-    case "ceil": return String(Math.ceil(num(value)));
-    case "floor": return String(Math.floor(num(value)));
-    case "abs": return String(Math.abs(num(value)));
+    case "to_int": return String(Math.trunc(num(value, money)));
+    case "to_float": return String(num(value, money));
+    case "round0": return String(Math.round(num(value, money)));
+    case "round2": return String(Math.round(num(value, money) * 100) / 100);
+    case "ceil": return String(Math.ceil(num(value, money)));
+    case "floor": return String(Math.floor(num(value, money)));
+    case "abs": return String(Math.abs(num(value, money)));
     case "default_zero": return value.trim() === "" ? "0" : value;
     default: return value;
   }
 }
 
-export function applyTransforms(value: string, keys: TransformKey[]): string {
-  return keys.reduce((v, k) => applyTransform(v, k), value);
+export function applyTransforms(value: string, keys: TransformKey[], money = false): string {
+  return keys.reduce((v, k) => applyTransform(v, k, money), value);
 }
 
-export function applyMultiValue(values: string[], strategy: MultiValueStrategy): string {
-  const nums = () => values.map(num);
+export function applyMultiValue(values: string[], strategy: MultiValueStrategy, money = false): string {
+  const nums = () => values.map((x) => num(x, money));
   switch (strategy) {
     case "direct": case "first": return values[0] ?? "";
     case "last": return values[values.length - 1] ?? "";
@@ -193,9 +229,9 @@ export type CombineMode = (typeof COMBINE_MODES)[number]["key"];
  * - join: boş olmayanları ayraçla birleştirir (ör. virgül, " - ").
  * - sum/average/max/min: sayısal birleştirme.
  */
-export function combineValues(values: string[], mode: CombineMode, separator = ""): string {
+export function combineValues(values: string[], mode: CombineMode, separator = "", money = false): string {
   if (mode === "join") return values.filter((v) => v.trim() !== "").join(separator);
-  const nums = values.map(num);
+  const nums = values.map((x) => num(x, money));
   if (nums.length === 0) return "";
   switch (mode) {
     case "sum": return String(nums.reduce((a, b) => a + b, 0));

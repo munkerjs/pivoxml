@@ -49,8 +49,19 @@ export function computeMscPricing(i: MscPricingInput): MscPricing {
   const afterSupplierForeign = applyMargin(discountedForeign, i.supplierMargin || 0, "percent");
   const afterSupplierTRY = afterSupplierForeign * fx;
   // 2) Bizim ekstra kârımız — tedarikçi marjının üzerine.
-  const saleExVatForeign = applyMargin(afterSupplierForeign, i.marginValue || 0, i.marginType);
-  const saleExVatTRY = saleExVatForeign * fx;
+  // 'fixed' (Sabit Tutar) HER ZAMAN TL'dir (satış para birimi TRY). Dövizli üründe foreign-uzayda eklenip
+  // sonra ×fx yapılırsa sabit TL kâr KUR KATINA şişerdi (+100₺ → +100×47.8 ≈ +4.780₺) ve kur her oynadıkça
+  // "sabit" kâr yeniden ölçeklenirdi. Bu yüzden 'fixed'i TL-uzayında ekliyoruz; 'percent'/'multiplier'
+  // (birimsiz) foreign-uzayda kalıp ×fx ile TL'ye çevriliyor. mscFinanceSummary SQL'i de simetrik.
+  let saleExVatForeign: number;
+  let saleExVatTRY: number;
+  if (i.marginType === "fixed") {
+    saleExVatTRY = afterSupplierForeign * fx + (i.marginValue || 0);
+    saleExVatForeign = fx > 0 ? saleExVatTRY / fx : afterSupplierForeign; // gösterim tutarlılığı için
+  } else {
+    saleExVatForeign = applyMargin(afterSupplierForeign, i.marginValue || 0, i.marginType);
+    saleExVatTRY = saleExVatForeign * fx;
+  }
   const vatAmountTRY = (saleExVatTRY * (i.vatRate || 0)) / 100;
   const saleIncVatTRY = saleExVatTRY + vatAmountTRY;
   const marginAmountTRY = saleExVatTRY - netCostTRY;

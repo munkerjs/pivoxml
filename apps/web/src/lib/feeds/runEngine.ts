@@ -1,7 +1,7 @@
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
-  updateFeedRunProgress, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields,
+  updateFeedRunProgress, getRecentMaxSuccessReadCount, productFieldLabel, isRunCanceled, createNotification, listUnsyncedPublishedMscIdsByFeed, markPublicationsPendingSync, markPublicationsPendingContent, listPublishedMscsRemovedFromFeed, reactivateReturnedPublications, listCustomFields,
   type PField, type RunTrigger, type RunEventType, type FeedProductInput, type FeedProductChange, type FeedRunEventInput, type NotificationLevel, type EvalOutcome,
 } from "@velocity/db";
 import { flatten } from "./xml";
@@ -241,8 +241,22 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     // "günlük erişim limiti aşıldı", HTTP→HTTPS 301 yönlendirmesi, erişim hatası). Bu durumda HİÇBİRİNİ kaldırma:
     // geçici bir tedarikçi hatası, tüm katalogu "kaldırıldı" yapıp yayındaki ürünlerin sitede stoğunu sıfırlamasın.
     const guard = await getRemovalGuardCounts(tid, feedId, runId);
-    const wipeSuspected = processed === 0 || (guard.active >= 100 && guard.stale >= guard.active * 0.9);
-    if (wipeSuspected) {
+    // Taban = son N BAŞARILI turun MAX'ı (yalnız son başarılı DEĞİL): büyük-düşüş turu 'success' bittiğinden
+    // yalnız-son taban çöker ve koruma 1 turda biterdi. max(son N) → tedarikçi 2+ tur kısmi dönerse de koruma
+    // ~N tur sürer; kalıcı gerçek daralmada N tur sonra taban düşer ve kaldırma devreye girer (kendini onaran).
+    const lastOk = await getRecentMaxSuccessReadCount(tid, feedId, 5).catch(() => null);
+    // SERT DURDURMA (hard-wipe): tur 0 ürün okuduysa YA DA aktiflerin ~tamamı (≥%90) görülmediyse, XML büyük
+    // ihtimalle boş/bozuk (günlük limit, 301, erişim hatası). Anlamlı ürün YOK → HİÇBİR ŞEY yapma (propagate
+    // dahil), error bitir, koru. (Zaten yayılacak/kaldırılacak sağlam veri yok.)
+    const hardWipe = processed === 0 || (guard.active >= 100 && guard.stale >= guard.active * 0.9);
+    // BÜYÜK DÜŞÜŞ (son başarılı tura göre >%40 ama <%90): MEŞRU (tedarikçi katalog böldü/markayı düşürdü/mevsimsel)
+    // VEYA GEÇİCİ (kısmi/sayfalı dump) olabilir — ayırt EDEMEYİZ. Bu yüzden bu tur yalnız KALDIRMAYI ERTELE:
+    // in-feed ürünlerin fiyat/stok güncellemesi NORMAL yayılır ve tur BAŞARILI biter (taban ilerler). Kalıcıysa
+    // sonraki tur düşük tabanla artık tetiklenmez → kaldırma o tur yapılır (1 tur gecikme). Geçiciyse sonraki
+    // tur katalog geri gelir → yanlış toplu kaldırma HİÇ olmaz. (Eski hâli tüm turu error'a kilitleyip
+    // propagate'i de donduruyor, taban 'success' olmadığı için sonsuza dek yeniden tetikleniyordu — regresyon.)
+    const bigDropDeferRemovals = !hardWipe && lastOk != null && lastOk >= 100 && processed < lastOk * 0.6 && guard.active >= 100;
+    if (hardWipe) {
       const msg = `GÜVENLİK: kaynak ${nf(processed)} ürün döndürdü ama ${nf(guard.stale)}/${nf(guard.active)} aktif ürün bu turda görülmedi — tedarikçi XML'i boş/hatalı olabilir (günlük erişim limiti, HTTP→HTTPS yönlendirmesi veya erişim hatası). Ürünler KALDIRILMADI, mevcut fiyat/stok korundu.`;
       await addFeedRunEvent(tid, { runId, feedId, level: "error", type: "http_error", message: msg }).catch(() => {});
       await finishFeedRun(tid, runId, { status: "error", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 1, errorMessage: "Kaynak neredeyse hiç ürün döndürmedi — güvenlik gereği kaldırma iptal, ürünler korundu." });
@@ -251,7 +265,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       return;
     }
     // Havuz senkronu (asıl "senkron"): görülmeyenleri "kaldırıldı" işaretle + MSC'lere yay + son çalışma.
-    await markRemovedProducts(tid, feedId, runId);
+    // Büyük düşüşte kaldırma ERTELENİR (yukarıdaki gerekçe); fiyat/stok yayılımı yine de yapılır.
+    if (bigDropDeferRemovals) {
+      const pct = Math.round((1 - processed / lastOk!) * 100);
+      const msg = `GÜVENLİK: kaynak ${nf(processed)} ürün döndürdü — önceki başarılı tur ${nf(lastOk!)} okumuştu (%${pct} düşüş). Kalıcı katalog daralması ile geçici eksik XML ayırt edilemediğinden bu tur KALDIRMA ERTELENDİ (mevcut ürünler korundu); fiyat/stok güncellemeleri normal uygulandı. Düşüş sonraki turda da sürerse kaldırma o tur yapılır.`;
+      await addFeedRunEvent(tid, { runId, feedId, level: "warn", type: "http_error", message: msg }).catch(() => {});
+      await notify("warning", `${trg} — büyük düşüş, kaldırma ertelendi (${feed.name})`, `Kaynak ${nf(processed)} ürün döndürdü (önceki ${nf(lastOk!)}); ${nf(guard.stale)} ürün kaldırılacaktı ama güvenlik gereği bu tur ertelendi. Düşüş kalıcıysa sonraki tur uygulanır.`);
+    } else {
+      await markRemovedProducts(tid, feedId, runId);
+    }
     // propagate NEYİN değiştiğini raporlar: volatile (fiyat/stok) + content (kilitsiz içerik alanları).
     const propagated = await propagateFeedToMscs(tid, feedId);
     const changedMscIds = propagated.volatile;

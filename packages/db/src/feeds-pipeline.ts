@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { applyMultiValue, applyStripText, applyTransforms, applyTemplate, combineValues, normalizeVatRate, parseCombinedDiscounts, DISCOUNT_SLOT_FIELDS, COMBINED_DISCOUNT_FIELD, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
+import { applyMultiValue, applyStripText, applyTransforms, applyTemplate, combineValues, normalizeVatRate, parseCombinedDiscounts, MONEY_TARGET_FIELDS, DISCOUNT_SLOT_FIELDS, COMBINED_DISCOUNT_FIELD, type MultiValueStrategy, type TransformKey, type CombineMode } from "./feeds-transforms";
 import { ruleMatches, applyRuleAction, type ActionType } from "./feeds-rules-eval";
 import type { MappingRow } from "./feeds-mappings";
 import type { RuleWithConditions } from "./feeds-rules";
@@ -44,14 +44,17 @@ export function mapProduct(fields: PField[], mappings: MappingRow[]): MapResult 
     }
     // Her yol kendi içinde (tekrar eden düğümler) multiValueStrategy ile tek değere indirilir;
     // birden çok yol varsa combineMode ile birleştirilir (ör. depo stoklarını topla).
+    // Binlik-ayraç sezgisi yalnız PARA/ADET alanlarında (price/stock/extraShipping/discount) uygulanır;
+    // ağırlık/en/boy gibi ölçü alanlarında "1.500" ondalık (1.5) kalmalı → money-gate.
+    const money = MONEY_TARGET_FIELDS.has(m.targetField);
     const perPath = paths.map((p) => {
       const vals = getValues(fields, p);
-      return vals.length ? applyMultiValue(vals, m.multiValueStrategy as MultiValueStrategy) : "";
+      return vals.length ? applyMultiValue(vals, m.multiValueStrategy as MultiValueStrategy, money) : "";
     });
     let v = perPath.length <= 1
       ? (perPath[0] ?? "")
-      : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
-    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
+      : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "", money);
+    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[], money);
     if (v !== "" && m.stripText) v = applyStripText(v, m.stripText);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     // Ek Değer: dolu değere ön/son ek (WordPress prefix/suffix mantığı).
@@ -341,14 +344,17 @@ function mapProductTrace(fields: PField[], mappings: MappingRow[]): { trace: Map
       images = all.length ? all : (m.defaultValue ? [m.defaultValue] : []);
       continue;
     }
+    // Binlik-ayraç sezgisi yalnız PARA/ADET alanlarında (price/stock/extraShipping/discount) uygulanır;
+    // ağırlık/en/boy gibi ölçü alanlarında "1.500" ondalık (1.5) kalmalı → money-gate.
+    const money = MONEY_TARGET_FIELDS.has(m.targetField);
     const perPath = paths.map((p) => {
       const vals = getValues(fields, p);
-      return vals.length ? applyMultiValue(vals, m.multiValueStrategy as MultiValueStrategy) : "";
+      return vals.length ? applyMultiValue(vals, m.multiValueStrategy as MultiValueStrategy, money) : "";
     });
     let v = perPath.length <= 1
       ? (perPath[0] ?? "")
-      : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "");
-    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[]);
+      : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "", money);
+    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[], money);
     if (v !== "" && m.stripText) v = applyStripText(v, m.stripText);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     if (v !== "" && m.affixValue) v = m.affixSide === "left" ? m.affixValue + v : v + m.affixValue;
