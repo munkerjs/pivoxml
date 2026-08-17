@@ -292,7 +292,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // Görselleri BİZ indirip WP medyaya yükle (tarayıcı başlıkları → tedarikçi hotlink 403'ünü aşar) →
           // Woo'ya media id ver; Woo yeniden indirmez. WP medya yüklenemezse URL'e düş (eski davranış).
           const mediaIds = await wooSideloadImages(c, abs);
-          body.images = mediaIds.length > 0 ? mediaIds.map((id) => ({ id })) : abs.map((src) => ({ src }));
+          // Sideload BAŞARISIZSA ({src} ile) Woo'ya HAM URL VERME: biz tarayıcı başlıklarıyla bile indiremediysek
+          // (gerçek 404/erişilemez) Woo hiç indiremez ve TÜM PUT'u "woocommerce_product_image_upload_error" 400
+          // ile reddedip FİYAT/STOK güncellemesini de bloklar (bir bozuk görsel yüzünden ürün sitede hiç
+          // güncellenmez — 952 üründe yaşandı). Sideload çalıştıysa media id gönder; çalışmadıysa görseli ATLA
+          // (fiyat/stok yine gitsin; 404 görsel zaten güncellenemez, Woo'daki mevcut görsel korunur).
+          if (mediaIds.length > 0) body.images = mediaIds.map((id) => ({ id }));
         }
       }
       if (contentFields.includes("metaTitle") || contentFields.includes("metaDescription")) {
