@@ -369,7 +369,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           }
         }
       } else if (r.status === 404) { await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
-      else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}` }]).catch(() => {}); }
+      else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); const eb = await r.text().catch(() => ""); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}: ${eb.replace(/\s+/g, " ").slice(0, 220)}` }]).catch(() => {}); }
     } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
   }
   return { ok: true, updated, failed, checked: pubs.length, changed: changedCount, name: productName };
