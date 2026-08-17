@@ -16,8 +16,6 @@ import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/
 import { runVisibilityTarget } from "../src/lib/aiVisibility/runEngine";
 import { MANUAL_SYNC_QUEUE, enqueueManualSync, type ManualSyncJob } from "../src/lib/manualSync/queue";
 import { runManualSync } from "../src/lib/manualSync/run";
-import { PRODUCT_ANALYSIS_QUEUE, type ProductAnalysisJob } from "../src/lib/aiAnalysis/queue";
-import { runProductAnalysisBatch } from "../src/lib/aiAnalysis/runEngine";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
@@ -120,13 +118,6 @@ const manualSyncWorker = new Worker<ManualSyncJob>(MANUAL_SYNC_QUEUE, async (job
   catch (e) { console.error(`[manual-sync] ${tenantId} hata`, (e as Error).message); }
 }, { connection, concurrency: 1 });
 manualSyncWorker.on("error", (e) => console.error("[manual-sync-worker] error", e.message));
-
-const productAnalysisWorker = new Worker<ProductAnalysisJob>(PRODUCT_ANALYSIS_QUEUE, async (job) => {
-  const { tenantId, runId } = job.data;
-  try { const r = await runProductAnalysisBatch(job.data); console.log(`[product-analysis] ${runId}`, r); }
-  catch (e) { console.error(`[product-analysis] ${tenantId}/${runId} hata`, (e as Error).message); }
-}, { connection, concurrency: 1 });
-productAnalysisWorker.on("error", (e) => console.error("[product-analysis-worker] error", e.message));
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 
