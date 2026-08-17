@@ -149,7 +149,7 @@ export function PublishPanel({ selIds, targets, onPublished }: {
           <>
             <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-2.5 text-xs text-muted-foreground">
               <Wand2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
-              <span><strong className="text-foreground">Kategoriler otomatik.</strong> Aşağıdaki <strong>Kategorileri otomatik çıkar &amp; yayınla</strong> ile, seçili ürünlerin kendi kategorileri sitede yoksa açılır (gerekirse alt/üst kırılımıyla) ve her ürün kendi kategori + markasına yayınlanır. Elle kategori/marka seçmen gerekmez.</span>
+              <span><strong className="text-foreground">Kategoriler otomatik — ama önce sen görürsün.</strong> Aşağıdaki butona basınca, seçili ürünlerin kategorilerinden <strong>oluşacak ağaç ekranda listelenir</strong> (sitede olmayanlar &quot;+ yeni&quot;). Adları düzenleyebilir, bir düğümü mevcut kategoriye bağlayabilir ya da &quot;AI ile grupla&quot; diyebilirsin — <strong>onayladıktan sonra</strong> yayınlanır. Elle kategori seçmen gerekmez.</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -216,7 +216,7 @@ export function PublishPanel({ selIds, targets, onPublished }: {
 
       <div className="space-y-2 border-t p-4">
         <Button onClick={() => setSmartOpen(true)} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg">
-          <Wand2 className="size-4" /> Kategorileri otomatik çıkar &amp; yayınla ({selIds.length})
+          <Wand2 className="size-4" /> Kategorileri otomatik çıkar → önizle ({selIds.length})
         </Button>
         <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" variant="outline" size="sm">
           {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
@@ -232,7 +232,7 @@ export function PublishPanel({ selIds, targets, onPublished }: {
         <MenuBuilder channelId={pubTarget} cats={cats} brands={brands} />
       </Modal>
 
-      <Modal open={smartOpen} onClose={() => !publishing && setSmartOpen(false)} title="Akıllı Kategori & Marka Eşleştirme" className="max-w-2xl">
+      <Modal open={smartOpen} onClose={() => !publishing && setSmartOpen(false)} title="Oluşacak kategoriler — önizle, düzenle, yayınla" className="max-w-2xl">
         {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={selIds} siteCats={cats} opts={smartOpts()} onDone={onPublished} />}
       </Modal>
     </div>
