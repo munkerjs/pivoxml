@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getOpportunityWeights } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import PageHeader from "@/components/layout/PageHeader";
-import { OpportunitiesTabs } from "./OpportunitiesTabs";
+import { OpportunitiesClient } from "./OpportunitiesClient";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,8 @@ export default async function OpportunitiesPage() {
   return (
     <div>
       <PageHeader title="Potansiyel Ürünler" parent="Pazarlama" />
-      <p className="mb-4 text-sm text-muted-foreground">Havuzdaki ürünleri kategori kategori analiz et; karışık ya da niş bir mağaza için seç, ayıkla ve tek tıkla kategori ağacı + markalarla siteye kur.</p>
-      <OpportunitiesTabs initialWeights={weights} />
+      <p className="mb-4 text-sm text-muted-foreground">Havuzdaki ürünleri satılabilirlik skoruna göre keşfet, hedef marjını belirle ve seçtiğin seti tek tıkla bir siteye kur.</p>
+      <OpportunitiesClient initialWeights={weights} />
     </div>
   );
 }

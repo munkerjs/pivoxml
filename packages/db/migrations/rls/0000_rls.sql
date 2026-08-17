@@ -43,7 +43,9 @@ BEGIN
     -- Ayrı migration'larda ENABLE edilmiş ama FORCE + tek-yer yönetimi için buraya alındı:
     'export_feeds','export_feed_items','orders','order_items','order_automations','order_shipments',
     -- 2026-08: marka-bazlı Yetkili Satıcı beyanı
-    'brand_authorizations'
+    'brand_authorizations',
+    -- 2026-08: AI ürün analizi (çalıştırma + ürün-başı verdict)
+    'product_analysis_runs','product_analysis_items'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);

@@ -24,3 +24,4 @@ export * from "./export-feeds";
 export * from "./orders";
 export * from "./order-automations";
 export * from "./order-shipments";
+export * from "./product-analysis-runs";
