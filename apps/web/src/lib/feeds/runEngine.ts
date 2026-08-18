@@ -9,6 +9,7 @@ import { streamProducts } from "./xmlStream";
 import { buildFeedFetchHeaders } from "./auth";
 import { safeFetch } from "../safeFetch";
 import { syncManyPublished, markRemovedOnSites } from "../msc/publishCore";
+import { runAutoStockToPendingCapped } from "../msc/autoStock";
 
 export interface RunSummary { total: number; inserted: number; updated: number; skipped: number }
 export type RunProgress =
@@ -301,6 +302,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
     await finishFeedRun(tid, runId, { status: "success", readCount: processed, insertedCount: inserted, updatedCount: updated, skippedCount: skipped, errorCount: 0 });
     await notify("success", `${trg} tamamlandı — ${feed.name}`, `${inserted} eklendi, ${updated} güncellendi, ${skipped} atlandı. Site senkronu arka planda yapılıyor.`);
     yield { type: "done", summary: { total: processed, inserted, updated, skipped } };
+
+    // Otomatik stok → İşlem Bekleyenler (hesap ayarı açıksa): havuz bu turda güncellendi; koşulu
+    // (stok/fiyat/görsel/kategori) sağlayıp henüz İşleme Alınmamış ürünler otomatik MSC kartına çevrilir.
+    // finishFeedRun'dan SONRA (UI serbest bırakıldıktan sonra) çalışır ki büyük çevirme run'ı "başarılı"
+    // işaretlemeyi geciktirmesin. Ayar kapalıysa fonksiyon erkenden döner. Best-effort — hata turu bozmaz.
+    try {
+      const auto = await runAutoStockToPendingCapped(tid);
+      if (auto.created) await addFeedRunEvent(tid, { runId, feedId, level: "info", type: "updated", message: `Otomatik stok: ${auto.created} ürün İşlem Bekleyenler'e aktarıldı` });
+    } catch (e) { console.error(`[feed-sync] autoStock ${feed.name}: ${(e as Error).message}`); }
 
     // ——— Sitelere yazma: best-effort + toplam süre sınırı (feed kilidini uzun tutmaz) ———
     // Feed zaten "tamamlandı" işaretlendi ve UI serbest; bu tail arka planda. İlk priming'de

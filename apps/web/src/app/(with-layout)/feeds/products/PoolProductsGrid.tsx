@@ -13,7 +13,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { notifyPendingChanged } from "@/lib/pendingBadge";
+import { notifyPendingChanged, POOL_CHANGED_EVENT } from "@/lib/pendingBadge";
 import { toast } from "sonner";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchPoolProductsPage } from "./actions";
@@ -76,6 +76,12 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
     const f = toFilters(stored);
     if (Object.values(f).some((v) => v !== undefined)) { setDraft(stored); setFilters(f); setHasStored(true); setReloadKey((k) => k + 1); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Ayrı island (Otomatik İşleme Alma) havuzu değiştirince grid'i tazele — satırlar bayat kalmasın.
+  React.useEffect(() => {
+    const onPool = () => setReloadKey((k) => k + 1);
+    window.addEventListener(POOL_CHANGED_EVENT, onPool);
+    return () => window.removeEventListener(POOL_CHANGED_EVENT, onPool);
   }, []);
   const [mscRow, setMscRow] = useState<PoolProductRow | null>(null);
   const [gallery, setGallery] = useState<{ images: string[]; title: string } | null>(null); // görsele tıklayınca açılan lightbox

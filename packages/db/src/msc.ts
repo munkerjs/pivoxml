@@ -855,7 +855,7 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
  * Seçili havuz ürünlerini toplu MSC'ye çevirir (soru sormadan, mirasla).
  * Zaten MSC'si olanlar atlanır. Fiyat/stok kural bazlı canlı güncellenecek; taslak olarak published=true.
  */
-export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[], targetMargin?: { type: MscMarginType; value: number }): Promise<{ created: number; skipped: number; skippedNoRate: number; mscIds: string[] }> {
+export async function bulkCreateMscFromProducts(tenantId: string, productIds: string[], targetMargin?: { type: MscMarginType; value: number }, opts?: { autoStock?: boolean }): Promise<{ created: number; skipped: number; skippedNoRate: number; mscIds: string[] }> {
   if (productIds.length === 0) return { created: 0, skipped: 0, skippedNoRate: 0, mscIds: [] };
   return withTenant(tenantId, async (tx) => {
     const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers, msc = schema.masterStockCards;
@@ -909,14 +909,21 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
         images: (p.images ?? []) as string[],
         metaTitle: p.metaTitle, metaDescription: p.metaDescription, metaKeywords: [] as string[], sefUrl: p.sefUrl,
         lockedFields: [] as string[],
+        autoStock: opts?.autoStock ?? false,
       };
     });
     let mscIds: string[] = [];
     if (values.length) {
-      const inserted = await tx.insert(msc).values(values as (typeof schema.masterStockCards.$inferInsert)[]).returning({ id: msc.id });
+      // Yarış koruması: aynı source_feed_product_id iki eşzamanlı çağrıda (ör. iki feed aynı anda bitip
+      // otomatik-stok tetiklenirse) çevrilmeye çalışılırsa unique index (source_uniq) ihlali TÜM batch'i
+      // düşürürdü → onConflictDoNothing ile atlanan yalnız çakışan satır olur. created = gerçekten eklenen.
+      const inserted = await tx.insert(msc).values(values as (typeof schema.masterStockCards.$inferInsert)[])
+        .onConflictDoNothing({ target: [msc.tenantId, msc.sourceFeedProductId] })
+        .returning({ id: msc.id });
       mscIds = inserted.map((r) => r.id);
     }
-    return { created: values.length, skipped: products.length - values.length, skippedNoRate: skippedNoRate.length, mscIds };
+    const created = mscIds.length;
+    return { created, skipped: products.length - created, skippedNoRate: skippedNoRate.length, mscIds };
   });
 }
 

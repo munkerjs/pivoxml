@@ -290,6 +290,9 @@ export const masterStockCards = pgTable("master_stock_cards", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
   // "Siteden Direkt Sil" ile çöpe atıldıysa true → geri alınca sitede (WooCommerce) de yeniden yayınlanır.
   deletedFromSite: boolean("deleted_from_site").notNull().default(false),
+  // Hesap ayarı "Otomatik İşleme Alma" ile havuzdan OTOMATİK çevrildiyse true → ayar kapatılınca yalnız bunlar
+  // (yayınlanmamışlar) havuza geri döner. propagate BU alana dokunmaz (customValues gibi merge edilmez).
+  autoStock: boolean("auto_stock").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

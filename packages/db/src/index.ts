@@ -185,3 +185,5 @@ export {
 export type { ExportFeedRow, ExportFeedInput, ExportField, ExportCurrency, ExportItemRow, SubscriptionMailRow, ExportRules, ExportRuleCondition } from "./export-feeds";
 export { getOpportunityWeights, updateOpportunityWeights, DEFAULT_OPPORTUNITY_WEIGHTS, getOpportunityCategories, getOpportunityCategoryBounds, listPotentialProductsPage, getPotentialProductFacets, sellabilityScoreSql } from "./opportunities";
 export type { OpportunityWeights, OpportunityCategory, OpportunityCategoriesQuery, PotentialProductRow, PotentialProductsQuery, OppMarginType } from "./opportunities";
+export { getAutoStockSetting, updateAutoStockSetting, runAutoStockToPending, revertAutoStockForTenant, DEFAULT_AUTO_STOCK } from "./auto-stock";
+export type { AutoStockSetting } from "./auto-stock";
