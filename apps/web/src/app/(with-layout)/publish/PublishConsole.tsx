@@ -25,11 +25,10 @@ export function PublishConsole({ targets, facets, poolData }: {
 }) {
   const [tab, setTab] = useState<TabKey>("pending");
   const [selIds, setSelIds] = useState<string[]>([]);
-  const [curFilter, setCurFilter] = useState<MscFilters>({});
   const [inspect, setInspect] = useState<MscRow | null>(null);
   const [browserKey, setBrowserKey] = useState(0);
 
-  const switchTab = (k: TabKey) => { if (k === tab) return; setTab(k); setSelIds([]); setCurFilter({}); };
+  const switchTab = (k: TabKey) => { if (k === tab) return; setTab(k); setSelIds([]); };
   const afterPublish = () => { setSelIds([]); setBrowserKey((x) => x + 1); };
 
   const active = TABS.find((t) => t.key === tab)!;
@@ -59,14 +58,14 @@ export function PublishConsole({ targets, facets, poolData }: {
             <PoolProductsGrid initialData={poolData.initialData} facets={poolData.facets} counts={poolData.counts} />
           </div>
         ) : (
-          <ProductBrowser key={`${tab}-${browserKey}`} baseFilter={active.filter!} facets={facets} onSelectionChange={setSelIds} onInspect={setInspect} onFilterChange={setCurFilter} />
+          <ProductBrowser key={`${tab}-${browserKey}`} baseFilter={active.filter!} facets={facets} onSelectionChange={setSelIds} onInspect={setInspect} />
         )}
       </div>
 
       {/* SAĞ — yayın hedefi & ayarlar */}
       <div className="lg:sticky lg:top-4 lg:h-[calc(100vh-7rem)]">
         <div className="h-full overflow-hidden rounded-lg border bg-card">
-          <PublishPanel selIds={selIds} targets={targets} onPublished={afterPublish} bulkFilter={curFilter} bulkEnabled={tab === "pending"} />
+          <PublishPanel selIds={selIds} targets={targets} onPublished={afterPublish} />
         </div>
       </div>
 

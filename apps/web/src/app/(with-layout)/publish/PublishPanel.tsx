@@ -20,10 +20,7 @@ import {
 } from "../channels/[id]/taxonomyActions";
 import { bulkPublishManual } from "../msc/actions";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
-import type { MscFilters } from "@velocity/db";
-import { countMatchingForPublish, resolveMatchingIdsForPublish } from "./bulkPublishActions";
 import { BulkPublishProgressPanel } from "./BulkPublishProgressPanel";
-import { Layers } from "lucide-react";
 
 /** id→kategori haritasıyla hiyerarşik etiket (O(1) üst-yol) — tam-yol arama için. */
 function catLabel(c: WooCat, byId: Map<number, WooCat>): string {
@@ -45,14 +42,10 @@ function Field({ label, children, hint }: { label: string; children: React.React
 
 type PubTarget = { id: string; name: string; type: string };
 
-export function PublishPanel({ selIds, targets, onPublished, bulkFilter, bulkEnabled = false }: {
+export function PublishPanel({ selIds, targets, onPublished }: {
   selIds: string[];
   targets: PubTarget[];
   onPublished: () => void;
-  /** İşlem Bekleyenler sekmesinin etkin filtresi — "filtreye uyan tümünü arka planda yayınla" için. */
-  bulkFilter?: MscFilters;
-  /** true → arka-plan toplu yayın bölümü göster (yalnız İşlem Bekleyenler sekmesi). */
-  bulkEnabled?: boolean;
 }) {
   const [pubTarget, setPubTarget] = useState("");
   const [cats, setCats] = useState<WooCat[]>([]);
@@ -74,13 +67,18 @@ export function PublishPanel({ selIds, targets, onPublished, bulkFilter, bulkEna
   const [smartOpen, setSmartOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
-  // Arka-plan toplu yayın (İşlem Bekleyenler → filtreye uyan TÜMÜ).
-  const [smartBg, setSmartBg] = useState(false);       // smart modal ARKA PLAN modunda mı
-  const [bulkIds, setBulkIds] = useState<string[]>([]); // çözülmüş "eşleşen tümü" id'leri
-  const [bulkCount, setBulkCount] = useState<number | null>(null);
-  const [excludeChecked, setExcludeChecked] = useState(true); // işaretli ürünleri hariç tut
-  const [bulkBusy, setBulkBusy] = useState(false);
-  const [progressNonce, setProgressNonce] = useState(0);      // yeni iş başlatınca ilerleme panelini tazele
+  // Arka-plan toplu yayın: seçim büyükse (grid'de "Eşleşen tümünü seç" ile 10k+) senkron yayın zaman aşımına
+  // uğrar → smart modal ARKA PLAN modunda açılır (kuyruk + ilerleme paneli). Küçük seçim senkron kalır.
+  const [smartBg, setSmartBg] = useState(false);
+  const [bulkIds, setBulkIds] = useState<string[]>([]); // arka-plan yayında kullanılacak set (= büyük selIds)
+  const [progressNonce, setProgressNonce] = useState(0); // yeni iş başlatınca ilerleme panelini tazele
+  const bgThreshold = 200;
+  const openSmart = () => {
+    const bg = selIds.length > bgThreshold;
+    setSmartBg(bg);
+    if (bg) setBulkIds(selIds);
+    setSmartOpen(true);
+  };
 
   // Akıllı yayın için ortak opts (kategori/marka HARİÇ — onları plan ürün-başına çözer).
   const smartOpts = () => {
@@ -94,36 +92,6 @@ export function PublishPanel({ selIds, targets, onPublished, bulkFilter, bulkEna
     };
   };
   const [result, setResult] = useState<{ published: number; failed: number; failures?: { id: string; reason: string }[] } | null>(null);
-
-  // "Filtreye uyan tümü" sayısı (excludeChecked ise işaretliler hariç). Filtre/seçim değişince tazelenir.
-  // "stoğu olanları" için varsayılan stockMin:1 (kullanıcı kendi stok filtresini vermediyse). 0 stok yayınlamak
-  // anlamsız — stoksuzu dışta bırak.
-  const bulkEff = useMemo<MscFilters | undefined>(() => (bulkFilter ? { ...bulkFilter, ...(bulkFilter.stockMin == null ? { stockMin: 1 } : {}) } : undefined), [bulkFilter]);
-  const bulkExclude = useMemo(() => (excludeChecked && selIds.length ? selIds : undefined), [excludeChecked, selIds]);
-  useEffect(() => {
-    if (!bulkEnabled || !bulkEff) { setBulkCount(null); return; }
-    let cancelled = false;
-    countMatchingForPublish(bulkEff, undefined, bulkExclude)
-      .then((r) => { if (!cancelled) setBulkCount(r.count); })
-      .catch(() => { if (!cancelled) setBulkCount(null); });
-    return () => { cancelled = true; };
-  }, [bulkEnabled, bulkEff, bulkExclude]);
-
-  // "Kategorileri otomatik çıkar → önizle": eşleşen TÜM id'leri çöz, smart modalı ARKA PLAN modunda aç.
-  const openBulkPlan = async () => {
-    if (!pubTarget) { toast.error("Önce hedef site seçin."); return; }
-    if (!bulkEff) return;
-    setBulkBusy(true);
-    try {
-      const r = await resolveMatchingIdsForPublish(bulkEff, undefined, bulkExclude);
-      if (!r.ids.length) { toast.error("Filtreye uyan ürün yok."); return; }
-      setBulkIds(r.ids);
-      setSmartBg(true);
-      setSmartOpen(true);
-      if (r.capped) toast.warning("Çok fazla ürün — ilk 100.000 alındı; kalanı için filtreyle daralt.");
-    } catch (e) { toast.error((e as Error).message); }
-    finally { setBulkBusy(false); }
-  };
 
   // Site seçilince taksonomiyi (kategori/marka/vergi/nitelik) çek. cancelled bayrağı: hızlı site
   // değişiminde önceki sitenin GEÇ dönen yanıtı yeni sitenin verisini EZMESİN (out-of-order yarışı).
@@ -261,29 +229,22 @@ export function PublishPanel({ selIds, targets, onPublished, bulkFilter, bulkEna
       </div>
 
       <div className="space-y-2 border-t p-4">
-        {/* Arka-plan toplu yayın: filtreye uyan TÜMÜ (İşlem Bekleyenler). */}
-        {bulkEnabled && (
-          <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
-            <div className="flex items-center gap-1.5 text-sm font-medium"><Layers className="size-4" /> Toplu Arka Plan Yayını</div>
-            <p className="text-xs text-muted-foreground">Soldaki filtreye uyan, <strong>stoğu olan</strong> <strong>{bulkCount == null ? "…" : bulkCount.toLocaleString("tr")}</strong> ürünün tümü, otomatik kategori planıyla arka planda açılır (50.000&apos;e kadar). Ayıklama için soldaki filtrelerle seti daralt.</p>
-            {selIds.length > 0 && (
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Switch checked={excludeChecked} onCheckedChange={setExcludeChecked} />
-                İşaretli {selIds.length} ürünü hariç tut
-              </label>
-            )}
-            <Button onClick={openBulkPlan} disabled={bulkBusy || !pubTarget || !bulkCount} className="w-full" size="lg">
-              {bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Layers className="size-4" />} Kategorileri otomatik çıkar → önizle ({bulkCount == null ? "…" : bulkCount.toLocaleString("tr")})
-            </Button>
-            <BulkPublishProgressPanel channelId={pubTarget} nonce={progressNonce} />
-          </div>
+        {/* Devam eden/biten arka-plan toplu yayının canlı durumu (kanal başına). */}
+        <BulkPublishProgressPanel channelId={pubTarget} nonce={progressNonce} />
+
+        {selIds.length > bgThreshold && (
+          <p className="rounded-md bg-primary/5 px-2.5 py-1.5 text-xs text-muted-foreground">
+            <strong>{selIds.length.toLocaleString("tr")}</strong> ürün seçili — bu kadar ürün <strong>arka planda</strong> yayınlanır (özet/onay sonrası ilerlemeyi buradan izlersin).
+          </p>
         )}
 
-        {/* Manuel: yalnız SOLDAN İŞARETLENEN ürünler (küçük seçim, senkron). */}
-        <Button onClick={() => { setSmartBg(false); setSmartOpen(true); }} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg" variant={bulkEnabled ? "outline" : "default"}>
-          <Wand2 className="size-4" /> {bulkEnabled ? "İşaretli" : "Kategorileri otomatik çıkar → önizle"} ({selIds.length}){bulkEnabled ? " ürünü önizle" : ""}
+        {/* Otomatik kategori → önizle. Büyük seçimde ARKA PLAN, küçük seçimde senkron. */}
+        <Button onClick={openSmart} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg">
+          <Wand2 className="size-4" /> Kategorileri otomatik çıkar → önizle ({selIds.length.toLocaleString("tr")})
         </Button>
-        <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" variant="outline" size="sm">
+        {/* Manuel tek-kategori: yalnız KÜÇÜK seçimlerde (senkron; büyük sette zaman aşımı olur). */}
+        <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length || selIds.length > bgThreshold} className="w-full" variant="outline" size="sm"
+          title={selIds.length > bgThreshold ? "Çok ürün — 'Kategorileri otomatik çıkar → önizle' ile arka planda yayınlayın" : undefined}>
           {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
           {publishing ? "Yayınlanıyor…" : "Manuel: yukarıdaki kategoriyle yayınla"}
         </Button>

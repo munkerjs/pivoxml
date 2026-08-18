@@ -2,7 +2,7 @@
 import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
-import { listMasterStockCardsPage, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
+import { listMasterStockCardsPage, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -310,6 +310,14 @@ export async function fetchMscPage(q: DataGridQuery, filters?: MscFilters, shuff
   return listMasterStockCardsPage(tid, {
     pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, filters, shuffleSeed,
   });
+}
+
+/** Grid "Eşleşen tümünü seç" — filtreye + aramaya uyan TÜM MSC id'leri (sayfa değil), 50k tavanla. */
+export async function fetchMscIdsAll(filters: MscFilters, search?: string): Promise<{ ids: string[]; capped: boolean }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ids: [], capped: false };
+  const ids = await listAllMscIds(tid, filters, search || undefined, { limit: 50_000 });
+  return { ids, capped: ids.length >= 50_000 };
 }
 
 export async function updateMsc(id: string, patch: Partial<MscInput>): Promise<{ ok: boolean; error?: string }> {

@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
@@ -9,19 +9,17 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
-import { fetchMscPage } from "../msc/actions";
+import { fetchMscPage, fetchMscIdsAll } from "../msc/actions";
 
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
 
 /** Sol panel ürün tarayıcı: bir MSC alt-kümesini (baseFilter) server-paged listeler + kendi filtreleri +
  *  çoklu seçim (→ sağ panele) + satıra tık = incele (detay popup). */
-export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspect, onFilterChange }: {
+export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspect }: {
   baseFilter: MscFilters;
   facets: MscFacets;
   onSelectionChange: (ids: string[]) => void;
   onInspect: (row: MscRow) => void;
-  /** Etkin filtre (baseFilter + uygulanan) değişince üst bileşene bildir — "filtreye uyan tümünü yayınla" için. */
-  onFilterChange?: (f: MscFilters) => void;
 }) {
   // Bu tarayıcıya özel (baseFilter ÜSTÜNE) filtreler.
   const [dName, setDName] = useState("");
@@ -44,7 +42,6 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const unitOpts = useMemo(() => facets.units.map((u) => ({ value: u, label: u })), [facets.units]);
 
   const eff = useMemo<MscFilters>(() => ({ ...applied, ...baseFilter }), [applied, baseFilter]);
-  useEffect(() => { onFilterChange?.(eff); }, [eff]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeCount = useMemo(() => Object.values(applied).filter((v) => v !== undefined && v !== "" && v !== false).length, [applied]);
 
   const buildFilters = (): MscFilters => ({
@@ -148,6 +145,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
       getRowId={(r) => r.id}
       enableSelection
       onSelectionChange={onSelectionChange}
+      onSelectAllMatching={(search) => fetchMscIdsAll(eff, search).then((r) => r.ids)}
       onRowDoubleClick={onInspect}
       reloadKey={reloadKey}
       searchPlaceholder="Ürün adında ara…"

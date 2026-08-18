@@ -6,7 +6,7 @@ import {
   type SortingState, type PaginationState, type RowSelectionState, type VisibilityState, type ColumnSizingState,
 } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, SlidersHorizontal, Check, Settings2 } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, MoreHorizontal, Columns3, SlidersHorizontal, Check, Settings2, Loader2, CheckCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,6 +77,10 @@ export interface DataGridProps<T> {
   activeFilterCount?: number;
   /** Seçim değiştikçe seçili satır id'lerini üst bileşene bildirir (özel toplu işlem çubuğu için). */
   onSelectionChange?: (ids: string[]) => void;
+  /** Verilirse: "Eşleşen tümünü seç (N)" bandı çıkar. Filtreye uyan TÜM id'leri döndürmeli (sayfa değil);
+   *  `search` = grid'in o anki arama kutusu. Dönen id'ler rowSelection'a yazılır → görünür satırlar işaretli
+   *  görünür, tek tek çıkarma (ayıklama) çalışır. */
+  onSelectAllMatching?: (search: string) => Promise<string[]>;
   /** Satıra çift tıklanınca (ör. hızlı marj düzenleme). Metin seçimi/checkbox/link üstündeyken tetiklenmez. */
   onRowDoubleClick?: (row: T) => void;
   /** Verilirse çift-tık YALNIZCA bu kolonun (column.id) hücresinde tetiklenir; imleç de yalnız o hücrede pointer olur. */
@@ -97,7 +101,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
   enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft, toolbarExtra,
-  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onRowDoubleClick, doubleClickColumnId,
+  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onSelectAllMatching, onRowDoubleClick, doubleClickColumnId,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
@@ -324,6 +328,19 @@ export function DataGrid<T>({
   React.useEffect(() => { onSelectionChange?.(selectedIds); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [rowSelection]);
   React.useEffect(() => { setRowSelection({}); }, [reloadKey]); // yeniden yüklemede seçimi temizle
 
+  // "Eşleşen tümünü seç": filtreye uyan TÜM id'leri rowSelection'a yaz (görünür satırlar işaretli olur;
+  // tek tek çıkarma = ayıklama). allMatched = seçim tam olarak eşleşen sayıya eşit (tümü seçili banner'ı).
+  const [selectAllBusy, setSelectAllBusy] = React.useState(false);
+  const allMatched = total > 0 && selectedIds.length >= total;
+  const selectAllMatching = async () => {
+    if (!onSelectAllMatching) return;
+    setSelectAllBusy(true);
+    try {
+      const ids = await onSelectAllMatching(globalFilter);
+      setRowSelection(Object.fromEntries(ids.map((id) => [id, true])));
+    } finally { setSelectAllBusy(false); }
+  };
+
   const runBulk = async (a: BulkAction) => {
     if (a.confirm && !(await confirmDialog({ text: a.confirm, danger: true, confirmText: "Evet" }))) return;
     try {
@@ -385,6 +402,28 @@ export function DataGrid<T>({
           </div>
         ) : null}
       </div>
+
+      {/* "Eşleşen tümünü seç" bandı: sayfa seçiliyken filtreye uyan TÜM ürünü tek tıkla seç. */}
+      {enableSelection && onSelectAllMatching && selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          {allMatched ? (
+            <>
+              <CheckCheck className="size-4 text-primary" />
+              <span>Eşleşen <strong>{total.toLocaleString("tr")}</strong> ürünün tümü seçili.</span>
+              <button type="button" onClick={() => setRowSelection({})} className="font-medium text-primary underline-offset-2 hover:underline">Seçimi temizle</button>
+            </>
+          ) : (
+            <>
+              <span className="text-muted-foreground"><strong className="text-foreground">{selectedIds.length.toLocaleString("tr")}</strong> ürün seçili.</span>
+              <button type="button" onClick={selectAllMatching} disabled={selectAllBusy}
+                className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline disabled:opacity-60">
+                {selectAllBusy ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCheck className="size-3.5" />}
+                Eşleşen tüm {total.toLocaleString("tr")} ürünü seç
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       <div ref={tableWrapRef} className="overflow-x-auto rounded-md border">
         <Table className={cn(hasSizing && "table-fixed")} style={hasSizing ? { width: table.getTotalSize() } : undefined}>
