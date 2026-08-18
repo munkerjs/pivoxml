@@ -12,7 +12,7 @@ import { notifyPendingChanged, notifyPoolChanged } from "@/lib/pendingBadge";
 import { saveAutoStock } from "./autoStockActions";
 
 export function AutoStockSettings({ initial }: { initial: AutoStockSetting }) {
-  const [open, setOpen] = useState(initial.enabled);
+  const [open, setOpen] = useState(false); // her zaman KAPALI aç (kullanıcı isteği); durum rozeti başlıkta görünür
   const [enabled, setEnabled] = useState(initial.enabled);
   const [minStock, setMinStock] = useState(String(initial.minStock));
   const [minPrice, setMinPrice] = useState(String(initial.minPrice));

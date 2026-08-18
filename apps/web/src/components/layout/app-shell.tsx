@@ -18,6 +18,7 @@ import { NotificationBell } from "@/components/layout/notification-bell";
 import { appNav, adminNav, flattenNav, type NavGroup } from "@/components/layout/nav-data";
 import { getPendingMscCount } from "@/lib/nav-actions";
 import { PENDING_CHANGED_EVENT } from "@/lib/pendingBadge";
+import { NavProgress } from "./NavProgress";
 
 /** href'in pathname ile eşleşme uzunluğu (yol sınırında); -1 = eşleşmiyor. Kök linkler yalnız tam eşleşir. */
 function matchLen(pathname: string, href: string): number {
@@ -195,6 +196,7 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
 
   return (
     <div className="min-h-screen bg-background">
+      <NavProgress />
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-sidebar-border bg-sidebar md:block">
         {SidebarBody}
