@@ -1,11 +1,11 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X } from "lucide-react";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
 import { startBulkPublish } from "./bulkPublishActions";
 import type { MscMarginType } from "@velocity/db";
@@ -48,6 +48,9 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const [err, setErr] = useState("");
   const [bindKey, setBindKey] = useState<string | null>(null); // hangi düğüm için "mevcut kategoriye bağla" seçici açık
   const [result, setResult] = useState<{ published: number; failed: number; createdCats?: number; createdBrands?: number; failures?: { id: string; reason: string }[] } | null>(null);
+  const keyRef = useRef(1);                                     // elle eklenen düğümler için benzersiz key sayacı
+  const [dragKey, setDragKey] = useState<string | null>(null);  // sürüklenen düğüm
+  const [dropHint, setDropHint] = useState<{ key: string; pos: "into" | "before" | "after" } | null>(null);
 
   const siteById = useMemo(() => new Map(siteCats.map((c) => [c.id, c])), [siteCats]);
   const siteCatOpts = useMemo(() => siteCats.map((c) => { const l = sitePath(c, siteById); return { value: String(c.id), label: l, search: l }; }), [siteCats, siteById]);
@@ -97,6 +100,59 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     return { ...p, categories, productCat };
   });
 
+  // Yeni (boş) kategori ekle: parentKey altında, afterKey verildiyse onun HEMEN ardına (kardeş sırası). Yeni
+  // düğüm existingId=null → yayında ensureTerm ile açılır (ürün atanmasa bile — "ihtiyaç olan kategori"yi kur).
+  const addNode = (parentKey: string | null, afterKey?: string) => setPlan((p) => {
+    if (!p) return p;
+    const node: PlanCatNode = { key: `manual-${keyRef.current++}`, name: "Yeni Kategori", parentKey, existingId: null };
+    const cats = [...p.categories];
+    if (afterKey) { const i = cats.findIndex((c) => c.key === afterKey); cats.splice(i < 0 ? cats.length : i + 1, 0, node); }
+    else cats.push(node);
+    return { ...p, categories: cats };
+  });
+
+  // key, ancestorKey'in ALTINDA mı? (döngü engeli: bir düğüm kendi torununun içine sürüklenemez.)
+  const isDescendant = (cats: PlanCatNode[], ancestorKey: string, key: string): boolean => {
+    const byKey = new Map(cats.map((c) => [c.key, c]));
+    let cur = byKey.get(key);
+    let g = 0;
+    while (cur?.parentKey && g++ < 50) { if (cur.parentKey === ancestorKey) return true; cur = byKey.get(cur.parentKey); }
+    return false;
+  };
+
+  // Sürükle-bırak taşıma: pos "into" → hedefin ALT kategorisi; "before"/"after" → hedefin KARDEŞİ (o konumda).
+  // Taşınan düğüm + alt ağacı existingId=null (yeni konumda yeniden çözülsün). Alt ağaç parentKey ile otomatik takip eder.
+  const moveNode = (dKey: string, targetKey: string | null, pos: "into" | "before" | "after") => setPlan((p) => {
+    if (!p || dKey === targetKey) return p;
+    const dragged = p.categories.find((c) => c.key === dKey);
+    if (!dragged) return p;
+    let newParent: string | null;
+    if (targetKey === null) newParent = null; // kök drop bölgesi
+    else {
+      const target = p.categories.find((c) => c.key === targetKey);
+      if (!target) return p;
+      if (isDescendant(p.categories, dKey, targetKey)) return p; // döngü engeli
+      newParent = pos === "into" ? targetKey : target.parentKey;
+    }
+    const moved: PlanCatNode = { ...dragged, parentKey: newParent, existingId: null };
+    let cats = p.categories.filter((c) => c.key !== dKey);
+    if (targetKey === null || pos === "into") {
+      const i = targetKey ? cats.findIndex((c) => c.key === targetKey) : -1;
+      cats.splice(i < 0 ? cats.length : i + 1, 0, moved);
+    } else {
+      const i = cats.findIndex((c) => c.key === targetKey);
+      cats.splice(pos === "before" ? i : i + 1, 0, moved);
+    }
+    return { ...p, categories: nullSubtree(cats, dKey) };
+  });
+
+  // Sürükleme sırasında fare konumundan bırakma yerini çıkar (üst %30=before, alt %30=after, orta=into).
+  const posFromEvent = (e: React.DragEvent): "into" | "before" | "after" => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const y = (e.clientY - r.top) / Math.max(1, r.height);
+    return y < 0.3 ? "before" : y > 0.7 ? "after" : "into";
+  };
+
   const childrenOf = useMemo(() => {
     const m = new Map<string | null, PlanCatNode[]>();
     for (const c of plan?.categories ?? []) { const a = m.get(c.parentKey) ?? []; a.push(c); m.set(c.parentKey, a); }
@@ -139,13 +195,28 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   if (err && !plan) return <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><Info className="mt-0.5 size-4 shrink-0" /><span>{err}</span></div>;
   if (!plan) return null;
 
-  const renderNode = (node: PlanCatNode, depth: number): React.ReactNode => (
+  const renderNode = (node: PlanCatNode, depth: number): React.ReactNode => {
+    const hint = dropHint?.key === node.key ? dropHint.pos : null;
+    return (
     <div key={node.key}>
-      <div className="flex items-center gap-2 py-0.5" style={{ paddingLeft: depth * 18 }}>
+      <div
+        onDragOver={(e) => { if (dragKey && dragKey !== node.key) { e.preventDefault(); setDropHint({ key: node.key, pos: posFromEvent(e) }); } }}
+        onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropHint((h) => (h?.key === node.key ? null : h)); }}
+        onDrop={(e) => { e.preventDefault(); if (dragKey) moveNode(dragKey, node.key, hint ?? "into"); setDragKey(null); setDropHint(null); }}
+        className={`flex items-center gap-1.5 rounded py-0.5 ${dragKey === node.key ? "opacity-40" : ""} ${hint === "into" ? "bg-primary/10 ring-1 ring-primary/40" : ""} ${hint === "before" ? "border-t-2 border-primary" : ""} ${hint === "after" ? "border-b-2 border-primary" : ""}`}
+        style={{ paddingLeft: depth * 18 }}
+      >
+        <span draggable onDragStart={(e) => { setDragKey(node.key); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", node.key); }} onDragEnd={() => { setDragKey(null); setDropHint(null); }}
+          title="Sürükle: taşı/yeniden sırala (üstüne=alt kategori, kenara=kardeş)"
+          className="shrink-0 cursor-grab rounded p-0.5 text-muted-foreground hover:bg-accent active:cursor-grabbing"><GripVertical className="size-3.5" /></span>
         {node.existingId === null
           ? <Badge variant="success" className="shrink-0 text-[10px]">+ yeni</Badge>
           : <Badge variant="secondary" className="shrink-0 text-[10px]">var</Badge>}
-        <Input value={node.name} onChange={(e) => renameCat(node.key, e.target.value)} className="h-7 max-w-[260px] text-sm" />
+        <Input value={node.name} onChange={(e) => renameCat(node.key, e.target.value)} className="h-7 max-w-[240px] text-sm" />
+        <button type="button" title="Alt kategori ekle" onClick={() => addNode(node.key)}
+          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-primary"><CornerDownRight className="size-3.5" /></button>
+        <button type="button" title="Altına kardeş kategori ekle" onClick={() => addNode(node.parentKey, node.key)}
+          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-primary"><Plus className="size-3.5" /></button>
         <button type="button" title="Mevcut bir kategoriye bağla (yeni açma)"
           onClick={() => setBindKey(bindKey === node.key ? null : node.key)}
           className={`shrink-0 rounded p-1 hover:bg-accent ${node.existingId !== null ? "text-emerald-600" : "text-muted-foreground"}`}><Link2 className="size-3.5" /></button>
@@ -161,7 +232,8 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
       )}
       {(childrenOf.get(node.key) ?? []).map((ch) => renderNode(ch, depth + 1))}
     </div>
-  );
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -192,15 +264,26 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
             <div className="mb-1 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-sm font-medium"><FolderTree className="size-4" /> Açılacak Kategori Ağacı {newCats > 0 && <Badge variant="success" className="text-[10px]">{newCats} yeni</Badge>}</div>
               <div className="flex gap-1">
+                <Button size="sm" variant="outline" onClick={() => addNode(null)} title="Kök (üst) kategori ekle"><Plus className="size-3.5" /> Kategori</Button>
                 <Button size="sm" variant="outline" onClick={() => load(false)} disabled={aiBusy || loading} title="Ürünün kendi yolundan yeniden kur"><RefreshCw className="size-3.5" /> Ürün yolundan</Button>
                 <Button size="sm" variant="outline" onClick={() => load(true)} disabled={aiBusy || loading || selIds.length > 1000} title={selIds.length > 1000 ? "Çok ürün — AI önerisi yalnız küçük setlerde güvenilir; ürün yolundan otomatik kur" : "AI ile grupla/adlandır"}>{aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI ile öner</Button>
               </div>
             </div>
             <div className="max-h-[38vh] overflow-auto rounded-md border p-2">
               {(childrenOf.get(null) ?? []).length === 0
-                ? <p className="p-3 text-center text-sm text-muted-foreground">Ürünlerde kategori bilgisi yok — kategori atanmadan yayınlanır.</p>
+                ? <p className="p-3 text-center text-sm text-muted-foreground">Ürünlerde kategori bilgisi yok — <button type="button" onClick={() => addNode(null)} className="text-primary underline-offset-2 hover:underline">kategori ekle</button> ya da kategori atanmadan yayınla.</p>
                 : (childrenOf.get(null) ?? []).map((n) => renderNode(n, 0))}
+              {/* Kök drop bölgesi: bir düğümü buraya bırak → en üst seviyeye taşı. */}
+              {dragKey && (
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setDropHint({ key: "__root__", pos: "into" }); }}
+                  onDrop={(e) => { e.preventDefault(); moveNode(dragKey, null, "into"); setDragKey(null); setDropHint(null); }}
+                  className={`mt-1 rounded border border-dashed p-2 text-center text-xs ${dropHint?.key === "__root__" ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground"}`}>
+                  Kök (üst) seviyeye taşımak için buraya bırak
+                </div>
+              )}
             </div>
+            <p className="mt-1 text-xs text-muted-foreground">Sürükle-bırak ile taşı/yeniden sırala · <CornerDownRight className="inline size-3" /> alt kategori · <Plus className="inline size-3" /> kardeş ekle</p>
           </div>
 
           {/* Markalar */}
