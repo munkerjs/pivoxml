@@ -753,65 +753,92 @@ export interface MscPageQuery {
    */
   shuffleSeed?: string;
 }
+/** İşlem Bekleyenler/Yayınlanan liste WHERE koşulları — sayfalı liste + "tümünü seç" (id) sorgusu
+ *  AYNI filtre mantığını paylaşsın diye TEK yer. ($c = master_stock_cards). */
+function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?: string): SQL[] {
+  // "Satışta" = aktif bir kanalda yayında: site (woo_product_id dolu) VEYA pazaryeri/smartstore
+  // (external_sku dolu + status=published — taslaklar sayılmaz). Korelasyon referansı açıkça
+  // master_stock_cards.id (alt-sorguda niteliksiz "id" ambiguous olur).
+  const PUB_LIVE = sql`(mp.woo_product_id is not null or (mp.external_sku is not null and mp.status = 'published'))`;
+  const soldExists = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`;
+  // Tedarikçi fiyat değişimi: kaynak feed ürününün mevcut fiyatı (list_price) ile geçmişteki EN SON FARKLI
+  // fiyatı karşılaştırılır (`is distinct from list_price` → fiyatı gerçekten değişmiş ürünü yakalar).
+  const prevPrice = sql`(select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id and h.price is distinct from ${c.listPrice} order by h.recorded_at desc limit 1)`;
+  const lastChangeAt = sql`(select max(h.recorded_at) from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id)`;
+  const conds: SQL[] = [];
+  if (search) conds.push(ilike(c.name, `%${search}%`));
+  if (f.name) conds.push(ilike(c.name, `%${f.name}%`));
+  if (f.brand) conds.push(eq(c.brand, f.brand));
+  if (f.sku) conds.push(ilike(c.sku, `%${f.sku}%`));
+  if (f.barcode) conds.push(ilike(c.barcode, `%${f.barcode}%`));
+  if (f.modelNo) conds.push(ilike(c.modelNo, `%${f.modelNo}%`));
+  if (f.category) conds.push(ilike(c.category, `%${f.category}%`));
+  if (f.currency) conds.push(eq(c.costCurrency, f.currency));
+  if (f.unit) conds.push(eq(c.unit, f.unit));
+  if (f.vat) conds.push(eq(c.vatRate, f.vat));
+  if (f.supplierId) conds.push(eq(c.supplierId, f.supplierId));
+  if (f.priceMin != null) conds.push(sql`${c.listPrice} >= ${String(f.priceMin)}`);
+  if (f.priceMax != null) conds.push(sql`${c.listPrice} <= ${String(f.priceMax)}`);
+  if (f.stockMin != null) conds.push(sql`${c.stock} >= ${f.stockMin}`);
+  if (f.stockMax != null) conds.push(sql`${c.stock} <= ${f.stockMax}`);
+  if (f.noImages) conds.push(sql`jsonb_array_length(${c.images}) = 0`);
+  if (f.hasDiscount) conds.push(sql`(coalesce(${c.discount1},0) > 0 or coalesce(${c.discount2},0) > 0 or coalesce(${c.discount3},0) > 0 or coalesce(${c.discount4},0) > 0 or coalesce(${c.discount5},0) > 0)`);
+  if (f.noVat) conds.push(sql`coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0`);
+  if (f.noCategory) conds.push(sql`coalesce(trim(${c.category}), '') = ''`);
+  if (f.noBarcode) conds.push(sql`coalesce(trim(${c.barcode}), '') = ''`);
+  if (f.noBrand) conds.push(sql`coalesce(trim(${c.brand}), '') = ''`);
+  if (f.noUnit) conds.push(sql`coalesce(trim(${c.unit}), '') = ''`);
+  if (f.noSku) conds.push(sql`coalesce(trim(${c.sku}), '') = ''`);
+  if (f.noPrice) conds.push(sql`coalesce(nullif(trim(${c.listPrice}::text), ''), '0')::numeric = 0`);
+  if (f.noStock) conds.push(sql`coalesce(${c.stock}, 0) <= 0`);
+  if (f.priceDrop) conds.push(sql`${c.listPrice} < ${prevPrice}`);
+  if (f.priceChange === "drop") conds.push(sql`${c.listPrice} < ${prevPrice}`);
+  if (f.priceChange === "rise") conds.push(sql`${c.listPrice} > ${prevPrice}`);
+  if (f.priceChange === "any") conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice}`);
+  // Fiyat değişim tarihi: değişim yalnız son okumada gerçekleştiyse anlamlı → değişmiş olma koşuluyla birlikte.
+  if (f.priceChangedFrom) conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice} and ${lastChangeAt} >= ${f.priceChangedFrom}::date`);
+  if (f.priceChangedTo) conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice} and ${lastChangeAt} < (${f.priceChangedTo}::date + 1)`);
+  if (f.published === "yes") conds.push(eq(c.published, true));
+  if (f.published === "no") conds.push(eq(c.published, false));
+  if (f.sold === "yes") conds.push(soldExists);
+  if (f.sold === "no") conds.push(sql`not ${soldExists}`);
+  // Belirli bir aktif kanalda (site/pazaryeri) yayında olanlar.
+  if (f.channelId) conds.push(sql`exists (select 1 from msc_publications mp where mp.msc_id = master_stock_cards.id and mp.channel_id = ${f.channelId}::uuid and ${PUB_LIVE})`);
+  if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
+  if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
+  // Çöp kutusu: varsayılan olarak silinmişler HARİÇ; trashed="yes" ise yalnız silinmişler.
+  conds.push(f.trashed === "yes" ? sql`${c.deletedAt} is not null` : sql`${c.deletedAt} is null`);
+  return conds;
+}
+
+/** Filtreye uyan TÜM MSC id'leri (sayfalama yok) — "tümünü seç (eşleşen N)" + arka-plan toplu yayın için.
+ *  excludeIds ile ayıklama (kullanıcının seçimden çıkardıkları); limit ile güvenlik tavanı. */
+export async function listAllMscIds(tenantId: string, filters?: MscFilters, search?: string, opts?: { excludeIds?: string[]; limit?: number }): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const conds = mscWhereConds(c, filters ?? {}, search);
+    if (opts?.excludeIds?.length) conds.push(sql`${c.id} not in (${sql.join(opts.excludeIds.map((i) => sql`${i}::uuid`), sql`, `)})`);
+    const rows = await tx.select({ id: c.id }).from(c).where(and(...conds)).limit(opts?.limit ?? 100_000);
+    return rows.map((r) => r.id);
+  });
+}
+
+/** Filtreye uyan MSC sayısı (sayfalama yok) — "tümünü seç" onayında toplam göstermek için. */
+export async function countAllMscIds(tenantId: string, filters?: MscFilters, search?: string, excludeIds?: string[]): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const conds = mscWhereConds(c, filters ?? {}, search);
+    if (excludeIds?.length) conds.push(sql`${c.id} not in (${sql.join(excludeIds.map((i) => sql`${i}::uuid`), sql`, `)})`);
+    const [{ value }] = await tx.select({ value: count() }).from(c).where(and(...conds));
+    return Number(value);
+  });
+}
+
 export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery): Promise<{ rows: MscRow[]; total: number }> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    // "Satışta" = aktif bir kanalda yayında: site (woo_product_id dolu) VEYA pazaryeri/smartstore
-    // (external_sku dolu + status=published — taslaklar sayılmaz).
-    // NOT: ${c.id} SELECT listesindeki alt-sorguda niteliksiz "id" render ediliyor (ambiguous) —
-    // bu yüzden korelasyon referansını açıkça master_stock_cards.id yazıyoruz.
     const PUB_LIVE = sql`(mp.woo_product_id is not null or (mp.external_sku is not null and mp.status = 'published'))`;
-    const soldExists = sql`exists (select 1 from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`;
-    const conds: SQL[] = [];
-    const f = q.filters ?? {};
-    if (q.search) conds.push(ilike(c.name, `%${q.search}%`));
-    if (f.name) conds.push(ilike(c.name, `%${f.name}%`));
-    if (f.brand) conds.push(eq(c.brand, f.brand));
-    if (f.sku) conds.push(ilike(c.sku, `%${f.sku}%`));
-    if (f.barcode) conds.push(ilike(c.barcode, `%${f.barcode}%`));
-    if (f.modelNo) conds.push(ilike(c.modelNo, `%${f.modelNo}%`));
-    if (f.category) conds.push(ilike(c.category, `%${f.category}%`));
-    if (f.currency) conds.push(eq(c.costCurrency, f.currency));
-    if (f.unit) conds.push(eq(c.unit, f.unit));
-    if (f.vat) conds.push(eq(c.vatRate, f.vat));
-    if (f.supplierId) conds.push(eq(c.supplierId, f.supplierId));
-    if (f.priceMin != null) conds.push(sql`${c.listPrice} >= ${String(f.priceMin)}`);
-    if (f.priceMax != null) conds.push(sql`${c.listPrice} <= ${String(f.priceMax)}`);
-    if (f.stockMin != null) conds.push(sql`${c.stock} >= ${f.stockMin}`);
-    if (f.stockMax != null) conds.push(sql`${c.stock} <= ${f.stockMax}`);
-    if (f.noImages) conds.push(sql`jsonb_array_length(${c.images}) = 0`);
-    if (f.hasDiscount) conds.push(sql`(coalesce(${c.discount1},0) > 0 or coalesce(${c.discount2},0) > 0 or coalesce(${c.discount3},0) > 0 or coalesce(${c.discount4},0) > 0 or coalesce(${c.discount5},0) > 0)`);
-    if (f.noVat) conds.push(sql`coalesce(nullif(trim(${c.vatRate}::text), ''), '0')::numeric = 0`);
-    if (f.noCategory) conds.push(sql`coalesce(trim(${c.category}), '') = ''`);
-    if (f.noBarcode) conds.push(sql`coalesce(trim(${c.barcode}), '') = ''`);
-    if (f.noBrand) conds.push(sql`coalesce(trim(${c.brand}), '') = ''`);
-    if (f.noUnit) conds.push(sql`coalesce(trim(${c.unit}), '') = ''`);
-    if (f.noSku) conds.push(sql`coalesce(trim(${c.sku}), '') = ''`);
-    if (f.noPrice) conds.push(sql`coalesce(nullif(trim(${c.listPrice}::text), ''), '0')::numeric = 0`);
-    if (f.noStock) conds.push(sql`coalesce(${c.stock}, 0) <= 0`);
-    // Tedarikçi fiyat değişimi: kaynak feed ürününün mevcut fiyatı (list_price) ile geçmişteki EN SON FARKLI
-    // fiyatı karşılaştırılır. (Eski "offset 1" = 2. en yeni kayıt yanlıştı: son feed değişikliği fiyat DEĞİL de
-    // ör. stok/ad ise 2. kaydın fiyatı da aynı çıkıp ürün hiç eşleşmezdi. `is distinct from list_price` → fiyatı
-    // gerçekten değişmiş her ürünü yakalar; ürünün fiyatı hiç değişmediyse null döner, doğru şekilde elenir.)
-    const prevPrice = sql`(select h.price from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id and h.price is distinct from ${c.listPrice} order by h.recorded_at desc limit 1)`;
-    const lastChangeAt = sql`(select max(h.recorded_at) from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id)`;
-    if (f.priceDrop) conds.push(sql`${c.listPrice} < ${prevPrice}`);
-    if (f.priceChange === "drop") conds.push(sql`${c.listPrice} < ${prevPrice}`);
-    if (f.priceChange === "rise") conds.push(sql`${c.listPrice} > ${prevPrice}`);
-    if (f.priceChange === "any") conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice}`);
-    // Fiyat değişim tarihi: değişim yalnız son okumada gerçekleştiyse anlamlı → değişmiş olma koşuluyla birlikte.
-    if (f.priceChangedFrom) conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice} and ${lastChangeAt} >= ${f.priceChangedFrom}::date`);
-    if (f.priceChangedTo) conds.push(sql`${prevPrice} is not null and ${c.listPrice} <> ${prevPrice} and ${lastChangeAt} < (${f.priceChangedTo}::date + 1)`);
-    if (f.published === "yes") conds.push(eq(c.published, true));
-    if (f.published === "no") conds.push(eq(c.published, false));
-    if (f.sold === "yes") conds.push(soldExists);
-    if (f.sold === "no") conds.push(sql`not ${soldExists}`);
-    // Belirli bir aktif kanalda (site/pazaryeri) yayında olanlar.
-    if (f.channelId) conds.push(sql`exists (select 1 from msc_publications mp where mp.msc_id = master_stock_cards.id and mp.channel_id = ${f.channelId}::uuid and ${PUB_LIVE})`);
-    if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
-    if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
-    // Çöp kutusu: varsayılan olarak silinmişler HARİÇ; trashed="yes" ise yalnız silinmişler.
-    conds.push(f.trashed === "yes" ? sql`${c.deletedAt} is not null` : sql`${c.deletedAt} is null`);
+    const conds = mscWhereConds(c, q.filters ?? {}, q.search);
     const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const SORT = { name: c.name, sku: c.sku, brand: c.brand, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt } as const;

@@ -16,6 +16,8 @@ import { VISIBILITY_QUEUE, enqueueVisibility, type VisibilityJob } from "../src/
 import { runVisibilityTarget } from "../src/lib/aiVisibility/runEngine";
 import { MANUAL_SYNC_QUEUE, enqueueManualSync, type ManualSyncJob } from "../src/lib/manualSync/queue";
 import { runManualSync } from "../src/lib/manualSync/run";
+import { BULK_PUBLISH_QUEUE, type BulkPublishJob } from "../src/lib/bulkPublish/queue";
+import { runBulkPublish } from "../src/lib/bulkPublish/run";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
@@ -118,6 +120,15 @@ const manualSyncWorker = new Worker<ManualSyncJob>(MANUAL_SYNC_QUEUE, async (job
   catch (e) { console.error(`[manual-sync] ${tenantId} hata`, (e as Error).message); }
 }, { connection, concurrency: 1 });
 manualSyncWorker.on("error", (e) => console.error("[manual-sync-worker] error", e.message));
+
+// concurrency>1: toplu yayın işi SAATLERCE sürebilir; kanal başına dedup zaten var, bu yüzden farklı
+// tenant/kanal işleri PARALEL koşsun (aksi halde tek tenant tüm kuyruğu aç bırakır — multi-tenant açlık).
+const bulkPublishWorker = new Worker<BulkPublishJob>(BULK_PUBLISH_QUEUE, async (job) => {
+  const { tenantId, channelId, mscIds } = job.data;
+  try { const r = await runBulkPublish(job.data); console.log(`[bulk-publish] ${tenantId} channel:${channelId} (${mscIds.length})`, r); }
+  catch (e) { console.error(`[bulk-publish] ${tenantId} hata`, (e as Error).message); }
+}, { connection, concurrency: Number(process.env.BULK_PUBLISH_CONCURRENCY ?? 3) });
+bulkPublishWorker.on("error", (e) => console.error("[bulk-publish-worker] error", e.message));
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 

@@ -1,5 +1,5 @@
 "use client";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
@@ -15,11 +15,13 @@ const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
 
 /** Sol panel ürün tarayıcı: bir MSC alt-kümesini (baseFilter) server-paged listeler + kendi filtreleri +
  *  çoklu seçim (→ sağ panele) + satıra tık = incele (detay popup). */
-export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspect }: {
+export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspect, onFilterChange }: {
   baseFilter: MscFilters;
   facets: MscFacets;
   onSelectionChange: (ids: string[]) => void;
   onInspect: (row: MscRow) => void;
+  /** Etkin filtre (baseFilter + uygulanan) değişince üst bileşene bildir — "filtreye uyan tümünü yayınla" için. */
+  onFilterChange?: (f: MscFilters) => void;
 }) {
   // Bu tarayıcıya özel (baseFilter ÜSTÜNE) filtreler.
   const [dName, setDName] = useState("");
@@ -42,6 +44,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const unitOpts = useMemo(() => facets.units.map((u) => ({ value: u, label: u })), [facets.units]);
 
   const eff = useMemo<MscFilters>(() => ({ ...applied, ...baseFilter }), [applied, baseFilter]);
+  useEffect(() => { onFilterChange?.(eff); }, [eff]); // eslint-disable-line react-hooks/exhaustive-deps
   const activeCount = useMemo(() => Object.values(applied).filter((v) => v !== undefined && v !== "" && v !== false).length, [applied]);
 
   const buildFilters = (): MscFilters => ({

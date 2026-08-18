@@ -1,0 +1,232 @@
+// WooCommerce yayın-OLUŞTUR çekirdeği — WORKER-GÜVENLİ (relative import, "use server" YOK, currentTenantId YOK).
+// publishToChannel (request-scoped server action) yalnız SmartStore dalını tutar; Woo dalını buraya delege eder.
+// Arka-plan toplu yayın (bulkPublish worker) da bunu doğrudan çağırır. tid AÇIKÇA geçilir.
+//
+// NOT: Mantık publishActions.publishToChannel'ın Woo yolundan BİREBİR taşındı; davranış korunmalı (canlı yayın
+// yolu). Değişen tek şey: tid parametre, kanal SmartStore/pazaryeri ise reddet (bulk yalnız WooCommerce).
+import {
+  getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields, getSupplier,
+  upsertPublication, getPublication, setPublicationResult, listActivePricingRules, insertSyncLogs,
+  type ChannelCredentials, type MscRow,
+} from "@velocity/db";
+import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
+import { channelSeoPlugin } from "../channels/seoPlugin";
+import { wooSeoMeta } from "./seoMeta";
+import { customFieldMeta } from "./customFieldMeta";
+import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage } from "./publishCore";
+import { isMarketplace } from "../marketplace/registry";
+import type { PublishSettings } from "./publishTypes";
+
+export async function errMsg(res: Response): Promise<string> {
+  let m = `HTTP ${res.status}`;
+  try { const j = await res.json(); if (j?.message) m = String(j.message); } catch { /* */ }
+  return m;
+}
+
+/** Woo'da kategoriyi ADIYLA bul; yoksa oluştur. Yayın anında ürün→kategori atamasını sağlar.
+ *  Bulunamaz/oluşturulamazsa null (kategori atlanır, yayın yine sürer). */
+export async function ensureWooCategory(c: ChannelCredentials, name: string): Promise<number | null> {
+  const q = name.trim();
+  if (!q) return null;
+  try {
+    const r = await wooRequest(c, `/products/categories?search=${encodeURIComponent(q)}&per_page=100`);
+    if (r.ok) {
+      const arr = (await r.json()) as { id?: number; name?: string }[];
+      const norm = (x: string) => x.toLocaleLowerCase("tr").trim();
+      const hit = arr.find((t) => norm(t.name ?? "") === norm(q));
+      if (hit?.id) return hit.id;
+    }
+    // Yoksa oluştur. Yarış/duplike durumunda Woo "term_exists" + mevcut id döndürür.
+    const cr = await wooRequest(c, "/products/categories", { method: "POST", body: JSON.stringify({ name: q }) });
+    const j = (await cr.json().catch(() => ({}))) as { id?: number; data?: { resource_id?: number } };
+    if (cr.ok && j.id) return j.id;
+    if (j.data?.resource_id) return j.data.resource_id; // term_exists → mevcut id
+  } catch { /* kategori atanamadı; yayın bozulmasın */ }
+  return null;
+}
+
+/**
+ * MSC'yi bir WooCommerce sitesine yayınlar (oluştur/güncelle). tid AÇIKÇA verilir → worker'dan çağrılabilir.
+ * SmartStore/pazaryeri kanalları REDDEDİLİR (bunlar publishToChannel / publishToMarketplace hatlarında).
+ */
+export async function publishMscToChannel(tid: string, mscId: string, channelId: string, s: PublishSettings): Promise<{ ok: boolean; error?: string; wooProductId?: number }> {
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.type === "smartstore" || isMarketplace(c.type)) return { ok: false, error: "Bu çekirdek yalnız WooCommerce içindir." };
+  const msc = await getMasterStockCard(tid, mscId);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
+
+  // Ayarları kaydet.
+  await upsertPublication(tid, {
+    mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
+    categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, featured: s.featured,
+    externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
+    updateFields: s.updateFields ?? null,
+    saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
+    saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null,
+  });
+  const pub = await getPublication(tid, mscId, channelId);
+
+  // Fiyat (kanal "KDV dahil" ise KDV'li) + stok toplamı — ortak çekirdek.
+  // Ek Kargo Ücreti fiyata DAHİL edilir (dropshipping kargo maliyeti satışa yansır; SmartStore ile simetrik).
+  const rules = toPrRules(await listActivePricingRules(tid));
+  const regularExVat = channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
+  const regularVat = parseFloat(msc.vatRate ?? "") || 0;
+  const regular = c.pricesTaxInclusive ? regularExVat * (1 + regularVat / 100) : regularExVat;
+  const totalStock = channelStock(msc, s.manualStock);
+
+  const existingId = pub?.wooProductId ?? null;
+  // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
+  const want = fieldGate(s.updateFields, !!existingId);
+
+  const body: Record<string, unknown> = { type: "simple", status: "publish" };
+  if (want("name")) body.name = msc.name;
+  if (want("longDescription")) body.description = msc.longDescription ?? "";
+  if (want("shortDescription")) body.short_description = msc.shortDescription ?? "";
+  if (want("price")) {
+    body.regular_price = regular.toFixed(2);
+    // İndirim yüzdesi [0,100) DIŞINDA (yanlış giriş 100/150…) → sale_price 0/negatif olur: Woo ya bedavaya
+    // satar ya PUT'u 400'ler (fiyat+stok da bloke). Geçersiz yüzde → indirim uygulama.
+    const pctRaw = parseFloat(s.salePercent) || 0;
+    const pct = pctRaw > 0 && pctRaw < 100 ? pctRaw : 0;
+    if (s.saleEnabled && pct > 0) {
+      body.sale_price = (regular * (1 - pct / 100)).toFixed(2);
+      if (s.saleFrom) body.date_on_sale_from = new Date(s.saleFrom).toISOString();
+      if (s.saleTo) body.date_on_sale_to = new Date(s.saleTo).toISOString();
+    } else body.sale_price = "";
+  }
+  // stock_status'u AÇIKÇA gönder: WC, qty=0'da durumu her zaman "outofstock"a çevirmez (backorder/ayar/
+  // önceki manage_stock=false'a bağlı). Tema stok SAYISINI gizlediği için site "Stokta/Stokta yok"u
+  // stock_status'tan gösterir → 0 stok sitede görünmüyordu. Artık deterministik.
+  if (want("stock")) { body.manage_stock = true; body.stock_quantity = totalStock; body.stock_status = totalStock > 0 ? "instock" : "outofstock"; }
+  // Kategori: seçili id varsa onu; yoksa MSC'nin kategori ADINDAN Woo'da çöz/oluştur. Böylece toplu
+  // yayında (categoryId göndermeyen bulkPublishManual) ürünler "Uncategorized" kalmaz → ürün detayı,
+  // kategori sayfaları ve Kategoriler mega-menüsü gerçek kategorilerle dolar.
+  if (want("category")) {
+    // Öncelik: seçili kategori id > ağaç/override kategori ADI (s.categoryName) > MSC'nin kendi kategorisi.
+    const catName = (s.categoryName ?? "").trim() || msc.category;
+    const catId = s.categoryId ?? (catName ? await ensureWooCategory(c, catName) : null);
+    if (catId) body.categories = [{ id: catId }];
+  }
+  if (want("brand") && s.brandId) body.brands = [{ id: s.brandId }];
+  // Basit ürün nitelikleri (global nitelik id + seçili terim ADLARI). Yalnız seçim VARSA gönderilir —
+  // boş `attributes: []` göndermek üründeki mevcut nitelikleri SİLER. Oluşturmada hep; toplu yayında
+  // (updateFields=null → want true) mevcut ürünlere de uygulanır. Tekil modal nitelik toplamadığı için
+  // "attributes" WOO_FIELDS'te yok → güncellemede istemeden gönderilmez (regresyon yok).
+  if (s.attributes?.length && (want("attributes") || !existingId)) {
+    const attrs = s.attributes.filter((a) => a.id > 0 && a.options.length);
+    if (attrs.length) body.attributes = attrs.map((a, i) => ({ id: a.id, position: i, visible: a.visible !== false, variation: false, options: a.options }));
+  }
+  // Boyut: en=genişlik, boy=uzunluk, yükseklik=height. Değer yoksa boş → Woo o boyutu temizler.
+  if (want("dimensions")) {
+    const dstr = (v?: string | null) => { const n = parseFloat(v ?? "") || 0; return n > 0 ? String(n) : ""; };
+    body.dimensions = { length: dstr(msc.boy), width: dstr(msc.en), height: dstr(msc.yukseklik) };
+  }
+  // Ağırlık: diğer alanlar gibi normal senkron edilir (kullanıcı kararı — Woo "Ağırlık" alanını
+  // min. sepet miktarı olarak kullanıyor ve panelden yönetmek istiyor). Panelde ağırlık boş/0 ise
+  // GÖNDERİLMEZ: sitede elle girilmiş değer silinmesin.
+  if (want("weight")) {
+    const w = parseFloat(msc.weight ?? "") || 0;
+    if (w > 0) body.weight = String(w);
+  }
+  // Öne çıkan + vergi sınıfı: oluşturmada HEP; güncellemede alan-kısıtı yoksa (updateFields=null → want true).
+  if (want("featured") || !existingId) body.featured = !!s.featured;
+  if (want("taxClass") || !existingId) body.tax_class = s.taxClass ?? "";
+  // SKU / slug yalnız oluşturmada (SEO/eşleşme bozulmasın).
+  if (!existingId) {
+    if (msc.sku) body.sku = msc.sku;
+    if (msc.sefUrl) body.slug = msc.sefUrl;
+  }
+
+  // Görseller: oluşturmada hep; güncellemede yalnız "images" seçiliyse. Önce MSC görselleri; boşsa kaynak feed ürünü.
+  const sendImages = want("images");
+  let imagesSent = false; // body.images GERÇEKTEN gönderildi mi (orphan temizliği + kayıt buna bağlı)
+  let usedMediaIds = false; // görseller WP medyaya bizce yüklendi mi (media id) — URL'e düşmediysek retry gereksiz
+  if (sendImages) {
+    let imgs = (msc.images ?? []).slice(0, 10);
+    if (imgs.length === 0 && msc.sourceFeedProductId) {
+      const src = await getFeedProduct(tid, msc.sourceFeedProductId);
+      imgs = (src?.images ?? []).slice(0, 10);
+    }
+    // WooCommerce görseli URL'den çeker → sadece mutlak/erişilebilir URL'ler gönderilir.
+    const abs = imgs.map(toAbsoluteImage).filter((u): u is string => !!u);
+    // GÜVENLİK: yalnız çözülmüş görsel VARKEN galeriyi değiştir. Boş liste (`images: []`) göndermek
+    // WooCommerce'de galeriyi TAMAMEN SİLER; MSC görselsizken ya da URL çözülemezken her yayın/kaydetme
+    // sitedeki görselleri yok ediyordu. Galeriyi kasıtlı boşaltmak ayrı ve açık bir işlem olmalı.
+    if (abs.length > 0) {
+      // ÖNCE görselleri BİZ indirip WP medyaya yükle (tarayıcı başlıkları → tedarikçi hotlink 403'ünü aşar) →
+      // Woo'ya media id ver; Woo görseli yeniden İNDİRMEZ, "ürün yayınlanmadı" hatası biter. WP medya yüklenemezse
+      // URL'e düş — Woo indirmeyi dener (o durumda aşağıdaki görselsiz-retry devreye girer).
+      const mediaIds = await wooSideloadImages(c, abs);
+      if (mediaIds.length > 0) { body.images = mediaIds.map((id) => ({ id })); imagesSent = true; usedMediaIds = true; }
+      else { body.images = abs.map((srcUrl) => ({ src: srcUrl })); imagesSent = true; }
+    }
+  }
+
+  // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
+  const metaData: { key: string; value: string }[] = [];
+  const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
+  // SEO meta yalnız kanalda eklenti seçiliyse + ilgili alan "Güncellenecek Alanlar"da işaretliyse gider
+  // (oluşturmada want hepsini kapsar). Odak kelime meta başlık/açıklamadan biri seçiliyse eklenir.
+  if (seoPlugin && (want("metaTitle") || want("metaDescription"))) {
+    metaData.push(...wooSeoMeta(seoPlugin, {
+      title: want("metaTitle") ? msc.metaTitle : null,
+      description: want("metaDescription") ? msc.metaDescription : null,
+      focusKeyword: msc.metaKeywords?.[0] ?? null,
+    }));
+  }
+  const acfDefs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
+  metaData.push(...customFieldMeta(acfDefs, (msc.customValues ?? {}) as Record<string, string>));
+  // Tahmini teslimat süresi (gün) = tedarikçi ortalama teslim + ürüne özel ek gün. Tema _vt_delivery_days meta'sını okur.
+  const delSupplier = msc.supplierId ? await getSupplier(tid, msc.supplierId).catch(() => null) : null;
+  const deliveryTotal = (delSupplier?.avgDeliveryDays ?? 0) + (msc.deliveryDays ?? 0);
+  if (deliveryTotal > 0) metaData.push({ key: "_vt_delivery_days", value: String(deliveryTotal) });
+  // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
+  const orderInc = msc.orderIncrement ?? 1;
+  if (orderInc > 1) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
+  if (metaData.length) body.meta_data = metaData;
+
+  try {
+    const doReq = (b: Record<string, unknown>) => existingId
+      ? wooRequest(c, `/products/${existingId}`, { method: "PUT", body: JSON.stringify(b) })
+      : wooRequest(c, "/products", { method: "POST", body: JSON.stringify(b) });
+    let res = await doReq(body);
+    // Görseli Woo'nun indirmesine BIRAKTIYSAK (media id kullanmadık) ve istek düştüyse: neredeyse kesin
+    // tedarikçi görseline 403 (hotlink) → ürün en azından OLUŞSUN diye görselsiz TEK sefer yeniden dene.
+    if (!res.ok && imagesSent && !usedMediaIds) {
+      const firstErr = await errMsg(res);
+      const noImg = { ...body }; delete noImg.images;
+      const res2 = await doReq(noImg);
+      if (res2.ok) {
+        res = res2; imagesSent = false;
+        await insertSyncLogs(tid, [{ channelId, mscId: msc.id, sku: msc.sku ?? "", action: "error", source: "publish", note: `Görseller alınamadı (${firstErr}); ürün görselsiz yayınlandı — WP medya/app-password erişimini kontrol edin` }]).catch(() => {});
+      } else {
+        return { ok: false, error: firstErr };
+      }
+    } else if (!res.ok) {
+      return { ok: false, error: await errMsg(res) };
+    }
+    const j = (await res.json()) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    // YAZ-DOĞRULA: fiyat gönderildiyse Woo'nun yanıtta GERÇEKTEN kaydettiği regular_price ile kıyasla.
+    // Woo 200 deyip fiyatı işlemeyebiliyor; sapma sync geçmişine düşer ki "fiyat neden değişmedi" görünmez kalmasın.
+    if (want("price") && body.regular_price != null) {
+      const sent = parseFloat(String(body.regular_price));
+      const applied = parseFloat(String(j.regular_price ?? ""));
+      if (Number.isFinite(sent) && Number.isFinite(applied) && Math.abs(applied - sent) >= 0.01) {
+        await insertSyncLogs(tid, [{ channelId, mscId: msc.id, sku: msc.sku ?? String(j.id ?? ""), action: "error", source: "publish", note: `Woo fiyatı uygulamadı: gönderilen ${sent}, sitede kalan ${applied}` }]).catch(() => {});
+      }
+    }
+    const newMediaIds = ((j.images ?? []) as { id?: number }[]).map((i) => Number(i.id)).filter(Boolean);
+    // Galeri güncellendiyse: artık üründe olmayan eski medyaları WP medya kütüphanesinden de sil (orphan temizliği).
+    // GERÇEKTEN yeni galeri gönderdiysek (imagesSent). Aksi halde j.images mevcut galeriyi döndürür ve
+    // kayıtlı id'lerle eşleşmezse hâlâ kullanımda olan medyayı yanlışlıkla silerdik.
+    if (existingId && imagesSent && pub) {
+      const orphans = (pub.mediaIds ?? []).filter((id) => !newMediaIds.includes(id));
+      for (const mid of orphans) { try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ } }
+    }
+    // Galeri gönderildiyse yeni medya id'lerini sakla; gönderilmediyse eskiyi koru.
+    const storedMediaIds = imagesSent ? newMediaIds : (pub?.mediaIds ?? []);
+    if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
+    return { ok: true, wooProductId: Number(j.id) };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}

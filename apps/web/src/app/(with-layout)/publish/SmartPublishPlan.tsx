@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
+import { startBulkPublish } from "./bulkPublishActions";
 import type { MscMarginType } from "@velocity/db";
 import type { WooCat } from "../channels/[id]/taxonomyActions";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
@@ -32,13 +33,18 @@ function nullSubtree(cats: PlanCatNode[], key: string): PlanCatNode[] {
 }
 
 /** Akıllı eşleştirme planı: seçili ürünlerin kendi kategori/markasından plan kur, düzenle (manuel + AI + mevcut kategoriye bağla), onayla-yayınla. */
-export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: {
+export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, background = false, onQueued }: {
   channelId: string; selIds: string[]; siteCats: WooCat[]; opts: Opts; onDone: () => void;
+  /** true → senkron yayın yerine ARKA PLAN işi kuyruğa alınır (50k ölçek + ilerleme paneli). */
+  background?: boolean;
+  onQueued?: () => void;
 }) {
   const [plan, setPlan] = useState<PublishPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [confirming, setConfirming] = useState(false); // arka-plan: özet/onay adımı
+  const [queued, setQueued] = useState(false);
   const [err, setErr] = useState("");
   const [bindKey, setBindKey] = useState<string | null>(null); // hangi düğüm için "mevcut kategoriye bağla" seçici açık
   const [result, setResult] = useState<{ published: number; failed: number; createdCats?: number; createdBrands?: number; failures?: { id: string; reason: string }[] } | null>(null);
@@ -113,6 +119,20 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
     } finally { setPublishing(false); }
   };
 
+  // Arka-plan: planı kuyruğa al (50k ölçek). Web isteğini bloklamaz; ilerleme paneli Redis'ten okur.
+  const queuePublish = async () => {
+    if (!plan) return;
+    setPublishing(true);
+    try {
+      const r = await startBulkPublish(channelId, selIds, plan, opts);
+      if (!r.ok) { toast.error(r.error || "Toplu yayın başlatılamadı."); return; }
+      setQueued(true);
+      toast.success(`${(r.total ?? selIds.length).toLocaleString("tr")} ürün arka planda yayınlanıyor — ilerlemeyi panelden izle.`);
+      onQueued?.();
+      onDone();
+    } finally { setPublishing(false); }
+  };
+
   if (loading) return <div className="flex items-center justify-center py-10 text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" /> Plan oluşturuluyor…</div>;
   // Hata banner'ı YALNIZ hiç plan yokken tüm ekranı kaplar; plan varsa (AI/yeniden-yükleme hatası)
   // editör + tekrar-dene butonları görünür kalsın, hata satır-içi gösterilsin.
@@ -146,7 +166,12 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
   return (
     <div className="space-y-4">
       {err && <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><Info className="mt-0.5 size-3.5 shrink-0" /><span>{err} — mevcut plan korundu, tekrar deneyebilirsin.</span></div>}
-      {result ? (
+      {queued ? (
+        <div className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/30">
+          <p className="font-medium text-emerald-700 dark:text-emerald-300">Arka planda yayına alındı ✓</p>
+          <p className="mt-1 text-xs text-muted-foreground">{selIds.length.toLocaleString("tr")} ürün sırayla açılıyor. Bu pencereyi kapatabilirsin — ilerlemeyi sağ paneldeki <strong>Toplu Yayın Durumu</strong>&apos;ndan izle.</p>
+        </div>
+      ) : result ? (
         <div className="rounded-md border p-3 text-sm">
           <p className="font-medium text-emerald-600">{result.published} ürün yayınlandı · {result.createdCats ?? 0} kategori + {result.createdBrands ?? 0} marka açıldı</p>
           {result.failed > 0 && (
@@ -168,7 +193,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
               <div className="flex items-center gap-1.5 text-sm font-medium"><FolderTree className="size-4" /> Açılacak Kategori Ağacı {newCats > 0 && <Badge variant="success" className="text-[10px]">{newCats} yeni</Badge>}</div>
               <div className="flex gap-1">
                 <Button size="sm" variant="outline" onClick={() => load(false)} disabled={aiBusy || loading} title="Ürünün kendi yolundan yeniden kur"><RefreshCw className="size-3.5" /> Ürün yolundan</Button>
-                <Button size="sm" variant="outline" onClick={() => load(true)} disabled={aiBusy || loading} title="AI ile grupla/adlandır">{aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI ile öner</Button>
+                <Button size="sm" variant="outline" onClick={() => load(true)} disabled={aiBusy || loading || selIds.length > 1000} title={selIds.length > 1000 ? "Çok ürün — AI önerisi yalnız küçük setlerde güvenilir; ürün yolundan otomatik kur" : "AI ile grupla/adlandır"}>{aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI ile öner</Button>
               </div>
             </div>
             <div className="max-h-[38vh] overflow-auto rounded-md border p-2">
@@ -204,9 +229,32 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone }: 
             {plan.counts.products} ürün · {newCats} yeni kategori · {newBrands} yeni marka açılacak; her ürün <strong>kendi</strong> kategori + markasına yayınlanacak.
           </div>
 
-          <Button onClick={publish} disabled={publishing} className="w-full" size="lg">
-            {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Onayla ve Yayınla ({selIds.length} ürün)
-          </Button>
+          {background ? (
+            confirming ? (
+              <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-3">
+                <p className="text-sm font-medium">Özet — onayla</p>
+                <ul className="space-y-0.5 text-xs text-muted-foreground">
+                  <li>• <strong>{selIds.length.toLocaleString("tr")}</strong> ürün arka planda yayınlanacak</li>
+                  <li>• <strong>{newCats}</strong> yeni kategori + <strong>{newBrands}</strong> yeni marka açılacak</li>
+                  <li>• Her ürün kendi kategori + markasına gider; ilerlemeyi panelden izleyebilirsin</li>
+                </ul>
+                <div className="flex gap-2 pt-1">
+                  <Button onClick={queuePublish} disabled={publishing} className="flex-1" size="lg">
+                    {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Onayla ve arka planda yayınla
+                  </Button>
+                  <Button onClick={() => setConfirming(false)} disabled={publishing} variant="outline" size="lg">Geri</Button>
+                </div>
+              </div>
+            ) : (
+              <Button onClick={() => setConfirming(true)} disabled={publishing} className="w-full" size="lg">
+                <Rocket className="size-4" /> Arka planda yayınla ({selIds.length.toLocaleString("tr")} ürün) → özet
+              </Button>
+            )
+          ) : (
+            <Button onClick={publish} disabled={publishing} className="w-full" size="lg">
+              {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Onayla ve Yayınla ({selIds.length} ürün)
+            </Button>
+          )}
         </>
       )}
     </div>

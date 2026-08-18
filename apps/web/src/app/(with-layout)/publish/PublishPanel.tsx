@@ -20,6 +20,10 @@ import {
 } from "../channels/[id]/taxonomyActions";
 import { bulkPublishManual } from "../msc/actions";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
+import type { MscFilters } from "@velocity/db";
+import { countMatchingForPublish, resolveMatchingIdsForPublish } from "./bulkPublishActions";
+import { BulkPublishProgressPanel } from "./BulkPublishProgressPanel";
+import { Layers } from "lucide-react";
 
 /** id→kategori haritasıyla hiyerarşik etiket (O(1) üst-yol) — tam-yol arama için. */
 function catLabel(c: WooCat, byId: Map<number, WooCat>): string {
@@ -41,10 +45,14 @@ function Field({ label, children, hint }: { label: string; children: React.React
 
 type PubTarget = { id: string; name: string; type: string };
 
-export function PublishPanel({ selIds, targets, onPublished }: {
+export function PublishPanel({ selIds, targets, onPublished, bulkFilter, bulkEnabled = false }: {
   selIds: string[];
   targets: PubTarget[];
   onPublished: () => void;
+  /** İşlem Bekleyenler sekmesinin etkin filtresi — "filtreye uyan tümünü arka planda yayınla" için. */
+  bulkFilter?: MscFilters;
+  /** true → arka-plan toplu yayın bölümü göster (yalnız İşlem Bekleyenler sekmesi). */
+  bulkEnabled?: boolean;
 }) {
   const [pubTarget, setPubTarget] = useState("");
   const [cats, setCats] = useState<WooCat[]>([]);
@@ -66,6 +74,14 @@ export function PublishPanel({ selIds, targets, onPublished }: {
   const [smartOpen, setSmartOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
+  // Arka-plan toplu yayın (İşlem Bekleyenler → filtreye uyan TÜMÜ).
+  const [smartBg, setSmartBg] = useState(false);       // smart modal ARKA PLAN modunda mı
+  const [bulkIds, setBulkIds] = useState<string[]>([]); // çözülmüş "eşleşen tümü" id'leri
+  const [bulkCount, setBulkCount] = useState<number | null>(null);
+  const [excludeChecked, setExcludeChecked] = useState(true); // işaretli ürünleri hariç tut
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [progressNonce, setProgressNonce] = useState(0);      // yeni iş başlatınca ilerleme panelini tazele
+
   // Akıllı yayın için ortak opts (kategori/marka HARİÇ — onları plan ürün-başına çözer).
   const smartOpts = () => {
     const mv = parseFloat(marginValue.replace(",", "."));
@@ -78,6 +94,36 @@ export function PublishPanel({ selIds, targets, onPublished }: {
     };
   };
   const [result, setResult] = useState<{ published: number; failed: number; failures?: { id: string; reason: string }[] } | null>(null);
+
+  // "Filtreye uyan tümü" sayısı (excludeChecked ise işaretliler hariç). Filtre/seçim değişince tazelenir.
+  // "stoğu olanları" için varsayılan stockMin:1 (kullanıcı kendi stok filtresini vermediyse). 0 stok yayınlamak
+  // anlamsız — stoksuzu dışta bırak.
+  const bulkEff = useMemo<MscFilters | undefined>(() => (bulkFilter ? { ...bulkFilter, ...(bulkFilter.stockMin == null ? { stockMin: 1 } : {}) } : undefined), [bulkFilter]);
+  const bulkExclude = useMemo(() => (excludeChecked && selIds.length ? selIds : undefined), [excludeChecked, selIds]);
+  useEffect(() => {
+    if (!bulkEnabled || !bulkEff) { setBulkCount(null); return; }
+    let cancelled = false;
+    countMatchingForPublish(bulkEff, undefined, bulkExclude)
+      .then((r) => { if (!cancelled) setBulkCount(r.count); })
+      .catch(() => { if (!cancelled) setBulkCount(null); });
+    return () => { cancelled = true; };
+  }, [bulkEnabled, bulkEff, bulkExclude]);
+
+  // "Kategorileri otomatik çıkar → önizle": eşleşen TÜM id'leri çöz, smart modalı ARKA PLAN modunda aç.
+  const openBulkPlan = async () => {
+    if (!pubTarget) { toast.error("Önce hedef site seçin."); return; }
+    if (!bulkEff) return;
+    setBulkBusy(true);
+    try {
+      const r = await resolveMatchingIdsForPublish(bulkEff, undefined, bulkExclude);
+      if (!r.ids.length) { toast.error("Filtreye uyan ürün yok."); return; }
+      setBulkIds(r.ids);
+      setSmartBg(true);
+      setSmartOpen(true);
+      if (r.capped) toast.warning("Çok fazla ürün — ilk 100.000 alındı; kalanı için filtreyle daralt.");
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setBulkBusy(false); }
+  };
 
   // Site seçilince taksonomiyi (kategori/marka/vergi/nitelik) çek. cancelled bayrağı: hızlı site
   // değişiminde önceki sitenin GEÇ dönen yanıtı yeni sitenin verisini EZMESİN (out-of-order yarışı).
@@ -215,8 +261,27 @@ export function PublishPanel({ selIds, targets, onPublished }: {
       </div>
 
       <div className="space-y-2 border-t p-4">
-        <Button onClick={() => setSmartOpen(true)} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg">
-          <Wand2 className="size-4" /> Kategorileri otomatik çıkar → önizle ({selIds.length})
+        {/* Arka-plan toplu yayın: filtreye uyan TÜMÜ (İşlem Bekleyenler). */}
+        {bulkEnabled && (
+          <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
+            <div className="flex items-center gap-1.5 text-sm font-medium"><Layers className="size-4" /> Toplu Arka Plan Yayını</div>
+            <p className="text-xs text-muted-foreground">Soldaki filtreye uyan, <strong>stoğu olan</strong> <strong>{bulkCount == null ? "…" : bulkCount.toLocaleString("tr")}</strong> ürünün tümü, otomatik kategori planıyla arka planda açılır (50.000&apos;e kadar). Ayıklama için soldaki filtrelerle seti daralt.</p>
+            {selIds.length > 0 && (
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Switch checked={excludeChecked} onCheckedChange={setExcludeChecked} />
+                İşaretli {selIds.length} ürünü hariç tut
+              </label>
+            )}
+            <Button onClick={openBulkPlan} disabled={bulkBusy || !pubTarget || !bulkCount} className="w-full" size="lg">
+              {bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Layers className="size-4" />} Kategorileri otomatik çıkar → önizle ({bulkCount == null ? "…" : bulkCount.toLocaleString("tr")})
+            </Button>
+            <BulkPublishProgressPanel channelId={pubTarget} nonce={progressNonce} />
+          </div>
+        )}
+
+        {/* Manuel: yalnız SOLDAN İŞARETLENEN ürünler (küçük seçim, senkron). */}
+        <Button onClick={() => { setSmartBg(false); setSmartOpen(true); }} disabled={publishing || !pubTarget || !selIds.length} className="w-full" size="lg" variant={bulkEnabled ? "outline" : "default"}>
+          <Wand2 className="size-4" /> {bulkEnabled ? "İşaretli" : "Kategorileri otomatik çıkar → önizle"} ({selIds.length}){bulkEnabled ? " ürünü önizle" : ""}
         </Button>
         <Button onClick={publish} disabled={publishing || !pubTarget || !selIds.length} className="w-full" variant="outline" size="sm">
           {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
@@ -232,8 +297,8 @@ export function PublishPanel({ selIds, targets, onPublished }: {
         <MenuBuilder channelId={pubTarget} cats={cats} brands={brands} />
       </Modal>
 
-      <Modal open={smartOpen} onClose={() => !publishing && setSmartOpen(false)} title="Oluşacak kategoriler — önizle, düzenle, yayınla" className="max-w-2xl">
-        {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={selIds} siteCats={cats} opts={smartOpts()} onDone={onPublished} />}
+      <Modal open={smartOpen} onClose={() => { if (!publishing) { setSmartOpen(false); setSmartBg(false); } }} title={smartBg ? "Toplu yayın — oluşacak kategoriler, önizle & onayla" : "Oluşacak kategoriler — önizle, düzenle, yayınla"} className="max-w-2xl">
+        {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={smartBg ? bulkIds : selIds} siteCats={cats} opts={smartOpts()} background={smartBg} onDone={onPublished} onQueued={() => setProgressNonce((n) => n + 1)} />}
       </Modal>
     </div>
   );

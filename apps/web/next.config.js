@@ -11,7 +11,9 @@ const nextConfig = {
   // Harici bırakınca node_modules'tan normal require edilir.
   serverExternalPackages: ["postgres", "jsdom", "isomorphic-dompurify"],
   experimental: {
-    serverActions: { bodySizeLimit: "5mb" },
+    // Arka-plan toplu yayın: 50k ürün seçiminde plan (ürün-başı kategori/marka eşlemesi) + id listesi
+    // birkaç MB olabilir → server action gövde sınırı yükseltildi (dahili + kimlik-doğrulamalı uç).
+    serverActions: { bodySizeLimit: "16mb" },
   },
   // Güvenlik başlıkları (clickjacking / MIME-sniff / TLS zorlama / referrer). CSP frame-ancestors
   // ile çerçeveleme engellenir; kaynak-yükleme kırılmasın diye tam script-src CSP eklenmedi (nginx katmanında öneri).
