@@ -34,7 +34,8 @@ function bestMatchHref(pathname: string, hrefs: string[]): string | null {
 }
 
 function NavBadge({ count }: { count: number }) {
-  return <Badge variant={count === 0 ? "success" : "secondary"} className="ml-auto shrink-0">{count}</Badge>;
+  // 100'ün üstünde sayaç menüde taşıyordu (otomatik işleme alma binlerce ürün getirebiliyor) → "100+" ile kırp.
+  return <Badge variant={count === 0 ? "success" : "secondary"} className="ml-auto shrink-0 tabular-nums">{count > 100 ? "100+" : count}</Badge>;
 }
 
 function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride, navCounts }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void; activeHrefOverride?: string; navCounts?: Record<string, number> }) {
