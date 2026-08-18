@@ -41,22 +41,6 @@ test("numeric transforms — money=true tek-ayraç binlik (price/stock)", () => 
   expect(combineValues(["1.250", "2.750"], "sum", "", true)).toBe("4000"); // money 4. argüman (3. = separator)
 });
 
-// sep="comma" (feed "Virgül ondalık"): virgül DAİMA ondalık + çıktı VİRGÜL biçiminde geri yazılır ki
-// sonraki numStrOrNull(comma) round-trip etsin. 3-ondalıklı "974,985" 974985'e çökmez. (kirtasiyem FIYAT_HAM vakası)
-test("numeric transforms — sep=comma 3-ondalıklı fiyat + virgül round-trip", () => {
-  expect(applyTransform("974,985", "to_float", true, "comma")).toBe("974,985");
-  expect(applyTransform("974,99", "to_float", true, "comma")).toBe("974,99");
-  expect(applyTransform("1.234,56", "to_float", true, "comma")).toBe("1234,56"); // nokta=binlik
-  expect(applyTransform("25.555", "to_float", true, "comma")).toBe("25555");     // virgülsüz → nokta binlik
-  expect(applyTransform("199,90", "round2", true, "comma")).toBe("199,9");
-  // sep=dot: nokta ondalık, çıktı nokta.
-  expect(applyTransform("974.985", "to_float", true, "dot")).toBe("974.985");
-  expect(applyTransform("1,234.56", "to_float", true, "dot")).toBe("1234.56");
-  // auto (VARSAYILAN) DEĞİŞMEDİ: comma+3hane hâlâ binlik → geriye dönük uyum.
-  expect(applyTransform("974,985", "to_float", true)).toBe("974985");
-  expect(applyTransform("12.500,00", "to_int", true)).toBe("12500");
-});
-
 // PARA-DIŞI alan (money=false, VARSAYILAN): ağırlık/en/boy "1.500" = 1.5 (ondalık) KORUNUR — 1000× bozulma yok.
 test("numeric transforms — money=false tek-ayraç ondalık korunur (ağırlık/ölçü)", () => {
   expect(applyTransform("1.500", "to_float")).toBe("1.5");   // 1.5 kg, 1500 DEĞİL

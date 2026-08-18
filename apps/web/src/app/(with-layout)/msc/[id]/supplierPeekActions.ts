@@ -54,7 +54,7 @@ export async function peekSupplierProduct(mscId: string): Promise<SupplierPeek> 
       if (hit) return;
       scanned++;
       const fields = flatten(obj) as { path: string; value: string }[];
-      const { product } = mapProduct(fields, mappings, nf);
+      const { product } = mapProduct(fields, mappings);
       if ((product.matchValue ?? "").trim() !== target) return;
       const priceMapped = product.price ?? "";
       hit = {

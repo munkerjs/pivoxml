@@ -31,7 +31,7 @@ export type MapResult = { product: Record<string, string>; images: string[]; mis
  * eksik zorunlu alanı `missingField` olarak bildirir. Böylece matchValue elde kalır ve çağıran,
  * "ürün kayıtlarda varsa fiyat/stoğunu yine de güncelle" kararını verebilir (bkz. evaluateProduct).
  */
-export function mapProduct(fields: PField[], mappings: MappingRow[], numberFormat: NumberFormat = "auto"): MapResult {
+export function mapProduct(fields: PField[], mappings: MappingRow[]): MapResult {
   const product: Record<string, string> = {};
   let images: string[] = [];
   let missingField: string | null = null;
@@ -54,7 +54,7 @@ export function mapProduct(fields: PField[], mappings: MappingRow[], numberForma
     let v = perPath.length <= 1
       ? (perPath[0] ?? "")
       : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "", money);
-    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[], money, money ? numberFormat : "auto");
+    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[], money);
     if (v !== "" && m.stripText) v = applyStripText(v, m.stripText);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     // Ek Değer: dolu değere ön/son ek (WordPress prefix/suffix mantığı).
@@ -254,7 +254,7 @@ export function evaluateProduct(
   rules: RuleWithConditions[],
   opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>; productFormatOverrides?: Record<string, string>; customTemplates?: Record<string, string | null> },
 ): EvalOutcome {
-  const mapped = mapProduct(fields, mappings, opts.numberFormat ?? "auto");
+  const mapped = mapProduct(fields, mappings);
   const ruled = applyRules(fields, mapped.product, rules);
   const ref = (mapped.product.matchValue ?? mapped.product.name ?? "").trim();
   if (ruled.skipped) return { kind: "skip", reason: "skipped_rule", ref, snapshot: snap(mapped.product) };
@@ -332,7 +332,7 @@ export interface DiagnoseResult {
 }
 
 /** Eşleştirmeyi tüm alanlar için uygular; ilk boş-zorunlu alanı işaretler (atlamaz). */
-function mapProductTrace(fields: PField[], mappings: MappingRow[], numberFormat: NumberFormat = "auto"): { trace: MapFieldTrace[]; product: Record<string, string>; images: string[]; missingField: string | null } {
+function mapProductTrace(fields: PField[], mappings: MappingRow[]): { trace: MapFieldTrace[]; product: Record<string, string>; images: string[]; missingField: string | null } {
   const product: Record<string, string> = {};
   const trace: MapFieldTrace[] = [];
   let images: string[] = [];
@@ -354,7 +354,7 @@ function mapProductTrace(fields: PField[], mappings: MappingRow[], numberFormat:
     let v = perPath.length <= 1
       ? (perPath[0] ?? "")
       : combineValues(perPath, (m.combineMode ?? "join") as CombineMode, m.combineSeparator ?? "", money);
-    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[], money, money ? numberFormat : "auto");
+    v = applyTransforms(v, (m.transforms ?? []) as TransformKey[], money);
     if (v !== "" && m.stripText) v = applyStripText(v, m.stripText);
     if (v === "" && m.defaultValue != null) v = m.defaultValue;
     if (v !== "" && m.affixValue) v = m.affixSide === "left" ? m.affixValue + v : v + m.affixValue;
@@ -373,7 +373,7 @@ export function diagnoseProduct(
   rules: RuleWithConditions[],
   opts: { fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat },
 ): DiagnoseResult {
-  const mapped = mapProductTrace(fields, mappings, opts.numberFormat ?? "auto");
+  const mapped = mapProductTrace(fields, mappings);
   const getVal = (path: string) => fields.find((f) => f.path === path)?.value ?? "";
 
   const rulesTrace: RuleTraceEntry[] = [];
