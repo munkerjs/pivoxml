@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock, LineChart, DownloadCloud } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock, LineChart, DownloadCloud, FileSearch } from "lucide-react";
 import { computeDesi } from "@/lib/shipping/desi";
 import { estimateForDesi } from "../../tools/shipping/actions";
 import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
@@ -85,6 +85,19 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       } else toast.error(r.error ?? "Güncellenemedi.");
     } catch { toast.error("Bağlantı hatası."); }
     finally { setSupUpdating(false); }
+  };
+
+  // Tedarikçi XML'i — bu ürünü CANLI feed'de bul + ham alanları/çözülmüş değerleri göster (fiyat teşhisi).
+  const [peek, setPeek] = React.useState<import("./supplierPeekActions").SupplierPeek | null>(null);
+  const [peekOpen, setPeekOpen] = React.useState(false);
+  const [peekLoading, setPeekLoading] = React.useState(false);
+  const onPeekSupplier = async () => {
+    setPeekOpen(true); setPeekLoading(true); setPeek(null);
+    try {
+      const { peekSupplierProduct } = await import("./supplierPeekActions");
+      setPeek(await peekSupplierProduct(msc.id));
+    } catch (e) { setPeek({ found: false, matchValue: "", rawFields: [], mapped: { price: "", priceParsed: null, stock: "", currency: "", name: "" }, format: "auto", stored: { price: null, priceRaw: null, stock: null }, error: (e as Error).message }); }
+    finally { setPeekLoading(false); }
   };
 
   // AI ile Doldur — ilerleme popup'ıyla
@@ -328,9 +341,14 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             </DropdownMenuContent>
           </DropdownMenu>
           {!isManual && msc.feedId && (
-            <Button type="button" variant="outline" size="sm" disabled={supUpdating} onClick={onRefreshFromSupplier} title="Bu ürünü tedarikçi feed'inden anında tazele ve siteye gönder (görsel dahil)">
-              {supUpdating ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} Tedarikçiden Güncelle
-            </Button>
+            <>
+              <Button type="button" variant="outline" size="sm" disabled={supUpdating} onClick={onRefreshFromSupplier} title="Bu ürünü tedarikçi feed'inden anında tazele ve siteye gönder (görsel dahil)">
+                {supUpdating ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} Tedarikçiden Güncelle
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={peekLoading} onClick={onPeekSupplier} title="Tedarikçinin CANLI XML'inde bu ürünü bul: ham alanlar (fiyat/stok) + nasıl çözüldüğü">
+                {peekLoading ? <Loader2 className="size-4 animate-spin" /> : <FileSearch className="size-4" />} Tedarikçi XML&apos;i
+              </Button>
+            </>
           )}
           {isManual && hasWooPub && (
             <Button type="button" variant="outline" size="sm" disabled={siteUpdating} onClick={onUpdateFromSite} title="Ürünü sitedeki güncel bilgilerle (ad/açıklama/görsel/SEO) güncelle">
@@ -602,6 +620,48 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             </p>
           )}
         </div>
+      </Modal>
+
+      {/* Tedarikçi XML'i — canlı ham blok + çözülmüş değerler (fiyat teşhisi). */}
+      <Modal open={peekOpen} onClose={() => setPeekOpen(false)} title="Tedarikçi XML — canlı ürün bloğu" className="max-w-2xl">
+        {peekLoading ? (
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Tedarikçi XML&apos;i çekiliyor, ürün aranıyor… (büyük feed&apos;de biraz sürebilir)</div>
+        ) : !peek ? null : peek.error ? (
+          <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>{peek.error}</span></div>
+        ) : (
+          <div className="space-y-3 text-sm">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-md border p-2.5">
+                <div className="mb-1 text-xs font-medium text-muted-foreground">Fiyat çözümü</div>
+                <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">Ham (eşlenen):</span><span className="font-mono">{peek.mapped.price || "—"}</span></div>
+                <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">Çözülen:</span><span className="font-mono font-semibold">{peek.mapped.priceParsed ?? "—"}</span> <span className="text-xs">{peek.mapped.currency}</span></div>
+                <div className="mt-1 text-xs text-muted-foreground">Sayı biçimi: <strong>{peek.format === "comma" ? "Virgül (ondalık)" : peek.format === "dot" ? "Nokta (ondalık)" : "Otomatik"}</strong></div>
+              </div>
+              <div className="rounded-md border p-2.5">
+                <div className="mb-1 text-xs font-medium text-muted-foreground">Kayıtlı (son çekim) vs canlı</div>
+                <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">Kayıtlı fiyat:</span><span className="font-mono">{peek.stored.price ?? "—"}</span></div>
+                <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">Kayıtlı ham:</span><span className="font-mono">{peek.stored.priceRaw ?? "—"}</span></div>
+                <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">Stok (canlı/kayıtlı):</span><span className="font-mono">{peek.mapped.stock || "—"} / {peek.stored.stock ?? "—"}</span></div>
+              </div>
+            </div>
+            <div>
+              <div className="mb-1 text-xs font-medium text-muted-foreground">Tedarikçinin gönderdiği ham alanlar (canlı XML)</div>
+              <div className="max-h-[40vh] overflow-auto rounded-md border">
+                <table className="w-full text-xs">
+                  <tbody>
+                    {peek.rawFields.map((f, i) => (
+                      <tr key={i} className="border-b last:border-0">
+                        <td className="whitespace-nowrap px-2 py-1 align-top font-mono text-muted-foreground">{f.path}</td>
+                        <td className="px-2 py-1 align-top font-mono break-all">{f.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">Eşleşme değeri: <span className="font-mono">{peek.matchValue}</span>{peek.scanned ? ` · ${peek.scanned.toLocaleString("tr")} ürün tarandı` : ""}{peek.elapsedMs ? ` · ${(peek.elapsedMs / 1000).toFixed(1)} sn` : ""}</p>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

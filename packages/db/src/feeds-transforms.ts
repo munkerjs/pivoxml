@@ -132,30 +132,48 @@ const trLower = (s: string) => s.replace(/I/g, "ı").replace(/İ/g, "i").toLower
 // haneli grup ("1.500") money'de binlik=1500, PARA-DIŞI'nda (ağırlık/en/boy) ondalık=1.5'tir. money-gate
 // olmadan ağırlık "1.500" kg → 1500 kg olup kargo/desi'yi 1000× bozuyordu (regresyon). İKİ ayraçlı ("12.500,00")
 // ve ÇOK-ayraçlı ("1.234.567") durumlar zaten kesin binliktir → money'den bağımsız çözülür.
-const num = (v: string, money = false): number => {
+// sep: feed'in sayı biçimi. "comma"/"dot" AÇIKÇA verilmişse binlik-sezgisi DEVRE DIŞI (virgül/nokta hangi
+// rolde ise o — ör. comma → virgül DAİMA ondalık; "974,985"→974.985). "auto" (varsayılan) eski sezgiyi korur.
+const num = (v: string, money = false, sep: "auto" | "comma" | "dot" = "auto"): number => {
   let s = String(v).replace(/[^0-9.,-]/g, "");
   if (!s || !/[0-9]/.test(s)) return 0;
-  const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
-  if (lc > -1 && ld > -1) {
-    // İki farklı ayraç: son gelen ondalık, diğeri binlik (para/olmayan farketmez — kesin).
-    if (lc > ld) s = s.replace(/\./g, "").replace(",", ".");
+  if (sep === "comma") {
+    const i = s.lastIndexOf(",");
+    if (i > -1) s = s.slice(0, i).replace(/[.,]/g, "") + "." + s.slice(i + 1).replace(/[.,]/g, "");
+    else s = s.replace(/\./g, "");
+  } else if (sep === "dot") {
+    const i = s.lastIndexOf(".");
+    if (i > -1) s = s.slice(0, i).replace(/[.,]/g, "") + "." + s.slice(i + 1).replace(/[.,]/g, "");
     else s = s.replace(/,/g, "");
-  } else if (lc > -1) {
-    if (s.split(",").length > 2) s = s.replace(/,/g, "");                              // çok virgül → kesin binlik
-    else if (money && s.slice(lc + 1).length === 3) s = s.replace(/,/g, "");           // tek virgül+3hane → yalnız money'de binlik
-    else s = s.replace(",", ".");                                                       // aksi halde ondalık
-  } else if (ld > -1) {
-    if (s.split(".").length > 2) s = s.replace(/\./g, "");                              // çok nokta → kesin binlik
-    else if (money && s.slice(ld + 1).length === 3) s = s.replace(/\./g, "");           // tek nokta+3hane → yalnız money'de binlik
-    // aksi halde nokta ONDALIK kalır (ağırlık "1.500"=1.5)
+  } else {
+    const lc = s.lastIndexOf(","), ld = s.lastIndexOf(".");
+    if (lc > -1 && ld > -1) {
+      // İki farklı ayraç: son gelen ondalık, diğeri binlik (para/olmayan farketmez — kesin).
+      if (lc > ld) s = s.replace(/\./g, "").replace(",", ".");
+      else s = s.replace(/,/g, "");
+    } else if (lc > -1) {
+      if (s.split(",").length > 2) s = s.replace(/,/g, "");                              // çok virgül → kesin binlik
+      else if (money && s.slice(lc + 1).length === 3) s = s.replace(/,/g, "");           // tek virgül+3hane → yalnız money'de binlik
+      else s = s.replace(",", ".");                                                       // aksi halde ondalık
+    } else if (ld > -1) {
+      if (s.split(".").length > 2) s = s.replace(/\./g, "");                              // çok nokta → kesin binlik
+      else if (money && s.slice(ld + 1).length === 3) s = s.replace(/\./g, "");           // tek nokta+3hane → yalnız money'de binlik
+      // aksi halde nokta ONDALIK kalır (ağırlık "1.500"=1.5)
+    }
   }
   const parts = s.split(".");
   if (parts.length > 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
   return parseFloat(s) || 0;
 };
 
+// Sayısal transform çıktısını feed'in ondalık stiline geri yazar. KRİTİK (çift-ayrıştırma): to_float 974.985
+// (JS-nokta) üretip sonra numStrOrNull VİRGÜL modunda noktayı binlik sanıp yine 974985 yapıyordu. Çıktıyı
+// virgül biçiminde ("974,985") verince numStrOrNull(comma) doğru round-trip eder. auto/dot → nokta (String).
+const fmt = (n: number, sep: "auto" | "comma" | "dot"): string => (sep === "comma" ? String(n).replace(".", ",") : String(n));
+
 // money: sayısal transformlarda binlik-ayraç sezgisi (yalnız para/adet alanlarında; ağırlık/ölçüde ondalık korunur).
-export function applyTransform(value: string, key: TransformKey, money = false): string {
+// sep: feed sayı biçimi. Sayısal çıktı `fmt` ile feed stiline geri yazılır → sonraki numStrOrNull(sep) round-trip eder.
+export function applyTransform(value: string, key: TransformKey, money = false, sep: "auto" | "comma" | "dot" = "auto"): string {
   switch (key) {
     case "trim": return value.trim();
     case "collapse_spaces": return value.replace(/\s+/g, " ").trim();
@@ -168,20 +186,20 @@ export function applyTransform(value: string, key: TransformKey, money = false):
     case "dot_to_comma": return value.replace(".", ",");
     case "strip_currency_symbols": return value.replace(/[₺$€£]/g, "").trim();
     case "strip_non_numeric": return value.replace(/[^0-9.,-]/g, "");
-    case "to_int": return String(Math.trunc(num(value, money)));
-    case "to_float": return String(num(value, money));
-    case "round0": return String(Math.round(num(value, money)));
-    case "round2": return String(Math.round(num(value, money) * 100) / 100);
-    case "ceil": return String(Math.ceil(num(value, money)));
-    case "floor": return String(Math.floor(num(value, money)));
-    case "abs": return String(Math.abs(num(value, money)));
+    case "to_int": return fmt(Math.trunc(num(value, money, sep)), sep);
+    case "to_float": return fmt(num(value, money, sep), sep);
+    case "round0": return fmt(Math.round(num(value, money, sep)), sep);
+    case "round2": return fmt(Math.round(num(value, money, sep) * 100) / 100, sep);
+    case "ceil": return fmt(Math.ceil(num(value, money, sep)), sep);
+    case "floor": return fmt(Math.floor(num(value, money, sep)), sep);
+    case "abs": return fmt(Math.abs(num(value, money, sep)), sep);
     case "default_zero": return value.trim() === "" ? "0" : value;
     default: return value;
   }
 }
 
-export function applyTransforms(value: string, keys: TransformKey[], money = false): string {
-  return keys.reduce((v, k) => applyTransform(v, k, money), value);
+export function applyTransforms(value: string, keys: TransformKey[], money = false, sep: "auto" | "comma" | "dot" = "auto"): string {
+  return keys.reduce((v, k) => applyTransform(v, k, money, sep), value);
 }
 
 export function applyMultiValue(values: string[], strategy: MultiValueStrategy, money = false): string {
