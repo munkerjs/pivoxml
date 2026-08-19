@@ -267,19 +267,31 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
 
   const newCats = plan?.categories.filter((c) => c.existingId === null).length ?? 0;
   const newBrands = plan?.brands.filter((b) => b.existingId === null && b.create).length ?? 0;
-  // Yinelenen (aynı adlı KARDEŞ) kategori sayısı — farklı feed'lerden gelen duplicate'ler.
-  const dupCount = useMemo(() => {
-    if (!plan) return 0;
-    const seen = new Map<string, number>(); let extra = 0;
-    for (const c of plan.categories) { const k = (c.parentKey ?? "∅") + " " + normName(c.name); const n = (seen.get(k) ?? 0) + 1; seen.set(k, n); if (n > 1) extra++; }
-    return extra;
-  }, [plan]);
+  // Yinelenen GRUPLAR: ad, üst kategori, kopya sayısı, toplam ürün (özet için).
+  const dupGroups = useMemo(() => {
+    const out: { name: string; parentName: string | null; count: number; products: number }[] = [];
+    if (!plan) return out;
+    const byKey = new Map(plan.categories.map((c) => [c.key, c] as const));
+    const groups = new Map<string, PlanCatNode[]>();
+    for (const c of plan.categories) { const gk = (c.parentKey ?? "root") + "|" + normName(c.name); const a = groups.get(gk) ?? []; a.push(c); groups.set(gk, a); }
+    for (const nodes of groups.values()) {
+      if (nodes.length < 2) continue;
+      const parentName = nodes[0].parentKey ? (byKey.get(nodes[0].parentKey)?.name ?? null) : null;
+      const products = nodes.reduce((sm, n) => sm + (catCount.get(n.key) ?? 0), 0);
+      out.push({ name: nodes[0].name, parentName, count: nodes.length, products });
+    }
+    return out.sort((a, b) => b.products - a.products);
+  }, [plan, catCount]);
+  const dupCount = dupGroups.reduce((sm, g) => sm + (g.count - 1), 0);
+  const [dupDetailsOpen, setDupDetailsOpen] = useState(false);
+  const [mergedSummary, setMergedSummary] = useState<{ name: string; count: number; products: number }[] | null>(null);
   const doMergeDuplicates = () => {
     if (!plan) return;
+    const summary = dupGroups.map((g) => ({ name: g.name, count: g.count, products: g.products }));
     const { plan: np, merged } = mergeDuplicatePlan(plan);
     if (!merged) { toast.info("Yinelenen (aynı adlı) kategori bulunamadı."); return; }
-    setPlan(np);
-    toast.success(`${merged} yinelenen kategori birleştirildi — ürünleri tek kategoride toplandı.`);
+    setPlan(np); setMergedSummary(summary); setDupDetailsOpen(false);
+    toast.success(`${merged} yinelenen kategori birleştirildi.`);
   };
   // Menü önizlemesi: EFEKTİF plan (hariç tutulanlar düşülmüş) kategorilerini parent'a göre grupla — menü aynı dizilim.
   const menuChildren = useMemo(() => {
@@ -451,10 +463,33 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
           {/* Kategoriler */}
           <div>
             {dupCount > 0 && (
-              <div className="mb-1.5 flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                <Info className="size-4 shrink-0" />
-                <span><strong>{dupCount}</strong> yinelenen (aynı adlı) kategori bulundu — farklı feed&apos;lerden gelen kopyalar. Tek kategoriye toplayıp ürünlerini birleştirebilirsin.</span>
-                <Button size="sm" onClick={doMergeDuplicates} className="ml-auto h-7"><Merge className="size-3.5" /> Yinelenenleri birleştir</Button>
+              <div className="mb-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Info className="size-4 shrink-0" />
+                  <span><strong>{dupGroups.length}</strong> kategori birden fazla kopyada ({dupCount} fazladan düğüm) — farklı feed&apos;lerden gelen aynı adlı kategoriler. Tek kategoriye toplayıp ürünlerini birleştir.</span>
+                  <button type="button" onClick={() => setDupDetailsOpen((o) => !o)} className="font-medium underline-offset-2 hover:underline">{dupDetailsOpen ? "gizle" : "incele"}</button>
+                  <Button size="sm" onClick={doMergeDuplicates} className="ml-auto h-7"><Merge className="size-3.5" /> Yinelenenleri birleştir</Button>
+                </div>
+                {dupDetailsOpen && (
+                  <ul className="mt-1.5 max-h-[24vh] space-y-0.5 overflow-auto border-t border-amber-300/60 pt-1.5 dark:border-amber-800/60">
+                    {dupGroups.map((g, i) => (
+                      <li key={i} className="flex items-baseline justify-between gap-2">
+                        <span className="truncate"><strong>{g.name || "—"}</strong>{g.parentName && <span className="text-amber-700/70 dark:text-amber-300/60"> ({g.parentName} altında)</span>}</span>
+                        <span className="shrink-0 tabular-nums">{g.count} kopya · {g.products.toLocaleString("tr")} ürün</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            {mergedSummary && mergedSummary.length > 0 && (
+              <div className="mb-1.5 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <div className="mb-1 flex items-center gap-2 font-medium"><Merge className="size-3.5" /> Birleştirildi — {mergedSummary.length} kategori tekilleştirildi <button type="button" onClick={() => setMergedSummary(null)} className="ml-auto text-emerald-700/70 underline-offset-2 hover:underline dark:text-emerald-300/60">kapat</button></div>
+                <ul className="max-h-[20vh] space-y-0.5 overflow-auto">
+                  {mergedSummary.map((g, i) => (
+                    <li key={i} className="flex items-baseline justify-between gap-2"><span className="truncate"><strong>{g.name || "—"}</strong></span><span className="shrink-0 tabular-nums">{g.count} → 1 · {g.products.toLocaleString("tr")} ürün toplandı</span></li>
+                  ))}
+                </ul>
               </div>
             )}
             <div className="mb-1 flex items-center justify-between">
