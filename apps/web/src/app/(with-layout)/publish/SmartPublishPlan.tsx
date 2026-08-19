@@ -68,6 +68,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const [menuName, setMenuName] = useState("Ana Menü");
   const [menuLoc, setMenuLoc] = useState("");
   const [menuBusy, setMenuBusy] = useState(false);
+  const [menuPreviewOpen, setMenuPreviewOpen] = useState(false);
 
   const siteById = useMemo(() => new Map(siteCats.map((c) => [c.id, c])), [siteCats]);
   const siteCatOpts = useMemo(() => siteCats.map((c) => { const l = sitePath(c, siteById); return { value: String(c.id), label: l, search: l }; }), [siteCats, siteById]);
@@ -234,6 +235,22 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
 
   const newCats = plan?.categories.filter((c) => c.existingId === null).length ?? 0;
   const newBrands = plan?.brands.filter((b) => b.existingId === null && b.create).length ?? 0;
+  // Menü önizlemesi: EFEKTİF plan (hariç tutulanlar düşülmüş) kategorilerini parent'a göre grupla — menü aynı dizilim.
+  const menuChildren = useMemo(() => {
+    const m = new Map<string | null, PlanCatNode[]>();
+    for (const c of effective.plan?.categories ?? []) { const a = m.get(c.parentKey) ?? []; a.push(c); m.set(c.parentKey, a); }
+    return m;
+  }, [effective.plan]);
+  const renderMenuPreview = (node: PlanCatNode, depth: number): React.ReactNode => (
+    <div key={node.key}>
+      <div className="flex items-center gap-1 py-0.5 text-xs" style={{ paddingLeft: depth * 16 }}>
+        {depth > 0 && <span className="text-muted-foreground">└</span>}
+        <span className={depth === 0 ? "font-medium" : ""}>{node.name || "—"}</span>
+        {node.existingId === null && <span className="text-[9px] text-emerald-600 dark:text-emerald-400">+yeni</span>}
+      </div>
+      {(menuChildren.get(node.key) ?? []).map((ch) => renderMenuPreview(ch, depth + 1))}
+    </div>
+  );
   // Yayına gidecek EFEKTİF sayılar (hariç tutulanlar düşülmüş).
   const effIds = effective.ids.length;
   const effNewCats = (effective.plan?.categories ?? []).filter((c) => c.existingId === null).length;
@@ -462,7 +479,18 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
                 {menuLocs.length > 0 && (
                   <SearchSelect value={menuLoc} onChange={setMenuLoc} options={menuLocs.map((l) => ({ value: l.slug, label: l.label }))} allLabel="— Tema konumu (opsiyonel) —" placeholder="Konum" />
                 )}
-                <p className="text-[11px] text-muted-foreground">{effNewCats + (effective.plan?.categories.filter((c) => c.existingId !== null).length ?? 0)} kategori, yayınla'ya basınca bu menüye <strong>aynı dizilimle</strong> atanır (kategoriler de açılır). Menü yönetimi için site <strong>uygulama şifresi</strong> ile bağlı olmalı.</p>
+                <p className="text-[11px] text-muted-foreground">{effective.plan?.categories.length ?? 0} kategori, yayınla'ya basınca bu menüye <strong>aynı dizilimle</strong> atanır (kategoriler de açılır). Menü yönetimi için site <strong>uygulama şifresi</strong> ile bağlı olmalı.</p>
+                {/* Menü önizlemesi — nasıl dizileceği */}
+                <button type="button" onClick={() => setMenuPreviewOpen((o) => !o)} className="flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline">
+                  {menuPreviewOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />} Menüyü önizle (nasıl dizilecek)
+                </button>
+                {menuPreviewOpen && (
+                  (effective.plan?.categories.length ?? 0) === 0
+                    ? <p className="rounded-md border border-dashed p-2 text-xs text-muted-foreground">Menüye eklenecek kategori yok.</p>
+                    : <div className="max-h-[30vh] overflow-auto rounded-md border bg-muted/20 p-2">
+                        {(menuChildren.get(null) ?? []).map((n) => renderMenuPreview(n, 0))}
+                      </div>
+                )}
               </div>
             )}
           </div>
