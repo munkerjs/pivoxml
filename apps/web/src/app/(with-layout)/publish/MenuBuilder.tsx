@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import {
-  Loader2, Plus, Trash2, ChevronUp, ChevronDown, IndentIncrease, IndentDecrease, GripVertical, Save, Info,
+  Loader2, Plus, Trash2, ChevronUp, ChevronDown, IndentIncrease, IndentDecrease, GripVertical, Save, Info, FolderTree,
 } from "lucide-react";
 import {
   listWooMenus, createWooMenu, deleteWooMenu, getWooMenuItems, saveWooMenu,
@@ -34,6 +34,24 @@ function buildFlat(raw: WooMenuItem[], nextKey: () => string): WItem[] {
     for (const it of children.get(parent) ?? []) {
       out.push({ key: nextKey(), id: it.id, title: it.title, type: (it.type as WType) || "custom", object: it.object, objectId: it.objectId, url: it.url, depth });
       walk(it.id, depth + 1, guard + 1);
+    }
+  };
+  walk(0, 0, 0);
+  return out;
+}
+
+/** Site kategori ağacını (parent zinciri) menü öğelerine çevir: pre-order (üst önce) + depth = kategori derinliği.
+ *  Her kategori bir "Kategori" (taxonomy/product_cat) menü öğesi olur → menü, kategori diziliminin AYNISI. */
+function buildItemsFromCats(cats: WooCat[], nextKey: () => string): WItem[] {
+  const byParent = new Map<number, WooCat[]>();
+  for (const c of cats) { const p = c.parent ?? 0; const a = byParent.get(p) ?? []; a.push(c); byParent.set(p, a); }
+  byParent.forEach((a) => a.sort((x, y) => x.name.localeCompare(y.name, "tr")));
+  const out: WItem[] = [];
+  const walk = (parent: number, depth: number, guard: number) => {
+    if (guard > 20) return;
+    for (const c of byParent.get(parent) ?? []) {
+      out.push({ key: nextKey(), title: c.name, type: "taxonomy", object: "product_cat", objectId: c.id, depth });
+      walk(c.id, depth + 1, guard + 1);
     }
   };
   walk(0, 0, 0);
@@ -109,6 +127,16 @@ export function MenuBuilder({ channelId, cats, brands }: { channelId: string; ca
   const outdent = (i: number) => mutate((arr) => { arr[i] = { ...arr[i], depth: Math.max(0, arr[i].depth - 1) }; return arr; });
   const rename = (i: number, title: string) => mutate((arr) => { arr[i] = { ...arr[i], title }; return arr; });
   const removeItem = (i: number) => mutate((arr) => { arr.splice(i, 1); return arr; });
+
+  // Kategori ağacını (aynı dizilim) menüye ekle → tek tek dizmeye gerek yok. Mevcut öğelerin SONUNA eklenir
+  // (yıkıcı değil); sonra sürükle-bırak/⇥ ile düzenle, Kaydet → WordPress'e olduğu gibi yazılır.
+  const fillFromCats = async () => {
+    if (!cats.length) { toast.error("Sitede kategori yok."); return; }
+    if (items.length > 0 && !(await confirmDialog({ title: "Kategori ağacından doldur", text: `${cats.length} kategori mevcut menünün SONUNA eklenecek (aynı dizilimle). Devam edilsin mi?`, confirmText: "Ekle" }))) return;
+    const tree = buildItemsFromCats(cats, nextKey);
+    mutate((arr) => [...arr, ...tree]);
+    toast.success(`${tree.length} kategori menüye eklendi (sırala/düzenle → Kaydet).`);
+  };
 
   const createMenu = async () => {
     if (!newMenu.trim()) return;
@@ -219,6 +247,11 @@ export function MenuBuilder({ channelId, cats, brands }: { channelId: string; ca
               ))}
             </div>
           </div>
+
+          {/* Kategori ağacından tek tıkla doldur (aynı dizilim) */}
+          <Button variant="outline" onClick={fillFromCats} disabled={busy || itemsLoading || !cats.length} className="w-full">
+            <FolderTree className="size-4" /> Kategori ağacından doldur ({cats.length} kategori · aynı dizilim)
+          </Button>
 
           {/* Öğe ekle */}
           <AddPanel catOpts={catOpts} catById={catById} cats={cats} brandOpts={brandOpts} brands={brands} pageOpts={pageOpts} pages={pages} onAdd={add} />
