@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight } from "lucide-react";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
 import { startBulkPublish } from "./bulkPublishActions";
 import type { MscMarginType } from "@velocity/db";
@@ -51,6 +51,8 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const keyRef = useRef(1);                                     // elle eklenen düğümler için benzersiz key sayacı
   const [dragKey, setDragKey] = useState<string | null>(null);  // sürüklenen düğüm
   const [dropHint, setDropHint] = useState<{ key: string; pos: "into" | "before" | "after" } | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set()); // daraltılmış düğüm key'leri (alt ağacı gizli)
+  const toggleCollapse = (key: string) => setCollapsed((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
 
   const siteById = useMemo(() => new Map(siteCats.map((c) => [c.id, c])), [siteCats]);
   const siteCatOpts = useMemo(() => siteCats.map((c) => { const l = sitePath(c, siteById); return { value: String(c.id), label: l, search: l }; }), [siteCats, siteById]);
@@ -159,6 +161,11 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     return m;
   }, [plan]);
 
+  // Alt kategorisi OLAN (daraltılabilir) düğümler; hepsini daralt/genişlet için.
+  const parentKeys = useMemo(() => new Set((plan?.categories ?? []).map((c) => c.parentKey).filter((k): k is string => k != null)), [plan]);
+  const allCollapsed = parentKeys.size > 0 && [...parentKeys].every((k) => collapsed.has(k));
+  const toggleAll = () => setCollapsed(allCollapsed ? new Set() : new Set(parentKeys));
+
   const newCats = plan?.categories.filter((c) => c.existingId === null).length ?? 0;
   const newBrands = plan?.brands.filter((b) => b.existingId === null && b.create).length ?? 0;
 
@@ -197,6 +204,8 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
 
   const renderNode = (node: PlanCatNode, depth: number): React.ReactNode => {
     const hint = dropHint?.key === node.key ? dropHint.pos : null;
+    const kids = childrenOf.get(node.key) ?? [];
+    const isCollapsed = collapsed.has(node.key);
     return (
     <div key={node.key}>
       <div
@@ -209,6 +218,12 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
         <span draggable onDragStart={(e) => { setDragKey(node.key); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", node.key); }} onDragEnd={() => { setDragKey(null); setDropHint(null); }}
           title="Sürükle: taşı/yeniden sırala (üstüne=alt kategori, kenara=kardeş)"
           className="shrink-0 cursor-grab rounded p-0.5 text-muted-foreground hover:bg-accent active:cursor-grabbing"><GripVertical className="size-3.5" /></span>
+        {kids.length > 0 ? (
+          <button type="button" onClick={() => toggleCollapse(node.key)} title={isCollapsed ? "Genişlet" : "Daralt"}
+            className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent">
+            {isCollapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          </button>
+        ) : <span className="w-[18px] shrink-0" />}
         {node.existingId === null
           ? <Badge variant="success" className="shrink-0 text-[10px]">+ yeni</Badge>
           : <Badge variant="secondary" className="shrink-0 text-[10px]">var</Badge>}
@@ -230,7 +245,9 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
             options={siteCatOpts} allLabel="— Yeni olarak aç —" placeholder="Mevcut kategoriye bağla…" />
         </div>
       )}
-      {(childrenOf.get(node.key) ?? []).map((ch) => renderNode(ch, depth + 1))}
+      {isCollapsed && kids.length > 0
+        ? <button type="button" onClick={() => toggleCollapse(node.key)} className="block py-0.5 text-left text-xs text-muted-foreground hover:text-primary" style={{ paddingLeft: depth * 18 + 44 }}>… {kids.length} alt kategori gizli (genişlet)</button>
+        : kids.map((ch) => renderNode(ch, depth + 1))}
     </div>
     );
   };
@@ -264,6 +281,11 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
             <div className="mb-1 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-sm font-medium"><FolderTree className="size-4" /> Açılacak Kategori Ağacı {newCats > 0 && <Badge variant="success" className="text-[10px]">{newCats} yeni</Badge>}</div>
               <div className="flex gap-1">
+                {parentKeys.size > 0 && (
+                  <Button size="sm" variant="outline" onClick={toggleAll} title={allCollapsed ? "Tümünü genişlet" : "Tümünü daralt — yalnız ana kategorileri gör"}>
+                    {allCollapsed ? <ChevronRight className="size-3.5" /> : <ListCollapse className="size-3.5" />} {allCollapsed ? "Genişlet" : "Daralt"}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => addNode(null)} title="Kök (üst) kategori ekle"><Plus className="size-3.5" /> Kategori</Button>
                 <Button size="sm" variant="outline" onClick={() => load(false)} disabled={aiBusy || loading} title="Ürünün kendi yolundan yeniden kur"><RefreshCw className="size-3.5" /> Ürün yolundan</Button>
                 <Button size="sm" variant="outline" onClick={() => load(true)} disabled={aiBusy || loading || selIds.length > 1000} title={selIds.length > 1000 ? "Çok ürün — AI önerisi yalnız küçük setlerde güvenilir; ürün yolundan otomatik kur" : "AI ile grupla/adlandır"}>{aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI ile öner</Button>
