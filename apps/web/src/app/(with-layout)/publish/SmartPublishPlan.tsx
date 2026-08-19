@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban, FlaskConical } from "lucide-react";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban, FlaskConical, Merge } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, listMenusForPublish, assignPlanTreeToMenu, type PublishPlan, type PlanCatNode } from "./planActions";
 import { startBulkPublish, simulateBulkPublish } from "./bulkPublishActions";
 import { Switch } from "@/components/ui/switch";
@@ -20,6 +20,38 @@ function sitePath(c: WooCat, byId: Map<number, WooCat>): string {
   const parts = [c.name]; let p = c.parent, g = 0;
   while (p && g++ < 10) { const par = byId.get(p); if (!par) break; parts.unshift(par.name); p = par.parent; }
   return parts.join(" › ");
+}
+
+/** Kategori adı normalizasyonu — yinelenen tespiti için (boşluk kırp/tekle + TR küçük harf). */
+const normName = (s: string) => (s ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
+
+/** Aynı adlı (normalize) KARDEŞ kategorileri özyinelemeli birleştir: ilkini KORU, diğerlerinin ürünlerini +
+ *  alt ağacını ona taşı, kaldır. Farklı feed'lerden "Kağıt Ürünleri" x2 → tek kategori, ürünler birleşir.
+ *  Üst seviye birleşince alta inen çocuklar da o seviyede yeniden yinelenirse özyineleme onları da birleştirir. */
+function mergeDuplicatePlan(plan: PublishPlan): { plan: PublishPlan; merged: number } {
+  const cats = plan.categories.map((c) => ({ ...c }));
+  const productCat = { ...plan.productCat };
+  let merged = 0;
+  const processParent = (pk: string | null, guard: number) => {
+    if (guard > 60) return;
+    const children = cats.filter((c) => c.parentKey === pk);
+    const byName = new Map<string, PlanCatNode>();
+    for (const child of children) {
+      const nk = normName(child.name);
+      const canon = byName.get(nk);
+      if (!canon) { byName.set(nk, child); continue; }
+      // child'ı canon'a birleştir: çocuklarını + ürünlerini taşı, kaldır.
+      for (const c of cats) if (c.parentKey === child.key) c.parentKey = canon.key;
+      for (const mscId of Object.keys(productCat)) if (productCat[mscId] === child.key) productCat[mscId] = canon.key;
+      const idx = cats.findIndex((c) => c.key === child.key);
+      if (idx >= 0) cats.splice(idx, 1);
+      merged++;
+    }
+    for (const canon of byName.values()) processParent(canon.key, guard + 1);
+  };
+  processParent(null, 0);
+  const counts = { ...plan.counts, newCats: cats.filter((c) => c.existingId === null).length };
+  return { plan: { ...plan, categories: cats, productCat, counts }, merged };
 }
 
 /** Bir düğümün TÜM alt ağacının existingId'sini null yap: üst değişince (rename/bağla) alt öğeler
@@ -235,6 +267,20 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
 
   const newCats = plan?.categories.filter((c) => c.existingId === null).length ?? 0;
   const newBrands = plan?.brands.filter((b) => b.existingId === null && b.create).length ?? 0;
+  // Yinelenen (aynı adlı KARDEŞ) kategori sayısı — farklı feed'lerden gelen duplicate'ler.
+  const dupCount = useMemo(() => {
+    if (!plan) return 0;
+    const seen = new Map<string, number>(); let extra = 0;
+    for (const c of plan.categories) { const k = (c.parentKey ?? "∅") + " " + normName(c.name); const n = (seen.get(k) ?? 0) + 1; seen.set(k, n); if (n > 1) extra++; }
+    return extra;
+  }, [plan]);
+  const doMergeDuplicates = () => {
+    if (!plan) return;
+    const { plan: np, merged } = mergeDuplicatePlan(plan);
+    if (!merged) { toast.info("Yinelenen (aynı adlı) kategori bulunamadı."); return; }
+    setPlan(np);
+    toast.success(`${merged} yinelenen kategori birleştirildi — ürünleri tek kategoride toplandı.`);
+  };
   // Menü önizlemesi: EFEKTİF plan (hariç tutulanlar düşülmüş) kategorilerini parent'a göre grupla — menü aynı dizilim.
   const menuChildren = useMemo(() => {
     const m = new Map<string | null, PlanCatNode[]>();
@@ -404,6 +450,13 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
 
           {/* Kategoriler */}
           <div>
+            {dupCount > 0 && (
+              <div className="mb-1.5 flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <Info className="size-4 shrink-0" />
+                <span><strong>{dupCount}</strong> yinelenen (aynı adlı) kategori bulundu — farklı feed&apos;lerden gelen kopyalar. Tek kategoriye toplayıp ürünlerini birleştirebilirsin.</span>
+                <Button size="sm" onClick={doMergeDuplicates} className="ml-auto h-7"><Merge className="size-3.5" /> Yinelenenleri birleştir</Button>
+              </div>
+            )}
             <div className="mb-1 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-sm font-medium"><FolderTree className="size-4" /> Açılacak Kategori Ağacı {newCats > 0 && <Badge variant="success" className="text-[10px]">{newCats} yeni</Badge>}</div>
               <div className="flex gap-1">
@@ -479,7 +532,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
                 {menuLocs.length > 0 && (
                   <SearchSelect value={menuLoc} onChange={setMenuLoc} options={menuLocs.map((l) => ({ value: l.slug, label: l.label }))} allLabel="— Tema konumu (opsiyonel) —" placeholder="Konum" />
                 )}
-                <p className="text-[11px] text-muted-foreground">{effective.plan?.categories.length ?? 0} kategori, yayınla'ya basınca bu menüye <strong>aynı dizilimle</strong> atanır (kategoriler de açılır). Menü yönetimi için site <strong>uygulama şifresi</strong> ile bağlı olmalı.</p>
+                <p className="text-[11px] text-muted-foreground">{effective.plan?.categories.length ?? 0} kategori, yayınla'ya basınca bu menüye <strong>aynı dizilimle</strong> {menuMode === "existing" ? "eklenir (mevcut öğeler korunur, sonuna eklenir)" : "atanır (kategoriler de açılır)"}. Menü yönetimi için site <strong>uygulama şifresi</strong> ile bağlı olmalı.</p>
                 {/* Menü önizlemesi — nasıl dizileceği */}
                 <button type="button" onClick={() => setMenuPreviewOpen((o) => !o)} className="flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline">
                   {menuPreviewOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />} Menüyü önizle (nasıl dizilecek)

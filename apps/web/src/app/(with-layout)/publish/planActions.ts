@@ -4,7 +4,7 @@ import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { buildCategoryTreeFromPaths, suggestCategoryTree } from "@/lib/ai/categoryTree";
 import { bulkPublishManual } from "../msc/actions";
-import { createWooMenu, saveWooMenu, listWooMenus, type WooMenuSaveItem } from "../channels/[id]/taxonomyActions";
+import { createWooMenu, saveWooMenu, listWooMenus, getWooMenuItems, type WooMenuSaveItem } from "../channels/[id]/taxonomyActions";
 import type { MscMarginType } from "@velocity/db";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
 
@@ -201,9 +201,39 @@ export async function assignPlanTreeToMenu(
     if (id) keyToId.set(node.key, id);
   }
 
-  // 2) Menü öğeleri (plan sırası üst önce) + parent_index (öğe dizinine göre).
-  const keyIndex = new Map<string, number>();
+  // 2) Menüyü seç/oluştur.
+  let menuId = menu.menuId ?? 0;
+  if (menu.mode === "new" || !menuId) {
+    const cr = await createWooMenu(channelId, menu.name?.trim() || "Ana Menü");
+    if (!cr.ok || !cr.id) return { ok: false, error: cr.error || "Menü oluşturulamadı." };
+    menuId = cr.id;
+  }
+
+  // 3) MEVCUT menü seçildiyse: var olan öğeleri KORU (üzerine ekle) — hiyerarşiyle (id + parent_index).
   const items: WooMenuSaveItem[] = [];
+  if (menu.mode === "existing" && menu.menuId) {
+    const ex = await getWooMenuItems(channelId, menuId);
+    // KRİTİK: okuma başarısızsa DURDUR — yoksa reconcile mevcut öğeleri (payload'da olmayanları) SİLER (menü boşalır).
+    if (!ex.ok) return { ok: false, error: ex.error || "Mevcut menü öğeleri okunamadı — üzerine ekleme iptal edildi (menü korundu)." };
+    const raw = ex.items ?? [];
+    const ids = new Set(raw.map((r) => r.id));
+    const childrenM = new Map<number, typeof raw>();
+    for (const it of raw) { const pk = it.parent && ids.has(it.parent) ? it.parent : 0; const a = childrenM.get(pk) ?? []; a.push(it); childrenM.set(pk, a); }
+    childrenM.forEach((a) => a.sort((x, y) => x.order - y.order));
+    const walk = (parent: number, parentIdx: number | null, g: number) => {
+      if (g > 20) return;
+      for (const it of childrenM.get(parent) ?? []) {
+        const myIdx = items.length;
+        items.push({ id: it.id, type: (it.type as WooMenuSaveItem["type"]) || "custom", object: it.object, objectId: it.objectId, url: it.url, title: it.title, parent_index: parentIdx });
+        walk(it.id, myIdx, g + 1);
+      }
+    };
+    walk(0, null, 0);
+  }
+
+  // 4) Kategori öğeleri (plan sırası üst önce) + parent_index (KOMBİNE dizinde mutlak konum).
+  const keyIndex = new Map<string, number>();
+  const catStart = items.length;
   for (const node of plan.categories) {
     const termId = keyToId.get(node.key);
     if (!termId) continue;
@@ -211,16 +241,10 @@ export async function assignPlanTreeToMenu(
     keyIndex.set(node.key, items.length);
     items.push({ type: "taxonomy", object: "product_cat", objectId: termId, title: node.name, parent_index });
   }
-  if (!items.length) return { ok: false, error: "Kategoriler sitede açılamadı." };
+  if (items.length === catStart) return { ok: false, error: "Kategoriler sitede açılamadı." };
 
-  // 3) Menü oluştur/seç + kaydet.
-  let menuId = menu.menuId ?? 0;
-  if (menu.mode === "new" || !menuId) {
-    const cr = await createWooMenu(channelId, menu.name?.trim() || "Ana Menü");
-    if (!cr.ok || !cr.id) return { ok: false, error: cr.error || "Menü oluşturulamadı." };
-    menuId = cr.id;
-  }
+  // 5) Kaydet (reconcile: mevcut id'liler korunur, yeni kategoriler eklenir + konuma atanır).
   const sv = await saveWooMenu(channelId, menuId, items, menu.location);
   if (!sv.ok) return { ok: false, error: sv.error || "Menü kaydedilemedi." };
-  return { ok: true, menuId, created: items.length, assigned: sv.assigned };
+  return { ok: true, menuId, created: items.length - catStart, assigned: sv.assigned };
 }
