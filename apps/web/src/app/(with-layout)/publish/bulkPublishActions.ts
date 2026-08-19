@@ -1,5 +1,5 @@
 "use server";
-import { listAllMscIds, countAllMscIds, getChannelCredentials, type MscFilters, type MscMarginType } from "@velocity/db";
+import { listAllMscIds, countAllMscIds, getChannelCredentials, mscPublishPreflight, type MscFilters, type MscMarginType, type PublishPreflight } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueBulkPublish } from "@/lib/bulkPublish/queue";
 import { readBulkPublishProgress, writeBulkPublishProgress, type BulkPublishProgress } from "@/lib/bulkPublish/progress";
@@ -49,6 +49,19 @@ export async function startBulkPublish(channelId: string, mscIds: string[], plan
     createdCats: 0, createdBrands: 0, startedAt: 0, finishedAt: null, current: null, failures: [],
   }).catch(() => {});
   return { ok: true, queued: true, total: mscIds.length };
+}
+
+/** TEST (kuru çalıştırma): WooCommerce'e HİÇBİR ŞEY yazmadan, seçili ürünlerin yayın ön-kontrolünü döner
+ *  (veri kalitesi + bu kanalda zaten-yayında). Gerçek sonucu değil, ÖN-GÖRÜYÜ özetler. */
+export async function simulateBulkPublish(channelId: string, mscIds: string[]): Promise<{ ok: boolean; preflight?: PublishPreflight; channelType?: string; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  if (!channelId || !mscIds.length) return { ok: false, error: "Ürün/kanal seçilmedi." };
+  const capped = mscIds.length > MAX_BULK ? mscIds.slice(0, MAX_BULK) : mscIds;
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  const preflight = await mscPublishPreflight(tid, capped, channelId);
+  return { ok: true, preflight, channelType: c.type };
 }
 
 /** İlerleme paneli için — kanal başına canlı durum. */

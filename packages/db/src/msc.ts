@@ -525,6 +525,39 @@ export async function purgeAllTrash(tenantId: string): Promise<{ purged: number 
   });
 }
 
+/** Toplu yayın ÖN-KONTROL (kuru çalıştırma): seçili MSC'lerin veri kalitesi + bu kanalda zaten-yayında
+ *  sayısını AGGREGATE olarak döner. WooCommerce'e HİÇBİR ŞEY yazmaz — "Test" özeti için. */
+export interface PublishPreflight { total: number; noPrice: number; noImage: number; noStock: number; alreadyPublished: number }
+export async function mscPublishPreflight(tenantId: string, mscIds: string[], channelId: string): Promise<PublishPreflight> {
+  const empty: PublishPreflight = { total: 0, noPrice: 0, noImage: 0, noStock: 0, alreadyPublished: 0 };
+  if (!mscIds.length) return empty;
+  return withTenant(tenantId, async (tx) => {
+    const idArr = sql`array[${sql.join(mscIds.map((i) => sql`${i}::uuid`), sql`, `)}]`;
+    const rowsOf = (r: unknown): Record<string, unknown>[] => ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Record<string, unknown>[];
+    const q1 = await tx.execute(sql`
+      select
+        count(*)::int as total,
+        count(*) filter (where coalesce(list_price, 0) <= 0)::int as no_price,
+        count(*) filter (where jsonb_array_length(coalesce(images, '[]'::jsonb)) = 0)::int as no_image,
+        count(*) filter (where coalesce(stock, 0) <= 0)::int as no_stock
+      from master_stock_cards
+      where id = any(${idArr}) and deleted_at is null
+    `);
+    const q2 = await tx.execute(sql`
+      select count(distinct p.msc_id)::int as cnt
+      from msc_publications p
+      where p.msc_id = any(${idArr}) and p.channel_id = ${channelId}::uuid
+        and (p.woo_product_id is not null or (p.external_sku is not null and p.status = 'published'))
+    `);
+    const row = rowsOf(q1)[0] ?? {}; const pub = rowsOf(q2)[0] ?? {};
+    return {
+      total: Number(row.total ?? 0), noPrice: Number(row.no_price ?? 0),
+      noImage: Number(row.no_image ?? 0), noStock: Number(row.no_stock ?? 0),
+      alreadyPublished: Number(pub.cnt ?? 0),
+    };
+  });
+}
+
 /** Seçili MSC'lerin kâr marjını topluca YÜZDE-tipe çevirip mevcut yüzdeye addPct ekler (zararı toparlamak için).
  *  Örn. marj %5 iken addPct=10 → %15. Uygulanan satış fiyatı bir sonraki senkronda kanallara gider. */
 export async function bulkBumpMscMargin(tenantId: string, ids: string[], addPct: number): Promise<{ updated: number }> {

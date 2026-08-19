@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban } from "lucide-react";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban, FlaskConical } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
-import { startBulkPublish } from "./bulkPublishActions";
+import { startBulkPublish, simulateBulkPublish } from "./bulkPublishActions";
 import type { MscMarginType } from "@velocity/db";
 import type { WooCat } from "../channels/[id]/taxonomyActions";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
@@ -55,6 +55,8 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const toggleCollapse = (key: string) => setCollapsed((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
   const [excluded, setExcluded] = useState<Set<string>>(new Set()); // "bu kategorideki ürünleri hariç tut" (alt ağaç dahil)
   const toggleExclude = (key: string) => setExcluded((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
+  const [sim, setSim] = useState<{ total: number; noPrice: number; noImage: number; noStock: number; alreadyPublished: number } | null>(null);
+  const [simLoading, setSimLoading] = useState(false);
 
   const siteById = useMemo(() => new Map(siteCats.map((c) => [c.id, c])), [siteCats]);
   const siteCatOpts = useMemo(() => siteCats.map((c) => { const l = sitePath(c, siteById); return { value: String(c.id), label: l, search: l }; }), [siteCats, siteById]);
@@ -248,6 +250,18 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     } finally { setPublishing(false); }
   };
 
+  // TEST (kuru çalıştırma): hiçbir şey yayınlamaz — ön-kontrol özeti çeker (veri kalitesi + zaten-yayında).
+  const runSimulate = async () => {
+    if (!effective.ids.length) { toast.error("Yayınlanacak ürün yok (hepsi hariç tutulmuş olabilir)."); return; }
+    setSimLoading(true); setSim(null);
+    try {
+      const r = await simulateBulkPublish(channelId, effective.ids);
+      if (!r.ok || !r.preflight) { toast.error(r.error || "Test yapılamadı."); return; }
+      setSim(r.preflight);
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setSimLoading(false); }
+  };
+
   if (loading) return <div className="flex items-center justify-center py-10 text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" /> Plan oluşturuluyor…</div>;
   // Hata banner'ı YALNIZ hiç plan yokken tüm ekranı kaplar; plan varsa (AI/yeniden-yükleme hatası)
   // editör + tekrar-dene butonları görünür kalsın, hata satır-içi gösterilsin.
@@ -393,6 +407,28 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
           <div className="rounded-md bg-muted/40 p-2 text-center text-xs text-muted-foreground">
             {effIds.toLocaleString("tr")} ürün · {effNewCats} yeni kategori · {newBrands} yeni marka açılacak; her ürün <strong>kendi</strong> kategori + markasına yayınlanacak.{excludedCount > 0 && <span className="text-amber-600 dark:text-amber-400"> · {excludedCount.toLocaleString("tr")} ürün hariç tutuldu</span>}
           </div>
+
+          {/* TEST (simüle — yayınlamaz) */}
+          <Button variant="outline" onClick={runSimulate} disabled={simLoading || publishing || !effIds} className="w-full">
+            {simLoading ? <Loader2 className="size-4 animate-spin" /> : <FlaskConical className="size-4" />} Test et (yayınlamaz — {effIds.toLocaleString("tr")} ürünü simüle et)
+          </Button>
+          {sim && (
+            <div className="space-y-1.5 rounded-md border border-dashed p-3 text-sm">
+              <p className="font-medium">Test sonucu <span className="text-xs font-normal text-muted-foreground">(simülasyon — hiçbir şey yayınlanmadı)</span></p>
+              <div className="grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-2">
+                <div className="flex justify-between"><span className="text-muted-foreground">Toplam ürün</span><strong className="tabular-nums">{sim.total.toLocaleString("tr")}</strong></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Yeni açılacak (bu kanalda yok)</span><strong className="tabular-nums text-emerald-600 dark:text-emerald-400">{(sim.total - sim.alreadyPublished).toLocaleString("tr")}</strong></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Zaten yayında (güncellenecek)</span><strong className="tabular-nums">{sim.alreadyPublished.toLocaleString("tr")}</strong></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Yeni kategori + marka</span><strong className="tabular-nums">{effNewCats} + {newBrands}</strong></div>
+              </div>
+              {(sim.noPrice > 0 || sim.noImage > 0 || sim.noStock > 0) && (
+                <div className="mt-1 rounded bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                  ⚠ Dikkat: {sim.noPrice > 0 && <span><strong>{sim.noPrice.toLocaleString("tr")}</strong> fiyatsız/0₺</span>}{sim.noPrice > 0 && (sim.noImage > 0 || sim.noStock > 0) ? " · " : ""}{sim.noImage > 0 && <span><strong>{sim.noImage.toLocaleString("tr")}</strong> görselsiz</span>}{sim.noImage > 0 && sim.noStock > 0 ? " · " : ""}{sim.noStock > 0 && <span><strong>{sim.noStock.toLocaleString("tr")}</strong> stoksuz</span>} — yayınlanır ama sitede sorunlu görünebilir.
+                </div>
+              )}
+              <p className="text-[11px] text-muted-foreground">Bu bir ön-görüdür; gerçek yayın WooCommerce yanıtına göre değişebilir. Hazırsan aşağıdan başlat.</p>
+            </div>
+          )}
 
           {background ? (
             confirming ? (
