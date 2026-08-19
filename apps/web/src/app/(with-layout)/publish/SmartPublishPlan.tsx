@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse } from "lucide-react";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban } from "lucide-react";
 import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
 import { startBulkPublish } from "./bulkPublishActions";
 import type { MscMarginType } from "@velocity/db";
@@ -53,6 +53,8 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const [dropHint, setDropHint] = useState<{ key: string; pos: "into" | "before" | "after" } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()); // daraltılmış düğüm key'leri (alt ağacı gizli)
   const toggleCollapse = (key: string) => setCollapsed((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
+  const [excluded, setExcluded] = useState<Set<string>>(new Set()); // "bu kategorideki ürünleri hariç tut" (alt ağaç dahil)
+  const toggleExclude = (key: string) => setExcluded((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
 
   const siteById = useMemo(() => new Map(siteCats.map((c) => [c.id, c])), [siteCats]);
   const siteCatOpts = useMemo(() => siteCats.map((c) => { const l = sitePath(c, siteById); return { value: String(c.id), label: l, search: l }; }), [siteCats, siteById]);
@@ -166,14 +168,63 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const allCollapsed = parentKeys.size > 0 && [...parentKeys].every((k) => collapsed.has(k));
   const toggleAll = () => setCollapsed(allCollapsed ? new Set() : new Set(parentKeys));
 
+  // key → doğrudan alt düğüm key'leri (excludedKeys + catCount roll-up için).
+  const kidKeys = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const c of plan?.categories ?? []) if (c.parentKey) { const a = m.get(c.parentKey) ?? []; a.push(c.key); m.set(c.parentKey, a); }
+    return m;
+  }, [plan]);
+
+  // Hariç tutulan key'ler + TÜM alt ağaçları (3 kırılımlı kategoriyi hariç tutunca hepsi hariç kalsın).
+  const excludedKeys = useMemo(() => {
+    const out = new Set<string>();
+    const walk = (k: string, g: number) => { if (g > 50 || out.has(k)) return; out.add(k); for (const ch of kidKeys.get(k) ?? []) walk(ch, g + 1); };
+    for (const k of excluded) walk(k, 0);
+    return out;
+  }, [excluded, kidKeys]);
+
+  // Her kategorinin (alt ağaç dahil) ürün sayısı → satırda "N ürün" rozeti.
+  const catCount = useMemo(() => {
+    const direct = new Map<string, number>();
+    for (const k of Object.values(plan?.productCat ?? {})) direct.set(k, (direct.get(k) ?? 0) + 1);
+    const memo = new Map<string, number>();
+    const count = (k: string, g: number): number => {
+      if (memo.has(k)) return memo.get(k)!;
+      if (g > 50) return 0;
+      let n = direct.get(k) ?? 0;
+      for (const ch of kidKeys.get(k) ?? []) n += count(ch, g + 1);
+      memo.set(k, n); return n;
+    };
+    const m = new Map<string, number>();
+    for (const c of plan?.categories ?? []) m.set(c.key, count(c.key, 0));
+    return m;
+  }, [plan, kidKeys]);
+
+  // Yayına gidecek EFEKTİF id + plan (hariç tutulan kategorilerin ürünleri/kategorileri düşülür).
+  const effective = useMemo(() => {
+    if (!plan) return { ids: selIds, plan: null as PublishPlan | null, excludedCount: 0 };
+    if (excludedKeys.size === 0) return { ids: selIds, plan, excludedCount: 0 };
+    const ids = selIds.filter((id) => { const k = plan.productCat[id]; return !k || !excludedKeys.has(k); });
+    const categories = plan.categories.filter((c) => !excludedKeys.has(c.key));
+    const productCat: Record<string, string> = {};
+    for (const [mscId, k] of Object.entries(plan.productCat)) if (!excludedKeys.has(k)) productCat[mscId] = k;
+    const newCats2 = categories.filter((c) => c.existingId === null).length;
+    return { ids, plan: { ...plan, categories, productCat, counts: { ...plan.counts, products: ids.length, newCats: newCats2 } }, excludedCount: selIds.length - ids.length };
+  }, [plan, selIds, excludedKeys]);
+
   const newCats = plan?.categories.filter((c) => c.existingId === null).length ?? 0;
   const newBrands = plan?.brands.filter((b) => b.existingId === null && b.create).length ?? 0;
+  // Yayına gidecek EFEKTİF sayılar (hariç tutulanlar düşülmüş).
+  const effIds = effective.ids.length;
+  const effNewCats = (effective.plan?.categories ?? []).filter((c) => c.existingId === null).length;
+  const excludedCount = effective.excludedCount;
 
   const publish = async () => {
-    if (!plan) return;
+    if (!plan || !effective.plan) return;
+    if (!effective.ids.length) { toast.error("Tüm ürünler hariç tutuldu — yayınlanacak ürün yok."); return; }
     setPublishing(true); setResult(null);
     try {
-      const r = await smartBulkPublish(selIds, channelId, plan, opts);
+      const r = await smartBulkPublish(effective.ids, channelId, effective.plan, opts);
       if (!r.ok) { toast.error(r.error || "Yayın başarısız."); return; }
       setResult(r);
       if (r.failed === 0) toast.success(`${r.published} ürün yayınlandı · ${r.createdCats ?? 0} kategori + ${r.createdBrands ?? 0} marka açıldı.`);
@@ -184,13 +235,14 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
 
   // Arka-plan: planı kuyruğa al (50k ölçek). Web isteğini bloklamaz; ilerleme paneli Redis'ten okur.
   const queuePublish = async () => {
-    if (!plan) return;
+    if (!plan || !effective.plan) return;
+    if (!effective.ids.length) { toast.error("Tüm ürünler hariç tutuldu — yayınlanacak ürün yok."); return; }
     setPublishing(true);
     try {
-      const r = await startBulkPublish(channelId, selIds, plan, opts);
+      const r = await startBulkPublish(channelId, effective.ids, effective.plan, opts);
       if (!r.ok) { toast.error(r.error || "Toplu yayın başlatılamadı."); return; }
       setQueued(true);
-      toast.success(`${(r.total ?? selIds.length).toLocaleString("tr")} ürün arka planda yayınlanıyor — ilerlemeyi panelden izle.`);
+      toast.success(`${(r.total ?? effective.ids.length).toLocaleString("tr")} ürün arka planda yayınlanıyor — ilerlemeyi panelden izle.`);
       onQueued?.();
       onDone();
     } finally { setPublishing(false); }
@@ -206,13 +258,16 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     const hint = dropHint?.key === node.key ? dropHint.pos : null;
     const kids = childrenOf.get(node.key) ?? [];
     const isCollapsed = collapsed.has(node.key);
+    const count = catCount.get(node.key) ?? 0;
+    const excl = excludedKeys.has(node.key);              // bu düğüm (ya da bir üstü) hariç mi
+    const explicit = excluded.has(node.key);              // hariç bizzat bu düğümde mi seçildi
     return (
     <div key={node.key}>
       <div
         onDragOver={(e) => { if (dragKey && dragKey !== node.key) { e.preventDefault(); setDropHint({ key: node.key, pos: posFromEvent(e) }); } }}
         onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropHint((h) => (h?.key === node.key ? null : h)); }}
         onDrop={(e) => { e.preventDefault(); if (dragKey) moveNode(dragKey, node.key, hint ?? "into"); setDragKey(null); setDropHint(null); }}
-        className={`flex items-center gap-1.5 rounded py-0.5 ${dragKey === node.key ? "opacity-40" : ""} ${hint === "into" ? "bg-primary/10 ring-1 ring-primary/40" : ""} ${hint === "before" ? "border-t-2 border-primary" : ""} ${hint === "after" ? "border-b-2 border-primary" : ""}`}
+        className={`flex items-center gap-1.5 rounded py-0.5 ${dragKey === node.key ? "opacity-40" : ""} ${excl ? "opacity-50" : ""} ${hint === "into" ? "bg-primary/10 ring-1 ring-primary/40" : ""} ${hint === "before" ? "border-t-2 border-primary" : ""} ${hint === "after" ? "border-b-2 border-primary" : ""}`}
         style={{ paddingLeft: depth * 18 }}
       >
         <span draggable onDragStart={(e) => { setDragKey(node.key); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", node.key); }} onDragEnd={() => { setDragKey(null); setDropHint(null); }}
@@ -227,7 +282,12 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
         {node.existingId === null
           ? <Badge variant="success" className="shrink-0 text-[10px]">+ yeni</Badge>
           : <Badge variant="secondary" className="shrink-0 text-[10px]">var</Badge>}
-        <Input value={node.name} onChange={(e) => renameCat(node.key, e.target.value)} className="h-7 max-w-[240px] text-sm" />
+        <Input value={node.name} onChange={(e) => renameCat(node.key, e.target.value)} className={`h-7 max-w-[240px] text-sm ${excl ? "line-through" : ""}`} />
+        {count > 0 && <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">{count} ürün</span>}
+        <button type="button" disabled={excl && !explicit}
+          title={excl && !explicit ? "Üst kategori hariç tutuldu" : explicit ? "Ürünleri geri dahil et" : "Bu kategorideki (ve alt kategorilerindeki) ürünleri yayından hariç tut"}
+          onClick={() => toggleExclude(node.key)}
+          className={`shrink-0 rounded p-1 disabled:opacity-40 ${explicit ? "text-destructive" : "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"}`}><Ban className="size-3.5" /></button>
         <button type="button" title="Alt kategori ekle" onClick={() => addNode(node.key)}
           className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-primary"><CornerDownRight className="size-3.5" /></button>
         <button type="button" title="Altına kardeş kategori ekle" onClick={() => addNode(node.parentKey, node.key)}
@@ -258,7 +318,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
       {queued ? (
         <div className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950/30">
           <p className="font-medium text-emerald-700 dark:text-emerald-300">Arka planda yayına alındı ✓</p>
-          <p className="mt-1 text-xs text-muted-foreground">{selIds.length.toLocaleString("tr")} ürün sırayla açılıyor. Bu pencereyi kapatabilirsin — ilerlemeyi sağ paneldeki <strong>Toplu Yayın Durumu</strong>&apos;ndan izle.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{effIds.toLocaleString("tr")} ürün sırayla açılıyor. Bu pencereyi kapatabilirsin — ilerlemeyi sağ paneldeki <strong>Toplu Yayın Durumu</strong>&apos;ndan izle.</p>
         </div>
       ) : result ? (
         <div className="rounded-md border p-3 text-sm">
@@ -331,7 +391,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
           )}
 
           <div className="rounded-md bg-muted/40 p-2 text-center text-xs text-muted-foreground">
-            {plan.counts.products} ürün · {newCats} yeni kategori · {newBrands} yeni marka açılacak; her ürün <strong>kendi</strong> kategori + markasına yayınlanacak.
+            {effIds.toLocaleString("tr")} ürün · {effNewCats} yeni kategori · {newBrands} yeni marka açılacak; her ürün <strong>kendi</strong> kategori + markasına yayınlanacak.{excludedCount > 0 && <span className="text-amber-600 dark:text-amber-400"> · {excludedCount.toLocaleString("tr")} ürün hariç tutuldu</span>}
           </div>
 
           {background ? (
@@ -339,25 +399,25 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
               <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-3">
                 <p className="text-sm font-medium">Özet — onayla</p>
                 <ul className="space-y-0.5 text-xs text-muted-foreground">
-                  <li>• <strong>{selIds.length.toLocaleString("tr")}</strong> ürün arka planda yayınlanacak</li>
-                  <li>• <strong>{newCats}</strong> yeni kategori + <strong>{newBrands}</strong> yeni marka açılacak</li>
+                  <li>• <strong>{effIds.toLocaleString("tr")}</strong> ürün arka planda yayınlanacak{excludedCount > 0 && <span className="text-amber-600 dark:text-amber-400"> ({excludedCount.toLocaleString("tr")} hariç)</span>}</li>
+                  <li>• <strong>{effNewCats}</strong> yeni kategori + <strong>{newBrands}</strong> yeni marka açılacak</li>
                   <li>• Her ürün kendi kategori + markasına gider; ilerlemeyi panelden izleyebilirsin</li>
                 </ul>
                 <div className="flex gap-2 pt-1">
-                  <Button onClick={queuePublish} disabled={publishing} className="flex-1" size="lg">
+                  <Button onClick={queuePublish} disabled={publishing || !effIds} className="flex-1" size="lg">
                     {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Onayla ve arka planda yayınla
                   </Button>
                   <Button onClick={() => setConfirming(false)} disabled={publishing} variant="outline" size="lg">Geri</Button>
                 </div>
               </div>
             ) : (
-              <Button onClick={() => setConfirming(true)} disabled={publishing} className="w-full" size="lg">
-                <Rocket className="size-4" /> Arka planda yayınla ({selIds.length.toLocaleString("tr")} ürün) → özet
+              <Button onClick={() => setConfirming(true)} disabled={publishing || !effIds} className="w-full" size="lg">
+                <Rocket className="size-4" /> Arka planda yayınla ({effIds.toLocaleString("tr")} ürün) → özet
               </Button>
             )
           ) : (
-            <Button onClick={publish} disabled={publishing} className="w-full" size="lg">
-              {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Onayla ve Yayınla ({selIds.length} ürün)
+            <Button onClick={publish} disabled={publishing || !effIds} className="w-full" size="lg">
+              {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />} Onayla ve Yayınla ({effIds.toLocaleString("tr")} ürün)
             </Button>
           )}
         </>
