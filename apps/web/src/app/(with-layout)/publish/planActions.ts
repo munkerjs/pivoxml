@@ -4,6 +4,7 @@ import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { buildCategoryTreeFromPaths, suggestCategoryTree } from "@/lib/ai/categoryTree";
 import { bulkPublishManual } from "../msc/actions";
+import { createWooMenu, saveWooMenu, listWooMenus, type WooMenuSaveItem } from "../channels/[id]/taxonomyActions";
 import type { MscMarginType } from "@velocity/db";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
 
@@ -165,4 +166,61 @@ async function ensureTerm(c: ChannelCredentials, base: string, name: string, par
     if (j.data?.resource_id) return Number(j.data.resource_id); // term_exists → mevcut id
   } catch { /* atlanır */ }
   return null;
+}
+
+/** Publish sekmesi için mevcut menüleri + tema konumlarını listele (menü seçici/atama için). */
+export async function listMenusForPublish(channelId: string): Promise<{ ok: boolean; menus?: { id: number; name: string }[]; locations?: { slug: string; label: string }[]; error?: string }> {
+  const r = await listWooMenus(channelId);
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, menus: (r.menus ?? []).map((m) => ({ id: m.id, name: m.name })), locations: r.locations ?? [] };
+}
+
+/**
+ * Kategori ağacını (plan) AYNI HİYERARŞİYLE bir WordPress menüsüne atar. KENDİ KENDİNE YETER: kategorileri
+ * sitede aç/çöz (ensureTerm find-or-create — publish çalışmasa/eşzamanlı olsa da güvenli), menü öğelerini
+ * üst→alt (parent_index) kurar, menüyü oluştur/seç + kaydet (tema konumuna ata). Hariç tutulanlar zaten
+ * effective plan'da yok → menüye de girmez.
+ */
+export async function assignPlanTreeToMenu(
+  channelId: string, plan: PublishPlan,
+  menu: { mode: "new" | "existing"; menuId?: number; name?: string; location?: string },
+): Promise<{ ok: boolean; menuId?: number; created?: number; assigned?: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (!plan.categories.length) return { ok: false, error: "Menüye eklenecek kategori yok." };
+
+  // 1) Kategorileri sitede aç/çöz (topo: üst önce) → key → term id.
+  const keyToId = new Map<string, number>();
+  for (const node of plan.categories) {
+    if (node.existingId) { keyToId.set(node.key, node.existingId); continue; }
+    if (node.parentKey && !keyToId.has(node.parentKey)) continue; // üst açılamadı → köke atma, atla
+    const parentId = node.parentKey ? keyToId.get(node.parentKey)! : 0;
+    const id = await ensureTerm(c, "/products/categories", node.name, parentId);
+    if (id) keyToId.set(node.key, id);
+  }
+
+  // 2) Menü öğeleri (plan sırası üst önce) + parent_index (öğe dizinine göre).
+  const keyIndex = new Map<string, number>();
+  const items: WooMenuSaveItem[] = [];
+  for (const node of plan.categories) {
+    const termId = keyToId.get(node.key);
+    if (!termId) continue;
+    const parent_index = node.parentKey != null ? (keyIndex.get(node.parentKey) ?? null) : null;
+    keyIndex.set(node.key, items.length);
+    items.push({ type: "taxonomy", object: "product_cat", objectId: termId, title: node.name, parent_index });
+  }
+  if (!items.length) return { ok: false, error: "Kategoriler sitede açılamadı." };
+
+  // 3) Menü oluştur/seç + kaydet.
+  let menuId = menu.menuId ?? 0;
+  if (menu.mode === "new" || !menuId) {
+    const cr = await createWooMenu(channelId, menu.name?.trim() || "Ana Menü");
+    if (!cr.ok || !cr.id) return { ok: false, error: cr.error || "Menü oluşturulamadı." };
+    menuId = cr.id;
+  }
+  const sv = await saveWooMenu(channelId, menuId, items, menu.location);
+  if (!sv.ok) return { ok: false, error: sv.error || "Menü kaydedilemedi." };
+  return { ok: true, menuId, created: items.length, assigned: sv.assigned };
 }

@@ -6,8 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban, FlaskConical } from "lucide-react";
-import { buildPublishPlan, smartBulkPublish, type PublishPlan, type PlanCatNode } from "./planActions";
+import { buildPublishPlan, smartBulkPublish, listMenusForPublish, assignPlanTreeToMenu, type PublishPlan, type PlanCatNode } from "./planActions";
 import { startBulkPublish, simulateBulkPublish } from "./bulkPublishActions";
+import { Switch } from "@/components/ui/switch";
 import type { MscMarginType } from "@velocity/db";
 import type { WooCat } from "../channels/[id]/taxonomyActions";
 import type { PublishAttribute } from "../msc/[id]/publishActions";
@@ -57,6 +58,16 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const toggleExclude = (key: string) => setExcluded((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
   const [sim, setSim] = useState<{ total: number; noPrice: number; noImage: number; noStock: number; alreadyPublished: number } | null>(null);
   const [simLoading, setSimLoading] = useState(false);
+  // Menüye ata (yayın sonrası aynı kategori ağacını WP menüsüne).
+  const [assignMenu, setAssignMenu] = useState(false);
+  const [menuList, setMenuList] = useState<{ id: number; name: string }[]>([]);
+  const [menuLocs, setMenuLocs] = useState<{ slug: string; label: string }[]>([]);
+  const [menusLoaded, setMenusLoaded] = useState(false);
+  const [menuMode, setMenuMode] = useState<"new" | "existing">("new");
+  const [menuPickId, setMenuPickId] = useState("");
+  const [menuName, setMenuName] = useState("Ana Menü");
+  const [menuLoc, setMenuLoc] = useState("");
+  const [menuBusy, setMenuBusy] = useState(false);
 
   const siteById = useMemo(() => new Map(siteCats.map((c) => [c.id, c])), [siteCats]);
   const siteCatOpts = useMemo(() => siteCats.map((c) => { const l = sitePath(c, siteById); return { value: String(c.id), label: l, search: l }; }), [siteCats, siteById]);
@@ -69,6 +80,13 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     }).catch((e) => setErr((e as Error).message)).finally(() => (useAi ? setAiBusy : setLoading)(false));
   };
   useEffect(() => { load(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Menüye ata" açılınca site menülerini (+ tema konumları) tembel yükle.
+  useEffect(() => {
+    if (!assignMenu || menusLoaded) return;
+    listMenusForPublish(channelId).then((r) => {
+      if (r.ok) { setMenuList(r.menus ?? []); setMenuLocs(r.locations ?? []); setMenusLoaded(true); if ((r.menus?.length ?? 0) === 0) setMenuMode("new"); }
+    }).catch(() => {});
+  }, [assignMenu, menusLoaded, channelId]);
 
   const renameCat = (key: string, name: string) => setPlan((p) => {
     if (!p) return p;
@@ -221,6 +239,21 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const effNewCats = (effective.plan?.categories ?? []).filter((c) => c.existingId === null).length;
   const excludedCount = effective.excludedCount;
 
+  // Aynı kategori ağacını WP menüsüne ata (opsiyonel). Kendi kendine yeter (kategorileri de açar).
+  const doAssignMenu = async () => {
+    if (!assignMenu || !effective.plan) return;
+    setMenuBusy(true);
+    try {
+      const r = await assignPlanTreeToMenu(channelId, effective.plan, {
+        mode: menuMode, menuId: menuMode === "existing" && menuPickId ? Number(menuPickId) : undefined,
+        name: menuName, location: menuLoc || undefined,
+      });
+      if (r.ok) toast.success(`Menü: ${r.created} kategori atandı${r.assigned ? " + tema konumuna atandı" : ""}.`);
+      else toast.warning(`Yayın tamam, ancak menü atanamadı: ${r.error}`);
+    } catch (e) { toast.warning(`Menü atanamadı: ${(e as Error).message}`); }
+    finally { setMenuBusy(false); }
+  };
+
   const publish = async () => {
     if (!plan || !effective.plan) return;
     if (!effective.ids.length) { toast.error("Tüm ürünler hariç tutuldu — yayınlanacak ürün yok."); return; }
@@ -231,6 +264,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
       setResult(r);
       if (r.failed === 0) toast.success(`${r.published} ürün yayınlandı · ${r.createdCats ?? 0} kategori + ${r.createdBrands ?? 0} marka açıldı.`);
       else toast.warning(`${r.published} yayınlandı, ${r.failed} başarısız.`);
+      await doAssignMenu();
       onDone();
     } finally { setPublishing(false); }
   };
@@ -243,8 +277,9 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     try {
       const r = await startBulkPublish(channelId, effective.ids, effective.plan, opts);
       if (!r.ok) { toast.error(r.error || "Toplu yayın başlatılamadı."); return; }
-      setQueued(true);
       toast.success(`${(r.total ?? effective.ids.length).toLocaleString("tr")} ürün arka planda yayınlanıyor — ilerlemeyi panelden izle.`);
+      await doAssignMenu(); // menü kategorileri kendisi açar → yayın işini beklemeye gerek yok
+      setQueued(true);
       onQueued?.();
       onDone();
     } finally { setPublishing(false); }
@@ -408,6 +443,30 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
             {effIds.toLocaleString("tr")} ürün · {effNewCats} yeni kategori · {newBrands} yeni marka açılacak; her ürün <strong>kendi</strong> kategori + markasına yayınlanacak.{excludedCount > 0 && <span className="text-amber-600 dark:text-amber-400"> · {excludedCount.toLocaleString("tr")} ürün hariç tutuldu</span>}
           </div>
 
+          {/* Menüye de ata — aynı kategori ağacını WP menüsüne */}
+          <div className="rounded-md border p-2.5">
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Switch checked={assignMenu} onCheckedChange={setAssignMenu} />
+              <span className="font-medium">Bu kategori ağacını WordPress menüsüne de ata</span>
+              <span className="text-xs text-muted-foreground">(aynı dizilim)</span>
+            </label>
+            {assignMenu && (
+              <div className="mt-2 space-y-2">
+                <div className="flex gap-1.5">
+                  <button type="button" onClick={() => setMenuMode("new")} className={`rounded-md border px-2.5 py-1 text-xs ${menuMode === "new" ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"}`}>Yeni menü</button>
+                  <button type="button" onClick={() => setMenuMode("existing")} disabled={!menuList.length} className={`rounded-md border px-2.5 py-1 text-xs disabled:opacity-40 ${menuMode === "existing" ? "border-primary bg-primary text-primary-foreground" : "hover:bg-accent"}`}>Mevcut menü{menuList.length ? ` (${menuList.length})` : ""}</button>
+                </div>
+                {menuMode === "new"
+                  ? <Input value={menuName} onChange={(e) => setMenuName(e.target.value)} placeholder="Menü adı (ör. Ana Menü)" className="h-8" />
+                  : <SearchSelect value={menuPickId} onChange={setMenuPickId} options={menuList.map((m) => ({ value: String(m.id), label: m.name }))} allLabel="— Menü seç —" placeholder="Menü" />}
+                {menuLocs.length > 0 && (
+                  <SearchSelect value={menuLoc} onChange={setMenuLoc} options={menuLocs.map((l) => ({ value: l.slug, label: l.label }))} allLabel="— Tema konumu (opsiyonel) —" placeholder="Konum" />
+                )}
+                <p className="text-[11px] text-muted-foreground">{effNewCats + (effective.plan?.categories.filter((c) => c.existingId !== null).length ?? 0)} kategori, yayınla'ya basınca bu menüye <strong>aynı dizilimle</strong> atanır (kategoriler de açılır). Menü yönetimi için site <strong>uygulama şifresi</strong> ile bağlı olmalı.</p>
+              </div>
+            )}
+          </div>
+
           {/* TEST (simüle — yayınlamaz) */}
           <Button variant="outline" onClick={runSimulate} disabled={simLoading || publishing || !effIds} className="w-full">
             {simLoading ? <Loader2 className="size-4 animate-spin" /> : <FlaskConical className="size-4" />} Test et (yayınlamaz — {effIds.toLocaleString("tr")} ürünü simüle et)
@@ -424,6 +483,11 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
               {(sim.noPrice > 0 || sim.noImage > 0 || sim.noStock > 0) && (
                 <div className="mt-1 rounded bg-amber-50 p-1.5 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                   ⚠ Dikkat: {sim.noPrice > 0 && <span><strong>{sim.noPrice.toLocaleString("tr")}</strong> fiyatsız/0₺</span>}{sim.noPrice > 0 && (sim.noImage > 0 || sim.noStock > 0) ? " · " : ""}{sim.noImage > 0 && <span><strong>{sim.noImage.toLocaleString("tr")}</strong> görselsiz</span>}{sim.noImage > 0 && sim.noStock > 0 ? " · " : ""}{sim.noStock > 0 && <span><strong>{sim.noStock.toLocaleString("tr")}</strong> stoksuz</span>} — yayınlanır ama sitede sorunlu görünebilir.
+                </div>
+              )}
+              {assignMenu && (
+                <div className="mt-1 rounded bg-primary/5 p-1.5 text-xs text-muted-foreground">
+                  Menü: <strong>{effective.plan?.categories.length ?? 0}</strong> kategori, <strong>{menuMode === "new" ? (menuName.trim() || "Ana Menü") : (menuList.find((m) => String(m.id) === menuPickId)?.name ?? "seçili menü")}</strong> menüsüne <strong>aynı dizilimle</strong> atanacak.
                 </div>
               )}
               <p className="text-[11px] text-muted-foreground">Bu bir ön-görüdür; gerçek yayın WooCommerce yanıtına göre değişebilir. Hazırsan aşağıdan başlat.</p>
