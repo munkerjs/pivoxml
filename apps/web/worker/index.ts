@@ -127,7 +127,10 @@ const bulkPublishWorker = new Worker<BulkPublishJob>(BULK_PUBLISH_QUEUE, async (
   const { tenantId, channelId, mscIds } = job.data;
   try { const r = await runBulkPublish(job.data); console.log(`[bulk-publish] ${tenantId} channel:${channelId} (${mscIds.length})`, r); }
   catch (e) { console.error(`[bulk-publish] ${tenantId} hata`, (e as Error).message); }
-}, { connection, concurrency: Number(process.env.BULK_PUBLISH_CONCURRENCY ?? 3) });
+// maxStalledCount:0 → worker çökerse/deploy olursa yarım kalan toplu yayın işi YENİDEN ÇALIŞMAZ (baştan
+// 22k yayınlamak istemeyiz; kullanıcı bilerek yeniden başlatır). Deploy'un worker'ı yeniden yaratması bu
+// sayede çalışan işi güvenle iptal eder (stalled → failed, re-run yok).
+}, { connection, concurrency: Number(process.env.BULK_PUBLISH_CONCURRENCY ?? 3), maxStalledCount: 0 });
 bulkPublishWorker.on("error", (e) => console.error("[bulk-publish-worker] error", e.message));
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
