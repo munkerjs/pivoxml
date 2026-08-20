@@ -1,7 +1,7 @@
 import { getChannelCredentials, updateMasterStockCard } from "@velocity/db";
 import { publishMscToChannel } from "../msc/publishOne";
 import { applyPlanTerms } from "../msc/smartPublishCore";
-import { writeBulkPublishProgress, type BulkPublishProgress } from "./progress";
+import { writeBulkPublishProgress, isBulkPublishCanceled, clearBulkPublishCancel, type BulkPublishProgress } from "./progress";
 import type { BulkPublishJob } from "./queue";
 import type { PublishSettings } from "../msc/publishTypes";
 
@@ -29,6 +29,10 @@ export async function runBulkPublish(job: BulkPublishJob): Promise<{ published: 
     if (c.type === "smartstore") { await writeBulkPublishProgress(tid, channelId, { ...base(), state: "error", finishedAt: Date.now(), error: "Toplu yayın SmartStore'da kullanılamaz." }); return { published: 0, failed: 0 }; }
     if (total === 0) { await writeBulkPublishProgress(tid, channelId, { ...base(), state: "done", finishedAt: Date.now() }); return { published: 0, failed: 0 }; }
 
+    await clearBulkPublishCancel(tid, channelId); // bayat iptal bayrağı yeni işi iptal etmesin
+    const checkCancel = () => isBulkPublishCanceled(tid, channelId);
+    const cancelWrite = async (phase: "prep" | "publishing", processed: number, published: number, failed: number, cc: number, cb: number, fails: { id: string; reason: string }[]) =>
+      writeBulkPublishProgress(tid, channelId, { state: "canceled", phase, total, processed, published, failed, createdCats: cc, createdBrands: cb, startedAt, finishedAt: Date.now(), current: "İptal edildi", failures: fails });
     await writeBulkPublishProgress(tid, channelId, base());
 
     // 1) Ekstra Kâr (marj) verildiyse yayından ÖNCE seçili kartlara uygula → yayınlanan fiyat yeni marjı yansıtır.
@@ -41,9 +45,16 @@ export async function runBulkPublish(job: BulkPublishJob): Promise<{ published: 
       }
     }
 
-    // 2) Kategori/marka terimlerini sitede aç/çöz → ürün-başı map'ler.
-    await writeBulkPublishProgress(tid, channelId, { ...base(), current: "Kategori ve markalar hazırlanıyor…" });
-    const { catIdByMsc, brandIdByMsc, createdCats, createdBrands } = await applyPlanTerms(c, plan);
+    // 2) Kategori/marka terimlerini sitede aç/çöz → ürün-başı map'ler. Canlı prep ilerlemesi + iptal.
+    const prepTotal = plan.categories.length + plan.brands.length;
+    await writeBulkPublishProgress(tid, channelId, { ...base(), phase: "prep", prepDone: 0, prepTotal, current: "Kategori ve markalar hazırlanıyor…" });
+    let lastPrep = 0;
+    const ap = await applyPlanTerms(c, plan, {
+      onProgress: async (d, t) => { const now = Date.now(); if (d < t && now - lastPrep < 750) return; lastPrep = now; await writeBulkPublishProgress(tid, channelId, { ...base(), phase: "prep", prepDone: d, prepTotal: t, current: `Kategori ve markalar açılıyor… ${d}/${t}` }); },
+      shouldCancel: checkCancel,
+    });
+    if (ap.canceled) { await cancelWrite("prep", 0, 0, 0, ap.createdCats, ap.createdBrands, []); return { published: 0, failed: 0 }; }
+    const { catIdByMsc, brandIdByMsc, createdCats, createdBrands } = ap;
 
     // 3) Genel ayarlar (tüm ürünlere): vergi/öne çıkan/nitelik.
     const baseSettings: PublishSettings = {
@@ -60,7 +71,7 @@ export async function runBulkPublish(job: BulkPublishJob): Promise<{ published: 
       const now = Date.now();
       if (!force && now - lastWrite < 750) return;
       lastWrite = now;
-      await writeBulkPublishProgress(tid, channelId, { state: "running", total, processed, published, failed, createdCats, createdBrands, startedAt, finishedAt: null, current, failures });
+      await writeBulkPublishProgress(tid, channelId, { state: "running", phase: "publishing", total, processed, published, failed, createdCats, createdBrands, startedAt, finishedAt: null, current, failures });
     };
 
     const pub1 = async (id: string): Promise<void> => {
@@ -78,12 +89,17 @@ export async function runBulkPublish(job: BulkPublishJob): Promise<{ published: 
     };
 
     for (let i = 0; i < mscIds.length; i += CONCURRENCY) {
+      // ~100 üründe bir iptal kontrolü (kullanıcı panelden İptal ederse yarıda durur).
+      if (i > 0 && (i / CONCURRENCY) % 20 === 0 && await checkCancel()) {
+        await cancelWrite("publishing", processed, published, failed, createdCats, createdBrands, failures);
+        return { published, failed };
+      }
       const chunk = mscIds.slice(i, i + CONCURRENCY);
       await Promise.all(chunk.map(pub1));
       await flush(false, chunk[chunk.length - 1] ?? null);
     }
 
-    await writeBulkPublishProgress(tid, channelId, { state: "done", total, processed, published, failed, createdCats, createdBrands, startedAt, finishedAt: Date.now(), current: null, failures });
+    await writeBulkPublishProgress(tid, channelId, { state: "done", phase: "publishing", total, processed, published, failed, createdCats, createdBrands, startedAt, finishedAt: Date.now(), current: null, failures });
     return { published, failed };
   } catch (e) {
     // Döngü öncesi/dışı ölümcül hata: paneli terminal "error"a al (spinner takılı kalmasın), sonra fırlat.

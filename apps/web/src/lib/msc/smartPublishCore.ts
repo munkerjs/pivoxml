@@ -33,32 +33,45 @@ export async function ensureTerm(c: ChannelCredentials, base: string, name: stri
 }
 
 /** Planın kategori (topo sıra) + markalarını sitede aç/çöz → ürün-başına {catIdByMsc, brandIdByMsc}. */
-export async function applyPlanTerms(c: ChannelCredentials, plan: PublishPlan): Promise<{ catIdByMsc: Record<string, number>; brandIdByMsc: Record<string, number>; createdCats: number; createdBrands: number }> {
+export async function applyPlanTerms(
+  c: ChannelCredentials, plan: PublishPlan,
+  opts?: { onProgress?: (done: number, total: number) => void | Promise<void>; shouldCancel?: () => boolean | Promise<boolean> },
+): Promise<{ catIdByMsc: Record<string, number>; brandIdByMsc: Record<string, number>; createdCats: number; createdBrands: number; canceled: boolean }> {
+  const total = plan.categories.length + plan.brands.length;
+  let done = 0;
+  const tick = async () => { done++; if (opts?.onProgress && done % 10 === 0) await opts.onProgress(done, total); };
+  const canceled = async () => (opts?.shouldCancel ? !!(await opts.shouldCancel()) : false);
+
   // 1) Kategorileri topo sırada aç/çöz → key → term id.
   const keyToId = new Map<string, number>();
   let createdCats = 0;
   for (const node of plan.categories) {
-    if (node.existingId) { keyToId.set(node.key, node.existingId); continue; }
+    if (done % 25 === 0 && await canceled()) return { catIdByMsc: {}, brandIdByMsc: {}, createdCats, createdBrands: 0, canceled: true };
+    if (node.existingId) { keyToId.set(node.key, node.existingId); await tick(); continue; }
     // ÜST açılamadıysa (id yok) bu düğümü KÖKTE açma — atla. Yoksa alt ağaç yanlış yerde açılır. Ürünleri
     // kategorisiz kalır (yanlış kategoriye gitmesindense). Topo sıra: üst her zaman önce işlenir.
-    if (node.parentKey && !keyToId.has(node.parentKey)) continue;
+    if (node.parentKey && !keyToId.has(node.parentKey)) { await tick(); continue; }
     const parentId = node.parentKey ? keyToId.get(node.parentKey)! : 0;
     const id = await ensureTerm(c, "/products/categories", node.name, parentId);
     if (id) { keyToId.set(node.key, id); createdCats++; }
+    await tick();
   }
   // 2) Markaları aç/çöz (yalnız create=true olan yeniler).
   const brandNameToId = new Map<string, number>();
   let createdBrands = 0;
   for (const b of plan.brands) {
-    if (b.existingId) { brandNameToId.set(norm(b.name), b.existingId); continue; }
-    if (!b.create) continue;
+    if (done % 25 === 0 && await canceled()) return { catIdByMsc: {}, brandIdByMsc: {}, createdCats, createdBrands, canceled: true };
+    if (b.existingId) { brandNameToId.set(norm(b.name), b.existingId); await tick(); continue; }
+    if (!b.create) { await tick(); continue; }
     const id = await ensureTerm(c, "/products/brands", b.name, null);
     if (id) { brandNameToId.set(norm(b.name), id); createdBrands++; }
+    await tick();
   }
+  if (opts?.onProgress) await opts.onProgress(total, total);
   // 3) Ürün-başına map'ler.
   const catIdByMsc: Record<string, number> = {};
   for (const [mscId, key] of Object.entries(plan.productCat)) { const id = keyToId.get(key); if (id) catIdByMsc[mscId] = id; }
   const brandIdByMsc: Record<string, number> = {};
   for (const [mscId, bname] of Object.entries(plan.productBrand)) { const id = bname ? brandNameToId.get(norm(bname)) : undefined; if (id) brandIdByMsc[mscId] = id; }
-  return { catIdByMsc, brandIdByMsc, createdCats, createdBrands };
+  return { catIdByMsc, brandIdByMsc, createdCats, createdBrands, canceled: false };
 }

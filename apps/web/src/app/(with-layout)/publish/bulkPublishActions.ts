@@ -2,7 +2,7 @@
 import { listAllMscIds, countAllMscIds, getChannelCredentials, mscPublishPreflight, type MscFilters, type MscMarginType, type PublishPreflight } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueBulkPublish } from "@/lib/bulkPublish/queue";
-import { readBulkPublishProgress, writeBulkPublishProgress, type BulkPublishProgress } from "@/lib/bulkPublish/progress";
+import { readBulkPublishProgress, writeBulkPublishProgress, setBulkPublishCancel, type BulkPublishProgress } from "@/lib/bulkPublish/progress";
 import type { PublishPlan } from "@/lib/msc/planTypes";
 import type { PublishAttribute } from "@/lib/msc/publishTypes";
 
@@ -62,6 +62,14 @@ export async function simulateBulkPublish(channelId: string, mscIds: string[]): 
   if (!c) return { ok: false, error: "Site bulunamadı." };
   const preflight = await mscPublishPreflight(tid, capped, channelId);
   return { ok: true, preflight, channelType: c.type };
+}
+
+/** Çalışan toplu yayını İPTAL et — Redis bayrağı; worker döngülerde okuyup güvenle durur (yarım kalır, geri almaz). */
+export async function cancelBulkPublish(channelId: string): Promise<{ ok: boolean }> {
+  const tid = await currentTenantId();
+  if (!tid || !channelId) return { ok: false };
+  await setBulkPublishCancel(tid, channelId);
+  return { ok: true };
 }
 
 /** İlerleme paneli için — kanal başına canlı durum. */
