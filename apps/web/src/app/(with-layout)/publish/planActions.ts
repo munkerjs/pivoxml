@@ -3,6 +3,7 @@ import { getMscTaxonomyByIds, getChannelCredentials, getActiveAiConfigForTenant,
 import { currentTenantId } from "@/lib/tenant";
 import { wooRequest } from "@/lib/woo/client";
 import { buildCategoryTreeFromPaths, suggestCategoryTree } from "@/lib/ai/categoryTree";
+import { generateText, extractJson } from "@/lib/ai/generate";
 import { bulkPublishManual } from "../msc/actions";
 import { createWooMenu, saveWooMenu, listWooMenus, getWooMenuItems, type WooMenuSaveItem } from "../channels/[id]/taxonomyActions";
 import type { MscMarginType } from "@velocity/db";
@@ -166,6 +167,47 @@ async function ensureTerm(c: ChannelCredentials, base: string, name: string, par
     if (j.data?.resource_id) return Number(j.data.resource_id); // term_exists → mevcut id
   } catch { /* atlanır */ }
   return null;
+}
+
+/**
+ * AI ile ÜST kategorileri SADELEŞTİR: yinelenen / büyük-küçük harf varyantı / eş-anlamlı üst kategorileri
+ * az sayıda KANONİK üst kategoriye grupla. Yalnız DİSTİNCT üst adlar AI'ya gider (tipik ≤200) → tek çağrı,
+ * ürün sayısından BAĞIMSIZ (22k üründe de çalışır). Dönen ad-haritası client'ta uygulanır: kökler kanonik
+ * ada çevrilir, sonra mevcut "yinelenenleri birleştir" aynı-adlı kökleri (+alt ağaçları) toplar.
+ */
+export async function consolidateTopsAi(topNames: string[]): Promise<{ ok: boolean; map?: Record<string, string>; groups?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const distinct = Array.from(new Set(topNames.map((s) => (s ?? "").trim()).filter(Boolean)));
+  if (distinct.length < 2) return { ok: true, map: {}, groups: distinct.length };
+  const cfg = await getActiveAiConfigForTenant(tid).catch(() => null);
+  if (!cfg) return { ok: false, error: "AI yapılandırması yok — Araçlar → Entegrasyonlar'dan API anahtarı + model seçin." };
+  const SYS = `You clean up an e-commerce TOP-LEVEL category list (Turkish). Many entries are exact duplicates,
+case variants, or synonyms (ör. "TÜKETİM ÜRÜNLERİ" ve "Tüketim Ürünleri"; "Kağıt", "Kağıt Ürünleri", "Kağıt ve
+Karton Malzemeler"). Group them into a SMALL canonical set (aim 12-20, never more than 25). EVERY input name MUST
+belong to exactly ONE group. Canonical names: Turkish, Title Case, short and shopper-friendly — reuse the clearest
+existing member name when one fits. Return ONLY JSON, no markdown:
+[{"canonical":"Kağıt Ürünleri","members":["Kağıt","Kağıt Ürünleri","Kağıt ve Karton Malzemeler"]}]
+Members MUST be copied VERBATIM from the input list (same spelling/case).`;
+  const user = `Top-level categories (${distinct.length}):\n` + distinct.map((n, i) => `${i + 1}. ${n}`).join("\n");
+  try {
+    const raw = await generateText(cfg, SYS, user, 6000, { feature: "category-consolidate" });
+    const parsed = extractJson<{ canonical?: string; members?: string[] }[]>(raw);
+    if (!Array.isArray(parsed)) return { ok: false, error: "AI yanıtı çözümlenemedi." };
+    const byNorm = new Map(distinct.map((n) => [norm(n), n] as const));
+    const map: Record<string, string> = {};
+    let groups = 0;
+    for (const g of parsed) {
+      const canon = (g?.canonical ?? "").trim();
+      if (!canon || !Array.isArray(g.members)) continue;
+      groups++;
+      for (const m of g.members) { const real = byNorm.get(norm(String(m))); if (real && !map[real]) map[real] = canon; }
+    }
+    if (!groups) return { ok: false, error: "AI hiçbir grup üretmedi." };
+    // Kapsanmayan üst adlar KENDİLERİ kalsın (hiçbir ürün kategorisiz kalmasın).
+    for (const n of distinct) if (!map[n]) map[n] = n;
+    return { ok: true, map, groups };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** Publish sekmesi için mevcut menüleri + tema konumlarını listele (menü seçici/atama için). */

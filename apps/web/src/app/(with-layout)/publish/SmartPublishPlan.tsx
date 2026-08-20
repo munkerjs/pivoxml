@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
-import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban, FlaskConical, Merge } from "lucide-react";
-import { buildPublishPlan, smartBulkPublish, listMenusForPublish, assignPlanTreeToMenu, type PublishPlan, type PlanCatNode } from "./planActions";
+import { Loader2, Wand2, FolderTree, Rocket, RefreshCw, Info, Link2, X, Plus, GripVertical, CornerDownRight, ChevronRight, ChevronDown, ListCollapse, Ban, FlaskConical, Merge, Sparkles } from "lucide-react";
+import { buildPublishPlan, smartBulkPublish, listMenusForPublish, assignPlanTreeToMenu, consolidateTopsAi, type PublishPlan, type PlanCatNode } from "./planActions";
 import { startBulkPublish, simulateBulkPublish } from "./bulkPublishActions";
 import { Switch } from "@/components/ui/switch";
 import type { MscMarginType } from "@velocity/db";
@@ -75,6 +75,8 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const [plan, setPlan] = useState<PublishPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [aiBusy, setAiBusy] = useState(false);
+  const [aiTopsBusy, setAiTopsBusy] = useState(false); // "AI ile sadeleştir" (üst kategori kanonikleştirme)
+  const [aiConsolidateSummary, setAiConsolidateSummary] = useState<{ before: number; after: number; merged: number } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false); // arka-plan: özet/onay adımı
   const [queued, setQueued] = useState(false);
@@ -293,6 +295,37 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     setPlan(np); setMergedSummary(summary); setDupDetailsOpen(false);
     toast.success(`${merged} yinelenen kategori birleştirildi.`);
   };
+  // AI ile ÜST kategorileri sadeleştir: distinct üst adları AI'ya gönder (ürün sayısından bağımsız), dönen
+  // kanonik ad-haritasıyla kökleri yeniden adlandır, sonra yinelenenleri birleştir (alt ağaçlar korunur).
+  const consolidateTops = async () => {
+    if (!plan) return;
+    const cur = plan;
+    const tops = cur.categories.filter((c) => c.parentKey === null);
+    if (tops.length < 2) { toast.info("Sadeleştirilecek üst kategori yok."); return; }
+    setAiTopsBusy(true); setErr("");
+    try {
+      const r = await consolidateTopsAi(tops.map((c) => c.name));
+      if (!r.ok || !r.map) { setErr(r.error || "AI ile sadeleştirilemedi."); return; }
+      const map = r.map;
+      const beforeTops = new Set(tops.map((c) => normName(c.name))).size;
+      const renamedKeys = new Set<string>();
+      let cats = cur.categories.map((c) => {
+        if (c.parentKey !== null) return c;
+        const canon = map[c.name.trim()] ?? map[c.name];
+        if (!canon || normName(canon) === normName(c.name)) return c;
+        renamedKeys.add(c.key);
+        return { ...c, name: canon, existingId: null as number | null };
+      });
+      for (const k of renamedKeys) cats = nullSubtree(cats, k);
+      const { plan: np, merged } = mergeDuplicatePlan({ ...cur, categories: cats });
+      const afterTops = new Set(np.categories.filter((c) => c.parentKey === null).map((c) => normName(c.name))).size;
+      setPlan(np);
+      setAiConsolidateSummary({ before: beforeTops, after: afterTops, merged });
+      setMergedSummary(null);
+      toast.success(`Üst kategoriler sadeleştirildi: ${beforeTops} → ${afterTops}.`);
+    } catch (e) { setErr((e as Error).message); }
+    finally { setAiTopsBusy(false); }
+  };
   // Menü önizlemesi: EFEKTİF plan (hariç tutulanlar düşülmüş) kategorilerini parent'a göre grupla — menü aynı dizilim.
   const menuChildren = useMemo(() => {
     const m = new Map<string | null, PlanCatNode[]>();
@@ -492,6 +525,13 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
                 </ul>
               </div>
             )}
+            {aiConsolidateSummary && (
+              <div className="mb-1.5 flex items-center gap-2 rounded-md border border-violet-300 bg-violet-50 px-2.5 py-2 text-xs text-violet-900 dark:border-violet-800 dark:bg-violet-950/30 dark:text-violet-200">
+                <Sparkles className="size-3.5 shrink-0" />
+                <span>AI sadeleştirme: üst kategori <strong>{aiConsolidateSummary.before}</strong> → <strong>{aiConsolidateSummary.after}</strong>{aiConsolidateSummary.merged > 0 && <> · <strong>{aiConsolidateSummary.merged}</strong> yinelenen kategori toplandı</>}. Adları düzenleyebilirsin.</span>
+                <button type="button" onClick={() => setAiConsolidateSummary(null)} className="ml-auto shrink-0 text-violet-700/70 underline-offset-2 hover:underline dark:text-violet-300/60">kapat</button>
+              </div>
+            )}
             <div className="mb-1 flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-sm font-medium"><FolderTree className="size-4" /> Açılacak Kategori Ağacı {newCats > 0 && <Badge variant="success" className="text-[10px]">{newCats} yeni</Badge>}</div>
               <div className="flex gap-1">
@@ -503,6 +543,9 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
                 <Button size="sm" variant="outline" onClick={() => addNode(null)} title="Kök (üst) kategori ekle"><Plus className="size-3.5" /> Kategori</Button>
                 <Button size="sm" variant="outline" onClick={() => load(false)} disabled={aiBusy || loading} title="Ürünün kendi yolundan yeniden kur"><RefreshCw className="size-3.5" /> Ürün yolundan</Button>
                 <Button size="sm" variant="outline" onClick={() => load(true)} disabled={aiBusy || loading || selIds.length > 1000} title={selIds.length > 1000 ? "Çok ürün — AI önerisi yalnız küçük setlerde güvenilir; ürün yolundan otomatik kur" : "AI ile grupla/adlandır"}>{aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI ile öner</Button>
+                {(childrenOf.get(null) ?? []).length > 1 && (
+                  <Button size="sm" variant="outline" onClick={consolidateTops} disabled={aiTopsBusy || loading || aiBusy} title="Benzer/yinelenen üst kategorileri AI ile az sayıda kanonik kategoriye topla (büyük setlerde de çalışır)">{aiTopsBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />} AI ile sadeleştir</Button>
+                )}
               </div>
             </div>
             <div className="max-h-[38vh] overflow-auto rounded-md border p-2">

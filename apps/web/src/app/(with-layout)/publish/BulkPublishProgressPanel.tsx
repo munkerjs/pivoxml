@@ -31,7 +31,6 @@ export function BulkPublishProgressPanel({ channelId, nonce = 0 }: { channelId: 
   const isPrep = running && p.phase === "prep";
   const prepPct = (p.prepTotal ?? 0) > 0 ? Math.min(100, Math.round(((p.prepDone ?? 0) / (p.prepTotal ?? 1)) * 100)) : 0;
   const pubPct = p.total > 0 ? Math.min(100, Math.round((p.processed / p.total) * 100)) : 0;
-  const pct = isPrep ? prepPct : pubPct;
 
   const onCancel = async () => {
     if (!window.confirm("Toplu yayın iptal edilsin mi? Şu ana kadar açılanlar sitede kalır; kalan ürünler yayınlanmaz.")) return;
