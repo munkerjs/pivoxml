@@ -4,6 +4,17 @@ import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
 import { readForceSyncProgress, writeForceSyncProgress, type ForceSyncProgress } from "@/lib/manualSync/progress";
+import { getWooApiMetrics, type WooApiMetrics } from "@/lib/woo/apiMetrics";
+
+/** Site detayı > "REST API": bu siteye yapılan canlı WooCommerce/WP REST API çağrı telemetrisi (Redis).
+ *  getChannelCredentials tenant-kapsamlı → başka tenant'ın kanalı okunamaz (yetki). Origin ile anahtarlanır. */
+export async function getSiteApiMetrics(channelId: string): Promise<WooApiMetrics | null> {
+  const tid = await currentTenantId();
+  if (!tid || !channelId) return null;
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c) return null;
+  return getWooApiMetrics(c.storeUrl);
+}
 
 /** Bu SİTEYE yayınlanmış TÜM ürünlerin fiyat/stoğunu — last_synced'e bakmadan, değişmese bile — ZORLA
  *  yeniden gönderir. Arka planda worker işler; kanal başına tek iş (üst üste basılırsa çalışan devam eder). */

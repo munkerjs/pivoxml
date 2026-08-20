@@ -1,5 +1,21 @@
 import type { ChannelCredentials } from "@velocity/db";
 import { safeFetch } from "../safeFetch";
+import { recordWooCall, endpointGroup } from "./apiMetrics";
+
+/** safeFetch'i sar: süre + durum ölçüp REST telemetrisine (Redis) FIRE-AND-FORGET yaz. Kayıt gerçek isteği
+ *  asla yavaşlatmaz/bozmaz. root = hangi REST kökü (endpoint kırılımında ayrışsın). */
+async function tracedFetch(storeUrl: string, root: "wc" | "wp" | "vst", url: string, init: RequestInit | undefined, path: string): Promise<Response> {
+  const start = Date.now();
+  const method = (init?.method ?? "GET").toUpperCase();
+  try {
+    const res = await safeFetch(url, init);
+    void recordWooCall(storeUrl, method, endpointGroup(path, root), res.status, Date.now() - start, res.ok);
+    return res;
+  } catch (e) {
+    void recordWooCall(storeUrl, method, endpointGroup(path, root), 0, Date.now() - start, false);
+    throw e;
+  }
+}
 
 /** WooCommerce REST kök: <mağaza>/wp-json/wc/v3 */
 function apiBase(storeUrl: string): string {
@@ -15,19 +31,19 @@ function authHeader(cred: ChannelCredentials): string {
 }
 
 export async function wooRequest(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
-  return safeFetch(apiBase(cred.storeUrl) + path, {
+  return tracedFetch(cred.storeUrl, "wc", apiBase(cred.storeUrl) + path, {
     ...init,
     headers: { Authorization: authHeader(cred), "Content-Type": "application/json", ...(init?.headers ?? {}) },
-  });
+  }, path);
 }
 
 /** WordPress core REST (wp/v2) — medya silme vb. NOT: yalnız Application Password ile güvenilir çalışır. */
 export async function wpV2Request(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
   const base = cred.storeUrl.replace(/\/+$/, "") + "/wp-json/wp/v2";
-  return safeFetch(base + path, {
+  return tracedFetch(cred.storeUrl, "wp", base + path, {
     ...init,
     headers: { Authorization: authHeader(cred), "Content-Type": "application/json", ...(init?.headers ?? {}) },
-  });
+  }, path);
 }
 
 // Tarayıcı gibi görün: birçok tedarikçi görsel sunucusu WP'nin varsayılan UA'sına / referer'sız isteğe
@@ -74,10 +90,10 @@ export async function wooSideloadImages(cred: ChannelCredentials, urls: string[]
 /** Velocity Storefront eklentisi REST kökü: <mağaza>/wp-json/velocity/v1 */
 export async function vstRequest(cred: ChannelCredentials, path: string, init?: RequestInit): Promise<Response> {
   const base = cred.storeUrl.replace(/\/+$/, "") + "/wp-json/velocity/v1";
-  return safeFetch(base + path, {
+  return tracedFetch(cred.storeUrl, "vst", base + path, {
     ...init,
     headers: { Authorization: authHeader(cred), "Content-Type": "application/json", ...(init?.headers ?? {}) },
-  });
+  }, path);
 }
 
 export interface VstStatus {
