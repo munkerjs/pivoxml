@@ -1,7 +1,7 @@
 import { getChannelCredentials, updateMasterStockCard } from "@velocity/db";
 import { publishMscToChannel } from "../msc/publishOne";
 import { applyPlanTerms } from "../msc/smartPublishCore";
-import { writeBulkPublishProgress, isBulkPublishCanceled, clearBulkPublishCancel, type BulkPublishProgress } from "./progress";
+import { writeBulkPublishProgress, isBulkPublishCanceled, type BulkPublishProgress } from "./progress";
 import type { BulkPublishJob } from "./queue";
 import type { PublishSettings } from "../msc/publishTypes";
 
@@ -29,7 +29,7 @@ export async function runBulkPublish(job: BulkPublishJob): Promise<{ published: 
     if (c.type === "smartstore") { await writeBulkPublishProgress(tid, channelId, { ...base(), state: "error", finishedAt: Date.now(), error: "Toplu yayın SmartStore'da kullanılamaz." }); return { published: 0, failed: 0 }; }
     if (total === 0) { await writeBulkPublishProgress(tid, channelId, { ...base(), state: "done", finishedAt: Date.now() }); return { published: 0, failed: 0 }; }
 
-    await clearBulkPublishCancel(tid, channelId); // bayat iptal bayrağı yeni işi iptal etmesin
+    // İptal bayrağı ENQUEUE'da temizlenir (startBulkPublish) → burada temizleme; "queued" iken basılan iptal korunur.
     const checkCancel = () => isBulkPublishCanceled(tid, channelId);
     const cancelWrite = async (phase: "prep" | "publishing", processed: number, published: number, failed: number, cc: number, cb: number, fails: { id: string; reason: string }[]) =>
       writeBulkPublishProgress(tid, channelId, { state: "canceled", phase, total, processed, published, failed, createdCats: cc, createdBrands: cb, startedAt, finishedAt: Date.now(), current: "İptal edildi", failures: fails });
@@ -89,8 +89,8 @@ export async function runBulkPublish(job: BulkPublishJob): Promise<{ published: 
     };
 
     for (let i = 0; i < mscIds.length; i += CONCURRENCY) {
-      // ~100 üründe bir iptal kontrolü (kullanıcı panelden İptal ederse yarıda durur).
-      if (i > 0 && (i / CONCURRENCY) % 20 === 0 && await checkCancel()) {
+      // Her ~20 üründe (i=0 dahil) iptal kontrolü → küçük setlerde de (≤100) ve ilk partiden ÖNCE durur.
+      if ((i / CONCURRENCY) % 4 === 0 && await checkCancel()) {
         await cancelWrite("publishing", processed, published, failed, createdCats, createdBrands, failures);
         return { published, failed };
       }

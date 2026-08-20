@@ -2,7 +2,7 @@
 import { listAllMscIds, countAllMscIds, getChannelCredentials, mscPublishPreflight, type MscFilters, type MscMarginType, type PublishPreflight } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueBulkPublish } from "@/lib/bulkPublish/queue";
-import { readBulkPublishProgress, writeBulkPublishProgress, setBulkPublishCancel, type BulkPublishProgress } from "@/lib/bulkPublish/progress";
+import { readBulkPublishProgress, writeBulkPublishProgress, setBulkPublishCancel, clearBulkPublishCancel, type BulkPublishProgress } from "@/lib/bulkPublish/progress";
 import type { PublishPlan } from "@/lib/msc/planTypes";
 import type { PublishAttribute } from "@/lib/msc/publishTypes";
 
@@ -43,6 +43,9 @@ export async function startBulkPublish(channelId: string, mscIds: string[], plan
   if (c.type === "smartstore") return { ok: false, error: "Toplu yayın SmartStore'da kullanılamaz — ürün detayındaki SmartStore yayınını kullanın." };
   const r = await enqueueBulkPublish({ tenantId: tid, channelId, mscIds, plan, opts });
   if (!r.queued) return { ok: false, error: "Bu siteye ait bir toplu yayın zaten çalışıyor. Bitmesini bekleyin." };
+  // Bayat iptal bayrağını YENİ iş kabul edilince (kuyruğa girmeden) temizle — worker başında DEĞİL. Aksi halde
+  // iş "sırada" (queued) beklerken kullanıcı İptal'e basarsa, worker açıldığında bayrağı silip iptali yutardı.
+  await clearBulkPublishCancel(tid, channelId).catch(() => {});
   // İlk "queued" durumunu yaz → panel hemen "sırada" gösterir + önceki koşunun bayat done/error'ını temizler.
   await writeBulkPublishProgress(tid, channelId, {
     state: "queued", total: mscIds.length, processed: 0, published: 0, failed: 0,

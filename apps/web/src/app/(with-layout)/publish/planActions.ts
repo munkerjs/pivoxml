@@ -194,14 +194,17 @@ Members MUST be copied VERBATIM from the input list (same spelling/case).`;
     const raw = await generateText(cfg, SYS, user, 6000, { feature: "category-consolidate" });
     const parsed = extractJson<{ canonical?: string; members?: string[] }[]>(raw);
     if (!Array.isArray(parsed)) return { ok: false, error: "AI yanıtı çözümlenemedi." };
-    const byNorm = new Map(distinct.map((n) => [norm(n), n] as const));
+    // norm → o normalize değere düşen TÜM üst adlar (çok-eşlem). Böylece AI tek varyantı listelese bile
+    // ("Tüketim Ürünleri") diğer büyük-küçük/boşluk varyantları ("TÜKETİM ÜRÜNLERİ") de kanoniğe bağlanır.
+    const byNorm = new Map<string, string[]>();
+    for (const n of distinct) { const k = norm(n); const a = byNorm.get(k) ?? []; a.push(n); byNorm.set(k, a); }
     const map: Record<string, string> = {};
     let groups = 0;
     for (const g of parsed) {
       const canon = (g?.canonical ?? "").trim();
       if (!canon || !Array.isArray(g.members)) continue;
       groups++;
-      for (const m of g.members) { const real = byNorm.get(norm(String(m))); if (real && !map[real]) map[real] = canon; }
+      for (const m of g.members) { const variants = byNorm.get(norm(String(m))); if (variants) for (const real of variants) if (!map[real]) map[real] = canon; }
     }
     if (!groups) return { ok: false, error: "AI hiçbir grup üretmedi." };
     // Kapsanmayan üst adlar KENDİLERİ kalsın (hiçbir ürün kategorisiz kalmasın).

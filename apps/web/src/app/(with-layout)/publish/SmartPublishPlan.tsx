@@ -28,9 +28,10 @@ const normName = (s: string) => (s ?? "").trim().replace(/\s+/g, " ").toLocaleLo
 /** Aynı adlı (normalize) KARDEŞ kategorileri özyinelemeli birleştir: ilkini KORU, diğerlerinin ürünlerini +
  *  alt ağacını ona taşı, kaldır. Farklı feed'lerden "Kağıt Ürünleri" x2 → tek kategori, ürünler birleşir.
  *  Üst seviye birleşince alta inen çocuklar da o seviyede yeniden yinelenirse özyineleme onları da birleştirir. */
-function mergeDuplicatePlan(plan: PublishPlan): { plan: PublishPlan; merged: number } {
+function mergeDuplicatePlan(plan: PublishPlan): { plan: PublishPlan; merged: number; remap: Record<string, string> } {
   const cats = plan.categories.map((c) => ({ ...c }));
   const productCat = { ...plan.productCat };
+  const remap: Record<string, string> = {}; // kaldırılan düğüm key → hayatta kalan (canon) key — hariç-tut seti bunu izler
   let merged = 0;
   const processParent = (pk: string | null, guard: number) => {
     if (guard > 60) return;
@@ -45,13 +46,14 @@ function mergeDuplicatePlan(plan: PublishPlan): { plan: PublishPlan; merged: num
       for (const mscId of Object.keys(productCat)) if (productCat[mscId] === child.key) productCat[mscId] = canon.key;
       const idx = cats.findIndex((c) => c.key === child.key);
       if (idx >= 0) cats.splice(idx, 1);
+      remap[child.key] = canon.key;
       merged++;
     }
     for (const canon of byName.values()) processParent(canon.key, guard + 1);
   };
   processParent(null, 0);
   const counts = { ...plan.counts, newCats: cats.filter((c) => c.existingId === null).length };
-  return { plan: { ...plan, categories: cats, productCat, counts }, merged };
+  return { plan: { ...plan, categories: cats, productCat, counts }, merged, remap };
 }
 
 /** Bir düğümün TÜM alt ağacının existingId'sini null yap: üst değişince (rename/bağla) alt öğeler
@@ -84,12 +86,19 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const [bindKey, setBindKey] = useState<string | null>(null); // hangi düğüm için "mevcut kategoriye bağla" seçici açık
   const [result, setResult] = useState<{ published: number; failed: number; createdCats?: number; createdBrands?: number; failures?: { id: string; reason: string }[] } | null>(null);
   const keyRef = useRef(1);                                     // elle eklenen düğümler için benzersiz key sayacı
+  const planRef = useRef<PublishPlan | null>(null);             // her zaman en güncel plan (async işlem sonrası ezme yok)
   const [dragKey, setDragKey] = useState<string | null>(null);  // sürüklenen düğüm
   const [dropHint, setDropHint] = useState<{ key: string; pos: "into" | "before" | "after" } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()); // daraltılmış düğüm key'leri (alt ağacı gizli)
   const toggleCollapse = (key: string) => setCollapsed((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
   const [excluded, setExcluded] = useState<Set<string>>(new Set()); // "bu kategorideki ürünleri hariç tut" (alt ağaç dahil)
   const toggleExclude = (key: string) => setExcluded((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
+  // Birleştirme/sadeleştirme bir hariç-tutulan düğümü kaldırınca, hariç-tut seti onu hayatta kalan (canon) key'e
+  // TAŞISIN — yoksa hariç tutulan ürünler sessizce yayına geri döner (ölü key hiçbir düğümle eşleşmez).
+  const remapExcluded = (remap: Record<string, string>) => {
+    if (!Object.keys(remap).length) return;
+    setExcluded((prev) => { if (!prev.size) return prev; const n = new Set<string>(); for (const k of prev) n.add(remap[k] ?? k); return n; });
+  };
   const [sim, setSim] = useState<{ total: number; noPrice: number; noImage: number; noStock: number; alreadyPublished: number } | null>(null);
   const [simLoading, setSimLoading] = useState(false);
   // Menüye ata (yayın sonrası aynı kategori ağacını WP menüsüne).
@@ -115,6 +124,7 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
     }).catch((e) => setErr((e as Error).message)).finally(() => (useAi ? setAiBusy : setLoading)(false));
   };
   useEffect(() => { load(false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { planRef.current = plan; }, [plan]); // consolidateTops await sonrası EN GÜNCEL plana uygulasın
   // "Menüye ata" açılınca site menülerini (+ tema konumları) tembel yükle.
   useEffect(() => {
     if (!assignMenu || menusLoaded) return;
@@ -290,24 +300,27 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
   const doMergeDuplicates = () => {
     if (!plan) return;
     const summary = dupGroups.map((g) => ({ name: g.name, count: g.count, products: g.products }));
-    const { plan: np, merged } = mergeDuplicatePlan(plan);
+    const { plan: np, merged, remap } = mergeDuplicatePlan(plan);
     if (!merged) { toast.info("Yinelenen (aynı adlı) kategori bulunamadı."); return; }
-    setPlan(np); setMergedSummary(summary); setDupDetailsOpen(false);
+    setPlan(np); remapExcluded(remap); setMergedSummary(summary); setDupDetailsOpen(false);
     toast.success(`${merged} yinelenen kategori birleştirildi.`);
   };
   // AI ile ÜST kategorileri sadeleştir: distinct üst adları AI'ya gönder (ürün sayısından bağımsız), dönen
   // kanonik ad-haritasıyla kökleri yeniden adlandır, sonra yinelenenleri birleştir (alt ağaçlar korunur).
   const consolidateTops = async () => {
     if (!plan) return;
-    const cur = plan;
-    const tops = cur.categories.filter((c) => c.parentKey === null);
-    if (tops.length < 2) { toast.info("Sadeleştirilecek üst kategori yok."); return; }
+    if (plan.categories.filter((c) => c.parentKey === null).length < 2) { toast.info("Sadeleştirilecek üst kategori yok."); return; }
+    // Adları TIKLAMA anındaki plandan al (AI girdisi); AMA sonucu, await bittiğinde EN GÜNCEL plana uygula
+    // (planRef) — bekleme sırasında kullanıcının yaptığı düzenlemeler ezilmesin.
+    const topNames = plan.categories.filter((c) => c.parentKey === null).map((c) => c.name);
     setAiTopsBusy(true); setErr("");
     try {
-      const r = await consolidateTopsAi(tops.map((c) => c.name));
+      const r = await consolidateTopsAi(topNames);
       if (!r.ok || !r.map) { setErr(r.error || "AI ile sadeleştirilemedi."); return; }
       const map = r.map;
-      const beforeTops = new Set(tops.map((c) => normName(c.name))).size;
+      const cur = planRef.current;
+      if (!cur) return;
+      const beforeTops = new Set(cur.categories.filter((c) => c.parentKey === null).map((c) => normName(c.name))).size;
       const renamedKeys = new Set<string>();
       let cats = cur.categories.map((c) => {
         if (c.parentKey !== null) return c;
@@ -317,9 +330,9 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
         return { ...c, name: canon, existingId: null as number | null };
       });
       for (const k of renamedKeys) cats = nullSubtree(cats, k);
-      const { plan: np, merged } = mergeDuplicatePlan({ ...cur, categories: cats });
+      const { plan: np, merged, remap } = mergeDuplicatePlan({ ...cur, categories: cats });
       const afterTops = new Set(np.categories.filter((c) => c.parentKey === null).map((c) => normName(c.name))).size;
-      setPlan(np);
+      setPlan(np); remapExcluded(remap);
       setAiConsolidateSummary({ before: beforeTops, after: afterTops, merged });
       setMergedSummary(null);
       toast.success(`Üst kategoriler sadeleştirildi: ${beforeTops} → ${afterTops}.`);
@@ -541,8 +554,8 @@ export function SmartPublishPlan({ channelId, selIds, siteCats, opts, onDone, ba
                   </Button>
                 )}
                 <Button size="sm" variant="outline" onClick={() => addNode(null)} title="Kök (üst) kategori ekle"><Plus className="size-3.5" /> Kategori</Button>
-                <Button size="sm" variant="outline" onClick={() => load(false)} disabled={aiBusy || loading} title="Ürünün kendi yolundan yeniden kur"><RefreshCw className="size-3.5" /> Ürün yolundan</Button>
-                <Button size="sm" variant="outline" onClick={() => load(true)} disabled={aiBusy || loading || selIds.length > 1000} title={selIds.length > 1000 ? "Çok ürün — AI önerisi yalnız küçük setlerde güvenilir; ürün yolundan otomatik kur" : "AI ile grupla/adlandır"}>{aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI ile öner</Button>
+                <Button size="sm" variant="outline" onClick={() => load(false)} disabled={aiBusy || loading || aiTopsBusy} title="Ürünün kendi yolundan yeniden kur"><RefreshCw className="size-3.5" /> Ürün yolundan</Button>
+                <Button size="sm" variant="outline" onClick={() => load(true)} disabled={aiBusy || loading || aiTopsBusy || selIds.length > 1000} title={selIds.length > 1000 ? "Çok ürün — AI önerisi yalnız küçük setlerde güvenilir; ürün yolundan otomatik kur" : "AI ile grupla/adlandır"}>{aiBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Wand2 className="size-3.5" />} AI ile öner</Button>
                 {(childrenOf.get(null) ?? []).length > 1 && (
                   <Button size="sm" variant="outline" onClick={consolidateTops} disabled={aiTopsBusy || loading || aiBusy} title="Benzer/yinelenen üst kategorileri AI ile az sayıda kanonik kategoriye topla (büyük setlerde de çalışır)">{aiTopsBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />} AI ile sadeleştir</Button>
                 )}

@@ -84,14 +84,21 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
   }
 }
 
-/** Metinden ilk JSON nesnesini çıkarıp parse eder (model bazen ```json ile sarar). */
+/** Metinden ilk JSON değerini (nesne VEYA dizi) çıkarıp parse eder (model bazen ```json ile sarar). */
 export function extractJson<T>(text: string): T {
   let s = text.trim();
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) s = fence[1].trim();
-  const start = s.indexOf("{");
+  // İlk yapısal karakter '[' ise DİZİ, aksi halde NESNE olarak kırp — dizi kökü de desteklensin
+  // (aksi halde '{' araması '['yi siler, son '}' de ']'yi düşürerek "[{...}]" bozulurdu).
+  const oi = s.indexOf("{");
+  const ai = s.indexOf("[");
+  const isArr = ai >= 0 && (oi < 0 || ai < oi);
+  const openCh = isArr ? "[" : "{";
+  const closeCh = isArr ? "]" : "}";
+  const start = s.indexOf(openCh);
   if (start > 0) s = s.slice(start);
-  const end = s.lastIndexOf("}");
+  const end = s.lastIndexOf(closeCh);
   const sliced = end > 0 ? s.slice(0, end + 1) : s;
   try {
     return JSON.parse(sliced) as T;
