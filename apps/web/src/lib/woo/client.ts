@@ -1,20 +1,24 @@
 import type { ChannelCredentials } from "@velocity/db";
 import { safeFetch } from "../safeFetch";
 import { recordWooCall, endpointGroup } from "./apiMetrics";
+import { withHostThrottle, hostOf } from "./hostThrottle";
 
-/** safeFetch'i sar: süre + durum ölçüp REST telemetrisine (Redis) FIRE-AND-FORGET yaz. Kayıt gerçek isteği
- *  asla yavaşlatmaz/bozmaz. root = hangi REST kökü (endpoint kırılımında ayrışsın). */
+/** safeFetch'i sar: (1) site başına EŞ ZAMANLILIK/HIZ throttle'ı içinde çalıştır — uygulama tek siteyi boğmasın;
+ *  (2) süre + durum ölçüp REST telemetrisine (Redis) fire-and-forget yaz. Throttle yalnız geciktirir, isteği
+ *  değiştirmez; telemetri süresi throttle beklemesini HARİÇ tutar (gerçek istek süresi). root = REST kökü. */
 async function tracedFetch(storeUrl: string, root: "wc" | "wp" | "vst", url: string, init: RequestInit | undefined, path: string): Promise<Response> {
-  const start = Date.now();
   const method = (init?.method ?? "GET").toUpperCase();
-  try {
-    const res = await safeFetch(url, init);
-    void recordWooCall(storeUrl, method, endpointGroup(path, root), res.status, Date.now() - start, res.ok);
-    return res;
-  } catch (e) {
-    void recordWooCall(storeUrl, method, endpointGroup(path, root), 0, Date.now() - start, false);
-    throw e;
-  }
+  return withHostThrottle(hostOf(storeUrl), async () => {
+    const start = Date.now();
+    try {
+      const res = await safeFetch(url, init);
+      void recordWooCall(storeUrl, method, endpointGroup(path, root), res.status, Date.now() - start, res.ok);
+      return res;
+    } catch (e) {
+      void recordWooCall(storeUrl, method, endpointGroup(path, root), 0, Date.now() - start, false);
+      throw e;
+    }
+  });
 }
 
 /** WooCommerce REST kök: <mağaza>/wp-json/wc/v3 */
