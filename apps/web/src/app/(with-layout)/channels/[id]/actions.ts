@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
@@ -13,7 +13,11 @@ export async function getSiteApiMetrics(channelId: string): Promise<WooApiMetric
   if (!tid || !channelId) return null;
   const c = await getChannelCredentials(tid, channelId);
   if (!c) return null;
-  return getWooApiMetrics(c.storeUrl);
+  const m = await getWooApiMetrics(c.storeUrl);
+  // Son çağrılardaki güncellenen ürün id'lerini ad+SKU'ya çöz → panelde "hangi ürün güncelleniyor" görünür.
+  const pids = Array.from(new Set(m.recent.map((r) => r.pid).filter((p): p is number => !!p)));
+  if (pids.length) m.labels = await getChannelProductLabels(tid, channelId, pids).catch(() => ({}));
+  return m;
 }
 
 /** Bu SİTEYE yayınlanmış TÜM ürünlerin fiyat/stoğunu — last_synced'e bakmadan, değişmese bile — ZORLA

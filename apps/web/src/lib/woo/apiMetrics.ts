@@ -23,16 +23,17 @@ export function endpointGroup(path: string, root: "wc" | "wp" | "vst"): string {
   return `${root}:${kept.join("/") || "(kök)"}`;
 }
 
-interface CallRec { t: number; m: string; ep: string; s: number; ms: number; ok: boolean }
+interface CallRec { t: number; m: string; ep: string; s: number; ms: number; ok: boolean; pid?: number }
 
-/** Bir REST çağrısını kaydet — çağıran AWAIT ETMEZ (void). t = bitiş epoch ms, ms = süre. */
-export async function recordWooCall(storeUrl: string, method: string, ep: string, status: number, ms: number, ok: boolean): Promise<void> {
+/** Bir REST çağrısını kaydet — çağıran AWAIT ETMEZ (void). t = bitiş epoch ms, ms = süre. pid = varsa
+ *  güncellenen Woo ürün id'si (/products/<id>) → panel ad+SKU çözer. */
+export async function recordWooCall(storeUrl: string, method: string, ep: string, status: number, ms: number, ok: boolean, pid?: number): Promise<void> {
   try {
     // Redis HAZIR değilse (kapalı/yeniden bağlanıyor) hiç yazma → ioredis offline kuyruğu şişmesin (bu bağlantıyı
     // BullMQ de paylaşıyor; kesintide her Woo çağrısı komut biriktirmesin). Telemetri kaybı kabul (best-effort).
     if (connection.status !== "ready") return;
     const now = Date.now();
-    const rec: CallRec = { t: now, m: method, ep, s: status, ms, ok };
+    const rec: CallRec = { t: now, m: method, ep, s: status, ms, ok, ...(pid ? { pid } : {}) };
     const member = `${now}-${Math.random().toString(36).slice(2, 8)}|${JSON.stringify(rec)}`;
     const k = KEY(siteKeyOf(storeUrl));
     // zadd + ESKİYİ AT (YAZMA tarafında da) + TTL → panel hiç açılmasa bile set 5 dk penceresinde sabit kalır
@@ -53,6 +54,7 @@ export interface WooApiMetrics {
   callsPerMin: number;          // son 60 sn hız
   endpoints: WooApiEndpointStat[]; // son 5 dk endpoint kırılımı (çoktan aza)
   recent: CallRec[];            // son ~40 çağrı (yeni→eski)
+  labels?: Record<number, { name: string; sku: string | null }>; // woo ürün id → ad/SKU (server action doldurur)
   retainMs: number;
 }
 

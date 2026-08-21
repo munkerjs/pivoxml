@@ -54,6 +54,25 @@ export async function listChannelWooToMsc(tenantId: string, channelId: string): 
   });
 }
 
+/** Küçük bir woo_product_id kümesi → {name, sku} (Site>REST API paneli: hangi ürün güncelleniyor). Kanal-kapsamlı. */
+export async function getChannelProductLabels(tenantId: string, channelId: string, wooIds: number[]): Promise<Record<number, { name: string; sku: string | null }>> {
+  const ids = Array.from(new Set(wooIds.filter((n) => Number.isFinite(n) && n > 0)));
+  if (!ids.length) return {};
+  return withTenant(tenantId, async (tx) => {
+    const arr = sql`array[${sql.join(ids.map((i) => sql`${i}::int`), sql`, `)}]`;
+    const rows = await tx.execute(sql`
+      select mp.woo_product_id as woo_id, m.name as name, m.sku as sku
+      from msc_publications mp
+      join master_stock_cards m on m.id = mp.msc_id
+      where mp.channel_id = ${channelId} and mp.woo_product_id = any(${arr})
+    `);
+    const list = (rows as unknown as { rows?: unknown[] }).rows ?? (rows as unknown as unknown[]);
+    const out: Record<number, { name: string; sku: string | null }> = {};
+    for (const r of (list as { woo_id: string | number; name: string | null; sku: string | null }[])) out[Number(r.woo_id)] = { name: r.name ?? "", sku: r.sku ?? null };
+    return out;
+  });
+}
+
 export interface MscFinanceSummary {
   publishedCount: number;
   potentialProfitTRY: number;   // Σ birim net kâr (ürün başına 1 adet satış) — yayınlanan kartlar

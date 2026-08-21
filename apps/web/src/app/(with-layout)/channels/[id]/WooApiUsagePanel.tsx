@@ -122,15 +122,20 @@ export function WooApiUsagePanel({ channelId, active = true }: { channelId: stri
           <div className="border-b px-3 py-2 text-sm font-medium">Son çağrılar</div>
           {m.recent.length === 0 ? <p className="p-3 text-sm text-muted-foreground">Son 5 dakikada çağrı yok.</p> : (
             <ul className="max-h-72 divide-y overflow-auto">
-              {m.recent.map((r, i) => (
-                <li key={i} className="flex items-center gap-2 px-3 py-1.5 text-xs">
-                  <span className="w-16 shrink-0 tabular-nums text-muted-foreground">{clock(r.t)}</span>
-                  <Badge variant="outline" className="shrink-0 px-1 py-0 text-[10px]">{r.m}</Badge>
-                  <span className="flex-1 truncate font-mono">{r.ep}</span>
-                  <span className={`shrink-0 tabular-nums ${statusColor(r.s)}`}>{r.s === 0 ? "ERR" : r.s}</span>
-                  <span className={`w-16 shrink-0 text-right tabular-nums ${latColor(r.ms)}`}>{ms(r.ms)}</span>
-                </li>
-              ))}
+              {m.recent.map((r, i) => {
+                const lbl = r.pid ? m.labels?.[r.pid] : undefined;
+                return (
+                  <li key={i} className="flex items-center gap-2 px-3 py-1.5 text-xs">
+                    <span className="w-16 shrink-0 tabular-nums text-muted-foreground">{clock(r.t)}</span>
+                    <Badge variant="outline" className="shrink-0 px-1 py-0 text-[10px]">{r.m}</Badge>
+                    {lbl
+                      ? <span className="min-w-0 flex-1 truncate" title={`${lbl.name}${lbl.sku ? " · SKU " + lbl.sku : ""} — ${r.ep} #${r.pid}`}>{lbl.name || `Ürün #${r.pid}`}{lbl.sku && <span className="text-muted-foreground"> · {lbl.sku}</span>}</span>
+                      : <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{r.ep}{r.pid ? ` #${r.pid}` : ""}</span>}
+                    <span className={`shrink-0 tabular-nums ${statusColor(r.s)}`}>{r.s === 0 ? "ERR" : r.s}</span>
+                    <span className={`w-16 shrink-0 text-right tabular-nums ${latColor(r.ms)}`}>{ms(r.ms)}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

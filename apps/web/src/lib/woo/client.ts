@@ -8,14 +8,18 @@ import { withHostThrottle, hostOf } from "./hostThrottle";
  *  değiştirmez; telemetri süresi throttle beklemesini HARİÇ tutar (gerçek istek süresi). root = REST kökü. */
 async function tracedFetch(storeUrl: string, root: "wc" | "wp" | "vst", url: string, init: RequestInit | undefined, path: string): Promise<Response> {
   const method = (init?.method ?? "GET").toUpperCase();
+  // /products/<id> ise güncellenen ürün id'sini yakala → panel ad+SKU gösterir ("hangi ürün güncelleniyor").
+  const pidM = path.match(/\/products\/(\d+)/);
+  const pid = pidM ? Number(pidM[1]) : undefined;
+  const ep = endpointGroup(path, root);
   return withHostThrottle(hostOf(storeUrl), async () => {
     const start = Date.now();
     try {
       const res = await safeFetch(url, init);
-      void recordWooCall(storeUrl, method, endpointGroup(path, root), res.status, Date.now() - start, res.ok);
+      void recordWooCall(storeUrl, method, ep, res.status, Date.now() - start, res.ok, pid);
       return res;
     } catch (e) {
-      void recordWooCall(storeUrl, method, endpointGroup(path, root), 0, Date.now() - start, false);
+      void recordWooCall(storeUrl, method, ep, 0, Date.now() - start, false, pid);
       throw e;
     }
   });
