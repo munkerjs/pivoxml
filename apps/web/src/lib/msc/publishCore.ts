@@ -157,6 +157,20 @@ export interface SyncResult { ok: boolean; updated: number; failed: number; chec
 /** Toplu senkron ilerleme kancası verisi (canlı panel için). */
 export interface SyncProgress { done: number; total: number; updated: number; failed: number; changed: number; currentName: string | null }
 
+// Velocity Storefront eklentisi KURULU OLMAYAN sitede /purge her zaman 404 döner — ama site yine de ~1.6 sn
+// (yük altında 9+ sn) harcar → her güncellemede boşa yük. 404 gören kanalı bir süre ATLA (worker-yerel; süre
+// dolunca yeniden dener — eklenti sonradan kurulabilir). Böylece her ürün başına gereksiz 2. istek gitmez.
+const purgeSkipUntil = new Map<string, number>();
+const PURGE_SKIP_MS = 6 * 60 * 60_000; // 6 saat
+async function purgeChannelPost(c: ChannelCredentials, channelId: string, postId: number | null | undefined): Promise<void> {
+  const until = purgeSkipUntil.get(channelId);
+  if (until && Date.now() < until) return; // eklenti yok biliniyor → çağrı ATMA (boşuna 404+yavaşlık)
+  try {
+    const r = await vstRequest(c, "/purge", { method: "POST", body: JSON.stringify(postId ? { post_id: postId } : {}) });
+    if (r.status === 404) purgeSkipUntil.set(channelId, Date.now() + PURGE_SKIP_MS); // eklenti/uç yok → bir süre atla
+  } catch { /* eklenti yok/erişilemez */ }
+}
+
 /** Bir MSC'nin yayında olduğu tüm sitelerde FİYAT + STOK'u yeniden hesaplayıp gönderir (hızlı canlı senkron).
  *  - Yalnız "fiyat"/"stok" seçili alanlar gönderilir (updateFields null = ikisi de).
  *  - Ürün sitede yoksa (404) yayından otomatik düşürülür (reconcile).
@@ -399,7 +413,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             // Gerçekten değişti → sitenin tam-sayfa cache'ini temizle (WC REST güncellemesi cache eklentisini
             // tetiklemiyor → tekil fiyat/stok sayfada bayat kalıyordu). Eklenti yoksa 404 → sessiz atla.
             if (changed || contentPending) {
-              try { await vstRequest(c, "/purge", { method: "POST", body: JSON.stringify({ post_id: pub.wooProductId }) }); } catch { /* eklenti yok/erişilemez */ }
+              await purgeChannelPost(c, pub.channelId, pub.wooProductId); // eklenti yoksa 404'te atlar (boşuna yük yok)
             }
           }
         }
