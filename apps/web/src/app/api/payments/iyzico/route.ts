@@ -8,6 +8,16 @@ import { finalizeOrder } from "@/lib/payments/finalize";
 
 export const dynamic = "force-dynamic";
 
+/** Tarayıcıyı geri yönlendireceğimiz PUBLIC kök. req.url KULLANILMAZ: reverse-proxy/Docker ardında iç host
+ *  `localhost:3100` çıkar ve kullanıcı ödemeden sonra oraya düşerdi. Önce env, sonra x-forwarded-* başlıkları. */
+function publicBase(req: Request): string {
+  const env = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || process.env.APP_URL || process.env.BASE_URL || "").trim().replace(/\/+$/, "");
+  if (env) return env;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  const proto = req.headers.get("x-forwarded-proto") ?? "https";
+  return host ? `${proto}://${host}` : new URL(req.url).origin;
+}
+
 export async function POST(req: Request): Promise<Response> {
   let ok = false, orderId = "", subId = "";
   try {
@@ -24,5 +34,5 @@ export async function POST(req: Request): Promise<Response> {
   const target = ok
     ? `/onboarding/payment/result?state=ok&order=${orderId}`
     : orderId ? `/onboarding/payment?order=${orderId}&sub=${subId}&err=1` : `/onboarding/packages?err=payment`;
-  return Response.redirect(new URL(target, req.url), 303);
+  return Response.redirect(new URL(target, publicBase(req)), 303);
 }
