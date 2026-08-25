@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, cleanupChannelDeletedPublications, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
@@ -544,6 +544,35 @@ export async function setSiteSyncConfig(channelId: string, batchSize: number, ma
   const mpm = Math.max(0, Math.floor(Number(maxPerMin) || 0));
   await setChannelSettings(tid, channelId, { sync: { batchSize: bs, maxPerMin: mpm } });
   return { ok: true };
+}
+
+/** Site detayı: kullanıcı SİTEDEN manuel silinen ürünlerin PivoXML'deki BAYAT yayın kayıtlarını temizler.
+ *  Sitedeki GERÇEK ürün id'lerini çeker → PivoXML yayınlarından sitede OLMAYANLARı düşürür (İşlem Bekleyenler'e
+ *  döner). Woo'dan HİÇBİR ŞEY SİLMEZ (yalnız okur). 0-OKUMA GUARD: site 0 ürün/okuma hatası verirse HİÇBİR kayıt
+ *  silinmez (katalog-silme önlemi). Gerçekten duran ürünler öksüz kalmaz. */
+export async function cleanupDeletedFromChannel(channelId: string): Promise<{ ok: boolean; siteHas?: number; dropped?: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c) return { ok: false, error: "Site bulunamadı." };
+  if (c.type !== "woocommerce") return { ok: false, error: "Yalnız WooCommerce sitelerinde kullanılır." };
+  // Sitedeki TÜM ürün id'lerini TAM oku. KRİTİK: eksik okuma (sayfa hatası / cap aşımı) → İPTAL. Aksi halde
+  // okunamayan sayfadaki GERÇEK ürünlerin kaydı yanlışlıkla düşerdi. Yalnız TAM+başarılı okumada devam edilir.
+  const siteIds: number[] = [];
+  let complete = false;
+  for (let p = 1; p <= 3000; p++) {
+    const res = await wooRequest(c, `/products?per_page=100&status=any&_fields=id&page=${p}`);
+    if (!res.ok) return { ok: false, error: `Site ürünleri okunurken hata (sayfa ${p}, HTTP ${res.status}) — eksik veriyle kayıt silmemek için İPTAL edildi.` };
+    const arr = (await res.json().catch(() => null)) as { id?: number }[] | null;
+    if (!Array.isArray(arr)) return { ok: false, error: "Site yanıtı beklenmedik (ürün listesi değil) — İPTAL." };
+    for (const x of arr) if (x.id) siteIds.push(Number(x.id));
+    if (arr.length < 100) { complete = true; break; }
+  }
+  if (!complete) return { ok: false, error: "Site ürün listesi tam okunamadı (çok büyük / sayfa sınırı) — güvenlik için İPTAL." };
+  // 0-OKUMA GUARD: site hiç ürün döndürmediyse (erişim/WAF hatası olabilir) → HİÇBİR yayını düşürme.
+  if (siteIds.length === 0) return { ok: false, error: "Site 0 ürün döndürdü — erişim sorunu olabilir; güvenlik için HİÇBİR kayıt silinmedi. Site gerçekten tamamen boşsa 'Tüm Yayınları Yeniden Gönder' (force-sync) ile temizleyin." };
+  const r = await cleanupChannelDeletedPublications(tid, channelId, siteIds);
+  return { ok: true, siteHas: siteIds.length, dropped: r.dropped };
 }
 
 /** Site detayı: bu sitede Velocity Storefront eklentisi kurulu mu tespit et + sonucu kanala kaydet.

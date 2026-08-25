@@ -672,3 +672,27 @@ export async function deletePublication(tenantId: string, id: string): Promise<v
     await tx.delete(schema.mscPublications).where(eq(schema.mscPublications.id, id));
   });
 }
+
+/**
+ * Sitede ARTIK OLMAYAN (kullanıcı siteden manuel silmiş) ürünlerin bu kanaldaki yayın kayıtlarını topluca düşürür
+ * (handleSiteNotFound'un toplu, Woo-çağrısız hâli): woo_product_id=null + status='draft' → ürün İşlem Bekleyenler'e
+ * döner. keepWooIds = sitede HÂLÂ DURAN ürün id'leri; SADECE bunların DIŞINDAKİ woo-id'li yayınlar düşürülür
+ * (gerçekten duran ürünler öksüz kalmaz). GÜVENLİK: keepWooIds'i çağıran, siteden SAĞLIKLI okuduğunda verir
+ * (0-okuma katalog-silme guard'ı çağıran tarafta — [[feed-zero-read-catalog-wipe]]). Woo çağrısı YOK (hızlı).
+ */
+export async function cleanupChannelDeletedPublications(tenantId: string, channelId: string, keepWooIds: number[]): Promise<{ dropped: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const keep = [...new Set(keepWooIds.filter((n) => Number.isFinite(n) && n > 0))];
+    const notInKeep = keep.length
+      ? sql`and woo_product_id <> all(array[${sql.join(keep.map((i) => sql`${i}::int`), sql`, `)}])`
+      : sql``;
+    const res = await tx.execute(sql`
+      update msc_publications
+      set woo_product_id = null, media_ids = '[]'::jsonb, status = 'draft', last_published_at = null, pending_at = null, updated_at = now()
+      where channel_id = ${channelId} and woo_product_id is not null ${notInKeep}
+      returning id
+    `);
+    const list = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
+    return { dropped: (list as unknown[]).length };
+  });
+}

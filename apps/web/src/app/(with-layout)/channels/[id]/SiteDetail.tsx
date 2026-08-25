@@ -26,7 +26,7 @@ import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/Taxo
 import { BlogManager } from "./blog/BlogManager";
 import { PageManager } from "./pages/PageManager";
 import { ReconcileTab } from "./ReconcileTab";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, setSiteSyncConfig, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, setSiteSyncConfig, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, cleanupDeletedFromChannel, type WooProduct, type WooOrder } from "./actions";
 import { confirmDialog } from "@/lib/confirm";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
@@ -62,6 +62,24 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
       else toast.success(`${r.count} ürün yeniden gönderilmeye başlandı — canlı ilerleme aşağıda.`);
     } catch { toast.error("Başlatılamadı — bağlantı hatası."); }
     finally { setSyncingAll(false); }
+  };
+  // Sitede manuel silinen ürünlerin PivoXML'deki bayat yayın kayıtlarını temizle (siteden GERÇEK ürünleri okuyup
+  // sitede olmayanları düşürür; gerçekten duranları korur; Woo'dan silmez; 0-okuma guard'lı).
+  const [cleaning, setCleaning] = React.useState(false);
+  const runCleanup = async () => {
+    if (!(await confirmDialog({
+      title: `${channel.name}: sitede silinmiş ürünleri temizle`,
+      text: "Sitedeki GERÇEK ürünler okunur; PivoXML'de yayında görünen AMA sitede artık OLMAYAN ürünlerin kaydı düşürülür (İşlem Bekleyenler'e döner → baştan yayınlayabilirsin). Sitedeki gerçek ürünlere ve BAŞKA sitelerdeki yayınlara DOKUNULMAZ. Woo'dan hiçbir şey silinmez. Devam edilsin mi?",
+      confirmText: "Evet, denetle & temizle",
+    }))) return;
+    setCleaning(true);
+    try {
+      const r = await cleanupDeletedFromChannel(channel.id);
+      if (!r.ok) { toast.error(r.error ?? "Temizlenemedi"); return; }
+      if (!r.dropped) toast.info(`Bayat kayıt bulunamadı (sitede ${r.siteHas} ürün var, hepsi PivoXML ile uyumlu).`);
+      else toast.success(`${r.dropped} bayat yayın kaydı temizlendi (sitede duran ${r.siteHas} ürün korundu). Bu ürünler artık İşlem Bekleyenler'de.`);
+    } catch { toast.error("Temizlenemedi — bağlantı hatası."); }
+    finally { setCleaning(false); }
   };
   return (
     <div className="mx-auto max-w-7xl">
@@ -106,6 +124,20 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
         <TabsContent value="sync" className="pt-4">
           <div className="space-y-4">
             <ForceSyncProgressPanel channelId={channel.id} />
+            {channel.type === "woocommerce" && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+                <p className="text-sm font-medium text-amber-900 dark:text-amber-200">Sitede silinmiş ürünleri temizle</p>
+                <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-300/80">
+                  Ürünleri <strong>siteden manuel sildiysen</strong> ama PivoXML&apos;de hâlâ &quot;yayında&quot; görünüyorlarsa: sitedeki gerçek ürünler
+                  okunur, sitede <strong>olmayanların</strong> bayat yayın kaydı düşürülür (İşlem Bekleyenler&apos;e döner). Sitedeki gerçek ürünlere ve
+                  başka sitelere dokunulmaz; Woo&apos;dan silinmez.
+                </p>
+                <Button size="sm" variant="outline" onClick={runCleanup} disabled={cleaning || syncingAll} className="mt-2 border-amber-400 text-amber-900 hover:bg-amber-100 dark:text-amber-200 dark:hover:bg-amber-900/40">
+                  {cleaning ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <RefreshCw className="mr-1.5 size-4" />}
+                  {cleaning ? "Denetleniyor…" : "Sitede silinmiş ürünleri denetle & temizle"}
+                </Button>
+              </div>
+            )}
             <ChannelSyncFeed channelId={channel.id} />
           </div>
         </TabsContent>
