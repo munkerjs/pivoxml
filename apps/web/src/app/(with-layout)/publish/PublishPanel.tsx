@@ -42,12 +42,15 @@ function Field({ label, children, hint }: { label: string; children: React.React
 
 type PubTarget = { id: string; name: string; type: string };
 
-export function PublishPanel({ selIds, targets, onPublished }: {
+export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
   selIds: string[];
   targets: PubTarget[];
   onPublished: () => void;
+  /** Hedef site değişince üst bileşene bildir (sol tarayıcıda "bu sitede olmayanlar" filtresi için). */
+  onTargetChange?: (id: string) => void;
 }) {
   const [pubTarget, setPubTarget] = useState("");
+  useEffect(() => { onTargetChange?.(pubTarget); }, [pubTarget]); // eslint-disable-line react-hooks/exhaustive-deps
   const [cats, setCats] = useState<WooCat[]>([]);
   const [brands, setBrands] = useState<WooBrand[]>([]);
   const [taxClasses, setTaxClasses] = useState<WooTaxClassRow[]>([]);

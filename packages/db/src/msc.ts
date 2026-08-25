@@ -744,6 +744,9 @@ export interface MscFilters {
   published?: "yes" | "no"; sold?: "yes" | "no";
   /** Belirli bir kanalda (site/pazaryeri) canlı yayında olanlar. */
   channelId?: string;
+  /** Belirli bir kanalda (site) canlı yayında OLMAYANLAR — "Yayında" ürünleri o siteye toplu eklemek için
+   *  (başka sitede yayında olabilirler). channelId'nin tam tersi. */
+  notOnChannelId?: string;
   /** manual = feed'siz (elle açılmış) kartlar; feed = XML kaynaklı kartlar. */
   source?: "manual" | "feed";
   /** "yes" → yalnız çöp kutusundakiler; verilmezse çöptekiler HARİÇ (varsayılan). */
@@ -856,6 +859,8 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.sold === "no") conds.push(sql`not ${soldExists}`);
   // Belirli bir aktif kanalda (site/pazaryeri) yayında olanlar.
   if (f.channelId) conds.push(sql`exists (select 1 from msc_publications mp where mp.msc_id = master_stock_cards.id and mp.channel_id = ${f.channelId}::uuid and ${PUB_LIVE})`);
+  // O kanalda YAYINDA OLMAYANLAR (tam tersi) — başka siteye toplu eklemek için.
+  if (f.notOnChannelId) conds.push(sql`not exists (select 1 from msc_publications mp where mp.msc_id = master_stock_cards.id and mp.channel_id = ${f.notOnChannelId}::uuid and ${PUB_LIVE})`);
   if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
   if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
   // Çöp kutusu: varsayılan olarak silinmişler HARİÇ; trashed="yes" ise yalnız silinmişler.

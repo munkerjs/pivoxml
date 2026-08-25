@@ -27,11 +27,18 @@ export function PublishConsole({ targets, facets, poolData }: {
   const [selIds, setSelIds] = useState<string[]>([]);
   const [inspect, setInspect] = useState<MscRow | null>(null);
   const [browserKey, setBrowserKey] = useState(0);
+  const [selectedTarget, setSelectedTarget] = useState(""); // sağ paneldeki hedef site (filtre için)
+  const [excludeOnTarget, setExcludeOnTarget] = useState(false); // "Yayında" sekmesinde: hedefte OLMAYANLARı göster
 
   const switchTab = (k: TabKey) => { if (k === tab) return; setTab(k); setSelIds([]); };
   const afterPublish = () => { setSelIds([]); setBrowserKey((x) => x + 1); };
+  const handleTargetChange = (id: string) => { setSelectedTarget(id); if (excludeOnTarget) setSelIds([]); };
 
   const active = TABS.find((t) => t.key === tab)!;
+  const targetName = targets.find((t) => t.id === selectedTarget)?.name ?? "";
+  // "Yayında" sekmesinde hedef-site filtresi (o sitede olmayanlar). Woo hedef için anlamlı (pazaryeri değil).
+  const useExclude = tab === "sold" && excludeOnTarget && !!selectedTarget;
+  const effFilter: MscFilters = useExclude ? { ...active.filter!, notOnChannelId: selectedTarget } : (active.filter ?? {});
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_minmax(360px,410px)]">
@@ -58,14 +65,26 @@ export function PublishConsole({ targets, facets, poolData }: {
             <PoolProductsGrid initialData={poolData.initialData} facets={poolData.facets} counts={poolData.counts} />
           </div>
         ) : (
-          <ProductBrowser key={`${tab}-${browserKey}`} baseFilter={active.filter!} facets={facets} onSelectionChange={setSelIds} onInspect={setInspect} />
+          <>
+            {tab === "sold" && (
+              <label className="mb-2 flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+                <input type="checkbox" className="size-4" checked={excludeOnTarget} disabled={!selectedTarget}
+                  onChange={(e) => { setExcludeOnTarget(e.target.checked); setSelIds([]); }} />
+                <span className={!selectedTarget ? "text-muted-foreground" : ""}>
+                  Yalnız <strong>{targetName || "seçili hedef site"}</strong>&apos;de <strong>olmayanları</strong> göster — başka siteye toplu ekle
+                  {!selectedTarget && <span className="text-muted-foreground"> (önce sağdan hedef site seçin)</span>}
+                </span>
+              </label>
+            )}
+            <ProductBrowser key={`${tab}-${browserKey}-${useExclude ? selectedTarget : ""}`} baseFilter={effFilter} facets={facets} onSelectionChange={setSelIds} onInspect={setInspect} />
+          </>
         )}
       </div>
 
       {/* SAĞ — yayın hedefi & ayarlar */}
       <div className="lg:sticky lg:top-4 lg:h-[calc(100vh-7rem)]">
         <div className="h-full overflow-hidden rounded-lg border bg-card">
-          <PublishPanel selIds={selIds} targets={targets} onPublished={afterPublish} />
+          <PublishPanel selIds={selIds} targets={targets} onPublished={afterPublish} onTargetChange={handleTargetChange} />
         </div>
       </div>
 
