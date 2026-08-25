@@ -580,6 +580,9 @@ export async function syncManyPublished(
   let updated = 0, failed = 0, changed = 0, done = 0;
   const total = mscIds.length;
   const force = source === "manual";
+  const startTs = Date.now();
+  const THROTTLE_DEADLINE_MS = 10 * 60_000; // maxPerMin ile throttle EDİLİYORSA çağrı bunu aşınca durur (kalan pending → sonraki tur); sınırsız (maxPerMin=0) modda deadline YOK → manuel/besleme tam koşar
+  let anyThrottle = false, stop = false;
   const rules = toPrRules(await listActivePricingRules(tid));
   const credCache = new Map<string, ChannelCredentials | null>();
   const getCred = async (ch: string) => { if (!credCache.has(ch)) credCache.set(ch, await getChannelCredentials(tid, ch).catch(() => null)); return credCache.get(ch) ?? null; };
@@ -617,12 +620,20 @@ export async function syncManyPublished(
       for (const it of built) { const a = batchByChannel.get(it.channelId) ?? []; a.push(it); batchByChannel.set(it.channelId, a); }
       done++;
     }
-    // 2) Batch'leri kanal başına gönder (site ayarına göre chunk + pacing).
+    // 2) Batch'leri kanal başına gönder: site ayarına göre chunk + ADAPTİF küçülme (413) + pacing/deadline.
     for (const [channelId, items] of batchByChannel) {
+      if (stop) break;
       const c = await getCred(channelId); if (!c) continue;
       const { batchSize, maxPerMin } = await getCfg(channelId);
-      for (let i = 0; i < items.length; i += batchSize) {
-        const chunk = items.slice(i, i + batchSize);
+      if (maxPerMin > 0) anyThrottle = true;
+      let cap = batchSize; // sitenin batch limiti bizimkinden küçükse (413) küçülür
+      let i = 0;
+      while (i < items.length) {
+        // Throttle DEADLINE: maxPerMin ile uzarsa besleme (15dk)/manuel bütçesini aşmasın + paylaşımlı drain'i
+        // uzun süre bloklamasın → kalan pending kalır, sonraki tur devam eder (CAS ile değer kaybı yok).
+        if (anyThrottle && Date.now() - startTs > THROTTLE_DEADLINE_MS) { stop = true; break; }
+        const chunk = items.slice(i, i + cap);
+        let advance = true;
         try {
           const r = await wooRequest(c, "/products/batch", { method: "POST", body: JSON.stringify({ update: chunk.map((x) => x.body) }) });
           if (r.ok) {
@@ -630,25 +641,33 @@ export async function syncManyPublished(
             const res = await processWooBatchResults(tid, chunk, j?.update ?? [], source);
             updated += res.updated; failed += res.failed; changed += res.changed;
           } else {
-            // Tüm-batch reddi (WAF/5xx/kimlik) → hepsi başarısız + backoff; pending korunur → sonraki tur.
             const eb = await r.text().catch(() => "");
-            for (const it of chunk) { failed++; await bumpPublicationSyncAttempt(tid, it.pubId).catch(() => {}); }
-            await insertSyncLogs(tid, [{ channelId, mscId: chunk[0].mscId, sku: chunk[0].sku ?? "", action: "error", source, note: `Woo /products/batch ${r.status}: ${eb.replace(/\s+/g, " ").slice(0, 160)} (${chunk.length} ürün yeniden denenecek)` }]).catch(() => {});
+            // 413 / entity-too-large: sitenin woocommerce_rest_batch_items_limit'i cap'ten küçük → cap'i YARILA,
+            // AYNI konumdan daha küçük parti dene → sonsuz 413 yerine sitenin limitine yakınsa (bu sitede sync DURMAZ).
+            if ((r.status === 413 || /entity_too_large|rest_request_entity/i.test(eb)) && cap > 1) {
+              cap = Math.max(1, Math.floor(cap / 2)); advance = false;
+            } else {
+              // Diğer tüm-batch reddi (WAF/5xx/kimlik) → hepsi başarısız + backoff; pending korunur → sonraki tur.
+              for (const it of chunk) { failed++; await bumpPublicationSyncAttempt(tid, it.pubId).catch(() => {}); }
+              await insertSyncLogs(tid, [{ channelId, mscId: chunk[0].mscId, sku: chunk[0].sku ?? "", action: "error", source, note: `Woo /products/batch ${r.status}: ${eb.replace(/\s+/g, " ").slice(0, 160)} (${chunk.length} ürün yeniden denenecek)` }]).catch(() => {});
+            }
           }
         } catch (e) {
           for (const it of chunk) { failed++; await bumpPublicationSyncAttempt(tid, it.pubId).catch(() => {}); }
           await insertSyncLogs(tid, [{ channelId, mscId: chunk[0].mscId, sku: chunk[0].sku ?? "", action: "error", source, note: `Woo /products/batch hata: ${(e as Error).message}` }]).catch(() => {});
         }
-        // Hız sınırı: dakikada en fazla maxPerMin ürün (0 = sınırsız) → chunk başına bekle.
-        if (maxPerMin > 0) { const waitMs = Math.ceil((chunk.length / maxPerMin) * 60_000); if (waitMs > 0) await sleep(waitMs); }
+        if (advance) i += chunk.length;
+        // Hız sınırı: dakikada en fazla maxPerMin ürün → chunk başına bekle (tek uyku ≤30 sn ile sınırlı).
+        if (maxPerMin > 0 && advance) { const waitMs = Math.min(30_000, Math.ceil((chunk.length / maxPerMin) * 60_000)); if (waitMs > 0) await sleep(waitMs); }
       }
     }
-    // 3) Batch'lenemeyenler (içerik/SmartStore/pazaryeri) → mevcut, DOKUNULMAMIŞ per-ürün yol.
-    for (const mscId of fallback) {
+    // 3) Batch'lenemeyenler (içerik/SmartStore/pazaryeri) → mevcut, DOKUNULMAMIŞ per-ürün yol. Deadline'da atla (pending kalır).
+    if (!stop) for (const mscId of fallback) {
       try { const r = await syncPublishedPricesFor(tid, mscId, source); updated += r.updated; failed += r.failed; changed += r.changed ?? 0; lastName = r.name ?? lastName; }
       catch (e) { failed++; console.error(`[sync-many] ${mscId}: ${(e as Error).message}`); }
     }
     if (onProgress) { try { await onProgress({ done, total, updated, failed, changed, currentName: lastName }); } catch { /* best-effort */ } }
+    if (stop) break;
   }
   return { products: total, updated, failed, changed };
 }
