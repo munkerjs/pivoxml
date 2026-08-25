@@ -12,6 +12,14 @@ import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { fetchMscPage, fetchMscIdsAll } from "../msc/actions";
 
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
+const fmtDate = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
+const fmtVat = (v: string | null | undefined) => { const n = parseFloat(v ?? ""); return Number.isFinite(n) ? `%${n}` : "—"; };
+const mscPricing = (r: MscRow) => computeMscPricing({
+  listPrice: num(r.listPrice), fxRate: num(r.fxRate) || 1,
+  discounts: [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num),
+  supplierMargin: num(r.supplierMargin), marginValue: num(r.marginValue),
+  marginType: r.marginType as MarginType, vatRate: num(r.vatRate), extraShipping: num(r.extraShipping),
+});
 
 /** Sol panel ürün tarayıcı: bir MSC alt-kümesini (baseFilter) server-paged listeler + kendi filtreleri +
  *  çoklu seçim (→ sağ panele) + satıra tık = incele (detay popup). */
@@ -31,9 +39,21 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const [dFeed, setDFeed] = useState("");         // feed (facet — tedarikçiye göre daralır)
   const [dVat, setDVat] = useState("");           // KDV oranı (facet)
   const [dUnit, setDUnit] = useState("");         // stok birimi (facet)
+  const [dModelNo, setDModelNo] = useState("");   // model no
+  const [dCurrency, setDCurrency] = useState("");  // para birimi (facet)
+  const [dPriceMin, setDPriceMin] = useState("");  // liste fiyatı aralığı
+  const [dPriceMax, setDPriceMax] = useState("");
+  const [dStockMin, setDStockMin] = useState("");  // stok aralığı
+  const [dStockMax, setDStockMax] = useState("");
   const [noImages, setNoImages] = useState(false);
   const [noStock, setNoStock] = useState(false);
   const [noCategory, setNoCategory] = useState(false);
+  const [noBarcode, setNoBarcode] = useState(false);
+  const [noBrand, setNoBrand] = useState(false);
+  const [noPrice, setNoPrice] = useState(false);
+  const [noSku, setNoSku] = useState(false);
+  const [noVat, setNoVat] = useState(false);
+  const [hasDiscount, setHasDiscount] = useState(false);
   const [applied, setApplied] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -43,6 +63,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const feedOpts = useMemo(() => facets.feeds.filter((f) => !dSupplier || f.supplierId === dSupplier).map((f) => ({ value: f.id, label: f.name })), [facets.feeds, dSupplier]);
   const vatOpts = useMemo(() => facets.vats.map((v) => ({ value: v, label: `%${v}` })), [facets.vats]);
   const unitOpts = useMemo(() => facets.units.map((u) => ({ value: u, label: u })), [facets.units]);
+  const currencyOpts = useMemo(() => facets.currencies.map((cc) => ({ value: cc, label: cc })), [facets.currencies]);
 
   const eff = useMemo<MscFilters>(() => ({ ...applied, ...baseFilter }), [applied, baseFilter]);
   const activeCount = useMemo(() => Object.values(applied).filter((v) => v !== undefined && v !== "" && v !== false).length, [applied]);
@@ -57,14 +78,27 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
     ...(dFeed ? { feedId: dFeed } : {}),
     ...(dVat ? { vat: dVat } : {}),
     ...(dUnit ? { unit: dUnit } : {}),
+    ...(dModelNo.trim() ? { modelNo: dModelNo.trim() } : {}),
+    ...(dCurrency ? { currency: dCurrency } : {}),
+    ...(dPriceMin.trim() !== "" && Number.isFinite(+dPriceMin) ? { priceMin: +dPriceMin } : {}),
+    ...(dPriceMax.trim() !== "" && Number.isFinite(+dPriceMax) ? { priceMax: +dPriceMax } : {}),
+    ...(dStockMin.trim() !== "" && Number.isFinite(+dStockMin) ? { stockMin: +dStockMin } : {}),
+    ...(dStockMax.trim() !== "" && Number.isFinite(+dStockMax) ? { stockMax: +dStockMax } : {}),
     ...(noImages ? { noImages: true } : {}),
     ...(noStock ? { noStock: true } : {}),
     ...(noCategory ? { noCategory: true } : {}),
+    ...(noBarcode ? { noBarcode: true } : {}),
+    ...(noBrand ? { noBrand: true } : {}),
+    ...(noPrice ? { noPrice: true } : {}),
+    ...(noSku ? { noSku: true } : {}),
+    ...(noVat ? { noVat: true } : {}),
+    ...(hasDiscount ? { hasDiscount: true } : {}),
   });
   const apply = () => { setApplied(buildFilters()); setReloadKey((k) => k + 1); };
   const clear = () => {
     setDName(""); setDSku(""); setDCategory(""); setDBarcode(""); setDBrand(""); setDSupplier(""); setDFeed(""); setDVat(""); setDUnit("");
-    setNoImages(false); setNoStock(false); setNoCategory(false);
+    setDModelNo(""); setDCurrency(""); setDPriceMin(""); setDPriceMax(""); setDStockMin(""); setDStockMax("");
+    setNoImages(false); setNoStock(false); setNoCategory(false); setNoBarcode(false); setNoBrand(false); setNoPrice(false); setNoSku(false); setNoVat(false); setHasDiscount(false);
     setApplied({}); setReloadKey((k) => k + 1);
   };
 
@@ -94,20 +128,21 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => <span className="whitespace-nowrap text-sm">{(getValue() as string) || "—"}</span> },
     { accessorKey: "category", header: "Kategori", cell: ({ getValue }) => <span className="line-clamp-1 max-w-[180px] text-xs text-muted-foreground">{(getValue() as string) || "—"}</span> },
+    { id: "barcode", header: "Barkod", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">{row.original.barcode || "—"}</span> },
+    { id: "modelNo", header: "Model No", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{row.original.modelNo || "—"}</span> },
+    { id: "unit", header: "Birim", enableSorting: false, cell: ({ row }) => <span className="text-xs">{row.original.unit || "—"}</span> },
+    { id: "vat", header: "KDV", enableSorting: false, cell: ({ row }) => <span className="text-xs">{fmtVat(row.original.vatRate)}</span> },
+    { id: "cost", header: "Maliyet (KDV hariç TL)", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{fmtTRY(mscPricing(row.original).netCostTRY)}</span> },
     {
       id: "price", header: "Satış (KDV dahil)", enableSorting: false,
-      cell: ({ row }) => {
-        const r = row.original;
-        const p = computeMscPricing({
-          listPrice: num(r.listPrice), fxRate: num(r.fxRate) || 1,
-          discounts: [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num),
-          supplierMargin: num(r.supplierMargin), marginValue: num(r.marginValue),
-          marginType: r.marginType as MarginType, vatRate: num(r.vatRate), extraShipping: num(r.extraShipping),
-        });
-        return <span className="whitespace-nowrap text-sm font-semibold">{fmtTRY(p.saleIncVatTRY)}</span>;
-      },
+      cell: ({ row }) => <span className="whitespace-nowrap text-sm font-semibold">{fmtTRY(mscPricing(row.original).saleIncVatTRY)}</span>,
+    },
+    {
+      id: "profit", header: "Kâr", enableSorting: false,
+      cell: ({ row }) => { const p = mscPricing(row.original); return <span className={`whitespace-nowrap text-xs ${p.netProfitTRY >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive"}`}>{fmtTRY(p.netProfitTRY)} <span className="text-muted-foreground">%{Math.round(p.netProfitPct)}</span></span>; },
     },
     { accessorKey: "stock", header: "Stok", size: 70, cell: ({ getValue }) => { const s = (getValue() as number) ?? 0; return <Badge variant={s > 0 ? "secondary" : "destructive"}>{s}</Badge>; } },
+    { id: "createdAt", header: "Oluşturulma", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },
   ], [onInspect]);
 
   const filtersSlot = (
@@ -137,10 +172,36 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
         <div className="space-y-1.5"><Label>Barkod</Label><Input value={dBarcode} onChange={(e) => setDBarcode(e.target.value)} placeholder="GTIN" /></div>
       </div>
       <div className="space-y-1.5"><Label>Kategori</Label><Input value={dCategory} onChange={(e) => setDCategory(e.target.value)} placeholder="Kategori adı" /></div>
-      <div className="space-y-2 rounded-md border p-3">
-        <label className="flex items-center justify-between text-sm"><span>Resimsiz ürünler</span><Switch checked={noImages} onCheckedChange={setNoImages} /></label>
-        <label className="flex items-center justify-between text-sm"><span>Stoksuz ürünler</span><Switch checked={noStock} onCheckedChange={setNoStock} /></label>
-        <label className="flex items-center justify-between text-sm"><span>Kategorisiz ürünler</span><Switch checked={noCategory} onCheckedChange={setNoCategory} /></label>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5"><Label>Model No</Label><Input value={dModelNo} onChange={(e) => setDModelNo(e.target.value)} placeholder="MPN" /></div>
+        <div className="space-y-1.5"><Label>Para Birimi</Label>
+          <SearchSelect value={dCurrency} onChange={setDCurrency} options={currencyOpts} allLabel="Tüm para birimleri" placeholder="Kur" />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5"><Label>Liste Fiyatı (min–max)</Label>
+          <div className="flex gap-1.5">
+            <Input type="number" value={dPriceMin} onChange={(e) => setDPriceMin(e.target.value)} placeholder="min" />
+            <Input type="number" value={dPriceMax} onChange={(e) => setDPriceMax(e.target.value)} placeholder="max" />
+          </div>
+        </div>
+        <div className="space-y-1.5"><Label>Stok (min–max)</Label>
+          <div className="flex gap-1.5">
+            <Input type="number" value={dStockMin} onChange={(e) => setDStockMin(e.target.value)} placeholder="min" />
+            <Input type="number" value={dStockMax} onChange={(e) => setDStockMax(e.target.value)} placeholder="max" />
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border p-3">
+        <label className="flex items-center justify-between text-sm"><span>Resimsiz</span><Switch checked={noImages} onCheckedChange={setNoImages} /></label>
+        <label className="flex items-center justify-between text-sm"><span>Stoksuz</span><Switch checked={noStock} onCheckedChange={setNoStock} /></label>
+        <label className="flex items-center justify-between text-sm"><span>Kategorisiz</span><Switch checked={noCategory} onCheckedChange={setNoCategory} /></label>
+        <label className="flex items-center justify-between text-sm"><span>Barkodsuz</span><Switch checked={noBarcode} onCheckedChange={setNoBarcode} /></label>
+        <label className="flex items-center justify-between text-sm"><span>Markasız</span><Switch checked={noBrand} onCheckedChange={setNoBrand} /></label>
+        <label className="flex items-center justify-between text-sm"><span>Fiyatsız</span><Switch checked={noPrice} onCheckedChange={setNoPrice} /></label>
+        <label className="flex items-center justify-between text-sm"><span>SKU&apos;suz</span><Switch checked={noSku} onCheckedChange={setNoSku} /></label>
+        <label className="flex items-center justify-between text-sm"><span>KDV&apos;siz</span><Switch checked={noVat} onCheckedChange={setNoVat} /></label>
+        <label className="flex items-center justify-between text-sm"><span>İskontolu</span><Switch checked={hasDiscount} onCheckedChange={setHasDiscount} /></label>
       </div>
     </div>
   );
@@ -151,6 +212,8 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff)}
       getRowId={(r) => r.id}
       enableSelection
+      enableColumnToggle
+      defaultColumnVisibility={{ barcode: false, modelNo: false, unit: false, vat: false, cost: false, profit: false, createdAt: false }}
       onSelectionChange={onSelectionChange}
       onSelectAllMatching={(search) => fetchMscIdsAll(eff, search).then((r) => r.ids)}
       onRowDoubleClick={onInspect}
