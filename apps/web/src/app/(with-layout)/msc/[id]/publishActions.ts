@@ -508,6 +508,23 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+/** TOPLU yayından kaldır: seçili ürünleri BELİRLİ siteden kaldırır (Woo'da ürünü siler + galeri medyasını siler +
+ *  yayın kaydını taslağa çeker). Ürünün BAŞKA sitedeki yayınına dokunmaz; o site tek yayınıysa İşlem Bekleyenler'e
+ *  döner. Host-throttle (site başına ≤4) siteyi korur → küçük eş zamanlılıkla hızlandırılır. İdempotent: yarıda
+ *  kesilirse (timeout) tekrar çalıştırılınca kaldığı yerden (zaten kaldırılanlar "yayın kaydı yok" ile atlanır). */
+export async function bulkUnpublishFromChannel(mscIds: string[], channelId: string): Promise<{ ok: boolean; removed: number; failed: number; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, removed: 0, failed: 0, error: "Oturum yok." };
+  if (!channelId || !mscIds.length) return { ok: false, removed: 0, failed: 0, error: "Ürün/kanal seçilmedi." };
+  let removed = 0, failed = 0;
+  const CONC = 6; // host-throttle zaten ≤4'e sınırlar; küçük eş zamanlılık sıralıdan hızlı, siteyi yormaz
+  for (let i = 0; i < mscIds.length; i += CONC) {
+    const results = await Promise.all(mscIds.slice(i, i + CONC).map((id) => unpublishFromChannel(id, channelId).catch(() => ({ ok: false as const }))));
+    for (const r of results) { if (r.ok) removed++; else failed++; }
+  }
+  return { ok: true, removed, failed };
+}
+
 // ————————————————————————————————— Pazaryeri (Trendyol vb.) Yayını —————————————————————————————————
 
 export interface MpPublishPreview {

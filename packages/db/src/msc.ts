@@ -749,6 +749,8 @@ export interface MscFilters {
   notOnChannelId?: string;
   /** manual = feed'siz (elle açılmış) kartlar; feed = XML kaynaklı kartlar. */
   source?: "manual" | "feed";
+  /** Belirli bir feed'den (XML) gelen kartlar (tedarikçi seçilince feed'i de daraltmak için). */
+  feedId?: string;
   /** "yes" → yalnız çöp kutusundakiler; verilmezse çöptekiler HARİÇ (varsayılan). */
   trashed?: "yes";
   /**
@@ -758,7 +760,7 @@ export interface MscFilters {
    */
   hasDiscount?: boolean;
 }
-export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; channels: { id: string; name: string; type: string }[]; priceBounds: { min: number; max: number } }
+export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; feeds: { id: string; name: string; supplierId: string }[]; channels: { id: string; name: string; type: string }[]; priceBounds: { min: number; max: number } }
 
 export interface SuspiciousMscCounts { noVat: number; noImages: number; noCategory: number; noBarcode: number }
 /** Şüpheli Ürünler raporu sekme sayaçları — çöptekiler hariç, tek sorgu. */
@@ -785,15 +787,17 @@ export async function getMscFacets(tenantId: string): Promise<MscFacets> {
       const rows = await tx.selectDistinct({ v: col }).from(c).where(sql`${col} is not null`);
       return rows.map((r) => (r.v == null ? "" : String(r.v))).filter((v) => v !== "").sort((a, b) => a.localeCompare(b, "tr", { numeric: true }));
     };
-    const [brands, currencies, units, vats, suppliers, channels, bounds] = await Promise.all([
+    const [brands, currencies, units, vats, suppliers, feeds, channels, bounds] = await Promise.all([
       distinct(c.brand), distinct(c.costCurrency), distinct(c.unit), distinct(c.vatRate),
       tx.selectDistinct({ id: sup.id, name: sup.name }).from(c).innerJoin(sup, eq(sup.id, c.supplierId)).orderBy(asc(sup.name)),
+      // Ürünü olan feed'ler (tedarikçiye göre filtrelemek için supplierId da gelir).
+      tx.selectDistinct({ id: schema.supplierFeeds.id, name: schema.supplierFeeds.name, supplierId: schema.supplierFeeds.supplierId }).from(c).innerJoin(schema.supplierFeeds, eq(schema.supplierFeeds.id, c.feedId)).orderBy(asc(schema.supplierFeeds.name)),
       tx.select({ id: schema.channels.id, name: schema.channels.name, type: schema.channels.type }).from(schema.channels).where(eq(schema.channels.status, true)).orderBy(asc(schema.channels.name)),
       tx.execute(sql`select coalesce(min(list_price),0) as lo, coalesce(max(list_price),0) as hi from master_stock_cards where deleted_at is null and list_price is not null`),
     ]);
     const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
     const b = (bRows as Record<string, unknown>[])[0] ?? {};
-    return { brands, currencies, units, vats, suppliers, channels: channels as { id: string; name: string; type: string }[], priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
+    return { brands, currencies, units, vats, suppliers, feeds: feeds as { id: string; name: string; supplierId: string }[], channels: channels as { id: string; name: string; type: string }[], priceBounds: { min: Math.floor(Number(b.lo ?? 0)), max: Math.ceil(Number(b.hi ?? 0)) } };
   });
 }
 export interface MscPageQuery {
@@ -863,6 +867,7 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.notOnChannelId) conds.push(sql`not exists (select 1 from msc_publications mp where mp.msc_id = master_stock_cards.id and mp.channel_id = ${f.notOnChannelId}::uuid and ${PUB_LIVE})`);
   if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
   if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
+  if (f.feedId) conds.push(eq(c.feedId, f.feedId));
   // Çöp kutusu: varsayılan olarak silinmişler HARİÇ; trashed="yes" ise yalnız silinmişler.
   conds.push(f.trashed === "yes" ? sql`${c.deletedAt} is not null` : sql`${c.deletedAt} is null`);
   return conds;

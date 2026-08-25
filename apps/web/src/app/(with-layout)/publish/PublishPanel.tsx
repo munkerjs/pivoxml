@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Modal } from "@/components/ui/Modal";
-import { Loader2, Plus, X, Rocket, Tags, ChevronDown, FolderTree, Menu as MenuIcon, Wand2 } from "lucide-react";
+import { Loader2, Plus, X, Rocket, Tags, ChevronDown, FolderTree, Menu as MenuIcon, Wand2, Trash2 } from "lucide-react";
 import type { MarginType } from "@/lib/msc/pricing";
 import { CategoryTreeEditor } from "./CategoryTreeEditor";
 import { MenuBuilder } from "./MenuBuilder";
@@ -19,7 +19,7 @@ import {
   type WooCat, type WooBrand, type WooTaxClassRow, type WooAttr, type WooTermRow,
 } from "../channels/[id]/taxonomyActions";
 import { bulkPublishManual } from "../msc/actions";
-import type { PublishAttribute } from "../msc/[id]/publishActions";
+import { bulkUnpublishFromChannel, type PublishAttribute } from "../msc/[id]/publishActions";
 import { BulkPublishProgressPanel } from "./BulkPublishProgressPanel";
 
 /** id→kategori haritasıyla hiyerarşik etiket (O(1) üst-yol) — tam-yol arama için. */
@@ -69,6 +69,7 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
   const [menuOpen, setMenuOpen] = useState(false);
   const [smartOpen, setSmartOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [removing, setRemoving] = useState(false);
 
   // Arka-plan toplu yayın: seçim büyükse (grid'de "Eşleşen tümünü seç" ile 10k+) senkron yayın zaman aşımına
   // uğrar → smart modal ARKA PLAN modunda açılır (kuyruk + ilerleme paneli). Küçük seçim senkron kalır.
@@ -146,6 +147,21 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
     } catch (e) {
       toast.error((e as Error).message || "Beklenmeyen hata.");
     } finally { setPublishing(false); }
+  };
+
+  // TOPLU KALDIR: seçili ürünleri hedef siteden kaldır (Woo'da ürünü siler; kart havuzda/işlem bekleyenlerde kalır).
+  const removeFromSite = async () => {
+    if (!pubTarget) { toast.error("Önce hedef site seçin."); return; }
+    if (!selIds.length) { toast.error("Önce sol taraftan ürün seçin."); return; }
+    const site = targets.find((t) => t.id === pubTarget)?.name ?? "site";
+    if (!window.confirm(`${selIds.length.toLocaleString("tr")} ürün "${site}" sitesinden KALDIRILACAK — sitedeki ürün silinir (ürün kartın havuzda kalır, tekrar yayınlayabilirsin). Başka sitedeki yayınına dokunulmaz. Emin misin?`)) return;
+    setRemoving(true);
+    try {
+      const r = await bulkUnpublishFromChannel(selIds, pubTarget);
+      if (r.ok) { toast.success(`${r.removed} ürün "${site}" sitesinden kaldırıldı${r.failed ? ` · ${r.failed} atlandı (o sitede yayını yok / hata)` : ""}.`); onPublished(); }
+      else toast.error(r.error ?? "Kaldırılamadı");
+    } catch (e) { toast.error((e as Error).message); }
+    finally { setRemoving(false); }
   };
 
   return (
@@ -251,6 +267,14 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
           {publishing ? <Loader2 className="size-4 animate-spin" /> : <Rocket className="size-4" />}
           {publishing ? "Yayınlanıyor…" : "Manuel: yukarıdaki kategoriyle yayınla"}
         </Button>
+        {/* TOPLU KALDIR — seçili ürünleri hedef siteden sil (yeniden yayınlamak için). Onay ister. */}
+        <div className="mt-1 border-t pt-2">
+          <Button onClick={removeFromSite} disabled={removing || publishing || !pubTarget || !selIds.length} variant="ghost" size="sm"
+            className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive">
+            {removing ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+            {removing ? "Kaldırılıyor…" : `Seçili ${selIds.length.toLocaleString("tr")} ürünü siteden kaldır`}
+          </Button>
+        </div>
       </div>
 
       <Modal open={treeOpen} onClose={() => setTreeOpen(false)} title="Kategori Ağacı Düzenleyici" className="max-w-2xl">

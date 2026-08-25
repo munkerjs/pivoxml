@@ -28,6 +28,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const [dBarcode, setDBarcode] = useState("");
   const [dBrand, setDBrand] = useState("");       // marka (facet — selectbox)
   const [dSupplier, setDSupplier] = useState(""); // tedarikçi (facet)
+  const [dFeed, setDFeed] = useState("");         // feed (facet — tedarikçiye göre daralır)
   const [dVat, setDVat] = useState("");           // KDV oranı (facet)
   const [dUnit, setDUnit] = useState("");         // stok birimi (facet)
   const [noImages, setNoImages] = useState(false);
@@ -38,6 +39,8 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
 
   const brandOpts = useMemo(() => facets.brands.map((b) => ({ value: b, label: b })), [facets.brands]);
   const supplierOpts = useMemo(() => facets.suppliers.map((s) => ({ value: s.id, label: s.name })), [facets.suppliers]);
+  // Feed seçenekleri: tedarikçi seçiliyse yalnız o tedarikçinin feed'leri, değilse tümü.
+  const feedOpts = useMemo(() => facets.feeds.filter((f) => !dSupplier || f.supplierId === dSupplier).map((f) => ({ value: f.id, label: f.name })), [facets.feeds, dSupplier]);
   const vatOpts = useMemo(() => facets.vats.map((v) => ({ value: v, label: `%${v}` })), [facets.vats]);
   const unitOpts = useMemo(() => facets.units.map((u) => ({ value: u, label: u })), [facets.units]);
 
@@ -51,6 +54,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
     ...(dBarcode.trim() ? { barcode: dBarcode.trim() } : {}),
     ...(dBrand ? { brand: dBrand } : {}),
     ...(dSupplier ? { supplierId: dSupplier } : {}),
+    ...(dFeed ? { feedId: dFeed } : {}),
     ...(dVat ? { vat: dVat } : {}),
     ...(dUnit ? { unit: dUnit } : {}),
     ...(noImages ? { noImages: true } : {}),
@@ -59,7 +63,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   });
   const apply = () => { setApplied(buildFilters()); setReloadKey((k) => k + 1); };
   const clear = () => {
-    setDName(""); setDSku(""); setDCategory(""); setDBarcode(""); setDBrand(""); setDSupplier(""); setDVat(""); setDUnit("");
+    setDName(""); setDSku(""); setDCategory(""); setDBarcode(""); setDBrand(""); setDSupplier(""); setDFeed(""); setDVat(""); setDUnit("");
     setNoImages(false); setNoStock(false); setNoCategory(false);
     setApplied({}); setReloadKey((k) => k + 1);
   };
@@ -113,11 +117,14 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5"><Label>Tedarikçi</Label>
-          <SearchSelect value={dSupplier} onChange={setDSupplier} options={supplierOpts} allLabel="Tüm tedarikçiler" placeholder="Tedarikçi" />
+          <SearchSelect value={dSupplier} onChange={(v) => { setDSupplier(v); setDFeed(""); }} options={supplierOpts} allLabel="Tüm tedarikçiler" placeholder="Tedarikçi" />
         </div>
-        <div className="space-y-1.5"><Label>Stok Birimi</Label>
-          <SearchSelect value={dUnit} onChange={setDUnit} options={unitOpts} allLabel="Tüm birimler" placeholder="Birim" />
+        <div className="space-y-1.5"><Label>Feed{dSupplier ? "" : " (tümü)"}</Label>
+          <SearchSelect value={dFeed} onChange={setDFeed} options={feedOpts} allLabel="Tüm feed'ler" placeholder="Feed seç" />
         </div>
+      </div>
+      <div className="space-y-1.5"><Label>Stok Birimi</Label>
+        <SearchSelect value={dUnit} onChange={setDUnit} options={unitOpts} allLabel="Tüm birimler" placeholder="Birim" />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5"><Label>KDV Oranı</Label>
