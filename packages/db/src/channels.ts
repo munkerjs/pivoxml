@@ -38,6 +38,9 @@ export interface ChannelSettings {
    *  tema rengi/font/menü vb. düzenlenip yeniden uygulanabilir. `unknown`: db bağımlılığı SaaS tipine sızmasın. */
   storeBlueprint?: unknown;
   storeBlueprintAt?: string;
+  /** Fiyat/stok senkron performans ayarları (Site>Ayarlar). batchSize: /products/batch başına ürün (Woo max 100).
+   *  maxPerMin: dakikada gönderilecek EN FAZLA ürün (0/boş = sınırsız) — zorlanan siteyi korumak için throttle. */
+  sync?: { batchSize?: number; maxPerMin?: number };
 }
 
 export interface ChannelRow {
@@ -246,6 +249,7 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     if (patch.reconcile) merged.reconcile = { ...cur.reconcile, ...patch.reconcile };
     if (patch.velocityPlugin) merged.velocityPlugin = { ...cur.velocityPlugin, ...patch.velocityPlugin };
     if (patch.brandKit) merged.brandKit = { ...cur.brandKit, ...patch.brandKit };
+    if (patch.sync) merged.sync = { ...cur.sync, ...patch.sync };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
 }

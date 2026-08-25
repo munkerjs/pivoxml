@@ -26,7 +26,7 @@ import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/Taxo
 import { BlogManager } from "./blog/BlogManager";
 import { PageManager } from "./pages/PageManager";
 import { ReconcileTab } from "./ReconcileTab";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, setSiteSyncConfig, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, type WooProduct, type WooOrder } from "./actions";
 import { confirmDialog } from "@/lib/confirm";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
@@ -355,10 +355,38 @@ function OrdersTab({ channelId, isWoo }: { channelId: string; isWoo: boolean }) 
 
 function SettingsTab({ channel }: { channel: ChannelRow }) {
   const router = useRouter();
+  const [batchSize, setBatchSize] = React.useState(String(channel.settings?.sync?.batchSize ?? 100));
+  const [maxPerMin, setMaxPerMin] = React.useState(String(channel.settings?.sync?.maxPerMin ?? 0));
+  const [savingSync, setSavingSync] = React.useState(false);
+  const saveSync = async () => {
+    setSavingSync(true);
+    const r = await setSiteSyncConfig(channel.id, Number(batchSize), Number(maxPerMin));
+    setSavingSync(false);
+    if (r.ok) { toast.success("Senkron ayarları kaydedildi"); router.refresh(); }
+    else toast.error(r.error ?? "Kaydedilemedi");
+  };
   return (
     <Card>
-      <CardContent className="max-w-2xl pt-6">
+      <CardContent className="max-w-2xl space-y-6 pt-6">
         <ChannelForm channel={channel} onDone={() => router.refresh()} />
+        {channel.type === "woocommerce" && (
+          <div className="border-t pt-5">
+            <p className="text-sm font-medium">Senkron Performansı</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">Fiyat/stok güncellemeleri tek tek yerine <strong>toplu (batch)</strong> gönderilir → siteye giden istek sayısı ~100 kat azalır, site daha az yorulur.</p>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs">
+                <span className="text-muted-foreground">Batch boyutu (ürün/istek, 1–100)</span>
+                <Input type="number" min={1} max={100} value={batchSize} onChange={(e) => setBatchSize(e.target.value)} className="mt-1" />
+              </label>
+              <label className="block text-xs">
+                <span className="text-muted-foreground">Dakikada en fazla ürün (0 = sınırsız)</span>
+                <Input type="number" min={0} value={maxPerMin} onChange={(e) => setMaxPerMin(e.target.value)} className="mt-1" />
+              </label>
+            </div>
+            <p className="mt-2 text-[11px] text-muted-foreground">Site zorlanıyorsa &quot;dakikada en fazla ürün&quot;ü düşürün (ör. 600). Varsayılan: batch 100, hız sınırsız.</p>
+            <Button type="button" onClick={saveSync} disabled={savingSync} className="mt-3">{savingSync ? "Kaydediliyor…" : "Kaydet"}</Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

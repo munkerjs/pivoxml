@@ -533,6 +533,19 @@ export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "
   return { ok: true };
 }
 
+/** Site detayı > Ayarlar: fiyat/stok senkron performansı. batchSize = /products/batch başına ürün (1-100);
+ *  maxPerMin = dakikada gönderilecek en fazla ürün (0 = sınırsız) — zorlanan siteyi korumak için throttle. */
+export async function setSiteSyncConfig(channelId: string, batchSize: number, maxPerMin: number): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Kanal bulunamadı." };
+  const bs = Math.min(100, Math.max(1, Math.floor(Number(batchSize) || 100)));
+  const mpm = Math.max(0, Math.floor(Number(maxPerMin) || 0));
+  await setChannelSettings(tid, channelId, { sync: { batchSize: bs, maxPerMin: mpm } });
+  return { ok: true };
+}
+
 /** Site detayı: bu sitede Velocity Storefront eklentisi kurulu mu tespit et + sonucu kanala kaydet.
  *  Adet-paketi + tasarım/marka-kiti özellikleri yalnız eklenti varsa açılır. /status public'tir. */
 export async function detectVelocityPlugin(channelId: string): Promise<{ ok: boolean; status?: VstStatus; error?: string }> {
