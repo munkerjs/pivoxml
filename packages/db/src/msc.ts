@@ -751,6 +751,8 @@ export interface MscFilters {
   source?: "manual" | "feed";
   /** Belirli bir feed'den (XML) gelen kartlar (tedarikçi seçilince feed'i de daraltmak için). */
   feedId?: string;
+  /** Tedarikçi kaynağı BELLİ OLMAYAN kartlar (supplier_id boş) — manuel/kaynağı kopmuş ürünleri ayırmak için. */
+  noSupplier?: boolean;
   /** "yes" → yalnız çöp kutusundakiler; verilmezse çöptekiler HARİÇ (varsayılan). */
   trashed?: "yes";
   /**
@@ -868,6 +870,7 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.source === "manual") conds.push(sql`${c.sourceFeedProductId} is null and ${c.feedId} is null`);
   if (f.source === "feed") conds.push(sql`(${c.sourceFeedProductId} is not null or ${c.feedId} is not null)`);
   if (f.feedId) conds.push(eq(c.feedId, f.feedId));
+  if (f.noSupplier) conds.push(sql`${c.supplierId} is null`);
   // Çöp kutusu: varsayılan olarak silinmişler HARİÇ; trashed="yes" ise yalnız silinmişler.
   conds.push(f.trashed === "yes" ? sql`${c.deletedAt} is not null` : sql`${c.deletedAt} is null`);
   return conds;

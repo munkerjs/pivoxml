@@ -54,6 +54,8 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const [noSku, setNoSku] = useState(false);
   const [noVat, setNoVat] = useState(false);
   const [hasDiscount, setHasDiscount] = useState(false);
+  const [dSource, setDSource] = useState("");     // "" | "feed" | "manual" — ürün kaynağı
+  const [noSupplier, setNoSupplier] = useState(false); // tedarikçisi belli olmayan
   const [applied, setApplied] = useState<MscFilters>({});
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -64,6 +66,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const vatOpts = useMemo(() => facets.vats.map((v) => ({ value: v, label: `%${v}` })), [facets.vats]);
   const unitOpts = useMemo(() => facets.units.map((u) => ({ value: u, label: u })), [facets.units]);
   const currencyOpts = useMemo(() => facets.currencies.map((cc) => ({ value: cc, label: cc })), [facets.currencies]);
+  const sourceOpts = [{ value: "feed", label: "Feed'den (XML)" }, { value: "manual", label: "Manuel (elle açılmış)" }];
 
   const eff = useMemo<MscFilters>(() => ({ ...applied, ...baseFilter }), [applied, baseFilter]);
   const activeCount = useMemo(() => Object.values(applied).filter((v) => v !== undefined && v !== "" && v !== false).length, [applied]);
@@ -93,12 +96,15 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
     ...(noSku ? { noSku: true } : {}),
     ...(noVat ? { noVat: true } : {}),
     ...(hasDiscount ? { hasDiscount: true } : {}),
+    ...(dSource === "feed" || dSource === "manual" ? { source: dSource } : {}),
+    ...(noSupplier ? { noSupplier: true } : {}),
   });
   const apply = () => { setApplied(buildFilters()); setReloadKey((k) => k + 1); };
   const clear = () => {
     setDName(""); setDSku(""); setDCategory(""); setDBarcode(""); setDBrand(""); setDSupplier(""); setDFeed(""); setDVat(""); setDUnit("");
     setDModelNo(""); setDCurrency(""); setDPriceMin(""); setDPriceMax(""); setDStockMin(""); setDStockMax("");
     setNoImages(false); setNoStock(false); setNoCategory(false); setNoBarcode(false); setNoBrand(false); setNoPrice(false); setNoSku(false); setNoVat(false); setHasDiscount(false);
+    setDSource(""); setNoSupplier(false);
     setApplied({}); setReloadKey((k) => k + 1);
   };
 
@@ -127,6 +133,19 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
     },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{(getValue() as string) || "—"}</span> },
     { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => <span className="whitespace-nowrap text-sm">{(getValue() as string) || "—"}</span> },
+    {
+      id: "source", header: "Kaynak", enableSorting: false,
+      cell: ({ row }) => {
+        const r = row.original;
+        const isFeed = !!(r.feedId || r.sourceFeedProductId);
+        return (
+          <span className="flex flex-col items-start gap-0.5">
+            <Badge variant={isFeed ? "secondary" : "outline"} className="text-[10px]">{isFeed ? "Feed" : "Manuel"}</Badge>
+            {!r.supplierId && <span className="text-[9px] font-medium text-amber-600 dark:text-amber-400">tedarikçisiz</span>}
+          </span>
+        );
+      },
+    },
     { accessorKey: "category", header: "Kategori", cell: ({ getValue }) => <span className="line-clamp-1 max-w-[180px] text-xs text-muted-foreground">{(getValue() as string) || "—"}</span> },
     { id: "barcode", header: "Barkod", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">{row.original.barcode || "—"}</span> },
     { id: "modelNo", header: "Model No", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs text-muted-foreground">{row.original.modelNo || "—"}</span> },
@@ -147,8 +166,13 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
 
   const filtersSlot = (
     <div className="space-y-3">
-      <div className="space-y-1.5"><Label>Marka</Label>
-        <SearchSelect value={dBrand} onChange={setDBrand} options={brandOpts} allLabel="Tüm markalar" placeholder="Marka seç" />
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5"><Label>Kaynak</Label>
+          <SearchSelect value={dSource} onChange={setDSource} options={sourceOpts} allLabel="Tümü (feed + manuel)" placeholder="Kaynak" />
+        </div>
+        <div className="space-y-1.5"><Label>Marka</Label>
+          <SearchSelect value={dBrand} onChange={setDBrand} options={brandOpts} allLabel="Tüm markalar" placeholder="Marka seç" />
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5"><Label>Tedarikçi</Label>
@@ -202,6 +226,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
         <label className="flex items-center justify-between text-sm"><span>SKU&apos;suz</span><Switch checked={noSku} onCheckedChange={setNoSku} /></label>
         <label className="flex items-center justify-between text-sm"><span>KDV&apos;siz</span><Switch checked={noVat} onCheckedChange={setNoVat} /></label>
         <label className="flex items-center justify-between text-sm"><span>İskontolu</span><Switch checked={hasDiscount} onCheckedChange={setHasDiscount} /></label>
+        <label className="flex items-center justify-between text-sm"><span>Tedarikçisiz</span><Switch checked={noSupplier} onCheckedChange={setNoSupplier} /></label>
       </div>
     </div>
   );
