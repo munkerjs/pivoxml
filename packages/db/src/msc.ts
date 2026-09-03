@@ -363,12 +363,25 @@ export async function applyFeedDefaultMarginToMscs(tenantId: string, feedId: str
   const margin = await resolveFeedMargin(tenantId, feedId);
   if (margin == null) return 0;
   return withTenant(tenantId, async (tx) => {
+    // Marjı DEĞİŞEN kartları güncelle VE aynı atomik statement'ta yayınlarını senkron kuyruğuna işaretle
+    // (pending_at + attempts sıfır) → yeni fiyat drain'de otomatik siteye gider. Eskiden pending işaretlenmiyordu
+    // → kart fiyatı değişir ama siteye HİÇ gitmezdi (markPublicationsPendingSync ile aynı davranış). Veri-değiştiren
+    // CTE: dev id listesi taşımadan, yalnız GERÇEKTEN değişen kartların yayınlarını işaretler.
     const res = await tx.execute(sql`
-      UPDATE master_stock_cards SET supplier_margin = ${margin}, updated_at = now()
-      WHERE feed_id = ${feedId} AND source_feed_product_id IS NOT NULL
-        AND margin_type = 'percent'
-        AND coalesce(supplier_margin, '-999999')::numeric <> ${margin}::numeric`);
-    return (res as unknown as { rowCount?: number }).rowCount ?? 0;
+      with changed as (
+        update master_stock_cards set supplier_margin = ${margin}, updated_at = now()
+        where feed_id = ${feedId} and source_feed_product_id is not null and margin_type = 'percent'
+          and coalesce(supplier_margin, '-999999')::numeric <> ${margin}::numeric
+        returning id
+      ), pend as (
+        update msc_publications p set pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now()
+        from changed c where p.msc_id = c.id and p.status <> 'removed'
+        returning p.id
+      )
+      select (select count(*) from changed)::int as cards
+    `);
+    const rows = (res as unknown as { rows?: { cards: number }[] }).rows ?? (res as unknown as { cards: number }[]);
+    return Number((rows as { cards: number }[])[0]?.cards ?? 0);
   });
 }
 
