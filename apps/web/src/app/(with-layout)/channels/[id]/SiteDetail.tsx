@@ -3,7 +3,7 @@ import React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, RefreshCw, ChevronLeft, ChevronRight, Loader2, ExternalLink } from "lucide-react";
+import { ArrowLeft, RefreshCw, ChevronLeft, ChevronRight, Loader2, ExternalLink, Clock, CheckCircle2 } from "lucide-react";
 import type { ChannelRow } from "@velocity/db";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,57 @@ import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/Taxo
 import { BlogManager } from "./blog/BlogManager";
 import { PageManager } from "./pages/PageManager";
 import { ReconcileTab } from "./ReconcileTab";
-import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, setSiteSyncConfig, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, cleanupDeletedFromChannel, type WooProduct, type WooOrder } from "./actions";
+import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, setSiteSyncConfig, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, cleanupDeletedFromChannel, getChannelSyncBacklog, type WooProduct, type WooOrder } from "./actions";
 import { confirmDialog } from "@/lib/confirm";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { WooWebhookCard } from "./WooWebhookCard";
+
+/** "Fiyatlarım ne zaman canlı olacak" görünürlüğü: bu kanalda senkron bekleyen ürün sayısı + kaba ETA.
+ *  Arka plan drain 5 dk'da ≤400 iş çeker; anında için "Tüm Yayınları Yeniden Gönder" / feed resync kullanılır.
+ *  Yalnız sekme aktifken poll eder (10 sn bekliyorsa, 60 sn boşsa). */
+function SyncBacklogCard({ channelId, active }: { channelId: string; active: boolean }) {
+  const [b, setB] = React.useState<{ pending: number; etaMin: number } | null>(null);
+  React.useEffect(() => {
+    if (!active) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      const r = await getChannelSyncBacklog(channelId).catch(() => null);
+      if (stop) return;
+      setB(r);
+      timer = setTimeout(tick, r && r.pending > 0 ? 10000 : 60000);
+    };
+    tick();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [channelId, active]);
+  if (!b) return null;
+  const etaTxt = b.etaMin <= 0 ? "" : b.etaMin >= 60 ? `~${Math.floor(b.etaMin / 60)} sa ${b.etaMin % 60} dk` : `~${b.etaMin} dk`;
+  if (b.pending <= 0) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <CheckCircle2 className="size-4 shrink-0" /> Senkron kuyruğu boş — bu sitedeki tüm fiyat/stok güncel.
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-sky-300 bg-sky-50 p-3 text-sm dark:border-sky-800 dark:bg-sky-950/30">
+      <div className="flex items-start gap-2">
+        <Clock className="mt-0.5 size-4 shrink-0 animate-pulse text-sky-600 dark:text-sky-400" />
+        <div>
+          <p className="text-sky-900 dark:text-sky-100">
+            <strong>{b.pending.toLocaleString("tr-TR")}</strong> ürün senkron bekliyor · kalan tahmini süre <strong>{etaTxt}</strong>
+          </p>
+          <p className="mt-0.5 text-xs text-sky-800/80 dark:text-sky-300/70">
+            Arka planda otomatik gönderilir (5 dk&apos;da ≤400 ürün). Hemen göndermek için yukarıdaki <strong>&quot;Tüm Yayınları Yeniden Gönder&quot;</strong> ya da
+            feed sayfasından <strong>&quot;Yayındaki ürünleri yeniden gönder&quot;</strong> kullan.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 const marginFmt = (m?: { marginType: string; marginValue: string | null }) => {
   if (!m || m.marginValue == null) return "—";
@@ -123,6 +168,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} isWoo={channel.type === "woocommerce"} /></TabsContent>
         <TabsContent value="sync" className="pt-4">
           <div className="space-y-4">
+            <SyncBacklogCard channelId={channel.id} active={tab === "sync"} />
             <ForceSyncProgressPanel channelId={channel.id} />
             {channel.type === "woocommerce" && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/30">

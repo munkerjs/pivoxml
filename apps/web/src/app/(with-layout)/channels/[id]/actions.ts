@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, cleanupChannelDeletedPublications, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, cleanupChannelDeletedPublications, countChannelPendingSync, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
@@ -544,6 +544,16 @@ export async function setSiteSyncConfig(channelId: string, batchSize: number, ma
   const mpm = Math.max(0, Math.floor(Number(maxPerMin) || 0));
   await setChannelSettings(tid, channelId, { sync: { batchSize: bs, maxPerMin: mpm } });
   return { ok: true };
+}
+
+/** Site detayı: bu kanalda senkron BEKLEYEN ürün sayısı + kaba tahmini süre (drain 5 dk'da ≤400 işler).
+ *  "Fiyatım ne zaman canlı olacak" görünürlüğü. Anında göndermek için feed resync / force-sync kullanılır. */
+export async function getChannelSyncBacklog(channelId: string): Promise<{ pending: number; etaMin: number } | null> {
+  const tid = await currentTenantId();
+  if (!tid || !channelId) return null;
+  const pending = await countChannelPendingSync(tid, channelId);
+  const etaMin = pending > 0 ? Math.ceil(pending / 400) * 5 : 0; // drain: 5 dk'da bir ≤400
+  return { pending, etaMin };
 }
 
 /** Site detayı: kullanıcı SİTEDEN manuel silinen ürünlerin PivoXML'deki BAYAT yayın kayıtlarını temizler.

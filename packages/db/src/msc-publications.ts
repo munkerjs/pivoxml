@@ -667,6 +667,21 @@ export async function setPublicationSynced(tenantId: string, id: string, price: 
   });
 }
 
+/** Site detayı backlog kartı: bu kanalda senkron BEKLEYEN yayın sayısı (pending_at dolu, kaldırılmamış). Drain
+ *  bunları 5 dk'da bir ≤400 işler → "ne zaman biter" görünürlüğü. */
+export async function countChannelPendingSync(tenantId: string, channelId: string): Promise<number> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ n: sql<number>`count(*)::int` })
+      .from(schema.mscPublications)
+      .where(and(
+        eq(schema.mscPublications.channelId, channelId),
+        isNotNull(schema.mscPublications.pendingAt),
+        ne(schema.mscPublications.status, "removed"),
+      ));
+    return Number(rows[0]?.n ?? 0);
+  });
+}
+
 export async function deletePublication(tenantId: string, id: string): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.delete(schema.mscPublications).where(eq(schema.mscPublications.id, id));
