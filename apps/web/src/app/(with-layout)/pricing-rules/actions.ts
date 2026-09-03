@@ -15,18 +15,18 @@ export async function fetchPricingRules(): Promise<PricingRuleRow[]> {
   return listPricingRules(tid);
 }
 
-/** Kural değişince: kuralın kapsadığı KANALIN yayınlarından, kuralın KOŞULLARINA uyan ürünleri "site
+/** Kural değişince: kuralın kapsadığı KANALLARIN yayınlarından, kuralın KOŞULLARINA uyan ürünleri "site
  *  senkronu bekliyor" işaretle → drain arka planda YALNIZ fiyatı değişenleri gönderir (force değil) ve
  *  "Güncelleme Sırası" ekranında görünür. Döndürülen = işaretlenen ürün sayısı. */
 async function markMatchingPublishedPending(tid: string, rule: PricingRuleInput): Promise<number> {
   if (rule.conditions.length === 0) return 0;
   const pr: PrRule = {
-    id: "_", name: rule.name, channelId: rule.channelId ?? null,
+    id: "_", name: rule.name, channelIds: rule.channelIds ?? [],
     conditionLogic: rule.conditionLogic ?? "and", effectType: rule.effectType, effectValue: rule.effectValue,
     priority: rule.priority ?? 0, isActive: true, // eşleştirme yalnız KOŞULLARA bakar (ruleMatches isActive'i okumaz)
     conditions: rule.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
   };
-  const products = await listPublishedMscMatchFields(tid, pr.channelId);
+  const products = await listPublishedMscMatchFields(tid, pr.channelIds);
   const ids = products.filter((p) => ruleMatches(pr, p)).map((p) => p.mscId);
   return ids.length ? markPublicationsPendingSync(tid, ids) : 0;
 }

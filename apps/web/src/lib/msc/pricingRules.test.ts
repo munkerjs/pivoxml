@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { applyPricingRules, ruleMatches, type PrRule, type PrProduct } from "./pricingRules";
 
 const rule = (over: Partial<PrRule>): PrRule => ({
-  id: "r", name: "r", channelId: null, conditionLogic: "and", effectType: "percent",
+  id: "r", name: "r", channelIds: [], conditionLogic: "and", effectType: "percent",
   effectValue: "10", priority: 1, isActive: true, conditions: [], ...over,
 });
 const prod = (over: Partial<PrProduct>): PrProduct => ({ sku: "", category: "", brand: "", name: "", ...over });
@@ -46,10 +46,32 @@ describe("SKU 268926 senaryosu: iki kural üst üste (bileşik) uygulanır", () 
     expect(r.finalExVat).toBeCloseTo(66 * 1.14 * 1.24, 2); // ≈ 93.30 (KDV hariç)
   });
   it("kanal filtresi: farklı kanal kuralı uygulanmaz", () => {
-    const other = rule({ id: "o", channelId: "CH-OTHER", effectValue: "50",
+    const other = rule({ id: "o", channelIds: ["CH-OTHER"], effectValue: "50",
       conditions: [{ field: "brand", operator: "eq", value: "Kraf" }] });
     const r = applyPricingRules(66, p, [other], "CH-THIS");
     expect(r.finalExVat).toBe(66);
     expect(r.applied).toHaveLength(0);
+  });
+});
+
+describe("çoklu-site kapsamı (channelIds)", () => {
+  const multi = (over: Partial<PrRule> = {}) => rule({
+    id: "m", effectValue: "10", conditions: [{ field: "brand", operator: "eq", value: "Kraf" }], ...over,
+  });
+  const p = prod({ brand: "Kraf" });
+
+  it("channelIds içindeki HER siteye uygulanır", () => {
+    const r = multi({ channelIds: ["A", "B"] });
+    expect(applyPricingRules(100, p, [r], "A").applied).toHaveLength(1);
+    expect(applyPricingRules(100, p, [r], "B").applied).toHaveLength(1);
+  });
+  it("channelIds DIŞINDAKİ siteye uygulanmaz", () => {
+    const r = multi({ channelIds: ["A", "B"] });
+    expect(applyPricingRules(100, p, [r], "C").applied).toHaveLength(0);
+  });
+  it("boş channelIds = tüm siteler (her kanala + kanalsız çağrıya uygulanır)", () => {
+    const r = multi({ channelIds: [] });
+    expect(applyPricingRules(100, p, [r], "A").applied).toHaveLength(1);
+    expect(applyPricingRules(100, p, [r], null).applied).toHaveLength(1);
   });
 });

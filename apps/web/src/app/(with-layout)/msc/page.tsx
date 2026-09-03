@@ -22,7 +22,7 @@ export default async function MscListPage() {
     listActivePricingRules(tid),
   ]);
   const rules: PrRule[] = ruleRows.map((r) => ({
-    id: r.id, name: r.name, channelId: r.channelId, conditionLogic: r.conditionLogic,
+    id: r.id, name: r.name, channelIds: r.channelIds, conditionLogic: r.conditionLogic,
     effectType: r.effectType, effectValue: r.effectValue, priority: r.priority, isActive: r.isActive,
     conditions: r.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
   }));

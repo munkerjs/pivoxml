@@ -14,7 +14,7 @@ export default async function ManualProductsPage() {
   if (!tid) redirect("/login");
   const [facets, catalog, manualSync, ruleRows] = await Promise.all([getMscFacets(tid), listAllCatalog(tid), getManualSyncSettings(tid), listActivePricingRules(tid)]);
   const rules: PrRule[] = ruleRows.map((r) => ({
-    id: r.id, name: r.name, channelId: r.channelId, conditionLogic: r.conditionLogic,
+    id: r.id, name: r.name, channelIds: r.channelIds, conditionLogic: r.conditionLogic,
     effectType: r.effectType, effectValue: r.effectValue, priority: r.priority, isActive: r.isActive,
     conditions: r.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })),
   }));

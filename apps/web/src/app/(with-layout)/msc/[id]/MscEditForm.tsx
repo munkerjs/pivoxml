@@ -705,7 +705,8 @@ function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels }: {
   matched: PrRule[]; ctx: { sku: string; category: string; brand: string; name: string };
   base: number; netCost: number; vatRate: number; channels: Ch[];
 }) {
-  const chName = (id: string | null) => id == null ? "Tüm siteler" : (channels.find((c) => c.id === id)?.name ?? "Bir site");
+  const chName = (id: string) => channels.find((c) => c.id === id)?.name ?? "Bir site";
+  const scopeLabel = (ids: string[]) => ids.length === 0 ? "Tüm siteler" : ids.map(chName).join(", ");
   const effVal = (r: PrRule) => r.effectType === "percent" ? `+%${Number(r.effectValue)}` : `+${fmtTRY(Number(r.effectValue))}`;
   if (matched.length === 0) {
     return <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">Bu ürünü kapsayan aktif fiyat kuralı yok — satış kartın kendi marjıyla hesaplanır.</div>;
@@ -715,7 +716,7 @@ function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels }: {
   const gProfit = g.finalExVat - netCost; // kargo kâra karıştırılmaz (çok değişken)
   const hasGlobal = g.applied.length > 0;
   // Siteye özel kuralı olan her site için: o sitedeki gerçek net kâr (global + siteye özel kurallar birlikte).
-  const siteIds = Array.from(new Set(matched.filter((r) => r.channelId).map((r) => r.channelId as string)));
+  const siteIds = Array.from(new Set(matched.flatMap((r) => r.channelIds)));
   const siteResults = siteIds.map((cid) => {
     const finalExVat = applyPricingRules(base, ctx, matched, cid).finalExVat;
     const profit = finalExVat - netCost;
@@ -727,7 +728,7 @@ function PriceRuleCard({ matched, ctx, base, netCost, vatRate, channels }: {
       <div className="space-y-1">
         {matched.map((r) => (
           <div key={r.id} className="flex items-center justify-between gap-2 text-xs">
-            <span className="truncate"><span className="font-medium text-foreground">{r.name}</span> · <span className="text-muted-foreground">{chName(r.channelId)}</span></span>
+            <span className="truncate"><span className="font-medium text-foreground">{r.name}</span> · <span className="text-muted-foreground">{scopeLabel(r.channelIds)}</span></span>
             <span className="shrink-0 tabular-nums text-primary">{effVal(r)}</span>
           </div>
         ))}

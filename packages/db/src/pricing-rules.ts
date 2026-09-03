@@ -9,13 +9,13 @@ export type PricingRuleEffect = "percent" | "fixed";
 
 export interface PricingCondition { field: PricingRuleField; operator: PricingRuleOperator; value: string }
 export interface PricingRuleRow {
-  id: string; tenantId: string; name: string; channelId: string | null;
+  id: string; tenantId: string; name: string; channelIds: string[];
   conditionLogic: PricingRuleLogic; effectType: PricingRuleEffect; effectValue: string;
   priority: number; isActive: boolean; conditions: PricingCondition[];
   createdAt: Date; updatedAt: Date;
 }
 export interface PricingRuleInput {
-  name: string; channelId?: string | null; conditionLogic?: PricingRuleLogic;
+  name: string; channelIds?: string[]; conditionLogic?: PricingRuleLogic;
   effectType: PricingRuleEffect; effectValue: string; priority?: number; isActive?: boolean;
   conditions: PricingCondition[];
 }
@@ -47,7 +47,7 @@ export async function listActivePricingRules(tenantId: string): Promise<PricingR
 export async function createPricingRule(tenantId: string, input: PricingRuleInput): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.insert(schema.pricingRules).values({
-      tenantId, name: input.name, channelId: input.channelId ?? null,
+      tenantId, name: input.name, channelId: null, channelIds: input.channelIds ?? [],
       conditionLogic: input.conditionLogic ?? "and", effectType: input.effectType, effectValue: input.effectValue,
       priority: input.priority ?? 100, isActive: input.isActive ?? true,
     }).returning({ id: schema.pricingRules.id });
@@ -63,7 +63,7 @@ export async function createPricingRule(tenantId: string, input: PricingRuleInpu
 export async function updatePricingRule(tenantId: string, id: string, input: PricingRuleInput): Promise<void> {
   await withTenant(tenantId, async (tx) => {
     await tx.update(schema.pricingRules).set({
-      name: input.name, channelId: input.channelId ?? null, conditionLogic: input.conditionLogic ?? "and",
+      name: input.name, channelId: null, channelIds: input.channelIds ?? [], conditionLogic: input.conditionLogic ?? "and",
       effectType: input.effectType, effectValue: input.effectValue, priority: input.priority ?? 100,
       isActive: input.isActive ?? true, updatedAt: new Date(),
     }).where(eq(schema.pricingRules.id, id));

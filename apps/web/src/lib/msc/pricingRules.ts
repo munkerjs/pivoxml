@@ -6,7 +6,7 @@ export type PrOperator = "eq" | "contains" | "starts_with" | "in_list" | "not_in
 
 export interface PrCondition { field: PrField; operator: PrOperator; value: string }
 export interface PrRule {
-  id: string; name: string; channelId: string | null;
+  id: string; name: string; channelIds: string[]; // boş = tüm siteler; dolu = yalnız o siteler
   conditionLogic: "and" | "or"; effectType: "percent" | "fixed"; effectValue: string | number;
   priority: number; isActive: boolean; conditions: PrCondition[];
 }
@@ -45,12 +45,12 @@ export function ruleMatches(rule: PrRule, p: PrProduct): boolean {
 
 /**
  * baseExVat (₺, KDV hariç) üzerine eşleşen aktif kuralları uygular.
- * channelId verilirse: yalnız o siteye ait + tüm-site (channelId null) kuralları.
+ * channelId verilirse: yalnız kapsamı tüm-site (channelIds boş) OLAN veya channelIds'i o siteyi İÇEREN kurallar.
  */
 export function applyPricingRules(baseExVat: number, product: PrProduct, rules: PrRule[], channelId?: string | null): PrResult {
   const eligible = rules
     .filter((r) => r.isActive)
-    .filter((r) => r.channelId == null || (channelId != null && r.channelId === channelId))
+    .filter((r) => r.channelIds.length === 0 || (channelId != null && r.channelIds.includes(channelId)))
     .sort((a, b) => a.priority - b.priority);
 
   let current = baseExVat;

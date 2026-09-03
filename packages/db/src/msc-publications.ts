@@ -194,11 +194,12 @@ export async function listChannelPublishedMscIds(tenantId: string, channelId: st
 
 /** Yayındaki (Woo) ürünlerin kural-eşleştirmesi için gereken alanları — fiyat kuralı değişince YALNIZ
  *  eşleşen ürünleri "bekliyor" işaretlemek için. channelId verilirse yalnız o kanalın yayınları. */
-export async function listPublishedMscMatchFields(tenantId: string, channelId: string | null): Promise<{ mscId: string; sku: string; category: string; brand: string; name: string }[]> {
+export async function listPublishedMscMatchFields(tenantId: string, channelIds: string[] | null): Promise<{ mscId: string; sku: string; category: string; brand: string; name: string }[]> {
   return withTenant(tenantId, async (tx) => {
     const p = schema.mscPublications, m = schema.masterStockCards;
     const conds = [isNotNull(p.wooProductId), isNull(m.deletedAt), ne(p.status, "removed")];
-    if (channelId) conds.push(eq(p.channelId, channelId));
+    // Boş/null = tüm siteler; dolu = yalnız verilen kanallarda yayında olanlar.
+    if (channelIds && channelIds.length) conds.push(inArray(p.channelId, channelIds));
     const rows = await tx.selectDistinct({ mscId: p.mscId, sku: m.sku, category: m.category, brand: m.brand, name: m.name })
       .from(p).innerJoin(m, eq(m.id, p.mscId))
       .where(and(...conds));

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index } from "drizzle-orm/pg-core";
 import { tenants } from "./foundation";
 import { channels } from "./channels";
@@ -7,12 +8,14 @@ export const pricingRuleOperator = pgEnum("pricing_rule_operator", ["eq", "conta
 export const pricingRuleLogic = pgEnum("pricing_rule_logic", ["and", "or"]);
 export const pricingRuleEffect = pgEnum("pricing_rule_effect", ["percent", "fixed"]);
 
-/** Yayına giderken satış fiyatına ekstra kâr uygulayan kural. channelId null = tüm siteler. */
+/** Yayına giderken satış fiyatına ekstra kâr uygulayan kural. channelIds boş = tüm siteler; dolu = yalnız
+ *  o siteler. (Eski tek channelId kolonu geriye-uyum için duruyor ama artık okunmaz.) */
 export const pricingRules = pgTable("pricing_rules", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   channelId: uuid("channel_id").references(() => channels.id, { onDelete: "cascade" }),
+  channelIds: uuid("channel_ids").array().notNull().default(sql`'{}'::uuid[]`),
   conditionLogic: pricingRuleLogic("condition_logic").notNull().default("and"),
   effectType: pricingRuleEffect("effect_type").notNull().default("percent"),
   effectValue: numeric("effect_value", { precision: 12, scale: 2 }).notNull().default("0"), // işaretli: +3, -7

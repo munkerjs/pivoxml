@@ -12,6 +12,7 @@ import { Offcanvas } from "@/components/ui/Offcanvas";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { confirmDialog } from "@/lib/confirm";
 import { FIELD_LABELS, OPERATOR_LABELS, type PrField, type PrOperator } from "@/lib/msc/pricingRules";
 import { fetchPricingRules, savePricingRule, removePricingRule, searchProductsForRule } from "./actions";
@@ -28,11 +29,11 @@ const COL_ORDER: ColKey[] = ["priority", "name", "conditions", "effect", "scope"
 
 interface Cond { field: PrField; operator: PrOperator; value: string }
 interface Draft {
-  name: string; channelId: string; conditionLogic: "and" | "or";
+  name: string; channelIds: string[]; conditionLogic: "and" | "or";
   effectType: "percent" | "fixed"; effectValue: string; priority: string; isActive: boolean; conditions: Cond[];
 }
 const EMPTY: Draft = {
-  name: "", channelId: "", conditionLogic: "and", effectType: "percent", effectValue: "", priority: "100", isActive: true,
+  name: "", channelIds: [], conditionLogic: "and", effectType: "percent", effectValue: "", priority: "100", isActive: true,
   conditions: [{ field: "brand", operator: "eq", value: "" }],
 };
 
@@ -65,21 +66,22 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
   const filtered = rules.filter((r) => {
     if (fName.trim() && !r.name.toLowerCase().includes(fName.trim().toLowerCase())) return false;
     if (fField !== "all" && !r.conditions.some((c) => c.field === fField)) return false;
-    if (fScope === "site" && r.channelId !== null) return false;
-    if (fScope !== "all" && fScope !== "site" && r.channelId !== fScope) return false;
+    if (fScope === "site" && r.channelIds.length !== 0) return false; // "site" = tüm siteler (kanalsız)
+    if (fScope !== "all" && fScope !== "site" && !r.channelIds.includes(fScope)) return false;
     if (fStatus === "active" && !r.isActive) return false;
     if (fStatus === "passive" && r.isActive) return false;
     return true;
   });
 
-  const channelName = (id: string | null) => (id ? channels.find((c) => c.id === id)?.name ?? "?" : "Tüm siteler");
+  const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? "?";
+  const scopeNames = (ids: string[]) => (ids.length === 0 ? "Tüm siteler" : ids.map(channelName).join(", "));
   const reload = async () => setRules(await fetchPricingRules());
 
   const openNew = () => { setEditId(null); setDraft(EMPTY); setOpen(true); };
   const openEdit = (r: PricingRuleRow) => {
     setEditId(r.id);
     setDraft({
-      name: r.name, channelId: r.channelId ?? "", conditionLogic: r.conditionLogic, effectType: r.effectType,
+      name: r.name, channelIds: r.channelIds, conditionLogic: r.conditionLogic, effectType: r.effectType,
       effectValue: String(parseFloat(r.effectValue)), priority: String(r.priority), isActive: r.isActive,
       conditions: r.conditions.length ? r.conditions.map((c) => ({ field: c.field, operator: c.operator, value: c.value })) : EMPTY.conditions,
     });
@@ -94,7 +96,7 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
     setSaving(true);
     try {
       const r = await savePricingRule(editId, {
-        name: draft.name, channelId: draft.channelId || null, conditionLogic: draft.conditionLogic,
+        name: draft.name, channelIds: draft.channelIds, conditionLogic: draft.conditionLogic,
         effectType: draft.effectType, effectValue: String(parseFloat(draft.effectValue) || 0),
         priority: parseInt(draft.priority) || 100, isActive: draft.isActive,
         conditions: draft.conditions.filter((c) => c.value.trim() !== "" || c.operator === "eq"),
@@ -170,7 +172,7 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
                   </td>
                 )}
                 {colVis.effect && <td className="px-3 py-2"><Badge variant={parseFloat(r.effectValue) >= 0 ? "success" : "destructive"}>{fmtEffect(r.effectType, r.effectValue)}</Badge></td>}
-                {colVis.scope && <td className="px-3 py-2 text-muted-foreground">{channelName(r.channelId)}</td>}
+                {colVis.scope && <td className="px-3 py-2 text-muted-foreground">{r.channelIds.length === 0 ? "Tüm siteler" : r.channelIds.length <= 2 ? scopeNames(r.channelIds) : <span title={scopeNames(r.channelIds)}>{r.channelIds.length} site</span>}</td>}
                 {colVis.status && <td className="px-3 py-2">{r.isActive ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}</td>}
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
@@ -227,7 +229,11 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5"><Label>Kural Adı *</Label><Input value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Örn. Kraf klasör +%3" /></div>
-            <div className="space-y-1.5"><Label>Kapsam (Site)</Label><SearchSelect value={draft.channelId} onChange={(v) => setDraft((d) => ({ ...d, channelId: v }))} options={channels.map((c) => ({ value: c.id, label: c.name }))} placeholder="Tüm siteler" /></div>
+            <div className="space-y-1.5">
+              <Label>Kapsam (Siteler)</Label>
+              <MultiSelect key={editId ?? "new"} name="scope" options={channels.map((c) => ({ key: c.id, label: c.name }))} defaultValue={draft.channelIds} placeholder="Tüm siteler (boş bırak)" onChange={(keys) => setDraft((d) => ({ ...d, channelIds: keys }))} />
+              <p className="text-[11px] text-muted-foreground">Boş bırakırsan tüm sitelere uygulanır. Bir veya birden çok site seçebilirsin.</p>
+            </div>
           </div>
 
           <div className="rounded-md border p-3">
