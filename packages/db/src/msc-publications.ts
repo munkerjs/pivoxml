@@ -365,6 +365,9 @@ export async function markPublicationsPendingSync(tenantId: string, mscIds: stri
       .where(and(
         inArray(schema.mscPublications.mscId, mscIds),
         ne(schema.mscPublications.status, "removed"),
+        // Yalnız drain'in gönderebileceği (hedefi olan) yayınları işaretle. Hedefsiz draft'a pending_at
+        // basmak drain'de karşılığı olmayan HAYALET bekleyen üretir (backlog sayacını takılı gösterirdi).
+        or(isNotNull(schema.mscPublications.wooProductId), ne(schema.mscPublications.externalSku, "")),
       ))
       .returning({ id: schema.mscPublications.id });
     return res.length;
@@ -667,16 +670,29 @@ export async function setPublicationSynced(tenantId: string, id: string, price: 
   });
 }
 
-/** Site detayı backlog kartı: bu kanalda senkron BEKLEYEN yayın sayısı (pending_at dolu, kaldırılmamış). Drain
- *  bunları 5 dk'da bir ≤400 işler → "ne zaman biter" görünürlüğü. */
+/** Site detayı backlog kartı: bu kanalda drain'in GERÇEKTEN göndereceği senkron-bekleyen ÜRÜN sayısı.
+ *  listPendingSitePublications ile BİREBİR aynı üyelik koşulu (yalnız backoff-zamanlama kapısı hariç, o
+ *  "ne zaman"ı belirler, "kaç tane"yi değil): hedefi olan (woo_product_id VEYA external_sku), kaldırılmamış,
+ *  kartı silinmemiş, AKTİF kanaldaki, pending_at damgalı VEYA hiç senkronlanmamış (priming) yayınlar.
+ *  Not: hedefi olmayan draft yayınlar (woo_product_id de external_sku de yok) drain'e HİÇ girmez —
+ *  onları saymak sayacı sonsuza dek takılı gösterirdi (5540 hayalet draft vakası). */
 export async function countChannelPendingSync(tenantId: string, channelId: string): Promise<number> {
   return withTenant(tenantId, async (tx) => {
-    const rows = await tx.select({ n: sql<number>`count(*)::int` })
+    const rows = await tx.select({ n: sql<number>`count(distinct ${schema.mscPublications.mscId})::int` })
       .from(schema.mscPublications)
+      .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.mscPublications.mscId))
+      .innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
       .where(and(
         eq(schema.mscPublications.channelId, channelId),
-        isNotNull(schema.mscPublications.pendingAt),
         ne(schema.mscPublications.status, "removed"),
+        or(isNotNull(schema.mscPublications.wooProductId), ne(schema.mscPublications.externalSku, "")),
+        isNull(schema.masterStockCards.deletedAt),
+        eq(schema.channels.status, true),
+        sql`(
+          ${schema.mscPublications.pendingAt} is not null
+          or ((${schema.mscPublications.updateFields} is null or ${schema.mscPublications.updateFields} @> '["price"]'::jsonb) and ${schema.mscPublications.lastSyncedPrice} is null)
+          or ((${schema.mscPublications.updateFields} is null or ${schema.mscPublications.updateFields} @> '["stock"]'::jsonb) and ${schema.mscPublications.lastSyncedStock} is null)
+        )`,
       ));
     return Number(rows[0]?.n ?? 0);
   });

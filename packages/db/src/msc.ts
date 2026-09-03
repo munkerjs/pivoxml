@@ -375,7 +375,11 @@ export async function applyFeedDefaultMarginToMscs(tenantId: string, feedId: str
         returning id
       ), pend as (
         update msc_publications p set pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now()
-        from changed c where p.msc_id = c.id and p.status <> 'removed'
+        from changed c
+        where p.msc_id = c.id and p.status <> 'removed'
+          -- yalnız drain'in gönderebileceği (hedefi olan) yayınlar: hedefsiz draft'a pending_at basmak
+          -- backlog sayacında hayalet "bekleyen" üretir (drain onları hiç işlemez)
+          and (p.woo_product_id is not null or coalesce(p.external_sku, '') <> '')
         returning p.id
       )
       select (select count(*) from changed)::int as cards
