@@ -262,6 +262,35 @@ export async function getExportXmlByToken(token: string, db: Database = getDb())
   return { xml: row.generatedXml, name: row.name, allowedIps: (row.allowedIps as string[] | null) ?? null };
 }
 
+export interface ExportFeedPickOption { id: string; name: string; supplierName: string | null; productCount: number }
+
+/** "Feed'den Ekle" seçici: bu tenant'ın TÜM feed'leri + o feed'den türeyen (silinmemiş) MSC sayısı.
+ *  productCount = 0 olan feed'ler (henüz karta çevrilmemiş) de listede kalır ama eklemede uyarır. */
+export async function listFeedsForExportPicker(tenantId: string): Promise<ExportFeedPickOption[]> {
+  return withTenant(tenantId, async (tx) => {
+    const f = schema.supplierFeeds, s = schema.suppliers, m = schema.masterStockCards;
+    const rows = await tx.select({
+      id: f.id, name: f.name, supplierName: s.name,
+      productCount: sql<number>`count(${m.id}) filter (where ${m.deletedAt} is null)::int`,
+    }).from(f)
+      .leftJoin(s, eq(s.id, f.supplierId))
+      .leftJoin(m, eq(m.feedId, f.id))
+      .groupBy(f.id, f.name, s.name)
+      .orderBy(asc(f.name));
+    return rows as ExportFeedPickOption[];
+  });
+}
+
+/** Bir feed'den türeyen (silinmemiş) TÜM MSC id'leri — "Feed'in tüm ürünlerini ekle" için. */
+export async function listMscIdsByFeed(tenantId: string, feedId: string): Promise<string[]> {
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards;
+    const rows = await tx.select({ id: m.id }).from(m)
+      .where(and(eq(m.feedId, feedId), sql`${m.deletedAt} is null`));
+    return rows.map((r) => r.id);
+  });
+}
+
 /** Feed ürünlerinden çevrilmiş MSC id'lerini döndürür (sourceFeedProductId → mscId). */
 export async function listMscIdsBySourceProducts(tenantId: string, feedProductIds: string[]): Promise<string[]> {
   if (!feedProductIds.length) return [];

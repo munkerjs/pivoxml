@@ -7,7 +7,8 @@ import {
   listMasterStockCardsPage, listMscForExportRules,
   listAllFeedProductsPage, bulkCreateMscFromProducts, listMscIdsBySourceProducts, countMscCards,
   listAllShopProducts, takeIntoCatalog, rotateExportToken, getExportGeneratedXml,
-  type ExportFeedRow, type ExportFeedInput, type ExportItemRow, type ExportRules,
+  listFeedsForExportPicker, listMscIdsByFeed,
+  type ExportFeedRow, type ExportFeedInput, type ExportItemRow, type ExportRules, type ExportFeedPickOption,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { limitBlock } from "@/lib/planLimits";
@@ -203,6 +204,34 @@ export async function addShopItemsAction(
     }
     if (!mscIds.length) return { ok: false, error: "Ürünler kataloğa alınamadı." };
     const added = await addExportItems(tid, exportId, mscIds.map((mscId) => ({ mscId, marginType, marginValue })));
+    return { ok: true, added };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Ürün seçici — "Feed'den Ekle" sekmesi: bu tenant'ın tüm feed'leri + karta çevrilmiş ürün sayıları. */
+export async function listExportFeedSourcesAction(): Promise<ExportFeedPickOption[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return listFeedsForExportPicker(tid);
+}
+
+/** Seçilen feed'den türeyen TÜM (silinmemiş) satış kartlarını XML'e kalem olarak ekler.
+ *  Idempotent (aynı ürün tekrar eklenirse marjı güncellenir); büyük feed'ler için parça parça yazar
+ *  (Postgres bind-parametre sınırına takılmasın diye 2000'lik gruplar). */
+export async function addFeedProductsAction(
+  exportId: string, feedId: string, marginType: "percent" | "fixed", marginValue: number,
+): Promise<R<{ added: number }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  if (!feedId) return { ok: false, error: "Feed seçilmedi." };
+  try {
+    const mscIds = await listMscIdsByFeed(tid, feedId);
+    if (!mscIds.length) return { ok: false, error: "Bu feed'den henüz satış kartı türememiş (ürünler Bekleme Havuzu'nda olabilir)." };
+    let added = 0;
+    for (let i = 0; i < mscIds.length; i += 2000) {
+      const chunk = mscIds.slice(i, i + 2000);
+      added += await addExportItems(tid, exportId, chunk.map((mscId) => ({ mscId, marginType, marginValue })));
+    }
     return { ok: true, added };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

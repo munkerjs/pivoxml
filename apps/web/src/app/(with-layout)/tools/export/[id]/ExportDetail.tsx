@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus, Copy, RefreshCw, ExternalLink, Search, Loader2, KeyRound, FileCode2 } from "lucide-react";
-import type { ExportFeedRow, ExportItemRow } from "@velocity/db";
+import type { ExportFeedRow, ExportItemRow, ExportFeedPickOption } from "@velocity/db";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import {
   fetchExportItems, addItemsAction, updateItemMarginAction, removeItemsAction,
   generateNowAction, searchMscAction, searchPoolAction, addPoolItemsAction,
   searchShopProductsAction, addShopItemsAction, rotateTokenAction, previewXmlAction,
+  listExportFeedSourcesAction, addFeedProductsAction,
 } from "../actions";
 
 const selCls = "h-8 rounded-md border border-input bg-transparent px-2 text-sm";
@@ -203,9 +204,10 @@ export function ExportDetail({ exp, sources }: {
 }
 
 // ————— Ürün seçici: sekmeli (Yayında / Manuel / Bekleme Havuzu / Dükkan) + marj + ekle —————
-type PickTab = "sold" | "manual" | "pool" | "shop";
+type PickTab = "feed" | "sold" | "manual" | "pool" | "shop";
 interface PickItem { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null; converted?: boolean }
 const PICK_TABS: { key: PickTab; label: string; hint: string; convertible: boolean }[] = [
+  { key: "feed", label: "Feed'den Ekle", hint: "Bir tedarikçi feed'i seç → o feed'den türeyen TÜM satış kartlarını tek seferde ekle", convertible: false },
   { key: "sold", label: "Yayında Olanlar", hint: "Bir kanalda yayında olan satış kartları", convertible: false },
   { key: "manual", label: "Manuel Ürünler", hint: "Feed'siz, elle açılmış ürünler", convertible: false },
   { key: "pool", label: "Bekleme Havuzu", hint: "Feed'lerden gelen ham ürünler — eklendiğinde karta çevrilir", convertible: true },
@@ -224,13 +226,28 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
   const [marginType, setMarginType] = React.useState<"percent" | "fixed">("percent");
   const [marginValue, setMarginValue] = React.useState("10");
   const [adding, setAdding] = React.useState(false);
+  // "Feed'den Ekle" sekmesi durumu.
+  const [feedOpts, setFeedOpts] = React.useState<ExportFeedPickOption[] | null>(null);
+  const [feedId, setFeedId] = React.useState("");
   const meta = PICK_TABS.find((t) => t.key === tab)!;
+  const selectedFeed = feedOpts?.find((f) => f.id === feedId) ?? null;
 
   // Sekme değişince seçimi ve aramayı sıfırla (id uzayları farklı: msc/feed_product/supplier_product).
-  React.useEffect(() => { if (open) { setSelected(new Set()); setSearch(""); } }, [open, tab]);
+  React.useEffect(() => { if (open) { setSelected(new Set()); setSearch(""); setFeedId(""); } }, [open, tab]);
+  // Modal kapanınca feed listesini boşalt → tekrar açılışta güncel ürün sayılarıyla yeniden yüklensin.
+  React.useEffect(() => { if (!open) setFeedOpts(null); }, [open]);
+
+  // "Feed'den Ekle" açıldığında feed listesini (bir kez) yükle. ignore guard: modal fetch bitmeden kapanırsa
+  // geç gelen sonuç, kapanışta yapılan temizliği EZMESİN (yoksa sonraki açılış bayat sayıları gösterirdi).
+  React.useEffect(() => {
+    if (!open || tab !== "feed" || feedOpts !== null) return;
+    let ignore = false;
+    listExportFeedSourcesAction().then((r) => { if (!ignore) setFeedOpts(r); }).catch(() => { if (!ignore) setFeedOpts([]); });
+    return () => { ignore = true; };
+  }, [open, tab, feedOpts]);
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open || tab === "feed") return; // feed sekmesi ürün araması yapmaz
     setLoading(true);
     const t = setTimeout(() => {
       const p = tab === "sold" ? searchMscAction(search, "sold")
@@ -263,6 +280,17 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
     onAdded();
   };
 
+  const addFeed = async () => {
+    if (!feedId) { toast.error("Feed seçin."); return; }
+    setAdding(true);
+    const mv = parseFloat(marginValue) || 0;
+    const r = await addFeedProductsAction(exportId, feedId, marginType, mv);
+    setAdding(false);
+    if (!r.ok) { toast.error(r.error); return; }
+    toast.success(`${r.added} ürün eklendi — marj ${marginType === "percent" ? `%${mv}` : `₺${mv}`}`);
+    onAdded();
+  };
+
   return (
     <Modal open={open} onClose={onClose} title="XML'e Ürün Ekle" className="max-w-4xl">
       <div className="space-y-3">
@@ -276,51 +304,97 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
         </div>
         <p className="text-xs text-muted-foreground">{meta.hint}</p>
 
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-52 flex-1">
-            <Label className="mb-1 block text-xs">Ürün Ara</Label>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-              <Input className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ürün adı…" />
+        {tab === "feed" ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-52 flex-1">
+                <Label className="mb-1 block text-xs">Feed</Label>
+                {feedOpts === null ? (
+                  <div className="flex h-9 items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Feed&apos;ler yükleniyor…</div>
+                ) : feedOpts.length === 0 ? (
+                  <p className="py-2 text-sm text-muted-foreground">Hiç feed bulunamadı.</p>
+                ) : (
+                  <select className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm" value={feedId} onChange={(e) => setFeedId(e.target.value)}>
+                    <option value="">Feed seçin…</option>
+                    {feedOpts.map((f) => (
+                      <option key={f.id} value={f.id}>{f.name}{f.supplierName ? ` · ${f.supplierName}` : ""} ({f.productCount.toLocaleString("tr-TR")} ürün)</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div>
+                <Label className="mb-1 block text-xs">Ekstra Kâr Marjı</Label>
+                <div className="flex items-center gap-1.5">
+                  <select className={selCls} value={marginType} onChange={(e) => setMarginType(e.target.value as "percent" | "fixed")}>
+                    <option value="percent">Yüzde (%)</option>
+                    <option value="fixed">Sabit (₺)</option>
+                  </select>
+                  <Input className="h-8 w-24 tabular-nums" type="number" step="0.01" value={marginValue} onChange={(e) => setMarginValue(e.target.value)} />
+                </div>
+              </div>
+              <Button onClick={addFeed} disabled={adding || !feedId || (selectedFeed?.productCount ?? 0) === 0}>
+                {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                {selectedFeed && selectedFeed.productCount > 0 ? `${selectedFeed.productCount.toLocaleString("tr-TR")} Ürünü Ekle` : "Tüm Ürünleri Ekle"}
+              </Button>
             </div>
+            {selectedFeed && selectedFeed.productCount === 0 && (
+              <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                Bu feed&apos;den henüz satış kartı türememiş. Ham ürünler <strong>Bekleme Havuzu</strong> sekmesinden eklenebilir (eklenince karta çevrilir).
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Seçilen feed&apos;den <strong>karta çevrilmiş</strong> tüm satış kartları XML&apos;e eklenir (belirtilen marjla). Aynı ürün tekrar eklenirse marjı güncellenir; stok bitince XML&apos;den otomatik düşer. Ham/çevrilmemiş ürünler için &quot;Bekleme Havuzu&quot; sekmesini kullanın.
+            </p>
           </div>
-          <div>
-            <Label className="mb-1 block text-xs">Ekstra Kâr Marjı</Label>
-            <div className="flex items-center gap-1.5">
-              <select className={selCls} value={marginType} onChange={(e) => setMarginType(e.target.value as "percent" | "fixed")}>
-                <option value="percent">Yüzde (%)</option>
-                <option value="fixed">Sabit (₺)</option>
-              </select>
-              <Input className="h-8 w-24 tabular-nums" type="number" step="0.01" value={marginValue} onChange={(e) => setMarginValue(e.target.value)} />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="min-w-52 flex-1">
+                <Label className="mb-1 block text-xs">Ürün Ara</Label>
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+                  <Input className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ürün adı…" />
+                </div>
+              </div>
+              <div>
+                <Label className="mb-1 block text-xs">Ekstra Kâr Marjı</Label>
+                <div className="flex items-center gap-1.5">
+                  <select className={selCls} value={marginType} onChange={(e) => setMarginType(e.target.value as "percent" | "fixed")}>
+                    <option value="percent">Yüzde (%)</option>
+                    <option value="fixed">Sabit (₺)</option>
+                  </select>
+                  <Input className="h-8 w-24 tabular-nums" type="number" step="0.01" value={marginValue} onChange={(e) => setMarginValue(e.target.value)} />
+                </div>
+              </div>
+              <Button onClick={add} disabled={adding || selected.size === 0}>
+                {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {selected.size > 0 ? `${selected.size} Ürünü Ekle` : "Ekle"}
+              </Button>
             </div>
-          </div>
-          <Button onClick={add} disabled={adding || selected.size === 0}>
-            {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {selected.size > 0 ? `${selected.size} Ürünü Ekle` : "Ekle"}
-          </Button>
-        </div>
 
-        <div className="max-h-[26rem] overflow-y-auto rounded-lg border">
-          {loading ? (
-            <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
-          ) : rows.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">Sonuç yok.</p>
-          ) : (
-            <div className="divide-y">
-              {rows.map((r) => (
-                <label key={r.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent/40">
-                  <input type="checkbox" className="size-4 accent-primary" checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.name ?? "—"}</span>
-                  {meta.convertible && r.converted && <Badge variant="outline" className="shrink-0">kartta var</Badge>}
-                  <span className="shrink-0 text-xs text-muted-foreground">{r.sku ?? "—"} · {r.brand ?? "—"} · stok {r.stock ?? 0}</span>
-                </label>
-              ))}
+            <div className="max-h-[26rem] overflow-y-auto rounded-lg border">
+              {loading ? (
+                <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
+              ) : rows.length === 0 ? (
+                <p className="py-10 text-center text-sm text-muted-foreground">Sonuç yok.</p>
+              ) : (
+                <div className="divide-y">
+                  {rows.map((r) => (
+                    <label key={r.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-accent/40">
+                      <input type="checkbox" className="size-4 accent-primary" checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.name ?? "—"}</span>
+                      {meta.convertible && r.converted && <Badge variant="outline" className="shrink-0">kartta var</Badge>}
+                      <span className="shrink-0 text-xs text-muted-foreground">{r.sku ?? "—"} · {r.brand ?? "—"} · stok {r.stock ?? 0}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {total} sonuç (ilk 20 gösterilir — daraltmak için arayın). Aynı ürünü tekrar eklerseniz marjı güncellenir.
-          {meta.convertible && " Stok bitince ürün XML'den otomatik düşer."}
-        </p>
+            <p className="text-xs text-muted-foreground">
+              {total} sonuç (ilk 20 gösterilir — daraltmak için arayın). Aynı ürünü tekrar eklerseniz marjı güncellenir.
+              {meta.convertible && " Stok bitince ürün XML'den otomatik düşer."}
+            </p>
+          </>
+        )}
       </div>
     </Modal>
   );
