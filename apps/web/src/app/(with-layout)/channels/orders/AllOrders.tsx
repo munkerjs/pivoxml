@@ -574,10 +574,10 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
           <div className="overflow-hidden rounded-md border">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-                <tr><th className="px-3 py-1.5 font-medium">Ürün</th><th className="px-3 py-1.5 font-medium">SKU/Barkod</th><th className="px-3 py-1.5 text-right font-medium">Adet</th><th className="px-3 py-1.5 text-right font-medium">Birim</th><th className="px-3 py-1.5 text-right font-medium">Kâr</th></tr>
+                <tr><th className="px-3 py-1.5 font-medium">Ürün</th><th className="px-3 py-1.5 font-medium">SKU/Barkod</th><th className="px-3 py-1.5 text-right font-medium">Adet</th><th className="px-3 py-1.5 text-right font-medium">Birim</th><th className="px-3 py-1.5 text-right font-medium">Toplam</th><th className="px-3 py-1.5 text-right font-medium">Kâr</th></tr>
               </thead>
               <tbody>
-                {detail.items.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">Kalem yok.</td></tr>}
+                {detail.items.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-center text-muted-foreground">Kalem yok.</td></tr>}
                 {detail.items.map((it) => (
                   <tr key={it.id} className="border-t">
                     <td className="px-3 py-1.5">
@@ -588,6 +588,7 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
                     <td className="px-3 py-1.5 text-xs text-muted-foreground">{it.sku || it.barcode || "—"}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{it.quantity}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(it.unitPrice, detail.currency)}</td>
+                    <td className="px-3 py-1.5 text-right font-medium tabular-nums">{fmtMoney((parseFloat(String(it.unitPrice ?? "0")) || 0) * (Number(it.quantity) || 0), detail.currency)}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{it.lineProfit != null ? fmtMoney(it.lineProfit) : "—"}</td>
                   </tr>
                 ))}
