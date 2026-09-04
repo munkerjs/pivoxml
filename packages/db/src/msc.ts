@@ -960,6 +960,15 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
   });
 }
 
+/** Türk Lirası'nın feed'lerdeki yaygın gösterimlerini ("TL", "TRL", "₺", boş) "TRY"ye normalize eder;
+ *  başka döviz kodlarını (USD/EUR…) uppercase'leyip aynen döndürür. Amaç: "TL" para birimli feed ürünleri
+ *  YERLİ sayılsın (fxRate=1) — "yabancı ama kuru yok" diye kart açımında atlanmasın (skippedNoRate). */
+export function normalizeCurrency(cur?: string | null): string {
+  const c = (cur ?? "").trim().toUpperCase();
+  if (!c || c === "TL" || c === "TRY" || c === "TRL" || c === "TL." || c === "₺") return "TRY";
+  return c;
+}
+
 /**
  * Seçili havuz ürünlerini toplu MSC'ye çevirir (soru sormadan, mirasla).
  * Zaten MSC'si olanlar atlanır. Fiyat/stok kural bazlı canlı güncellenecek; taslak olarak published=true.
@@ -990,7 +999,7 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
     const skippedNoRate: string[] = [];
     const values = products.filter((p) => {
       if (done.has(p.id)) return false;
-      const foreign = !!p.currency && p.currency !== "TRY";
+      const foreign = normalizeCurrency(p.currency) !== "TRY"; // "TL"/"TRL"/₺ = yerli → yabancı sayılıp atlanmasın
       const conv = parseFloat(p.priceConverted ?? "");
       if (foreign && !(conv > 0)) { skippedNoRate.push(p.id); return false; }
       return true;
@@ -1000,13 +1009,14 @@ export async function bulkCreateMscFromProducts(tenantId: string, productIds: st
       const margin = feedMargin.get(p.feedId) ?? (supplierId ? supMargin.get(supplierId) ?? null : null) ?? null;
       const useDiscounts = feedDiscounts.get(p.feedId) ?? true;
       const price = parseFloat(p.price ?? ""), conv = parseFloat(p.priceConverted ?? "");
-      const foreign = !!p.currency && p.currency !== "TRY";
+      const cur = normalizeCurrency(p.currency);
+      const foreign = cur !== "TRY";
       const fxRate = foreign && price > 0 && conv > 0 ? (conv / price).toFixed(6) : "1";
       return {
         tenantId, feedId: p.feedId, supplierId, sourceFeedProductId: p.id,
         name: p.name || p.matchValue, sku: p.sku, barcode: p.gtin, modelNo: p.mpn, brand: p.brand, category: p.category,
         shortDescription: p.shortDescription, longDescription: p.description, published: true,
-        listPrice: p.price, costCurrency: p.currency || "TRY", fxRate,
+        listPrice: p.price, costCurrency: cur, fxRate,
         discount1: useDiscounts ? p.discount1 : null, discount2: useDiscounts ? p.discount2 : null, discount3: useDiscounts ? p.discount3 : null, discount4: useDiscounts ? p.discount4 : null, discount5: useDiscounts ? p.discount5 : null,
         supplierMargin: margin,
         // Hedef marj verildiyse kullanıcının kendi kâr değeri (marginValue) olarak set edilir; verilmezse boş kalır.
@@ -1141,14 +1151,15 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
     if (!margin && supplierId) { const [s] = await tx.select({ margin: sup.defaultProfitMargin }).from(sup).where(eq(sup.id, supplierId)).limit(1); margin = s?.margin ?? null; }
     const useDiscounts = feed?.discountsEnabled ?? true;
     const price = parseFloat(p.price ?? ""), conv = parseFloat(p.priceConverted ?? "");
-    const foreign = !!p.currency && p.currency !== "TRY";
+    const cur = normalizeCurrency(p.currency);
+    const foreign = cur !== "TRY"; // "TL"/"TRL"/₺ = yerli
     // FX GUARD (bkz. bulkCreateMscFromProducts): dövizli ama dönüşümü boş/0 ürünü bağlarsak fx_rate="1"
     // yazılır → kart maliyetin ~1/kur'una yayınlanır (zararına satış). Kur gelene dek bağlamayı reddet.
     if (foreign && !(conv > 0)) return { ok: false, error: `Bu ürünün ${p.currency} dönüşümü (price_converted) boş — bağlanırsa kart, kur "1" varsayılıp maliyetin ~1/kur'una yayınlanır (zararına satış). Feed yeniden çalışıp kur dolunca tekrar deneyin.` };
     const fxRate = foreign && price > 0 && conv > 0 ? (conv / price).toFixed(6) : "1";
     await tx.update(msc).set({
       feedId: p.feedId, supplierId, sourceFeedProductId: p.id,
-      listPrice: p.price, costCurrency: p.currency || "TRY", fxRate, supplierMargin: margin,
+      listPrice: p.price, costCurrency: cur, fxRate, supplierMargin: margin,
       discount1: useDiscounts ? p.discount1 : null, discount2: useDiscounts ? p.discount2 : null, discount3: useDiscounts ? p.discount3 : null, discount4: useDiscounts ? p.discount4 : null, discount5: useDiscounts ? p.discount5 : null,
       vatRate: p.vat, stock: p.stock ?? 0, maxStock: p.stock ?? 1, orderIncrement: p.minOrder ?? 1,
       updatedAt: new Date(),

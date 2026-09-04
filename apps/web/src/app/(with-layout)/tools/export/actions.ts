@@ -273,7 +273,9 @@ export async function addAllMatchingAction(
       }
       // bulkCreateMscFromProducts satır başına ~43 kolon → tek insert'te 65535 bind-param sınırı; 1000'lik gruplar (auto-stock ile aynı).
       for (let i = 0; i < poolIds.length; i += 1000) await bulkCreateMscFromProducts(tid, poolIds.slice(i, i + 1000));
-      const added = await addMscIds(await listMscIdsBySourceProducts(tid, poolIds));
+      const mscIds = await listMscIdsBySourceProducts(tid, poolIds);
+      if (!mscIds.length) return { ok: false, error: "Eşleşen ürünler karta çevrilemedi (dövizli ürünlerde kur bekleniyor olabilir) — XML'e ürün eklenmedi." };
+      const added = await addMscIds(mscIds);
       return { ok: true, added, capped: total > ADD_ALL_CAP };
     }
     if (tab === "shop") {
@@ -288,6 +290,7 @@ export async function addAllMatchingAction(
       }
       const mscIds: string[] = [];
       for (const id of shopIds) { try { const r = await takeIntoCatalog(tid, id); mscIds.push(r.mscId); } catch { /* atla */ } }
+      if (!mscIds.length) return { ok: false, error: "Eşleşen dükkan ürünleri kataloğa alınamadı — XML'e ürün eklenmedi." };
       const added = await addMscIds(mscIds);
       return { ok: true, added, capped: total > ADD_ALL_CAP };
     }
