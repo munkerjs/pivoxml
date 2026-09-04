@@ -137,22 +137,25 @@ export async function removeItemsAction(exportId: string, itemIds: string[]): Pr
 export interface MscPickRow { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null }
 export type MscPickFilter = "all" | "sold" | "manual";
 
-/** Ürün seçici — MSC araması. filter: 'sold' = yayında olanlar, 'manual' = manuel ürünler. */
-export async function searchMscAction(search: string, filter: MscPickFilter = "all", pageIndex = 0): Promise<{ rows: MscPickRow[]; total: number }> {
+/** Ürün seçici — MSC araması. filter: 'sold' = yayında olanlar, 'manual' = manuel ürünler. feedId: feed filtresi. */
+export async function searchMscAction(search: string, filter: MscPickFilter = "all", feedId?: string, pageIndex = 0): Promise<{ rows: MscPickRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  const filters = filter === "sold" ? { sold: "yes" as const } : filter === "manual" ? { source: "manual" as const } : undefined;
-  const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex, pageSize: 20, search: search || undefined, filters });
+  const filters = {
+    ...(filter === "sold" ? { sold: "yes" as const } : filter === "manual" ? { source: "manual" as const } : {}),
+    ...(feedId ? { feedId } : {}),
+  };
+  const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex, pageSize: 20, search: search || undefined, filters: Object.keys(filters).length ? filters : undefined });
   return { rows: rows.map((m) => ({ id: m.id, name: m.name, sku: m.sku, brand: m.brand, stock: m.stock })), total };
 }
 
 export interface PoolPickRow { id: string; name: string | null; sku: string | null; brand: string | null; stock: number | null; converted: boolean }
 
-/** Ürün seçici — Bekleme Havuzu sekmesi: tedarikçi feed'lerinden gelen ham ürünler. */
-export async function searchPoolAction(search: string, pageIndex = 0): Promise<{ rows: PoolPickRow[]; total: number }> {
+/** Ürün seçici — Bekleme Havuzu sekmesi: tedarikçi feed'lerinden gelen ham ürünler. feedId: feed filtresi. */
+export async function searchPoolAction(search: string, feedId?: string, pageIndex = 0): Promise<{ rows: PoolPickRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  const { rows, total } = await listAllFeedProductsPage(tid, { pageIndex, pageSize: 20, search: search || undefined });
+  const { rows, total } = await listAllFeedProductsPage(tid, { pageIndex, pageSize: 20, search: search || undefined, filters: feedId ? { feedId } : undefined });
   return {
     rows: rows.map((p) => ({ id: p.id, name: p.name, sku: p.sku, brand: p.brand, stock: p.stock, converted: !!p.mscId })),
     total,
@@ -233,6 +236,71 @@ export async function addFeedProductsAction(
       added += await addExportItems(tid, exportId, chunk.map((mscId) => ({ mscId, marginType, marginValue })));
     }
     return { ok: true, added };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+const ADD_ALL_CAP = 20000; // "Eşleşenlerin tümü" üst sınırı — aşımda uyarılır
+
+/** Aktif filtreye (sekme + arama + feed) uyan TÜM ürünleri tek seferde XML'e ekler. pool/shop sekmelerinde
+ *  önce karta çevirir (plan limiti kontrol edilir), sold/manual'da mevcut MSC'leri ekler. Idempotent, parça
+ *  parça yazar. capped=true → eşleşme üst sınırı aştı, ilk ADD_ALL_CAP eklendi. */
+export async function addAllMatchingAction(
+  exportId: string, tab: "sold" | "manual" | "pool" | "shop",
+  filter: { search?: string; feedId?: string },
+  marginType: "percent" | "fixed", marginValue: number,
+): Promise<R<{ added: number; capped: boolean }>> {
+  const tid = await currentTenantId();
+  if (!tid) return NO_SESSION;
+  const search = filter.search?.trim() || undefined;
+  const feedId = filter.feedId || undefined;
+  const addMscIds = async (mscIds: string[]): Promise<number> => {
+    let added = 0;
+    for (let i = 0; i < mscIds.length; i += 2000) {
+      added += await addExportItems(tid, exportId, mscIds.slice(i, i + 2000).map((mscId) => ({ mscId, marginType, marginValue })));
+    }
+    return added;
+  };
+  try {
+    if (tab === "pool") {
+      const { rows, total } = await listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: ADD_ALL_CAP, search, filters: feedId ? { feedId } : undefined });
+      const poolIds = rows.map((r) => r.id);
+      if (!poolIds.length) return { ok: false, error: "Eşleşen ürün yok." };
+      // Plan limiti GERÇEK tavan olarak: adding = karta çevrilecek YENİ ürün (zaten MSC'si olanlar hariç).
+      const newCount = rows.filter((r) => !r.mscId).length;
+      if (newCount > 0) {
+        const lim = await limitBlock(tid, "maxMscCards", () => countMscCards(tid), "satış kartı", newCount);
+        if (lim) return { ok: false, error: lim };
+      }
+      // bulkCreateMscFromProducts satır başına ~43 kolon → tek insert'te 65535 bind-param sınırı; 1000'lik gruplar (auto-stock ile aynı).
+      for (let i = 0; i < poolIds.length; i += 1000) await bulkCreateMscFromProducts(tid, poolIds.slice(i, i + 1000));
+      const added = await addMscIds(await listMscIdsBySourceProducts(tid, poolIds));
+      return { ok: true, added, capped: total > ADD_ALL_CAP };
+    }
+    if (tab === "shop") {
+      const { rows, total } = await listAllShopProducts(tid, 0, ADD_ALL_CAP, { search });
+      const shopIds = rows.map((r) => r.id);
+      if (!shopIds.length) return { ok: false, error: "Eşleşen ürün yok." };
+      // adding = gerçekten YENİ kart açacaklar (zaten MSC'ye bağlı ya da barkodla kataloğa eşleşenler hariç).
+      const newCount = rows.filter((r) => !r.mscId && !r.catalogMscId).length;
+      if (newCount > 0) {
+        const lim = await limitBlock(tid, "maxMscCards", () => countMscCards(tid), "satış kartı", newCount);
+        if (lim) return { ok: false, error: lim };
+      }
+      const mscIds: string[] = [];
+      for (const id of shopIds) { try { const r = await takeIntoCatalog(tid, id); mscIds.push(r.mscId); } catch { /* atla */ } }
+      const added = await addMscIds(mscIds);
+      return { ok: true, added, capped: total > ADD_ALL_CAP };
+    }
+    // sold / manual — mevcut MSC'ler
+    const filters = {
+      ...(tab === "sold" ? { sold: "yes" as const } : { source: "manual" as const }),
+      ...(feedId ? { feedId } : {}),
+    };
+    const { rows, total } = await listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: ADD_ALL_CAP, search, filters });
+    const mscIds = rows.map((m) => m.id);
+    if (!mscIds.length) return { ok: false, error: "Eşleşen ürün yok." };
+    const added = await addMscIds(mscIds);
+    return { ok: true, added, capped: total > ADD_ALL_CAP };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 

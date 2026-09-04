@@ -21,7 +21,7 @@ import {
   fetchExportItems, addItemsAction, updateItemMarginAction, removeItemsAction,
   generateNowAction, searchMscAction, searchPoolAction, addPoolItemsAction,
   searchShopProductsAction, addShopItemsAction, rotateTokenAction, previewXmlAction,
-  listExportFeedSourcesAction, addFeedProductsAction,
+  listExportFeedSourcesAction, addFeedProductsAction, addAllMatchingAction,
 } from "../actions";
 
 const selCls = "h-8 rounded-md border border-input bg-transparent px-2 text-sm";
@@ -226,38 +226,41 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
   const [marginType, setMarginType] = React.useState<"percent" | "fixed">("percent");
   const [marginValue, setMarginValue] = React.useState("10");
   const [adding, setAdding] = React.useState(false);
-  // "Feed'den Ekle" sekmesi durumu.
+  // Feed durumu: feedId = "Feed'den Ekle" sekmesi seçimi; feedFilter = Yayında/Havuz sekmelerindeki feed filtresi.
   const [feedOpts, setFeedOpts] = React.useState<ExportFeedPickOption[] | null>(null);
   const [feedId, setFeedId] = React.useState("");
+  const [feedFilter, setFeedFilter] = React.useState("");
   const meta = PICK_TABS.find((t) => t.key === tab)!;
   const selectedFeed = feedOpts?.find((f) => f.id === feedId) ?? null;
+  const hasFeedFilter = tab === "sold" || tab === "pool"; // yalnız feed'e bağlı sekmelerde filtre
 
   // Sekme değişince seçimi ve aramayı sıfırla (id uzayları farklı: msc/feed_product/supplier_product).
-  React.useEffect(() => { if (open) { setSelected(new Set()); setSearch(""); setFeedId(""); } }, [open, tab]);
+  React.useEffect(() => { if (open) { setSelected(new Set()); setSearch(""); setFeedId(""); setFeedFilter(""); } }, [open, tab]);
   // Modal kapanınca feed listesini boşalt → tekrar açılışta güncel ürün sayılarıyla yeniden yüklensin.
   React.useEffect(() => { if (!open) setFeedOpts(null); }, [open]);
 
-  // "Feed'den Ekle" açıldığında feed listesini (bir kez) yükle. ignore guard: modal fetch bitmeden kapanırsa
-  // geç gelen sonuç, kapanışta yapılan temizliği EZMESİN (yoksa sonraki açılış bayat sayıları gösterirdi).
+  // Modal açılınca feed listesini (bir kez) yükle — hem "Feed'den Ekle" sekmesi hem feed filtresi kullanır.
+  // ignore guard: fetch bitmeden kapanırsa geç gelen sonuç, kapanış temizliğini EZMESİN (bayat sayı olmasın).
   React.useEffect(() => {
-    if (!open || tab !== "feed" || feedOpts !== null) return;
+    if (!open || feedOpts !== null) return;
     let ignore = false;
     listExportFeedSourcesAction().then((r) => { if (!ignore) setFeedOpts(r); }).catch(() => { if (!ignore) setFeedOpts([]); });
     return () => { ignore = true; };
-  }, [open, tab, feedOpts]);
+  }, [open, feedOpts]);
 
   React.useEffect(() => {
     if (!open || tab === "feed") return; // feed sekmesi ürün araması yapmaz
     setLoading(true);
+    const ff = hasFeedFilter ? (feedFilter || undefined) : undefined;
     const t = setTimeout(() => {
-      const p = tab === "sold" ? searchMscAction(search, "sold")
+      const p = tab === "sold" ? searchMscAction(search, "sold", ff)
         : tab === "manual" ? searchMscAction(search, "manual")
-        : tab === "pool" ? searchPoolAction(search)
+        : tab === "pool" ? searchPoolAction(search, ff)
         : searchShopProductsAction(search);
       p.then((r) => { setRows(r.rows as PickItem[]); setTotal(r.total); }).finally(() => setLoading(false));
     }, 300);
     return () => clearTimeout(t);
-  }, [open, search, tab]);
+  }, [open, search, tab, feedFilter, hasFeedFilter]);
 
   const toggle = (id: string) => setSelected((s) => {
     const n = new Set(s);
@@ -288,6 +291,20 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
     setAdding(false);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success(`${r.added} ürün eklendi — marj ${marginType === "percent" ? `%${mv}` : `₺${mv}`}`);
+    onAdded();
+  };
+
+  // Aktif filtreye (arama + feed) uyan TÜM ürünleri ekle — sayfadaki 20 ile sınırlı değil.
+  const addAll = async () => {
+    if (tab === "feed") return;
+    setAdding(true);
+    const mv = parseFloat(marginValue) || 0;
+    const r = await addAllMatchingAction(exportId, tab, { search: search || undefined, feedId: hasFeedFilter ? (feedFilter || undefined) : undefined }, marginType, mv);
+    setAdding(false);
+    if (!r.ok) { toast.error(r.error); return; }
+    if (r.capped) toast.warning("Eşleşme üst sınıra dayandı — bir kısmı eklendi. Filtreyi daraltıp tekrar deneyin.");
+    toast.success(`${r.added} ürün eklendi${meta.convertible ? " (karta çevrildi)" : ""} — marj ${marginType === "percent" ? `%${mv}` : `₺${mv}`}`);
+    setSelected(new Set());
     onAdded();
   };
 
@@ -356,6 +373,17 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
                   <Input className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Ürün adı…" />
                 </div>
               </div>
+              {hasFeedFilter && (
+                <div>
+                  <Label className="mb-1 block text-xs">Feed</Label>
+                  <select className={`${selCls} min-w-44`} value={feedFilter} onChange={(e) => setFeedFilter(e.target.value)} disabled={feedOpts === null}>
+                    <option value="">Tüm feed&apos;ler</option>
+                    {(feedOpts ?? []).map((f) => (
+                      <option key={f.id} value={f.id}>{f.name}{f.supplierName ? ` · ${f.supplierName}` : ""}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div>
                 <Label className="mb-1 block text-xs">Ekstra Kâr Marjı</Label>
                 <div className="flex items-center gap-1.5">
@@ -367,7 +395,10 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
                 </div>
               </div>
               <Button onClick={add} disabled={adding || selected.size === 0}>
-                {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {selected.size > 0 ? `${selected.size} Ürünü Ekle` : "Ekle"}
+                {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {selected.size > 0 ? `${selected.size} Ürünü Ekle` : "Seç & Ekle"}
+              </Button>
+              <Button variant="outline" onClick={addAll} disabled={adding || total === 0} title="Aramaya + feed filtresine uyan TÜM ürünleri ekle (sayfadaki 20 ile sınırlı değil)">
+                {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Eşleşen tümünü ekle{total > 0 ? ` (${total.toLocaleString("tr-TR")})` : ""}
               </Button>
             </div>
 
@@ -390,7 +421,7 @@ function ProductPicker({ open, onClose, exportId, onAdded }: {
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              {total} sonuç (ilk 20 gösterilir — daraltmak için arayın). Aynı ürünü tekrar eklerseniz marjı güncellenir.
+              {total.toLocaleString("tr-TR")} sonuç (ilk 20 gösterilir). Tek tek seçip <strong>Seç &amp; Ekle</strong> ya da{hasFeedFilter ? " feed/arama ile daraltıp" : " arama ile daraltıp"} <strong>Eşleşen tümünü ekle</strong> ile hepsini bir kerede ekleyin. Aynı ürünü tekrar eklerseniz marjı güncellenir.
               {meta.convertible && " Stok bitince ürün XML'den otomatik düşer."}
             </p>
           </>
