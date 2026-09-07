@@ -21,4 +21,6 @@ export const channelSyncLogs = pgTable("channel_sync_logs", {
 }, (t) => ({
   chanIdx: index("sync_logs_channel_idx").on(t.channelId, t.createdAt),
   tenantIdx: index("sync_logs_tenant_idx").on(t.tenantId),
+  // "Sırada Bekleyenler" son-hata alt-sorgusu: (channel_id, msc_id, action) + created_at → tek probe (migration 0140).
+  chanMscActionIdx: index("sync_logs_channel_msc_action_idx").on(t.channelId, t.mscId, t.action, t.createdAt),
 }));

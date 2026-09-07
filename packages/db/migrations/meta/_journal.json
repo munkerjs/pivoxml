@@ -981,6 +981,13 @@
 			"when": 1784001504000,
 			"tag": "0139_pricing_rule_channels",
 			"breakpoints": true
+		},
+		{
+			"idx": 140,
+			"version": "7",
+			"when": 1784001505000,
+			"tag": "0140_sync_logs_msc_idx",
+			"breakpoints": true
 		}
 	]
 }

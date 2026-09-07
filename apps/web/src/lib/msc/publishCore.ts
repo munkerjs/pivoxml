@@ -417,19 +417,27 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             }
           }
         }
-      } else if (r.status === 404) {
-        // 404 İKİ ayrı şey olabilir: (a) ÜRÜN sitede silinmiş (woocommerce_rest_product_invalid_id /
-        // rest_post_invalid_id) → yayından düşür; (b) SİTE-GENELİ 404 (rest_no_route: WooCommerce eklentisi
-        // devre-dışı / REST route bozuk) → GEÇİCİ. Gövdedeki hata koduna bakmadan koşulsuz draft'lamak,
-        // eklenti birkaç dakika kapalıyken o turda senkronlanan TÜM katalogu yayından düşürürdü (wooProductId
-        // null → sonraki senkron atlar → kendiliğinden geri gelmez). Ürün-düzeyi değilse → backoff'la beklet,
-        // wooProductId'yi KORU, draft'lama (feed tarafındaki katalog-silme guard'ıyla simetrik).
-        const eb404 = await r.text().catch(() => "");
-        const productLevel = /woocommerce_rest_product_invalid_id|rest_post_invalid_id/.test(eb404);
-        if (productLevel) { await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
-        else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo 404 (site-geneli? WooCommerce REST route yok) — yayın korundu, yeniden denenecek: ${eb404.replace(/\s+/g, " ").slice(0, 160)}` }]).catch(() => {}); }
+      } else {
+        // Hata gövdesindeki KODA bak (status'a DEĞİL): ürün sitede silinmişse WooCommerce sürüme göre 404 VEYA
+        // 400 döndürüyor (faksfotokopi 400 + woocommerce_rest_product_invalid_id) — status'a bakan eski kod bunu
+        // kaçırıp sonsuza dek yeniden deniyordu (14-17 deneme). Batch yolu (processWooBatchResults) zaten koda
+        // bakıyor; tekli PUT da aynı davranmalı.
+        const eb = await r.text().catch(() => "");
+        const productMissing = /woocommerce_rest_product_invalid_id|rest_post_invalid_id/.test(eb);
+        if (productMissing) {
+          // (a) ÜRÜN sitede silinmiş → yayından düşür (draft + wooProductId null) → sonsuz "Geçersiz kimlik" biter.
+          await handleSiteNotFound(tid, pub, mscId, msc.sku ?? String(pub.wooProductId), msc.name ?? "", "WooCommerce");
+          await clearPublicationPending(tid, pub.id, pend).catch(() => {});
+        } else if (r.status === 404) {
+          // (b) SİTE-GENELİ 404 (rest_no_route: WooCommerce eklentisi devre-dışı / REST route bozuk) → GEÇİCİ.
+          // Koşulsuz draft'lamak, eklenti kapalıyken TÜM katalogu düşürürdü → wooProductId'yi KORU, backoff'la beklet.
+          failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {});
+          await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo 404 (site-geneli? WooCommerce REST route yok) — yayın korundu, yeniden denenecek: ${eb.replace(/\s+/g, " ").slice(0, 160)}` }]).catch(() => {});
+        } else {
+          failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {});
+          await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}: ${eb.replace(/\s+/g, " ").slice(0, 220)}` }]).catch(() => {});
+        }
       }
-      else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); const eb = await r.text().catch(() => ""); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo PUT ${r.status}: ${eb.replace(/\s+/g, " ").slice(0, 220)}` }]).catch(() => {}); }
     } catch (e) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? "", action: "error", source, note: (e as Error).message }]).catch(() => {}); }
   }
   return { ok: true, updated, failed, checked: pubs.length, changed: changedCount, name: productName };

@@ -96,7 +96,14 @@ function PendingQueue({ live, feedId, channelId }: { live: boolean; feedId?: str
                       {fields.map((f) => <Badge key={f} variant="outline">{f}</Badge>)}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-1.5"><Badge variant={eta.variant}>{eta.label}</Badge></td>
+                  <td className="px-3 py-1.5">
+                    <Badge variant={eta.variant}>{eta.label}</Badge>
+                    {r.syncAttempts > 0 && r.lastError && (
+                      <div title={r.lastError} className="mt-0.5 max-w-[260px] truncate text-[11px] text-destructive">
+                        {r.lastError}
+                      </div>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-3 py-1.5 text-xs text-muted-foreground">{r.pendingAt ? timeAgo(r.pendingAt) : "ilk yayın bekliyor"}</td>
                 </tr>
               );

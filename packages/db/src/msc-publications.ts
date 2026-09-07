@@ -439,6 +439,8 @@ export interface PendingSyncQueueRow {
   channelName: string; channelType: string;
   pendingAt: Date | null; pendingFields: string[] | null;
   syncAttempts: number; lastSyncAttemptAt: Date | null;
+  /** Son başarısız denemenin nedeni (channel_sync_logs'tan; yalnız syncAttempts>0 ise) → UI "neden bekliyor" gösterir. */
+  lastError: string | null;
 }
 
 /**
@@ -454,6 +456,12 @@ export async function listPendingSyncQueue(tenantId: string, opts: { limit?: num
       channelName: schema.channels.name, channelType: schema.channels.type,
       pendingAt: p.pendingAt, pendingFields: p.pendingFields,
       syncAttempts: p.syncAttempts, lastSyncAttemptAt: p.lastSyncAttemptAt,
+      // Denemesi olan yayınlar için son hata notu (channel_sync_logs). RLS + channel_id/msc_id ile scoped.
+      lastError: sql<string | null>`case when ${p.syncAttempts} > 0 then (
+        select l.note from channel_sync_logs l
+        where l.channel_id = ${p.channelId} and l.msc_id = ${p.mscId} and l.action = 'error'
+        order by l.created_at desc limit 1
+      ) else null end`,
     })
       .from(p)
       .innerJoin(schema.masterStockCards, eq(schema.masterStockCards.id, p.mscId))
