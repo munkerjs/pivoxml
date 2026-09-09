@@ -3,13 +3,17 @@ import { tenants } from "./foundation";
 import { suppliers } from "./app";
 
 /** "Varyanta böl": bir ürün düğümündeki renk/beden satırlarını AYRI havuz ürünlerine patlatma ayarı.
- *  enabled kapalıysa (varsayılan) düğüm başına tek ürün (eski davranış). listPath = tekrarlayan varyant
- *  düğümünün yolu (ör. "variants.variant"); stockPath = varyant içindeki stok alanı (ör. "quantity");
- *  sizeLabel = SKU son-ekine giren eksen etiketi (ör. "Beden"); colorLabel = ada eklenirken başlığı büyütülen
- *  eksen (ör. "Renk"). Ad = ürün adı + eksen değerleri; SKU = productCode + "_" + beden. */
+ *  Tüm yollar feed'den SEÇİLEBİLİR (XmlExplorer). listPath = tekrarlayan varyant düğümü (ürün düğümüne göreli,
+ *  ör. "variants.variant"). colorPath/sizePath/stockPath = varyant düğümüne GÖRELİ alan yolları (ör. kardelen
+ *  self-describing yapısında "value1"/"value2"/"quantity"; doğrudan-alanlı feed'de "color"/"size"/"stock").
+ *  colorPath/sizePath BOŞSA motor eski self-describing (nameN/valueN) çözümüne düşer: sizeLabel/colorLabel
+ *  etiketleriyle eksen bulur (geriye-uyum + tutarsız sıralı feed'lerde dayanıklılık).
+ *  Ad = ürün adı + Renk(başlık büyük) + Beden(verbatim); SKU = matchValue + "_" + Beden. */
 export interface VariantSplitConfig {
   enabled: boolean;
   listPath: string;
+  colorPath?: string;
+  sizePath?: string;
   stockPath: string;
   sizeLabel?: string;
   colorLabel?: string;

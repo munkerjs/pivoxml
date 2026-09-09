@@ -75,13 +75,16 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     fxXmlGbpAttr: str("fxXmlGbpAttr"),
     scheduleStatus: formData.get("scheduleStatus") === "on",
     cronExpr: cron === "manual" ? (cronManual || null) : (cron || null),
-    // Varyanta böl: enabled=false olsa da yollar korunur (tekrar açınca kaybolmasın).
+    // Varyanta böl: enabled=false olsa da yollar korunur (tekrar açınca kaybolmasın). colorPath/sizePath
+    // feed'den seçilir (boşsa motor nameN='Renk'/'Beden' etiket-eşleşmesine düşer — geriye uyum).
     variantSplit: {
       enabled: formData.get("variantSplitEnabled") === "on",
       listPath: String(formData.get("variantSplitListPath") ?? "").trim() || "variants.variant",
+      colorPath: String(formData.get("variantSplitColorPath") ?? "").trim() || undefined,
+      sizePath: String(formData.get("variantSplitSizePath") ?? "").trim() || undefined,
       stockPath: String(formData.get("variantSplitStockPath") ?? "").trim() || "quantity",
-      sizeLabel: String(formData.get("variantSplitSizeLabel") ?? "").trim() || "Beden",
-      colorLabel: String(formData.get("variantSplitColorLabel") ?? "").trim() || "Renk",
+      sizeLabel: "Beden",
+      colorLabel: "Renk",
     },
   };
   if (id) {

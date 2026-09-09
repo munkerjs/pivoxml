@@ -24,6 +24,18 @@ function str(v: unknown): string {
   return "";
 }
 
+/** node içinde "a.b.c" yolundaki alt-değeri döndürür (dizi ise ilkini alır; leaf str'e indirger). */
+function getByPath(node: Record<string, unknown>, path: string): string {
+  let cur: unknown = node;
+  for (const key of path.split(".")) {
+    if (cur == null) return "";
+    if (Array.isArray(cur)) cur = cur[0];
+    if (cur == null || typeof cur !== "object") return "";
+    cur = (cur as Record<string, unknown>)[key];
+  }
+  return str(cur);
+}
+
 /** node içinde "a.b.c" yolundaki değeri diziye indirger (tek düğüm → tek elemanlı dizi). */
 function readList(node: Record<string, unknown>, path: string): Record<string, unknown>[] {
   let cur: unknown = node;
@@ -36,47 +48,41 @@ function readList(node: Record<string, unknown>, path: string): Record<string, u
   return arr.filter((x): x is Record<string, unknown> => x != null && typeof x === "object");
 }
 
-/** Bir varyant satırındaki eksenleri (name1/value1, name2/value2, …) toplar. */
-function extractAxes(v: Record<string, unknown>): { label: string; value: string }[] {
-  const axes: { label: string; value: string }[] = [];
-  for (let i = 1; i <= 10; i++) {
-    const value = str(v[`value${i}`]);
-    if (value) axes.push({ label: str(v[`name${i}`]), value });
+/** Bir eksenin değeri: önce doğrudan yol (colorPath/sizePath), yoksa self-describing (nameN/valueN) etiket eşleşmesi. */
+function resolveAxis(v: Record<string, unknown>, path: string | undefined, label: string | undefined): string {
+  if (path) return getByPath(v, path);
+  if (label) {
+    const want = norm(label);
+    for (let i = 1; i <= 10; i++) if (norm(str(v[`name${i}`])) === want) return str(v[`value${i}`]);
   }
-  return axes;
+  return "";
 }
 
 /**
  * Ürün düğümünü renk/beden varyantlarına böler. Kapalı / varyant yok / anlamlı bölünme yok → [base].
  * base: eşleştirmeden çıkan ürün. node: ham XML düğümü (varyant listesini buradan okur). cfg: feed ayarı.
+ * Eksen değerleri feed'den SEÇİLEN yollarla (colorPath/sizePath/stockPath) çözülür; yol boşsa etiket-eşleşmesi.
  */
 export function explodeVariants(base: FeedProductInput, node: Record<string, unknown>, cfg: VariantSplitConfig | null | undefined): FeedProductInput[] {
   if (!cfg?.enabled) return [base];
   const list = readList(node, cfg.listPath || DEF.listPath);
   if (list.length === 0) return [base];
-  const stockKey = cfg.stockPath || DEF.stockPath;
-  const sizeLabel = norm(cfg.sizeLabel || DEF.sizeLabel);
-  const colorLabel = norm(cfg.colorLabel || DEF.colorLabel);
+  const stockPath = cfg.stockPath || DEF.stockPath;
+  // Yol da etiket de yoksa varsayılan etiketlere (Renk/Beden) düş — kardelen self-describing yapısı çalışsın.
+  const colorLabel = cfg.colorPath ? undefined : (cfg.colorLabel || DEF.colorLabel);
+  const sizeLabel = cfg.sizePath ? undefined : (cfg.sizeLabel || DEF.sizeLabel);
 
   const out: FeedProductInput[] = [];
   const seen = new Set<string>();
   for (const v of list) {
-    const axes = extractAxes(v);
-    if (axes.length === 0) continue;
-    const sizeAxis = axes.find((a) => norm(a.label) === sizeLabel) ?? axes[axes.length - 1];
-    const sizeVal = sizeAxis && !isStd(sizeAxis.value) ? sizeAxis.value.trim() : "";
-    // Ad son-eki: renk ekseni başlığı büyütülür, diğerleri (beden) verbatim; STD/boş atılır.
-    const suffix = axes
-      .map((a) => {
-        const val = a.value.trim();
-        if (!val || isStd(val)) return "";
-        return norm(a.label) === colorLabel ? titleCaseTR(val) : val;
-      })
-      .filter(Boolean)
-      .join(" ");
-    // Stok: ana pipeline ile AYNI sayı ayrıştırması (numStrOrNull money=true → binlik/ondalık sezgisi);
-    // salt replace(",",".") "1.679" (=1679) gibi binlikli değerleri 1000× yanlış okurdu.
-    const stockStr = str(v[stockKey] ?? "");
+    const color = resolveAxis(v, cfg.colorPath, colorLabel).trim();
+    const sizeRaw = resolveAxis(v, cfg.sizePath, sizeLabel).trim();
+    if (!color && !sizeRaw) continue; // bu satırda ayırt edici eksen yok
+    const sizeVal = sizeRaw && !isStd(sizeRaw) ? sizeRaw : "";
+    // Ad son-eki: Renk başlığı büyütülür, Beden verbatim (XL, 2XL); STD/boş atılır.
+    const suffix = [color ? titleCaseTR(color) : "", sizeVal].filter(Boolean).join(" ");
+    // Stok: ana pipeline ile AYNI sayı ayrıştırması (numStrOrNull money=true → binlik/ondalık sezgisi).
+    const stockStr = getByPath(v, stockPath);
     const stockParsed = stockStr === "" ? null : numStrOrNull(stockStr, { money: true });
     const stock = stockParsed == null ? (base.stock ?? null) : (Math.trunc(Number(stockParsed)) || 0);
     const mv = sizeVal ? `${base.matchValue}_${sizeVal}` : base.matchValue;

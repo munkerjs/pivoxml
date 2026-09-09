@@ -71,4 +71,29 @@ describe("explodeVariants — renk/beden patlatma", () => {
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ name: "Royal Kışlık Pantolon Gri M", matchValue: "UKE011-003.060.GAB7/7_GRİ_M", stock: 46 });
   });
+
+  it("DOĞRUDAN yol modu (colorPath/sizePath): self-describing value1/value2 seçilebilir", () => {
+    const pathCfg: VariantSplitConfig = { enabled: true, listPath: "variants.variant", colorPath: "value1", sizePath: "value2", stockPath: "quantity" };
+    const out = explodeVariants(base(), { variants: { variant: [vr("GRİ", "XL", 47)] } }, pathCfg);
+    expect(out[0]).toMatchObject({ name: "Royal Kışlık Pantolon Gri XL", matchValue: "UKE011-003.060.GAB7/7_GRİ_XL", stock: 47 });
+  });
+
+  it("FARKLI feed yapısı: doğrudan <color>/<size>/<stock> alanları", () => {
+    const b = base({ matchValue: "ABC", sku: "ABC", name: "Tişört" });
+    const node = { variants: { variant: [
+      { color: "Kırmızı", size: "M", stock: "5" },
+      { color: "Kırmızı", size: "L", stock: "0" },
+    ] } };
+    const out = explodeVariants(b, node, { enabled: true, listPath: "variants.variant", colorPath: "color", sizePath: "size", stockPath: "stock" });
+    expect(out).toEqual([
+      expect.objectContaining({ name: "Tişört Kırmızı M", matchValue: "ABC_M", stock: 5 }),
+      expect.objectContaining({ name: "Tişört Kırmızı L", matchValue: "ABC_L", stock: 0 }),
+    ]);
+  });
+
+  it("yalnız beden (renk yok): ad = ürün + beden, colorPath boş", () => {
+    const b = base({ matchValue: "X", sku: "X", name: "Ürün" });
+    const out = explodeVariants(b, { variants: { variant: [{ size: "M", stock: "9" }] } }, { enabled: true, listPath: "variants.variant", sizePath: "size", stockPath: "stock" });
+    expect(out[0]).toMatchObject({ name: "Ürün M", matchValue: "X_M", stock: 9 });
+  });
 });

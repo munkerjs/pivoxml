@@ -53,6 +53,13 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
   const [fxSource, setFxSource] = useState<string>(feed?.fxSource ?? "tcmb");
   const [discountsOn, setDiscountsOn] = useState<boolean>(feed?.discountsEnabled ?? true);
   const [vsplit, setVsplit] = useState<boolean>(feed?.variantSplit?.enabled ?? false);
+  const [vsList, setVsList] = useState<string>(feed?.variantSplit?.listPath ?? "variants.variant");
+  const [vsColor, setVsColor] = useState<string>(feed?.variantSplit?.colorPath ?? "");
+  const [vsSize, setVsSize] = useState<string>(feed?.variantSplit?.sizePath ?? "");
+  const [vsStock, setVsStock] = useState<string>(feed?.variantSplit?.stockPath ?? "quantity");
+  // Seçilen yol ürün-düğümüne göreli gelir (ör. "variants.variant.value1"); varyant düğümü ön-ekini soyup
+  // varyant-göreli yola indir ("value1"). Böylece colorPath/sizePath/stockPath varyant içinde çözümlenir.
+  const relToVariant = (p: string) => (vsList && p.startsWith(vsList + ".") ? p.slice(vsList.length + 1) : p);
   const [numberFormat, setNumberFormat] = useState<NumberFormat>(feed?.numberFormat ?? "auto");
   const [preview, setPreview] = useState<NumberFormatPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -156,20 +163,34 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
                 <InfoTip text="Açıksa: bir ürün düğümündeki her renk+beden kombinasyonu havuzda AYRI ürün olur (ör. 'Royal… Gri XL', 'Royal… Lacivert M'), her biri kendi stoğuyla. Ad = ürün adı + Renk + Beden; SKU = ürün kodu + '_' + Beden. STD/tek beden → tek ürün kalır." />
               </Label>
             </div>
-            {/* Alanlar HER ZAMAN DOM'da (yalnız gizlenir) → anahtar kapalıyken kaydedince yollar KAYBOLMAZ. */}
-            <div hidden={!vsplit} className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="Varyant Düğümü Yolu" tip="Ürün içinde tekrar eden varyant düğümünün yolu (ürün düğümüne göreli). Kardelen: variants.variant">
-                <Input name="variantSplitListPath" defaultValue={feed?.variantSplit?.listPath ?? "variants.variant"} placeholder="variants.variant" />
-              </Field>
-              <Field label="Stok Alanı" tip="Varyant içindeki stok alanının adı. Kardelen: quantity">
-                <Input name="variantSplitStockPath" defaultValue={feed?.variantSplit?.stockPath ?? "quantity"} placeholder="quantity" />
-              </Field>
-              <Field label="Beden Ekseni Etiketi" tip="SKU son-ekine giren eksenin adı (nameN etiketiyle eşleşir). Kardelen: Beden">
-                <Input name="variantSplitSizeLabel" defaultValue={feed?.variantSplit?.sizeLabel ?? "Beden"} placeholder="Beden" />
-              </Field>
-              <Field label="Renk Ekseni Etiketi" tip="Ada eklenirken baş harfi büyütülen eksenin adı. Kardelen: Renk">
-                <Input name="variantSplitColorLabel" defaultValue={feed?.variantSplit?.colorLabel ?? "Renk"} placeholder="Renk" />
-              </Field>
+            {/* Alanlar HER ZAMAN DOM'da (yalnız gizlenir) → anahtar kapalıyken kaydedince yollar KAYBOLMAZ.
+                Her alan feed'den SEÇİLEBİLİR ("Feed'den Seç" → XML ağacından tıkla). Alt-alanlar (renk/beden/stok)
+                varyant düğümüne göreli saklanır (ön-ek otomatik soyulur). */}
+            <div hidden={!vsplit} className="mt-3 space-y-3">
+              <div className="space-y-1.5">
+                <Label className="flex items-center">Varyant Düğümü<InfoTip text="Ürün içinde her varyantı (renk/beden satırı) tekrarlayan düğüm. XML ağacında ×N tekrar rozetli düğümü seç. Kardelen: variants.variant" /></Label>
+                <div className="flex items-end gap-2">
+                  <Input name="variantSplitListPath" value={vsList} onChange={(e) => setVsList(e.target.value)} placeholder="variants.variant" className="flex-1 font-mono text-xs" />
+                  <XmlExplorer feedId={feed?.id} label="Feed'den Seç" onPick={(p) => setVsList(p)} />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label className="flex items-center text-xs">Renk Alanı<InfoTip text="Varyant içinde RENK değerini taşıyan alan (ada eklenir, baş harfi büyütülür). Kardelen: value1. Boş bırakılırsa nameN='Renk' eşleşmesine düşer." /></Label>
+                  <Input name="variantSplitColorPath" value={vsColor} onChange={(e) => setVsColor(e.target.value)} placeholder="value1" className="font-mono text-xs" />
+                  <XmlExplorer feedId={feed?.id} label="Feed'den Seç" onPick={(p) => setVsColor(relToVariant(p))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="flex items-center text-xs">Beden Alanı<InfoTip text="Varyant içinde BEDEN değerini taşıyan alan (SKU son-eki + ada eklenir). Kardelen: value2. Boş bırakılırsa nameN='Beden' eşleşmesine düşer." /></Label>
+                  <Input name="variantSplitSizePath" value={vsSize} onChange={(e) => setVsSize(e.target.value)} placeholder="value2" className="font-mono text-xs" />
+                  <XmlExplorer feedId={feed?.id} label="Feed'den Seç" onPick={(p) => setVsSize(relToVariant(p))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="flex items-center text-xs">Stok Alanı<InfoTip text="Varyant içinde o beden/rengin STOK değeri. Kardelen: quantity" /></Label>
+                  <Input name="variantSplitStockPath" value={vsStock} onChange={(e) => setVsStock(e.target.value)} placeholder="quantity" className="font-mono text-xs" />
+                  <XmlExplorer feedId={feed?.id} label="Feed'den Seç" onPick={(p) => setVsStock(relToVariant(p))} />
+                </div>
+              </div>
             </div>
             <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-500">
               ⚠️ Bu ayarı feed'in ürünleri sitelere YAYINLANMADAN ÖNCE (tercihen yeni feed'de) açın. Ürün kodlama şeması
