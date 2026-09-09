@@ -988,6 +988,13 @@
 			"when": 1784001505000,
 			"tag": "0140_sync_logs_msc_idx",
 			"breakpoints": true
+		},
+		{
+			"idx": 141,
+			"version": "7",
+			"when": 1784001506000,
+			"tag": "0141_feed_variant_split",
+			"breakpoints": true
 		}
 	]
 }

@@ -75,6 +75,14 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     fxXmlGbpAttr: str("fxXmlGbpAttr"),
     scheduleStatus: formData.get("scheduleStatus") === "on",
     cronExpr: cron === "manual" ? (cronManual || null) : (cron || null),
+    // Varyanta böl: enabled=false olsa da yollar korunur (tekrar açınca kaybolmasın).
+    variantSplit: {
+      enabled: formData.get("variantSplitEnabled") === "on",
+      listPath: String(formData.get("variantSplitListPath") ?? "").trim() || "variants.variant",
+      stockPath: String(formData.get("variantSplitStockPath") ?? "").trim() || "quantity",
+      sizeLabel: String(formData.get("variantSplitSizeLabel") ?? "").trim() || "Beden",
+      colorLabel: String(formData.get("variantSplitColorLabel") ?? "").trim() || "Renk",
+    },
   };
   if (id) {
     await updateFeed(tid, id, data);

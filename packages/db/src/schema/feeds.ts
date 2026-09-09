@@ -2,6 +2,19 @@ import { pgTable, pgEnum, uuid, text, boolean, integer, bigint, numeric, jsonb, 
 import { tenants } from "./foundation";
 import { suppliers } from "./app";
 
+/** "Varyanta böl": bir ürün düğümündeki renk/beden satırlarını AYRI havuz ürünlerine patlatma ayarı.
+ *  enabled kapalıysa (varsayılan) düğüm başına tek ürün (eski davranış). listPath = tekrarlayan varyant
+ *  düğümünün yolu (ör. "variants.variant"); stockPath = varyant içindeki stok alanı (ör. "quantity");
+ *  sizeLabel = SKU son-ekine giren eksen etiketi (ör. "Beden"); colorLabel = ada eklenirken başlığı büyütülen
+ *  eksen (ör. "Renk"). Ad = ürün adı + eksen değerleri; SKU = productCode + "_" + beden. */
+export interface VariantSplitConfig {
+  enabled: boolean;
+  listPath: string;
+  stockPath: string;
+  sizeLabel?: string;
+  colorLabel?: string;
+}
+
 export const feedMatchMethod = pgEnum("feed_match_method", ["sku_sku", "barcode_barcode", "xmlid_sku", "xmlid_barcode"]);
 export const feedCurrency = pgEnum("feed_currency", ["TRY", "USD", "EUR", "GBP"]);
 export const feedFxSource = pgEnum("feed_fx_source", ["tcmb", "manual", "xml"]);
@@ -48,6 +61,8 @@ export const supplierFeeds = pgTable("supplier_feeds", {
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   sampleCache: jsonb("sample_cache"),
   sampleCachedAt: timestamp("sample_cached_at", { withTimezone: true }),
+  // Renk/beden varyantlarını ayrı havuz ürünlerine böl (null/enabled=false → eski davranış: düğüm başına tek ürün).
+  variantSplit: jsonb("variant_split").$type<VariantSplitConfig | null>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({

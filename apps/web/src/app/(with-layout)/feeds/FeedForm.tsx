@@ -52,6 +52,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
   );
   const [fxSource, setFxSource] = useState<string>(feed?.fxSource ?? "tcmb");
   const [discountsOn, setDiscountsOn] = useState<boolean>(feed?.discountsEnabled ?? true);
+  const [vsplit, setVsplit] = useState<boolean>(feed?.variantSplit?.enabled ?? false);
   const [numberFormat, setNumberFormat] = useState<NumberFormat>(feed?.numberFormat ?? "auto");
   const [preview, setPreview] = useState<NumberFormatPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -144,6 +145,37 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
               <Input name="productNodePath" defaultValue={feed?.productNodePath ?? ""} placeholder="ör. Root.Products.Product" className="flex-1" />
               <XmlExplorer targetField="productNodePath" label="XML Yapısını Getir" structureOnly />
             </div>
+          </div>
+
+          {/* Varyanta böl: renk/beden satırlarını ayrı havuz ürünlerine patlat */}
+          <div className="rounded-md border p-3">
+            <input type="hidden" name="variantSplitEnabled" value={vsplit ? "on" : "off"} />
+            <div className="flex items-center gap-3">
+              <Switch checked={vsplit} onCheckedChange={setVsplit} />
+              <Label className="flex items-center">Renk/Beden varyantlarına böl
+                <InfoTip text="Açıksa: bir ürün düğümündeki her renk+beden kombinasyonu havuzda AYRI ürün olur (ör. 'Royal… Gri XL', 'Royal… Lacivert M'), her biri kendi stoğuyla. Ad = ürün adı + Renk + Beden; SKU = ürün kodu + '_' + Beden. STD/tek beden → tek ürün kalır." />
+              </Label>
+            </div>
+            {/* Alanlar HER ZAMAN DOM'da (yalnız gizlenir) → anahtar kapalıyken kaydedince yollar KAYBOLMAZ. */}
+            <div hidden={!vsplit} className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Field label="Varyant Düğümü Yolu" tip="Ürün içinde tekrar eden varyant düğümünün yolu (ürün düğümüne göreli). Kardelen: variants.variant">
+                <Input name="variantSplitListPath" defaultValue={feed?.variantSplit?.listPath ?? "variants.variant"} placeholder="variants.variant" />
+              </Field>
+              <Field label="Stok Alanı" tip="Varyant içindeki stok alanının adı. Kardelen: quantity">
+                <Input name="variantSplitStockPath" defaultValue={feed?.variantSplit?.stockPath ?? "quantity"} placeholder="quantity" />
+              </Field>
+              <Field label="Beden Ekseni Etiketi" tip="SKU son-ekine giren eksenin adı (nameN etiketiyle eşleşir). Kardelen: Beden">
+                <Input name="variantSplitSizeLabel" defaultValue={feed?.variantSplit?.sizeLabel ?? "Beden"} placeholder="Beden" />
+              </Field>
+              <Field label="Renk Ekseni Etiketi" tip="Ada eklenirken baş harfi büyütülen eksenin adı. Kardelen: Renk">
+                <Input name="variantSplitColorLabel" defaultValue={feed?.variantSplit?.colorLabel ?? "Renk"} placeholder="Renk" />
+              </Field>
+            </div>
+            <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-500">
+              ⚠️ Bu ayarı feed'in ürünleri sitelere YAYINLANMADAN ÖNCE (tercihen yeni feed'de) açın. Ürün kodlama şeması
+              değiştiği için (renk → renk+beden), zaten yayınlanmış bir feed'de sonradan açmak/kapatmak eski ürünleri
+              yeniden yapılandırır. Havuzdaki ürün sayısı beden adedince artar. Yalnız bu feed için geçerlidir.
+            </p>
           </div>
         </TabsContent>
 

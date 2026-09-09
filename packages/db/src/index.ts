@@ -24,6 +24,7 @@ export { listSuppliersPage, createSupplier, updateSupplier, deleteSuppliers, get
 export type { SupplierRow, SupplierInput, SuppliersPageQuery, CompanyTypeKind } from "./suppliers";
 export { createFeed, updateFeed, getFeed, getFeedAuthPassword, deleteFeeds, listFeedsPage, getFeedSampleCache, setFeedSampleCache, setFeedLastRun, listScheduledFeeds, listScheduledFeedsAdmin, listFeedsForCalendar, setFeedScheduleStatus, getFeedTenant, countFeeds } from "./feeds";
 export type { FeedRow, FeedListRow, FeedInput, FeedsPageQuery, FeedSampleCache, ScheduledFeed, ScheduledFeedAdmin, CalendarFeed } from "./feeds";
+export type { VariantSplitConfig } from "./schema/feeds";
 export * from "./feeds-catalog";
 export * from "./feeds-transforms";
 export { listMappings, createMapping, updateMapping, deleteMappings } from "./feeds-mappings";

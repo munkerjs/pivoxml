@@ -4,6 +4,7 @@ import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 import type { MatchMethod, FeedCurrency } from "./feeds-catalog";
 import type { NumberFormat } from "./feeds-pipeline";
+import type { VariantSplitConfig } from "./schema/feeds";
 
 export interface FeedRow {
   id: string; tenantId: string; supplierId: string; name: string; xmlUrl: string; status: boolean;
@@ -15,6 +16,7 @@ export interface FeedRow {
   fxSource: "tcmb" | "manual" | "xml"; fxManualUsd: string | null; fxManualEur: string | null; fxManualGbp: string | null;
   fxXmlUsdAttr: string | null; fxXmlEurAttr: string | null; fxXmlGbpAttr: string | null;
   scheduleStatus: boolean; cronExpr: string | null;
+  variantSplit: VariantSplitConfig | null;
   lastRunAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 export interface FeedListRow extends FeedRow { supplierName: string | null }
@@ -29,12 +31,13 @@ export interface FeedInput {
   fxSource?: "tcmb" | "manual" | "xml"; fxManualUsd?: string | null; fxManualEur?: string | null; fxManualGbp?: string | null;
   fxXmlUsdAttr?: string | null; fxXmlEurAttr?: string | null; fxXmlGbpAttr?: string | null;
   scheduleStatus?: boolean; cronExpr?: string | null;
+  variantSplit?: VariantSplitConfig | null;
 }
 
 const ASSIGNABLE = [
   "supplierId", "name", "xmlUrl", "status", "productBatchSize", "matchMethod", "productNodePath",
   "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "discountsEnabled", "defaultProfitMargin", "fallbackCurrency", "numberFormat", "numberFormatByCurrency", "fxSource",
-  "fxManualUsd", "fxManualEur", "fxManualGbp", "fxXmlUsdAttr", "fxXmlEurAttr", "fxXmlGbpAttr", "scheduleStatus", "cronExpr",
+  "fxManualUsd", "fxManualEur", "fxManualGbp", "fxXmlUsdAttr", "fxXmlEurAttr", "fxXmlGbpAttr", "scheduleStatus", "cronExpr", "variantSplit",
 ] as const;
 
 function applyInput(set: Record<string, unknown>, input: Partial<FeedInput>) {

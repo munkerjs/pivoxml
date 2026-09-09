@@ -6,6 +6,7 @@ import {
 } from "@velocity/db";
 import { flatten } from "./xml";
 import { streamProducts } from "./xmlStream";
+import { explodeVariants } from "./variantSplit";
 import { buildFeedFetchHeaders } from "./auth";
 import { safeFetch } from "../safeFetch";
 import { syncManyPublished, markRemovedOnSites } from "../msc/publishCore";
@@ -185,11 +186,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
           partialBuffer.push(out);
           if (partialBuffer.length >= batchSize) await flush();
         } else {
+          // Varyanta böl açıksa: ham düğümdeki renk/beden satırlarını AYRI ürünlere patlat (yoksa tek ürün).
+          const inputs = feed.variantSplit?.enabled ? explodeVariants(out.input, obj, feed.variantSplit) : [out.input];
           lastRef = out.input.matchValue;
-          lastName = out.input.name ?? "";
+          lastName = inputs[0]?.name ?? out.input.name ?? "";
           lastImage = out.input.images?.[0] ?? "";
-          buffer.push(out.input);
-          if (buffer.length >= batchSize) await flush();
+          for (const inp of inputs) {
+            buffer.push(inp);
+            if (buffer.length >= batchSize) await flush();
+          }
         }
         // Parti dolmasa da ilerlemeyi saniyede bir yaz → modal'daki bar/sayaç akıcı ilerlesin.
         if (Date.now() - lastProgressAt >= PROGRESS_WRITE_MS) await writeProgress();
