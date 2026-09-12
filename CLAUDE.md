@@ -1,0 +1,188 @@
+# CLAUDE.md — Velocity / PivoXML
+
+Bu dosya, projeye yeni katılan bir yapay zekâ ajanının (veya geliştiricinin) projeyi hızlıca
+kavraması içindir. Kısa, doğru ve eyleme dönük olacak şekilde tutulmuştur.
+
+## Proje nedir
+
+**PivoXML** (kod adı `velocity`), çok-kiracılı (multi-tenant) bir e-ticaret **feed → kanal senkron** SaaS'ıdır.
+Bir tenant (müşteri), tedarikçi XML feed'lerini içeri alır → ürün havuzu oluşturur → bunlardan satış kartları
+(MSC) üretir → bu kartları **WooCommerce siteleri** ve **pazaryerlerine** (Trendyol / Hepsiburada / N11) yayınlar
+ve fiyat/stoğu sürekli senkronlar. Ek olarak: sipariş havuzu, blog/AI içerik, kargo/desi, fiyat kuralları,
+repricing, dışa aktarım (XML), mağaza kurucu, WordPress teması + eklentisi.
+
+Panel Türkçedir; kod yorumları da Türkçedir. UI metinleri Türkçe yazılır.
+
+## Teknoloji yığını
+
+- **Monorepo**: pnpm workspaces + Turborepo. Node ≥ 20, `nodeLinker: hoisted`.
+- **apps/web**: Next.js **16** (App Router, `--webpack`), React **19**, TypeScript, Tailwind, next-auth v5, TipTap.
+  - Sunucu: Server Components + Server Actions (`"use server"`). İstemci: `"use client"`.
+- **packages/db**: **Drizzle ORM** + **PostgreSQL** (postgres-js). Tüm DB erişimi buradan; RLS ile korunur.
+- **packages/auth**: kimlik/oturum yardımcıları.
+- **Worker**: **BullMQ** + Redis (feed içe-alma, manuel senkron, toplu yayın, cron'lar). `apps/web/worker/index.ts`.
+- **wordpress/**: müşteri sitelerine giden WordPress **teması** (velocity-theme/storefront) + **eklentisi** (git deploy
+  bunlara DOKUNMAZ; ayrı sürümlenir ve zip ile dağıtılır — bkz. "Eklenti yayılımı").
+
+## Depo yapısı
+
+```
+apps/web/                Next.js uygulaması + worker
+  src/app/
+    (with-layout)/       panel (tenant): feeds, msc, channels, publish, pricing-rules, orders(channels/orders),
+                         reports, tools(export), suppliers, marketing, purchasing, admin, settings …
+    (public)/ (auth)/ (onboarding)/ (supplier-portal)/   diğer alanlar
+    api/                 route handler'lar (ör. /api/export/[token], /api/payments/iyzico)
+  src/lib/               iş mantığı (feeds, msc/publishCore, woo, marketplace, exportFeeds, shipping …)
+  src/components/        UI
+  worker/index.ts        BullMQ worker girişi (cron'lar + kuyruk tüketicileri)
+packages/db/src/         Drizzle şema (schema/) + veri erişim modülleri (feeds.ts, msc.ts, msc-publications.ts …)
+packages/db/migrations/  elle yazılan SQL migration'lar + meta/_journal.json
+packages/auth/           auth yardımcıları
+wordpress/               WP tema + eklenti (ayrı dağıtım)
+deploy/ docker-compose.prod.yml .github/workflows/deploy.yml   dağıtım
+scripts/                 yardımcı betikler (ör. backup-prod-db.sh)
+docs/                    tasarım/plan dokümanları
+```
+
+## Çekirdek domain modeli (mutlaka anla)
+
+Akış: **supplier_feeds** (feed) → **feed_products** (ham havuz) → **master_stock_cards (MSC)** (satış kartı) →
+**msc_publications** (kanal yayını) → **channels** (site/pazaryeri).
+
+- **feed_products**: feed'den okunan ham ürünler. `(feed_id, match_value)` ile benzersiz upsert; `data_hash`
+  değişmeyen satır yeniden yazılmaz. `numStrOrNull`/`normalizeCurrency` gibi ayrıştırıcılar burada devreye girer.
+- **MSC (master_stock_cards)**: yayınlanabilir satış kartı. Feed'den `source_feed_product_id` ile türetilir
+  ya da manuel açılır. Fiyat motoru `computeMscPricing` (maliyet × marj × kur × KDV). `feed_id` = XML kaynaklı.
+- **msc_publications**: bir MSC'nin bir kanaldaki yayını. `woo_product_id`/`external_sku`, `status`
+  (draft/published/removed…), `last_synced_price/stock`, `pending_at` (senkron bekliyor), `sync_attempts` (üstel
+  geri çekilme). Fiyat/stok senkronu buradan yürür.
+- **channels**: WooCommerce sitesi veya pazaryeri. Ayarlar `channels.settings` (jsonb) içinde (senkron batch boyutu,
+  kargo eşiği, seo eklentisi vb.).
+
+Yayın/senkron çekirdeği: `apps/web/src/lib/msc/publishCore.ts` (batch driver `syncManyPublished`, per-ürün
+`syncPublishedPricesFor`, Woo `/products/batch`), `publishOne.ts`. Woo/pazaryeri istemcileri `src/lib/woo`,
+`src/lib/marketplace`. Feed içe-alma sürücüsü: `src/lib/feeds/runEngine.ts` (streaming SAX → pipeline).
+
+## Çok-kiracılılık ve RLS (kritik)
+
+- Her sorgu bir tenant bağlamında çalışır. DB modüllerinde **`withTenant(tenantId, tx => …)`** deseni kullanılır;
+  bu, RLS için `app.current_tenant_id` ayarını yapar ve `velocity_app` rolüyle satır güvenliğini uygular.
+- Yeni RLS'li tablo eklerken mevcut `tenant_isolation` politikası desenini (NULLIF) kopyala.
+- Sunucu tarafında `currentTenantId()` (`src/lib/tenant`) ile aktif tenant alınır.
+
+## Kurulum & geliştirme
+
+```bash
+pnpm install
+```
+
+- **Web (dev)**: `pnpm dev` → http://localhost:3100 (Next `--webpack`). Worker lokalde varsayılan KAPALI.
+- **Worker (dev)**: `pnpm --filter @velocity/web worker` (veya `worker:watch`). İkisi birden: `apps/web` içinde
+  `pnpm run dev:all`.
+- **Yerel DB**: Docker (Postgres **5433**, Redis **6380**). `db:migrate` `.env.local`'i YÜKLEMEZ →
+  `DATABASE_URL`'i satır içi geçir. "column does not exist" hatası = migration çalıştırılmamış demektir.
+
+## Derleme, tip kontrolü, test
+
+- **Tip kontrolü** (en sık kullanılan doğrulama):
+  ```bash
+  pnpm --filter @velocity/web exec tsc --noEmit   # BASELINE = 31 hata
+  pnpm --filter @velocity/db  exec tsc --noEmit   # BASELINE = 7 hata
+  ```
+  **ÖNEMLİ**: Bu iki paketin BİLİNEN baseline hata sayıları vardır (web **31**, db **7**). Değişikliğinden sonra
+  sayının ARTMADIĞINI doğrula (`... 2>&1 | grep -c "error TS"`). Sıfır değil, baseline hedeflenir. (Baseline değerleri
+  zamanla değişebilir; ölç ve teyit et.)
+- **Test**: `pnpm test` (turbo) veya nokta atışı: `pnpm --filter @velocity/web exec vitest run <path>`.
+  Saf iş mantığı için birim test yaz (ör. `src/lib/feeds/variantSplit.test.ts`, `src/lib/msc/pricingRules.test.ts`).
+- **Build**: `pnpm build` (turbo). Prod imajı `Dockerfile` ile üretilir.
+
+## Migration'lar (elle yazılır)
+
+- Drizzle `migrate()` kullanılır ama migration'lar **ELLE** yazılır (drizzle-kit generate DEĞİL):
+  1. `packages/db/migrations/0142_xxx.sql` oluştur (idempotent tercih: `ADD COLUMN IF NOT EXISTS …`).
+     Çoklu-statement dosyalarda `--> statement-breakpoint` GEREKMEZ (0104+ örnekleri böyle).
+  2. `packages/db/migrations/meta/_journal.json`'a sıradaki entry'yi ekle (`idx`, `tag`, `when` bir öncekinden büyük).
+  3. `packages/db/src/schema/*.ts` şemasını da güncelle (kod ile SQL senkron kalsın).
+- Migration'lar deploy'da web/worker'dan ÖNCE otomatik uygulanır (aşağı bak). Prod'a karşı rollback'li dry-run ile
+  doğrulamak iyi pratiktir (BEGIN … ROLLBACK).
+
+## Dağıtım (deploy)
+
+- **Tetikleme**: `git push origin HEAD:main` → GitHub Actions (`.github/workflows/deploy.yml`).
+  - **Dal'a (branch) push deploy'u TETİKLEMEZ**; yalnız `main`. (Mevcut çalışma dalı `feat/woo-batch-sync`;
+    dağıtım `HEAD:main` ile yapılır.)
+- **Pipeline**: GHCR'ye imaj build&push → sunucuda `docker compose pull` →
+  `docker compose run --rm migrate` (migration'lar) → `up -d postgres redis web worker`.
+  Yani **migration'lar web/worker başlamadan önce** koşar; migration hatalıysa deploy görünür şekilde patlar.
+- **Doğrulama**: push sonrası
+  ```bash
+  gh run list --branch main --limit 1 --json databaseId,status,conclusion,headSha
+  gh run watch <id> --exit-status
+  ```
+- **Pre-push hook** her push'ta prod DB yedeği (pg_dump) alır → push YAVAŞTIR. Uzun sürebileceğinden push'u arka
+  planda çalıştırıp bildirimi bekle.
+
+### 🔴 EN KRİTİK KURAL: İş çalışırken deploy YAPMA
+
+Deploy worker'ı yeniden başlatır (`maxStalledCount: 0` → **çalışan işleri öldürür**; ör. yarım kalan toplu yayın).
+**Her deploy'dan ÖNCE aktif işleri kontrol et** ve sıfır olduğundan emin ol:
+
+```bash
+# prod Redis (host/erişim sahibinden alınır; aşağı bak)
+for q in bull:feed-runs:active bull:manual-sync-runs:active bull:bulk-publish-runs:active; do
+  printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "$q"; done
+```
+
+Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarırken de push etme.
+
+## Operasyonel erişim (özel — repo dışına çıkarma)
+
+- **Prod VPS**: Docker Compose (postgres/redis/web/worker) tek sunucuda. Host ve SSH anahtarı sunucu sahibinden
+  alınır (anahtar repoda DEĞİL, sahibin makinesinde). Erişince:
+  - Postgres (RLS-bypass, superuser): `docker exec velocity-postgres-1 psql -U velocity -d velocity …`
+  - Redis: `docker exec velocity-redis-1 redis-cli …`
+- Prod'da bir şeyi TEŞHİS ederken (neden senkron başarısız, kaç ürün bekliyor vb.) doğrudan psql sorgusu at;
+  DEĞİŞTİREN sorguları önce `BEGIN … ROLLBACK` ile dene.
+- Prod yedeği: `scripts/backup-prod-db.sh` (pre-push hook da çağırır).
+
+## Kritik konvansiyonlar & tuzaklar (bunları bilmeden koda dokunma)
+
+- **Worker-safe modüller RELATIF import kullanır** (tsx `@/` çözmez). `publishCore.ts` gibi worker'dan çağrılan
+  modüllerde `@/…` yerine göreli yol.
+- **İstemci bileşeninde `@velocity/db`'den DEĞER import etme** (fonksiyon/sabit) → `node:crypto` build hatası.
+  Sadece `import type` yap; değerleri sunucudan prop olarak geçir. **tsc bunu yakalamaz** (bkz.
+  `client-db-import-rule` alışkanlığı).
+- **Sayı ayrıştırma**: para/stok için `numStrOrNull` (money=true) binlik/ondalık sezgisi kullanır; kendi
+  `replace(",",".")` mantığını yazma (1000× hata). KDV oranı `normalizeVatRate` ile normalize edilir (0.2 → 20).
+  Para birimi `normalizeCurrency` ile ("TL"/"TRL"/₺ → "TRY"; yoksa yabancı sanılıp kart açılmaz).
+- **Woo yaz-doğrula**: Woo 2xx yanıtı uygulandı anlamına GELMEZ; `last_synced` sahte-başarıyla donabilir. Ürün
+  sitede yoksa `woocommerce_rest_product_invalid_id` (400 VEYA 404) → koda bakılır, status'a değil → yayından düşür.
+- **Feed güvenlik-ağı**: bir feed turu 0 ürün ya da mevcut aktiflerin ~%90'ını görmezse "katalog silme" YAPILMAZ
+  (tedarikçi limit/301/boş XML olabilir). `runEngine.ts` içindeki hardWipe/bigDrop mantığını bozma.
+- **RLS-bypass yalnız worker cron'ların özel fonksiyonlarında** (getDb ile tenant-dışı okuma); geri kalan her şey
+  `withTenant`.
+- Ürün/UI kartlarına dış margin ekleme (tema/Elementor verir); tablolar search+sort, oluşturma formları modalda.
+
+## Önemli özelliklerin haritası (nerede ne var)
+
+- Feed içe-alma: `src/lib/feeds/runEngine.ts`, `xmlStream.ts`, `feeds-pipeline.ts` (db), `feeds-products.ts` (db).
+  Varyanta böl (renk/beden ayrı ürün): `src/lib/feeds/variantSplit.ts` + `supplier_feeds.variant_split` (jsonb).
+- Yayın/senkron: `src/lib/msc/publishCore.ts`, `publishOne.ts`; kuyruk `src/lib/manualSync`.
+- Fiyat kuralları: `src/lib/msc/pricingRules.ts` + `packages/db/src/pricing-rules.ts` (kapsam çoklu-site `channel_ids`).
+- Toplu yayın konsolu: `src/app/(with-layout)/publish/*` (+ toplu kaldırma).
+- Siparişler: `src/app/(with-layout)/channels/orders/AllOrders.tsx` (havuz: `orders*` db modülleri).
+- Dışa Aktar (XML): `src/app/(with-layout)/tools/export/*` + `src/lib/exportFeeds/*` + `export-feeds.ts` (db).
+- Kanal/site detayı: `src/app/(with-layout)/channels/[id]/*` (REST API yük paneli, senkron sırası, taksonomi, blog…).
+- Worker cron'ları: `apps/web/worker/index.ts` (feed zamanlama, site-drain her 5 dk, abonelik mailleri, AI görünürlük…).
+
+## Çalışma tarzı (bu projede beklenen)
+
+- Önemli değişikliklerde: **tsc baseline'ı koru → gerekiyorsa birim test → aktif iş kontrolü → deploy → `gh run`
+  ile doğrula → prod'da teyit et.** Büyük/riskli değişikliklerde deploy öncesi adversaryal inceleme (çok-ajanlı)
+  değerli oldu.
+- Feed/senkron/yayın gibi para & stok yollarına dokunurken çift kontrol et; sessiz veri kaybı (stok sıfırlama,
+  toplu kaldırma) en büyük risk.
+
+---
+Sorular veya belirsizlikler için: bu dosyayı güncel tut; yeni bir kalıcı kural/tuzak öğrenildiğinde buraya ekle.
