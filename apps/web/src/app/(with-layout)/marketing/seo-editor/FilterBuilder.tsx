@@ -48,7 +48,8 @@ const operators: [SeoOperator, string][] = [
   ["between", "aralık"],
   ["descendant", "kategori alt yolu"],
 ];
-const input = "rounded-md border bg-background px-2 py-2 text-sm";
+const input =
+  "min-w-0 max-w-full rounded-md border bg-background px-2 py-2 text-sm";
 const condition: SeoFilter = {
   kind: "condition",
   field: "name",
@@ -73,7 +74,7 @@ export function FilterBuilder({
 }) {
   if (value.kind === "group")
     return (
-      <div className="space-y-3 rounded-lg border p-3">
+      <div className="min-w-0 space-y-3 rounded-lg border border-dashed bg-background/60 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Koşul bağlacı"
@@ -195,7 +196,7 @@ export function FilterBuilder({
             </option>
           ))}
         </select>
-        <label className="flex flex-col gap-1 text-xs">
+        <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs">
           Siteler / kanallar (seçim yoksa aktif siteler)
           <select
             multiple
@@ -316,7 +317,7 @@ export function FilterBuilder({
           </select>
         )}
       {namedOptions && !["empty", "not_empty"].includes(value.op) && (
-        <label className="flex flex-col gap-1 text-xs">
+        <label className="flex min-w-0 max-w-full flex-col gap-1 text-xs">
           {value.field === "feedId" ? "XML kaynağı" : "Tedarikçi"}
           <select
             className={input}

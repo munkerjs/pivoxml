@@ -47,9 +47,11 @@ function SelectionCheckbox({
 export function ProductSelectionGrid({
   selection,
   onChange,
+  onGalleryChange,
 }: {
   selection: SeoSelection;
   onChange: (selection: SeoSelection) => void;
+  onGalleryChange?: (open: boolean) => void;
 }) {
   const [gallery, setGallery] = useState<{
     images: string[];
@@ -102,7 +104,10 @@ export function ProductSelectionGrid({
             type="button"
             className="group relative block"
             aria-label={`${row.original.name} görsellerini büyüt`}
-            onClick={() => setGallery({ images, title: row.original.name })}
+            onClick={() => {
+              setGallery({ images, title: row.original.name });
+              onGalleryChange?.(true);
+            }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -235,8 +240,7 @@ export function ProductSelectionGrid({
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Arama yalnız görünen sonuçları daraltır; seçim kapsamını değiştirmez.
-        Başlıktaki kutu bu sayfayı seçer.
+        Başlıktaki kutu yalnız bu sayfadaki ürünleri seçer.
       </p>
       <DataGrid<SeoProductSnapshot>
         key={JSON.stringify(selection.filter)}
@@ -244,6 +248,8 @@ export function ProductSelectionGrid({
         fetcher={fetcher}
         getRowId={row => row.id}
         enableColumnToggle
+        hideSearch
+        defaultColumnVisibility={{ stock: false, updatedAt: false }}
         defaultSort={[{ id: "name", desc: false }]}
         searchPlaceholder="Sonuçlarda ürün adı / SKU ara"
       />
@@ -251,7 +257,10 @@ export function ProductSelectionGrid({
         <ImageLightbox
           images={gallery.images}
           title={gallery.title}
-          onClose={() => setGallery(null)}
+          onClose={() => {
+            setGallery(null);
+            onGalleryChange?.(false);
+          }}
         />
       )}
     </>
