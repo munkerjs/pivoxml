@@ -1,6 +1,15 @@
 import { seoTargetEligibility } from "./seo-eligibility";
 import { randomUUID } from "node:crypto";
-import { and, eq, desc, sql, getTableColumns, type SQL } from "drizzle-orm";
+import {
+  and,
+  eq,
+  desc,
+  asc,
+  isNull,
+  sql,
+  getTableColumns,
+  type SQL,
+} from "drizzle-orm";
 import { withTenant, getDb, type Database } from "./client";
 import { seoPlans, seoItems, seoCalls, seoTemplates } from "./schema/seo";
 import { seoFilterSql, validateSeoFilter } from "./seo-filter";
@@ -281,6 +290,71 @@ export async function createSeoPlan(
     return p as SeoPlanRecord;
   });
 }
+export async function updateSeoDraftPlan(
+  tid: string,
+  id: string,
+  version: number,
+  input: { name: string; config: SeoPlanConfig },
+): Promise<SeoPlanRecord> {
+  validateSeoConfig(input.config);
+  if (!input.name.trim() || input.name.length > 200)
+    throw new Error("Plan adı gerekli");
+  return withTenant(tid, async (tx) => {
+    const [plan] = await tx
+      .select()
+      .from(seoPlans)
+      .where(eq(seoPlans.id, id))
+      .for("update");
+    if (
+      !plan ||
+      plan.deletedAt ||
+      plan.status !== "draft" ||
+      plan.approvedAt ||
+      plan.version !== version
+    )
+      throw new Error(
+        "Taslak değişmiş veya artık düzenlenemiyor. Listeyi yenileyin.",
+      );
+    const selection = await resolve(tx, input.config.selection);
+    if (!selection.total) throw new Error("Ürün seçilmedi");
+    const [updated] = await tx
+      .update(seoPlans)
+      .set({
+        name: input.name.trim(),
+        config: input.config,
+        selection,
+        version: version + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(seoPlans.id, id))
+      .returning();
+    return updated as SeoPlanRecord;
+  });
+}
+export async function deleteSeoPlan(tid: string, id: string): Promise<void> {
+  return withTenant(tid, async (tx) => {
+    const [plan] = await tx
+      .select()
+      .from(seoPlans)
+      .where(eq(seoPlans.id, id))
+      .for("update");
+    if (!plan || plan.deletedAt) throw new Error("Plan bulunamadı");
+    if (!["draft", "cancelled", "completed"].includes(plan.status))
+      throw new Error("Silmeden önce planı iptal edin.");
+    const active = rows(
+      await tx.execute(
+        sql`select id from seo_items where plan_id=${id}::uuid and lease_until>now() limit 1`,
+      ),
+    );
+    if (active.length)
+      throw new Error("Devam eden işlem tamamlandıktan sonra tekrar deneyin.");
+    // Kullanım/kota kayıtları tutulur; silinen plan tekrar başlatılamaz.
+    await tx
+      .update(seoPlans)
+      .set({ deletedAt: new Date(), updatedAt: new Date() })
+      .where(eq(seoPlans.id, id));
+  });
+}
 // Fiyat/stok zaman damgası değişimleri içerik çakışması değildir.
 function fingerprint(p: SeoProductSnapshot, c: SeoPlanConfig): string {
   const src = p.supplierSource;
@@ -339,7 +413,7 @@ export async function approveSeoPlan(
           r as unknown as Record<string, unknown>,
         ) as unknown as SeoPlanRecord,
     )[0];
-    if (!p) throw new Error("Plan bulunamadı");
+    if (!p || p.deletedAt) throw new Error("Plan bulunamadı");
     if (p.version !== version) throw new Error("Plan sürümü değişti");
     if (p.approvedAt) return p;
     if (p.status !== "draft") throw new Error("Plan onaylanamaz");
@@ -406,24 +480,46 @@ export async function listSeoPlans(
   p: SeoPagination = {},
 ): Promise<SeoPage<SeoPlanRecord>> {
   const pg = page(p);
-  return withTenant(tid, async (tx) => ({
-    rows: (await tx
+  return withTenant(tid, async (tx) => {
+    const predicate = and(
+      isNull(seoPlans.deletedAt),
+      p.search
+        ? sql`position(lower(${p.search}) in lower(${seoPlans.name}))>0`
+        : undefined,
+    );
+    const sort =
+      p.sort === "name"
+        ? seoPlans.name
+        : p.sort === "updatedAt"
+          ? seoPlans.updatedAt
+          : seoPlans.createdAt;
+    const plans = await tx
       .select({
         ...getTableColumns(seoPlans),
         selection: sql<SeoSelectionResult>`jsonb_set(${seoPlans.selection},'{products}','[]'::jsonb)`,
       })
       .from(seoPlans)
-      .orderBy(desc(seoPlans.createdAt))
+      .where(predicate)
+      .orderBy(p.direction === "asc" ? asc(sort) : desc(sort))
       .limit(pg.pageSize)
-      .offset(pg.offset)) as SeoPlanRecord[],
-    total: Number(
-      rows<{ n: string }>(
-        await tx.execute(sql`select count(*) n from seo_plans`),
-      )[0].n,
-    ),
-    page: pg.page,
-    pageSize: pg.pageSize,
-  }));
+      .offset(pg.offset);
+    const items = await Promise.all(
+      plans.map(async (plan) => ({
+        ...plan,
+        progress: await progress(tx, plan.id),
+      })),
+    );
+    const [count] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(seoPlans)
+      .where(predicate);
+    return {
+      rows: items as SeoPlanRecord[],
+      total: count.n,
+      page: pg.page,
+      pageSize: pg.pageSize,
+    };
+  });
 }
 async function progress(tx: Database, id: string): Promise<SeoProgress> {
   const r = rows<Record<string, unknown>>(
@@ -441,7 +537,7 @@ export async function getSeoPlan(
   const pg = page(p);
   return withTenant(tid, async (tx) => {
     const [plan] = await tx.select().from(seoPlans).where(eq(seoPlans.id, id));
-    if (!plan) return null;
+    if (!plan || plan.deletedAt) return null;
     if (
       p.stage &&
       ![
@@ -552,7 +648,7 @@ export async function controlSeoPlan(
         sql`select * from seo_plans where id=${id}::uuid for update`,
       ),
     )[0];
-    if (!p) throw new Error("Plan bulunamadı");
+    if (!p || p.deleted_at) throw new Error("Plan bulunamadı");
     if (!p.approved_at || p.status === "cancelled")
       throw new Error("Plan bu işlem için uygun değil");
     let status = String(p.status);

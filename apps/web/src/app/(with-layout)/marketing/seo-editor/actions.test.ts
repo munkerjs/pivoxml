@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   settings: vi.fn(),
   model: vi.fn(),
   create: vi.fn(),
+  update: vi.fn(),
+  resolve: vi.fn(),
   get: vi.fn(),
   approve: vi.fn(),
   dates: vi.fn(),
@@ -29,11 +31,13 @@ vi.mock("@velocity/db", () => ({
   approveSeoPlan: mocks.approve,
   controlSeoPlan: vi.fn(),
   createSeoPlan: mocks.create,
+  updateSeoDraftPlan: mocks.update,
+  deleteSeoPlan: vi.fn(),
   getSeoPlan: mocks.get,
   listSeoPlans: mocks.plans,
   listSeoTemplates: mocks.templates,
   resolveSeoIdentifiers: vi.fn(),
-  resolveSeoSelection: vi.fn(),
+  resolveSeoSelection: mocks.resolve,
   saveSeoTemplate: vi.fn(),
   selectSeoProducts: vi.fn(),
   getActiveAiConfigForTenant: mocks.active,
@@ -221,4 +225,29 @@ it("loads all tenant option pages and sends only names and ids to the client", a
     expect(options[100]).toEqual({ id: "100", name: "Ad 100" });
   }
   expect(JSON.stringify(result)).not.toContain("secret");
+});
+
+it("invalid internal link never increments a saved draft version", async () => {
+  const products = [
+    {
+      targets: [
+        {
+          type: "woocommerce",
+          contentEnabled: true,
+          storeUrl: "https://shop.example",
+          settings: { url: "https://shop.example" },
+        },
+      ],
+    },
+  ];
+  mocks.resolve.mockResolvedValue({ products, total: 1 });
+  mocks.update.mockResolvedValue({ selection: { products }, config });
+  await expect(
+    seoPrepare(
+      "Plan",
+      { ...config, internalLinks: ["https://other.example/page"] },
+      { id: "draft", version: 1 }
+    )
+  ).rejects.toThrow();
+  expect(mocks.update).not.toHaveBeenCalled();
 });

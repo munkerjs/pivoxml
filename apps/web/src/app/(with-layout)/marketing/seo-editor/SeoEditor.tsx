@@ -10,11 +10,25 @@ import type {
   SeoProductSnapshot,
 } from "@velocity/db";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Package,
+  FileText,
+  Sparkles,
+  CalendarClock,
+  CheckCircle2,
+  Copy,
+} from "lucide-react";
+import { confirmDialog } from "@/lib/confirm";
+import { PlanGrid } from "./PlanGrid";
 import { FilterBuilder } from "./FilterBuilder";
 import { seoTargetEligibility, selectedSeoFields } from "@/lib/seo/eligibility";
 import { seoForecast } from "./forecast";
 import {
   seoApprove,
+  seoDelete,
   seoDraftSummary,
   seoPlans,
   seoCandidates,
@@ -31,7 +45,14 @@ import {
   type SeoEditorConfig,
 } from "./actions";
 const input = "w-full rounded-md border bg-background px-3 py-2 text-sm";
-const box = "space-y-4 rounded-xl border bg-card p-5";
+const box = "space-y-4 rounded-lg border bg-card p-5";
+const steps = [
+  { id: "products", label: "Ürünler ve kapsam", icon: Package },
+  { id: "content", label: "İçerik alanları", icon: FileText },
+  { id: "prompt", label: "AI talimatları", icon: Sparkles },
+  { id: "schedule", label: "Zaman ve bütçe", icon: CalendarClock },
+  { id: "summary", label: "Özet ve onay", icon: CheckCircle2 },
+];
 const fields: [SeoField, string][] = [
   ["shortDescription", "Kısa açıklama"],
   ["longDescription", "Uzun açıklama"],
@@ -139,6 +160,13 @@ export default function SeoEditor({
 }: {
   initial: Awaited<ReturnType<typeof seoInitialData>>;
 }) {
+  const [view, setView] = useState<"list" | "editor" | "detail">("list");
+  const [step, setStep] = useState("products");
+  const [draft, setDraft] = useState<{ id: string; version: number }>();
+  const [dirty, setDirty] = useState(false);
+  const [planSearch, setPlanSearch] = useState("");
+  const [planSort, setPlanSort] = useState<"updatedAt" | "name">("updatedAt");
+  const [planPage, setPlanPage] = useState(1);
   const [config, setConfig] = useState(defaults);
   const [name, setName] = useState("Yeni SEO planı");
   const [data, setData] = useState(initial);
@@ -173,6 +201,7 @@ export default function SeoEditor({
   const [scopePage, setScopePage] = useState(1);
   const [scope, setScope] = useState<SeoProductSnapshot[]>([]);
   function change(patch: Partial<SeoEditorConfig>) {
+    setDirty(true);
     setConfig(c => ({ ...c, ...patch }));
     setSummary(null);
     setAccepted(false);
@@ -208,9 +237,10 @@ export default function SeoEditor({
     }
   }, [config.selection, page, search, sort]);
   useEffect(() => {
+    if (view !== "editor" || step !== "products") return;
     const timer = setTimeout(() => void load(), 350);
     return () => clearTimeout(timer);
-  }, [load]);
+  }, [load, view, step]);
   const detailId = detail?.plan.id;
   const forecast = detail
     ? seoForecast(
@@ -220,7 +250,7 @@ export default function SeoEditor({
       )
     : null;
   useEffect(() => {
-    if (!detailId) return;
+    if (!detailId || view !== "detail") return;
     let live = true;
     const refresh = () =>
       seoDetail(detailId, {
@@ -245,12 +275,133 @@ export default function SeoEditor({
     };
   }, [
     detailId,
+    view,
     detailPage,
     detailSearch,
     detailStage,
     detailSort,
     detailDirection,
   ]);
+  useEffect(() => {
+    if (view !== "list") return;
+    let live = true;
+    const fetchPlans = () =>
+      seoPlans(
+        planPage,
+        planSearch,
+        planSort,
+        planSort === "name" ? "asc" : "desc"
+      )
+        .then(plans => {
+          if (live) setData(d => ({ ...d, plans }));
+        })
+        .catch(e => {
+          if (live) setError(e.message);
+        });
+    const delay = setTimeout(() => void fetchPlans(), 250),
+      timer = setInterval(() => void fetchPlans(), 10000);
+    return () => {
+      live = false;
+      clearTimeout(delay);
+      clearInterval(timer);
+    };
+  }, [view, planPage, planSearch, planSort]);
+  useEffect(() => {
+    if (!dirty || view !== "editor") return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, view]);
+  function startNew(source?: SeoPlanDetail["plan"]) {
+    const fresh = defaults();
+    setConfig(source ? { ...source.config, schedule: fresh.schedule } : fresh);
+    setName(source ? `${source.name} (kopya)` : "Yeni SEO planı");
+    setDraft(undefined);
+    setDetail(null);
+    setSummary(null);
+    setAccepted(false);
+    setDirty(false);
+    setPage(1);
+    setSearch("");
+    setCounts(null);
+    setProducts(null);
+    setIds("");
+    setImportResult("");
+    setPromptPreview("");
+    setDays(3);
+    setStep("products");
+    setView("editor");
+    setError("");
+    setNotice("");
+  }
+  async function openPlan(id: string) {
+    const d = await seoDetail(id, { pageSize: 20 });
+    setDetail(d);
+    setDetailPage(1);
+    setDetailSearch("");
+    setDetailStage("");
+    if (d.plan.status !== "draft") {
+      setView("detail");
+      return;
+    }
+    setConfig(d.plan.config);
+    setName(d.plan.name);
+    setDraft({ id: d.plan.id, version: d.plan.version });
+    setDays(
+      Math.max(
+        1,
+        Math.ceil(
+          (new Date(d.plan.config.schedule.endAt).getTime() -
+            new Date(d.plan.config.schedule.startAt).getTime()) /
+            86400000
+        )
+      )
+    );
+    setSummary(null);
+    setAccepted(false);
+    setDirty(false);
+    setPage(1);
+    setSearch("");
+    setCounts(null);
+    setProducts(null);
+    setPromptPreview("");
+    setIds("");
+    setImportResult("");
+    setStep("products");
+    setView("editor");
+  }
+  async function backToList() {
+    if (
+      dirty &&
+      view === "editor" &&
+      !(await confirmDialog({
+        title: "Kaydedilmemiş değişiklikler",
+        text: "Değişiklikleri kaydetmeden plan listesine dönülsün mü?",
+        confirmText: "Kaydetmeden dön",
+      }))
+    )
+      return;
+    setView("list");
+    setDetail(null);
+    setError("");
+    setNotice("");
+    setDirty(false);
+    await refreshData();
+  }
+  async function prepare() {
+    const prepared = await seoPrepare(name, config, draft);
+    setDraft({ id: prepared.plan.id, version: prepared.plan.version });
+    setSummary(prepared);
+    setScopePage(1);
+    setScope(prepared.plan.selection.products);
+    setAccepted(false);
+    setDirty(false);
+    setStep("summary");
+    await refreshData();
+  }
   function toggle(id: string, checked: boolean) {
     const s = config.selection;
     change({
@@ -266,15 +417,51 @@ export default function SeoEditor({
     });
   }
   async function refreshData() {
-    setData(await seoInitialData());
+    const fresh = await seoInitialData();
+    const plans = await seoPlans(
+      planPage,
+      planSearch,
+      planSort,
+      planSort === "name" ? "asc" : "desc"
+    );
+    setData({ ...fresh, plans });
   }
   return (
     <fieldset disabled={busy} className="space-y-6">
-      <div className="rounded-lg bg-muted/50 p-4 text-sm">
-        Plan hazırlama ve prompt önizleme AI çağrısı yapmaz. Yalnız açıkça
-        onaylanan plan ücretli üretime başlar. Ortak ürün kartı ve özette
-        listelenen mevcut WooCommerce yayınları güncellenir.
-      </div>
+      {view !== "list" && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void run(backToList)}
+            >
+              <ArrowLeft className="mr-1 size-4" />
+              Planlar
+            </Button>
+            <div>
+              <h2 className="text-lg font-semibold">
+                {view === "editor"
+                  ? draft
+                    ? "Planı düzenle"
+                    : "Yeni SEO planı"
+                  : detail?.plan.name}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {view === "editor"
+                  ? "Soldaki adımlardan ilerleyerek planınızı hazırlayın."
+                  : "Ürünlerin işlem durumunu ve sonuçlarını takip edin."}
+              </p>
+            </div>
+          </div>
+          {view === "detail" && detail && (
+            <Button variant="outline" onClick={() => startNew(detail.plan)}>
+              <Copy className="mr-2 size-4" />
+              Kopyasını düzenle
+            </Button>
+          )}
+        </div>
+      )}
       {error && (
         <div
           role="alert"
@@ -288,47 +475,41 @@ export default function SeoEditor({
           {notice}
         </div>
       )}
-      <section className={box}>
-        <h2 className="text-lg font-semibold">Planlar ve ilerleme</h2>
-        {data.plans.rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Henüz plan oluşturulmadı.
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {data.plans.rows.map(plan => (
-              <Button
-                key={plan.id}
-                variant={detail?.plan.id === plan.id ? "default" : "outline"}
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    setDetailPage(1);
-                    setDetail(await seoDetail(plan.id, { pageSize: 20 }));
-                    if (plan.status === "draft") {
-                      const prepared = await seoDraftSummary(plan.id);
-                      setSummary(prepared);
-                      setScope(prepared.plan.selection.products);
-                      setScopePage(1);
-                      setAccepted(false);
-                    }
-                  })
-                }
-              >
-                {plan.name} · {labels[plan.status]}
-              </Button>
-            ))}
-          </div>
-        )}
-        <Pager
-          page={data.plans.page}
-          total={data.plans.total}
-          onChange={p =>
-            void run(async () => setData({ ...data, plans: await seoPlans(p) }))
+      {view === "list" && (
+        <PlanGrid
+          plans={data.plans}
+          search={planSearch}
+          sort={planSort}
+          onSearch={v => {
+            setPlanSearch(v);
+            setPlanPage(1);
+          }}
+          onSort={v => {
+            setPlanSort(v);
+            setPlanPage(1);
+          }}
+          onPage={setPlanPage}
+          onNew={() => startNew()}
+          onOpen={p => void run(() => openPlan(p.id))}
+          onDelete={p =>
+            void run(async () => {
+              if (
+                !(await confirmDialog({
+                  title: "Plan silinsin mi?",
+                  text: "Plan listeden kaldırılır. Üretilmiş içerikler geri alınmaz ve kullanım kayıtları korunur.",
+                  confirmText: "Sil",
+                  danger: true,
+                }))
+              )
+                return;
+              await seoDelete(p.id);
+              await refreshData();
+              setNotice("Plan silindi.");
+            })
           }
         />
-      </section>
-      {detail && (
+      )}
+      {view === "detail" && detail && (
         <section className={box}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">
@@ -508,8 +689,8 @@ export default function SeoEditor({
               )}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Planlanan ve kalan sayıları ürünün vade gününe; tamamlanan ve hata
-              sayıları gerçek bitiş gününe aittir.
+              Planlanan ve kalan sayıları ürünün ilk planlandığı güne;
+              tamamlanan ve hata sayıları gerçek bitiş gününe aittir.
             </p>
           </details>
           <div className="flex flex-wrap gap-2">
@@ -658,704 +839,838 @@ export default function SeoEditor({
           />
         </section>
       )}
-      <section className={box}>
-        <h2 className="text-lg font-semibold">1. Ürün kapsamı</h2>
-        <p className="text-xs text-muted-foreground">
-          En fazla 5 düzey, 50 koşul ve 10.000 ürün. Filtre değişince tekil
-          seçimler korunur. SKU/barkod değerleri metindir; baştaki sıfırlar
-          korunur.
-        </p>
-        <FilterBuilder
-          options={data.filterOptions}
-          value={config.selection.filter}
-          onChange={filter => {
-            setPage(1);
-            change({ selection: { ...config.selection, filter } });
-          }}
-        />
-        <div className="flex flex-wrap gap-2">
-          <select
-            className={input + " max-w-sm"}
-            aria-label="Kaydedilmiş filtre"
-            defaultValue=""
-            onChange={e => {
-              const t = data.templates.find(t => t.id === e.target.value);
-              if (t && typeof t.value !== "string")
-                change({ selection: { ...config.selection, filter: t.value } });
-            }}
-          >
-            <option value="">Kaydedilmiş filtre seçin</option>
-            {data.templates
-              .filter(t => t.kind === "filter")
-              .map(t => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-          </select>
-          <input
-            className={input + " max-w-xs"}
-            aria-label="Şablon adı"
-            placeholder="Şablon adı"
-            value={templateName}
-            onChange={e => setTemplateName(e.target.value)}
-          />
-          <Button
-            variant="outline"
-            disabled={busy || !templateName.trim()}
-            onClick={() =>
-              void run(async () => {
-                await seoSaveTemplate({
-                  name: templateName,
-                  kind: "filter",
-                  value: config.selection.filter,
-                });
-                await refreshData();
-                setNotice("Filtre şablonu kaydedildi.");
-              })
-            }
-          >
-            Filtreyi kaydet
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="flex gap-2 text-sm">
-            <input
-              type="radio"
-              checked={config.selection.mode === "explicit"}
-              onChange={() =>
-                change({ selection: { ...config.selection, mode: "explicit" } })
-              }
-            />
-            Yalnız işaretlediklerim
-          </label>
-          <label className="flex gap-2 text-sm">
-            <input
-              type="radio"
-              checked={config.selection.mode === "all_matching"}
-              onChange={() =>
-                change({
-                  selection: { ...config.selection, mode: "all_matching" },
-                })
-              }
-            />
-            Tüm filtre eşleşmeleri (tüm sayfalar)
-          </label>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              change({
-                selection: {
-                  ...config.selection,
-                  includeIds: [],
-                  excludeIds: [],
-                  mode: "explicit",
-                },
-              })
-            }
-          >
-            Seçimi temizle
-          </Button>
-        </div>
-        <div className="rounded-lg bg-muted/50 p-3 text-sm">
-          Filtre: {counts?.filteredCount ?? "…"} · Tekil eklenen:{" "}
-          {config.selection.includeIds.length} · Hariç:{" "}
-          {config.selection.excludeIds.length} ·{" "}
-          <strong>Nihai seçim: {counts?.total ?? "…"}</strong>
-        </div>
-        <div className="flex gap-2">
-          <input
-            className={input}
-            placeholder="Sonuçlarda ad / SKU ara (seçim kapsamını değiştirmez)"
-            aria-label="Ürün arama"
-            value={search}
-            onChange={e => {
-              setPage(1);
-              setSearch(e.target.value);
-            }}
-          />
-          <select
-            className={input + " max-w-48"}
-            aria-label="Ürün sıralama"
-            value={sort}
-            onChange={e => setSort(e.target.value as typeof sort)}
-          >
-            <option value="name">Ürün adına göre</option>
-            <option value="sku">SKU'ya göre</option>
-            <option value="updatedAt">Güncelleme tarihine göre</option>
-          </select>
-        </div>
-        <div className="overflow-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b">
-                <th className="p-2">Seç</th>
-                <th>Ürün / SKU</th>
-                <th>Marka / kategori</th>
-                <th>Mevcut yayınlar</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products?.rows.map(product => (
-                <tr key={product.id} className="border-b">
-                  <td className="p-2">
-                    <input
-                      type="checkbox"
-                      aria-label={`${product.name} seç`}
-                      checked={
-                        !config.selection.excludeIds.includes(product.id) &&
-                        (config.selection.mode === "all_matching" ||
-                          config.selection.includeIds.includes(product.id))
-                      }
-                      onChange={e => toggle(product.id, e.target.checked)}
-                    />
-                  </td>
-                  <td className="p-2">
-                    {product.name}
-                    <div className="text-xs text-muted-foreground">
-                      {product.sku || "—"}
-                      {config.selection.includeIds.includes(product.id) &&
-                        " · Tekil seçim"}
-                    </div>
-                  </td>
-                  <td>
-                    {product.brand || "—"} / {product.category || "—"}
-                  </td>
-                  <td>
-                    {product.targets.length
-                      ? product.targets.map(t => t.channelName).join(", ")
-                      : "Yalnız kartta hazırlanır"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={page} total={products?.total ?? 0} onChange={setPage} />
-        <details>
-          <summary className="cursor-pointer text-sm font-medium">
-            Filtre dışından SKU / barkod ekle
-          </summary>
-          <div className="mt-3 space-y-2">
-            <select
-              aria-label="İçe aktarma alanı"
-              className={input}
-              value={idField}
-              onChange={e => setIdField(e.target.value as "sku" | "barcode")}
-            >
-              <option value="sku">SKU</option>
-              <option value="barcode">Barkod</option>
-            </select>
-            <textarea
-              className={input}
-              rows={4}
-              placeholder="Her satıra bir SKU/barkod (en fazla 1.000)"
-              value={ids}
-              onChange={e => setIds(e.target.value)}
-            />
-            <Button
-              variant="outline"
-              disabled={busy || !ids.trim()}
-              onClick={() =>
-                void run(async () => {
-                  const result = await seoImportIdentifiers(
-                    ids
-                      .split(/\r?\n/)
-                      .map(v => v.trim())
-                      .filter(Boolean),
-                    idField
-                  );
-                  const added = result.matched.map(m => m.product.id);
-                  change({
-                    selection: {
-                      ...config.selection,
-                      includeIds: [
-                        ...new Set([...config.selection.includeIds, ...added]),
-                      ],
-                      excludeIds: config.selection.excludeIds.filter(
-                        id => !added.includes(id)
-                      ),
-                    },
-                  });
-                  setImportResult(
-                    `${result.matched.length} eşleşme eklendi. Bulunamayan: ${result.missing.join(", ") || "Yok"}. Belirsiz (eklenmedi): ${result.ambiguous.map(v => v.value).join(", ") || "Yok"}.`
-                  );
-                })
-              }
-            >
-              Eşleştir ve seçime ekle
-            </Button>
-            <p className="text-sm">{importResult}</p>
-            <p className="break-all text-xs">
-              Seçim sepeti: {config.selection.includeIds.join(", ") || "Boş"}
-            </p>
-          </div>
-        </details>
-      </section>
-      <section className={box}>
-        <h2 className="text-lg font-semibold">2. İçerik ve prompt</h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          {fields.map(([field, label]) => (
-            <div key={field} className="flex items-center gap-3">
-              <label className="flex min-w-40 gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={!!config.fields[field]}
+      {view === "editor" && (
+        <Tabs
+          value={step}
+          onValueChange={setStep}
+          orientation="vertical"
+          className="md:flex-row md:items-start md:gap-4"
+        >
+          <TabsList className="h-auto w-full flex-wrap justify-start md:sticky md:top-4 md:w-52 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch">
+            {steps.map((item, i) => (
+              <TabsTrigger
+                key={item.id}
+                value={item.id}
+                className="md:h-auto md:w-full md:flex-none md:justify-start md:px-3 md:py-2.5"
+              >
+                <item.icon className="mr-1 size-4" />
+                {i + 1}. {item.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <div className="min-w-0 flex-1 space-y-4">
+            <TabsContent value="products" className={box}>
+              <h2 className="text-lg font-semibold">Ürünler ve kapsam</h2>
+              <p className="text-xs text-muted-foreground">
+                En fazla 5 düzey, 50 koşul ve 10.000 ürün. Filtre değişince
+                tekil seçimler korunur. SKU/barkod değerleri metindir; baştaki
+                sıfırlar korunur.
+              </p>
+              <FilterBuilder
+                options={data.filterOptions}
+                value={config.selection.filter}
+                onChange={filter => {
+                  setPage(1);
+                  change({ selection: { ...config.selection, filter } });
+                }}
+              />
+              <div className="flex flex-wrap gap-2">
+                <select
+                  className={input + " max-w-sm"}
+                  aria-label="Kaydedilmiş filtre"
+                  defaultValue=""
                   onChange={e => {
-                    const next = { ...config.fields };
-                    if (e.target.checked) next[field] = "fill_empty";
-                    else delete next[field];
-                    change({ fields: next });
+                    const t = data.templates.find(t => t.id === e.target.value);
+                    if (t && typeof t.value !== "string")
+                      change({
+                        selection: { ...config.selection, filter: t.value },
+                      });
+                  }}
+                >
+                  <option value="">Kaydedilmiş filtre seçin</option>
+                  {data.templates
+                    .filter(t => t.kind === "filter")
+                    .map(t => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                </select>
+                <input
+                  className={input + " max-w-xs"}
+                  aria-label="Şablon adı"
+                  placeholder="Şablon adı"
+                  value={templateName}
+                  onChange={e => setTemplateName(e.target.value)}
+                />
+                <Button
+                  variant="outline"
+                  disabled={busy || !templateName.trim()}
+                  onClick={() =>
+                    void run(async () => {
+                      await seoSaveTemplate({
+                        name: templateName,
+                        kind: "filter",
+                        value: config.selection.filter,
+                      });
+                      await refreshData();
+                      setNotice("Filtre şablonu kaydedildi.");
+                    })
+                  }
+                >
+                  Filtreyi kaydet
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="flex gap-2 text-sm">
+                  <input
+                    type="radio"
+                    checked={config.selection.mode === "explicit"}
+                    onChange={() =>
+                      change({
+                        selection: { ...config.selection, mode: "explicit" },
+                      })
+                    }
+                  />
+                  Yalnız işaretlediklerim
+                </label>
+                <label className="flex gap-2 text-sm">
+                  <input
+                    type="radio"
+                    checked={config.selection.mode === "all_matching"}
+                    onChange={() =>
+                      change({
+                        selection: {
+                          ...config.selection,
+                          mode: "all_matching",
+                        },
+                      })
+                    }
+                  />
+                  Tüm filtre eşleşmeleri (tüm sayfalar)
+                </label>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    change({
+                      selection: {
+                        ...config.selection,
+                        includeIds: [],
+                        excludeIds: [],
+                        mode: "explicit",
+                      },
+                    })
+                  }
+                >
+                  Seçimi temizle
+                </Button>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-3 text-sm">
+                Filtre: {counts?.filteredCount ?? "…"} · Tekil eklenen:{" "}
+                {config.selection.includeIds.length} · Hariç:{" "}
+                {config.selection.excludeIds.length} ·{" "}
+                <strong>Nihai seçim: {counts?.total ?? "…"}</strong>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  className={input}
+                  placeholder="Sonuçlarda ad / SKU ara (seçim kapsamını değiştirmez)"
+                  aria-label="Ürün arama"
+                  value={search}
+                  onChange={e => {
+                    setPage(1);
+                    setSearch(e.target.value);
                   }}
                 />
-                {label}
+                <select
+                  className={input + " max-w-48"}
+                  aria-label="Ürün sıralama"
+                  value={sort}
+                  onChange={e => setSort(e.target.value as typeof sort)}
+                >
+                  <option value="name">Ürün adına göre</option>
+                  <option value="sku">SKU'ya göre</option>
+                  <option value="updatedAt">Güncelleme tarihine göre</option>
+                </select>
+              </div>
+              <div className="overflow-auto">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="p-2">Seç</th>
+                      <th>Ürün / SKU</th>
+                      <th>Marka / kategori</th>
+                      <th>Mevcut yayınlar</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products?.rows.map(product => (
+                      <tr key={product.id} className="border-b">
+                        <td className="p-2">
+                          <input
+                            type="checkbox"
+                            aria-label={`${product.name} seç`}
+                            checked={
+                              !config.selection.excludeIds.includes(
+                                product.id
+                              ) &&
+                              (config.selection.mode === "all_matching" ||
+                                config.selection.includeIds.includes(
+                                  product.id
+                                ))
+                            }
+                            onChange={e => toggle(product.id, e.target.checked)}
+                          />
+                        </td>
+                        <td className="p-2">
+                          {product.name}
+                          <div className="text-xs text-muted-foreground">
+                            {product.sku || "—"}
+                            {config.selection.includeIds.includes(product.id) &&
+                              " · Tekil seçim"}
+                          </div>
+                        </td>
+                        <td>
+                          {product.brand || "—"} / {product.category || "—"}
+                        </td>
+                        <td>
+                          {product.targets.length
+                            ? product.targets.map(t => t.channelName).join(", ")
+                            : "Yalnız kartta hazırlanır"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pager
+                page={page}
+                total={products?.total ?? 0}
+                onChange={setPage}
+              />
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">
+                  Filtre dışından SKU / barkod ekle
+                </summary>
+                <div className="mt-3 space-y-2">
+                  <select
+                    aria-label="İçe aktarma alanı"
+                    className={input}
+                    value={idField}
+                    onChange={e =>
+                      setIdField(e.target.value as "sku" | "barcode")
+                    }
+                  >
+                    <option value="sku">SKU</option>
+                    <option value="barcode">Barkod</option>
+                  </select>
+                  <textarea
+                    className={input}
+                    rows={4}
+                    placeholder="Her satıra bir SKU/barkod (en fazla 1.000)"
+                    value={ids}
+                    onChange={e => setIds(e.target.value)}
+                  />
+                  <Button
+                    variant="outline"
+                    disabled={busy || !ids.trim()}
+                    onClick={() =>
+                      void run(async () => {
+                        const result = await seoImportIdentifiers(
+                          ids
+                            .split(/\r?\n/)
+                            .map(v => v.trim())
+                            .filter(Boolean),
+                          idField
+                        );
+                        const added = result.matched.map(m => m.product.id);
+                        change({
+                          selection: {
+                            ...config.selection,
+                            includeIds: [
+                              ...new Set([
+                                ...config.selection.includeIds,
+                                ...added,
+                              ]),
+                            ],
+                            excludeIds: config.selection.excludeIds.filter(
+                              id => !added.includes(id)
+                            ),
+                          },
+                        });
+                        setImportResult(
+                          `${result.matched.length} eşleşme eklendi. Bulunamayan: ${result.missing.join(", ") || "Yok"}. Belirsiz (eklenmedi): ${result.ambiguous.map(v => v.value).join(", ") || "Yok"}.`
+                        );
+                      })
+                    }
+                  >
+                    Eşleştir ve seçime ekle
+                  </Button>
+                  <p className="text-sm">{importResult}</p>
+                  <p className="break-all text-xs">
+                    Seçim sepeti:{" "}
+                    {config.selection.includeIds.join(", ") || "Boş"}
+                  </p>
+                </div>
+              </details>
+            </TabsContent>
+            <TabsContent value="content" className={box}>
+              <h2 className="text-lg font-semibold">İçerik alanları</h2>
+              <p className="text-sm text-muted-foreground">
+                Üretilecek alanları ve mevcut içeriğe nasıl davranılacağını
+                seçin.
+              </p>
+              <div className="grid gap-3 md:grid-cols-2">
+                {fields.map(([field, label]) => (
+                  <div key={field} className="flex items-center gap-3">
+                    <label className="flex min-w-40 gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={!!config.fields[field]}
+                        onChange={e => {
+                          const next = { ...config.fields };
+                          if (e.target.checked) next[field] = "fill_empty";
+                          else delete next[field];
+                          change({ fields: next });
+                        }}
+                      />
+                      {label}
+                    </label>
+                    <select
+                      className={input}
+                      aria-label={`${label} modu`}
+                      disabled={!config.fields[field]}
+                      value={config.fields[field] ?? "fill_empty"}
+                      onChange={e =>
+                        change({
+                          fields: {
+                            ...config.fields,
+                            [field]: e.target.value as SeoMode,
+                          },
+                        })
+                      }
+                    >
+                      {modes.map(([k, l]) => (
+                        <option key={k} value={k}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+              <label className="flex gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={config.useSupplierSource}
+                  onChange={e =>
+                    change({ useSupplierSource: e.target.checked })
+                  }
+                />
+                Tedarikçinin son başarılı feed açıklama ve teknik verilerini
+                kaynak olarak kullan
+              </label>
+              <label className="flex gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={config.method === "analyze_first"}
+                  onChange={e =>
+                    change({
+                      method: e.target.checked ? "analyze_first" : "direct",
+                    })
+                  }
+                />
+                Önce ürün analizi, sonra içerik üretimi
+              </label>
+            </TabsContent>
+            <TabsContent value="prompt" className={box}>
+              <h2 className="text-lg font-semibold">AI talimatları</h2>
+              <p className="text-sm text-muted-foreground">
+                Yazım talimatlarını düzenleyin veya kayıtlı bir şablon kullanın.
+              </p>
+              <label className="block text-sm">
+                Şablon adı
+                <input
+                  className={input + " mt-2"}
+                  value={templateName}
+                  onChange={e => setTemplateName(e.target.value)}
+                  placeholder="Örn. Kırtasiye ürün açıklamaları"
+                />
               </label>
               <select
                 className={input}
-                aria-label={`${label} modu`}
-                disabled={!config.fields[field]}
-                value={config.fields[field] ?? "fill_empty"}
-                onChange={e =>
-                  change({
-                    fields: {
-                      ...config.fields,
-                      [field]: e.target.value as SeoMode,
-                    },
+                aria-label="Prompt şablonu"
+                defaultValue=""
+                onChange={e => {
+                  const t = data.templates.find(t => t.id === e.target.value);
+                  if (t && typeof t.value === "string") {
+                    setTemplateName(t.name);
+                    change({
+                      prompt: {
+                        text: t.value,
+                        version: t.version,
+                        templateId: t.id,
+                      },
+                    });
+                  }
+                }}
+              >
+                <option value="">Prompt şablonu seçin</option>
+                {data.templates
+                  .filter(t => t.kind === "prompt")
+                  .map(t => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} · v{t.version}
+                    </option>
+                  ))}
+              </select>
+              <label className="block text-sm">
+                Editoryal talimatlar
+                <textarea
+                  className={input + " mt-2"}
+                  rows={6}
+                  value={config.prompt.text}
+                  onChange={e =>
+                    change({
+                      prompt: { ...config.prompt, text: e.target.value },
+                    })
+                  }
+                />
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Talimatlarınızı yazım dili, üslup ve vurgulanacak özellikler
+                için kullanın. Ürün bilgileri korunur.
+              </p>
+              <Button
+                variant="outline"
+                disabled={busy || !templateName.trim()}
+                onClick={() =>
+                  void run(async () => {
+                    const t = await seoSaveTemplate({
+                      name: templateName,
+                      ...(config.prompt.templateId
+                        ? {
+                            id: config.prompt.templateId,
+                            version: config.prompt.version,
+                          }
+                        : {}),
+                      kind: "prompt",
+                      value: config.prompt.text,
+                    });
+                    change({
+                      prompt: {
+                        text: config.prompt.text,
+                        templateId: t.id,
+                        version: t.version,
+                      },
+                    });
+                    await refreshData();
+                    setNotice("Prompt şablonu kaydedildi.");
                   })
                 }
               >
-                {modes.map(([k, l]) => (
-                  <option key={k} value={k}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
-        <label className="flex gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={config.useSupplierSource}
-            onChange={e => change({ useSupplierSource: e.target.checked })}
-          />
-          Tedarikçinin son başarılı feed açıklama ve teknik verilerini kaynak
-          olarak kullan
-        </label>
-        <label className="flex gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={config.method === "analyze_first"}
-            onChange={e =>
-              change({ method: e.target.checked ? "analyze_first" : "direct" })
-            }
-          />
-          Önce ürün analizi, sonra içerik üretimi
-        </label>
-        <select
-          className={input}
-          aria-label="Prompt şablonu"
-          defaultValue=""
-          onChange={e => {
-            const t = data.templates.find(t => t.id === e.target.value);
-            if (t && typeof t.value === "string") {
-              setTemplateName(t.name);
-              change({
-                prompt: { text: t.value, version: t.version, templateId: t.id },
-              });
-            }
-          }}
-        >
-          <option value="">Prompt şablonu seçin</option>
-          {data.templates
-            .filter(t => t.kind === "prompt")
-            .map(t => (
-              <option key={t.id} value={t.id}>
-                {t.name} · v{t.version}
-              </option>
-            ))}
-        </select>
-        <label className="block text-sm">
-          Editoryal talimatlar
-          <textarea
-            className={input + " mt-2"}
-            rows={6}
-            value={config.prompt.text}
-            onChange={e =>
-              change({ prompt: { ...config.prompt, text: e.target.value } })
-            }
-          />
-        </label>
-        <p className="text-xs text-muted-foreground">
-          Ürün kaynakları güvenilmeyen veridir. Bu metin güvenlik, çıktı şeması
-          ve bilgi uydurmama kurallarını kapatamaz.
-        </p>
-        <Button
-          variant="outline"
-          disabled={busy || !templateName.trim()}
-          onClick={() =>
-            void run(async () => {
-              const t = await seoSaveTemplate({
-                name: templateName,
-                ...(config.prompt.templateId
-                  ? {
-                      id: config.prompt.templateId,
-                      version: config.prompt.version,
+                {config.prompt.templateId
+                  ? "Seçili prompt şablonunu güncelle"
+                  : "Yukarıdaki şablon adıyla prompt kaydet"}
+              </Button>
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="text-sm">
+                  Hedef kelimeler (virgülle)
+                  <textarea
+                    className={input + " mt-2"}
+                    value={config.targetKeywords.join(",")}
+                    onChange={e =>
+                      change({ targetKeywords: e.target.value.split(",") })
                     }
-                  : {}),
-                kind: "prompt",
-                value: config.prompt.text,
-              });
-              change({
-                prompt: {
-                  text: config.prompt.text,
-                  templateId: t.id,
-                  version: t.version,
-                },
-              });
-              await refreshData();
-              setNotice("Prompt şablonu kaydedildi.");
-            })
-          }
-        >
-          {config.prompt.templateId
-            ? "Seçili prompt şablonunu güncelle"
-            : "Yukarıdaki şablon adıyla prompt kaydet"}
-        </Button>
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="text-sm">
-            Hedef kelimeler (virgülle)
-            <textarea
-              className={input + " mt-2"}
-              value={config.targetKeywords.join(",")}
-              onChange={e =>
-                change({ targetKeywords: e.target.value.split(",") })
-              }
-            />
-          </label>
-          <label className="text-sm">
-            Aynı siteye ait iç linkler (satır başına bir URL)
-            <textarea
-              className={input + " mt-2"}
-              value={config.internalLinks.join("\n")}
-              onChange={e =>
-                change({
-                  internalLinks: e.target.value.split("\n").filter(Boolean),
-                })
-              }
-            />
-          </label>
-        </div>
-        <Button
-          variant="outline"
-          disabled={
-            busy || (!config.selection.includeIds[0] && !products?.rows[0])
-          }
-          onClick={() =>
-            void run(async () => {
-              const id = config.selection.includeIds[0] || products!.rows[0].id;
-              const p = await seoPromptPreview(config, id);
-              setPromptPreview(`SİSTEM\n${p.system}\n\nÜRÜN\n${p.user}`);
-            })
-          }
-        >
-          Gerçek ürünle prompt önizle — ücretsiz
-        </Button>
-        {promptPreview && (
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
-            {promptPreview}
-          </pre>
-        )}
-      </section>
-      <section className={box}>
-        <h2 className="text-lg font-semibold">3. Zaman ve bütçe</h2>
-        <div className="grid gap-4 md:grid-cols-3">
-          <label className="text-sm">
-            Plan adı
-            <input
-              className={input + " mt-2"}
-              value={name}
-              onChange={e => {
-                setName(e.target.value);
-                setSummary(null);
-              }}
-            />
-          </label>
-          <label className="text-sm">
-            Başlangıç (yerel saatiniz)
-            <input
-              className={input + " mt-2"}
-              type="datetime-local"
-              value={new Date(
-                new Date(config.schedule.startAt).getTime() -
-                  new Date(config.schedule.startAt).getTimezoneOffset() * 60000
-              )
-                .toISOString()
-                .slice(0, 16)}
-              onChange={e => {
-                if (!e.target.value) return;
-                const startAt = new Date(e.target.value).toISOString();
-                change({
-                  schedule: {
-                    ...config.schedule,
-                    startAt,
-                    endAt: new Date(
-                      new Date(startAt).getTime() + days * 86400000
-                    ).toISOString(),
-                  },
-                });
-              }}
-            />
-          </label>
-          <label className="text-sm">
-            Hedef gün sayısı
-            <input
-              className={input + " mt-2"}
-              type="number"
-              min={1}
-              max={365}
-              value={days}
-              onChange={e => {
-                const d = Number(e.target.value);
-                setDays(d);
-                if (d > 0)
-                  change({
-                    schedule: {
-                      ...config.schedule,
-                      endAt: new Date(
-                        new Date(config.schedule.startAt).getTime() +
-                          d * 86400000
-                      ).toISOString(),
-                    },
-                  });
-              }}
-            />
-          </label>
-          <label className="text-sm">
-            Çalışma saatlerinin saat dilimi
-            <input
-              className={input + " mt-2"}
-              value={config.schedule.timezone}
-              onChange={e =>
-                change({
-                  schedule: { ...config.schedule, timezone: e.target.value },
-                })
-              }
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-sm">
-              İlk saat
-              <input
-                className={input + " mt-2"}
-                type="number"
-                min={0}
-                max={23}
-                value={config.schedule.workStartHour}
-                onChange={e =>
-                  change({
-                    schedule: {
-                      ...config.schedule,
-                      workStartHour: Number(e.target.value),
-                    },
+                  />
+                </label>
+                <label className="text-sm">
+                  Aynı siteye ait iç linkler (satır başına bir URL)
+                  <textarea
+                    className={input + " mt-2"}
+                    value={config.internalLinks.join("\n")}
+                    onChange={e =>
+                      change({
+                        internalLinks: e.target.value
+                          .split("\n")
+                          .filter(Boolean),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <Button
+                variant="outline"
+                disabled={
+                  busy ||
+                  (!config.selection.includeIds[0] && !products?.rows[0])
+                }
+                onClick={() =>
+                  void run(async () => {
+                    const id =
+                      config.selection.includeIds[0] || products!.rows[0].id;
+                    const p = await seoPromptPreview(config, id);
+                    setPromptPreview(`SİSTEM\n${p.system}\n\nÜRÜN\n${p.user}`);
                   })
                 }
-              />
-            </label>
-            <label className="text-sm">
-              Son saat
-              <input
-                className={input + " mt-2"}
-                type="number"
-                min={1}
-                max={24}
-                value={config.schedule.workEndHour}
-                onChange={e =>
-                  change({
-                    schedule: {
-                      ...config.schedule,
-                      workEndHour: Number(e.target.value),
-                    },
-                  })
-                }
-              />
-            </label>
-          </div>
-          <label className="text-sm">
-            Bütçe tavanı (USD)
-            <input
-              className={input + " mt-2"}
-              type="number"
-              min={0.01}
-              step="0.01"
-              value={config.budgetUsd}
-              onChange={e => change({ budgetUsd: Number(e.target.value) })}
-            />
-          </label>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Günlük yaklaşık {Math.ceil((counts?.total ?? 0) / days)} ürün
-          hedeflenir. Sağlayıcı/site limitleri ve hatalar bitişi geciktirebilir.
-          Model ve tarife, Entegrasyonlar ayarlarından alınır.
-        </p>
-        <Button
-          disabled={busy || !counts?.total}
-          onClick={() =>
-            void run(async () => {
-              const prepared = await seoPrepare(name, config);
-              setSummary(prepared);
-              setScopePage(1);
-              setScope(prepared.plan.selection.products);
-              setAccepted(false);
-              await refreshData();
-            })
-          }
-        >
-          {busy ? "Hazırlanıyor…" : "Taslağı kaydet ve onay özetini hazırla"}
-        </Button>
-      </section>
-      {summary && (
-        <section className={box + " border-primary"}>
-          <h2 className="text-lg font-semibold">
-            4. Sabit plan onayı · sürüm {summary.plan.version}
-          </h2>
-          <p>
-            {summary.plan.selection.total} ürün ·{" "}
-            {summary.plan.config.model.provider} /{" "}
-            {summary.plan.config.model.model} ·{" "}
-            {summary.estimate.generationCount} üretim ·{" "}
-            {summary.estimate.analysisCount} yeni analiz ·{" "}
-            {summary.plan.config.method === "analyze_first"
-              ? summary.estimate.generationCount -
-                summary.estimate.analysisCount
-              : 0}{" "}
-            mevcut analiz kullanılacak
-          </p>
-          <p>
-            Beklenen maliyet{" "}
-            <strong>{money(summary.estimate.expectedUsd)}</strong> · Temkinli
-            üst tahmin <strong>{money(summary.estimate.upperUsd)}</strong> ·
-            Tavan {money(summary.plan.config.budgetUsd)}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Sabit tarife / 1 milyon token: giriş{" "}
-            {money(summary.plan.config.model.inputUsdPerMillion)}, çıkış{" "}
-            {money(summary.plan.config.model.outputUsdPerMillion)} · Çağrı
-            başına çıktı sınırı {summary.plan.config.model.maxOutputTokens}{" "}
-            token · Tarife kayıt zamanı{" "}
-            {new Date(summary.plan.config.model.capturedAt).toLocaleString(
-              "tr-TR"
-            )}
-          </p>
-          <p className="text-sm">
-            Alanlar:{" "}
-            {Object.entries(summary.plan.config.fields)
-              .map(
-                ([field, mode]) =>
-                  `${fields.find(f => f[0] === field)?.[1]} (${modes.find(m => m[0] === mode)?.[1]})`
-              )
-              .join(", ")}
-          </p>
-          <p className="text-sm">
-            Başlangıç{" "}
-            {new Date(summary.plan.config.schedule.startAt).toLocaleString(
-              "tr-TR"
-            )}{" "}
-            · Hedef bitiş{" "}
-            {new Date(summary.plan.config.schedule.endAt).toLocaleString(
-              "tr-TR"
-            )}{" "}
-            · {summary.plan.config.schedule.timezone}
-          </p>
-          <details>
-            <summary className="cursor-pointer text-sm font-semibold">
-              Ürün ve etkilenecek mevcut yayınlar (
-              {summary.plan.selection.total})
-            </summary>
-            <div className="max-h-72 overflow-auto text-sm">
-              {scope.map(p => (
-                <div key={p.id} className="border-b py-2">
-                  {p.name} / {p.sku || "—"}:{" "}
-                  {p.targets.length
-                    ? p.targets
-                        .map(t => {
-                          const e = seoTargetEligibility(
-                            p,
-                            summary.plan.config,
-                            t
-                          );
-                          return `${t.channelName} — ${e.eligible ? "Güncellenecek" : `Atlanacak: ${e.reason}${e.blockedFields.length ? " Kapalı alanlar: " + e.blockedFields.map(field => fields.find(f => f[0] === field)?.[1]).join(", ") : ""}`}`;
+              >
+                Gerçek ürünle prompt önizle — ücretsiz
+              </Button>
+              {promptPreview && (
+                <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">
+                  {promptPreview}
+                </pre>
+              )}
+            </TabsContent>
+            <TabsContent value="schedule" className={box}>
+              <h2 className="text-lg font-semibold">Zaman ve bütçe</h2>
+              <div className="grid gap-4 md:grid-cols-3">
+                <label className="text-sm">
+                  Plan adı
+                  <input
+                    className={input + " mt-2"}
+                    value={name}
+                    onChange={e => {
+                      setName(e.target.value);
+                      setDirty(true);
+                      setAccepted(false);
+                      setSummary(null);
+                    }}
+                  />
+                </label>
+                <label className="text-sm">
+                  Başlangıç (yerel saatiniz)
+                  <input
+                    className={input + " mt-2"}
+                    type="datetime-local"
+                    value={new Date(
+                      new Date(config.schedule.startAt).getTime() -
+                        new Date(config.schedule.startAt).getTimezoneOffset() *
+                          60000
+                    )
+                      .toISOString()
+                      .slice(0, 16)}
+                    onChange={e => {
+                      if (!e.target.value) return;
+                      const startAt = new Date(e.target.value).toISOString();
+                      change({
+                        schedule: {
+                          ...config.schedule,
+                          startAt,
+                          endAt: new Date(
+                            new Date(startAt).getTime() + days * 86400000
+                          ).toISOString(),
+                        },
+                      });
+                    }}
+                  />
+                </label>
+                <label className="text-sm">
+                  Hedef gün sayısı
+                  <input
+                    className={input + " mt-2"}
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={days}
+                    onChange={e => {
+                      const d = Number(e.target.value);
+                      setDays(d);
+                      if (d > 0)
+                        change({
+                          schedule: {
+                            ...config.schedule,
+                            endAt: new Date(
+                              new Date(config.schedule.startAt).getTime() +
+                                d * 86400000
+                            ).toISOString(),
+                          },
+                        });
+                    }}
+                  />
+                </label>
+                <label className="text-sm">
+                  Çalışma saatlerinin saat dilimi
+                  <input
+                    className={input + " mt-2"}
+                    value={config.schedule.timezone}
+                    onChange={e =>
+                      change({
+                        schedule: {
+                          ...config.schedule,
+                          timezone: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-sm">
+                    İlk saat
+                    <input
+                      className={input + " mt-2"}
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={config.schedule.workStartHour}
+                      onChange={e =>
+                        change({
+                          schedule: {
+                            ...config.schedule,
+                            workStartHour: Number(e.target.value),
+                          },
                         })
-                        .join("; ")
-                    : "Yayın yok; otomatik yayın açılmaz."}
-                  {selectedSeoFields(p, summary.plan.config).length > 0 &&
-                    !p.targets.some(
-                      t =>
-                        seoTargetEligibility(p, summary.plan.config, t).eligible
-                    ) &&
-                    " İçerik ücretli olarak yalnız kartta hazırlanacak; hiçbir siteye gönderilmeyecek."}
+                      }
+                    />
+                  </label>
+                  <label className="text-sm">
+                    Son saat
+                    <input
+                      className={input + " mt-2"}
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={config.schedule.workEndHour}
+                      onChange={e =>
+                        change({
+                          schedule: {
+                            ...config.schedule,
+                            workEndHour: Number(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </label>
                 </div>
-              ))}
-            </div>
-            <Pager
-              page={scopePage}
-              total={summary.plan.selection.total}
-              onChange={p =>
-                void run(async () => {
-                  const result = await seoScope(summary.plan.id, p);
-                  setScope(result.rows);
-                  setScopePage(p);
-                })
-              }
-            />
-          </details>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={accepted}
-              onChange={e => setAccepted(e.target.checked)}
-            />
-            Ortak kartın seçili alanlarının ve yukarıdaki mevcut yayınların
-            güncelleneceğini; belirtilen model, bütçe ve takvimle ücretli
-            üretimi onaylıyorum.
-          </label>
-          <Button
-            disabled={
-              busy ||
-              !accepted ||
-              summary.estimate.upperUsd > summary.plan.config.budgetUsd
-            }
-            onClick={() =>
-              void run(async () => {
-                const plan = await seoApprove(
-                  summary.plan.id,
-                  summary.plan.version
-                );
-                setDetail(await seoDetail(plan.id, { pageSize: 20 }));
-                if (plan.status === "draft") {
-                  const prepared = await seoDraftSummary(plan.id);
-                  setSummary(prepared);
-                  setScope(prepared.plan.selection.products);
-                  setScopePage(1);
-                  setAccepted(false);
+                <label className="text-sm">
+                  Bütçe tavanı (USD)
+                  <input
+                    className={input + " mt-2"}
+                    type="number"
+                    min={0.01}
+                    step="0.01"
+                    value={config.budgetUsd}
+                    onChange={e =>
+                      change({ budgetUsd: Number(e.target.value) })
+                    }
+                  />
+                </label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Günlük yaklaşık {Math.ceil((counts?.total ?? 0) / days)} ürün
+                hedeflenir. Sağlayıcı/site limitleri ve hatalar bitişi
+                geciktirebilir. Model ve tarife, Entegrasyonlar ayarlarından
+                alınır.
+              </p>
+              <Button
+                disabled={busy || !counts?.total}
+                onClick={() =>
+                  void run(async () => {
+                    await prepare();
+                  })
                 }
-                setSummary(null);
-                await refreshData();
-                setNotice(
-                  "Plan onaylandı. İşler takvimdeki çalışma aralığında yürütülür."
-                );
-              })
-            }
-          >
-            Planı onayla ve zamanla
-          </Button>
-          {summary.estimate.upperUsd > summary.plan.config.budgetUsd && (
-            <p className="text-sm text-destructive">
-              Bütçe üst tahminden düşük. Bütçeyi artırıp yeni özet hazırlayın.
-            </p>
-          )}
-        </section>
+              >
+                {busy
+                  ? "Hazırlanıyor…"
+                  : "Taslağı kaydet ve onay özetini hazırla"}
+              </Button>
+            </TabsContent>
+            <TabsContent value="summary" className={box}>
+              {!summary ? (
+                <div className="space-y-4">
+                  <h2 className="text-lg font-semibold">Özet ve onay</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Seçilen ürünleri, site kapsamını ve tahmini AI maliyetini
+                    görmek için taslağı kaydedin. Bu işlem AI çağrısı yapmaz.
+                  </p>
+                  <Button disabled={busy} onClick={() => void run(prepare)}>
+                    Taslağı kaydet ve özeti hazırla
+                  </Button>
+                </div>
+              ) : (
+                <section className="space-y-4">
+                  <h2 className="text-lg font-semibold">
+                    Plan onayı · sürüm {summary.plan.version}
+                  </h2>
+                  <p>
+                    {summary.plan.selection.total} ürün ·{" "}
+                    {summary.plan.config.model.provider} /{" "}
+                    {summary.plan.config.model.model} ·{" "}
+                    {summary.estimate.generationCount} üretim ·{" "}
+                    {summary.estimate.analysisCount} yeni analiz ·{" "}
+                    {summary.plan.config.method === "analyze_first"
+                      ? summary.estimate.generationCount -
+                        summary.estimate.analysisCount
+                      : 0}{" "}
+                    mevcut analiz kullanılacak
+                  </p>
+                  <p>
+                    Beklenen maliyet{" "}
+                    <strong>{money(summary.estimate.expectedUsd)}</strong> ·
+                    Temkinli üst tahmin{" "}
+                    <strong>{money(summary.estimate.upperUsd)}</strong> · Tavan{" "}
+                    {money(summary.plan.config.budgetUsd)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Sabit tarife / 1 milyon token: giriş{" "}
+                    {money(summary.plan.config.model.inputUsdPerMillion)}, çıkış{" "}
+                    {money(summary.plan.config.model.outputUsdPerMillion)} ·
+                    Çağrı başına çıktı sınırı{" "}
+                    {summary.plan.config.model.maxOutputTokens} token · Tarife
+                    kayıt zamanı{" "}
+                    {new Date(
+                      summary.plan.config.model.capturedAt
+                    ).toLocaleString("tr-TR")}
+                  </p>
+                  <p className="text-sm">
+                    Alanlar:{" "}
+                    {Object.entries(summary.plan.config.fields)
+                      .map(
+                        ([field, mode]) =>
+                          `${fields.find(f => f[0] === field)?.[1]} (${modes.find(m => m[0] === mode)?.[1]})`
+                      )
+                      .join(", ")}
+                  </p>
+                  <p className="text-sm">
+                    Başlangıç{" "}
+                    {new Date(
+                      summary.plan.config.schedule.startAt
+                    ).toLocaleString("tr-TR")}{" "}
+                    · Hedef bitiş{" "}
+                    {new Date(
+                      summary.plan.config.schedule.endAt
+                    ).toLocaleString("tr-TR")}{" "}
+                    · {summary.plan.config.schedule.timezone}
+                  </p>
+                  <details>
+                    <summary className="cursor-pointer text-sm font-semibold">
+                      Ürün ve etkilenecek mevcut yayınlar (
+                      {summary.plan.selection.total})
+                    </summary>
+                    <div className="max-h-72 overflow-auto text-sm">
+                      {scope.map(p => (
+                        <div key={p.id} className="border-b py-2">
+                          {p.name} / {p.sku || "—"}:{" "}
+                          {p.targets.length
+                            ? p.targets
+                                .map(t => {
+                                  const e = seoTargetEligibility(
+                                    p,
+                                    summary.plan.config,
+                                    t
+                                  );
+                                  return `${t.channelName} — ${e.eligible ? "Güncellenecek" : `Atlanacak: ${e.reason}${e.blockedFields.length ? " Kapalı alanlar: " + e.blockedFields.map(field => fields.find(f => f[0] === field)?.[1]).join(", ") : ""}`}`;
+                                })
+                                .join("; ")
+                            : "Yayın yok; otomatik yayın açılmaz."}
+                          {selectedSeoFields(p, summary.plan.config).length >
+                            0 &&
+                            !p.targets.some(
+                              t =>
+                                seoTargetEligibility(p, summary.plan.config, t)
+                                  .eligible
+                            ) &&
+                            " İçerik ücretli olarak yalnız kartta hazırlanacak; hiçbir siteye gönderilmeyecek."}
+                        </div>
+                      ))}
+                    </div>
+                    <Pager
+                      page={scopePage}
+                      total={summary.plan.selection.total}
+                      onChange={p =>
+                        void run(async () => {
+                          const result = await seoScope(summary.plan.id, p);
+                          setScope(result.rows);
+                          setScopePage(p);
+                        })
+                      }
+                    />
+                  </details>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={accepted}
+                      onChange={e => setAccepted(e.target.checked)}
+                    />
+                    Ortak kartın seçili alanlarının ve yukarıdaki mevcut
+                    yayınların güncelleneceğini; belirtilen model, bütçe ve
+                    takvimle ücretli üretimi onaylıyorum.
+                  </label>
+                  <Button
+                    disabled={
+                      busy ||
+                      !accepted ||
+                      summary.estimate.upperUsd > summary.plan.config.budgetUsd
+                    }
+                    onClick={() =>
+                      void run(async () => {
+                        const plan = await seoApprove(
+                          summary.plan.id,
+                          summary.plan.version
+                        );
+                        setDetail(await seoDetail(plan.id, { pageSize: 20 }));
+                        if (plan.status === "draft") {
+                          const prepared = await seoDraftSummary(plan.id);
+                          setSummary(prepared);
+                          setScope(prepared.plan.selection.products);
+                          setScopePage(1);
+                          setAccepted(false);
+                        }
+                        setSummary(null);
+                        setView("detail");
+                        setDirty(false);
+                        await refreshData();
+                        setNotice(
+                          "Plan onaylandı. İşler takvimdeki çalışma aralığında yürütülür."
+                        );
+                      })
+                    }
+                  >
+                    Planı onayla ve zamanla
+                  </Button>
+                  {summary.estimate.upperUsd >
+                    summary.plan.config.budgetUsd && (
+                    <p className="text-sm text-destructive">
+                      Bütçe üst tahminden düşük. Bütçeyi artırıp yeni özet
+                      hazırlayın.
+                    </p>
+                  )}
+                </section>
+              )}
+            </TabsContent>
+            <div className="flex items-center justify-between border-t pt-4">
+              <Button
+                variant="outline"
+                disabled={step === "products"}
+                onClick={() =>
+                  setStep(
+                    steps[Math.max(0, steps.findIndex(s => s.id === step) - 1)]
+                      .id
+                  )
+                }
+              >
+                <ArrowLeft className="mr-1 size-4" />
+                Önceki adım
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                {steps.findIndex(s => s.id === step) + 1} / {steps.length}
+              </span>
+              {step !== "summary" ? (
+                <Button
+                  onClick={() =>
+                    setStep(steps[steps.findIndex(s => s.id === step) + 1].id)
+                  }
+                >
+                  Sonraki adım
+                  <ArrowRight className="ml-1 size-4" />
+                </Button>
+              ) : (
+                <span />
+              )}
+            </div>
+          </div>
+        </Tabs>
       )}
     </fieldset>
   );

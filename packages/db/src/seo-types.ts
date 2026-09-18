@@ -189,6 +189,8 @@ export interface SeoPlanRecord {
   status: SeoPlanStatus;
   config: SeoPlanConfig;
   selection: SeoSelectionResult;
+  deletedAt?: Date | null;
+  progress?: SeoProgress;
   approvedBy: string | null;
   approvedAt: Date | null;
   knownCostUsd: string;

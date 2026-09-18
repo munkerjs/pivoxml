@@ -5,6 +5,8 @@ import {
   approveSeoPlan,
   controlSeoPlan,
   createSeoPlan,
+  updateSeoDraftPlan,
+  deleteSeoPlan,
   getSeoPlan,
   listSeoPlans,
   listSeoTemplates,
@@ -329,13 +331,26 @@ export async function seoPromptPreview(
   validateLinks(result.products, config);
   return buildSeoPrompt(result.products[0], config);
 }
-export async function seoPrepare(name: string, input: SeoEditorConfig) {
+export async function seoPrepare(
+  name: string,
+  input: SeoEditorConfig,
+  draft?: { id: string; version: number }
+) {
   const { tenantId } = await context();
   if (typeof name !== "string" || !name.trim() || name.length > 150)
     throw new Error("Plan adı 1–150 karakter olmalı.");
   const config = await configuration(tenantId, input);
-  const plan = await createSeoPlan(tenantId, { name: name.trim(), config });
-  validateLinks(plan.selection.products, config);
+  // Hatalı bağlantı taslağın sürümünü artırmadan reddedilir.
+  if (config.internalLinks.length) {
+    const selection = await resolveSeoSelection(tenantId, config.selection);
+    validateLinks(selection.products, config);
+  }
+  const plan = draft
+    ? await updateSeoDraftPlan(tenantId, draft.id, draft.version, {
+        name: name.trim(),
+        config,
+      })
+    : await createSeoPlan(tenantId, { name: name.trim(), config });
   return {
     plan: {
       ...plan,
@@ -472,9 +487,20 @@ export async function seoReport(id: string) {
   return seoCsv(rows);
 }
 
-export async function seoPlans(page = 1) {
+export async function seoPlans(
+  page = 1,
+  search = "",
+  sort: "name" | "updatedAt" = "updatedAt",
+  direction: "asc" | "desc" = "desc"
+) {
   const { tenantId } = await context();
-  const result = await listSeoPlans(tenantId, { page, pageSize: 20 });
+  const result = await listSeoPlans(tenantId, {
+    page,
+    pageSize: 20,
+    search,
+    sort,
+    direction,
+  });
   return { ...result, rows: result.rows.map(compactPlan) };
 }
 export async function seoDraftSummary(id: string) {
@@ -493,4 +519,9 @@ export async function seoDraftSummary(id: string) {
     },
     estimate: estimateSeoPlan(plan.selection.products, plan.config),
   };
+}
+
+export async function seoDelete(id: string) {
+  const { tenantId } = await context();
+  await deleteSeoPlan(tenantId, id);
 }

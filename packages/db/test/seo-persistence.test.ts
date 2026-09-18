@@ -8,6 +8,9 @@ import { channels, mscPublications } from "../src/schema/channels";
 import { seoCalls, seoItems, seoPlans } from "../src/schema/seo";
 import {
   createSeoPlan,
+  updateSeoDraftPlan,
+  deleteSeoPlan,
+  listSeoPlans,
   approveSeoPlan,
   selectSeoProducts,
   resolveSeoSelection,
@@ -507,4 +510,89 @@ test("retry due date does not move the immutable scheduled daily count", async (
   expect(detail.daily.find((day) => day.date === "2026-01-02")?.scheduled).toBe(
     1,
   );
+});
+
+test("draft edit versions scope, rejects stale and approved changes", async () => {
+  const p = await createSeoPlan(a, {
+    name: "Taslak düzenleme",
+    config: config([product]),
+  });
+  const edited = await updateSeoDraftPlan(a, p.id, p.version, {
+    name: "Güncel",
+    config: {
+      ...config([product]),
+      prompt: { text: "Yeni talimat", version: 2 },
+    },
+  });
+  expect(edited.version).toBe(p.version + 1);
+  expect(edited.config.prompt.text).toBe("Yeni talimat");
+  await expect(
+    updateSeoDraftPlan(a, p.id, p.version, {
+      name: "Eski",
+      config: config([product]),
+    }),
+  ).rejects.toThrow();
+  await expect(
+    updateSeoDraftPlan(b, p.id, edited.version, {
+      name: "Yabancı",
+      config: config([other]),
+    }),
+  ).rejects.toThrow();
+  await approveSeoPlan(
+    a,
+    p.id,
+    edited.version,
+    "00000000-0000-0000-0000-000000000001",
+  );
+  await expect(
+    updateSeoDraftPlan(a, p.id, edited.version, {
+      name: "Onaylı",
+      config: config([product]),
+    }),
+  ).rejects.toThrow();
+  await expect(deleteSeoPlan(a, p.id)).rejects.toThrow();
+});
+test("deleting a stopped plan hides it without removing billing records", async () => {
+  const p = await createSeoPlan(a, {
+    name: "Silinecek",
+    config: config([product]),
+  });
+  await expect(deleteSeoPlan(b, p.id)).rejects.toThrow();
+  await deleteSeoPlan(a, p.id);
+  expect(await getSeoPlan(a, p.id)).toBeNull();
+  expect((await listSeoPlans(a, { search: "Silinecek" })).total).toBe(0);
+  await expect(
+    approveSeoPlan(a, p.id, p.version, "00000000-0000-0000-0000-000000000001"),
+  ).rejects.toThrow();
+  expect(
+    (await h.db.select().from(seoPlans).where(eq(seoPlans.id, p.id))).length,
+  ).toBe(1);
+});
+
+test("deletion waits for active lease and preserves settled usage after cancellation", async () => {
+  const p = await createSeoPlan(a, {
+    name: "Kullanım koruma",
+    config: config([product]),
+  });
+  await approveSeoPlan(a, p.id, 1, a);
+  const item = (await getSeoPlan(a, p.id))!.items.rows[0];
+  const claimed = (await claimSeoItem(a, item.id))!;
+  const call = (await reserveSeoCall(a, {
+    planId: p.id,
+    itemId: item.id,
+    leaseToken: claimed.item.leaseToken!,
+    key: "delete-test",
+    stage: "generation",
+    reservedUsd: 0.1,
+  }))!;
+  await settleSeoCall(a, call.id, { status: "settled", actualUsd: 0.05 });
+  await controlSeoPlan(a, p.id, "cancel");
+  await expect(deleteSeoPlan(a, p.id)).rejects.toThrow("Devam eden");
+  await updateSeoItem(a, item.id, claimed.item.leaseToken!, {});
+  await deleteSeoPlan(a, p.id);
+  expect(
+    (await h.db.select().from(seoCalls).where(eq(seoCalls.id, call.id)))[0]
+      .actualUsd,
+  ).toBe("0.0500000000");
+  await expect(controlSeoPlan(a, p.id, "resume")).rejects.toThrow();
 });

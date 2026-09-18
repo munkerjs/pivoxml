@@ -1,6 +1,16 @@
 # Toplu SEO Editörü
 
-Panelde **Pazarlama → Toplu SEO Editörü** açılır. Marka, kategori, ürün adı,
+Panelde **Pazarlama → Toplu SEO Editörü** açıldığında plan listesi görülür.
+Listede adla arama, sıralama, ürün sayısı, yüzde ilerleme, maliyet ve zamanlama yer alır.
+**Yeni ekle** ve taslaklardaki **Düzenle** işlemi solda beş adımlı düzenleyiciyi açar:
+Ürünler ve kapsam → İçerik alanları → AI talimatları → Zaman ve bütçe → Özet ve onay.
+Taslak kaydı aynı planın sürümünü artırır; yeniden onay özeti gerekir.
+Başlatılmış planlar **İncele** ile takip edilir; kapsam değişikliği için **Kopyasını düzenle**
+yeni taslak açar. Silme için plan taslak, iptal edilmiş veya tamamlanmış olmalıdır;
+çalışan ürün işlemi varsa silme bekler. Silme, üretilen içeriği geri almaz ve kullanım
+kayıtlarını korur.
+
+Marka, kategori, ürün adı,
 SKU/barkod, kaynak, stok/fiyat ve yayın durumları iç içe VE/VEYA koşullarıyla
 birleştirilir. Tek tek seçim, SKU/barkod listesi ve tüm eşleşmeleri seçip belirli
 ürünleri dışarıda bırakma desteklenir. Liste araması seçim kapsamını değiştirmez.

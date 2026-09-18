@@ -31,6 +31,7 @@ export const seoPlans = pgTable(
     status: text("status").notNull().default("draft"),
     config: jsonb("config").$type<SeoPlanConfig>().notNull(),
     selection: jsonb("selection").$type<SeoSelectionResult>().notNull(),
+    deletedAt: time("deleted_at"),
     approvedBy: uuid("approved_by"),
     approvedAt: time("approved_at"),
     knownCostUsd: numeric("known_cost_usd", { precision: 20, scale: 10 })
