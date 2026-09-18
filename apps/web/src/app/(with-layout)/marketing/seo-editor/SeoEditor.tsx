@@ -47,7 +47,7 @@ const input =
   "min-w-0 w-full max-w-full rounded-md border bg-background px-3 py-2 text-sm";
 const box = "min-w-0 max-w-full space-y-6 rounded-xl border bg-card p-4 sm:p-6";
 const steps = [
-  { id: "products", label: "Ürünler ve kapsam", icon: Package },
+  { id: "products", label: "Ürünler", icon: Package },
   { id: "content", label: "İçerik alanları", icon: FileText },
   { id: "prompt", label: "AI talimatları", icon: Sparkles },
   { id: "schedule", label: "Zaman ve bütçe", icon: CalendarClock },
