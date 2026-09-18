@@ -3,7 +3,12 @@ import { sql, eq } from "drizzle-orm";
 import { startTestDb, type TestDb } from "./helpers/pgContainer";
 import { withTenant } from "../src/client";
 import { tenants } from "../src/schema/foundation";
-import { masterStockCards } from "../src/schema/feeds";
+import {
+  masterStockCards,
+  supplierFeeds,
+  feedProducts,
+} from "../src/schema/feeds";
+import { suppliers } from "../src/schema/app";
 import { channels, mscPublications } from "../src/schema/channels";
 import { seoCalls, seoItems, seoPlans } from "../src/schema/seo";
 import {
@@ -630,4 +635,54 @@ test("progress uses persisted item due and completion dates, not plan updated ti
   expect(new Date(finished.finishedAt!).toISOString()).toBe(
     "2026-09-19T12:34:00.000Z",
   );
+});
+
+test("supplier snapshot JSONB key order does not invalidate approval, real content changes do", async () => {
+  const { card, source } = await withTenant(a, async (tx) => {
+    const [supplier] = await tx
+      .insert(suppliers)
+      .values({ tenantId: a, name: "SEO source" })
+      .returning();
+    const [feed] = await tx
+      .insert(supplierFeeds)
+      .values({ tenantId: a, supplierId: supplier.id, name: "SEO feed" })
+      .returning();
+    const [source] = await tx
+      .insert(feedProducts)
+      .values({
+        tenantId: a,
+        feedId: feed.id,
+        name: "Paper",
+        shortDescription: "500 yaprak",
+        metaTitle: "A4 Paper",
+        customValues: { dimensions: "A4" },
+      })
+      .returning();
+    const [card] = await tx
+      .insert(masterStockCards)
+      .values({ tenantId: a, name: "Paper", sourceFeedProductId: source.id })
+      .returning();
+    return { card, source };
+  });
+  const plan = await createSeoPlan(a, {
+    name: "Supplier order",
+    config: config([card.id]),
+  });
+  await expect(approveSeoPlan(a, plan.id, 1, a)).resolves.toMatchObject({
+    status: "running",
+  });
+  const changed = await createSeoPlan(a, {
+    name: "Supplier changed",
+    config: config([card.id]),
+  });
+  await withTenant(a, (tx) =>
+    tx
+      .update(feedProducts)
+      .set({ shortDescription: "250 yaprak" })
+      .where(eq(feedProducts.id, source.id)),
+  );
+  await expect(approveSeoPlan(a, changed.id, 1, a)).rejects.toThrow(
+    "kapsamı değişti",
+  );
+  expect((await getSeoPlan(a, changed.id))!.items.total).toBe(0);
 });

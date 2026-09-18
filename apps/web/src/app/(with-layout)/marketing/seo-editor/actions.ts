@@ -397,6 +397,50 @@ export async function seoApprove(id: string, version: number) {
     )
   );
 }
+/** Beklenen onay hataları üretim RSC hata maskelemesine bırakılmaz. */
+export async function seoApproveResult(id: string, version: number) {
+  try {
+    return { ok: true as const, plan: await seoApprove(id, version) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    // Yalnız sabit, kullanıcıya yönelik mesajları geçir; SQL/sağlayıcı ayrıntıları dönmez.
+    const stalePlan = new Set([
+      "Plan bulunamadı veya özet güncel değil.",
+      "Plan sürümü değişti",
+      "Plan bulunamadı",
+      "Plan onaylanamaz",
+    ]);
+    if (stalePlan.has(message))
+      return {
+        ok: false as const,
+        error: message + " Güncel planı listeden tekrar açın.",
+        refreshSummary: false,
+        returnToList: true,
+      };
+    const refreshable = new Set([
+      "Ürün veya yayın kapsamı değişti; yeni önizleme oluşturun",
+      "Model veya tarife değişti. Yeni özet hazırlayın.",
+      "Bütçe tavanı temkinli tahminden düşük. Yeni özet hazırlayın.",
+      "Geçersiz ürün zamanlaması",
+    ]);
+    if (refreshable.has(message))
+      return { ok: false as const, error: message, refreshSummary: true };
+    const accessible = new Set([
+      "Bu işlem için yetkili bir oturum gerekiyor.",
+      "Ürün kartları ve AI entegrasyonları modülleri gerekli.",
+      "Model giriş/çıkış maliyet tarifesi eksik.",
+    ]);
+    if (accessible.has(message))
+      return { ok: false as const, error: message, refreshSummary: false };
+    console.error("[seo-approval] Plan onayı başarısız", error);
+    return {
+      ok: false as const,
+      error:
+        "Plan onaylanamadı. Sayfayı yenileyip yeniden deneyin; sorun sürerse destek ekibine bildirin.",
+      refreshSummary: false,
+    };
+  }
+}
 export async function seoDetail(id: string, pagination: SeoPagination = {}) {
   const { tenantId } = await context();
   const detail = await getSeoPlan(tenantId, id, pagination);

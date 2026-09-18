@@ -51,6 +51,7 @@ vi.mock("@velocity/db", () => ({
 }));
 import {
   seoApprove,
+  seoApproveResult,
   seoPrepare,
   seoInitialData,
   type SeoEditorConfig,
@@ -270,4 +271,56 @@ it("freezes the default prompt before estimating an empty-prompt draft", async (
     version: 1,
   });
   expect(mocks.estimate.mock.calls[0][1].prompt.text).toBe(DEFAULT_SEO_PROMPT);
+});
+
+it("returns an actionable approval conflict instead of throwing a production-masked error", async () => {
+  mocks.get.mockResolvedValue(null);
+  expect(await seoApproveResult("plan", 1)).toEqual({
+    ok: false,
+    error:
+      "Plan bulunamadı veya özet güncel değil. Güncel planı listeden tekrar açın.",
+    refreshSummary: false,
+    returnToList: true,
+  });
+});
+it("never returns internal database errors to the browser", async () => {
+  mocks.get.mockRejectedValue(new Error("postgres secret connection data"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const result = await seoApproveResult("plan", 1);
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result)).not.toContain("secret");
+    expect(JSON.stringify(result)).toContain("Plan onaylanamadı");
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it("returns the actual scope conflict with summary recovery and no successful approval", async () => {
+  mocks.get.mockResolvedValue({
+    plan: {
+      version: 1,
+      config: {
+        ...config,
+        model: {
+          provider: "openai",
+          model: "model",
+          inputUsdPerMillion: 1,
+          outputUsdPerMillion: 2,
+          maxOutputTokens: 4096,
+          capturedAt: "2026-09-18",
+        },
+      },
+      selection: { products: [], total: 1 },
+    },
+  });
+  mocks.estimate.mockReturnValue({ upperUsd: 1 });
+  mocks.approve.mockRejectedValue(
+    new Error("Ürün veya yayın kapsamı değişti; yeni önizleme oluşturun")
+  );
+  expect(await seoApproveResult("plan", 1)).toEqual({
+    ok: false,
+    error: "Ürün veya yayın kapsamı değişti; yeni önizleme oluşturun",
+    refreshSummary: true,
+  });
 });

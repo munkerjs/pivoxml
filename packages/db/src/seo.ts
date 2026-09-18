@@ -358,42 +358,56 @@ export async function deleteSeoPlan(tid: string, id: string): Promise<void> {
 // Fiyat/stok zaman damgası değişimleri içerik çakışması değildir.
 function fingerprint(p: SeoProductSnapshot, c: SeoPlanConfig): string {
   const src = p.supplierSource;
-  return JSON.stringify({
-    id: p.id,
-    name: p.name,
-    sku: p.sku,
-    barcode: p.barcode,
-    modelNo: p.modelNo,
-    brand: p.brand,
-    category: p.category,
-    sourceFeedProductId: p.sourceFeedProductId,
-    customValues: p.customValues,
-    fields: Object.keys(c.fields).map((k) => [
-      k,
-      p[k],
-      p.lockedFields.includes(k),
-    ]),
-    source:
-      c.useSupplierSource && src
-        ? Object.fromEntries(
-            Object.entries(src).filter(
-              ([k]) =>
-                ![
-                  "updatedAt",
-                  "createdAt",
-                  "stock",
-                  "price",
-                  "priceConverted",
-                  "priceRaw",
-                  "dataHash",
-                  "lastSeenRunId",
-                ].includes(k),
-            ),
-          )
-        : null,
-    analysis: p.analysisText,
-    targets: p.targets,
-  });
+  return JSON.stringify(
+    {
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      barcode: p.barcode,
+      modelNo: p.modelNo,
+      brand: p.brand,
+      category: p.category,
+      sourceFeedProductId: p.sourceFeedProductId,
+      customValues: p.customValues,
+      fields: Object.keys(c.fields).map((k) => [
+        k,
+        p[k],
+        p.lockedFields.includes(k),
+      ]),
+      source:
+        c.useSupplierSource && src
+          ? Object.fromEntries(
+              Object.entries(src).filter(
+                ([k]) =>
+                  ![
+                    "updatedAt",
+                    "createdAt",
+                    "stock",
+                    "price",
+                    "priceConverted",
+                    "priceRaw",
+                    "dataHash",
+                    "lastSeenRunId",
+                  ].includes(k),
+              ),
+            )
+          : null,
+      analysis: p.analysisText,
+      targets: p.targets,
+    },
+    (_key, value: unknown) => {
+      // JSONB anahtar sırasını değiştirir; yalnız değer değişimi çakışmadır.
+      // Dizilerin sırasını koru (özellikler, varyantlar ve yayınlar anlamlı olabilir).
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        return Object.fromEntries(
+          Object.entries(value).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0,
+          ),
+        );
+      }
+      return value;
+    },
+  );
 }
 export async function approveSeoPlan(
   tid: string,

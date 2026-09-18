@@ -1,12 +1,11 @@
 "use client";
 import { DEFAULT_SEO_PROMPT, effectiveSeoPrompt } from "@/lib/seo/prompt";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   SeoField,
   SeoItemStage,
   SeoPagination,
   SeoMode,
-  SeoPage,
   SeoPlanDetail,
   SeoProductSnapshot,
 } from "@velocity/db";
@@ -24,11 +23,12 @@ import {
 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { PlanGrid } from "./PlanGrid";
+import { ProductSelectionGrid } from "./ProductSelectionGrid";
 import { FilterBuilder } from "./FilterBuilder";
 import { seoTargetEligibility, selectedSeoFields } from "@/lib/seo/eligibility";
 import { seoForecast } from "./forecast";
 import {
-  seoApprove,
+  seoApproveResult,
   seoDelete,
   seoDraftSummary,
   seoPlans,
@@ -174,12 +174,6 @@ export default function SeoEditor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<"name" | "sku" | "updatedAt">("name");
-  const [products, setProducts] = useState<SeoPage<SeoProductSnapshot> | null>(
-    null
-  );
   const [counts, setCounts] = useState<Awaited<
     ReturnType<typeof seoSelectionCount>
   > | null>(null);
@@ -220,28 +214,27 @@ export default function SeoEditor({
       setBusy(false);
     }
   }
-  const load = useCallback(async () => {
-    try {
-      const [p, c] = await Promise.all([
-        seoCandidates(config.selection.filter, {
-          page,
-          pageSize: 20,
-          search,
-          sort,
-        }),
-        seoSelectionCount(config.selection),
-      ]);
-      setProducts(p);
-      setCounts(c);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Ürünler yüklenemedi.");
-    }
-  }, [config.selection, page, search, sort]);
   useEffect(() => {
-    if (view !== "editor" || step !== "products") return;
-    const timer = setTimeout(() => void load(), 350);
-    return () => clearTimeout(timer);
-  }, [load, view, step]);
+    if (view !== "editor") return;
+    let live = true;
+    setCounts(null);
+    const timer = setTimeout(() => {
+      void seoSelectionCount(config.selection)
+        .then(value => {
+          if (live) setCounts(value);
+        })
+        .catch(e => {
+          if (live)
+            setError(
+              e instanceof Error ? e.message : "Seçim sayısı yüklenemedi."
+            );
+        });
+    }, 350);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [config.selection, view]);
   const detailId = detail?.plan.id;
   const forecast = detail
     ? seoForecast(
@@ -325,10 +318,7 @@ export default function SeoEditor({
     setSummary(null);
     setAccepted(false);
     setDirty(false);
-    setPage(1);
-    setSearch("");
     setCounts(null);
-    setProducts(null);
     setIds("");
     setImportResult("");
     setPromptPreview("");
@@ -364,10 +354,7 @@ export default function SeoEditor({
     setSummary(null);
     setAccepted(false);
     setDirty(false);
-    setPage(1);
-    setSearch("");
     setCounts(null);
-    setProducts(null);
     setPromptPreview("");
     setIds("");
     setImportResult("");
@@ -402,20 +389,6 @@ export default function SeoEditor({
     setDirty(false);
     setStep("summary");
     await refreshData();
-  }
-  function toggle(id: string, checked: boolean) {
-    const s = config.selection;
-    change({
-      selection: {
-        ...s,
-        includeIds: checked
-          ? [...new Set([...s.includeIds, id])]
-          : s.includeIds.filter(i => i !== id),
-        excludeIds: checked
-          ? s.excludeIds.filter(i => i !== id)
-          : [...new Set([...s.excludeIds, id])],
-      },
-    });
   }
   async function refreshData() {
     const fresh = await seoInitialData();
@@ -871,7 +844,6 @@ export default function SeoEditor({
                 options={data.filterOptions}
                 value={config.selection.filter}
                 onChange={filter => {
-                  setPage(1);
                   change({ selection: { ...config.selection, filter } });
                 }}
               />
@@ -973,82 +945,9 @@ export default function SeoEditor({
                 {config.selection.excludeIds.length} ·{" "}
                 <strong>Nihai seçim: {counts?.total ?? "…"}</strong>
               </div>
-              <div className="flex gap-2">
-                <input
-                  className={input}
-                  placeholder="Sonuçlarda ad / SKU ara (seçim kapsamını değiştirmez)"
-                  aria-label="Ürün arama"
-                  value={search}
-                  onChange={e => {
-                    setPage(1);
-                    setSearch(e.target.value);
-                  }}
-                />
-                <select
-                  className={input + " max-w-48"}
-                  aria-label="Ürün sıralama"
-                  value={sort}
-                  onChange={e => setSort(e.target.value as typeof sort)}
-                >
-                  <option value="name">Ürün adına göre</option>
-                  <option value="sku">SKU'ya göre</option>
-                  <option value="updatedAt">Güncelleme tarihine göre</option>
-                </select>
-              </div>
-              <div className="overflow-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="p-2">Seç</th>
-                      <th>Ürün / SKU</th>
-                      <th>Marka / kategori</th>
-                      <th>Mevcut yayınlar</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {products?.rows.map(product => (
-                      <tr key={product.id} className="border-b">
-                        <td className="p-2">
-                          <input
-                            type="checkbox"
-                            aria-label={`${product.name} seç`}
-                            checked={
-                              !config.selection.excludeIds.includes(
-                                product.id
-                              ) &&
-                              (config.selection.mode === "all_matching" ||
-                                config.selection.includeIds.includes(
-                                  product.id
-                                ))
-                            }
-                            onChange={e => toggle(product.id, e.target.checked)}
-                          />
-                        </td>
-                        <td className="p-2">
-                          {product.name}
-                          <div className="text-xs text-muted-foreground">
-                            {product.sku || "—"}
-                            {config.selection.includeIds.includes(product.id) &&
-                              " · Tekil seçim"}
-                          </div>
-                        </td>
-                        <td>
-                          {product.brand || "—"} / {product.category || "—"}
-                        </td>
-                        <td>
-                          {product.targets.length
-                            ? product.targets.map(t => t.channelName).join(", ")
-                            : "Yalnız kartta hazırlanır"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Pager
-                page={page}
-                total={products?.total ?? 0}
-                onChange={setPage}
+              <ProductSelectionGrid
+                selection={config.selection}
+                onChange={selection => change({ selection })}
               />
               <details>
                 <summary className="cursor-pointer text-sm font-medium">
@@ -1315,12 +1214,37 @@ export default function SeoEditor({
                 variant="outline"
                 disabled={
                   busy ||
-                  (!config.selection.includeIds[0] && !products?.rows[0])
+                  (config.selection.mode === "explicit" &&
+                    !config.selection.includeIds.some(
+                      id => !config.selection.excludeIds.includes(id)
+                    ))
                 }
                 onClick={() =>
                   void run(async () => {
-                    const id =
-                      config.selection.includeIds[0] || products!.rows[0].id;
+                    let id = config.selection.includeIds.find(
+                      id => !config.selection.excludeIds.includes(id)
+                    );
+                    // Grid kendi sayfasını yönetir; önizleme seçili kapsamdan örnek alır.
+                    if (!id && config.selection.mode === "all_matching") {
+                      for (let page = 1; ; page++) {
+                        const candidates = await seoCandidates(
+                          config.selection.filter,
+                          { page, pageSize: 100 }
+                        );
+                        id = candidates.rows.find(
+                          product =>
+                            !config.selection.excludeIds.includes(product.id)
+                        )?.id;
+                        if (
+                          id ||
+                          page * 100 >= candidates.total ||
+                          !candidates.rows.length
+                        )
+                          break;
+                      }
+                    }
+                    if (!id)
+                      throw new Error("Önizleme için en az bir ürün seçin.");
                     const p = await seoPromptPreview(config, id);
                     setPromptPreview(`SİSTEM\n${p.system}\n\nÜRÜN\n${p.user}`);
                   })
@@ -1624,10 +1548,24 @@ export default function SeoEditor({
                     }
                     onClick={() =>
                       void run(async () => {
-                        const plan = await seoApprove(
+                        const approval = await seoApproveResult(
                           summary.plan.id,
                           summary.plan.version
                         );
+                        if (!approval.ok) {
+                          setError(approval.error);
+                          setAccepted(false);
+                          if (approval.refreshSummary) setSummary(null);
+                          if (approval.returnToList) {
+                            setSummary(null);
+                            setDraft(undefined);
+                            setDirty(false);
+                            setView("list");
+                            await refreshData();
+                          }
+                          return;
+                        }
+                        const plan = approval.plan;
                         setDetail(await seoDetail(plan.id, { pageSize: 20 }));
                         if (plan.status === "draft") {
                           const prepared = await seoDraftSummary(plan.id);
