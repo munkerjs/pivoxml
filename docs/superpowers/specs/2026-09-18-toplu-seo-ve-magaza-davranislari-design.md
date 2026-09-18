@@ -51,10 +51,71 @@ Bu çalışma arama sıralaması veya harici AI tavsiyesi garantisi vermez.
 Rota: `/marketing/seo-editor`; Pazarlama menüsüne eklenir.
 Plan listesi, yeni plan editörü, onay özeti ve plan detay ekranı bulunur.
 
-Seçim: marka, kategori, SKU, ürün adı; fiyat kurallarındaki eşit/içerir/ile başlar/listede/
-listede değil operatörleri ve VE/VEYA mantığı. Site ve yayın durumu filtreleri ürün seçimini
-kolaylaştırır. Tüm eşleşmeleri sayfalamadan bağımsız seçme ve tekil hariç tutma desteklenir.
-Filtre önizlemesiyle onaylanan ürün listesi aynı eşleştirme fonksiyonunu kullanır.
+### Geniş ürün filtreleme ve seçim
+
+Kullanıcının ek talebi: seçim marka/kategoriyle sınırlanmaz; ürün adında X geçen ürünler,
+tek tek ürünler, yayındaki ve bekleyen ürünler dahil geniş bir sorgu oluşturucu hazırlanır.
+
+Filtre grupları:
+
+| Grup | Alanlar / seçenekler |
+|---|---|
+| Ürün kimliği | Ürün adı, SKU, barkod, model/MPN, tekil ürün kimlikleri |
+| Sınıflandırma | Birden çok marka, kategori; kategori tam eşleşme ve alt yol kapsamı |
+| Kaynak | Tedarikçi, feed, XML kaynaklı / manuel, kaynağı olmayan |
+| Kanal ve yayın | Site/kanal; yayında, seçili sitede yayında değil, hiçbir sitede yayında değil, taslak, yayından kaldırılmış |
+| İşlem durumu | İlk yayın kuyruğunda/çalışıyor, fiyat-stok veya içerik senkronu bekliyor, son denemesi başarısız |
+| Stok ve fiyat | Stokta var/yok, stok aralığı; para birimi ve açıkça etiketlenmiş MSC liste fiyatı aralığı |
+| İçerik | Kısa/uzun açıklama, meta başlık/açıklama/anahtar kelime boş/dolu; görsel, marka, kategori veya barkod eksik |
+| AI ve SEO planı | Analizi var/yok; SEO planına alınmamış, bekleyen, çalışan, tamamlanan, başarısız; belirli plan ve son işlem tarihi |
+| Kart ve tarihler | Kart aktif/pasif, oluşturulma/güncellenme tarih aralığı, seçili içerik alanlarının kilit durumu |
+
+Metin operatörleri: içerir, içermez, eşittir, eşit değildir, ile başlar, ile biter, listededir,
+listede değildir, boş, dolu. Sayılarda eşit/büyük/küçük/aralık; tarihlerde önce/sonra/aralık
+kullanılır. Metin aramaları Türkçe büyük/küçük harfe duyarsızdır; SKU/barkod listeleri baştaki
+sıfırları koruyan metinlerdir. SQL jokerleri kullanıcı metni olarak escape edilir.
+Boş/dolu içerik denetimi yalnız HTML etiketi ve boşluk içeren açıklamayı da boş sayar.
+
+VE/VEYA içeren iç içe koşul grupları desteklenir. Örnek:
+`(marka = Kraf VEYA ürün adı Kraf içerir) VE seçili sitede yayında VE meta açıklaması boş`.
+Koşul ağacı alan/operatör whitelist'i ile sunucuda doğrulanır; derinlik ve koşul sayısı
+sınırları formda açıkça belirtilir. Desteklenmeyen sorgu sessizce genişletilmez.
+
+Yayın durumu kartın aktif/pasif bayrağından ayrı hesaplanır. Bir kart A sitesinde yayında,
+B sitesinde taslak olabilir; kanal koşulları aynı yayın kaydı üzerinde eşleşir. Çoklu site
+seçiminde “seçilen sitelerin herhangi birinde / tamamında” ayrımı vardır. Site seçilmezse
+“herhangi bir aktif sitede yayında / hiçbir aktif sitede yayında değil” açıkça etiketlenir.
+“Bekleyen” tek bir belirsiz seçenek değildir: ilk yayını bekleyen kart, yayın kuyruğundaki
+iş, mevcut yayının senkronunu bekleyen ürün ve AI içeriğini bekleyen ürün ayrı filtrelerdir.
+Yayın ilişkisi bulunmayan ürünler “taslak yayın kaydı var” grubuyla karıştırılmaz.
+Hata filtresi mevcut deneme/kuyruk kaydına dayanır; olmayan hata geçmişi uydurulmaz.
+Yeni kayıtlar kaldırma olayıyla taslak durumunu ayırır; eski taslak kaydında kaldırma kanıtı
+yoksa “yayından kaldırılmış” diye kesin sınıflandırılmaz.
+
+Filtre sonucu arama/sıralama/sayfalama içeren tabloda gösterilir. Ürünler onay kutularıyla
+tek tek seçilebilir; aramayla filtre dışında bulunan ürün ayrıca seçime eklenebilir.
+Çok satırlı SKU/barkod yapıştırma desteklenir; bulunamayan ve birden fazla ürünle eşleşen
+değerler ayrı gösterilir, belirsiz eşleşme otomatik eklenmez. Kaydedilmiş filtre şablonları
+tenant'a özeldir; yeni planlarda tekrar kullanılabilir.
+
+İki seçim biçimi bulunur: (1) yalnız açıkça işaretlenen ürünler, (2) tüm filtre eşleşmeleri.
+İkincisi yalnız görünen sayfayı değil tüm sonuçları kapsar. Her iki biçimde açıkça eklenen
+ürünler birleşime alınır, hariç tutulanlar son aşamada çıkarılır ve MSC kimliğiyle tekilleştirilir.
+Filtre dışında eklenen ürünler ayrı rozetle belirtilir. Filtre değişikliği açık seçimleri sessizce
+silmez; seçim sepeti ve nihai toplam her zaman görülebilir. “Seçimi temizle” ayrı eylemdir.
+Çöp kutusundaki/silinmiş veya tenant dışı ürünler seçime eklenemez. Üst sınır varsa toplam
+ve sınır gösterilir; sonuçlar sessizce kırpılarak maliyet hesabı yapılmaz.
+
+Filtre sayısı, tekil eklenen, hariç tutulan ve nihai seçilen sayıları gösterilir. Nihai ürün
+sayısı maliyet hesabı ve plan onayının temelidir. Önizleme, tümünü seçme, sayım ve onayda
+aynı sunucu tarafı sorgu sözleşmesi kullanılır. Site JOIN'leri ürünleri çoğaltmaz. Sayfalama
+sunucudadır; bütün katalog tarayıcıya yüklenmez. Filtre şablonu dinamiktir, onaylanan planın
+ürün listesi ise sabittir; yeni eşleşen ürünler mevcut onaylı plana kendiliğinden girmez.
+
+Yayını olmayan/bekleyen kartlarda yalnız içerik üretilip karta kaydedilir. Sitede güncelleme
+yapılamayacağı onay özetinde belirtilir; bu kartlar SEO işi nedeniyle otomatik yayınlanmaz.
+Bu ürünlerde tamamlanma kart içeriğinin kaydıyla, yayındaki ürünlerde hedef site doğrulamasıyla
+ölçülür; raporda “kartta hazır” ile “sitede doğrulandı” ayrı sayılır.
 
 Seçilebilir alanlar: kısa açıklama, uzun açıklama, meta başlık, meta açıklaması, meta anahtar
 kelimeler. Ürün adı, SKU, barkod, fiyat, stok, boyutlar ve mevcut ürün URL'si bu işin yazma
@@ -210,7 +271,11 @@ Kullanıcı bu sınırı öğrenerek tam gizlemeyi tercih etmiştir.
 4. Eklenti/tema AI prompt değişiklikleri.
 5. Fiyat ayarı, panel-senkron-eklenti bağlantısı ve fiyat/schema ayrımı.
 
-Testler: üç modun alan davranışı; koşul eşleştirme; onaysız iş başlamaması; çift onay;
+Testler: üç modun alan davranışı; iç içe VE/VEYA koşulları, Türkçe metin ve SQL jokerleri;
+sayfalama dışında tümünü seçme, tekil ekleme/hariç tutma, SKU/barkod belirsizliği ve sıfırları;
+çoklu kanalda herhangi biri/tamamı eşleşmesi, farklı yayınların yanlış birleşmemesi;
+yayını olmayan kartta içerik üretip otomatik yayın açmama; sayım-seçim-maliyet tutarlılığı;
+boş HTML içeriği; filtre şablonlarının tenant izolasyonu; onaysız iş başlamaması; çift onay;
 bütçe rezervasyon yarışı; provider kullanımının bilinmemesi; aynı içeriğin sync retry'da
 tekrar üretilmemesi; restart sonrası devam; içerik çakışması; RLS; site 2xx fakat alanları
 uygulamama; kısmi site başarısı; pause/cancel; saat dilimi ve günlük plan; stok dönüşü,
