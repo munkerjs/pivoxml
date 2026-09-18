@@ -1,4 +1,6 @@
 "use client";
+import { useEffect, useState } from "react";
+import { seoPlanTiming } from "./planTiming";
 import { Plus, Pencil, Eye, Trash2, Search, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +35,11 @@ export function PlanGrid({
   onDelete: (p: SeoPlanRecord) => void;
   onPage: (p: number) => void;
 }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -183,16 +190,28 @@ export function PlanGrid({
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 text-xs">
+                        <p className="mb-1 font-medium">
+                          {seoPlanTiming(
+                            p.status,
+                            p.config.schedule,
+                            p.progress,
+                            now
+                          )}
+                        </p>
+                        Hedef:
                         {new Date(p.config.schedule.startAt).toLocaleDateString(
-                          "tr-TR"
+                          "tr-TR",
+                          { timeZone: p.config.schedule.timezone }
                         )}{" "}
                         –{" "}
                         {new Date(p.config.schedule.endAt).toLocaleDateString(
-                          "tr-TR"
+                          "tr-TR",
+                          { timeZone: p.config.schedule.timezone }
                         )}
                         <p className="mt-1 text-muted-foreground">
                           {p.config.schedule.workStartHour}:00 –{" "}
-                          {p.config.schedule.workEndHour}:00
+                          {p.config.schedule.workEndHour}:00 ·{" "}
+                          {p.config.schedule.timezone}
                         </p>
                       </td>
                       <td className="px-4 py-4">

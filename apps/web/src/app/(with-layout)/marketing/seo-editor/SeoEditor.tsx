@@ -1,4 +1,5 @@
 "use client";
+import { DEFAULT_SEO_PROMPT, effectiveSeoPrompt } from "@/lib/seo/prompt";
 import { useCallback, useEffect, useState } from "react";
 import type {
   SeoField,
@@ -104,7 +105,7 @@ function defaults(): SeoEditorConfig {
     useSupplierSource: true,
     method: "direct",
     prompt: {
-      text: "Ürünün doğrulanabilir özelliklerini koruyarak akıcı Türkçe kullan. Müşterinin satın alma kararını kolaylaştır; yanıltıcı iddia ve tekrardan kaçın.",
+      text: DEFAULT_SEO_PROMPT,
       version: 1,
     },
     budgetUsd: 10,
@@ -1240,8 +1241,18 @@ export default function SeoEditor({
               </label>
               <p className="text-xs text-muted-foreground">
                 Talimatlarınızı yazım dili, üslup ve vurgulanacak özellikler
-                için kullanın. Ürün bilgileri korunur.
+                için kullanın. Boş bırakırsanız hazır SEO/GEO talimatı
+                kullanılır. Ürün önerilerinde görünürlük garanti edilmez.
               </p>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  change({ prompt: { text: DEFAULT_SEO_PROMPT, version: 1 } })
+                }
+              >
+                Hazır SEO/GEO talimatını kullan
+              </Button>
               <Button
                 variant="outline"
                 disabled={busy || !templateName.trim()}
@@ -1543,6 +1554,14 @@ export default function SeoEditor({
                     ).toLocaleString("tr-TR")}{" "}
                     · {summary.plan.config.schedule.timezone}
                   </p>
+                  <details>
+                    <summary className="cursor-pointer text-sm font-semibold">
+                      Kullanılacak AI talimatı
+                    </summary>
+                    <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">
+                      {effectiveSeoPrompt(summary.plan.config.prompt.text)}
+                    </p>
+                  </details>
                   <details>
                     <summary className="cursor-pointer text-sm font-semibold">
                       Ürün ve etkilenecek mevcut yayınlar (

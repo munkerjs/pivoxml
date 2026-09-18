@@ -82,3 +82,14 @@ it("analysis costs included and missing tariffs rejected", () => {
     })
   ).toThrow();
 });
+
+it("blank legacy plans use the same default instructions as new plans", async () => {
+  const { DEFAULT_SEO_PROMPT } = await import("./prompt");
+  const result = buildSeoPrompt(product, {
+    ...config,
+    prompt: { text: "  ", version: 1 },
+  });
+  expect(JSON.parse(result.user).editorialInstructions).toBe(
+    DEFAULT_SEO_PROMPT
+  );
+});

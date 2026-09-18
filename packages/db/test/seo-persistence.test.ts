@@ -596,3 +596,38 @@ test("deletion waits for active lease and preserves settled usage after cancella
   ).toBe("0.0500000000");
   await expect(controlSeoPlan(a, p.id, "resume")).rejects.toThrow();
 });
+
+test("progress uses persisted item due and completion dates, not plan updated time", async () => {
+  const plan = await createSeoPlan(a, {
+    name: "Timing",
+    config: config([product]),
+  });
+  await approveSeoPlan(a, plan.id, 1, a);
+  await withTenant(a, (tx) =>
+    tx
+      .update(seoItems)
+      .set({ dueAt: new Date("2026-09-18T06:30:00Z") })
+      .where(eq(seoItems.planId, plan.id)),
+  );
+  const pending = (await getSeoPlan(a, plan.id))!.progress;
+  expect(new Date(pending.nextDueAt!).toISOString()).toBe(
+    "2026-09-18T06:30:00.000Z",
+  );
+  expect(pending.finishedAt).toBeNull();
+  await withTenant(a, async (tx) => {
+    await tx
+      .update(seoItems)
+      .set({ stage: "completed", finishedAt: new Date("2026-09-19T12:34:00Z") })
+      .where(eq(seoItems.planId, plan.id));
+    await tx
+      .update(seoPlans)
+      .set({ status: "completed", updatedAt: new Date("2026-09-20T12:00:00Z") })
+      .where(eq(seoPlans.id, plan.id));
+  });
+  const finished = (await listSeoPlans(a, { search: "Timing" })).rows[0]
+    .progress!;
+  expect(finished.nextDueAt).toBeNull();
+  expect(new Date(finished.finishedAt!).toISOString()).toBe(
+    "2026-09-19T12:34:00.000Z",
+  );
+});

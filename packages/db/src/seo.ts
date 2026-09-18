@@ -524,7 +524,7 @@ export async function listSeoPlans(
 async function progress(tx: Database, id: string): Promise<SeoProgress> {
   const r = rows<Record<string, unknown>>(
     await tx.execute(
-      sql`select count(*)::int total,count(*) filter(where stage='completed')::int completed,count(*) filter(where stage='failed')::int failed,count(*) filter(where stage='skipped')::int skipped,count(*) filter(where stage='review')::int review,count(*) filter(where stage='unknown')::int unknown,count(*) filter(where generated is not null)::int generated,coalesce(sum((select count(*) from jsonb_array_elements(target_results) t where t->>'status'='verified')),0)::int as "verifiedTargets" from seo_items where plan_id=${id}::uuid`,
+      sql`select min(due_at) filter(where stage not in ('completed','failed','skipped','review','unknown')) as "nextDueAt",max(finished_at) as "finishedAt",count(*) filter(where lease_until > now() and stage not in ('completed','failed','skipped','review','unknown'))::int as "activeItems",count(*)::int total,count(*) filter(where stage='completed')::int completed,count(*) filter(where stage='failed')::int failed,count(*) filter(where stage='skipped')::int skipped,count(*) filter(where stage='review')::int review,count(*) filter(where stage='unknown')::int unknown,count(*) filter(where generated is not null)::int generated,coalesce(sum((select count(*) from jsonb_array_elements(target_results) t where t->>'status'='verified')),0)::int as "verifiedTargets" from seo_items where plan_id=${id}::uuid`,
     ),
   )[0];
   return r as unknown as SeoProgress;

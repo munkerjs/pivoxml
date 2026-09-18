@@ -251,3 +251,23 @@ it("invalid internal link never increments a saved draft version", async () => {
   ).rejects.toThrow();
   expect(mocks.update).not.toHaveBeenCalled();
 });
+
+it("freezes the default prompt before estimating an empty-prompt draft", async () => {
+  const { DEFAULT_SEO_PROMPT } = await import("../../../../lib/seo/prompt");
+  mocks.create.mockImplementation(async (_tenant, input) => ({
+    id: "plan",
+    version: 1,
+    config: input.config,
+    selection: { products: [], total: 0 },
+  }));
+  mocks.estimate.mockReturnValue({ upperUsd: 0 });
+  const result = await seoPrepare("Hazır talimat", {
+    ...config,
+    prompt: { text: "  ", templateId: "stale", version: 8 },
+  });
+  expect(result.plan.config.prompt).toEqual({
+    text: DEFAULT_SEO_PROMPT,
+    version: 1,
+  });
+  expect(mocks.estimate.mock.calls[0][1].prompt.text).toBe(DEFAULT_SEO_PROMPT);
+});

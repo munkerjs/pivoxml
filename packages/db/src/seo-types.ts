@@ -220,6 +220,9 @@ export interface SeoItemRecord {
   updatedAt: Date;
 }
 export interface SeoProgress {
+  nextDueAt?: string | null;
+  finishedAt?: string | null;
+  activeItems?: number;
   total: number;
   completed: number;
   failed: number;

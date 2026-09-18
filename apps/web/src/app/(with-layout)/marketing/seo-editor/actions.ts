@@ -1,4 +1,5 @@
 "use server";
+import { normalizeSeoPrompt } from "../../../../lib/seo/prompt";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
 import {
@@ -224,6 +225,7 @@ async function configuration(
     throw new Error("Model giriş/çıkış maliyet tarifesi eksik.");
   return {
     ...input,
+    prompt: normalizeSeoPrompt(input.prompt),
     selection: await expandSelection(tenantId, input.selection),
     model: {
       provider: cfg.provider,
