@@ -1,0 +1,52 @@
+import type { SeoPlanConfig, SeoProductSnapshot } from "@velocity/db";
+export const product = {
+  id: "p",
+  name: "Kraf A4",
+  sku: "001",
+  barcode: null,
+  modelNo: null,
+  brand: "Kraf",
+  category: "Kağıt",
+  lockedFields: [],
+  customValues: {},
+  sourceFeedProductId: "f",
+  supplierSource: { description: "80 gram 500 yaprak" },
+  targets: [],
+  updatedAt: "2026-09-18",
+  longDescription: "<p>Mevcut 500 yaprak</p>",
+  metaTitle: "Dolu başlık",
+} satisfies SeoProductSnapshot;
+export const config = {
+  selection: {
+    mode: "explicit",
+    filter: { kind: "group", op: "and", children: [] },
+    includeIds: ["p"],
+    excludeIds: [],
+  },
+  fields: {
+    longDescription: "improve",
+    metaTitle: "fill_empty",
+    metaDescription: "rewrite",
+  },
+  useSupplierSource: true,
+  method: "direct",
+  prompt: { text: "Sade Türkçe yaz", version: 1 },
+  model: {
+    provider: "openai",
+    model: "test",
+    inputUsdPerMillion: 1,
+    outputUsdPerMillion: 2,
+    maxOutputTokens: 2048,
+    capturedAt: "2026-09-18",
+  },
+  budgetUsd: 10,
+  schedule: {
+    startAt: "2026-09-19T06:00:00Z",
+    endAt: "2026-09-22T06:00:00Z",
+    timezone: "Europe/Istanbul",
+    workStartHour: 9,
+    workEndHour: 18,
+  },
+  targetKeywords: [],
+  internalLinks: [],
+} satisfies SeoPlanConfig;

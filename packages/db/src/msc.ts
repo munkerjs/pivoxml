@@ -413,6 +413,7 @@ export interface MscInput {
   listPrice?: string | null; costCurrency?: string; fxRate?: string;
   discount1?: string | null; discount2?: string | null; discount3?: string | null; discount4?: string | null; discount5?: string | null;
   supplierMargin?: string | null; marginValue?: string | null; marginType?: MscMarginType; vatRate?: string | null; saleCurrency?: string;
+  askPriceWhenOutOfStock?: boolean;
   stock?: number; minStock?: number | null; maxStock?: number | null; orderIncrement?: number; unit?: string | null;
   weight?: string | null; en?: string | null; boy?: string | null; yukseklik?: string | null; extraShipping?: string | null;
   deliveryDays?: number | null;
@@ -435,13 +436,14 @@ const ASSIGNABLE = [
   "shortDescription", "longDescription", "published",
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
-  "stock", "minStock", "maxStock", "orderIncrement", "unit",
+  "askPriceWhenOutOfStock", "stock", "minStock", "maxStock", "orderIncrement", "unit",
   "weight", "en", "boy", "yukseklik", "extraShipping", "deliveryDays", "images",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields", "customValues",
 ] as const;
 
 export async function createMasterStockCard(tenantId: string, input: MscInput): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
+    if (input.askPriceWhenOutOfStock !== undefined && typeof input.askPriceWhenOutOfStock !== "boolean") throw new Error("Geçersiz fiyat görünürlüğü ayarı.");
     const set: Record<string, unknown> = { tenantId };
     for (const k of ASSIGNABLE) if (input[k] !== undefined) set[k] = input[k];
     const [row] = await tx.insert(schema.masterStockCards).values(set as typeof schema.masterStockCards.$inferInsert)
@@ -625,7 +627,19 @@ export async function updateMasterStockCard(tenantId: string, id: string, patch:
   return withTenant(tenantId, async (tx) => {
     const set: Record<string, unknown> = { updatedAt: new Date() };
     for (const k of ASSIGNABLE) if (patch[k] !== undefined) set[k] = patch[k];
+    if (patch.askPriceWhenOutOfStock !== undefined && typeof patch.askPriceWhenOutOfStock !== "boolean") throw new Error("Geçersiz fiyat görünürlüğü ayarı.");
+    // Satır kilidi, eşzamanlı kayıtların eski bayrağa bakıp bir değişimi kaçırmasını önler.
+    const [previous] = patch.askPriceWhenOutOfStock === undefined ? [] : await tx
+      .select({ askPriceWhenOutOfStock: schema.masterStockCards.askPriceWhenOutOfStock })
+      .from(schema.masterStockCards).where(eq(schema.masterStockCards.id, id)).for("update");
     await tx.update(schema.masterStockCards).set(set).where(eq(schema.masterStockCards.id, id));
+    if (previous && patch.askPriceWhenOutOfStock !== previous.askPriceWhenOutOfStock) {
+      // CAS temizleme JS Date kullanır; PostgreSQL now() mikrosaniyelerini saklama.
+      await tx.execute(sql`UPDATE msc_publications SET pending_at = ${new Date().toISOString()}::timestamptz, sync_attempts = 0,
+        last_sync_attempt_at = null, updated_at = now(),
+        pending_fields = CASE WHEN pending_fields ? 'askPriceWhenOutOfStock' THEN pending_fields ELSE COALESCE(pending_fields, '[]'::jsonb) || '["askPriceWhenOutOfStock"]'::jsonb END
+        WHERE msc_id = ${id} AND status = 'published' AND woo_product_id IS NOT NULL`);
+    }
   });
 }
 

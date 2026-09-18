@@ -1,5 +1,5 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
-import { Worker } from "bullmq";
+import { Worker, type ConnectionOptions } from "bullmq";
 import * as cron from "cron-parser";
 import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
 import { generateExportXml } from "../src/lib/exportFeeds/generate";
@@ -18,9 +18,23 @@ import { MANUAL_SYNC_QUEUE, enqueueManualSync, type ManualSyncJob } from "../src
 import { runManualSync } from "../src/lib/manualSync/run";
 import { BULK_PUBLISH_QUEUE, type BulkPublishJob } from "../src/lib/bulkPublish/queue";
 import { runBulkPublish } from "../src/lib/bulkPublish/run";
+import { SEO_QUEUE, scheduleSeoPlans, type SeoJob } from "../src/lib/seo/queue";
+import { runSeoItem } from "../src/lib/seo/engine";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
 
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
+const seoWorker = new Worker<SeoJob>(SEO_QUEUE, async job => {
+  await runSeoItem(job.data.tenantId, job.data.itemId);
+}, { connection: connection as unknown as ConnectionOptions, concurrency: 3, lockDuration: 600_000, maxStalledCount: 1 });
+seoWorker.on("error", error => console.error("[seo-worker]", error.message));
+let seoScheduling = false;
+setInterval(async () => {
+  if (seoScheduling) return;
+  seoScheduling = true;
+  try { await scheduleSeoPlans(); }
+  catch (error) { console.error("[seo-scheduler]", (error as Error).message); }
+  finally { seoScheduling = false; }
+}, 60_000);
 const PER_TENANT_LIMIT = Number(process.env.FEED_WORKER_PER_TENANT ?? 1);
 const LOCK_TTL_MS = 1000 * 60 * 30; // 30 dk feed kilidi
 

@@ -189,3 +189,5 @@ export { getOpportunityWeights, updateOpportunityWeights, DEFAULT_OPPORTUNITY_WE
 export type { OpportunityWeights, OpportunityCategory, OpportunityCategoriesQuery, PotentialProductRow, PotentialProductsQuery, OppMarginType } from "./opportunities";
 export { getAutoStockSetting, updateAutoStockSetting, runAutoStockToPending, revertAutoStockForTenant, DEFAULT_AUTO_STOCK } from "./auto-stock";
 export type { AutoStockSetting } from "./auto-stock";
+export * from './seo-types';
+export * from './seo';

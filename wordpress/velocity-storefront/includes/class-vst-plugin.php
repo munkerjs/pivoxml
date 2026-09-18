@@ -128,6 +128,8 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-menus.php';
 		require_once VST_DIR . 'includes/class-vst-mail.php';
 		require_once VST_DIR . 'includes/class-vst-contracts.php';
+		require_once VST_DIR . 'includes/class-vst-ask-price.php';
+		VST_Ask_Price::hooks();
 		require_once VST_DIR . 'includes/class-vst-ask-ai.php';
 		require_once VST_DIR . 'includes/class-vst-delivery.php';
 		require_once VST_DIR . 'includes/class-vst-authorized-seller.php';

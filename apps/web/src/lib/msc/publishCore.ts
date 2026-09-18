@@ -18,6 +18,7 @@ function alreadySynced(pub: PublicationRow, price: number | null, stock: number 
 }
 // NOT: worker (tsx) `@/` alias'ını çözmüyor → bu zincirde relative import kullan.
 import { wooRequest, wpV2Request, wooSideloadImages, vstRequest } from "../woo/client";
+import { requireAskPriceSupport } from "./askPrice";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "./seoMeta";
 import { smartRequest } from "../smartstore/client";
@@ -220,7 +221,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // eski davranış (yalnız fiyat/stok/ek-kargo yoksa çık); wooContentPending yalnız Woo'da true olur.
     const wooContentPending = c.type !== "smartstore" && !isMarketplace(c.type)
       && (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
-    if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending) { await clearDead(); continue; }
+    if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending && !(c.type === "woocommerce" && (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock"))) { await clearDead(); continue; }
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) { await clearDead(); continue; }
@@ -305,7 +306,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // site "Stokta/Stokta yok"u stock_status'tan okur). Feed senkronu 0 stoğu artık "Stokta yok" yapar.
     if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
-    const changed = !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
+    const changed = (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
     // Bekleyen İÇERİK alanları (Kilitli Alanlar sözleşmesi: kilitliyse MSC'ye yazılmadı → burada yok;
     // kilitsizse XML'i takip eder → siteye de gider). Yayının "Güncellenecek Alanlar" seçimi de sayılır.
     const contentFields = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
@@ -353,7 +354,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       md.push({ key: "_vst_min_qty", value: minInc });
       body.meta_data = md;
     }
+    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }];
     try {
+      if (msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock")) await requireAskPriceSupport(tid, pub.channelId, c);
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
       if (r.ok) {
         // YAZ-DOĞRULA: 2xx ≠ "uygulandı". Woo PUT yanıtı güncel ürünü (gerçek regular_price dahil)
@@ -361,7 +364,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         // yük altında 200 deyip fiyatı işlemeyebilir. 2026-07-13/14 fırtınasında (83K istek/gün) tam
         // bu yaşandı: last_synced=61.31 yazıldı, sitede 62.30 kaldı; alreadySynced de "değişmedi"
         // deyip sapmayı SONSUZA DEK korudu. Bu yüzden yanıt gövdesi artık okunup doğrulanıyor.
-        const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown; stock_quantity?: unknown } | null;
+        const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown; stock_quantity?: unknown; meta_data?: { key: string; value: unknown }[] } | null;
         if (!j || typeof j !== "object" || j.id == null) {
           // Sahte 200: gövde Woo ürünü değil → başarı SAYMA, last_synced YAZMA → sonraki senkron
           // yeniden dener (kendini onarır). Backoff sayesinde bozuk hedef 5dk→…→5sa aralıklarla denenir.
@@ -378,7 +381,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // false) doğrulama atlanır.
           const appliedStock = Number(j.stock_quantity);
           const stockMismatch = wantStock && Number.isFinite(appliedStock) && appliedStock !== wooQty;
-          const mismatch = priceMismatch || stockMismatch;
+          const expectedAskPrice = msc.askPriceWhenOutOfStock ? "yes" : "no";
+          const metaMismatch = (msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock")) && (!Array.isArray(j.meta_data) || !j.meta_data.some(m => m.key === "_vst_ask_price_when_out_of_stock" && m.value === expectedAskPrice));
+          const mismatch = priceMismatch || stockMismatch || metaMismatch;
           updated++;
           // Sapmada last_synced'e GÖNDERİLEN değil Woo'nun GERÇEKTEN kaydettiği fiyat yazılır
           // (alreadySynced "değişmedi" diyemez) ve işaret KALIR + backoff büyür (ensurePending:
@@ -399,10 +404,11 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             }
           }
           if (mismatch) {
-            await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true }).catch(() => {});
+            await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true, ...(metaMismatch ? { pendingField: "askPriceWhenOutOfStock" } : {}) }).catch(() => {});
             const notes: string[] = [];
             if (priceMismatch) notes.push(`fiyat gönderilen ${wooPriceToSync}, sitede kalan ${applied}`);
             if (stockMismatch) notes.push(`stok gönderilen ${wooQty}, sitede kalan ${appliedStock}`);
+            if (metaMismatch) { notes.push("Fiyat Sorunuz ayarı doğrulanamadı"); failed++; updated--; }
             await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo uygulamadı (${notes.join("; ")}) — aralıklı yeniden denenecek` }]).catch(() => {});
           } else {
             await clearPublicationPending(tid, pub.id, pend).catch(() => {});
@@ -517,7 +523,7 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const wantPrice = !Array.isArray(uf) || uf.includes("price");
   const wantStock = !Array.isArray(uf) || uf.includes("stock");
   const contentPending = (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
-  if (contentPending) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
+  if (contentPending || msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock")) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
   const pend = pub.pendingAt ?? null;
   if (!wantPrice && !wantStock) return { kind: "skip", clearPend: { pubId: pub.id, pend } };
   const wooExVat = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
@@ -533,9 +539,9 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const wooQty = channelStock(msc, pub.manualStock);
   if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
   const minInc = msc.orderIncrement ?? 1;
-  if (minInc > 1) body.meta_data = [{ key: "_vst_min_qty", value: minInc }];
+  body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...(minInc > 1 ? [{ key: "_vst_min_qty", value: minInc }] : [])];
   const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
-  const changed = !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
+  const changed = (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
   if (!force && !changed) return { kind: "skip", clearPend: { pubId: pub.id, pend } }; // değer zaten doğru → istek atma (dedup)
   return { kind: "batch", item: { mscId: msc.id, channelId: pub.channelId, pubId: pub.id, wooProductId: pub.wooProductId, body, pend, wooPriceToSync, wooQty, wantStock, changed, sku: msc.sku ?? null, name: msc.name ?? null } };
 }

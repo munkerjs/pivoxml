@@ -490,13 +490,18 @@ export async function listPendingSyncQueue(tenantId: string, opts: { limit?: num
  *  ensurePending: yaz-doğrula SAPMASINDA şart — last_synced o dalda Woo'nun gerçek değeriyle
  *  DOLDURULUR (priming koşulu düşer); pending_at da boşsa ürün kuyruktan tamamen çıkar ve
  *  "uygulanana kadar yeniden dene" vaadi bir denemede biterdi. coalesce mevcut damgayı korur. */
-export async function bumpPublicationSyncAttempt(tenantId: string, id: string, opts: { ensurePending?: boolean } = {}): Promise<void> {
+export async function bumpPublicationSyncAttempt(tenantId: string, id: string, opts: { ensurePending?: boolean; pendingField?: string } = {}): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     await tx.update(schema.mscPublications)
       .set({
         syncAttempts: sql`${schema.mscPublications.syncAttempts} + 1`,
         lastSyncAttemptAt: new Date(),
-        ...(opts.ensurePending ? { pendingAt: sql`coalesce(${schema.mscPublications.pendingAt}, now())` } : {}),
+        ...(opts.ensurePending ? { pendingAt: sql`coalesce(${schema.mscPublications.pendingAt}, ${new Date().toISOString()}::timestamptz)` } : {}),
+        // Sayısal değerler doğrulansa da uygulanmayan meta alanı dedup tarafından düşürülmesin.
+        ...(opts.pendingField ? { pendingFields: sql`(
+          select coalesce(jsonb_agg(distinct e), '[]'::jsonb)
+          from jsonb_array_elements_text(coalesce(${schema.mscPublications.pendingFields}, '[]'::jsonb) || ${JSON.stringify([opts.pendingField])}::jsonb) as t(e)
+        )` } : {}),
       })
       .where(eq(schema.mscPublications.id, id));
   });

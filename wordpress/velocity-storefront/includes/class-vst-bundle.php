@@ -132,6 +132,7 @@ class VST_Bundle {
 		if ( ! $product instanceof WC_Product ) {
 			return;
 		}
+		if ( VST_Ask_Price::hidden( $product ) ) { return; } // Paket fiyatları da görünür fiyatı sızdırmasın.
 		$bundle = $this->get_bundle( $product->get_id() );
 		if ( empty( $bundle['enabled'] ) ) {
 			return;

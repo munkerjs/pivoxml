@@ -314,6 +314,7 @@ function vt_cart_body_html() {
 		$name      = $product->get_name();
 		$sku       = $product->get_sku();
 		$unit      = wc_price( wc_get_price_to_display( $product ) );
+		if ( class_exists( 'VST_Ask_Price' ) ) { $unit = VST_Ask_Price::price_html( $unit, $product ); }
 		$line      = apply_filters( 'woocommerce_cart_item_subtotal', $cart->get_product_subtotal( $product, $qty ), $item, $key );
 		$meta      = wc_get_formatted_cart_item_data( $item, true );
 		$tag       = $permalink ? 'a' : 'span';

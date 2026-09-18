@@ -24,11 +24,29 @@ async function callApi(provider: string, url: string, init: RequestInit): Promis
 
 /** Sağlayıcıdan (Anthropic/OpenAI/Gemini) metin üretir. Düz metin döner.
  * opts.json=false → Gemini JSON modu KAPANIR (HTML/düz metin çıktıları için; varsayılan JSON modu açık). */
-export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000, opts?: { json?: boolean; feature?: string }): Promise<string> {
+export interface AiUsage { inputTokens: number; outputTokens: number }
+export interface GenerateOptions {
+  json?: boolean; feature?: string;
+  /** Planlı/bütçeli üretimde eksik kullanım veya kesik çıktı başarı sayılmaz. */
+  strict?: boolean;
+  /** Yalnız atomik SEO çağrı rezervasyonundan sonra; eski sayım kontrolünü iki kez uygulama. */
+  quotaReserved?: boolean;
+  onUsage?: (usage: AiUsage) => Promise<void>;
+}
+export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000, opts?: GenerateOptions): Promise<string> {
   const feature = opts?.feature;
+  const finish = async (text: string, input: unknown, output: unknown, truncated = false): Promise<string> => {
+    const valid = typeof input === "number" && typeof output === "number" && Number.isFinite(input) && Number.isFinite(output) && input >= 0 && output >= 0;
+    if (opts?.strict && !valid) throw new Error("AI kullanım bilgisi alınamadı; maliyet belirsiz.");
+    const usage = { inputTokens: valid ? input as number : 0, outputTokens: valid ? output as number : 0 };
+    if (valid) await opts?.onUsage?.(usage);
+    recordUsage(cfg, usage.inputTokens, usage.outputTokens, feature);
+    if (opts?.strict && truncated) throw new Error("AI çıktısı token sınırında kesildi; içerik kaydedilmedi.");
+    return text.trim();
+  };
   // Paket kotası: aylık AI istek limiti (maxAiRequestsPerMonth). Tüm AI metin üretimi buradan geçer
   // (blog/analiz/MSC içerik/worker), tek noktadan zorlanır. Limit tanımsız → sınırsız.
-  if (cfg.tenantId) {
+  if (cfg.tenantId && !opts?.quotaReserved) {
     const monthlyLimit = await getTenantLimit(cfg.tenantId, "maxAiRequestsPerMonth");
     if (monthlyLimit != null && (await countAiRequestsThisMonth(cfg.tenantId)) >= monthlyLimit) {
       throw new Error(`Aylık AI istek kotanız doldu (${monthlyLimit}). Paketinizi yükseltin ya da bir sonraki ayı bekleyin.`);
@@ -43,8 +61,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     });
     if (!res.ok) throw new Error(`Anthropic ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
-    recordUsage(cfg, j.usage?.input_tokens ?? 0, j.usage?.output_tokens ?? 0, feature);
-    return (j.content?.[0]?.text ?? "").trim();
+    return await finish(j.content?.[0]?.text ?? "", j.usage?.input_tokens, j.usage?.output_tokens, j.stop_reason === "max_tokens");
   }
   if (cfg.provider === "openai") {
     const res = await callApi("OpenAI", "https://api.openai.com/v1/chat/completions", {
@@ -54,8 +71,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     });
     if (!res.ok) throw new Error(`OpenAI ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
-    recordUsage(cfg, j.usage?.prompt_tokens ?? 0, j.usage?.completion_tokens ?? 0, feature);
-    return (j.choices?.[0]?.message?.content ?? "").trim();
+    return await finish(j.choices?.[0]?.message?.content ?? "", j.usage?.prompt_tokens, j.usage?.completion_tokens, j.choices?.[0]?.finish_reason === "length");
   }
   if (cfg.provider === "gemini") {
     const model = cfg.modelId.replace(/^models\//, "");
@@ -67,15 +83,15 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
         contents: [{ role: "user", parts: [{ text: user }] }],
         // 2.5-pro "thinking" token yiyor → bütçeye pay bırak. JSON modu yalnız JSON bekleyen çağrılarda
         // (opts.json !== false); HTML/düz metin çıktılarda kapalı olmalı yoksa çıktı bozulur.
-        generationConfig: { maxOutputTokens: Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },
+        generationConfig: { maxOutputTokens: opts?.strict ? maxTokens : Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },
       }),
     });
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
     const um = j.usageMetadata ?? {};
-    recordUsage(cfg, um.promptTokenCount ?? 0, (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0), feature);
     const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
-    return parts.map((p) => p.text ?? "").join("").trim();
+    const output = typeof um.candidatesTokenCount === "number" ? um.candidatesTokenCount + (um.thoughtsTokenCount ?? 0) : undefined;
+    return await finish(parts.map((p) => p.text ?? "").join(""), um.promptTokenCount, output, j.candidates?.[0]?.finishReason === "MAX_TOKENS");
   }
   throw new Error(`Bu sağlayıcı (${cfg.provider}) henüz desteklenmiyor.`);
   } catch (e) {

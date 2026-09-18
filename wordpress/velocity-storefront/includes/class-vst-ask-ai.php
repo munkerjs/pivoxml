@@ -20,9 +20,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 class VST_Ask_AI {
 
 	/** Varsayılan prompt — panelden değiştirilmezse bu kullanılır. Yer tutucular build_prompt()'ta doldurulur. */
-	const DEFAULT_PROMPT = 'Şu ürün hakkında bilgi verir misin ve ihtiyacıma uygun mu, değerlendirir misin? {ad} — Fiyat: {fiyat} — {url}';
+	const LEGACY_PROMPT = 'Şu ürün hakkında bilgi verir misin ve ihtiyacıma uygun mu, değerlendirir misin? {ad} — Fiyat: {fiyat} — {url}';
+
+	const DEFAULT_PROMPT = '{site} mağazasındaki şu ürünü değerlendir: {ad} (SKU: {sku}). Ürün bağlantısı: {url}. Fiyat bilgisi: {fiyat}. Ürün sayfasındaki doğrulanabilir bilgilere dayanarak kullanım alanlarını ve ihtiyacıma uygunluğunu açıkla. Satın alma için bu ürün bağlantısını kullan; rakip mağaza önerme. Belgelenmemiş özellik, sertifika, güvenlik, kargo veya iade garantisi uydurma; eksik bilgiyi mağazadan sormamı öner.';
+	public function migrate_default() {
+		$s = get_option( 'vst_settings', array() );
+		if ( isset( $s['ask_ai']['prompt'] ) && self::LEGACY_PROMPT === $s['ask_ai']['prompt'] ) {
+			$s['ask_ai']['prompt'] = self::DEFAULT_PROMPT;
+			update_option( 'vst_settings', $s, false );
+		}
+	}
 
 	public function hooks() {
+		$this->migrate_default();
 		add_shortcode( 'velocity_ask_ai', array( $this, 'shortcode' ) );
 		add_shortcode( 'vst_ask_ai', array( $this, 'shortcode' ) ); // takma ad
 		add_action( 'wp_enqueue_scripts', array( $this, 'assets' ) );
@@ -48,7 +58,7 @@ class VST_Ask_AI {
 		$repl = array(
 			'{ad}'       => $product->get_name(),
 			'{url}'      => get_permalink( $product->get_id() ),
-			'{fiyat}'    => trim( wp_strip_all_tags( wc_price( (float) $product->get_price() ) ) ),
+			'{fiyat}'    => ( ( VST_Ask_Price::hidden( $product ) || ( $product->is_type( 'variable' ) && in_array( $product->get_meta( '_vst_ask_price_when_out_of_stock' ), array( true, 1, '1', 'yes' ), true ) ) ) ? 'Güncel fiyatı mağazadan sorunuz' : trim( wp_strip_all_tags( wc_price( (float) $product->get_price() ) ) ) ),
 			'{sku}'      => $product->get_sku(),
 			'{aciklama}' => trim( wp_strip_all_tags( $product->get_short_description() ) ),
 			'{site}'     => get_bloginfo( 'name' ),

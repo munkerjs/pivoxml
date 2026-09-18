@@ -289,3 +289,16 @@ başlatılmaz. Dağıtım öncesi aktif işler kontrol edilir; yeni SEO kuyruğu
 Panel/worker deploy'u eklentiyi güncellemez. Eklenti/tema ayrı sürüm ve dağıtım paketiyle
 hazırlanır; hangi sitenin gerekli sürüme sahip olduğu görünür olur. Önceki toplu kaldırma
 bugfix'i ve müşteri raporları bu tasarım commit'ine dahil edilmez.
+
+## 18.09.2026 uygulama onayı ve ek kararlar
+
+Kullanıcı “Süper, o halde bunu yapalım” diyerek uygulamayı onayladı. Üretilecek her alan için
+ayrı mod seçilebilir. Kaynaklar hedef alanlardan bağımsızdır: tedarikçinin son başarılı feed
+okumasındaki açıklama/teknik verileri ve kartın mevcut içeriği kaynak olarak kullanılır.
+Tedarikçi kaynak seçeneği varsayılan açıktır. Açık teknik çelişki varsa inceleme için durulur.
+
+Prompt yönetim panelinden düzenlenebilir. Tenant'a özel kaydedilmiş şablonlar ve plan içindeki
+prompt editörü bulunur. Önizlemede gerçek ürüne uygulanacak talimat/kaynak görülebilir.
+Değiştirilebilir editoryal talimatlar, veri güvenliği/çıktı şeması/uydurmama kurallarını devre
+dışı bırakamaz. Onaylanan plan şablon metnini ve sürümünü snapshot olarak saklar; şablondaki
+sonraki düzenlemeler aktif planı etkilemez. API anahtarları prompt veya rapora eklenmez.

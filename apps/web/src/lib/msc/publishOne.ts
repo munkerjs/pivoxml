@@ -6,10 +6,11 @@
 // yolu). Değişen tek şey: tid parametre, kanal SmartStore/pazaryeri ise reddet (bulk yalnız WooCommerce).
 import {
   getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields, getSupplier,
-  upsertPublication, getPublication, setPublicationResult, listActivePricingRules, insertSyncLogs,
+  upsertPublication, getPublication, setPublicationResult, bumpPublicationSyncAttempt, listActivePricingRules, insertSyncLogs,
   type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
+import { requireAskPriceSupport } from "./askPrice";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
@@ -164,7 +165,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   }
 
   // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
-  const metaData: { key: string; value: string }[] = [];
+  const metaData: { key: string; value: string }[] = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }];
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
   // SEO meta yalnız kanalda eklenti seçiliyse + ilgili alan "Güncellenecek Alanlar"da işaretliyse gider
   // (oluşturmada want hepsini kapsar). Odak kelime meta başlık/açıklamadan biri seçiliyse eklenir.
@@ -187,6 +188,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   if (metaData.length) body.meta_data = metaData;
 
   try {
+    if (msc.askPriceWhenOutOfStock || (pub?.pendingFields ?? []).includes("askPriceWhenOutOfStock")) await requireAskPriceSupport(tid, channelId, c);
     const doReq = (b: Record<string, unknown>) => existingId
       ? wooRequest(c, `/products/${existingId}`, { method: "PUT", body: JSON.stringify(b) })
       : wooRequest(c, "/products", { method: "POST", body: JSON.stringify(b) });
@@ -227,6 +229,11 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     // Galeri gönderildiyse yeni medya id'lerini sakla; gönderilmediyse eskiyi koru.
     const storedMediaIds = imagesSent ? newMediaIds : (pub?.mediaIds ?? []);
     if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
+    if ((msc.askPriceWhenOutOfStock || (pub?.pendingFields ?? []).includes("askPriceWhenOutOfStock")) &&
+      (!Array.isArray(j.meta_data) || !j.meta_data.some((m: { key: string; value: unknown }) => m.key === "_vst_ask_price_when_out_of_stock" && m.value === (msc.askPriceWhenOutOfStock ? "yes" : "no")))) {
+      if (pub) await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true, pendingField: "askPriceWhenOutOfStock" });
+      return { ok: false, error: "Ürün kaydedildi ancak Fiyat Sorunuz ayarı sitede doğrulanamadı." };
+    }
     return { ok: true, wooProductId: Number(j.id) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

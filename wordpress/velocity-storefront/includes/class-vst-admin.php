@@ -697,6 +697,7 @@ JS;
 			esc_html__( 'Başlık', 'velocity-storefront' ), esc_attr( $ai_head ), esc_attr__( 'Bu ürünü yapay zekâya sor', 'velocity-storefront' )
 		);
 		echo '<tr><th><label for="vst_ai_prompt">' . esc_html__( 'İletilecek metin (prompt)', 'velocity-storefront' ) . '</label></th><td>';
+		echo '<label><input type="checkbox" name="vst_ai_reset_default" value="1"> ' . esc_html__( 'Mağaza odaklı varsayılan şablona geç', 'velocity-storefront' ) . '</label>';
 		printf( '<textarea id="vst_ai_prompt" name="vst_ai_prompt" rows="4" class="large-text code">%s</textarea>', esc_textarea( $ai_tpl ) );
 		echo '<p class="description">' . wp_kses(
 			__( 'Yer tutucular otomatik doldurulur: <code>{ad}</code> ürün adı, <code>{fiyat}</code> fiyat, <code>{url}</code> bağlantı, <code>{sku}</code> stok kodu, <code>{aciklama}</code> kısa açıklama, <code>{site}</code> mağaza adı.', 'velocity-storefront' ),
@@ -1132,7 +1133,7 @@ JS;
 				'enabled' => isset( $_POST['vst_ai_enabled'] ),
 				'auto'    => isset( $_POST['vst_ai_auto'] ),
 				'heading' => isset( $_POST['vst_ai_heading'] ) ? sanitize_text_field( wp_unslash( $_POST['vst_ai_heading'] ) ) : '',
-				'prompt'  => isset( $_POST['vst_ai_prompt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['vst_ai_prompt'] ) ) : '',
+				'prompt'  => isset( $_POST['vst_ai_reset_default'] ) ? VST_Ask_AI::DEFAULT_PROMPT : ( isset( $_POST['vst_ai_prompt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['vst_ai_prompt'] ) ) : '' ),
 				'tools'   => $tools_ok ? $tools_ok : array( 'chatgpt', 'claude', 'perplexity', 'gemini' ),
 			);
 

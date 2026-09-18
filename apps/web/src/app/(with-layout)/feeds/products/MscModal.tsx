@@ -32,6 +32,7 @@ export interface F {
   name: string; sku: string; barcode: string; modelNo: string; brand: string; category: string; published: boolean;
   listPrice: string; costCurrency: string; fxRate: string; d1: string; d2: string; d3: string; d4: string; d5: string;
   marginValue: string; marginType: MscMarginType; vatRate: string; saleCurrency: string;
+  askPriceWhenOutOfStock: boolean;
   stock: string; minStock: string; maxStock: string; orderIncrement: string; unit: string;
   weight: string; en: string; boy: string; yukseklik: string; extraShipping: string; deliveryDays: string;
   metaTitle: string; metaDescription: string; sefUrl: string;
@@ -50,6 +51,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
     listPrice: product.price ?? "", costCurrency: product.currency ?? "TRY", fxRate: initFx,
     d1: product.discount1 ?? "", d2: product.discount2 ?? "", d3: product.discount3 ?? "", d4: product.discount4 ?? "", d5: product.discount5 ?? "",
     marginValue: "", marginType: "percent", vatRate: product.vat ?? "", saleCurrency: "TRY",
+    askPriceWhenOutOfStock: false,
     stock: String(product.stock ?? 0),
     minStock: "1", maxStock: String(product.stock ?? 1),
     orderIncrement: String(product.minOrder ?? 1), unit: product.stockUnit ?? "",
@@ -126,6 +128,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
       listPrice: num(f.listPrice), costCurrency: f.costCurrency, fxRate: f.fxRate || "1",
       discount1: num(f.d1), discount2: num(f.d2), discount3: num(f.d3), discount4: num(f.d4), discount5: num(f.d5),
       supplierMargin: num(supplierMargin), marginValue: num(f.marginValue), marginType: f.marginType, vatRate: num(f.vatRate), saleCurrency: f.saleCurrency,
+      askPriceWhenOutOfStock: f.askPriceWhenOutOfStock,
       stock: parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping), deliveryDays: f.deliveryDays ? parseInt(f.deliveryDays) : null,
@@ -188,6 +191,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
 
         {/* FİYATLANDIRMA */}
         <TabsContent value="fiyat" className="space-y-4 pt-4">
+            {Number(f.stock) <= 0 && <div className="rounded border p-3 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={f.askPriceWhenOutOfStock} onChange={e => set("askPriceWhenOutOfStock", e.target.checked)} />Stokta yokken fiyatı gizle ve Fiyat Sorunuz göster</label><p className="mt-2 text-xs text-muted-foreground">Sitede Velocity Storefront 0.53.0 veya üzeri gerekir. Stok geri geldiğinde fiyat görünür; bu tercih korunur.</p></div>}
           <CostCard {...{ foreign, curSym, anyDiscount, f, supplierMargin, pricing }} />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled title="XML'den gelir, buradan değiştirilemez" /></Field>

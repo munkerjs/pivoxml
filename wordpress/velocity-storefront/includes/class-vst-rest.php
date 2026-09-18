@@ -93,6 +93,7 @@ class VST_REST {
 				'ok'                   => true,
 				'plugin'               => 'velocity-storefront',
 				'version'              => VST_VERSION,
+				'ask_price_when_out_of_stock' => true,
 				'wp_version'           => get_bloginfo( 'version' ),
 				'wc_active'            => class_exists( 'WooCommerce' ),
 				'wc_version'           => defined( 'WC_VERSION' ) ? WC_VERSION : null,
