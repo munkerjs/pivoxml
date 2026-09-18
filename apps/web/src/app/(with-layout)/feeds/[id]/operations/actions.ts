@@ -2,7 +2,7 @@
 import {
   tenantHasModule, getLatestFeedRun, getLastSuccessfulReadCount, requestCancelLatestRun, type FeedRunRow,
   getFeed, getFeedAuthPassword, listMappings, getRulesWithConditions, getTcmbRates, getSupplier,
-  diagnoseProduct, mapProduct, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
+  diagnoseProduct, mapProduct, getFeedProductFormatOverrides, normalizeVatRate, productFieldLabel, ACTION_TYPES, type DiagnoseResult,
   getFeedProductTabCounts, listPublishedMscIdsByFeed, convertFeedFixedZeroToPercent,
 } from "@velocity/db";
 import { syncManyPublished } from "@/lib/msc/publishCore";
@@ -139,12 +139,12 @@ export async function inspectProduct(feedId: string, matchValueInput: string): P
   if (!foundObj) return { ...empty, productTag, error: `"${target}" matchValue'suna sahip ürün bulunamadı (${scanned.toLocaleString("tr-TR")} ürün tarandı).` };
 
   // Kesin sonuç: nihai kurlarla yeniden değerlendir + ham bloğu serileştir.
-  const diagnose = diagnoseProduct(flatten(foundObj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, numberFormat: feed.numberFormat, rates });
+  const diagnose = diagnoseProduct(flatten(foundObj) as never, mappings, rules, { fallbackCurrency: feed.fallbackCurrency, numberFormat: feed.numberFormat, numberFormatByCurrency: feed.numberFormatByCurrency, productFormatOverrides: await getFeedProductFormatOverrides(tid, feedId), pricesIncludeVat: feed.pricesIncludeVat, rates });
   const xml = serializeNode(productTag, foundObj);
 
   const fp = diagnose.finalProduct;
   const numOf = (v?: string) => parseFloat((v ?? "").replace(",", ".")) || 0;
-  const price = numOf(fp.price);
+  const price = numOf(feed.pricesIncludeVat ? fp.priceExVat : fp.price);
   const conv = numOf(fp.priceConverted);
   const currency = (fp.currency || feed.fallbackCurrency || "TRY").toUpperCase();
   const fxRate = currency === "TRY" ? 1 : (price > 0 && conv > 0 ? conv / price : (rates[currency] || 1));

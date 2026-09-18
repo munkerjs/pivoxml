@@ -56,6 +56,7 @@ export async function saveFeed(formData: FormData): Promise<{ ok: boolean; id: s
     matchMethod: (String(formData.get("matchMethod") ?? "sku_sku")) as MatchMethod,
     productNodePath: str("productNodePath"),
     newProductDays: Math.max(0, Number(formData.get("newProductDays") ?? 0) || 0),
+    pricesIncludeVat: formData.get("pricesIncludeVat") === "on",
     discountsEnabled: formData.get("discountsEnabled") === "on",
     defaultProfitMargin: str("defaultProfitMargin"),
     authUsername: str("authUsername"),

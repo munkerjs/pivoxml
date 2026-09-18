@@ -1,5 +1,5 @@
 "use server";
-import { getMasterStockCard, getFeedProduct, getFeed, listMappings, getFeedAuthPassword, mapProduct, numStrOrNull, type NumberFormat } from "@velocity/db";
+import { getMasterStockCard, getFeedProduct, getFeed, listMappings, getFeedAuthPassword, mapProduct, parseFeedPrice, normalizeCurrency, resolveNumberFormat, getFeedProductFormatOverrides, getRulesWithConditions, applyRules, type NumberFormat } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { safeFetch } from "@/lib/safeFetch";
 import { buildFeedFetchHeaders } from "@/lib/feeds/auth";
@@ -13,6 +13,7 @@ export interface SupplierPeek {
   mapped: { price: string; priceParsed: string | null; stock: string; currency: string; name: string }; // eşleme + çözüm
   format: NumberFormat;                                     // feed sayı biçimi (auto/comma/dot)
   stored: { price: string | null; priceRaw: string | null; stock: number | null }; // kayıtlı (son çekim)
+  pricesIncludeVat?: boolean;
   scanned?: number;
   elapsedMs?: number;
   error?: string;
@@ -36,6 +37,8 @@ export async function peekSupplierProduct(mscId: string): Promise<SupplierPeek> 
   const productTag = (feed.productNodePath ?? "").split(".").pop() ?? "";
   if (!productTag) return { ...EMPTY(), matchValue: target, error: "Ürün bloğu yolu tanımlı değil (Eşleştirme sekmesi)." };
   const mappings = await listMappings(tid, msc.feedId);
+  const overrides = await getFeedProductFormatOverrides(tid, msc.feedId);
+  const rules = await getRulesWithConditions(tid, msc.feedId);
   const password = (await getFeedAuthPassword(tid, msc.feedId)) ?? undefined;
   const nf = (feed.numberFormat ?? "auto") as NumberFormat;
   const stored = { price: fp.price ?? null, priceRaw: fp.priceRaw ?? null, stock: fp.stock ?? null };
@@ -56,12 +59,15 @@ export async function peekSupplierProduct(mscId: string): Promise<SupplierPeek> 
       const fields = flatten(obj) as { path: string; value: string }[];
       const { product } = mapProduct(fields, mappings);
       if ((product.matchValue ?? "").trim() !== target) return;
-      const priceMapped = product.price ?? "";
+      const ruled = applyRules(fields, product, rules).product;
+      const priceMapped = ruled.price ?? "";
+      const format = resolveNumberFormat(normalizeCurrency(ruled.currency || feed.fallbackCurrency), nf, feed.numberFormatByCurrency, overrides[target]);
+      const parsed = parseFeedPrice(priceMapped, ruled.vat, format, feed.pricesIncludeVat);
       hit = {
         found: true, matchValue: target,
         rawFields: fields.filter((f) => (f.value ?? "").trim() !== "").slice(0, 80),
-        mapped: { price: priceMapped, priceParsed: numStrOrNull(priceMapped, { money: true, sep: nf }), stock: product.stock ?? "", currency: product.currency ?? "", name: product.name ?? "" },
-        format: nf, stored,
+        mapped: { price: priceMapped, priceParsed: parsed.price, stock: product.stock ?? "", currency: product.currency ?? "", name: product.name ?? "" },
+        format, stored, pricesIncludeVat: feed.pricesIncludeVat, error: parsed.error,
       };
     }, undefined, () => hit != null);
   } catch (e) { if (!hit) return { ...EMPTY(), matchValue: target, format: nf, stored, scanned, error: `Tedarikçi XML'i okunamadı: ${(e as Error).message}` }; }

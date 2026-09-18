@@ -1,7 +1,7 @@
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
-import { numStrOrNull, detectNumberFormat, resolveNumberFormat, normalizeCurrency, type NumberFormat } from "./feeds-pipeline";
+import { parseFeedPrice, detectNumberFormat, resolveNumberFormat, normalizeCurrency, type NumberFormat } from "./feeds-pipeline";
 import { propagateFeedToMscs } from "./msc";
 import { markPublicationsPendingSync } from "./msc-publications";
 
@@ -91,15 +91,16 @@ export async function auditFeedPrices(tenantId: string, feedId: string): Promise
       const norm = normalizeCurrency(currency || fallback);
       const currentFormat = resolveNumberFormat(norm, feedDefault, byCurrency);
       const samp = rowsOf(await tx.execute(sql`
-        SELECT price_raw FROM feed_products
+        SELECT price_raw, vat::text AS vat FROM feed_products
         WHERE feed_id = ${feedId}::uuid AND removed_at IS NULL AND price_raw IS NOT NULL
           AND currency IS NOT DISTINCT FROM ${currency || null}
-        LIMIT 80`)).map((r) => String(r.price_raw)).filter((s) => s && s !== "null");
-      const suggestedFormat = detectNumberFormat(samp);
-      const samples = samp.slice(0, 6).map((raw) => ({
-        raw,
-        current: numStrOrNull(raw, { money: true, sep: currentFormat }),
-        suggested: numStrOrNull(raw, { money: true, sep: suggestedFormat }),
+        LIMIT 80`)).filter((r) => r.price_raw != null);
+      const rawSamples = samp.map(r => String(r.price_raw));
+      const suggestedFormat = detectNumberFormat(rawSamples);
+      const samples = samp.slice(0, 6).map((r) => ({
+        raw: String(r.price_raw),
+        current: parseFeedPrice(String(r.price_raw), r.vat as string | null, currentFormat, feed.pricesIncludeVat, true).price,
+        suggested: parseFeedPrice(String(r.price_raw), r.vat as string | null, suggestedFormat, feed.pricesIncludeVat, true).price,
       }));
       perCurrency.push({
         currency, normalized: norm, count: cnt, median, currentFormat, suggestedFormat,
@@ -130,7 +131,7 @@ export async function auditFeedPrices(tenantId: string, feedId: string): Promise
           WHERE feed_id = ${feedId}::uuid AND removed_at IS NULL AND price IS NOT NULL
             AND currency IS NOT DISTINCT FROM ${cur}
         )
-        SELECT p.id, p.match_value, p.name, p.sku, p.currency, p.price::text AS price, p.price_raw, p.number_format
+        SELECT p.id, p.match_value, p.name, p.sku, p.currency, p.price::text AS price, p.price_raw, p.vat::text AS vat, p.number_format
         FROM feed_products p, med
         WHERE p.feed_id = ${feedId}::uuid AND p.removed_at IS NULL AND p.price IS NOT NULL
           AND p.currency IS NOT DISTINCT FROM ${cur}
@@ -149,7 +150,7 @@ export async function auditFeedPrices(tenantId: string, feedId: string): Promise
           name: (o.name as string) ?? null, sku: (o.sku as string) ?? null,
           currency: (o.currency as string) ?? null, priceRaw: raw,
           currentPrice: o.price != null ? String(o.price) : null, currentFormat: c.currentFormat,
-          suggestedFormat, suggestedPrice: raw ? numStrOrNull(raw, { money: true, sep: suggestedFormat }) : null,
+          suggestedFormat, suggestedPrice: raw ? parseFeedPrice(raw, o.vat as string | null, suggestedFormat, feed.pricesIncludeVat, true).price : null,
           override: (o.number_format as NumberFormat) ?? null,
           reason: raw && detected !== "auto" && detected !== c.currentFormat ? "format_mismatch" : "magnitude",
         });
@@ -187,7 +188,7 @@ export async function setProductNumberFormat(tenantId: string, feedId: string, p
   });
 }
 
-export interface ReparseResult { scanned: number; updated: number; noRaw: number; changedMscIds: string[] }
+export interface ReparseResult { scanned: number; updated: number; noRaw: number; invalidVat: number; changedMscIds: string[] }
 
 /**
  * reparse'ta priceConverted'i KUR ÇEKMEDEN hesaplar (saf, test edilebilir). TRY → fiyatın kendisi; döviz →
@@ -216,7 +217,7 @@ export function reparseConverted(normCur: string, newPrice: string | null, oldPr
  */
 export async function reparseFeedPrices(tenantId: string, feedId: string): Promise<ReparseResult> {
   const feedRow = await withTenant(tenantId, (tx) => tx.query.supplierFeeds.findFirst({ where: eq(schema.supplierFeeds.id, feedId) }));
-  if (!feedRow) return { scanned: 0, updated: 0, noRaw: 0, changedMscIds: [] };
+  if (!feedRow) return { scanned: 0, updated: 0, noRaw: 0, invalidVat: 0, changedMscIds: [] };
   const feed = feedRow as { numberFormat?: string; numberFormatByCurrency?: Record<string, string>; fallbackCurrency?: string };
   const feedDefault = asFmt(feed.numberFormat);
   const byCurrency = feed.numberFormatByCurrency ?? {};
@@ -224,12 +225,12 @@ export async function reparseFeedPrices(tenantId: string, feedId: string): Promi
 
   const numEq = (a: string | null, b: string | null) => (a == null && b == null) || (a != null && b != null && Number(a) === Number(b));
 
-  let scanned = 0, updated = 0, noRaw = 0;
+  let scanned = 0, updated = 0, noRaw = 0, invalidVat = 0;
   let cursor = "00000000-0000-0000-0000-000000000000";
   const BATCH = 1000;
   for (;;) {
     const batch = await withTenant(tenantId, (tx) => tx.execute(sql`
-      SELECT id::text AS id, match_value, price_raw, currency, price::text AS price, price_converted::text AS price_converted, number_format
+      SELECT id::text AS id, match_value, price_raw, currency, price::text AS price, price_converted::text AS price_converted, vat::text AS vat, number_format
       FROM feed_products
       WHERE feed_id = ${feedId}::uuid AND removed_at IS NULL AND id > ${cursor}::uuid
       ORDER BY id LIMIT ${BATCH}`));
@@ -245,7 +246,9 @@ export async function reparseFeedPrices(tenantId: string, feedId: string): Promi
       const curRaw = (r.currency as string | null)?.trim() ? String(r.currency) : fallback;
       const normCur = normalizeCurrency(curRaw);
       const fmt = resolveNumberFormat(normCur, feedDefault, byCurrency, r.number_format as string | null);
-      const newPrice = numStrOrNull(raw, { money: true, sep: fmt });
+      const parsed = parseFeedPrice(raw, r.vat as string | null, fmt, feedRow.pricesIncludeVat, true);
+      if (parsed.error) { invalidVat++; continue; }
+      const newPrice = parsed.price;
       const oldPrice = r.price != null ? String(r.price) : null;
       const oldConv = r.price_converted != null ? String(r.price_converted) : null;
       // priceConverted: kur ÇEKME — etkin kuru koru (saf fonksiyon reparseConverted).
@@ -273,5 +276,5 @@ export async function reparseFeedPrices(tenantId: string, feedId: string): Promi
       if (changedMscIds.length) await markPublicationsPendingSync(tenantId, changedMscIds);
     } catch { /* propagate hatası reparse sonucunu bozmasın; sonraki feed turu toparlar */ }
   }
-  return { scanned, updated, noRaw, changedMscIds };
+  return { scanned, updated, noRaw, invalidVat, changedMscIds };
 }

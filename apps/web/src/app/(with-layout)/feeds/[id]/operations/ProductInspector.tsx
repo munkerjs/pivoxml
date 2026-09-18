@@ -12,6 +12,7 @@ import { inspectProduct, type InspectResult } from "./actions";
 const sel = "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 const OUTCOME: Record<DiagnoseOutcome, { label: string; ok: boolean; hint: string }> = {
+  invalid_vat: { label: "Fiyat güncellenmez — KDV oranı geçersiz", ok: false, hint: "KDV dahil fiyatı ayrıştırmak için geçerli bir KDV oranı eşleyin. Mevcut ürün korunur, yeni ürün oluşturulmaz." },
   ready: { label: "Havuza girer", ok: true, hint: "Tüm adımları geçti." },
   mapping_failed: { label: "Atlanır — eşleştirme", ok: false, hint: "Zorunlu bir alan boş kaldı." },
   skipped_rule: { label: "Atlanır — filtre kuralı", ok: false, hint: "Bir filtre kuralı ürünü atladı." },
@@ -58,6 +59,12 @@ export function ProductInspector({ feedId }: { feedId: string }) {
         <div className="space-y-6">
           <OutcomeBanner outcome={res.diagnose.outcome} matchValue={res.matchValue} missingField={res.diagnose.missingField} fieldLabels={res.fieldLabels} />
 
+          {res.diagnose.finalProduct.priceExVat != null && (
+            <p className="rounded-md border p-3 text-sm">
+              Gelen fiyat (KDV dahil): {res.diagnose.finalProduct.price || "—"} → KDV hariç: {res.diagnose.finalProduct.priceExVat || "—"} {res.diagnose.finalProduct.currency}
+            </p>
+          )}
+
           {/* 1) XML Bloğu */}
           <Section title="XML Bloğu" action={
             <Button variant="outline" size="sm" onClick={copyXml}>{copied ? <Check className="size-4" /> : <Copy className="size-4" />}{copied ? "Kopyalandı" : "Kopyala"}</Button>
@@ -96,9 +103,9 @@ export function ProductInspector({ feedId }: { feedId: string }) {
           </Section>
 
           {/* 3) Fiyat & Kâr Özeti */}
-          <Section title="Fiyat & Kâr Özeti">
+          {res.diagnose.outcome === "ready" && <Section title="Fiyat & Kâr Özeti">
             <PricingPanel res={res} />
-          </Section>
+          </Section>}
         </div>
       )}
     </div>

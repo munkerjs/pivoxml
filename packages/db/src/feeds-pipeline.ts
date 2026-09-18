@@ -91,9 +91,24 @@ export function normalizeCurrency(cur: string): string {
   return c;
 }
 
+/** Kaynak fiyatını tek kez ayrıştırır. KDV hariç değer sonraki aşamada yeniden sayı-biçimi sezgisine girmez. */
+export function parseFeedPrice(raw: string | null | undefined, vat: string | null | undefined, format: NumberFormat = "auto", pricesIncludeVat = false, vatIsNormalized = false): { price: string | null; error?: string } {
+  const price = numStrOrNull(raw, { money: true, sep: format });
+  if (!pricesIncludeVat) return { price };
+  const cleaned = (vat ?? "").replace(/%/g, "").trim().replace(",", ".");
+  // DB vat alanı zaten yüzde saklar; ör. 0.5 = %0,5, yeniden %50 yapılmamalı.
+  const rate = vatIsNormalized ? cleaned : normalizeVatRate(vat);
+  if (!/^\d+(?:\.\d+)?$/.test(cleaned) || rate == null || Number(rate) < 0 || Number(rate) > 100) {
+    return { price: null, error: "XML fiyatı KDV dahil ancak KDV oranı eksik/geçersiz. Fiyat güncellenmedi; KDV eşleştirmesini kontrol edin." };
+  }
+  // feed_products.price numeric(14,4): depolanan hassasiyeti burada sabitle. Böylece çok küçük
+  // değerler bilimsel gösterime düşüp sonraki ayrıştırmada büyümez, reparse tekrarları da kararlı kalır.
+  return { price: price == null ? null : String(Number((Number(price) / (1 + Number(rate) / 100)).toFixed(4))) };
+}
+
 /** Para birimi fallback + dövizli ürünlerde TRY karşılığını (rate ile) yazar. */
 /** rates: para birimi → 1 birim için TRY karşılığı (ör. { USD: 32.5, EUR: 35, GBP: 41 }). */
-export function applyFinance(product: Record<string, string>, fallbackCurrency: string, rates: Record<string, number>, numberFormat: NumberFormat = "auto"): Record<string, string> {
+export function applyFinance(product: Record<string, string>, fallbackCurrency: string, rates: Record<string, number>, numberFormat: NumberFormat = "auto", pricesIncludeVat = false): Record<string, string> {
   const p = { ...product };
   // "TL"/"₺" gibi yazımları "TRY"'ye normalize et → yoksa rate bulunamayıp priceConverted boş kalır.
   const cur = normalizeCurrency(p.currency && p.currency.trim() ? p.currency : fallbackCurrency);
@@ -101,9 +116,15 @@ export function applyFinance(product: Record<string, string>, fallbackCurrency: 
   // numStrOrNull TR/EN karışık formatı doğru çözer ("1.234,56" -> 1234.56). Ham replace(",",".")
   // yalnız İLK virgülü çevirip binlik-ayraçlı fiyatı ~1000 kat küçük okuyordu (priceConverted/fx_rate bozuluyordu).
   // sep: feed-bazlı ondalık ayırıcı (auto/comma/dot) — feed'ler ayracı çelişkili kullandığı için.
-  const price = parseFloat(numStrOrNull(p.price, { money: true, sep: numberFormat }) ?? "0") || 0;
+  const parsed = parseFeedPrice(p.price, p.vat, numberFormat, pricesIncludeVat);
+  const price = Number(parsed.price ?? "0");
+  if (pricesIncludeVat) {
+    p.priceExVat = parsed.price ?? "";
+    if (parsed.error) p.priceError = parsed.error;
+  }
   const rate = cur === "TRY" ? 1 : (rates[cur] ?? 0);
   p.priceConverted = cur === "TRY" ? String(price) : (rate ? String(Math.round(price * rate * 100) / 100) : "");
+  if (pricesIncludeVat && parsed.price == null) p.priceConverted = "";
   expandCombinedDiscounts(p);
   return p;
 }
@@ -136,7 +157,7 @@ export type EvalOutcome =
   /** Zorunlu alan eksik AMA matchValue var: ürün kayıtlarda VARSA yalnız fiyat/stoğu güncellenir
    *  (yeni ürünse çağıran atlar — eksik veriyle kart açılmaz). Ürün feed'de durduğu için
    *  "görüldü" işaretlenir → yanlışlıkla "Kaldırıldı" sayılmaz. */
-  | { kind: "partial"; matchValue: string; ref: string; snapshot: ProductSnapshot; missingField: string;
+  | { kind: "partial"; matchValue: string; ref: string; snapshot: ProductSnapshot; missingField: string; priceError?: string;
       price: string | null; priceConverted: string | null; stock: number | null }
   | { kind: "skip"; reason: SkipReason; ref: string; snapshot: ProductSnapshot; missingField?: string };
 
@@ -252,7 +273,7 @@ export function evaluateProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>; productFormatOverrides?: Record<string, string>; customTemplates?: Record<string, string | null> },
+  opts: { feedId: string; supplierId: string | null; fallbackCurrency: string; rates: Record<string, number>; pricesIncludeVat?: boolean; numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>; productFormatOverrides?: Record<string, string>; customTemplates?: Record<string, string | null> },
 ): EvalOutcome {
   const mapped = mapProduct(fields, mappings);
   const ruled = applyRules(fields, mapped.product, rules);
@@ -265,14 +286,15 @@ export function evaluateProduct(
     normalizeCurrency(rawCurForFmt), opts.numberFormat ?? "auto",
     opts.numberFormatByCurrency, opts.productFormatOverrides?.[(ruled.product.matchValue ?? "").trim()],
   );
-  const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates, nf);
+  const fin = applyFinance(ruled.product, opts.fallbackCurrency, opts.rates, nf, opts.pricesIncludeVat);
+  const netPrice = opts.pricesIncludeVat ? numFromNormalized(fin.priceExVat) : numStrOrNull(fin.price, { money: true, sep: nf });
   const matchValue = (fin.matchValue ?? "").trim();
   if (!matchValue) return { kind: "skip", reason: "skipped_no_value", ref, snapshot: snap(fin) };
   // Zorunlu alan eksik: kart AÇILAMAZ ama mevcut kart ÖLDÜRÜLMEZ → fiyat/stok kısmi güncellenir.
-  if (mapped.missingField) {
+  if (mapped.missingField || fin.priceError) {
     return {
-      kind: "partial", matchValue, ref, snapshot: snap(fin), missingField: mapped.missingField,
-      price: numStrOrNull(fin.price, { money: true, sep: nf }), priceConverted: numFromNormalized(fin.priceConverted), stock: iOrNull(fin.stock),
+      kind: "partial", matchValue, ref, snapshot: snap(fin), missingField: fin.priceError ? "vat" : mapped.missingField!, ...(fin.priceError ? { priceError: fin.priceError } : {}),
+      price: netPrice, priceConverted: numFromNormalized(fin.priceConverted), stock: iOrNull(fin.stock),
     };
   }
   // Değişiklik tespiti (dataHash): priceConverted (kur türevli TRY) DAHİL. Eskiden dışlanıyordu ki
@@ -296,7 +318,7 @@ export function evaluateProduct(
     name: sOrNull(fin.name), sku: sOrNull(fin.sku), mpn: sOrNull(fin.mpn), brand: sOrNull(fin.brand),
     description: sOrNull(fin.description), shortDescription: sOrNull(fin.shortDescription),
     sefUrl: sOrNull(fin.sefUrl), metaTitle: sOrNull(fin.metaTitle), metaDescription: sOrNull(fin.metaDescription),
-    price: numStrOrNull(fin.price, { money: true, sep: nf }), priceConverted: numFromNormalized(fin.priceConverted), priceRaw: sOrNull(fin.price), currency: sOrNull(fin.currency),
+    price: netPrice, priceConverted: numFromNormalized(fin.priceConverted), priceRaw: sOrNull(fin.price), currency: sOrNull(fin.currency),
     vat: normalizeVatRate(fin.vat), stock: iOrNull(fin.stock), minOrder: iOrNull(fin.minOrder), maxOrder: iOrNull(fin.maxOrder),
     // Fiziksel ölçüler (en/boy/yükseklik/genişlik/ağırlık): sep GEÇMEZ. Bunlar doğası gereği küçük ondalıktır
     // (1,5 kg — 1500 değil); money bayrağı olmadığı için "auto" zaten güvenli ondalık okur ("1.5"→1.5, "1,5"→1.5).
@@ -319,7 +341,7 @@ export interface RuleTraceEntry {
   actionType: ActionType; actionField: string | null; actionValue: string | null;
   skipped: boolean; changed: { field: string; from: string; to: string } | null;
 }
-export type DiagnoseOutcome = "ready" | "mapping_failed" | "skipped_rule" | "skipped_no_value";
+export type DiagnoseOutcome = "ready" | "mapping_failed" | "skipped_rule" | "skipped_no_value" | "invalid_vat";
 export interface DiagnoseResult {
   mapping: MapFieldTrace[];
   images: string[];
@@ -371,7 +393,7 @@ export function diagnoseProduct(
   fields: PField[],
   mappings: MappingRow[],
   rules: RuleWithConditions[],
-  opts: { fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat },
+  opts: { fallbackCurrency: string; rates: Record<string, number>; numberFormat?: NumberFormat; pricesIncludeVat?: boolean; numberFormatByCurrency?: Record<string, string>; productFormatOverrides?: Record<string, string> },
 ): DiagnoseResult {
   const mapped = mapProductTrace(fields, mappings);
   const getVal = (path: string) => fields.find((f) => f.path === path)?.value ?? "";
@@ -402,11 +424,11 @@ export function diagnoseProduct(
   // matchValue kurallar sonrası ama finanstan bağımsız — atlanan üründe de bilinsin (arama için).
   const matchValue = (product.matchValue ?? "").trim();
   let outcome: DiagnoseOutcome;
-  if (mapped.missingField) outcome = "mapping_failed";
-  else if (skippedByRule) outcome = "skipped_rule";
+  if (skippedByRule) outcome = "skipped_rule";
   else {
-    product = applyFinance(product, opts.fallbackCurrency, opts.rates, opts.numberFormat ?? "auto");
-    outcome = matchValue ? "ready" : "skipped_no_value";
+    const nf = resolveNumberFormat(normalizeCurrency(product.currency || opts.fallbackCurrency), opts.numberFormat ?? "auto", opts.numberFormatByCurrency, opts.productFormatOverrides?.[matchValue]);
+    product = applyFinance(product, opts.fallbackCurrency, opts.rates, nf, opts.pricesIncludeVat);
+    outcome = product.priceError ? "invalid_vat" : (mapped.missingField ? "mapping_failed" : (matchValue ? "ready" : "skipped_no_value"));
   }
   return { mapping: mapped.trace, images: mapped.images, missingField: mapped.missingField, rules: rulesTrace, skippedByRule, matchValue, outcome, finalProduct: product };
 }

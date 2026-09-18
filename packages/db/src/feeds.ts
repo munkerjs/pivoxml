@@ -11,6 +11,7 @@ export interface FeedRow {
   productBatchSize: number; matchMethod: MatchMethod; productNodePath: string | null;
   authUsername: string | null; authHeaders: Record<string, string>; encoding: string;
   userAgent: string | null; proxyIp: string | null; newProductDays: number;
+  pricesIncludeVat: boolean;
   discountsEnabled: boolean; defaultProfitMargin: string | null; fallbackCurrency: FeedCurrency;
   numberFormat: NumberFormat; numberFormatByCurrency: Record<string, string>;
   fxSource: "tcmb" | "manual" | "xml"; fxManualUsd: string | null; fxManualEur: string | null; fxManualGbp: string | null;
@@ -26,6 +27,7 @@ export interface FeedInput {
   matchMethod?: MatchMethod; productNodePath?: string | null; authUsername?: string | null;
   authPassword?: string; authHeaders?: Record<string, string>; encoding?: string;
   userAgent?: string | null; proxyIp?: string | null; newProductDays?: number;
+  pricesIncludeVat?: boolean;
   discountsEnabled?: boolean; defaultProfitMargin?: string | null; fallbackCurrency?: FeedCurrency;
   numberFormat?: NumberFormat; numberFormatByCurrency?: Record<string, string>;
   fxSource?: "tcmb" | "manual" | "xml"; fxManualUsd?: string | null; fxManualEur?: string | null; fxManualGbp?: string | null;
@@ -36,7 +38,7 @@ export interface FeedInput {
 
 const ASSIGNABLE = [
   "supplierId", "name", "xmlUrl", "status", "productBatchSize", "matchMethod", "productNodePath",
-  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "discountsEnabled", "defaultProfitMargin", "fallbackCurrency", "numberFormat", "numberFormatByCurrency", "fxSource",
+  "authUsername", "authHeaders", "encoding", "userAgent", "proxyIp", "newProductDays", "pricesIncludeVat", "discountsEnabled", "defaultProfitMargin", "fallbackCurrency", "numberFormat", "numberFormatByCurrency", "fxSource",
   "fxManualUsd", "fxManualEur", "fxManualGbp", "fxXmlUsdAttr", "fxXmlEurAttr", "fxXmlGbpAttr", "scheduleStatus", "cronExpr", "variantSplit",
 ] as const;
 

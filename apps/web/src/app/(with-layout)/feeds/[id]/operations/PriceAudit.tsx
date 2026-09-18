@@ -58,6 +58,7 @@ export function PriceAudit({ feedId }: { feedId: string }) {
     try {
       const r = await runReparse(feedId);
       if (!r.ok) { toast.error(r.error ?? "Hesaplanamadı"); return; }
+      if (r.invalidVat) toast.warning(`${r.invalidVat} üründe KDV oranı geçersiz; bu ürünlerin fiyatları korunarak atlandı.`);
       toast.success(`${r.updated ?? 0} ürün yeniden hesaplandı${r.noRaw ? ` · ${r.noRaw} üründe ham fiyat yok (feed'i bir kez çalıştırın)` : ""}`);
       await load();
     } finally { setReparsing(false); }

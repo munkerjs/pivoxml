@@ -51,6 +51,7 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
     feed?.cronExpr ? (cronPresetKeys.includes(feed.cronExpr) ? feed.cronExpr : "manual") : "",
   );
   const [fxSource, setFxSource] = useState<string>(feed?.fxSource ?? "tcmb");
+  const [pricesIncludeVat, setPricesIncludeVat] = useState(feed?.pricesIncludeVat ?? false);
   const [discountsOn, setDiscountsOn] = useState<boolean>(feed?.discountsEnabled ?? true);
   const [vsplit, setVsplit] = useState<boolean>(feed?.variantSplit?.enabled ?? false);
   const [vsList, setVsList] = useState<string>(feed?.variantSplit?.listPath ?? "variants.variant");
@@ -152,6 +153,19 @@ export function FeedForm({ feed, suppliers, catalogs }: { feed?: FeedRow; suppli
               <Input name="productNodePath" defaultValue={feed?.productNodePath ?? ""} placeholder="ör. Root.Products.Product" className="flex-1" />
               <XmlExplorer targetField="productNodePath" label="XML Yapısını Getir" structureOnly />
             </div>
+          </div>
+
+          <div className="rounded-md border p-3 space-y-2">
+            <input type="hidden" name="pricesIncludeVat" value={pricesIncludeVat ? "on" : "off"} />
+            <div className="flex items-center gap-3">
+              <Switch id="prices-include-vat" checked={pricesIncludeVat} onCheckedChange={setPricesIncludeVat} />
+              <Label htmlFor="prices-include-vat">Bu feed’deki fiyatlar KDV dahildir</Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Açıksa fiyat, ürünün eşlenen KDV oranıyla KDV hariç tutara çevrilir; iskonto, kur ve kâr hesapları bu tutarı kullanır.
+              Örnek: 120 TL / %20 KDV → 100 TL. KDV oranı eşleştirmesi gereklidir.
+              Değişiklik sonraki feed okumasında uygulanır; hemen uygulamak için kaydettikten sonra feed’i çalıştırın.
+            </p>
           </div>
 
           {/* Varyanta böl: renk/beden satırlarını ayrı havuz ürünlerine patlat */}

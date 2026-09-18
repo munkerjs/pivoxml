@@ -129,7 +129,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
           runId, feedId, level: "warn", type: "mapping_failed", productRef: p.ref || p.matchValue,
           productName: p.snapshot.name, productSku: p.snapshot.sku, productPrice: p.snapshot.price, productStock: p.snapshot.stock,
           productCurrency: p.snapshot.currency, productStockUnit: p.snapshot.stockUnit, productVat: p.snapshot.vat,
-          message: existed
+          message: p.priceError ? `${p.priceError}${existed ? " Mevcut kayıt korundu." : " Yeni ürün oluşturulmadı."}` : existed
             ? `Zorunlu alan boş: ${productFieldLabel(p.missingField)} — yalnız fiyat/stok güncellendi`
             : `Zorunlu alan boş: ${productFieldLabel(p.missingField)} — yeni ürün olduğu için kart açılmadı`,
         });
@@ -164,7 +164,7 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
       async (obj) => {
         processed++;
         const fields = flatten(obj) as PField[];
-        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, numberFormat: feed.numberFormat, numberFormatByCurrency: feed.numberFormatByCurrency, productFormatOverrides, rates, customTemplates });
+        const out = evaluateProduct(fields, mappings, rules, { feedId, supplierId: feed.supplierId, fallbackCurrency: feed.fallbackCurrency, pricesIncludeVat: feed.pricesIncludeVat, numberFormat: feed.numberFormat, numberFormatByCurrency: feed.numberFormatByCurrency, productFormatOverrides, rates, customTemplates });
         if (out.kind === "skip") {
           skipped++; lastRef = out.ref || out.snapshot.name || "";
           if (eventCount < MAX_EVENTS) {
@@ -183,7 +183,12 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
           // Zorunlu alan eksik: kart açılamaz ama ürün feed'de duruyor → mevcutsa fiyat/stok güncellenir.
           lastRef = out.ref || out.matchValue;
           lastName = out.snapshot.name ?? "";
-          partialBuffer.push(out);
+          // KDV hatasında varyantların da görüldüğünü işaretle: ana SKU'yu tek başına işlemek
+          // eski beden kartlarını "feed'den kalkmış" sayardı. Fiyatlar null → mevcut fiyat korunur.
+          if (out.priceError && feed.variantSplit?.enabled) {
+            const variants = explodeVariants({ feedId, matchValue: out.matchValue, name: out.snapshot.name, sku: out.snapshot.sku, stock: out.stock }, obj, feed.variantSplit);
+            for (const v of variants) partialBuffer.push({ ...out, matchValue: v.matchValue, stock: v.stock ?? null });
+          } else partialBuffer.push(out);
           if (partialBuffer.length >= batchSize) await flush();
         } else {
           // Varyanta böl açıksa: ham düğümdeki renk/beden satırlarını AYRI ürünlere patlat (yoksa tek ürün).

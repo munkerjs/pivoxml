@@ -35,11 +35,11 @@ export async function applyProductFormat(feedId: string, productIds: string[], f
 }
 
 /** price_raw'dan fiyatları yeniden hesapla (feed'i baştan indirmeden) + MSC'lere yay. */
-export async function runReparse(feedId: string): Promise<{ ok: boolean; scanned?: number; updated?: number; noRaw?: number; error?: string }> {
+export async function runReparse(feedId: string): Promise<{ ok: boolean; scanned?: number; updated?: number; noRaw?: number; invalidVat?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
     const r = await reparseFeedPrices(tid, feedId);
-    return { ok: true, scanned: r.scanned, updated: r.updated, noRaw: r.noRaw };
+    return { ok: true, scanned: r.scanned, updated: r.updated, noRaw: r.noRaw, invalidVat: r.invalidVat };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

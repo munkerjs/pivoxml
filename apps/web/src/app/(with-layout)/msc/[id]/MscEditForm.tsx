@@ -634,7 +634,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               <div className="rounded-md border p-2.5">
                 <div className="mb-1 text-xs font-medium text-muted-foreground">Fiyat çözümü</div>
                 <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">Ham (eşlenen):</span><span className="font-mono">{peek.mapped.price || "—"}</span></div>
-                <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">Çözülen:</span><span className="font-mono font-semibold">{peek.mapped.priceParsed ?? "—"}</span> <span className="text-xs">{peek.mapped.currency}</span></div>
+                <div className="flex items-baseline gap-2"><span className="text-xs text-muted-foreground">{peek.pricesIncludeVat ? "KDV hariç:" : "Çözülen:"}</span><span className="font-mono font-semibold">{peek.mapped.priceParsed ?? "—"}</span> <span className="text-xs">{peek.mapped.currency}</span></div>
                 <div className="mt-1 text-xs text-muted-foreground">Sayı biçimi: <strong>{peek.format === "comma" ? "Virgül (ondalık)" : peek.format === "dot" ? "Nokta (ondalık)" : "Otomatik"}</strong></div>
               </div>
               <div className="rounded-md border p-2.5">
