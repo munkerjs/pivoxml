@@ -176,13 +176,13 @@ async function purgeChannelPost(c: ChannelCredentials, channelId: string, postId
  *  - Yalnız "fiyat"/"stok" seçili alanlar gönderilir (updateFields null = ikisi de).
  *  - Ürün sitede yoksa (404) yayından otomatik düşürülür (reconcile).
  *  İçerik (ad/açıklama/görsel) bu yolla GİTMEZ; onlar modaldan "Güncelle & Yayınla" ile gider. */
-export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync"): Promise<SyncResult> {
+export async function syncPublishedPricesFor(tid: string, mscId: string, source: SyncLogSource = "feed-sync", channelId?: string): Promise<SyncResult> {
   let msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, updated: 0, failed: 0, checked: 0, error: "Ürün yok." };
   const productName = msc.name ?? null; // ilerleme panelinde "şu an işlenen ürün"
   let changedCount = 0; // değeri gerçekten değişen (düzeltilen) yayın sayısı
   // Pazaryeri yayınlarında kimlik barkod (externalSku); site yayınlarında wooProductId.
-  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId || p.externalSku);
+  const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => (p.wooProductId || p.externalSku) && (!channelId || p.channelId === channelId));
   if (pubs.length === 0) return { ok: true, updated: 0, failed: 0, checked: 0, changed: 0, name: productName };
   let updated = 0, failed = 0;
   // Manuel ("Yayındakileri Senkronla") HEPSİNİ zorlar; otomatik feed senkronu yalnız DEĞİŞENİ push eder.
@@ -592,6 +592,7 @@ const WOO_BATCH_WINDOW = 300; // staleness penceresini sınırla: bu kadar MSC t
 export async function syncManyPublished(
   tid: string, mscIds: string[], source: SyncLogSource = "feed-sync",
   onProgress?: (p: SyncProgress) => void | Promise<void>,
+  channelId?: string,
 ): Promise<{ products: number; updated: number; failed: number; changed: number }> {
   let updated = 0, failed = 0, changed = 0, done = 0;
   const total = mscIds.length;
@@ -622,7 +623,7 @@ export async function syncManyPublished(
       if (!msc) { done++; continue; }
       lastName = msc.name ?? null;
       let pubs: PublicationRow[] = [];
-      try { pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId || p.externalSku); } catch { /* atla */ }
+      try { pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => (p.wooProductId || p.externalSku) && (!channelId || p.channelId === channelId)); } catch { /* atla */ }
       if (!pubs.length) { done++; continue; }
       snapshots.push({ msc, pubs });
     }
@@ -687,7 +688,7 @@ export async function syncManyPublished(
     }
     // 3) Batch'lenemeyenler (içerik/SmartStore/pazaryeri) → mevcut, DOKUNULMAMIŞ per-ürün yol. Deadline'da atla (pending kalır).
     if (!stop) for (const mscId of fallback) {
-      try { const r = await syncPublishedPricesFor(tid, mscId, source); updated += r.updated; failed += r.failed; changed += r.changed ?? 0; lastName = r.name ?? lastName; }
+      try { const r = await syncPublishedPricesFor(tid, mscId, source, channelId); updated += r.updated; failed += r.failed; changed += r.changed ?? 0; lastName = r.name ?? lastName; }
       catch (e) { failed++; console.error(`[sync-many] ${mscId}: ${(e as Error).message}`); }
     }
     if (onProgress) { try { await onProgress({ done, total, updated, failed, changed, currentName: lastName }); } catch { /* best-effort */ } }

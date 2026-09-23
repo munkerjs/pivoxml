@@ -150,3 +150,24 @@ describe.each(["batch", "single"] as const)("%s pricing rule race", mode => {
     expect(pending).toBe(newPending);
   });
 });
+
+describe.each(["batch", "single", "fallback"] as const)("%s channel isolation", mode => {
+  it("only writes and clears publications belonging to the requested site", async () => {
+    const mine={...publication(null),pendingFields:mode==="fallback"?["askPriceWhenOutOfStock"]:null};
+    const other={...publication(null),id:"other-pub",channelId:"other-site",wooProductId:84};
+    fake.rules.mockResolvedValue(rules("20"));
+    fake.list.mockResolvedValue([mine,other]);
+    fake.snapshot.mockImplementation(async (_tid,_id,channel)=>channel==="site"?mine:other);
+    const result= mode!=="single"
+      ? await syncManyPublished("tenant",["msc"],"manual",undefined,"site")
+      : await syncPublishedPricesFor("tenant","msc","manual","site");
+    expect(result.updated).toBe(1);
+    expect(result.failed).toBe(0);
+    expect(fake.synced.mock.calls.map(c=>c[1])).toEqual(["pub"]);
+    expect(fake.clear.mock.calls.map(c=>c[1])).toEqual(["pub"]);
+    const writes=fake.woo.mock.calls.filter(c=>c[2]?.method!=="GET");
+    expect(writes).toHaveLength(1);
+    const body=JSON.parse(writes[0][2].body);
+    expect(writes[0][1]==="/products/batch" ? body.update.map((p:any)=>p.id) : [Number(writes[0][1].split('/').pop())]).toEqual([42]);
+  });
+});

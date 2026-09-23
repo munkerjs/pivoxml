@@ -27,7 +27,7 @@ export async function runManualSync(tenantId: string, scope: "feedless" | "all" 
         if (now - lastWrite < 750) return; // Redis yazımını kısıtla; son durum döngü sonrası kesin yazılır
         lastWrite = now;
         await writeForceSyncProgress(tenantId, channelId, { state: "running", total: p.total, processed: p.done, sent: p.updated, changed: p.changed, failed: p.failed, startedAt, finishedAt: null, current: p.currentName });
-      });
+      }, channelId);
       await writeForceSyncProgress(tenantId, channelId, { state: "done", total, processed: total, sent: res.updated, changed: res.changed, failed: res.failed, startedAt, finishedAt: Date.now(), current: null });
       return { products: res.products, updated: res.updated, failed: res.failed };
     } catch (e) {
