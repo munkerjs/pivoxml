@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -60,13 +60,18 @@ export async function createPricingRule(tenantId: string, input: PricingRuleInpu
   });
 }
 
-export async function updatePricingRule(tenantId: string, id: string, input: PricingRuleInput): Promise<void> {
+export async function updatePricingRule(tenantId: string, id: string, input: PricingRuleInput, expectedUpdatedAt?: string): Promise<void> {
   await withTenant(tenantId, async (tx) => {
-    await tx.update(schema.pricingRules).set({
+    if (expectedUpdatedAt !== undefined && !Number.isFinite(Date.parse(expectedUpdatedAt))) throw new Error("Kural sürümü geçersiz. Listeyi yenileyin.");
+    const updated = await tx.update(schema.pricingRules).set({
       name: input.name, channelId: null, channelIds: input.channelIds ?? [], conditionLogic: input.conditionLogic ?? "and",
       effectType: input.effectType, effectValue: input.effectValue, priority: input.priority ?? 100,
-      isActive: input.isActive ?? true, updatedAt: new Date(),
-    }).where(eq(schema.pricingRules.id, id));
+      isActive: input.isActive ?? true,
+      updatedAt: sql`greatest(clock_timestamp(), date_trunc('milliseconds', ${schema.pricingRules.updatedAt}) + interval '1 millisecond')`,
+    }).where(and(eq(schema.pricingRules.id, id), expectedUpdatedAt === undefined ? undefined :
+      sql`date_trunc('milliseconds', ${schema.pricingRules.updatedAt}) = ${new Date(expectedUpdatedAt).toISOString()}::timestamptz`
+    )).returning({id:schema.pricingRules.id});
+    if (!updated.length) throw new Error("Kural silinmiş veya başka bir işlemde değişmiş. Listeyi yenileyip tekrar deneyin.");
     await tx.delete(schema.pricingRuleConditions).where(eq(schema.pricingRuleConditions.ruleId, id));
     if (input.conditions.length) {
       await tx.insert(schema.pricingRuleConditions).values(

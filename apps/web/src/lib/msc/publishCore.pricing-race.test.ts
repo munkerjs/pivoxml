@@ -1,0 +1,152 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const fake = vi.hoisted(() => ({
+  snapshot: vi.fn(),
+  rules: vi.fn(),
+  woo: vi.fn(),
+  clear: vi.fn(),
+  synced: vi.fn(),
+  list: vi.fn(),
+}));
+vi.mock("@velocity/db", () => ({
+  getMasterStockCard: async () => ({
+    id: "msc",
+    sku: "SKU",
+    name: "Ürün",
+    category: "",
+    brand: "",
+    listPrice: "100",
+    fxRate: "1",
+    marginValue: "0",
+    marginType: "percent",
+    vatRate: "0",
+    stock: 5,
+  }),
+  getPublication: fake.snapshot,
+  listPublicationsForMsc: fake.list,
+  listActivePricingRules: fake.rules,
+  getChannelCredentials: async () => ({
+    type: "woocommerce",
+    status: true,
+    pricesTaxInclusive: false,
+  }),
+  getChannel: async () => ({ settings: {} }),
+  clearPublicationPending: fake.clear,
+  setPublicationSynced: fake.synced,
+  insertSyncLogs: async () => {},
+  bumpPublicationSyncAttempt: async () => {},
+}));
+vi.mock("../woo/client", () => ({
+  wooRequest: fake.woo,
+  vstRequest: async () => new Response(null, { status: 404 }),
+}));
+vi.mock("../marketplace/registry", () => ({ isMarketplace: () => false }));
+vi.mock("./askPrice", () => ({ requireAskPriceSupport: async () => {} }));
+import { syncManyPublished, syncPublishedPricesFor } from "./publishCore";
+
+const oldPending = new Date("2026-09-01T00:00:00.000Z");
+const newPending = new Date("2026-09-01T00:00:01.000Z");
+const publication = (
+  lastSyncedPrice: string | null,
+  pendingAt = oldPending
+) => ({
+  id: "pub",
+  channelId: "site",
+  mscId: "msc",
+  wooProductId: 42,
+  externalSku: null,
+  status: "published",
+  updateFields: ["price"],
+  pendingFields: null,
+  pendingAt,
+  lastSyncedPrice,
+  lastSyncedStock: 5,
+  saleEnabled: false,
+  salePercent: null,
+  manualStock: 0,
+});
+const rules = (value: string) => [
+  {
+    id: "rule",
+    name: "Ek kâr",
+    channelIds: ["site"],
+    conditionLogic: "and",
+    effectType: "percent",
+    effectValue: value,
+    priority: 100,
+    isActive: true,
+    conditions: [{ field: "sku", operator: "eq", value: "SKU" }],
+  },
+];
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  fake.clear.mockResolvedValue(undefined);
+  fake.synced.mockResolvedValue(undefined);
+  fake.woo.mockImplementation(async (_credentials, path, init) => {
+    const body = JSON.parse(init.body);
+    return new Response(
+      JSON.stringify(
+        path === "/products/batch"
+          ? { update: body.update }
+          : { id: 42, ...body }
+      )
+    );
+  });
+});
+
+describe.each(["batch", "single"] as const)("%s pricing rule race", mode => {
+  it.each(["100", null])(
+    "uses newly committed rules before clearing their marker (previous price %s)",
+    async lastSynced => {
+      let applied = false;
+      fake.rules.mockImplementation(async () => rules(applied ? "20" : "0"));
+      const applyAndRead = () => {
+        applied = true; // Kural ve pending aynı transaction ile snapshot okunmadan hemen önce değişti.
+        return publication(lastSynced, newPending);
+      };
+      fake.list.mockImplementation(async () => [
+        mode === "batch" ? applyAndRead() : publication(lastSynced),
+      ]);
+      fake.snapshot.mockImplementation(async () => applyAndRead());
+
+      const result =
+        mode === "batch"
+          ? await syncManyPublished("tenant", ["msc"])
+          : await syncPublishedPricesFor("tenant", "msc");
+
+      expect(result.failed).toBe(0);
+      expect(result.updated).toBe(1);
+      expect(fake.synced).toHaveBeenCalledWith("tenant", "pub", 120, null);
+      expect(fake.clear).toHaveBeenCalledWith("tenant", "pub", newPending);
+      const sent = JSON.parse(fake.woo.mock.calls[0][2].body);
+      expect(
+        mode === "batch" ? sent.update[0].regular_price : sent.regular_price
+      ).toBe("120.00");
+    }
+  );
+
+  it("retains a newer marker when rules change during the remote write", async () => {
+    let pending: Date | null = oldPending;
+    fake.rules.mockResolvedValue(rules("0"));
+    fake.list.mockResolvedValue([publication(null)]);
+    fake.snapshot.mockResolvedValue(publication(null));
+    fake.clear.mockImplementation(async (_tid, _id, expected: Date) => {
+      if (pending?.getTime() === expected.getTime()) pending = null;
+    });
+    fake.woo.mockImplementation(async (_credentials, path, init) => {
+      pending = newPending;
+      const body = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify(
+          path === "/products/batch"
+            ? { update: body.update }
+            : { id: 42, ...body }
+        )
+      );
+    });
+    if (mode === "batch") await syncManyPublished("tenant", ["msc"]);
+    else await syncPublishedPricesFor("tenant", "msc");
+    expect(pending).toBe(newPending);
+  });
+});

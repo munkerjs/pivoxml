@@ -191,3 +191,6 @@ export { getAutoStockSetting, updateAutoStockSetting, runAutoStockToPending, rev
 export type { AutoStockSetting } from "./auto-stock";
 export * from './seo-types';
 export * from './seo';
+
+export { splitPricingRulesForSite } from "./pricing-rule-site-split";
+export type { PricingRuleSiteSplitInput } from "./pricing-rule-site-split";

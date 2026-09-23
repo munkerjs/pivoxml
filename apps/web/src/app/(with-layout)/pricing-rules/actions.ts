@@ -31,13 +31,14 @@ async function markMatchingPublishedPending(tid: string, rule: PricingRuleInput)
   return ids.length ? markPublicationsPendingSync(tid, ids) : 0;
 }
 
-export async function savePricingRule(id: string | null, input: PricingRuleInput): Promise<{ ok: boolean; error?: string; queued?: boolean }> {
+export async function savePricingRule(id: string | null, input: PricingRuleInput, expectedUpdatedAt?: string): Promise<{ ok: boolean; error?: string; queued?: boolean }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!input.name.trim()) return { ok: false, error: "Kural adı gerekli." };
   if (input.conditions.length === 0) return { ok: false, error: "En az bir koşul ekleyin." };
   try {
-    if (id) await updatePricingRule(tid, id, input);
+    if (id && !expectedUpdatedAt) return {ok:false,error:"Kural sürümü eksik. Sayfayı yenileyip tekrar deneyin."};
+    if (id) await updatePricingRule(tid, id, input, expectedUpdatedAt);
     else await createPricingRule(tid, input);
     // Yalnız bu kuralın kapsadığı ürünleri güncelleme sırasına al (tüm yayını force-push ETME).
     const marked = await markMatchingPublishedPending(tid, input);
@@ -53,4 +54,19 @@ export async function removePricingRule(id: string): Promise<{ ok: boolean; queu
   await deletePricingRules(tid, [id]);
   const marked = rule ? await markMatchingPublishedPending(tid, rule) : 0;
   return { ok: true, queued: marked > 0 };
+}
+
+/** Toplu işlem: taslak yalnız istemcide kalır; son onay tek transaction ile uygulanır. */
+export async function applyPricingRuleSiteSplit(input: import("@velocity/db").PricingRuleSiteSplitInput): Promise<
+  {ok:true;changed:number;created:number;queued:number} | {ok:false;error:string}
+> {
+  const tid = await currentTenantId();
+  if (!tid) return {ok:false,error:"Oturum yok."};
+  try {
+    const { splitPricingRulesForSite } = await import("@velocity/db");
+    const result = await splitPricingRulesForSite(tid,input,ruleMatches);
+    return {ok:true,...result};
+  } catch(error) {
+    return {ok:false,error:error instanceof Error ? error.message : "İşlem uygulanamadı."};
+  }
 }

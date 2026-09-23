@@ -184,7 +184,6 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
   // Pazaryeri yayınlarında kimlik barkod (externalSku); site yayınlarında wooProductId.
   const pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId || p.externalSku);
   if (pubs.length === 0) return { ok: true, updated: 0, failed: 0, checked: 0, changed: 0, name: productName };
-  const rules = toPrRules(await listActivePricingRules(tid));
   let updated = 0, failed = 0;
   // Manuel ("Yayındakileri Senkronla") HEPSİNİ zorlar; otomatik feed senkronu yalnız DEĞİŞENİ push eder.
   const force = source === "manual";
@@ -201,6 +200,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // yapılır — biz siteye yazarken feed senkronu YENİ bir işaret bastıysa o işaret silinmez, yeni fiyat
     // sonraki turda kesin gider (drain/feed yarışında değer kaybı olmaz).
     const pend = pub.pendingAt ?? null;
+    // Kural değişikliği pending ile atomik kaydedilir. Kuralları bu snapshot'TAN SONRA oku:
+    // aksi halde eski fiyatı yeni pending damgasıyla hesaplayıp yeni işi temizleyebiliriz.
+    const rules = toPrRules(await listActivePricingRules(tid));
     // "Bu yayına hiç gönderim yapılamaz" durumlarında işaret temizlenir; bırakılsaydı ölü satırlar
     // bekleyen listesinde birikir, 400'lük drain turlarını doldurup taze işleri aç bırakırdı.
     const clearDead = () => clearPublicationPending(tid, pub.id, pend).catch(() => {});
@@ -597,7 +599,6 @@ export async function syncManyPublished(
   const startTs = Date.now();
   const THROTTLE_DEADLINE_MS = 10 * 60_000; // maxPerMin ile throttle EDİLİYORSA çağrı bunu aşınca durur (kalan pending → sonraki tur); sınırsız (maxPerMin=0) modda deadline YOK → manuel/besleme tam koşar
   let anyThrottle = false, stop = false;
-  const rules = toPrRules(await listActivePricingRules(tid));
   const credCache = new Map<string, ChannelCredentials | null>();
   const getCred = async (ch: string) => { if (!credCache.has(ch)) credCache.set(ch, await getChannelCredentials(tid, ch).catch(() => null)); return credCache.get(ch) ?? null; };
   const cfgCache = new Map<string, { batchSize: number; maxPerMin: number }>();
@@ -611,6 +612,9 @@ export async function syncManyPublished(
     const batchByChannel = new Map<string, WooBatchItem[]>();
     const fallback: string[] = [];
     let lastName: string | null = null;
+    // Önce pencerenin yayın snapshot'larını, sonra fiyat kurallarını oku. Yeni kural + pending
+    // arada kaydedilirse yeni fiyat hesaplanır; daha sonra kaydedilirse eski damgalı CAS işi korur.
+    const snapshots: { msc: MscRow; pubs: PublicationRow[] }[] = [];
     // 1) Pencereyi sınıfla: tüm pub'ları batch/skip olan MSC → batch; herhangi biri fallback → tüm MSC per-ürün yola.
     for (const mscId of windowIds) {
       let msc: MscRow | null = null;
@@ -620,6 +624,12 @@ export async function syncManyPublished(
       let pubs: PublicationRow[] = [];
       try { pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => p.wooProductId || p.externalSku); } catch { /* atla */ }
       if (!pubs.length) { done++; continue; }
+      snapshots.push({ msc, pubs });
+    }
+    const rules = toPrRules(await listActivePricingRules(tid));
+    for (const { msc, pubs } of snapshots) {
+      const mscId = msc.id;
+      lastName = msc.name ?? null;
       let allHandled = true;
       const built: WooBatchItem[] = [];
       const skips: { pubId: string; pend: Date | null }[] = [];

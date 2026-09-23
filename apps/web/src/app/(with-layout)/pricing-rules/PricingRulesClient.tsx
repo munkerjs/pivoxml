@@ -17,6 +17,8 @@ import { confirmDialog } from "@/lib/confirm";
 import { FIELD_LABELS, OPERATOR_LABELS, type PrField, type PrOperator } from "@/lib/msc/pricingRules";
 import { fetchPricingRules, savePricingRule, removePricingRule, searchProductsForRule } from "./actions";
 
+import { PricingRuleSiteSplitDialog } from "./PricingRuleSiteSplitDialog";
+
 const sel = "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const FIELDS: PrField[] = ["sku", "category", "brand", "name"];
 const OPS: PrOperator[] = ["eq", "contains", "starts_with", "in_list", "not_in_list"];
@@ -46,6 +48,9 @@ const fmtEffect = (t: string, v: string) => {
 export function PricingRulesClient({ initialRules, channels, facets }: { initialRules: PricingRuleRow[]; channels: { id: string; name: string }[]; facets: BrandCategoryFacets }) {
   const [rules, setRules] = useState<PricingRuleRow[]>(initialRules);
   const [open, setOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [editVersion, setEditVersion] = useState<string | undefined>(undefined);
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -73,13 +78,24 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
     return true;
   });
 
+  const selectedRules = rules.filter((rule) => selectedIds.has(rule.id));
+  const selectableFiltered = filtered.filter((rule) => rule.channelIds.length > 0);
+  const allFilteredSelected = selectableFiltered.length > 0 && selectableFiltered.every((rule) => selectedIds.has(rule.id));
+  const someFilteredSelected = selectableFiltered.some((rule) => selectedIds.has(rule.id));
+  const toggleSelection = (id: string) => setSelectedIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
   const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? "?";
   const scopeNames = (ids: string[]) => (ids.length === 0 ? "Tüm siteler" : ids.map(channelName).join(", "));
   const reload = async () => setRules(await fetchPricingRules());
 
-  const openNew = () => { setEditId(null); setDraft(EMPTY); setOpen(true); };
+  const openNew = () => { setEditId(null); setEditVersion(undefined); setDraft(EMPTY); setOpen(true); };
   const openEdit = (r: PricingRuleRow) => {
     setEditId(r.id);
+    setEditVersion(new Date(r.updatedAt).toISOString());
     setDraft({
       name: r.name, channelIds: r.channelIds, conditionLogic: r.conditionLogic, effectType: r.effectType,
       effectValue: String(parseFloat(r.effectValue)), priority: String(r.priority), isActive: r.isActive,
@@ -100,7 +116,7 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
         effectType: draft.effectType, effectValue: String(parseFloat(draft.effectValue) || 0),
         priority: parseInt(draft.priority) || 100, isActive: draft.isActive,
         conditions: draft.conditions.filter((c) => c.value.trim() !== "" || c.operator === "eq"),
-      });
+      }, editVersion);
       if (r.ok) { toast.success(r.queued ? "Kaydedildi · yayındaki fiyatlar arka planda güncelleniyor" : "Kaydedildi"); setOpen(false); reload(); }
       else toast.error(r.error ?? "Kaydedilemedi");
     } finally { setSaving(false); }
@@ -140,10 +156,23 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm" aria-live="polite">{selectedRules.length} kural seçildi</span>
+        <Button variant="outline" size="sm" disabled={selectedRules.length === 0 || selectedRules.length > 200} aria-describedby="split-selection-help" onClick={() => setSplitOpen(true)}>Siteye ayır ve toplu düzenle</Button>
+        {selectedRules.length > 0 && <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>Seçimi temizle</Button>}
+        <p id="split-selection-help" className="basis-full text-xs text-muted-foreground">Tek işlemde en fazla 200 kural düzenlenebilir. “Tüm siteler” kapsamındaki kurallar siteye ayırma işlemine uygun değildir. Filtre değiştiğinde seçim korunur.</p>
+        {selectedRules.length > 200 && <p role="alert" className="basis-full text-sm text-destructive">{selectedRules.length} kural seçildi. Devam etmek için seçimi en fazla 200 kurala indirin.</p>}
+      </div>
+
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
+              <th className="px-3 py-2"><input type="checkbox" aria-label="Filtrelenmiş uygun kuralların tümünü seç" disabled={selectableFiltered.length === 0} checked={allFilteredSelected} ref={(element) => { if (element) element.indeterminate = someFilteredSelected && !allFilteredSelected; }} onChange={() => setSelectedIds((current) => {
+                const next = new Set(current);
+                selectableFiltered.forEach((rule) => { if (allFilteredSelected) next.delete(rule.id); else next.add(rule.id); });
+                return next;
+              })} className="size-4 accent-primary" /></th>
               {colVis.priority && <th className="px-3 py-2 font-medium">Öncelik</th>}
               {colVis.name && <th className="px-3 py-2 font-medium">Ad</th>}
               {colVis.conditions && <th className="px-3 py-2 font-medium">Koşullar</th>}
@@ -154,9 +183,10 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 && <tr><td colSpan={COL_ORDER.length + 1} className="px-3 py-10 text-center text-muted-foreground">{rules.length === 0 ? <>Henüz kural yok. &quot;Yeni Kural&quot; ile başlayın.</> : "Filtreye uyan kural yok."}</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={COL_ORDER.length + 2} className="px-3 py-10 text-center text-muted-foreground">{rules.length === 0 ? <>Henüz kural yok. &quot;Yeni Kural&quot; ile başlayın.</> : "Filtreye uyan kural yok."}</td></tr>}
             {filtered.map((r) => (
               <tr key={r.id} className="border-t">
+                <td className="px-3 py-2"><input type="checkbox" aria-label={`${r.name} kuralını seç${r.channelIds.length === 0 ? " — tüm siteler kapsamı uygun değil" : ""}`} disabled={r.channelIds.length === 0} checked={selectedIds.has(r.id)} onChange={() => toggleSelection(r.id)} className="size-4 accent-primary" /></td>
                 {colVis.priority && <td className="px-3 py-2 tabular-nums text-muted-foreground">{r.priority}</td>}
                 {colVis.name && <td className="px-3 py-2 font-medium">{r.name}</td>}
                 {colVis.conditions && (
@@ -185,6 +215,12 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
           </tbody>
         </table>
       </div>
+
+      {splitOpen && <PricingRuleSiteSplitDialog rules={selectedRules} channels={channels} onClose={() => setSplitOpen(false)} onApplied={() => {
+        setSplitOpen(false);
+        setSelectedIds(new Set());
+        void reload().catch(() => toast.error("Değişiklikler kaydedildi, liste yenilenemedi. Sayfayı yenileyin."));
+      }} />}
 
       <Offcanvas open={filterOpen} onClose={() => setFilterOpen(false)} title="Filtreler"
         footer={
