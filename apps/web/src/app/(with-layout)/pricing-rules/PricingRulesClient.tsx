@@ -27,7 +27,16 @@ type ColKey = "priority" | "name" | "conditions" | "effect" | "scope" | "status"
 const COL_LABELS: Record<ColKey, string> = {
   priority: "Öncelik", name: "Ad", conditions: "Koşullar", effect: "Etki", scope: "Kapsam", status: "Durum",
 };
-const COL_ORDER: ColKey[] = ["priority", "name", "conditions", "effect", "scope", "status"];
+const COL_ORDER: ColKey[] = ["scope", "priority", "name", "conditions", "effect", "status"];
+
+const SITE_LABEL_COLORS = [
+  "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200",
+  "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200",
+  "border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-200",
+  "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
+  "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200",
+  "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-200",
+];
 
 interface Cond { field: PrField; operator: PrOperator; value: string }
 interface Draft {
@@ -89,7 +98,8 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
   });
 
   const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? "?";
-  const scopeNames = (ids: string[]) => (ids.length === 0 ? "Tüm siteler" : ids.map(channelName).join(", "));
+  const siteColorIds = channels.map((channel) => channel.id).sort();
+  const siteColor = (id: string) => SITE_LABEL_COLORS[Math.max(0, siteColorIds.indexOf(id)) % SITE_LABEL_COLORS.length];
   const reload = async () => setRules(await fetchPricingRules());
 
   const openNew = () => { setEditId(null); setEditVersion(undefined); setDraft(EMPTY); setOpen(true); };
@@ -173,11 +183,11 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
                 selectableFiltered.forEach((rule) => { if (allFilteredSelected) next.delete(rule.id); else next.add(rule.id); });
                 return next;
               })} className="size-4 accent-primary" /></th>
+              {colVis.scope && <th className="px-3 py-2 font-medium">Kapsam</th>}
               {colVis.priority && <th className="px-3 py-2 font-medium">Öncelik</th>}
               {colVis.name && <th className="px-3 py-2 font-medium">Ad</th>}
               {colVis.conditions && <th className="px-3 py-2 font-medium">Koşullar</th>}
               {colVis.effect && <th className="px-3 py-2 font-medium">Etki</th>}
-              {colVis.scope && <th className="px-3 py-2 font-medium">Kapsam</th>}
               {colVis.status && <th className="px-3 py-2 font-medium">Durum</th>}
               <th className="px-3 py-2" />
             </tr>
@@ -187,6 +197,13 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
             {filtered.map((r) => (
               <tr key={r.id} className="border-t">
                 <td className="px-3 py-2"><input type="checkbox" aria-label={`${r.name} kuralını seç${r.channelIds.length === 0 ? " — tüm siteler kapsamı uygun değil" : ""}`} disabled={r.channelIds.length === 0} checked={selectedIds.has(r.id)} onChange={() => toggleSelection(r.id)} className="size-4 accent-primary" /></td>
+                {colVis.scope && <td className="px-3 py-2">
+                  <div className="flex min-w-36 max-w-64 flex-wrap gap-1.5">
+                    {r.channelIds.length === 0 ? <Badge variant="secondary">Tüm siteler</Badge> : r.channelIds.map((id) => (
+                      <Badge key={id} variant="outline" title={channelName(id)} className={cn("max-w-full whitespace-normal break-all text-left", siteColor(id))}>{channelName(id)}</Badge>
+                    ))}
+                  </div>
+                </td>}
                 {colVis.priority && <td className="px-3 py-2 tabular-nums text-muted-foreground">{r.priority}</td>}
                 {colVis.name && <td className="px-3 py-2 font-medium">{r.name}</td>}
                 {colVis.conditions && (
@@ -202,7 +219,6 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
                   </td>
                 )}
                 {colVis.effect && <td className="px-3 py-2"><Badge variant={parseFloat(r.effectValue) >= 0 ? "success" : "destructive"}>{fmtEffect(r.effectType, r.effectValue)}</Badge></td>}
-                {colVis.scope && <td className="px-3 py-2 text-muted-foreground">{r.channelIds.length === 0 ? "Tüm siteler" : r.channelIds.length <= 2 ? scopeNames(r.channelIds) : <span title={scopeNames(r.channelIds)}>{r.channelIds.length} site</span>}</td>}
                 {colVis.status && <td className="px-3 py-2">{r.isActive ? <Badge variant="success">Aktif</Badge> : <Badge variant="secondary">Pasif</Badge>}</td>}
                 <td className="px-3 py-2">
                   <div className="flex justify-end gap-1">
