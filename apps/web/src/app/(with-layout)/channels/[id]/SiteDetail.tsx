@@ -26,6 +26,7 @@ import { CategoryManager, BrandManager, AttributeManager } from "./taxonomy/Taxo
 import { BlogManager } from "./blog/BlogManager";
 import { PageManager } from "./pages/PageManager";
 import { ReconcileTab } from "./ReconcileTab";
+import { OrphanProductsTab } from "./OrphanProductsTab";
 import { fetchSiteProductsPage, fetchSiteOrdersPage, bulkSetOrderStatus, updateSiteProduct, setSiteOrdersEnabled, setSiteSeoPlugin, setSiteSyncConfig, getStoreCurrency, getProductMargins, getProductMscMap, fetchPoolCosts, forceSyncChannelPublished, cleanupDeletedFromChannel, getChannelSyncBacklog, type WooProduct, type WooOrder } from "./actions";
 import { confirmDialog } from "@/lib/confirm";
 import { listWooCategories, type WooCat } from "./taxonomyActions";
@@ -90,6 +91,7 @@ const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-
 export function SiteDetail({ channel }: { channel: ChannelRow }) {
   const initialTab = useSearchParams().get("tab") ?? "products";
   const [tab, setTab] = React.useState(initialTab);
+  const [orphanBusy, setOrphanBusy] = React.useState(false);
   const [syncingAll, setSyncingAll] = React.useState(false);
   const runSyncAll = async () => {
     if (!(await confirmDialog({
@@ -127,9 +129,9 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
     finally { setCleaning(false); }
   };
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto w-full min-w-0 max-w-7xl">
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
-        <Link href="/channels"><ArrowLeft className="size-4" /> Siteler&apos;e Dön</Link>
+        <Link href="/channels" aria-disabled={orphanBusy} onClick={event => { if (orphanBusy) event.preventDefault(); }}><ArrowLeft className="size-4" /> Siteler&apos;e Dön</Link>
       </Button>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -140,13 +142,14 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <a href={channel.storeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:underline">{channel.storeUrl} <ExternalLink className="size-3" /></a>
           </div>
         </div>
-        <Button size="sm" variant="outline" onClick={runSyncAll} disabled={syncingAll} title="Bu sitedeki tüm ürünlerin fiyat/stoğunu zorla yeniden gönder">
+        <Button size="sm" variant="outline" onClick={runSyncAll} disabled={syncingAll || orphanBusy} title="Bu sitedeki tüm ürünlerin fiyat/stoğunu zorla yeniden gönder">
           {syncingAll ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <RefreshCw className="mr-1.5 size-4" />}
           Tüm Yayınları Yeniden Gönder
         </Button>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={tab} onValueChange={value => { if (!orphanBusy) setTab(value); }}>
+        <fieldset disabled={orphanBusy} className="min-w-0">
         <TabsList className="flex-wrap">
           <TabsTrigger value="products">Ürünler</TabsTrigger>
           <TabsTrigger value="orders">Siparişler</TabsTrigger>
@@ -158,12 +161,14 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <TabsTrigger value="pages">Sayfalar</TabsTrigger>
             <TabsTrigger value="blog">Yazılar</TabsTrigger>
             <TabsTrigger value="reconcile">Devralma</TabsTrigger>
+            <TabsTrigger value="orphans">Bağlantısız Ürünler</TabsTrigger>
             <TabsTrigger value="design">Tasarım</TabsTrigger>
             <TabsTrigger value="apiload">REST API</TabsTrigger>
           </>}
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
         </TabsList>
+        </fieldset>
         <TabsContent value="products" className="pt-4"><ProductsTab channelId={channel.id} storeUrl={channel.storeUrl} freeShipThreshold={channel.settings?.freeShipping?.threshold ?? 0} /></TabsContent>
         <TabsContent value="orders" className="pt-4"><OrdersTab channelId={channel.id} isWoo={channel.type === "woocommerce"} /></TabsContent>
         <TabsContent value="sync" className="pt-4">
@@ -194,6 +199,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsContent value="pages" className="pt-4"><PageManager channelId={channel.id} /></TabsContent>
           <TabsContent value="blog" className="pt-4"><BlogManager channelId={channel.id} /></TabsContent>
           <TabsContent value="reconcile" className="pt-4"><ReconcileTab channelId={channel.id} /></TabsContent>
+          <TabsContent value="orphans" className="min-w-0 pt-4"><OrphanProductsTab channelId={channel.id} onOpenScan={() => setTab("reconcile")} onBusyChange={setOrphanBusy} /></TabsContent>
           <TabsContent value="design" className="pt-4"><DesignTab channelId={channel.id} /></TabsContent>
           <TabsContent value="apiload" className="pt-4"><WooApiUsagePanel channelId={channel.id} active={tab === "apiload"} /></TabsContent>
         </>}

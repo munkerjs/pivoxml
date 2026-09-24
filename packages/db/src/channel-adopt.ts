@@ -161,6 +161,14 @@ export async function adoptReconcileBatch(
   //    çakışan (aynı SKU'lu ikinci Woo ürünü) atlanır.
   const marks: { rowId: string; mscId: string; created: boolean }[] = [];
   await withTenant(tenantId, async (tx) => {
+    // Bağlantısız ürün onarımı/silmesiyle aynı kanal kilidi. Taramadan sonra silinen
+    // bir Woo ürünü için eski aday listesinden yeniden yayın bağı oluşturma.
+    await tx.execute(sql`select id from channels where id = ${channelId}::uuid for update`);
+    const stillPresent = new Set(rowsOf(await tx.execute(sql`select c.id from channel_reconcile_items c
+      where c.channel_id = ${channelId}::uuid and c.id = any(${uuidArr(linked.map(l => l.id))})
+        and c.adopted_msc_id is null
+        and not exists (select 1 from msc_publications p where p.channel_id = c.channel_id and p.woo_product_id = c.woo_id)
+      for update of c`)).map(r => String(r.id)));
     const mscIds = [...new Set(linked.map((l) => l.mscId))];
     const pubs = rowsOf(await tx.execute(sql`
       select id, msc_id, woo_product_id from msc_publications where channel_id = ${channelId} and msc_id = any(${uuidArr(mscIds)})
@@ -169,6 +177,7 @@ export async function adoptReconcileBatch(
     const claimed = new Set<string>(); // aynı partide aynı MSC'yi iki satır almasın
 
     for (const l of linked) {
+      if (!stillPresent.has(l.id)) { res.skipped++; continue; }
       const pub = pubByMsc.get(l.mscId);
       if (claimed.has(l.mscId) || (pub && pub.wooId != null && pub.wooId !== l.wooId)) { res.skipped++; continue; }
       claimed.add(l.mscId);
@@ -298,7 +307,7 @@ export async function adoptSiteOnlyAsManual(
   const limit = opts.limit ?? 200;
   const adopted: { wooId: number; mscId: string; isNew: boolean }[] = [];
   await withTenant(tenantId, async (tx) => {
-    const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId}`))[0];
+    const ch = rowsOf(await tx.execute(sql`select prices_tax_inclusive from channels where id = ${channelId} for update`))[0];
     if (!ch) throw new Error("Kanal bulunamadı.");
     const taxInc = !!ch.prices_tax_inclusive;
     // Batch-düzeyi (kullanıcının girdiği) fallback KDV — site ürününün kendi KDV'si yoksa kullanılır.

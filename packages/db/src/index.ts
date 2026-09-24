@@ -194,3 +194,4 @@ export * from './seo';
 
 export { splitPricingRulesForSite } from "./pricing-rule-site-split";
 export type { PricingRuleSiteSplitInput } from "./pricing-rule-site-split";
+export { listOrphanSiteProducts, assertOrphanSiteProduct, bindOrphanSiteProduct, deleteOrphanSiteProduct, type OrphanSiteRow, type OrphanCandidate, type OrphanLiveProduct } from "./channel-orphans";

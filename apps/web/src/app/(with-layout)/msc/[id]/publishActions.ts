@@ -471,6 +471,13 @@ export async function verifyPublications(mscId: string): Promise<{ ok: boolean; 
   return { ok: true, reconciled, checked: pubs.length };
 }
 
+/** Genel 404 (REST rotası/WAF) ürünün silindiğini kanıtlamaz. Woo 400 de döndürebilir. */
+async function wooProductIsMissing(response: Response): Promise<boolean> {
+  if (response.status !== 400 && response.status !== 404) return false;
+  const body = await response.clone().json().catch(() => null);
+  return body?.code === "woocommerce_rest_product_invalid_id";
+}
+
 export async function unpublishFromChannel(mscId: string, channelId: string): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
@@ -492,18 +499,37 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
   // SmartStore: ürün müşteriye ait olabilir → silme, yalnız yayından kaldır (Published=false).
   if (c.type === "smartstore") {
     try {
-      await smartRequest(c, `/Products(${pub.wooProductId})`, { method: "PATCH", body: JSON.stringify({ Published: false }) });
+      const result = await smartRequest(c, `/Products(${pub.wooProductId})`, { method: "PATCH", body: JSON.stringify({ Published: false }) });
+      if (!result.ok) return { ok: false, error: await errMsg(result) };
+      const check = await smartRequest(c, `/Products(${pub.wooProductId})`, { cache: "no-store" });
+      if (!check.ok) return { ok: false, error: `Kaldırma doğrulanamadı: ${await errMsg(check)}` };
+      const product = await check.json().catch(() => null);
+      if (product?.Id !== pub.wooProductId || product?.Published !== false) {
+        return { ok: false, error: "Ürünün sitede yayından kaldırıldığı doğrulanamadı. Yayın bağlantısı korundu." };
+      }
       await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
       return { ok: true };
     } catch (e) { return { ok: false, error: (e as Error).message }; }
   }
   try {
-    await wooRequest(c, `/products/${pub.wooProductId}?force=true`, { method: "DELETE" });
+    const result = await wooRequest(c, `/products/${pub.wooProductId}?force=true`, { method: "DELETE" });
+    if (!result.ok && !(await wooProductIsMissing(result))) {
+      return { ok: false, error: await errMsg(result) };
+    }
+    // 2xx tek başına yeterli değil: ürünü tekrar okuyup gerçekten silindiğini doğrula.
+    // Doğrulanamazsa ID/medya korunur; panelden tekrar denenebilir.
+    const check = await wooRequest(c, `/products/${pub.wooProductId}`, { cache: "no-store" });
+    if (!(await wooProductIsMissing(check))) {
+      return { ok: false, error: check.ok
+        ? "Ürün hâlâ sitede bulunuyor. Yayın bağlantısı korundu."
+        : `Kaldırma doğrulanamadı: ${await errMsg(check)}` };
+    }
     // DİKKAT: siteden ürün kaldırılınca o ürüne ait galeri görsellerini de sil (best-effort; app password gerekir).
     for (const mid of pub.mediaIds) {
       try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ }
     }
     await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+    await insertSyncLogs(tid, [{ channelId, mscId, sku: pub.externalSku ?? "", action: "unpublish", source: "manual", note: `Siteden silindiği doğrulandı (Woo ürün ${pub.wooProductId})` }]).catch(() => {});
     return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
@@ -517,12 +543,16 @@ export async function bulkUnpublishFromChannel(mscIds: string[], channelId: stri
   if (!tid) return { ok: false, removed: 0, failed: 0, error: "Oturum yok." };
   if (!channelId || !mscIds.length) return { ok: false, removed: 0, failed: 0, error: "Ürün/kanal seçilmedi." };
   let removed = 0, failed = 0;
+  let firstError: string | undefined;
   const CONC = 6; // host-throttle zaten ≤4'e sınırlar; küçük eş zamanlılık sıralıdan hızlı, siteyi yormaz
   for (let i = 0; i < mscIds.length; i += CONC) {
-    const results = await Promise.all(mscIds.slice(i, i + CONC).map((id) => unpublishFromChannel(id, channelId).catch(() => ({ ok: false as const }))));
-    for (const r of results) { if (r.ok) removed++; else failed++; }
+    const results = await Promise.all(mscIds.slice(i, i + CONC).map((id) => unpublishFromChannel(id, channelId).catch(() => ({ ok: false, error: "Beklenmeyen kaldırma hatası." }))));
+    for (const r of results) {
+      if (r.ok) removed++;
+      else { failed++; firstError ??= r.error ?? "Kaldırma doğrulanamadı."; }
+    }
   }
-  return { ok: true, removed, failed };
+  return { ok: true, removed, failed, error: firstError };
 }
 
 // ————————————————————————————————— Pazaryeri (Trendyol vb.) Yayını —————————————————————————————————

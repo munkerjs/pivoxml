@@ -98,11 +98,11 @@ export async function deleteSyncLogs(tenantId: string, ids: string[]): Promise<v
 }
 
 /** Bir kanalın TÜM senkron geçmişini temizler. */
-/** Retention: N günden eski gönderim loglarını TÜM müşterilerde siler (worker günlük çağırır).
+/** Retention: N günden eski fiyat/stok gönderim loglarını temizler; yayın/bağlama/kaldırma olayları saklanır. (Worker günlük çağırır).
  *  channel_sync_logs "en ufak değişiklikte kayıt" ile hızla büyür (11 günde 140K); feed_runs gibi
  *  budanmazsa Gönderim Geçmişi ekranı ve disk şişer. Admin (getDb) — retention tenant-üstü. */
 export async function purgeChannelSyncLogsOlderThan(days = 14): Promise<number> {
-  const res = await getDb().execute(sql`delete from channel_sync_logs where created_at < now() - (${days} || ' days')::interval`);
+  const res = await getDb().execute(sql`delete from channel_sync_logs where created_at < now() - (${days} || ' days')::interval and action not in ('publish', 'unpublish', 'link')`);
   return (res as unknown as { rowCount?: number }).rowCount ?? 0;
 }
 

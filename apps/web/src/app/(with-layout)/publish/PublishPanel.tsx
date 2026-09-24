@@ -158,7 +158,14 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
     setRemoving(true);
     try {
       const r = await bulkUnpublishFromChannel(selIds, pubTarget);
-      if (r.ok) { toast.success(`${r.removed} ürün "${site}" sitesinden kaldırıldı${r.failed ? ` · ${r.failed} atlandı (o sitede yayını yok / hata)` : ""}.`); onPublished(); }
+      if (r.ok) {
+        if (r.failed) {
+          const message = `${r.removed} ürün kaldırıldı, ${r.failed} ürün kaldırılamadı. ${r.error ?? "Tekrar deneyebilirsiniz."}`;
+          if (r.removed) toast.warning(message);
+          else toast.error(message);
+        } else toast.success(`${r.removed} ürün "${site}" sitesinden kaldırıldı.`);
+        onPublished();
+      }
       else toast.error(r.error ?? "Kaldırılamadı");
     } catch (e) { toast.error((e as Error).message); }
     finally { setRemoving(false); }
