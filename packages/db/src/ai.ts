@@ -82,16 +82,16 @@ export async function logAiUsage(input: LogAiUsageInput, db: Database = getDb())
   });
 }
 
-/** Bu ay içindeki BAŞARILI AI isteği sayısı — paket kotası (maxAiRequestsPerMonth) için.
- *  ai_usage_logs süper-kullanıcı (getDb) ile yazıldığından burada da tenantId AÇIKÇA filtrelenir. */
+/** Aylık paket kotası: rezerve SEO/asistan çağrıları ve diğer başarılı AI çağrıları.
+ * Rezervasyon sonrası yazılan telemetry logu aynı çağrıyı ikinci kez saymaz. */
 export async function countAiRequestsThisMonth(tenantId: string, db: Database = getDb()): Promise<number> {
-  const [r] = await db.select({ n: count() }).from(schema.aiUsageLogs)
-    .where(and(
-      eq(schema.aiUsageLogs.tenantId, tenantId),
-      eq(schema.aiUsageLogs.status, "ok"),
-      gte(schema.aiUsageLogs.createdAt, sql`date_trunc('month', now())`),
-    ));
-  return Number(r?.n ?? 0);
+  const result = await db.execute(sql`select (
+    (select count(*) from seo_calls where tenant_id=${tenantId}::uuid and created_at>=date_trunc('month',now())) +
+    (select count(*) from assistant_ai_calls where tenant_id=${tenantId}::uuid and created_at>=date_trunc('month',now())) +
+    (select count(*) from ai_usage_logs where tenant_id=${tenantId}::uuid and status='ok'
+      and created_at>=date_trunc('month',now()) and coalesce(feature,'') not in ('seo-analysis','seo-generation','assistant'))
+  ) as n`);
+  return Number(result[0]?.n ?? 0);
 }
 
 export interface AiUsageRow {

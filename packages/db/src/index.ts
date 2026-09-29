@@ -198,3 +198,8 @@ export { listOrphanSiteProducts, assertOrphanSiteProduct, bindOrphanSiteProduct,
 
 export { listExhaustedManualStocks, type ExhaustedManualStockRow } from "./manual-stock";
 export * from "./sync-monitor";
+
+export * from "./assistant-chat";
+export * from "./assistant-tools";
+export * from "./assistant-tool-types";
+export * from "./assistant-quota";

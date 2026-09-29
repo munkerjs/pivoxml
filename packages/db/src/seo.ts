@@ -818,9 +818,10 @@ export async function reserveSeoCall(
           await tx.execute(sql`
         select (
           (select count(*) from seo_calls where tenant_id=${tid}::uuid and created_at>=date_trunc('month',now())) +
+          (select count(*) from assistant_ai_calls where tenant_id=${tid}::uuid and created_at>=date_trunc('month',now())) +
           (select count(*) from ai_usage_logs where tenant_id=${tid}::uuid and status='ok'
             and created_at>=date_trunc('month',now())
-            and coalesce(feature,'') not in ('seo-analysis','seo-generation'))
+            and coalesce(feature,'') not in ('seo-analysis','seo-generation','assistant'))
         ) as n
       `),
         )[0].n,

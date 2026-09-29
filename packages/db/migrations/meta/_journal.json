@@ -1030,6 +1030,13 @@
 			"when": 1789730003000,
 			"tag": "0146_manual_stock_orders",
 			"breakpoints": true
+		},
+		{
+			"idx": 147,
+			"version": "7",
+			"when": 1790700000000,
+			"tag": "0147_assistant_chat",
+			"breakpoints": true
 		}
 	]
 }

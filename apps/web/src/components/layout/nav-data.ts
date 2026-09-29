@@ -27,6 +27,7 @@ export const appNav: NavGroup[] = [
     items: [
       { label: "Genel Bakış", href: "/dashboard", icon: LayoutDashboard },
       { label: "Senkronizasyon Takibi", href: "/dashboard/synchronization", icon: Timer },
+      { label: "Pivo Asistan", href: "/dashboard/assistant", icon: Sparkles },
     ],
   },
   {
