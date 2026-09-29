@@ -1,4 +1,5 @@
 import "./env"; // .env.local/.env yükle — @velocity/db'den ÖNCE olmalı
+import { writeMonitorScheduler } from "../src/lib/syncMonitor/telemetry";
 import { Worker, type ConnectionOptions } from "bullmq";
 import * as cron from "cron-parser";
 import { listScheduledFeeds, listScheduledTargets, listScheduledBlogPlans, listScheduledVisibilityTargets, setVisibilityLastRun, listTenantsWithManualSync, setManualSyncLastRun, setScrapeTargetLastRun, purgeExpiredMscTrash, listTenantsWithAutoProcurement, listScheduledExportFeeds, setExportLastRun, listExportsToRegenForFeed, listSubscriptionsForMailCron, markSubscriptionMailSent, getPlatformSettings, listChannelsForOrderSync, listPendingSitePublications, listOpenMpBatchPublications, purgeChannelSyncLogsOlderThan, setFeedLastRun, setBlogPlanRun, setPurchasingAutoLastRun } from "@velocity/db";
@@ -326,8 +327,10 @@ setInterval(async () => {
     // yarım kalsa bile bekleyenler DB'de işaretli durur; bu döngü kalanı dakikalar içinde tamamlar.
     // GARANTİ: verisi değişen ürün, bir sonraki senkron başlamadan siteye kesin yazılmış olur.
     // Başarılı yazım işareti sildiği, sahte-başarı (yaz-doğrula) silmediği için hiçbir iş kaybolmaz.
+    await writeMonitorScheduler(siteDrainRunning ? null : Math.max(now.getTime(), lastSiteDrain + 5 * 60_000));
     if (!siteDrainRunning && now.getTime() - lastSiteDrain >= 5 * 60_000) {
       lastSiteDrain = now.getTime(); siteDrainRunning = true;
+      await writeMonitorScheduler(null);
       (async () => {
         try {
           const pending = await listPendingSitePublications(400); // tur başına üst sınır; kalan sonraki turda
@@ -336,12 +339,12 @@ setInterval(async () => {
           for (const p of pending) byTenant.set(p.tenantId, [...(byTenant.get(p.tenantId) ?? []), p.mscId]);
           let sent = 0, fail = 0;
           for (const [tid, ids] of byTenant) {
-            try { const r = await syncManyPublished(tid, ids); sent += r.updated; fail += r.failed; }
+            try { const r = await syncManyPublished(tid, ids, "feed-sync", undefined, undefined, "site-drain"); sent += r.updated; fail += r.failed; }
             catch (e) { console.error("[site-drain]", tid, (e as Error).message); }
           }
           console.log(`[site-drain] ${pending.length} bekleyen yayın işlendi (${sent} gönderildi, ${fail} hata)`);
         } catch (e) { console.error("[site-drain]", (e as Error).message); }
-        finally { siteDrainRunning = false; }
+        finally { siteDrainRunning = false; await writeMonitorScheduler(Math.max(Date.now(), lastSiteDrain + 5 * 60_000)); }
       })();
     }
 

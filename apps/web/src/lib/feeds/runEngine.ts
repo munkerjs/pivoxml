@@ -1,3 +1,5 @@
+import { SyncObservation } from "../syncMonitor/telemetry";
+import { getSyncMonitorTargets } from "@velocity/db";
 import {
   getFeed, getFeedAuthPassword, getSupplier, setFeedLastRun, listMappings, getRulesWithConditions, getTcmbRates, getFeedProductFormatOverrides,
   bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, propagateFeedToMscs, clearOrphanReprices, evaluateProduct, createFeedRun, finishFeedRun, addFeedRunEvent, addFeedRunEvents, purgeFeedRunsOlderThan,
@@ -332,11 +334,15 @@ export async function* runFeedPipeline(tid: string, feedId: string, trigger: Run
         // XML'den kaldırılan ama yayında olanlar: sitede stok sıfırla + "Yayından Kaldırıldı" işaretle.
         try {
           const removed = await listPublishedMscsRemovedFromFeed(tid, feedId);
+          const targets = await getSyncMonitorTargets(tid, removed.map(m => m.id)).catch(() => []);
+          const observation = await new SyncObservation(tid, "stock-zero", targets).start();
+          try {
           for (const m of removed) {
-            const r = await markRemovedOnSites(tid, m.id);
+            const r = await markRemovedOnSites(tid, m.id, observation);
             if (r.count > 0) await notify("warning", `Ürün XML'den kaldırıldı — ${feed.name}`,
               `"${m.name}" ürünü tedarikçi beslemesinden kaldırıldı. ${r.count} sitede stok sıfırlandı; ürün silinmedi.`);
           }
+          } finally { await observation.finish(); }
         } catch (e) { console.error(`[feed-sync] markRemovedOnSites ${feed.name}: ${(e as Error).message}`); }
         // SİMETRİK GERİ-AÇMA: feed'e GERİ DÖNEN ürünlerin 'removed' bırakılmış yayınlarını yeniden 'published'
         // yapar + senkron kuyruğuna alır. Yoksa "stok tükendi → tekrar geldi" ürünü sitede kalıcı ölü kalırdı

@@ -22,7 +22,13 @@ export interface NavGroup {
 }
 
 export const appNav: NavGroup[] = [
-  { label: "Kontrol Paneli", icon: LayoutDashboard, href: "/dashboard", items: [] },
+  {
+    label: "Kontrol Paneli", icon: LayoutDashboard,
+    items: [
+      { label: "Genel Bakış", href: "/dashboard", icon: LayoutDashboard },
+      { label: "Senkronizasyon Takibi", href: "/dashboard/synchronization", icon: Timer },
+    ],
+  },
   {
     label: "Tedarikçiler",
     icon: Truck,

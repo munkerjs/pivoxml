@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = vi.hoisted(() => ({
+  observed: vi.fn(),
+  logs: vi.fn(),
   snapshot: vi.fn(),
   stock: vi.fn(),
   rules: vi.fn(),
@@ -10,6 +12,7 @@ const fake = vi.hoisted(() => ({
   list: vi.fn(),
 }));
 vi.mock("@velocity/db", () => ({
+  getSyncMonitorTargets: async () => [],
   getMasterStockCard: async () => ({
     id: "msc",
     sku: "SKU",
@@ -37,9 +40,15 @@ vi.mock("@velocity/db", () => ({
     await fake.synced(tid, id, price, stock);
     if (!opts?.keepPending) await fake.clear(tid, id, pending);
   },
-  insertSyncLogs: async () => {},
+  insertSyncLogs: fake.logs,
   bumpPublicationSyncAttempt: async () => {},
 }));
+vi.mock("../syncMonitor/telemetry", () => ({ SyncObservation: class {
+  async start() { return this; }
+  async sending() {}
+  async settled(...args: unknown[]) { fake.observed(...args); }
+  async finish() {}
+} }));
 vi.mock("../woo/client", () => ({
   wooRequest: fake.woo,
   vstRequest: async () => new Response(null, { status: 404 }),
@@ -85,6 +94,7 @@ const rules = (value: string) => [
 
 beforeEach(() => {
   vi.resetAllMocks();
+  fake.logs.mockResolvedValue(undefined);
   fake.stock.mockReturnValue(5);
   fake.clear.mockResolvedValue(undefined);
   fake.synced.mockResolvedValue(undefined);
@@ -194,5 +204,32 @@ describe.each(["batch", "single"] as const)("%s stock snapshot race", mode => {
     expect(fake.woo).toHaveBeenCalled();
     const body = JSON.parse(fake.woo.mock.calls[0][2].body);
     expect(mode === "batch" ? body.update[0].stock_quantity : body.stock_quantity).toBe(19);
+  });
+});
+
+
+describe('monitoring send outcomes', () => {
+  it('records forced unchanged successful requests for last-send history', async () => {
+    fake.list.mockResolvedValue([publication("100")]);
+    fake.rules.mockResolvedValue([]);
+    await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
+    expect(fake.logs.mock.calls.flatMap(c => c[1])).toEqual(expect.arrayContaining([expect.objectContaining({action:"price-stock",mscId:"msc"})]));
+  });
+  it('records a fallback read failure without changing existing error propagation', async () => {
+    fake.list.mockResolvedValue([{...publication(null), pendingFields:["askPriceWhenOutOfStock"]}]);
+    fake.rules.mockResolvedValue([]);
+    fake.snapshot.mockRejectedValue(new Error("read failed"));
+    const result = await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
+    expect(result.failed).toBe(1);
+    expect(fake.observed).toHaveBeenCalledWith("site",1,0,1);
+    expect(fake.woo).not.toHaveBeenCalled();
+  });
+  it('reports accepted but unapplied batch values as an observation failure', async () => {
+    fake.list.mockResolvedValue([publication(null)]);
+    fake.rules.mockResolvedValue([]);
+    fake.woo.mockResolvedValue(new Response(JSON.stringify({update:[{id:42,regular_price:"50"}]})));
+    await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
+    expect(fake.observed).toHaveBeenCalledWith("site",1,1,1);
+    expect(fake.logs.mock.calls.flatMap(c=>c[1]).some(l=>l.action==='price-stock')).toBe(false);
   });
 });

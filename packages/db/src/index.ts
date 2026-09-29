@@ -197,3 +197,4 @@ export type { PricingRuleSiteSplitInput } from "./pricing-rule-site-split";
 export { listOrphanSiteProducts, assertOrphanSiteProduct, bindOrphanSiteProduct, deleteOrphanSiteProduct, type OrphanSiteRow, type OrphanCandidate, type OrphanLiveProduct } from "./channel-orphans";
 
 export { listExhaustedManualStocks, type ExhaustedManualStockRow } from "./manual-stock";
+export * from "./sync-monitor";
