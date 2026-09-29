@@ -5,9 +5,10 @@ import Link from "next/link";
 import {
   History,
   Loader2,
-  MessageSquare,
   Plus,
-  Send,
+  ArrowUp,
+  Search,
+  ChevronDown,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -53,53 +54,60 @@ function Message({ message }: { message: AssistantMessage }) {
   const assistant = message.role === "assistant";
   return (
     <article
-      className={`min-w-0 rounded-lg border p-4 ${assistant ? "bg-card" : "bg-muted/50"}`}
+      className={`min-w-0 ${assistant ? "mr-auto w-full" : "ml-auto max-w-[90%] sm:max-w-[80%]"}`}
     >
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5 font-medium text-foreground">
-          {assistant && <Sparkles className="size-3.5 text-primary" />}
-          {assistant ? "Pivo Asistan" : "Siz"}
-        </span>
-        <time dateTime={message.createdAt}>
-          {formatDate(message.createdAt)}
-        </time>
-      </div>
-      <p className="whitespace-pre-wrap break-words text-sm leading-6 [overflow-wrap:anywhere]">
-        {message.content}
-      </p>
       {assistant && (
-        <div className="mt-3 space-y-2 border-t pt-3">
-          {!!message.sources.length && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-muted-foreground">Kaynaklar:</span>
-              {message.sources
-                .filter(source => internalHref(source.href))
-                .map((source, index) => (
-                  <Link
-                    key={`${source.href}-${index}`}
-                    className="max-w-full break-words text-primary underline-offset-4 hover:underline"
-                    href={source.href}
-                  >
-                    {source.label}
-                  </Link>
-                ))}
-            </div>
-          )}
-          {message.observedAt && (
-            <p className="text-xs text-muted-foreground">
-              Veri gözlemi:{" "}
-              <time dateTime={message.observedAt}>
-                {formatDate(message.observedAt)}
-              </time>
-            </p>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Token: {message.inputTokens.toLocaleString("tr-TR")} girdi ·{" "}
-            {message.outputTokens.toLocaleString("tr-TR")} çıktı · Tahmini
-            maliyet: {cost(message.costUsd)}
-          </p>
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+          <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Sparkles className="size-3.5" />
+          </span>
+          Pivo Asistan
         </div>
       )}
+      <div
+        className={
+          assistant ? "sm:pl-9" : "rounded-3xl rounded-br-md bg-muted px-5 py-3"
+        }
+      >
+        <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">
+          {message.content}
+        </p>
+        {assistant && !!message.sources.length && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {message.sources
+              .filter(source => internalHref(source.href))
+              .map((source, index) => (
+                <Link
+                  key={`${source.href}-${index}`}
+                  className="max-w-full rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [overflow-wrap:anywhere]"
+                  href={source.href}
+                >
+                  {source.label}
+                </Link>
+              ))}
+          </div>
+        )}
+        {assistant && (
+          <details className="mt-3 text-xs text-muted-foreground">
+            <summary className="w-fit cursor-pointer list-none rounded-md py-1 hover:text-foreground">
+              <span className="inline-flex items-center gap-1">
+                Yanıt ayrıntıları <ChevronDown className="size-3" />
+              </span>
+            </summary>
+            <div className="mt-1 space-y-1 border-l pl-3">
+              <p>{formatDate(message.createdAt)}</p>
+              {message.observedAt && (
+                <p>Veri kontrolü: {formatDate(message.observedAt)}</p>
+              )}
+              <p>
+                {message.inputTokens.toLocaleString("tr-TR")} girdi ·{" "}
+                {message.outputTokens.toLocaleString("tr-TR")} çıktı token ·{" "}
+                {cost(message.costUsd)}
+              </p>
+            </div>
+          </details>
+        )}
+      </div>
     </article>
   );
 }
@@ -120,6 +128,7 @@ export default function AssistantChat({
   const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
   const mounted = useRef(true);
   const sequence = useRef(0);
   const actionLock = useRef(false);
@@ -130,6 +139,11 @@ export default function AssistantChat({
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const busy = sending || deleting;
+  const visibleConversations = conversations.filter(c =>
+    c.title
+      .toLocaleLowerCase("tr-TR")
+      .includes(historySearch.toLocaleLowerCase("tr-TR"))
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -139,8 +153,17 @@ export default function AssistantChat({
     };
   }, []);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
+    if (thread?.messages.length || sending)
+      endRef.current?.scrollIntoView({ block: "nearest" });
   }, [thread?.messages.length, sending]);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (input) {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 160) + "px";
+    }
+  }, [draft]);
 
   function changeDraft(value: string) {
     drafts.current[draftKey(activeId)] = value;
@@ -292,11 +315,6 @@ export default function AssistantChat({
 
   return (
     <div className="min-w-0 space-y-3">
-      <p className="text-sm text-muted-foreground">
-        Ürünlerinizi birlikte değerlendirin; yeni ürün tanıtımı, kampanya, SEO
-        ve dijital pazarlama için fikir ve plan geliştirin. Asistan güncel
-        katalog kayıtlarını inceler; değişiklik yapmaz.
-      </p>
       {!configured && (
         <Card className="gap-2 p-4">
           <p className="text-sm">
@@ -311,53 +329,46 @@ export default function AssistantChat({
           </Link>
         </Card>
       )}
-      <div className="flex gap-2 md:hidden">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setHistoryOpen(value => !value)}
-          aria-expanded={historyOpen}
-          aria-controls="assistant-history"
-        >
-          <History className="size-4" />
-          Sohbetler
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy}
-          onClick={() => void selectConversation(null)}
-        >
-          <Plus className="size-4" />
-          Yeni sohbet
-        </Button>
-      </div>
-      <div className="grid min-w-0 gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
-        <Card
+      <div className="relative grid h-[calc(100dvh-190px)] min-h-[560px] max-h-[960px] min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm md:grid-cols-[240px_minmax(0,1fr)]">
+        <aside
           id="assistant-history"
-          className={`${historyOpen ? "flex" : "hidden"} min-w-0 gap-3 p-3 md:flex`}
+          className={`${historyOpen ? "absolute inset-y-0 left-0 z-20 flex w-[min(280px,85%)] shadow-xl" : "hidden"} min-h-0 flex-col gap-4 border-r bg-card p-3 md:static md:flex md:w-auto md:bg-muted/30 md:shadow-none`}
+          aria-label="Sohbet geçmişi"
         >
           <Button
             variant="outline"
+            className="justify-start rounded-xl"
             disabled={busy}
             onClick={() => void selectConversation(null)}
           >
             <Plus className="size-4" />
             Yeni sohbet
           </Button>
-          <h2 className="px-1 text-xs font-medium text-muted-foreground">
-            Sohbet geçmişi · Son 100 sohbet
-          </h2>
-          <div className="max-h-64 space-y-1 overflow-y-auto md:max-h-[60vh]">
-            {!conversations.length && (
-              <p className="px-1 py-3 text-xs text-muted-foreground">
-                İlk mesajınızla sohbet geçmişiniz oluşur.
+          <label className="flex items-center gap-2 rounded-lg border bg-background px-3 py-2 text-muted-foreground">
+            <Search className="size-3.5 shrink-0" />
+            <input
+              aria-label="Sohbetlerde ara"
+              value={historySearch}
+              onChange={e => setHistorySearch(e.target.value)}
+              placeholder="Sohbetlerde ara"
+              className="min-w-0 w-full bg-transparent text-xs text-foreground outline-none"
+            />
+          </label>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <h2 className="mb-2 px-2 text-xs font-medium text-muted-foreground">
+              Sohbetleriniz
+            </h2>
+            {!visibleConversations.length && (
+              <p className="px-2 py-3 text-xs text-muted-foreground">
+                {historySearch
+                  ? "Eşleşen sohbet bulunamadı."
+                  : "İlk fikrinizle başlayalım. Sohbetleriniz burada saklanır."}
               </p>
             )}
-            {conversations.map(conversation => (
+            {visibleConversations.map(conversation => (
               <div
                 key={conversation.id}
-                className={`flex min-w-0 items-center gap-1 rounded-md ${activeId === conversation.id ? "bg-accent" : "hover:bg-muted/50"}`}
+                className={`group mb-1 flex min-w-0 items-center gap-1 rounded-xl ${activeId === conversation.id ? "bg-accent" : "hover:bg-muted"}`}
               >
                 <button
                   type="button"
@@ -365,23 +376,23 @@ export default function AssistantChat({
                   aria-current={
                     activeId === conversation.id ? "page" : undefined
                   }
-                  className="min-w-0 flex-1 rounded-md p-2 text-left disabled:opacity-50"
+                  className="min-w-0 flex-1 rounded-xl p-2.5 text-left disabled:opacity-50"
                   onClick={() => void selectConversation(conversation.id)}
                 >
                   <span
-                    className="block truncate text-sm font-medium"
+                    className="block truncate text-sm"
                     title={conversation.title}
                   >
                     {conversation.title}
                   </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
+                  <span className="mt-1 block text-[11px] text-muted-foreground">
                     {formatDate(conversation.updatedAt)}
                   </span>
                 </button>
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="size-8"
+                  className="mr-1 size-7 shrink-0 text-muted-foreground"
                   disabled={busy || loading}
                   aria-label={`${conversation.title} sohbetini sil`}
                   onClick={() => void removeConversation(conversation)}
@@ -391,144 +402,233 @@ export default function AssistantChat({
               </div>
             ))}
           </div>
-        </Card>
-        <Card className="min-w-0 gap-0 overflow-hidden py-0">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b p-4">
-            <h2 className="min-w-0 truncate text-sm font-semibold">
-              {thread?.conversation.title ??
-                (activeId ? "Sohbet" : "Yeni sohbet")}
-            </h2>
-            <span className="text-xs text-muted-foreground">
-              {activeId && !thread ? "—" : totalTokens.toLocaleString("tr-TR")}{" "}
-              token · Toplam tahmini maliyet: {cost(totalCost)}
-            </span>
-          </div>
+          <p className="px-2 text-[11px] leading-5 text-muted-foreground">
+            Son 100 sohbet · Yalnız size özel
+          </p>
+        </aside>
+        {historyOpen && (
+          <button
+            type="button"
+            aria-label="Sohbet geçmişini kapat"
+            className="absolute inset-0 z-10 bg-background/60 backdrop-blur-sm md:hidden"
+            onClick={() => setHistoryOpen(false)}
+          />
+        )}
+        <section
+          className="flex min-h-0 min-w-0 flex-col"
+          aria-label="Pivo Asistan sohbeti"
+        >
+          <header className="flex min-w-0 shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8 shrink-0 md:hidden"
+                onClick={() => setHistoryOpen(value => !value)}
+                aria-expanded={historyOpen}
+                aria-controls="assistant-history"
+                aria-label="Sohbetler"
+              >
+                <History className="size-4" />
+              </Button>
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-semibold">
+                  {thread?.conversation.title ?? "Pivo Asistan"}
+                </h2>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  Ürün ve pazarlama yardımcınız
+                </p>
+              </div>
+            </div>
+            <details className="relative shrink-0 text-xs text-muted-foreground">
+              <summary className="cursor-pointer list-none rounded-full border px-3 py-1.5 hover:bg-accent">
+                Kullanım
+              </summary>
+              <div className="absolute right-0 z-10 mt-2 w-60 rounded-xl border bg-popover p-3 text-popover-foreground shadow-md">
+                <p>
+                  {activeId && !thread
+                    ? "—"
+                    : totalTokens.toLocaleString("tr-TR")}{" "}
+                  token
+                </p>
+                <p className="mt-1">
+                  Toplam tahmini maliyet: {cost(totalCost)}
+                </p>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Sohbet başına 30 soru, saatte 20 mesaj denemesi. Her yanıt en
+                  fazla 3 AI çağrısı kullanır.
+                </p>
+              </div>
+            </details>
+          </header>
           <div
-            className="h-[48vh] min-h-64 space-y-4 overflow-y-auto p-4 md:h-[52vh]"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
             aria-busy={loading || sending}
           >
-            {loading ? (
-              <p
-                role="status"
-                className="flex items-center gap-2 text-sm text-muted-foreground"
-              >
-                <Loader2 className="size-4 animate-spin" />
-                Sohbet yükleniyor…
-              </p>
-            ) : (
-              <>
-                {!activeId && !thread && (
-                  <div className="space-y-4 py-4">
-                    <div className="space-y-2">
-                      <MessageSquare className="size-7 text-primary" />
-                      <h3 className="font-medium">
-                        Ürünlerinizden yeni fırsatlar çıkaralım
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        Hedefinizi, marka veya kategoriyi paylaşın. Güncel
-                        ürünleriniz üzerinden birlikte bir pazarlama planı
-                        hazırlayalım.
-                      </p>
-                    </div>
-                    <div className="grid gap-2">
-                      {suggestions.map(suggestion => (
-                        <button
-                          key={suggestion}
-                          type="button"
-                          disabled={!configured || busy}
-                          className="rounded-md border p-3 text-left text-sm hover:bg-accent disabled:opacity-50"
-                          onClick={() => {
-                            changeDraft(suggestion);
-                            inputRef.current?.focus();
-                          }}
-                        >
-                          {suggestion}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {thread?.messages.map(message => (
-                  <Message key={message.id} message={message} />
-                ))}
-                {sending && (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 rounded-lg border bg-muted/50 p-4 text-sm text-muted-foreground"
-                  >
-                    <Loader2 className="size-4 animate-spin" />
-                    Kayıtlar inceleniyor…
-                  </div>
-                )}
-              </>
-            )}
-            <div ref={endRef} />
-          </div>
-          <div className="space-y-3 border-t p-4">
-            {error && (
-              <div role="alert" className="space-y-2 text-sm text-destructive">
-                <p>{error}</p>
-                {activeId && !thread && !loading && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void selectConversation(activeId)}
-                  >
-                    Sohbeti yeniden yükle
-                  </Button>
-                )}
-              </div>
-            )}
-            <form
-              className="space-y-2"
-              onSubmit={event => {
-                event.preventDefault();
-                void send();
-              }}
-            >
-              <label htmlFor="assistant-message" className="sr-only">
-                Pivo Asistan’a mesaj
-              </label>
-              <textarea
-                ref={inputRef}
-                id="assistant-message"
-                value={draft}
-                onChange={event => changeDraft(event.target.value)}
-                disabled={
-                  !configured || busy || loading || !!(activeId && !thread)
-                }
-                rows={3}
-                maxLength={4000}
-                placeholder="Örneğin: Yeni ürünlerimi hangi kampanyayla tanıtabilirim?"
-                className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
-              />
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs text-muted-foreground">
-                  Yanıtlar kayıtların gözlem anına dayanır.
-                </p>
-                <Button
-                  type="submit"
-                  disabled={
-                    !configured ||
-                    busy ||
-                    loading ||
-                    !draft.trim() ||
-                    !!(activeId && !thread)
-                  }
+            <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col">
+              {loading ? (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 py-6 text-sm text-muted-foreground"
                 >
-                  <Send className="size-4" />
-                  {sending ? "İnceleniyor…" : "Gönder"}
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Sohbet başına en fazla 30 soru sorabilirsiniz; ardından yeni
-                sohbet başlatın. Kullanıcı başına saatte en fazla 20 mesaj
-                denemesi yapılabilir.
-              </p>
-            </form>
+                  <Loader2 className="size-4 animate-spin" />
+                  Sohbet yükleniyor…
+                </p>
+              ) : (
+                <>
+                  {!activeId && !thread && !sending && (
+                    <div className="my-auto text-center">
+                      <h3 className="text-xl font-semibold tracking-tight sm:text-2xl">
+                        Bugün neyi birlikte büyütelim?
+                      </h3>
+                      <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
+                        Ürünlerinize dayanan fikirler ve uygulanabilir pazarlama
+                        planları.
+                      </p>
+                      <div className="mt-4 grid gap-3 text-left sm:grid-cols-2">
+                        {suggestions.map((suggestion, index) => (
+                          <button
+                            key={suggestion}
+                            type="button"
+                            disabled={!configured || busy}
+                            className="rounded-2xl border bg-background p-3 text-left text-sm leading-5 transition-colors hover:border-primary/40 hover:bg-accent disabled:opacity-50"
+                            onClick={() => {
+                              changeDraft(suggestion);
+                              inputRef.current?.focus();
+                            }}
+                          >
+                            <span className="mb-2 block text-xs font-medium text-muted-foreground">
+                              {
+                                [
+                                  "Yeni ürünler",
+                                  "Kampanya fikirleri",
+                                  "SEO fırsatları",
+                                  "İçerik planı",
+                                ][index]
+                              }
+                            </span>
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="space-y-8">
+                    {thread?.messages.map(message => (
+                      <Message key={message.id} message={message} />
+                    ))}
+                    {sending && (
+                      <>
+                        <article className="ml-auto max-w-[90%] rounded-3xl rounded-br-md bg-muted px-5 py-3 sm:max-w-[80%]">
+                          <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">
+                            {draft.trim()}
+                          </p>
+                        </article>
+                        <div
+                          role="status"
+                          className="flex items-center gap-3 py-2 text-sm text-muted-foreground"
+                        >
+                          <span className="flex size-7 items-center justify-center rounded-full bg-primary/10">
+                            <Sparkles className="size-3.5 text-primary" />
+                          </span>
+                          <Loader2 className="size-3.5 animate-spin" />
+                          Kayıtlar inceleniyor, yanıt hazırlanıyor…
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+              <div ref={endRef} />
+            </div>
           </div>
-        </Card>
+          <div className="shrink-0 px-3 pb-3 pt-2 sm:px-6 sm:pb-4">
+            <div className="mx-auto w-full max-w-3xl">
+              {error && (
+                <div
+                  role="alert"
+                  className="mb-3 space-y-2 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive"
+                >
+                  <p>{error}</p>
+                  {activeId && !thread && !loading && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void selectConversation(activeId)}
+                    >
+                      Sohbeti yeniden yükle
+                    </Button>
+                  )}
+                </div>
+              )}
+              <form
+                className="rounded-3xl border bg-background p-3 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/20"
+                onSubmit={event => {
+                  event.preventDefault();
+                  void send();
+                }}
+              >
+                <label htmlFor="assistant-message" className="sr-only">
+                  Pivo Asistan’a mesaj
+                </label>
+                <textarea
+                  ref={inputRef}
+                  id="assistant-message"
+                  value={draft}
+                  onChange={event => changeDraft(event.target.value)}
+                  onKeyDown={event => {
+                    if (
+                      event.key === "Enter" &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      void send();
+                    }
+                  }}
+                  disabled={
+                    !configured || busy || loading || !!(activeId && !thread)
+                  }
+                  rows={1}
+                  maxLength={4000}
+                  placeholder="Bir fikir paylaşın veya ürünleriniz hakkında sorun…"
+                  className="max-h-40 min-h-10 w-full resize-none border-0 bg-transparent px-2 py-2 text-sm leading-6 outline-none disabled:opacity-50"
+                />
+                <div className="flex items-center justify-between gap-3 pl-2">
+                  <span className="text-[11px] text-muted-foreground">
+                    {sending
+                      ? "Yanıt hazırlanıyor"
+                      : "Enter ile gönder · Shift + Enter ile yeni satır"}
+                  </span>
+                  <Button
+                    type="submit"
+                    size="icon"
+                    className="size-9 shrink-0 rounded-full"
+                    aria-label={sending ? "Yanıt hazırlanıyor" : "Gönder"}
+                    disabled={
+                      !configured ||
+                      busy ||
+                      loading ||
+                      !draft.trim() ||
+                      !!(activeId && !thread)
+                    }
+                  >
+                    {sending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <ArrowUp className="size-4" />
+                    )}
+                  </Button>
+                </div>
+              </form>
+              <p className="mt-2 text-center text-[11px] leading-4 text-muted-foreground">
+                Güncel kayıtlarınıza dayanır. Öneri sunar; ürün veya ayar
+                değiştirmez.
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );
