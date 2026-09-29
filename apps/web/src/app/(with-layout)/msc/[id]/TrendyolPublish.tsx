@@ -144,7 +144,8 @@ export function TrendyolPublish({ mscId, channelId, existing, onDone, onBack, mp
       brandId: brand?.id ?? 0, brandName: brand?.name ?? "",
       cargoCompanyId: isN11 ? 0 : (parseInt(cargo, 10) || 17),
       shipmentTemplate: isN11 ? shipTpl.trim() : null,
-      attributes, manualStock: parseInt(manualStock, 10) || 0,
+      attributes, manualStock: existing && (parseInt(manualStock, 10) || 0) === existing.manualStock ? undefined : parseInt(manualStock, 10) || 0,
+      expectedManualStock: existing?.manualStock,
       maxStock: maxStock.trim() ? parseInt(maxStock, 10) || 0 : null,
       markupPct: parseFloat(markup.replace(",", ".")) || 0,
     });

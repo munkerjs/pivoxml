@@ -9,6 +9,7 @@ import {
   type ChannelCredentials, type MscRow, type OrderUpsertInput, type OrderSourceKind, type InsertedOrder,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
+import { wooOrderDateString } from "./order-date";
 import { getMarketplaceAdapter } from "../marketplace/registry";
 import { computeMscPricing, type MarginType } from "../msc/pricing";
 import { computeDesi } from "../shipping/desi";
@@ -58,7 +59,7 @@ export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
     id: Number(o.id), number: String(o.number ?? o.id), status: String(o.status ?? ""),
     total: String(o.total ?? ""), currency: String(o.currency ?? "TRY"),
     customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
-    email: String(b?.email ?? ""), date: String(o.date_created ?? ""),
+    email: String(b?.email ?? ""), date: wooOrderDateString(o),
     phone: b?.phone ?? null, taxId: wooTaxId(o), attribution: wooAttribution(o),
     items: li.map((l) => ({
       productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
@@ -216,7 +217,7 @@ function toUpsert(o: NormalizedOrder, channelId: string): OrderUpsertInput {
     if (it.costSource === "pool") usedPool = true;
     return {
       productName: it.productName, sku: it.sku, barcode: it.barcode, quantity: it.quantity,
-      unitPrice: it.unitPrice, mscId: it.mscId, unitCost: it.unitCost, lineProfit,
+      unitPrice: it.unitPrice, mscId: it.mscId, unitCost: it.unitCost, lineProfit, externalProductId: it.externalProductId, externalStockCode: it.externalStockCode,
     };
   });
   // Pazaryeri komisyonu: oran × KDV-DAHİL satır tutarı (pazaryeri fiyatı zaten KDV-dahil). Woo'da yok.

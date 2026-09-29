@@ -185,7 +185,8 @@ function SmartPublish({ mscId, channelId, mscVat, mscStock, mscUnit, mscSku, exi
     const settings: PublishSettings = {
       taxClass: "", brandId: brandId ? Number(brandId) : null, brandName: brands.find((b) => String(b.id) === brandId)?.name ?? null,
       categoryId: categoryId ? Number(categoryId) : null, categoryName: cats.find((c) => String(c.id) === categoryId)?.name ?? null,
-      manualStock: parseInt(manualStock) || 0, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
+      manualStock: existing && (parseInt(manualStock) || 0) === existing.manualStock ? undefined : parseInt(manualStock) || 0,
+      expectedManualStock: existing?.manualStock, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
       externalSku: externalSku.trim() || null, quantityUnitId: unitId ? Number(unitId) : null, taxCategoryId: taxId ? Number(taxId) : null,
       updateFields: Array.from(updateFields),
     };
@@ -312,7 +313,8 @@ function WooPublish({ mscId, channelId, mscVat, mscStock, mappedFields, existing
     const settings: PublishSettings = {
       taxClass: tax, brandId: brandId ? Number(brandId) : null, brandName: brands.find((b) => String(b.id) === brandId)?.name ?? null,
       categoryId: categoryId ? Number(categoryId) : null, categoryName: categories.find((c) => String(c.id) === categoryId)?.name ?? null,
-      manualStock: parseInt(manualStock) || 0, featured, saleEnabled, salePercent: salePercent ?? "",
+      manualStock: existing && (parseInt(manualStock) || 0) === existing.manualStock ? undefined : parseInt(manualStock) || 0,
+      expectedManualStock: existing?.manualStock, featured, saleEnabled, salePercent: salePercent ?? "",
       saleFrom: saleFrom ? new Date(saleFrom).toISOString() : "", saleTo: saleTo ? new Date(saleTo).toISOString() : "",
       updateFields: Array.from(updateFields),
     };

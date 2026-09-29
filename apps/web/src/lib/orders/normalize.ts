@@ -42,6 +42,7 @@ export function normalizeStatus(raw: string | null | undefined): NormalizedStatu
 }
 
 export interface NormalizedItem {
+  externalStockCode?: string | null;
   productName: string | null; sku: string | null; barcode: string | null;
   quantity: number; unitPrice: number;
   externalProductId: number | null; // Woo ürün id'si (maliyet çözümü için); yoksa null
@@ -94,7 +95,7 @@ export function wooToOrder(order: WooOrderInput): NormalizedOrder {
 /** Pazaryeri (Trendyol/HB/N11) → NormalizedOrder. Faz 1'de yönetim yok → readOnly=true. */
 export function mpToOrder(source: OrderSource, order: MpOrder): NormalizedOrder {
   const items: NormalizedItem[] = (order.lines ?? []).map((l) => ({
-    productName: l.productName || null, sku: null, barcode: l.barcode || null,
+    productName: l.productName || null, sku: null, barcode: l.barcode || null, externalStockCode: l.externalStockCode ?? null,
     quantity: l.quantity > 0 ? l.quantity : 1, unitPrice: num(l.price),
     externalProductId: null, unitCost: null, mscId: null, vatRate: null, costSource: null, commissionRate: null, desi: null,
   }));

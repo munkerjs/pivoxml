@@ -623,17 +623,20 @@ export async function purgeExpiredMscTrash(days = 30): Promise<number> {
   return (list as unknown[]).length;
 }
 
-export async function updateMasterStockCard(tenantId: string, id: string, patch: Partial<MscInput>): Promise<void> {
+export async function updateMasterStockCard(tenantId: string, id: string, patch: Partial<MscInput>, expectedStock?: number): Promise<void> {
   return withTenant(tenantId, async (tx) => {
     const set: Record<string, unknown> = { updatedAt: new Date() };
     for (const k of ASSIGNABLE) if (patch[k] !== undefined) set[k] = patch[k];
     if (patch.askPriceWhenOutOfStock !== undefined && typeof patch.askPriceWhenOutOfStock !== "boolean") throw new Error("Geçersiz fiyat görünürlüğü ayarı.");
     // Satır kilidi, eşzamanlı kayıtların eski bayrağa bakıp bir değişimi kaçırmasını önler.
-    const [previous] = patch.askPriceWhenOutOfStock === undefined ? [] : await tx
-      .select({ askPriceWhenOutOfStock: schema.masterStockCards.askPriceWhenOutOfStock })
+    const [previous] = patch.askPriceWhenOutOfStock === undefined && expectedStock === undefined ? [] : await tx
+      .select({ askPriceWhenOutOfStock: schema.masterStockCards.askPriceWhenOutOfStock, stock: schema.masterStockCards.stock })
       .from(schema.masterStockCards).where(eq(schema.masterStockCards.id, id)).for("update");
+    if (patch.stock !== undefined && expectedStock !== undefined && (!previous || (previous.stock ?? 0) !== expectedStock)) {
+      throw new Error("Stok siz düzenlerken değişti. Sayfayı yenileyip güncel stok üzerinden tekrar kaydedin.");
+    }
     await tx.update(schema.masterStockCards).set(set).where(eq(schema.masterStockCards.id, id));
-    if (previous && patch.askPriceWhenOutOfStock !== previous.askPriceWhenOutOfStock) {
+    if (previous && patch.askPriceWhenOutOfStock !== undefined && patch.askPriceWhenOutOfStock !== previous.askPriceWhenOutOfStock) {
       // CAS temizleme JS Date kullanır; PostgreSQL now() mikrosaniyelerini saklama.
       await tx.execute(sql`UPDATE msc_publications SET pending_at = ${new Date().toISOString()}::timestamptz, sync_attempts = 0,
         last_sync_attempt_at = null, updated_at = now(),

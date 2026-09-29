@@ -61,6 +61,8 @@ export const mscPublications = pgTable("msc_publications", {
   // Bu sitede güncellenecek alanlar (null = hepsi). Örn. ["price","stock"].
   updateFields: jsonb("update_fields").$type<string[]>(),
   manualStock: integer("manual_stock").notNull().default(0),
+  manualStockStartedAt: timestamp("manual_stock_started_at", { withTimezone: true }).notNull().defaultNow(),
+  manualStockExhaustedAt: timestamp("manual_stock_exhausted_at", { withTimezone: true }),
   featured: boolean("featured").notNull().default(false),
   saleEnabled: boolean("sale_enabled").notNull().default(false),
   salePercent: numeric("sale_percent", { precision: 6, scale: 2 }),

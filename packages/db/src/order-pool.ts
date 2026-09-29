@@ -4,6 +4,7 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Database } from "./client";
 import * as schema from "./schema";
+import { lockOrderManualStocks, debitOrderManualStocks } from "./manual-stock";
 
 export type OrderSourceKind = "woocommerce" | "smartstore" | "trendyol" | "hepsiburada" | "n11" | "shop";
 export type OrderStatusKind = "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "returned" | "refunded";
@@ -11,6 +12,8 @@ export type OrderStatusKind = "pending" | "processing" | "shipped" | "delivered"
 export const ORDER_DEAD_STATUSES: readonly OrderStatusKind[] = ["cancelled", "returned", "refunded"] as const;
 
 export interface OrderItemInput {
+  externalStockCode?: string | null; // Pazaryerinin yayın kimliği (Trendyol barkod, HB merchantSku, N11 stockCode).
+  externalProductId?: number | null; // Woo kimliği: stok düşümü SKU maliyet yedeğine güvenmez.
   productName: string | null; sku: string | null; barcode: string | null;
   quantity: number; unitPrice: number | null; mscId: string | null;
   unitCost: number | null; lineProfit: number | null;
@@ -64,8 +67,9 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
   if (!rows.length) return { count: 0, inserted: [] };
   const o = schema.orders, oi = schema.orderItems;
   return withTenant(tenantId, async (tx) => {
+    const stockContext = await lockOrderManualStocks(tx, rows);
     let n = 0; const inserted: InsertedOrder[] = [];
-    for (const r of rows) {
+    for (const r of [...rows].sort((a, b) => `${a.source}:${a.channelId}:${a.externalOrderNo}`.localeCompare(`${b.source}:${b.channelId}:${b.externalOrderNo}`))) {
       const [row] = await tx.insert(o).values({
         tenantId, source: r.source, channelId: r.channelId, externalOrderNo: r.externalOrderNo,
         orderNumber: r.orderNumber, orderDate: r.orderDate, status: r.status, normalizedStatus: r.normalizedStatus,
@@ -105,6 +109,7 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
           unitCost: str(it.unitCost), lineProfit: str(it.lineProfit),
         })));
       }
+      await debitOrderManualStocks(tx, tenantId, row.id, r, stockContext);
       n++;
     }
     return { count: n, inserted };

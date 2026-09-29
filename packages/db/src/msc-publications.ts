@@ -567,7 +567,7 @@ export interface PublicationInput {
   externalSku?: string | null; quantityUnitId?: number | null; taxCategoryId?: number | null; updateFields?: string[] | null;
   mpAttributes?: { attributeId: number; attributeValueId?: number; customAttributeValue?: string }[] | null;
   mpBatchId?: string | null; cargoCompanyId?: number | null; mpShipmentTemplate?: string | null; mpMaxStock?: number | null; mpMarkupPct?: string | null;
-  manualStock?: number; featured?: boolean;
+  manualStock?: number; expectedManualStock?: number; featured?: boolean;
   saleEnabled?: boolean; salePercent?: string | null; saleFrom?: Date | null; saleTo?: Date | null;
 }
 
@@ -575,14 +575,22 @@ const SETTINGS = ["taxClass", "brandId", "brandName", "categoryId", "categoryNam
 
 /** (mscId, channelId) yayın ayarlarını oluşturur/günceller. */
 export async function upsertPublication(tenantId: string, input: PublicationInput): Promise<{ id: string }> {
+  if (input.manualStock !== undefined && (!Number.isInteger(input.manualStock) || input.manualStock < 0)) {
+    throw new Error("Manuel stok sıfır veya pozitif tam sayı olmalıdır.");
+  }
   return withTenant(tenantId, async (tx) => {
     const p = schema.mscPublications;
     const set: Record<string, unknown> = {};
     for (const k of SETTINGS) if (input[k] !== undefined) set[k] = input[k];
     const [row] = await tx.insert(p)
       .values({ tenantId, mscId: input.mscId, channelId: input.channelId, ...set } as typeof p.$inferInsert)
-      .onConflictDoUpdate({ target: [p.mscId, p.channelId], set: { ...set, updatedAt: new Date() } })
+      .onConflictDoUpdate({
+        target: [p.mscId, p.channelId], set: { ...set, updatedAt: new Date() },
+        ...(input.manualStock !== undefined && input.expectedManualStock !== undefined
+          ? { setWhere: eq(p.manualStock, input.expectedManualStock) } : {}),
+      })
       .returning({ id: p.id });
+    if (!row) throw new Error("Manuel stok bu sırada değişti. Sayfayı yenileyip tekrar deneyin.");
     return { id: row.id };
   });
 }
@@ -670,6 +678,40 @@ export async function listOpenMpBatchPublications(limit = 400): Promise<{ tenant
     .orderBy(schema.mscPublications.lastSyncAttemptAt)
     .limit(limit);
   return rows.map((r) => ({ ...r, mpBatchId: r.mpBatchId as string }));
+}
+
+/** Uzak yazımı pending damgasıyla aynı kilit altında tamamlar. Daha yeni senkron bitmiş
+ * olsa bile eski yanıt yeniden kuyruk açar; eski stok son yazan olarak kanalda kalamaz.
+ * NULL damga ayırt edilemez (NULL→yeni iş→NULL): güvenli olarak bir doğrulama turu ister. */
+export async function completePublicationSync(
+  tenantId: string, id: string, expectedPendingAt: Date | null,
+  price: number | null, stock: number | null,
+  opts: { keepAttempts?: boolean; keepPending?: boolean } = {},
+): Promise<void> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications;
+    const [current] = await tx.select({ pendingAt: p.pendingAt }).from(p).where(eq(p.id, id)).for("update");
+    if (!current) return;
+    const matches = expectedPendingAt != null && current.pendingAt != null
+      && current.pendingAt.getTime() === expectedPendingAt.getTime();
+    const set: Record<string, unknown> = {};
+    if (price != null) set.lastSyncedPrice = matches ? price.toFixed(2) : null;
+    if (stock != null) set.lastSyncedStock = matches ? stock : null;
+    if (matches && !opts.keepPending) {
+      set.pendingAt = null;
+      set.pendingFields = null;
+    } else if (!matches) {
+      // Doğrulanmamış uzak yazımda hangi değer uygulandı bilinmez; iki dedup alanını da yenilet.
+      set.lastSyncedPrice = null;
+      set.lastSyncedStock = null;
+      set.pendingAt = new Date(Math.max(Date.now(), (current.pendingAt?.getTime() ?? 0) + 1, (expectedPendingAt?.getTime() ?? 0) + 1));
+    }
+    if (!opts.keepAttempts && !opts.keepPending) {
+      set.syncAttempts = 0;
+      set.lastSyncAttemptAt = null;
+    }
+    if (Object.keys(set).length) await tx.update(p).set(set).where(eq(p.id, id));
+  });
 }
 
 /** Siteye başarıyla gönderilen fiyat/stoğu kaydeder (sonraki senkronda değişmediyse atlamak için).

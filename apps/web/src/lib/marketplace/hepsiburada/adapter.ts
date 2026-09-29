@@ -183,6 +183,7 @@ export const hepsiburadaAdapter: MarketplaceAdapter = {
       lines: ((o.items ?? o.lines ?? o.details ?? []) as any[]).map((l) => ({
         productName: String(pick(l, "productName", "name", "productBarcode") ?? ""),
         barcode: pick(l, "barcode", "merchantSku", "sku") ? String(pick(l, "barcode", "merchantSku", "sku")) : null,
+        externalStockCode: pick(l, "merchantSku") ? String(pick(l, "merchantSku")) : null,
         quantity: Number(pick(l, "quantity", "amount") ?? 1),
         price: Number(pick(l?.price, "amount") ?? pick(l, "price", "unitPrice") ?? 0),
       })),

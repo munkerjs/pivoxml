@@ -178,6 +178,7 @@ export const n11Adapter: MarketplaceAdapter = {
         lines: ((o.lines ?? []) as any[]).map((l) => ({
           productName: String(l.productName ?? ""),
           barcode: l.barcode ? String(l.barcode) : (l.stockCode ? String(l.stockCode) : null),
+        externalStockCode: l.stockCode ? String(l.stockCode) : null,
           quantity: Number(l.quantity ?? 1),
           price: Number(l.price ?? 0),
         })),

@@ -6,7 +6,7 @@ export interface PublishAttribute { id: number; name: string; options: string[];
 
 export interface PublishSettings {
   taxClass: string; brandId: number | null; brandName: string | null;
-  categoryId: number | null; categoryName: string | null; manualStock: number; featured: boolean;
+  categoryId: number | null; categoryName: string | null; manualStock?: number; expectedManualStock?: number; featured: boolean;
   saleEnabled: boolean; salePercent: string; saleFrom: string; saleTo: string;
   // Basit ürün nitelikleri (global nitelik + seçili terimler). Boş/undefined = dokunma.
   attributes?: PublishAttribute[] | null;

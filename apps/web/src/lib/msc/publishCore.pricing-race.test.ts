@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = vi.hoisted(() => ({
   snapshot: vi.fn(),
+  stock: vi.fn(),
   rules: vi.fn(),
   woo: vi.fn(),
   clear: vi.fn(),
@@ -20,7 +21,7 @@ vi.mock("@velocity/db", () => ({
     marginValue: "0",
     marginType: "percent",
     vatRate: "0",
-    stock: 5,
+    stock: fake.stock(),
   }),
   getPublication: fake.snapshot,
   listPublicationsForMsc: fake.list,
@@ -32,7 +33,10 @@ vi.mock("@velocity/db", () => ({
   }),
   getChannel: async () => ({ settings: {} }),
   clearPublicationPending: fake.clear,
-  setPublicationSynced: fake.synced,
+  completePublicationSync: async (tid: string, id: string, pending: Date | null, price: number | null, stock: number | null, opts?: {keepPending?: boolean}) => {
+    await fake.synced(tid, id, price, stock);
+    if (!opts?.keepPending) await fake.clear(tid, id, pending);
+  },
   insertSyncLogs: async () => {},
   bumpPublicationSyncAttempt: async () => {},
 }));
@@ -81,6 +85,7 @@ const rules = (value: string) => [
 
 beforeEach(() => {
   vi.resetAllMocks();
+  fake.stock.mockReturnValue(5);
   fake.clear.mockResolvedValue(undefined);
   fake.synced.mockResolvedValue(undefined);
   fake.woo.mockImplementation(async (_credentials, path, init) => {
@@ -169,5 +174,25 @@ describe.each(["batch", "single", "fallback"] as const)("%s channel isolation", 
     expect(writes).toHaveLength(1);
     const body=JSON.parse(writes[0][2].body);
     expect(writes[0][1]==="/products/batch" ? body.update.map((p:any)=>p.id) : [Number(writes[0][1].split('/').pop())]).toEqual([42]);
+  });
+});
+
+
+describe.each(["batch", "single"] as const)("%s stock snapshot race", mode => {
+  it("reads stock after the publication marker so an intervening order cannot be lost", async () => {
+    let stock = 20;
+    fake.stock.mockImplementation(() => stock);
+    fake.rules.mockResolvedValue([]);
+    const read = () => {
+      stock = 19;
+      return { ...publication(null, newPending), updateFields: ["stock"], lastSyncedStock: 20 };
+    };
+    fake.list.mockImplementation(async () => [mode === "batch" ? read() : publication(null)]);
+    fake.snapshot.mockImplementation(async () => read());
+    if (mode === "batch") await syncManyPublished("tenant", ["msc"]);
+    else await syncPublishedPricesFor("tenant", "msc");
+    expect(fake.woo).toHaveBeenCalled();
+    const body = JSON.parse(fake.woo.mock.calls[0][2].body);
+    expect(mode === "batch" ? body.update[0].stock_quantity : body.stock_quantity).toBe(19);
   });
 });

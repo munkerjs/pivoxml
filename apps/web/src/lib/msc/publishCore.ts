@@ -2,7 +2,7 @@
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
 import {
-  getChannelCredentials, getChannel, getMasterStockCard, getPublication, listPublicationsForMsc, listActivePricingRules, setPublicationResult, setPublicationSynced,
+  getChannelCredentials, getChannel, getMasterStockCard, getPublication, listPublicationsForMsc, listActivePricingRules, setPublicationResult, completePublicationSync,
   clearPublicationPending, bumpPublicationSyncAttempt, markPublicationBatchFailed, markPublicationBatchDone,
   type PricingRuleRow, type ChannelCredentials, type MscRow, type PublicationRow,
 } from "@velocity/db";
@@ -191,9 +191,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // Yarış koruması (M9): kart + yayın satırını yazımdan HEMEN ÖNCE TAZE oku (baştaki snapshot yerine).
     // Feed senkronu bu ürünü aramızda güncellediyse drain ESKİ fiyatı siteye geri yazmasın. PUT süresince
     // kalan dar pencere de aşağıdaki fresh pendingAt CAS'i ile sonraki drain turunda kendini düzeltir.
+    const pub = await getPublication(tid, mscId, pubSnap.channelId);
     msc = await getMasterStockCard(tid, mscId);
     if (!msc) break; // kart bu arada silindi
-    const pub = await getPublication(tid, mscId, pubSnap.channelId);
     if (!pub) continue; // yayın bu arada kaldırıldı
     if (pub.status === "removed") continue; // XML'den kaldırılan ürünün stoğunu geri yazma
     // CAS damgası: bu yayının BU ANDAKİ pending işareti (taze okunur). Temizlik yalnız damga hâlâ aynıysa
@@ -245,8 +245,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           //    hatalı üründe her ~15 dk'da bir sonsuz resend olmasın; done olunca markPublicationBatchDone 0'lar).
           //  • batchId + batchAt KAYDET → worker reconcile getBatchStatus ile sonucu doğrular (yaz-doğrula'nın
           //    pazaryeri karşılığı): done→teyit, failed→sıfırla+yeniden-kuyruk, uzun-pending→yaş sınırıyla düş.
-          await setPublicationSynced(tid, pub.id, item.salePrice ?? null, item.quantity ?? null).catch(() => {});
-          await clearPublicationPending(tid, pub.id, pend, { keepAttempts: true }).catch(() => {});
+          await completePublicationSync(tid, pub.id, pend, item.salePrice ?? null, item.quantity ?? null, { keepAttempts: true }).catch(() => {});
           if (r.batchId) await setPublicationResult(tid, pub.id, { mpBatchId: r.batchId, mpBatchAt: new Date() }).catch(() => {});
           // Geçmiş'e YALNIZ fiyat/stok gerçekten değiştiyse yaz (force tam-senkron aynı değeri loglamaz).
           if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku, action: "price-stock", salePrice: item.salePrice ?? null, quantity: item.quantity ?? null, batchId: r.batchId ?? null, source: "feed-sync" }]).catch(() => {}); }
@@ -279,8 +278,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         const r = await smartRequest(c, `/Products(${id})`, { method: "PATCH", body: JSON.stringify(body) });
         if (r.ok || r.status === 204) {
           updated++;
-          await setPublicationSynced(tid, pub.id, wantPrice ? smartPrice : null, wantStock ? smartQty : null).catch(() => {});
-          await clearPublicationPending(tid, pub.id, pend).catch(() => {});
+          await completePublicationSync(tid, pub.id, pend, wantPrice ? smartPrice : null, wantStock ? smartQty : null).catch(() => {});
           if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "price-stock", salePrice: wantPrice ? smartPrice : null, quantity: wantStock ? smartQty : null, source }]).catch(() => {}); }
         } else if (r.status === 404) { await handleSiteNotFound(tid, pub, mscId, pub.externalSku ?? String(id), msc.name ?? "", "SmartStore"); await clearPublicationPending(tid, pub.id, pend).catch(() => {}); }
         else { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: pub.externalSku ?? String(id), action: "error", source, note: `SmartStore PATCH ${r.status}` }]).catch(() => {}); }
@@ -392,7 +390,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // priming'ten gelindiyse pending boş olabilirdi; o zaman tek denemede kuyruğun dışına
           // düşer, "uygulanana kadar dene" vaadi kırılırdı). Uygulamayan siteye istekler
           // 5dk→…→5sa aralıkla sürer — sonsuz spam yok, vazgeçme de yok.
-          await setPublicationSynced(tid, pub.id, priceMismatch ? applied : wooPriceToSync, wantStock ? (stockMismatch ? appliedStock : wooQty) : null).catch(() => {});
+          await completePublicationSync(tid, pub.id, pend, priceMismatch ? applied : wooPriceToSync, wantStock ? (stockMismatch ? appliedStock : wooQty) : null, { keepPending: mismatch }).catch(() => {});
           // Görsel gönderildiyse medya defteri HER durumda (fiyat SAPMASINDA bile) güncellenir: Woo her
           // PUT'ta harici görselleri yeniden indirip YENİ attachment üretir; defter güncellenmezse mismatch
           // yolunda her backoff denemesi galerinin tam bir kopyasını WP medyaya bırakır (L5). newMediaIds
@@ -413,7 +411,6 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             if (metaMismatch) { notes.push("Fiyat Sorunuz ayarı doğrulanamadı"); failed++; updated--; }
             await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: `Woo uygulamadı (${notes.join("; ")}) — aralıklı yeniden denenecek` }]).catch(() => {});
           } else {
-            await clearPublicationPending(tid, pub.id, pend).catch(() => {});
             if (changed) { changedCount++; await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "price-stock", salePrice: wooPriceToSync, quantity: wantStock ? wooQty : null, source }]).catch(() => {}); }
             if (contentPending) {
               await insertSyncLogs(tid, [{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "publish", source, note: `İçerik senkronu: ${contentFields.join(", ")}` }]).catch(() => {});
@@ -569,7 +566,7 @@ async function processWooBatchResults(tid: string, items: WooBatchItem[], respUp
     const stockMismatch = it.wantStock && Number.isFinite(appliedStock) && appliedStock !== it.wooQty;
     updated++;
     // Sapmada Woo'nun GERÇEKTEN kaydettiği değer yazılır (alreadySynced "değişmedi" diyemez) + pending kalır + backoff.
-    await setPublicationSynced(tid, it.pubId, priceMismatch ? applied : it.wooPriceToSync, it.wantStock ? (stockMismatch ? appliedStock : it.wooQty) : null).catch(() => {});
+    await completePublicationSync(tid, it.pubId, it.pend, priceMismatch ? applied : it.wooPriceToSync, it.wantStock ? (stockMismatch ? appliedStock : it.wooQty) : null, { keepPending: priceMismatch || stockMismatch }).catch(() => {});
     if (priceMismatch || stockMismatch) {
       await bumpPublicationSyncAttempt(tid, it.pubId, { ensurePending: true }).catch(() => {});
       const notes: string[] = [];
@@ -577,7 +574,6 @@ async function processWooBatchResults(tid: string, items: WooBatchItem[], respUp
       if (stockMismatch) notes.push(`stok gönderilen ${it.wooQty}, sitede ${appliedStock}`);
       await insertSyncLogs(tid, [{ channelId: it.channelId, mscId: it.mscId, sku: it.sku ?? String(it.wooProductId), action: "error", source, note: `Woo uygulamadı (${notes.join("; ")}) — yeniden denenecek` }]).catch(() => {});
     } else {
-      await clearPublicationPending(tid, it.pubId, it.pend).catch(() => {});
       if (it.changed) { changed++; await insertSyncLogs(tid, [{ channelId: it.channelId, mscId: it.mscId, sku: it.sku ?? String(it.wooProductId), action: "price-stock", salePrice: it.wooPriceToSync, quantity: it.wantStock ? it.wooQty : null, source }]).catch(() => {}); }
     }
   }
@@ -618,13 +614,14 @@ export async function syncManyPublished(
     const snapshots: { msc: MscRow; pubs: PublicationRow[] }[] = [];
     // 1) Pencereyi sınıfla: tüm pub'ları batch/skip olan MSC → batch; herhangi biri fallback → tüm MSC per-ürün yola.
     for (const mscId of windowIds) {
+      let pubs: PublicationRow[] = [];
+      try { pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => (p.wooProductId || p.externalSku) && (!channelId || p.channelId === channelId)); } catch { /* atla */ }
+      if (!pubs.length) { done++; continue; }
+      // Damgayı stoktan önce oku: sipariş ikisini atomik değiştirirken eski stok yeni damgayla eşleşmesin.
       let msc: MscRow | null = null;
       try { msc = await getMasterStockCard(tid, mscId); } catch { /* atla */ }
       if (!msc) { done++; continue; }
       lastName = msc.name ?? null;
-      let pubs: PublicationRow[] = [];
-      try { pubs = (await listPublicationsForMsc(tid, mscId)).filter((p) => (p.wooProductId || p.externalSku) && (!channelId || p.channelId === channelId)); } catch { /* atla */ }
-      if (!pubs.length) { done++; continue; }
       snapshots.push({ msc, pubs });
     }
     const rules = toPrRules(await listActivePricingRules(tid));

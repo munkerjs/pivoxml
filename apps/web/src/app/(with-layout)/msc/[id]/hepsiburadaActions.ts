@@ -3,7 +3,7 @@
 // Trendyol'dan ayrı: kategori attribute isim-anahtarlı, Marka string, merchantSku anahtar, import multipart .json.
 import {
   getChannelCredentials, getMasterStockCard, upsertPublication, getPublication, setPublicationResult, insertSyncLogs, findCommissionRate,
-  findPublicationByExternalSku, type PublicationRow,
+  findPublicationByExternalSku, completePublicationSync, type PublicationRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { getMarketplaceAdapter } from "@/lib/marketplace/registry";
@@ -70,7 +70,8 @@ export interface HbPublishSettings {
   warrantyMonths: number;
   variantGroupId: string;
   markupPct?: number | null;
-  manualStock: number;
+  manualStock?: number;
+  expectedManualStock?: number;
   maxStock?: number | null;
   attributes: { name: string; value: string }[];
 }
@@ -79,7 +80,7 @@ export interface HbPublishSettings {
 export async function publishToHepsiburada(mscId: string, channelId: string, s: HbPublishSettings): Promise<{ ok: boolean; trackingId?: string; error?: string }> {
   const m = await creds(channelId);
   if (!m) return { ok: false, error: "Hepsiburada kanalı bulunamadı." };
-  const msc = await getMasterStockCard(m.tid, mscId);
+  let msc = await getMasterStockCard(m.tid, mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
   const merchantSku = s.merchantSku.trim().toLocaleUpperCase("tr").replace(/\s+/g, "");
   if (!merchantSku) return { ok: false, error: "Stok kodu (merchantSku) zorunlu." };
@@ -89,10 +90,24 @@ export async function publishToHepsiburada(mscId: string, channelId: string, s: 
   const images = (msc.images ?? []).filter(Boolean).slice(0, 10);
   if (images.length === 0) return { ok: false, error: "En az 1 ürün görseli gerekli (MSC formundan ekleyin)." };
 
+  // Stok düzenleme CAS'i uzak yazımdan önce tamamlanır; değişmeyen sayaç geri yazılmaz.
+  try {
+    await upsertPublication(m.tid, {
+      mscId, channelId, externalSku: merchantSku, categoryId: s.categoryId, categoryName: s.categoryName,
+      brandName: s.brand.trim(), manualStock: s.manualStock, expectedManualStock: s.expectedManualStock,
+      mpMaxStock: s.maxStock ?? null, mpMarkupPct: s.markupPct != null ? String(s.markupPct) : null,
+    });
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Yayın ayarları kaydedilemedi." };
+  }
+  // Önce yayın damgası, sonra kart: yeni damga ile eski kart stoğu eşleşmesin.
+  const pub = await getPublication(m.tid, mscId, channelId);
+  msc = await getMasterStockCard(m.tid, mscId);
+  if (!msc || !pub) return { ok: false, error: "Ürün veya yayın kaydı bulunamadı." };
   const vat = parseFloat(msc.vatRate ?? "") || 0;
-  const price = marketplaceSalePrice(msc, s.markupPct); // KDV dahil + marj (sayı)
+  const price = marketplaceSalePrice(msc, s.markupPct);
   if (!(price > 0)) return { ok: false, error: "Satış fiyatı hesaplanamadı — kart maliyet/fiyat alanlarını kontrol edin." };
-  const stock = marketplaceQuantity(msc, s.manualStock, s.maxStock);
+  const stock = marketplaceQuantity(msc, pub.manualStock, s.maxStock);
 
   const r = await hbImportProduct(m.c, {
     categoryId: s.categoryId,
@@ -112,16 +127,8 @@ export async function publishToHepsiburada(mscId: string, channelId: string, s: 
   });
   if (!r.ok) return { ok: false, error: r.error };
 
-  await upsertPublication(m.tid, {
-    mscId, channelId,
-    externalSku: merchantSku, // HB listing anahtarı merchantSku
-    categoryId: s.categoryId, categoryName: s.categoryName,
-    brandName: s.brand.trim(),
-    manualStock: s.manualStock,
-    mpMaxStock: s.maxStock ?? null,
-    mpMarkupPct: s.markupPct != null ? String(s.markupPct) : null,
-    mpBatchId: r.trackingId ?? null,
-  });
+  await upsertPublication(m.tid, { mscId, channelId, mpBatchId: r.trackingId ?? null });
+  await completePublicationSync(m.tid, pub.id, pub.pendingAt ?? null, null, null, { keepPending: true });
   await insertSyncLogs(m.tid, [{ channelId, mscId, sku: merchantSku, action: "publish", salePrice: price, quantity: stock, batchId: r.trackingId ?? null, source: "publish" }]).catch(() => {});
   return { ok: true, trackingId: r.trackingId };
 }
@@ -145,16 +152,21 @@ export async function checkHbStatus(mscId: string, channelId: string): Promise<{
 export async function linkHepsiburadaProduct(mscId: string, channelId: string, merchantSku: string): Promise<{ ok: boolean; trackingId?: string; error?: string }> {
   const m = await creds(channelId);
   if (!m) return { ok: false, error: "Hepsiburada kanalı bulunamadı." };
-  const msc = await getMasterStockCard(m.tid, mscId);
+  let msc = await getMasterStockCard(m.tid, mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
   const sku = merchantSku.trim().toLocaleUpperCase("tr").replace(/\s+/g, "");
   if (!sku) return { ok: false, error: "Stok kodu (merchantSku) gerekli." };
+  await upsertPublication(m.tid, { mscId, channelId, externalSku: sku });
+  const pub = await getPublication(m.tid, mscId, channelId);
+  msc = await getMasterStockCard(m.tid, mscId);
+  if (!msc || !pub) return { ok: false, error: "Ürün veya yayın kaydı bulunamadı." };
   const barcode = (msc.barcode ?? "").trim();
-  const price = marketplaceSalePrice(msc, 0);
-  const stock = marketplaceQuantity(msc, 0, null);
+  const price = marketplaceSalePrice(msc, pub.mpMarkupPct);
+  const stock = marketplaceQuantity(msc, pub.manualStock, pub.mpMaxStock);
   const r = await hbFastListing(m.c, { merchantSku: sku, productName: msc.name, barcode: barcode || undefined, stock, price });
   if (!r.ok) return { ok: false, error: r.error };
-  await upsertPublication(m.tid, { mscId, channelId, externalSku: sku, mpBatchId: r.trackingId ?? null });
+  await upsertPublication(m.tid, { mscId, channelId, mpBatchId: r.trackingId ?? null });
+  await completePublicationSync(m.tid, pub.id, pub.pendingAt ?? null, null, null, { keepPending: true });
   await insertSyncLogs(m.tid, [{ channelId, mscId, sku, action: "link", salePrice: price, quantity: stock, batchId: r.trackingId ?? null, source: "publish", note: "Hızlı listeleme (fastlisting)" }]).catch(() => {});
   return { ok: true, trackingId: r.trackingId };
 }

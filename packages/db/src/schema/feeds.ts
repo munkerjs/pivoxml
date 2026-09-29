@@ -281,6 +281,7 @@ export const masterStockCards = pgTable("master_stock_cards", {
   vatRate: numeric("vat_rate", { precision: 6, scale: 2 }),
   saleCurrency: text("sale_currency").notNull().default("TRY"),
   // Stok & Sipariş
+  manualStockStartedAt: timestamp("manual_stock_started_at", { withTimezone: true }).notNull().defaultNow(),
   askPriceWhenOutOfStock: boolean("ask_price_when_out_of_stock").notNull().default(false),
   stock: integer("stock").notNull().default(0),
   minStock: integer("min_stock"),

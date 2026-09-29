@@ -292,7 +292,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       discount1: num(f.d1), discount2: num(f.d2), discount3: num(f.d3), discount4: num(f.d4), discount5: num(f.d5),
       supplierMargin: num(supplierMargin), marginValue: num(f.marginValue), marginType: f.marginType, vatRate: num(f.vatRate), saleCurrency: f.saleCurrency,
       askPriceWhenOutOfStock: f.askPriceWhenOutOfStock,
-      stock: parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
+      stock: (parseInt(f.stock) || 0) === (msc.stock ?? 0) ? undefined : parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
       deliveryDays: f.deliveryDays ? parseInt(f.deliveryDays) : null,
@@ -300,7 +300,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       metaTitle: num(f.metaTitle), metaDescription: num(f.metaDescription), metaKeywords: keywords, sefUrl: num(f.sefUrl), lockedFields: locked, customValues,
     };
     try {
-      const res = await updateMsc(msc.id, patch);
+      const res = await updateMsc(msc.id, patch, msc.stock ?? 0);
       if (res.ok) {
         toast.success("Ürün güncellendi");
         // Değişiklikler (fiyat/marj + içerik/SEO/görsel…) → yayındaki sitelerde seçili TÜM alanları güncelle.

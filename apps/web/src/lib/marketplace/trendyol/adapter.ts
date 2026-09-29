@@ -166,6 +166,7 @@ export const trendyolAdapter: MarketplaceAdapter = {
       lines: ((o.lines ?? []) as any[]).map((l) => ({
         productName: String(l.productName ?? ""),
         barcode: l.barcode ? String(l.barcode) : null,
+        externalStockCode: l.barcode ? String(l.barcode) : null,
         quantity: Number(l.quantity ?? 0),
         price: Number(l.price ?? l.amount ?? 0),
       })),

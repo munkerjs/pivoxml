@@ -44,9 +44,9 @@ export default async function RuleDetailPage({ params }: { params: Promise<{ id:
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>A/B Testi</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Çevrimdışı Kural Testi</CardTitle></CardHeader>
         <CardContent>
-          <p className="mb-3 text-sm text-muted-foreground">Bir eşleştirme değeri (barkod/SKU) girip kuralların bu ürünü çekip çekmeyeceğini test edin. (matchValue alan eşlemesi gereklidir.)</p>
+          <p className="mb-3 text-sm text-muted-foreground">Kayıtlı örneklerden ürün seçin veya barkod/SKU ile arayın. Bu test yalnız kural eşleşmesini gösterir; diğer içe aktarma kontrolleri ayrıca uygulanır.</p>
           <ABTest feedId={id} />
         </CardContent>
       </Card>

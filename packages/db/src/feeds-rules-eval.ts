@@ -1,3 +1,5 @@
+import { combineValues } from "./feeds-transforms";
+
 export const OPERATORS = [
   { key: "eq", label: "Eşittir" },
   { key: "neq", label: "Eşit Değil" },
@@ -45,9 +47,30 @@ const num = (v: string) => {
   return isFinite(n) ? n : 0;
 };
 
+/** Eksik/bozuk sayılar sıfır değildir. Adet/para için eşleme motorunun ayrıştırıcısı kullanılır. */
+function ruleNumber(value: string): number | null {
+  const cleaned = (value ?? "").trim().replace(/^(?:TRY|TRL|TL|USD|EUR|GBP|[₺$€£])\s*/i, "").replace(/\s*(?:TRY|TRL|TL|USD|EUR|GBP|[₺$€£])$/i, "").trim();
+  if (!/^-?\d+(?:[.,]\d+)*$/.test(cleaned)) return null;
+  const result = Number(combineValues([cleaned], "sum", "", true));
+  return Number.isFinite(result) ? result : null;
+}
+
+const isNumericOperator = (op: OperatorKey) => ["gt", "lt", "gte", "lte"].includes(op);
+function compareNumbers(left: number | null, op: OperatorKey, right: number | null): boolean {
+  if (left === null || right === null) return false;
+  switch (op) {
+    case "gt": return left > right;
+    case "lt": return left < right;
+    case "gte": return left >= right;
+    case "lte": return left <= right;
+    default: return false;
+  }
+}
+
 export function evaluateOperator(left: string, op: OperatorKey, right: string): boolean {
   const l = left ?? "";
   const r = right ?? "";
+  if (isNumericOperator(op)) return compareNumbers(ruleNumber(l), op, ruleNumber(r));
   switch (op) {
     case "eq": return l === r;
     case "neq": return l !== r;
@@ -55,10 +78,6 @@ export function evaluateOperator(left: string, op: OperatorKey, right: string): 
     case "not_contains": return !l.includes(r);
     case "starts_with": return l.startsWith(r);
     case "ends_with": return l.endsWith(r);
-    case "gt": return num(l) > num(r);
-    case "lt": return num(l) < num(r);
-    case "gte": return num(l) >= num(r);
-    case "lte": return num(l) <= num(r);
     case "empty": return l.trim() === "";
     case "not_empty": return l.trim() !== "";
     case "in_list": return r.split(",").map((s) => s.trim()).includes(l.trim());
@@ -67,12 +86,53 @@ export function evaluateOperator(left: string, op: OperatorKey, right: string): 
   }
 }
 
-export interface RuleCondition { sourcePath: string; operator: OperatorKey; compareValue: string }
+export interface RuleCondition { sourcePath: string; operator: OperatorKey; compareValue: string | null }
+
+export interface RuleConditionEvaluation {
+  sourcePath: string;
+  operator: OperatorKey;
+  compareValue: string;
+  components: { path: string; value: string; numericValue: number | null }[];
+  value: string;
+  matched: boolean;
+  error?: string;
+}
+
+/** Yalnız + ile en fazla 32 XML yolu toplanabilir. Tam anahtar varsa önceliklidir; eval kullanılmaz. */
+export function evaluateRuleCondition(condition: RuleCondition, getValue: (path: string) => string): RuleConditionEvaluation {
+  const { sourcePath, operator } = condition;
+  const compareValue = condition.compareValue ?? "";
+  const exact = getValue(sourcePath) ?? "";
+  const isSum = exact === "" && sourcePath.includes("+");
+  const paths = isSum ? sourcePath.slice(0, 2049).split("+").map((p) => p.trim()) : [sourcePath];
+  if (isSum && (sourcePath.length > 2048 || paths.length > 32 || paths.some((p) => !p || /[\s()*]/.test(p)))) {
+    return { sourcePath, operator, compareValue, components: [], value: "", matched: false,
+      error: "Geçersiz toplam ifadesi: + ile ayrılmış en fazla 32 XML yolu kullanın." };
+  }
+  const components = paths.map((path) => {
+    const value = getValue(path) ?? "";
+    return { path, value, numericValue: ruleNumber(value) };
+  });
+  let error: string | undefined;
+  if (isSum || isNumericOperator(operator)) {
+    const invalid = components.filter((c) => c.numericValue === null);
+    if (invalid.length) error = `Eksik veya sayısal olmayan alan: ${invalid.map((c) => c.path).join(", ")}`;
+  }
+  // Ham değerler eşlemedeki sum ayrıştırıcısından geçer. Sonuç tekrar binlik-ayraç sezgisine sokulmaz.
+  const value = isSum && !error ? combineValues(components.map((c) => c.value), "sum", "", true) : exact;
+  const numericValue = isSum ? Number(value) : components[0]?.numericValue ?? null;
+  if (!error && isSum && !Number.isFinite(numericValue)) error = "Toplam sonlu bir sayı değil.";
+  if (!error && isNumericOperator(operator) && ruleNumber(compareValue) === null) error = "Karşılaştırma değeri geçerli bir sayı değil.";
+  const matched = !error && (isNumericOperator(operator)
+    ? compareNumbers(numericValue, operator, ruleNumber(compareValue))
+    : evaluateOperator(value, operator, compareValue));
+  return { sourcePath, operator, compareValue, components, value, matched, ...(error ? { error } : {}) };
+}
 
 /** Koşulları AND/OR mantığıyla değerlendirir. Koşul yoksa eşleşir (true). */
 export function ruleMatches(conditions: RuleCondition[], logic: ConditionLogic, getValue: (path: string) => string): boolean {
   if (conditions.length === 0) return true;
-  const results = conditions.map((c) => evaluateOperator(getValue(c.sourcePath), c.operator, c.compareValue ?? ""));
+  const results = conditions.map((c) => evaluateRuleCondition(c, getValue).matched);
   return logic === "or" ? results.some(Boolean) : results.every(Boolean);
 }
 

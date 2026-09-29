@@ -320,11 +320,12 @@ export async function fetchMscIdsAll(filters: MscFilters, search?: string): Prom
   return { ids, capped: ids.length >= 50_000 };
 }
 
-export async function updateMsc(id: string, patch: Partial<MscInput>): Promise<{ ok: boolean; error?: string }> {
+export async function updateMsc(id: string, patch: Partial<MscInput>, expectedStock?: number): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const before = await _getMscForAudit(tid, id); // audit diff'i için eski hali oku
-  await updateMasterStockCard(tid, id, patch);
+  try { await updateMasterStockCard(tid, id, patch, expectedStock); }
+  catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ürün kaydedilemedi." }; }
   // Değişiklik Geçmişi (best-effort — kaydetme akışını bloklamaz).
   try {
     if (before) {
@@ -408,7 +409,7 @@ export async function listPublishTargets(): Promise<{ id: string; name: string; 
 
 const BULK_PUBLISH_DEFAULTS: PublishSettings = {
   taxClass: "", brandId: null, brandName: null, categoryId: null, categoryName: null,
-  manualStock: 0, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
+  manualStock: undefined, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
   externalSku: null, quantityUnitId: null, taxCategoryId: null, updateFields: null,
 };
 

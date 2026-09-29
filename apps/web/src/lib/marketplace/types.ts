@@ -20,7 +20,7 @@ export interface MpProduct {
   statusLabel?: string | null;      // sağlayıcı durum etiketi (İncelenecek/Eşleşen/Satışa Hazır…) — varsa gösterilir
 }
 
-export interface MpOrderLine { productName: string; barcode: string | null; quantity: number; price: number }
+export interface MpOrderLine { externalStockCode?: string | null; productName: string; barcode: string | null; quantity: number; price: number }
 export interface MpOrder {
   id: string; orderNumber: string; status: string; orderDate: Date | null;
   customer: string; totalPrice: number; currency: string;

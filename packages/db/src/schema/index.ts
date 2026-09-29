@@ -26,3 +26,4 @@ export * from "./order-automations";
 export * from "./order-shipments";
 export * from "./product-analysis-runs";
 export * from './seo';
+export * from "./manual-stock";

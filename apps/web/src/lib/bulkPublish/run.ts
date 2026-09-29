@@ -9,7 +9,7 @@ import type { PublishSettings } from "../msc/publishTypes";
 // "use server" olduğu için worker'a import edilemez → burada yeniden tanımlı (TEK literal, davranış aynı).
 const BULK_DEFAULTS: PublishSettings = {
   taxClass: "", brandId: null, brandName: null, categoryId: null, categoryName: null,
-  manualStock: 0, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
+  manualStock: undefined, featured: false, saleEnabled: false, salePercent: "", saleFrom: "", saleTo: "",
   externalSku: null, quantityUnitId: null, taxCategoryId: null, updateFields: null,
 };
 

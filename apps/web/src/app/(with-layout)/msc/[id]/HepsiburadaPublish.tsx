@@ -111,7 +111,8 @@ export function HepsiburadaPublish({ mscId, channelId, existing, onDone, onBack 
       warrantyMonths: parseInt(warranty, 10) || 0,
       variantGroupId: variantGroupId.trim(),
       markupPct: parseFloat(markup.replace(",", ".")) || 0,
-      manualStock: parseInt(manualStock, 10) || 0,
+      manualStock: existing && (parseInt(manualStock, 10) || 0) === existing.manualStock ? undefined : parseInt(manualStock, 10) || 0,
+      expectedManualStock: existing?.manualStock,
       maxStock: maxStock.trim() ? parseInt(maxStock, 10) || 0 : null,
       attributes,
     });

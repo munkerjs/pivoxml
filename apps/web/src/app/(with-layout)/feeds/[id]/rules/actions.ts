@@ -4,12 +4,11 @@ import { redirect } from "next/navigation";
 import {
   createRule, updateRule, deleteRules as dbDeleteRules,
   createCondition, deleteConditions as dbDeleteConds,
-  getRulesWithConditions, listMappings, ruleMatches,
+  getRulesWithConditions, listMappings, ruleMatches, getFeedSampleCache, evaluateRuleCondition,
+  type RuleConditionEvaluation, type FeedSampleCache,
   type ActionType, type ConditionLogic, type OperatorKey,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { fetchFeedSampleForFeed } from "../../xmlActions";
-import type { ParsedProduct } from "@/lib/feeds/xml";
 
 export async function saveRule(feedId: string, formData: FormData): Promise<void> {
   const tid = await currentTenantId();
@@ -64,31 +63,67 @@ export async function removeCondition(feedId: string, ruleId: string, id: string
   revalidatePath(`/feeds/${feedId}/rules/${ruleId}`);
 }
 
+interface CacheInfo { cachedAt: string | null; stale: boolean }
+export interface RuleTestSamples extends CacheInfo {
+  samples: { index: number; label: string }[];
+  error?: string;
+}
 export interface AbResult {
   found: boolean;
   included?: boolean;
-  results?: { name: string; matched: boolean; actionType: string }[];
+  cachedAt?: string | null;
+  stale?: boolean;
+  results?: { name: string; matched: boolean; actionType: string; conditions: RuleConditionEvaluation[] }[];
   error?: string;
 }
+const NO_CACHE = "Kayıtlı örnek önbellek bulunamadı. Çevrimdışı test yapılamıyor; tedarikçiye istek gönderilmedi.";
+const getVal = (product: FeedSampleCache["products"][number], path: string) => product.fields.find((f) => f.path === path)?.value ?? "";
+const cacheInfo = (cachedAt: Date | null): CacheInfo => ({
+  cachedAt: cachedAt?.toISOString() ?? null,
+  stale: !cachedAt || Date.now() - cachedAt.getTime() >= 30 * 60 * 1000,
+});
 
-export async function abTestRules(feedId: string, matchValue: string): Promise<AbResult> {
+/** Yalnız veritabanındaki örnek; süresi dolsa bile XML indirilmez. */
+export async function listRuleTestSamples(feedId: string): Promise<RuleTestSamples> {
+  const tid = await currentTenantId();
+  if (!tid) return { samples: [], cachedAt: null, stale: true, error: "Oturum bulunamadı." };
+  const { cache, cachedAt } = await getFeedSampleCache(tid, feedId);
+  const info = cacheInfo(cachedAt);
+  if (!cache?.products.length) return { ...info, samples: [], error: NO_CACHE };
+  const mappings = await listMappings(tid, feedId);
+  const skuPath = mappings.find((m) => m.targetField === "matchValue")?.sourcePath;
+  const namePath = mappings.find((m) => m.targetField === "name")?.sourcePath;
+  return { ...info, samples: cache.products.map((product, index) => ({
+    index,
+    label: [skuPath ? getVal(product, skuPath) : "", namePath ? getVal(product, namePath) : ""].filter(Boolean).join(" — ") || `Örnek ürün ${index + 1}`,
+  })) };
+}
+
+export async function abTestRules(feedId: string, matchValue: string, sampleIndex?: number): Promise<AbResult> {
   const tid = await currentTenantId();
   if (!tid) return { found: false, error: "Oturum bulunamadı." };
-  if (!matchValue.trim()) return { found: false, error: "Bir eşleştirme değeri girin." };
-  const sample = await fetchFeedSampleForFeed(feedId);
-  if (!sample.ok || !sample.products) return { found: false, error: sample.error ?? "XML alınamadı." };
-  const mappings = await listMappings(tid, feedId);
-  const mvMap = mappings.find((m) => m.targetField === "matchValue");
-  if (!mvMap || !mvMap.sourcePath) return { found: false, error: "matchValue eşlemesi tanımlı değil (Alan Eşleştirmeleri)." };
-  const getVal = (product: ParsedProduct, path: string) => product.fields.find((f) => f.path === path)?.value ?? "";
-  const product = sample.products.find((p) => getVal(p, mvMap.sourcePath) === matchValue.trim());
-  if (!product) return { found: false, error: "Bu değere sahip ürün örnek veride bulunamadı." };
+  const { cache, cachedAt } = await getFeedSampleCache(tid, feedId);
+  const info = cacheInfo(cachedAt);
+  if (!cache?.products.length) return { ...info, found: false, error: NO_CACHE };
+  let product: FeedSampleCache["products"][number] | undefined;
+  if (sampleIndex !== undefined) {
+    if (Number.isInteger(sampleIndex) && sampleIndex >= 0) product = cache.products[sampleIndex];
+  } else {
+    if (!matchValue.trim()) return { ...info, found: false, error: "Önbellekten bir ürün seçin veya eşleştirme değeri girin." };
+    const mappings = await listMappings(tid, feedId);
+    const mvMap = mappings.find((m) => m.targetField === "matchValue");
+    if (!mvMap?.sourcePath) return { ...info, found: false, error: "matchValue eşlemesi tanımlı değil. Önbellek listesinden ürün seçebilirsiniz." };
+    product = cache.products.find((p) => getVal(p, mvMap.sourcePath) === matchValue.trim());
+  }
+  if (!product) return { ...info, found: false, error: "Bu ürün kayıtlı örnek önbellekte bulunamadı." };
+  const selected = product;
   const rules = (await getRulesWithConditions(tid, feedId)).filter((r) => r.isActive);
   const results = rules.map((r) => ({
     name: r.name,
-    matched: ruleMatches(r.conditions, r.conditionLogic, (path) => getVal(product, path)),
+    matched: ruleMatches(r.conditions, r.conditionLogic, (path) => getVal(selected, path)),
     actionType: r.actionType,
+    conditions: r.conditions.map((c) => evaluateRuleCondition(c, (path) => getVal(selected, path))),
   }));
   const included = !results.some((r) => r.actionType === "skip" && r.matched);
-  return { found: true, included, results };
+  return { ...info, found: true, included, results };
 }

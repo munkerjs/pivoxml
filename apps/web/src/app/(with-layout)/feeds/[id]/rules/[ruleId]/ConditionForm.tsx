@@ -16,11 +16,12 @@ export function ConditionForm({ feedId, ruleId, operators, onDone }: {
     <form action={async (fd) => { setSaving(true); await saveCondition(feedId, ruleId, fd); setSaving(false); setSourcePath(""); onDone?.(); }} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5 sm:col-span-3">
-          <Label className="flex items-center">XML Kaynak Yolu<InfoTip text="Koşulun bakacağı XML düğümü. Sağdaki 'XML'den Getir' ile ağaçtan seçebilirsiniz." /></Label>
+          <Label className="flex items-center">XML Kaynak Yolu<InfoTip text="Tek XML yolu veya + ile ayrılmış yolların toplamı (ör. Stok + StokBalgat + StokMacun). Eksik ya da sayısal olmayan değerler sayısal koşulu sağlamaz. Sağdaki 'XML'den Getir' ile ağaçtan seçebilirsiniz." /></Label>
           <div className="flex items-end gap-2">
-            <Input name="sourcePath" value={sourcePath} onChange={(e) => setSourcePath(e.target.value)} placeholder="ör. Product.Stock" className="flex-1" />
+            <Input name="sourcePath" value={sourcePath} onChange={(e) => setSourcePath(e.target.value)} placeholder="ör. Stok + StokBalgat + StokMacun" className="flex-1" />
             <XmlExplorer feedId={feedId} onPick={setSourcePath} />
           </div>
+          <p className="text-xs text-muted-foreground">“XML’den Getir” tedarikçiye istek gönderebilir. Çevrimdışı test için aşağıdaki kayıtlı örnekleri kullanın.</p>
         </div>
         <div className="space-y-1.5">
           <Label className="flex items-center">Operatör<InfoTip text="Karşılaştırma türü (ör. eşittir, büyüktür, içerir)." /></Label>

@@ -6,7 +6,7 @@
 // yolu). Değişen tek şey: tid parametre, kanal SmartStore/pazaryeri ise reddet (bulk yalnız WooCommerce).
 import {
   getChannelCredentials, getChannel, getMasterStockCard, getFeedProduct, listCustomFields, getSupplier,
-  upsertPublication, getPublication, setPublicationResult, bumpPublicationSyncAttempt, listActivePricingRules, insertSyncLogs,
+  upsertPublication, getPublication, setPublicationResult, completePublicationSync, bumpPublicationSyncAttempt, listActivePricingRules, insertSyncLogs,
   type ChannelCredentials, type MscRow,
 } from "@velocity/db";
 import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
@@ -54,19 +54,26 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   const c = await getChannelCredentials(tid, channelId);
   if (!c) return { ok: false, error: "Site bulunamadı." };
   if (c.type === "smartstore" || isMarketplace(c.type)) return { ok: false, error: "Bu çekirdek yalnız WooCommerce içindir." };
-  const msc = await getMasterStockCard(tid, mscId);
+  let msc = await getMasterStockCard(tid, mscId);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
 
   // Ayarları kaydet.
-  await upsertPublication(tid, {
-    mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
-    categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, featured: s.featured,
-    externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
-    updateFields: s.updateFields ?? null,
-    saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
-    saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null,
-  });
+  try {
+    await upsertPublication(tid, {
+      mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
+      categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, featured: s.featured,
+      externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
+      updateFields: s.updateFields ?? null,
+      saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
+      saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null,
+    });
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Yayın ayarları kaydedilemedi." };
+  }
   const pub = await getPublication(tid, mscId, channelId);
+  // Sipariş stok + damgayı atomik değiştirir: stok mutlaka damgadan sonra okunmalı.
+  msc = await getMasterStockCard(tid, mscId);
+  if (!msc) return { ok: false, error: "Ürün bulunamadı." };
 
   // Fiyat (kanal "KDV dahil" ise KDV'li) + stok toplamı — ortak çekirdek.
   // Ek Kargo Ücreti fiyata DAHİL edilir (dropshipping kargo maliyeti satışa yansır; SmartStore ile simetrik).
@@ -74,7 +81,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   const regularExVat = channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
   const regularVat = parseFloat(msc.vatRate ?? "") || 0;
   const regular = c.pricesTaxInclusive ? regularExVat * (1 + regularVat / 100) : regularExVat;
-  const totalStock = channelStock(msc, s.manualStock);
+  const totalStock = channelStock(msc, pub?.manualStock);
 
   const existingId = pub?.wooProductId ?? null;
   // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
@@ -229,6 +236,18 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     // Galeri gönderildiyse yeni medya id'lerini sakla; gönderilmediyse eskiyi koru.
     const storedMediaIds = imagesSent ? newMediaIds : (pub?.mediaIds ?? []);
     if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
+    if (pub && want("stock")) {
+      const appliedStock = j.stock_quantity == null ? NaN : Number(j.stock_quantity);
+      const stockVerified = Number.isFinite(appliedStock) && appliedStock === totalStock;
+      // İçerik işaretlerini burada temizleme. Eski yanıt ya da doğrulanamayan stok,
+      // last_synced değerini geçersiz kılıp sonraki drain turunda güncel stoğu gönderir.
+      await completePublicationSync(tid, pub.id, stockVerified ? (pub.pendingAt ?? null) : null, null, totalStock, { keepPending: true });
+      if (!stockVerified) {
+        await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true });
+        await insertSyncLogs(tid, [{ channelId, mscId: msc.id, sku: msc.sku ?? String(j.id ?? ""), action: "error", source: "publish", note: `Woo stok doğrulanamadı: gönderilen ${totalStock}, yanıtta ${String(j.stock_quantity ?? "yok")} — yeniden denenecek` }]).catch(() => {});
+        return { ok: false, error: "Ürün kaydedildi ancak stok sitede doğrulanamadı; yeniden senkronlanacak." };
+      }
+    }
     if ((msc.askPriceWhenOutOfStock || (pub?.pendingFields ?? []).includes("askPriceWhenOutOfStock")) &&
       (!Array.isArray(j.meta_data) || !j.meta_data.some((m: { key: string; value: unknown }) => m.key === "_vst_ask_price_when_out_of_stock" && m.value === (msc.askPriceWhenOutOfStock ? "yes" : "no")))) {
       if (pub) await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true, pendingField: "askPriceWhenOutOfStock" });
