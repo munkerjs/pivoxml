@@ -93,10 +93,12 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
   const [tab, setTab] = React.useState(initialTab);
   const [orphanBusy, setOrphanBusy] = React.useState(false);
   const [syncingAll, setSyncingAll] = React.useState(false);
+  const [syncHelpOpen, setSyncHelpOpen] = React.useState(false);
+  const syncHelpId = React.useId();
   const runSyncAll = async () => {
     if (!(await confirmDialog({
       title: `${channel.name}: tüm yayınları yeniden gönder`,
-      text: "Bu SİTEYE yayınlanmış TÜM ürünlerin güncel fiyat/stoğu — DEĞİŞMESE bile — ZORLA yeniden gönderilecek (emin olmak / toplu düzeltme için). Arka planda çalışır; çok ürün varsa saatler sürebilir. NOT: WooCommerce'de Import WP gibi fiyat yazan başka bir eklenti açıksa gönderdiğimiz fiyatı yine ezebilir. Başlatılsın mı?",
+      text: "Yalnız bu sitedeki bağlı yayınlar, PivoXML’de kayıtlı fiyat/stok ve yayın ayarlarıyla değişiklik olmasa da yeniden senkronlanır. İzin verilen bekleyen içerik güncellemeleri de gönderilebilir. Tedarikçi XML’i okunmaz; feed kuralları yeniden çalıştırılmaz. Sitede elle değiştirdiğiniz fiyat/stok, senkronu açıksa paneldeki değerlerle değişebilir. İşlem siteye çok sayıda istek gönderebilir ve uzun sürebilir. İlerlemeyi Güncelleme Sırası sekmesinden izleyebilirsiniz. Başlatılsın mı?",
       confirmText: "Evet, başlat",
     }))) return;
     setSyncingAll(true);
@@ -142,10 +144,21 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <a href={channel.storeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:underline">{channel.storeUrl} <ExternalLink className="size-3" /></a>
           </div>
         </div>
-        <Button size="sm" variant="outline" onClick={runSyncAll} disabled={syncingAll || orphanBusy} title="Bu sitedeki tüm ürünlerin fiyat/stoğunu zorla yeniden gönder">
-          {syncingAll ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <RefreshCw className="mr-1.5 size-4" />}
-          Tüm Yayınları Yeniden Gönder
-        </Button>
+        <div className="relative" onMouseEnter={() => setSyncHelpOpen(true)} onMouseLeave={() => setSyncHelpOpen(false)}
+          onFocus={() => setSyncHelpOpen(true)} onBlur={() => setSyncHelpOpen(false)}
+          onKeyDown={event => { if (event.key === "Escape") setSyncHelpOpen(false); }}
+          tabIndex={syncingAll || orphanBusy ? 0 : undefined} aria-describedby={syncHelpOpen ? syncHelpId : undefined}>
+          <Button size="sm" variant="outline" onClick={runSyncAll} disabled={syncingAll || orphanBusy} aria-describedby={syncHelpOpen ? syncHelpId : undefined}>
+            {syncingAll ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <RefreshCw className="mr-1.5 size-4" />}
+            Tüm Yayınları Yeniden Gönder
+          </Button>
+          {syncHelpOpen && <div id={syncHelpId} role="tooltip" className="absolute right-0 top-full z-50 w-80 max-w-[calc(100vw-2rem)] rounded-md border bg-popover p-3 text-sm text-popover-foreground shadow-md">
+            <p className="font-medium">Değişiklik olmasa da kayıtlı yayınları bu siteye yeniden gönderir.</p>
+            <p className="mt-2">Yayın ayarlarına göre fiyat/stok ve izin verilen bekleyen içerik güncellemeleri gönderilir. Sitedeki manuel fiyat/stok değişikliklerinin üzerine yazabilir.</p>
+            <p className="mt-2"><strong>XML’i okumaz, feed kurallarını çalıştırmaz.</strong> Tedarikçi XML kotasını tüketmez; siteye istek gönderir.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Çok ürün varsa uzun sürebilir. Güncelleme Sırası sekmesinden izleyebilirsiniz. Kapatmak için Esc.</p>
+          </div>}
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={value => { if (!orphanBusy) setTab(value); }}>

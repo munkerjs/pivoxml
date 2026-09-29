@@ -426,6 +426,7 @@ export interface MscInput {
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
+  exhaustedManualStock?: { shared: boolean; channels: { id: string; name: string }[] };
   prevListPrice?: string | null; // kaynak feed ürününün bir önceki okunan fiyatı (fiyat düştü/arttı göstergesi için)
   priceStrategy: "cheapest" | "primary" | "manual"; stockStrategy: "sum" | "price_source" | "max"; // çoklu tedarikçi kaynak stratejisi
   repricePrice: string | null; // scraper motorunun hesapladığı repriced KDV-hariç satış fiyatı (min marj ile taban sınırlı)
@@ -768,6 +769,8 @@ export interface MscFilters {
   noVat?: boolean; noCategory?: boolean; noBarcode?: boolean;
   /** Hazır Filtreler (eksik/boş veri): marka · birim · stok kodu · liste fiyatı 0 · stok 0. */
   noBrand?: boolean; noUnit?: boolean; noSku?: boolean; noPrice?: boolean; noStock?: boolean;
+  /** Ortak manuel stoğu veya daha önce tüketilmiş site ek stoğu biten kartlar. */
+  exhaustedManualStock?: boolean;
   /** Yalnız son okumada tedarikçi fiyatı DÜŞEN ürünler (feed geçmişine göre). @deprecated priceChange kullan */
   priceDrop?: boolean;
   /** Tedarikçi fiyat değişim yönü (feed geçmişine göre): drop=düşen, rise=artan, any=değişen. */
@@ -886,6 +889,12 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.noSku) conds.push(sql`coalesce(trim(${c.sku}), '') = ''`);
   if (f.noPrice) conds.push(sql`coalesce(nullif(trim(${c.listPrice}::text), ''), '0')::numeric = 0`);
   if (f.noStock) conds.push(sql`coalesce(${c.stock}, 0) <= 0`);
+  if (f.exhaustedManualStock) {
+    const channel = f.channelId ? sql`and ep.channel_id = ${f.channelId}::uuid` : sql``;
+    conds.push(sql`(((${c.feedId} is null or ${c.lockedFields} @> '["stock"]'::jsonb) and ${c.stock} <= 0)
+      or exists (select 1 from msc_publications ep where ep.msc_id = ${c.id}
+        and ep.manual_stock <= 0 and ep.manual_stock_exhausted_at is not null ${channel}))`);
+  }
   if (f.priceDrop) conds.push(sql`${c.listPrice} < ${prevPrice}`);
   if (f.priceChange === "drop") conds.push(sql`${c.listPrice} < ${prevPrice}`);
   if (f.priceChange === "rise") conds.push(sql`${c.listPrice} > ${prevPrice}`);
@@ -973,7 +982,28 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
       // Kaynak feed ürününün EN SON FARKLI fiyatı (mevcut list_price'tan farklı en yeni kayıt) → grid'de düştü/arttı göstergesi. Filtreyle aynı mantık.
       prevListPrice: sql<string | null>`(select h.price::text from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id and h.price is distinct from ${c.listPrice} order by h.recorded_at desc limit 1)`,
     }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
-    return { rows: rows as unknown as MscRow[], total };
+    const result = rows as unknown as MscRow[];
+    if (q.filters?.exhaustedManualStock && result.length) {
+      const p = schema.mscPublications, ch = schema.channels;
+      // Yalnız görünen sayfa için tek toplu sorgu; tenant kapsamı aynı işlemde korunur.
+      const exhausted = await tx.select({ mscId: p.mscId, id: ch.id, name: ch.name })
+        .from(p).innerJoin(ch, eq(ch.id, p.channelId))
+        .where(and(inArray(p.mscId, result.map((row) => row.id)),
+          sql`${p.manualStock} <= 0`, sql`${p.manualStockExhaustedAt} is not null`,
+          q.filters.channelId ? eq(p.channelId, q.filters.channelId) : undefined))
+        .orderBy(asc(ch.name), asc(ch.id));
+      const channelsByMsc = new Map<string, { id: string; name: string }[]>();
+      for (const { mscId, id, name } of exhausted) {
+        const channels = channelsByMsc.get(mscId) ?? [];
+        channels.push({ id, name });
+        channelsByMsc.set(mscId, channels);
+      }
+      for (const row of result) row.exhaustedManualStock = {
+        shared: (row.feedId == null || row.lockedFields.includes("stock")) && row.stock <= 0,
+        channels: channelsByMsc.get(row.id) ?? [],
+      };
+    }
+    return { rows: result, total };
   });
 }
 

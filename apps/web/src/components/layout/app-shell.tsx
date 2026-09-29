@@ -154,7 +154,8 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
   // Sipariş detayı bir siteye bağlıdır (/channels/[id]/orders/[orderId]) ama menüde "Siparişler" aktif kalsın.
   const orderDetail = /^\/channels\/[^/]+\/orders\//.test(pathname);
   const mscFrom = mscDetail ? searchParams?.get("from") : null;
-  const activeOverride = mscFrom === "sold" ? "/msc/sold"
+  const activeOverride = mscFrom === "manual-stock" ? "/reports/manual-stock"
+    : mscFrom === "sold" ? "/msc/sold"
     : mscFrom === "manual" ? "/msc/manual"
     : orderDetail ? "/channels/orders"
     : undefined;

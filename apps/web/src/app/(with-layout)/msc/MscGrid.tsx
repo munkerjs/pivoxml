@@ -111,7 +111,8 @@ const MP_TYPE_TAG: Record<string, string> = { woocommerce: "Site", smartstore: "
 
 export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSeed }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets; rules?: PrRule[]; shuffleSeed?: string }) {
   // Filtre hafızası: görünüm başına sessionStorage'da tut (ürün detayına girip geri gelince filtre unutulmasın).
-  const viewKey = baseFilter?.trashed === "yes" ? "trash" : baseFilter?.source === "manual" ? "manual" : baseFilter?.sold === "yes" ? "sold" : "pending";
+  const exhaustedManual = !!baseFilter?.exhaustedManualStock;
+  const viewKey = exhaustedManual ? "exhausted-manual" : baseFilter?.trashed === "yes" ? "trash" : baseFilter?.source === "manual" ? "manual" : baseFilter?.sold === "yes" ? "sold" : "pending";
   const STORE_KEY = `mscgrid:filters:${viewKey}`;
   const readStored = (): Draft => {
     if (typeof window === "undefined") return EMPTY;
@@ -159,7 +160,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   // Toplu işlemler — yalnız Manuel Ürünler görünümünde (çöp kutusunda değil).
   const manual = baseFilter?.source === "manual" && !trash;
   // İşlem Bekleyenler ana görünümü (satılmayan, manuel değil, çöp değil) → "Havuza Geri Gönder" seçimi.
-  const pending = !manual && !trash && baseFilter?.sold !== "yes";
+  const pending = !exhaustedManual && !manual && !trash && baseFilter?.sold !== "yes";
   const [selIds, setSelIds] = useState<string[]>([]);
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
@@ -357,9 +358,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     try { sessionStorage.removeItem(STORE_KEY); } catch { /* yok say */ }
     setReloadKey((k) => k + 1);
   };
-  const sold = baseFilter?.sold === "yes";
+  const sold = exhaustedManual || baseFilter?.sold === "yes";
   // Detay linkine hangi listeden gelindiği (?from) → menü aktifliği + "Geri" hedefi buna göre.
-  const detailSuffix = sold ? "?from=sold" : baseFilter?.source === "manual" ? "?from=manual" : "";
+  const detailSuffix = exhaustedManual ? "?from=manual-stock" : sold ? "?from=sold" : baseFilter?.source === "manual" ? "?from=manual" : "";
 
   const columns = useMemo<ColumnDef<MscRow, unknown>[]>(() => [
     { id: "image", header: "Görsel", enableSorting: false, cell: ({ row }) => {
@@ -425,13 +426,19 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       return <span className="whitespace-nowrap font-semibold" title="Kâr + fiyat kuralları + KDV sonrası, sitedeki satış fiyatı">{fmtTRY(inc)}</span>;
     } },
     { accessorKey: "stock", header: "Stok", cell: ({ getValue }) => (getValue() as number) ?? 0 },
+    ...(exhaustedManual ? [{ id: "exhaustedManualStock", header: "Tükenen Stok", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => (
+      <div className="flex max-w-xs flex-wrap gap-1">
+        {row.original.exhaustedManualStock?.shared && <Badge variant="destructive">Ortak manuel stok</Badge>}
+        {row.original.exhaustedManualStock?.channels.map(channel => <Badge variant="outline" key={channel.id}>Site ek stoğu: {channel.name}</Badge>)}
+      </div>
+    ) }] : []),
     { id: "channels", header: "Kanal Sayısı", enableSorting: false, cell: ({ row }) => {
       const n = row.original.publishedCount ?? 0;
       return n > 0 ? <Badge>{n}</Badge> : <span className="text-muted-foreground">—</span>;
     } },
     { id: "published", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge> },
     { accessorKey: "createdAt", header: "Oluşturulma", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },
-  ], [sold, rules]);
+  ], [sold, rules, exhaustedManual, detailSuffix]);
 
   const togglePreset = (k: keyof Draft) => setDraft((d) => ({ ...d, [k]: !d[k] }));
   const filtersSlot = (

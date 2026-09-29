@@ -67,8 +67,8 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
       mappedFields={mappedFields}
       supplierDeliveryDays={supplierDeliveryDays}
       nextUpdateAt={nextUpdateAt}
-      backHref={from === "sold" ? "/msc/sold" : from === "manual" ? "/msc/manual" : "/msc"}
-      backLabel={from === "sold" ? "Yayınlanan Ürünler" : from === "manual" ? "Manuel Ürünler" : "İşlem Bekleyenler"}
+      backHref={from === "manual-stock" ? "/reports/manual-stock" : from === "sold" ? "/msc/sold" : from === "manual" ? "/msc/manual" : "/msc"}
+      backLabel={from === "manual-stock" ? "Tükenen Manuel Stoklar" : from === "sold" ? "Yayınlanan Ürünler" : from === "manual" ? "Manuel Ürünler" : "İşlem Bekleyenler"}
     />
   );
 }
