@@ -1,5 +1,6 @@
-export interface MonitorProduct { id: string; name: string; sku: string | null }
+export interface MonitorProduct { id: string; name: string; sku: string | null; price?: number | null; stock?: number | null }
 export interface MonitorRun {
+  detailsVersion?: number;
   id: string; source: string; startedAt: number; updatedAt: number; finishedAt: number | null;
   state: "running" | "done" | "interrupted"; total: number; processed: number; sent: number; failed: number;
   current: MonitorProduct[]; phase: "preparing" | "sending" | "waiting" | "done";
@@ -15,3 +16,9 @@ export function schedulerState(value: { at: number; nextCheckAt: number | null }
   const schedulerFresh = !!value && now - value.at < STALE_MS;
   return { schedulerFresh, nextCheckAt: schedulerFresh && value!.nextCheckAt != null && value!.nextCheckAt > now ? value!.nextCheckAt : null };
 }
+
+export interface MonitorRunItem extends MonitorProduct {
+  at: number; state: "sending" | "sent" | "skipped" | "error" | "removed" | "unknown";
+  price?: number | null; stock?: number | null; note?: string;
+}
+export interface MonitorRunDetails { run: MonitorRun; rows: MonitorRunItem[]; total: number; available: boolean }

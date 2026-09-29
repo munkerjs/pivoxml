@@ -2,7 +2,7 @@
 import { getChannel, getSyncMonitorOverview, listSyncMonitorProducts, getSyncMonitorProductHistory, type SyncMonitorQuery, type SyncMonitorFilter } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { requireModule } from "@/lib/moduleGate";
-import { readMonitorLive, readQueuedMonitor } from "@/lib/syncMonitor/telemetry";
+import { readMonitorLive, readQueuedMonitor, readMonitorRunDetails } from "@/lib/syncMonitor/telemetry";
 
 async function authorize(channelId: string) {
   const tid = await currentTenantId();
@@ -29,4 +29,9 @@ export async function fetchMonitorProducts(channelId: string, query: SyncMonitor
 export async function fetchMonitorHistory(channelId: string, publicationId: string) {
   const tid = await authorize(channelId);
   return getSyncMonitorProductHistory(tid, channelId, publicationId);
+}
+
+export async function fetchMonitorRunDetails(channelId: string, runId: string, pageIndex: number, pageSize: number) {
+  const tid = await authorize(channelId);
+  return readMonitorRunDetails(tid, channelId, runId, pageIndex, pageSize);
 }

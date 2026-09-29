@@ -1,0 +1,113 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import type { MonitorRun, MonitorRunDetails, MonitorRunItem } from "@/lib/syncMonitor/state";
+import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
+import { Modal } from "@/components/ui/Modal";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { fetchMonitorRunDetails } from "./actions";
+
+function date(at: number | null | undefined) {
+  return at == null ? "—" : new Date(at).toLocaleString("tr-TR");
+}
+
+/** İş başına bağlanır; kapanınca veya site değişince bekleyen yanıtlar geçersizleşir. */
+export default function RunDetails({ channelId, run: initialRun, onClose }: {
+  channelId: string; run: MonitorRun; onClose: () => void;
+}) {
+  const [details, setDetails] = useState<MonitorRunDetails | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const mounted = useRef(true);
+  const sequence = useRef(0);
+  const pending = useRef(0);
+  const run = details?.run ?? initialRun;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; sequence.current++; };
+  }, []);
+
+  const fetcher = useCallback(async (query: DataGridQuery) => {
+    const request = ++sequence.current;
+    pending.current++;
+    setLoading(true);
+    try {
+      const result = await fetchMonitorRunDetails(channelId, initialRun.id, query.pageIndex, query.pageSize);
+      if (mounted.current && request === sequence.current) {
+        setDetails(result);
+        setMissing(result === null);
+        setError("");
+        setNow(Date.now());
+      }
+      return { rows: result?.rows ?? [], total: result?.total ?? 0 };
+    } catch (cause) {
+      if (mounted.current && request === sequence.current) setError("İşlem ayrıntıları alınamadı. Görünen kayıtlar güncel olmayabilir; yeniden deneyin.");
+      throw cause;
+    } finally {
+      pending.current--;
+      if (mounted.current && request === sequence.current) setLoading(false);
+    }
+  }, [channelId, initialRun.id]);
+
+  useEffect(() => {
+    if (run.state !== "running" || missing || details?.available === false) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      setNow(Date.now());
+      if (!pending.current) setReloadKey((key) => key + 1);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [run.state, missing, details?.available]);
+
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [onClose]);
+
+  const fresh = run.state === "running" && now - run.updatedAt <= 90_000;
+  const columns = useMemo<ColumnDef<MonitorRunItem, unknown>[]>(() => [
+    { accessorKey: "name", header: "Ürün", enableSorting: false, cell: ({ row }) => <span className="block max-w-72 break-words font-medium">{row.original.name}</span> },
+    { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="text-xs">{row.original.sku ?? "—"}</span> },
+    { accessorKey: "state", header: "İşlem sonucu", enableSorting: false, cell: ({ row }) => {
+      const item = row.original;
+      const labels: Record<MonitorRunItem["state"], string> = {
+        sending: fresh && now - item.at <= 90_000 ? "Gönderiliyor" : "Sonuç kaydı yok",
+        sent: "Gönderildi", skipped: "Gönderim yapılmadı", error: "Hata / yeniden denenecek",
+        removed: "Hedefte ürün bulunamadı", unknown: "Sonuç kaydı yok",
+      };
+      return <Badge variant={item.state === "error" ? "destructive" : item.state === "sent" ? "secondary" : "outline"}>{labels[item.state]}</Badge>;
+    } },
+    { accessorKey: "at", header: "Son hareket", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs">{date(row.original.at)}</span> },
+    { accessorKey: "price", header: "Gönderim fiyatı", enableSorting: false, cell: ({ row }) => row.original.price == null ? "—" : row.original.price.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) },
+    { accessorKey: "stock", header: "Gönderim stoğu", enableSorting: false, cell: ({ row }) => row.original.stock == null ? "—" : row.original.stock.toLocaleString("tr-TR") },
+    { accessorKey: "note", header: "Açıklama", enableSorting: false, cell: ({ row }) => <span className="block max-w-80 break-words text-xs text-muted-foreground">{row.original.note || (row.original.state === "skipped" ? "Bu ürüne gönderim yapılmadı." : "—")}</span> },
+  ], [fresh, now]);
+
+  return <Modal open onClose={onClose} title="Senkronizasyon işlem ayrıntıları" className="max-w-5xl min-w-0 overflow-hidden">
+    <div className="min-w-0 space-y-4" role="dialog" aria-label="Senkronizasyon işlem ayrıntıları" aria-modal="true">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold">{run.processed.toLocaleString("tr-TR")} / {run.total.toLocaleString("tr-TR")} işlendi · {run.sent.toLocaleString("tr-TR")} gönderildi · {run.failed.toLocaleString("tr-TR")} hata</p>
+          <p className="text-xs text-muted-foreground">İşlenen sayısına değişiklik gerekmeyen ve gönderim yapılmadan atlanan ürünler de dahildir.</p>
+          <p className="text-xs text-muted-foreground">Başlangıç: {date(run.startedAt)} · Son sinyal: {date(run.updatedAt)}{run.finishedAt != null && <> · Bitiş: {date(run.finishedAt)}</>}</p>
+        </div>
+        <Button size="sm" variant="outline" disabled={loading} onClick={() => setReloadKey((key) => key + 1)}>Yenile</Button>
+      </div>
+      {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+      {missing && <p className="text-sm text-muted-foreground">İşlem kaydı bulunamadı veya 24 saatlik saklama süresi doldu.</p>}
+      {details?.available === false && <p className="text-sm text-muted-foreground">Bu işlemde ürün bazlı ayrıntı kaydedilmemiş. Ayrıntılı takip yeni işlemlerde oluşur.</p>}
+      {details?.available && <p className="text-xs text-muted-foreground">{details.total.toLocaleString("tr-TR")} ürünün ayrıntısı kaydedildi · İşlem kapsamı: {run.total.toLocaleString("tr-TR")} ürün. {details.total < run.total && "Henüz hareket kaydı oluşmayan ürünler bu listede görünmez."} En son hareketler önce gösterilir.</p>}
+      <div className={missing || details?.available === false ? "hidden" : "min-w-0 overflow-x-auto"}>
+        <DataGrid<MonitorRunItem> columns={columns} fetcher={fetcher} getRowId={(row) => row.id} reloadKey={reloadKey} hideSearch enableSelection={false} enableSortMenu={false} />
+      </div>
+      <p className="text-xs text-muted-foreground">İşlem ayrıntıları 24 saat saklanır. Gönderim değerleri siteye iletilmek istenen değerlerdir; sonucu durum sütunundan kontrol edin. Fiyat ve stok alanındaki “—”, bu işlemde gönderilen bir değer kaydedilmediğini gösterir.{run.state === "running" && " Pencere açıkken 10 saniyede bir yenilenir."}</p>
+    </div>
+  </Modal>;
+}

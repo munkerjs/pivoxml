@@ -1,7 +1,7 @@
 import IORedis from "ioredis";
 import type { ForceSyncProgress } from "../manualSync/progress";
 import { randomUUID } from "node:crypto";
-import { schedulerState, visibleRun, type MonitorLive, type MonitorProduct, type MonitorRun } from "./state";
+import { schedulerState, visibleRun, type MonitorRunDetails, type MonitorRunItem, type MonitorLive, type MonitorProduct, type MonitorRun } from "./state";
 export type { MonitorLive, MonitorRun, MonitorProduct } from "./state";
 
 // BullMQ'nun sonsuz yeniden denemeli bağlantısını kullanma: gözlem hatası satışı bekletmemeli.
@@ -17,6 +17,8 @@ async function safely<T>(work: () => Promise<T>): Promise<T | null> {
 }
 const indexKey = (tid: string, channel: string) => `sync-monitor:${tid}:${channel}:runs`;
 const runKey = (tid: string, channel: string, id: string) => `sync-monitor:${tid}:${channel}:${id}`;
+const itemKey = (tid: string, channel: string, id: string) => `${runKey(tid, channel, id)}:items`;
+const orderKey = (tid: string, channel: string, id: string) => `${runKey(tid, channel, id)}:order`;
 const schedulerKey = "sync-monitor:scheduler";
 const TTL_SECONDS = 24 * 60 * 60;
 export async function writeMonitorScheduler(nextCheckAt: number | null): Promise<void> {
@@ -35,12 +37,13 @@ export async function readMonitorLive(tid: string, channelId: string): Promise<M
 export class SyncObservation {
   private readonly id = randomUUID();
   private readonly runs = new Map<string, MonitorRun>();
+  private readonly items = new Map<string, Map<string, MonitorRunItem>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private closed = false;
   private flushing: Promise<void> | null = null;
   constructor(private readonly tid: string, source: string, targets: {channelId: string; total: number}[]) {
     const now = Date.now();
-    for (const t of targets) this.runs.set(t.channelId, { id: this.id, source, startedAt: now, updatedAt: now, finishedAt: null, state: "running", total: t.total, processed: 0, sent: 0, failed: 0, current: [], phase: "preparing" });
+    for (const t of targets) this.runs.set(t.channelId, { detailsVersion: 1, id: this.id, source, startedAt: now, updatedAt: now, finishedAt: null, state: "running", total: t.total, processed: 0, sent: 0, failed: 0, current: [], phase: "preparing" });
   }
   async start() {
     if (!this.runs.size) return this;
@@ -67,6 +70,17 @@ export class SyncObservation {
         pipe.zadd(indexKey(this.tid, ch), now, this.id);
         pipe.zremrangebyscore(indexKey(this.tid, ch), "-inf", now - TTL_SECONDS * 1000);
         pipe.expire(indexKey(this.tid, ch), TTL_SECONDS);
+        const details = this.items.get(ch);
+        if (details?.size) {
+          for (const item of details.values()) {
+            pipe.hset(itemKey(this.tid, ch, this.id), item.id, JSON.stringify(item));
+            pipe.zadd(orderKey(this.tid, ch, this.id), item.at, item.id);
+          }
+          // snapshot kuyruğa girdi; yeni kayıtlar sonraki flush tarafından yazılır.
+          details.clear();
+        }
+        pipe.expire(itemKey(this.tid, ch, this.id), TTL_SECONDS);
+        pipe.expire(orderKey(this.tid, ch, this.id), TTL_SECONDS);
       }
       const result = await pipe.exec();
       if (result?.some(([error]) => error)) throw new Error("Monitor write failed");
@@ -76,7 +90,14 @@ export class SyncObservation {
     if (this.closed) return;
     const run = this.runs.get(channel); if (!run) return;
     run.current = products; run.phase = "sending";
+    this.record(channel, products.map(p => ({ ...p, at: Date.now(), state: "sending" })));
     await this.flush();
+  }
+  record(channel: string, items: MonitorRunItem[]) {
+    if (this.closed || !this.runs.has(channel)) return;
+    const pending = this.items.get(channel) ?? new Map<string, MonitorRunItem>();
+    for (const item of items) pending.set(item.id, item);
+    this.items.set(channel, pending);
   }
   async settled(channel: string, processed: number, sent = 0, failed = 0) {
     if (this.closed) return;
@@ -104,5 +125,28 @@ export async function readQueuedMonitor(tid: string, channelId: string): Promise
     if (!raw) return null;
     const value = JSON.parse(raw) as ForceSyncProgress;
     return value.state === "queued" && Date.now() - value.startedAt < 60 * 60_000 ? value : null;
+  });
+}
+
+
+/** Ayrıntılar da tenant + site + iş kimliğiyle ayrılır; bütün katalog taranmaz. */
+export async function readMonitorRunDetails(tid: string, channelId: string, id: string, pageIndex: number, pageSize: number): Promise<MonitorRunDetails | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Geçersiz işlem kimliği.");
+  const page = Number.isFinite(pageIndex) ? Math.max(0, Math.min(1000000, Math.trunc(pageIndex))) : 0;
+  const size = Number.isFinite(pageSize) ? Math.max(1, Math.min(100, Math.trunc(pageSize))) : 25;
+  return safely(async () => {
+    const raw = await redis.get(runKey(tid, channelId, id));
+    if (!raw) return null;
+    const run = visibleRun(JSON.parse(raw) as MonitorRun, Date.now());
+    const [total, ids] = await Promise.all([
+      redis.zcard(orderKey(tid, channelId, id)),
+      redis.zrevrange(orderKey(tid, channelId, id), page * size, (page + 1) * size - 1),
+    ]);
+    const values = ids.length ? await redis.hmget(itemKey(tid, channelId, id), ...ids) : [];
+    const rows = values.filter((v): v is string => !!v).map(v => {
+      const item = JSON.parse(v) as MonitorRunItem;
+      return item.state === "sending" && run.state !== "running" ? { ...item, state: "unknown" as const, note: "Gönderim başladı; sonuç kaydı alınamadı." } : item;
+    });
+    return { run, rows, total, available: run.detailsVersion === 1 };
   });
 }

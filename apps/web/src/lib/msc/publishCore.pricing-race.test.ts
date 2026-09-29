@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = vi.hoisted(() => ({
   observed: vi.fn(),
+  details: vi.fn(),
   logs: vi.fn(),
   snapshot: vi.fn(),
   stock: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock("@velocity/db", () => ({
 vi.mock("../syncMonitor/telemetry", () => ({ SyncObservation: class {
   async start() { return this; }
   async sending() {}
+  record(...args: unknown[]) { fake.details(...args); }
   async settled(...args: unknown[]) { fake.observed(...args); }
   async finish() {}
 } }));
@@ -209,10 +211,31 @@ describe.each(["batch", "single"] as const)("%s stock snapshot race", mode => {
 
 
 describe('monitoring send outcomes', () => {
+  it('records unchanged products without claiming a price was sent', async () => {
+    fake.list.mockResolvedValue([publication("100")]);
+    fake.rules.mockResolvedValue([]);
+    await syncManyPublished("tenant", ["msc"]);
+    expect(fake.woo).not.toHaveBeenCalled();
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"skipped",note:expect.stringContaining("aynı")})]);
+    expect(fake.details.mock.calls[0][1][0].price).toBeUndefined();
+  });
+  it('records a missing batch result as an error for that product', async () => {
+    fake.list.mockResolvedValue([publication(null)]);fake.rules.mockResolvedValue([]);
+    fake.woo.mockResolvedValue(new Response(JSON.stringify({update:[]})));
+    await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"error",note:expect.stringContaining("yanıtında ürün yok")})]);
+  });
+  it('records rejected batch attempts with their attempted values', async () => {
+    fake.list.mockResolvedValue([publication(null)]);fake.rules.mockResolvedValue([]);
+    fake.woo.mockResolvedValue(new Response("Unavailable",{status:503}));
+    await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"error",price:100,stock:null,note:"Woo 503: Unavailable"})]);
+  });
   it('records forced unchanged successful requests for last-send history', async () => {
     fake.list.mockResolvedValue([publication("100")]);
     fake.rules.mockResolvedValue([]);
     await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"sent",price:100})]);
     expect(fake.logs.mock.calls.flatMap(c => c[1])).toEqual(expect.arrayContaining([expect.objectContaining({action:"price-stock",mscId:"msc"})]));
   });
   it('records a fallback read failure without changing existing error propagation', async () => {
@@ -222,6 +245,7 @@ describe('monitoring send outcomes', () => {
     const result = await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
     expect(result.failed).toBe(1);
     expect(fake.observed).toHaveBeenCalledWith("site",1,0,1);
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"error",note:"read failed"})]);
     expect(fake.woo).not.toHaveBeenCalled();
   });
   it('reports accepted but unapplied batch values as an observation failure', async () => {
@@ -230,6 +254,7 @@ describe('monitoring send outcomes', () => {
     fake.woo.mockResolvedValue(new Response(JSON.stringify({update:[{id:42,regular_price:"50"}]})));
     await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
     expect(fake.observed).toHaveBeenCalledWith("site",1,1,1);
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"error",price:100,note:expect.stringContaining("Woo uygulamadı")})]);
     expect(fake.logs.mock.calls.flatMap(c=>c[1]).some(l=>l.action==='price-stock')).toBe(false);
   });
 });

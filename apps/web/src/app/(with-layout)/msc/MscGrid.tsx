@@ -43,8 +43,7 @@ const BULK_FIELDS: { value: MscBulkField; label: string; type: "text" | "number"
   { value: "orderIncrement", label: "Adet Artış Miktarı", type: "number" },
   { value: "minStock", label: "Min Stok", type: "number" },
   { value: "maxStock", label: "Max Stok", type: "number" },
-  { value: "supplierMargin", label: "Tedarikçi Marjı (%)", type: "number" },
-  { value: "marginValue", label: "Kâr Marjı", type: "number" },
+  { value: "marginValue", label: "Ekstra Kâr Değeri", type: "number" },
 ];
 type BulkFieldRow = { field: MscBulkField; value: string; lock: boolean; unitManual?: boolean };
 /** "Stok Birimi" için hazır seçenekler + son sırada "Manuel Ekle" (serbest metin). */
@@ -692,6 +691,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             );
           })}
         </div>
+        {bulkRows.some((row) => row.field === "marginValue") && <p className="text-xs text-muted-foreground">Ekstra Kâr Değeri, ürün detayındaki aynı alanı günceller. Her ürünün mevcut Ekstra Kâr Tipi korunur; değer bu tipe göre yüzde (%), sabit tutar veya çarpan (×) olarak uygulanır.</p>}
         <Button variant="outline" size="sm" onClick={addBulkRow} disabled={bulkRows.length >= BULK_FIELDS.length}><Plus className="size-4" /> Alan Ekle</Button>
         <div className="flex justify-end gap-2 border-t pt-4">
           <Button variant="outline" onClick={() => setBulkFieldOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
