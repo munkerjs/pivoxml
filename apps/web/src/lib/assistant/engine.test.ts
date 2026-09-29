@@ -7,6 +7,7 @@ vi.mock("@velocity/db", async () => ({
 }));
 vi.mock("../ai/generate", () => ({ generateText: vi.fn() }));
 import {
+  assistantTimeContext,
   answerAssistant,
   parseAssistantPlan,
   safeAssistantSources,
@@ -50,14 +51,12 @@ it("queries with server tenant only and records all model calls while attaching 
           ? '{"queries":[]}'
           : "42 ürün";
     });
-  const query = vi
-    .fn()
-    .mockResolvedValue({
-      tool: "products",
-      observedAt: "2026-09-29T12:00:00Z",
-      data: { total: 42, rows: [] },
-      sources: [{ label: "Ürünler", href: "/msc" }],
-    });
+  const query = vi.fn().mockResolvedValue({
+    tool: "products",
+    observedAt: "2026-09-29T12:00:00Z",
+    data: { total: 42, rows: [] },
+    sources: [{ label: "Ürünler", href: "/msc" }],
+  });
   const out = await answerAssistant(input, { generate, query });
   expect(query).toHaveBeenCalledWith(cfg.tenantId, {
     tool: "products",
@@ -84,14 +83,12 @@ it("bounds tool rounds and does not repeat identical queries", async () => {
     .mockResolvedValueOnce('{"queries":[{"tool":"sites"}]}')
     .mockResolvedValueOnce('{"queries":[{"tool":"sites"}]}')
     .mockResolvedValue("Yanıt");
-  const query = vi
-    .fn()
-    .mockResolvedValue({
-      tool: "sites",
-      observedAt: new Date().toISOString(),
-      data: [],
-      sources: [],
-    });
+  const query = vi.fn().mockResolvedValue({
+    tool: "sites",
+    observedAt: new Date().toISOString(),
+    data: [],
+    sources: [],
+  });
   await answerAssistant(base(), { generate, query });
   expect(generate).toHaveBeenCalledTimes(3);
   expect(query).toHaveBeenCalledTimes(1);
@@ -146,4 +143,73 @@ it("does not contact provider when atomic quota reservation is refused", async (
     answerAssistant(input, { generate, query: vi.fn() })
   ).rejects.toThrow("quota");
   expect(generate).not.toHaveBeenCalled();
+});
+
+it("anchors relative marketing dates to the current Turkey calendar", () => {
+  expect(assistantTimeContext(new Date("2026-09-29T22:30:00Z"))).toEqual({
+    now: "2026-09-29T22:30:00.000Z",
+    today: "2026-09-30",
+    timeZone: "Europe/Istanbul",
+  });
+});
+it("grounds campaign planning in filtered fresh results and preserves the query scope", async () => {
+  const input = {
+    ...base(),
+    question: "Yeni ürünlerim için kampanya öner",
+    history: [
+      { role: "assistant" as const, content: "Eski görüşmede 999 ürün vardı." },
+    ],
+  };
+  const generate = vi
+    .fn()
+    .mockResolvedValueOnce(
+      JSON.stringify({
+        queries: [
+          { tool: "catalog_insights", groupBy: "category", stockAtLeast: 1 },
+        ],
+      })
+    )
+    .mockResolvedValueOnce(
+      JSON.stringify({
+        queries: [
+          {
+            tool: "products",
+            createdAfter: "2026-09-23",
+            sort: "newest",
+            stockAtLeast: 1,
+            limit: 5,
+          },
+        ],
+      })
+    )
+    .mockResolvedValue("Yeni ürün tanıtımı için öneri");
+  const query = vi
+    .fn()
+    .mockResolvedValueOnce({
+      tool: "catalog_insights",
+      observedAt: "2026-09-29T12:00:00Z",
+      data: { total: 6, groups: [] },
+      sources: [],
+    })
+    .mockResolvedValueOnce({
+      tool: "products",
+      observedAt: "2026-09-29T12:00:01Z",
+      data: {
+        total: 2,
+        rows: [{ name: "Yeni ürün", created_at: "2026-09-29T11:00:00Z" }],
+      },
+      sources: [],
+    });
+  await answerAssistant(input, { generate, query });
+  const context = JSON.parse(generate.mock.calls[2][2]);
+  expect(context.time.timeZone).toBe("Europe/Istanbul");
+  expect(context.results[0].query).toMatchObject({
+    tool: "catalog_insights",
+    stockAtLeast: 1,
+  });
+  expect(context.results[1]).toMatchObject({
+    query: { createdAfter: "2026-09-23", sort: "newest" },
+    data: { total: 2 },
+  });
+  expect(query).toHaveBeenCalledTimes(2);
 });

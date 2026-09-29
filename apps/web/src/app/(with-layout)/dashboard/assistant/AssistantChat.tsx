@@ -27,9 +27,10 @@ import {
 } from "./actions";
 
 const suggestions = [
-  "SKU 22167 neden gönderim bekliyor?",
-  "Kraf ürünlerinde açıklaması eksik olanları göster.",
-  "Sitelerimde kaç ürün senkronizasyon bekliyor?",
+  "Son 7 günde eklenen ürünlerim için tanıtım planı hazırla.",
+  "Stoğu bulunan ürünlerimden kampanya adayları öner.",
+  "Marka ve kategorilere göre SEO fırsatlarını incele.",
+  "Kraf ürünlerime uygun bir haftalık sosyal medya planı hazırla.",
 ];
 const formatDate = (value: string) =>
   new Date(value).toLocaleString("tr-TR", {
@@ -292,9 +293,9 @@ export default function AssistantChat({
   return (
     <div className="min-w-0 space-y-3">
       <p className="text-sm text-muted-foreground">
-        Ürün, stok, fiyat, feed ve senkronizasyon kayıtlarınız hakkında soru
-        sorun. Pivo Asistan kayıtları inceler; ürünlerinizi veya ayarlarınızı
-        değiştirmez.
+        Ürünlerinizi birlikte değerlendirin; yeni ürün tanıtımı, kampanya, SEO
+        ve dijital pazarlama için fikir ve plan geliştirin. Asistan güncel
+        katalog kayıtlarını inceler; değişiklik yapmaz.
       </p>
       {!configured && (
         <Card className="gap-2 p-4">
@@ -421,11 +422,12 @@ export default function AssistantChat({
                     <div className="space-y-2">
                       <MessageSquare className="size-7 text-primary" />
                       <h3 className="font-medium">
-                        Kayıtlarınızı birlikte inceleyelim
+                        Ürünlerinizden yeni fırsatlar çıkaralım
                       </h3>
                       <p className="text-sm text-muted-foreground">
-                        Ürün adı, SKU veya site adı ekleyerek daha belirgin bir
-                        soru sorabilirsiniz.
+                        Hedefinizi, marka veya kategoriyi paylaşın. Güncel
+                        ürünleriniz üzerinden birlikte bir pazarlama planı
+                        hazırlayalım.
                       </p>
                     </div>
                     <div className="grid gap-2">
@@ -498,7 +500,7 @@ export default function AssistantChat({
                 }
                 rows={3}
                 maxLength={4000}
-                placeholder="Örneğin: SKU 22167 neden gönderim bekliyor?"
+                placeholder="Örneğin: Yeni ürünlerimi hangi kampanyayla tanıtabilirim?"
                 className="w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
               />
               <div className="flex items-center justify-between gap-3">
@@ -521,8 +523,8 @@ export default function AssistantChat({
               </div>
               <p className="text-xs text-muted-foreground">
                 Sohbet başına en fazla 30 soru sorabilirsiniz; ardından yeni
-                sohbet başlatın. Kullanıcı başına saatte en fazla 20 yapay zekâ
-                isteği yapılabilir.
+                sohbet başlatın. Kullanıcı başına saatte en fazla 20 mesaj
+                denemesi yapılabilir.
               </p>
             </form>
           </div>

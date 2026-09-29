@@ -24,3 +24,11 @@
 - Web üretim derlemesi başarılı. Mobil 390px ve masaüstü örnek veri önizlemesi: yatay taşma yok, kaynaklar ve geçmiş çalışıyor.
 - Ücretli sağlayıcı çağrısı yapılmadı; provider testte taklit edildi. Migration gerçek geçici PostgreSQL üzerinde çalıştırıldı.
 - Ayrı assistant_ai_calls rezervasyonları SEO ile ortak tenant kilidini kullanır. Silinen sohbet metinleri temizlenir; kota/idempotency için sınırlı teknik kayıtlar korunur.
+
+## İş/pazarlama yardımcısı genişletmesi
+- [x] Veri araçları: Türkiye takvim günü sınırlarında createdAfter/createdBefore, newest/stock sıralama, stockAtLeast, missingMeta; katalog genelinde ve marka/kategori bazında kesin fırsat özetleri.
+- [x] Sohbet davranışı: güncel tarih ve filtre kapsamı, doğal danışman konuşması, bulgu/öneri/varsayım ayrımı, içerik ve kampanya taslakları; satış/reklam verisi ve garanti uydurmama.
+- [x] UI: iş/pazarlama odaklı başlangıç soruları ve açıklamalar. Mevcut tema ve salt okunur erişim korunur.
+- [x] Test: yeni kayıtların anında görünmesi, Türkiye tarih sınırları, kesin kapsam/grup sayımları ve filtre doğrulaması; motor akış testi, tip kontrolü, üretim derlemesi.
+
+İş/pazarlama genişletmesi doğrulandı: 25 web + 39 gerçek PostgreSQL testi (64 toplam), başarılı üretim derlemesi, web 28 / db 5 mevcut tip hatası korundu. Gerçek AI sağlayıcı çağrısı yapılmadı; canlıya dağıtılmadı.

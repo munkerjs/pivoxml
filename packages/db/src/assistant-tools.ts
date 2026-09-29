@@ -20,6 +20,7 @@ const tools = [
   "sites",
   "pricing_rules",
   "sync_status",
+  "catalog_insights",
 ];
 const allowed = new Set([
   "tool",
@@ -30,6 +31,12 @@ const allowed = new Set([
   "brand",
   "category",
   "stockBelow",
+  "stockAtLeast",
+  "createdAfter",
+  "createdBefore",
+  "sort",
+  "groupBy",
+  "missingMeta",
   "missingDescription",
   "publicationStatus",
   "limit",
@@ -86,14 +93,51 @@ export function validateAssistantQuery(input: unknown): AssistantQuery {
     throw new Error("Yayını olmayan ürünler için products aracını kullanın");
   if (q.tool === "product_detail" && !q.productId)
     throw new Error("Ürün kimliği gerekli");
+  for (const key of ["createdAfter", "createdBefore"]) {
+    const value = q[key];
+    if (
+      value !== undefined &&
+      (typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+        value < "0001-01-01" ||
+        !Number.isFinite(Date.parse(value + "T00:00:00Z")) ||
+        new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value)
+    )
+      throw new Error("Geçersiz takvim tarihi; YYYY-MM-DD kullanın");
+  }
+  if (q.createdAfter && q.createdBefore && q.createdAfter > q.createdBefore)
+    throw new Error("Başlangıç tarihi bitişten sonra olamaz");
+  if (
+    q.stockAtLeast !== undefined &&
+    (typeof q.stockAtLeast !== "number" ||
+      !Number.isInteger(q.stockAtLeast) ||
+      Math.abs(q.stockAtLeast) > 2147483647)
+  )
+    throw new Error("Geçersiz stok eşiği");
+  if (q.missingMeta !== undefined && typeof q.missingMeta !== "boolean")
+    throw new Error("Geçersiz meta filtresi");
+  if (
+    q.sort !== undefined &&
+    !["newest", "name", "stock_asc", "stock_desc"].includes(q.sort as string)
+  )
+    throw new Error("Geçersiz sıralama");
+  if (
+    q.groupBy !== undefined &&
+    !["brand", "category"].includes(q.groupBy as string)
+  )
+    throw new Error("Geçersiz gruplama");
+  const productFilters = [...allowed].filter(
+    (key) => key !== "sort" && key !== "groupBy",
+  );
   const filtersByTool: Record<string, string[]> = {
     overview: [],
     feeds: ["feedId", "search", "limit"],
     sites: ["siteId", "search", "limit"],
     pricing_rules: ["siteId", "search", "limit"],
-    products: [...allowed],
-    product_detail: [...allowed],
-    sync_status: [...allowed],
+    products: [...productFilters, "sort"],
+    product_detail: productFilters,
+    sync_status: productFilters,
+    catalog_insights: [...productFilters, "groupBy"],
   };
   if (
     Object.keys(q).some(
@@ -107,7 +151,7 @@ const like = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 const priceSemantics =
   "list_price tedarikçi liste maliyetidir; nihai kanal satış fiyatı hesaplanmamıştır. last_synced_price/stock son gönderim kaydıdır; canlı site doğrulaması değildir.";
 const filterSemantics =
-  "published: en az bir yayımlanmış kayıt; pending: yayımlanmış ve pending_at dolu; removed: en az bir kaldırılmış kayıt; unpublished: yayımlanmış kaydı olmayan ürün (siteId varsa yalnız o site). search/brand/category büyük-küçük harften bağımsız alt metin eşleşmesi; NULL metin eşleşmez. stockBelow kesin küçüktür; missingDescription yalnız uzun açıklamanın boş/NULL durumudur. total tüm eşleşmelerin kesin sayısı, rows sınırlı örnektir.";
+  "published: en az bir yayımlanmış kayıt; pending: yayımlanmış ve pending_at dolu; removed: en az bir kaldırılmış kayıt; unpublished: yayımlanmış kaydı olmayan ürün (siteId varsa yalnız o site). search/brand/category büyük-küçük harften bağımsız alt metin eşleşmesi; NULL metin eşleşmez. createdAfter/createdBefore Türkiye takvim günleridir ve sınır günler dahildir. stockAtLeast büyük veya eşittir; missingMeta başlık veya meta açıklamadan en az biri boş/NULL demektir. Stok ana kartın temel stoğudur, site manuel stok ekleri/kanal limitleri dahil değildir. stockBelow kesin küçüktür; missingDescription yalnız uzun açıklamanın boş/NULL durumudur. total tüm eşleşmelerin kesin sayısı, rows sınırlı örnektir.";
 const syncSemantics =
   "stock kartın temel stoğudur; manual_stock kanal için ek manuel stoktur, kanal stok tavanı ayrıca uygulanabilir. pending_at veritabanında bekleyen değişiklik işaretidir; kuyruktaki aktif iş sayısı veya canlı site durumu değildir. sync_attempts ardışık başarısız denemelerdir.";
 /** Serbest log mesajı yerine yalnız bilinen hata kodunu aktarır: URL, yanıt gövdesi ve sırlar çıkmaz. */
@@ -188,6 +232,19 @@ export async function executeAssistantQuery(
       productWhere.push(sql`m.category ilike ${like(q.category)}`);
     if (q.stockBelow !== undefined)
       productWhere.push(sql`m.stock < ${q.stockBelow}`);
+    if (q.stockAtLeast !== undefined)
+      productWhere.push(sql`m.stock >= ${q.stockAtLeast}`);
+    if (q.createdAfter)
+      productWhere.push(
+        sql`m.created_at >= (${q.createdAfter}::date::timestamp at time zone 'Europe/Istanbul')`,
+      );
+    if (q.createdBefore)
+      productWhere.push(
+        sql`m.created_at < ((${q.createdBefore}::date + 1)::timestamp at time zone 'Europe/Istanbul')`,
+      );
+    const missingMeta = sql`(btrim(coalesce(m.meta_title,'')) = '' or btrim(coalesce(m.meta_description,'')) = '')`;
+    if (q.missingMeta !== undefined)
+      productWhere.push(q.missingMeta ? missingMeta : sql`not ${missingMeta}`);
     if (q.missingDescription !== undefined)
       productWhere.push(
         q.missingDescription
@@ -209,10 +266,18 @@ export async function executeAssistantQuery(
         sql`exists(select 1 from msc_publications p where p.msc_id=m.id and ${sql.join(pubWhere, sql` and `)})`,
       );
     const mw = sql.join(productWhere, sql` and `);
-    const projection = sql`m.id, left(m.name,300) as name, left(m.sku,200) as sku, left(m.brand,200) as brand, left(m.category,300) as category, m.stock, m.list_price, m.cost_currency, m.sale_currency, m.feed_id, m.source_feed_product_id, m.updated_at`;
+    const projection = sql`m.id, left(m.name,300) as name, left(m.sku,200) as sku, left(m.brand,200) as brand, left(m.category,300) as category, m.stock, m.list_price, m.cost_currency, m.sale_currency, m.feed_id, m.source_feed_product_id, m.created_at, m.updated_at`;
+    const ordering =
+      q.sort === "newest"
+        ? sql`m.created_at desc,m.id`
+        : q.sort === "stock_asc"
+          ? sql`m.stock asc,m.id`
+          : q.sort === "stock_desc"
+            ? sql`m.stock desc,m.id`
+            : sql`m.name,m.id`;
     if (q.tool === "products" || q.tool === "product_detail") {
       const rows = await read(
-        sql`select ${projection} from master_stock_cards m where ${mw} order by m.name,m.id limit ${limit}`,
+        sql`select ${projection} from master_stock_cards m where ${mw} order by ${ordering} limit ${limit}`,
       );
       source("Ürünler", "msc");
       rows.forEach((r) => source(r.name, "msc", r.id));
@@ -227,7 +292,7 @@ export async function executeAssistantQuery(
       else {
         const product = rows[0];
         const details = await read(
-          sql`select left(m.long_description,2000) as long_description, left(m.short_description,1000) as short_description, m.stock_strategy,left(m.locked_fields::text,600) as locked_fields,m.fx_rate, m.discount1,m.discount2,m.discount3,m.discount4,m.discount5,m.supplier_margin,m.margin_type,m.margin_value,m.vat_rate,m.extra_shipping from master_stock_cards m where ${mw} limit 1`,
+          sql`select left(m.meta_title,300) as meta_title,left(m.meta_description,1000) as meta_description,left(m.long_description,2000) as long_description, left(m.short_description,1000) as short_description, m.stock_strategy,left(m.locked_fields::text,600) as locked_fields,m.fx_rate, m.discount1,m.discount2,m.discount3,m.discount4,m.discount5,m.supplier_margin,m.margin_type,m.margin_value,m.vat_rate,m.extra_shipping from master_stock_cards m where ${mw} limit 1`,
         );
         const original = await read(
           sql`select f.id,left(f.name,300) as name,left(f.sku,200) as sku,f.price,f.price_converted,left(f.price_raw,80) as price_raw,f.currency,f.stock,f.status,f.removed_at,f.updated_at from feed_products f where f.id=${product.source_feed_product_id}::uuid and f.tenant_id=${tenantId}::uuid limit 1`,
@@ -258,6 +323,47 @@ export async function executeAssistantQuery(
           filterSemantics,
         };
       }
+    } else if (q.tool === "catalog_insights") {
+      const published = sql`exists(select 1 from msc_publications p where p.tenant_id=${tenantId}::uuid and p.msc_id=m.id and p.status='published' ${q.siteId ? sql`and p.channel_id=${q.siteId}::uuid` : sql``})`;
+      const groupColumn =
+        q.groupBy === "category"
+          ? sql`nullif(btrim(m.category),'')`
+          : sql`nullif(btrim(m.brand),'')`;
+      const aggregates = (
+        await read(sql`select count(*)::int as total,
+        count(*) filter(where m.stock>0)::int as base_in_stock,
+        count(*) filter(where m.stock<=0)::int as base_out_of_stock,
+        count(*) filter(where btrim(coalesce(m.long_description,''))='')::int as missing_description,
+        count(*) filter(where ${missingMeta})::int as missing_meta,
+        count(*) filter(where ${published})::int as published_products,
+        count(*) filter(where not ${published})::int as unpublished_products,
+        count(*) filter(where m.created_at>=now()-interval '7 days' and m.created_at<=now())::int as added_last_7_days
+        from master_stock_cards m where ${mw}`)
+      )[0];
+      const groups =
+        await read(sql`select left(${groupColumn},300) as label,count(*)::int as total,
+        count(*) filter(where m.stock>0)::int as base_in_stock,
+        count(*) filter(where btrim(coalesce(m.long_description,''))='')::int as missing_description,
+        count(*) filter(where ${missingMeta})::int as missing_meta,
+        count(*) filter(where m.created_at>=now()-interval '7 days' and m.created_at<=now())::int as added_last_7_days
+        from master_stock_cards m where ${mw} group by ${groupColumn} order by count(*) desc,${groupColumn} asc nulls last limit ${limit}`);
+      const totalGroups = (
+        await read(
+          sql`select count(*)::int as total from (select ${groupColumn} from master_stock_cards m where ${mw} group by ${groupColumn}) grouped`,
+        )
+      )[0].total;
+      data = {
+        ...aggregates,
+        total_groups: totalGroups,
+        groupBy: q.groupBy ?? "brand",
+        groups,
+        filterSemantics,
+        groupingSemantics:
+          "Gruplar aynı filtrelenmiş MSC kümesini kapsar; adet azalan sıralanır. NULL/boş değer tek adsız gruptur; etiket en fazla 300 karakterdir. total_groups örnek sınırından bağımsızdır.",
+        advisorySemantics:
+          "Stok ana kartın temel stoğudur; site manuel stok ekleri ve kanal limitleri dahil değildir. Yayın sayıları siteId varsa o siteye göredir. Satış, trafik, dönüşüm, reklam harcaması veya ROAS verisi içermez; öneriler katalog hazırlığına dayanır. Son 7 gün kayan zaman aralığıdır; tarih filtreleri Türkiye takvim günleridir.",
+      };
+      source("Ürünler", "msc");
     } else if (q.tool === "overview") {
       data = (
         await read(

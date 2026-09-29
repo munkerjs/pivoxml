@@ -71,14 +71,12 @@ describe("tenant-scoped read tools", () => {
       })
       .returning();
     feed = f.id;
-    await h.db
-      .insert(s.feedRuns)
-      .values({
-        tenantId: tenant,
-        feedId: feed,
-        status: "failed",
-        errorMessage: "PRIVATE-ERROR",
-      });
+    await h.db.insert(s.feedRuns).values({
+      tenantId: tenant,
+      feedId: feed,
+      status: "failed",
+      errorMessage: "PRIVATE-ERROR",
+    });
     const [rule] = await h.db
       .insert(s.pricingRules)
       .values({
@@ -89,15 +87,13 @@ describe("tenant-scoped read tools", () => {
         effectValue: "5",
       })
       .returning();
-    await h.db
-      .insert(s.pricingRuleConditions)
-      .values({
-        tenantId: tenant,
-        ruleId: rule.id,
-        field: "brand",
-        operator: "eq",
-        value: "Acme",
-      });
+    await h.db.insert(s.pricingRuleConditions).values({
+      tenantId: tenant,
+      ruleId: rule.id,
+      field: "brand",
+      operator: "eq",
+      value: "Acme",
+    });
     const cards = await h.db
       .insert(s.masterStockCards)
       .values([
@@ -122,26 +118,22 @@ describe("tenant-scoped read tools", () => {
       .returning();
     product = cards[0].id;
     foreign = cards[2].id;
-    await h.db
-      .insert(s.mscPublications)
-      .values({
-        tenantId: tenant,
-        mscId: product,
-        channelId: site,
-        status: "published",
-        pendingAt: new Date(),
-        lastSyncedPrice: "15",
-        lastSyncedStock: 1,
-      });
-    await h.db
-      .insert(s.channelSyncLogs)
-      .values({
-        tenantId: tenant,
-        mscId: product,
-        channelId: site,
-        action: "error",
-        note: "consumer_secret=PRIVATE-SECRET https://user:pass@example.org/?token=PRIVATE-TOKEN",
-      });
+    await h.db.insert(s.mscPublications).values({
+      tenantId: tenant,
+      mscId: product,
+      channelId: site,
+      status: "published",
+      pendingAt: new Date(),
+      lastSyncedPrice: "15",
+      lastSyncedStock: 1,
+    });
+    await h.db.insert(s.channelSyncLogs).values({
+      tenantId: tenant,
+      mscId: product,
+      channelId: site,
+      action: "error",
+      note: "consumer_secret=PRIVATE-SECRET https://user:pass@example.org/?token=PRIVATE-TOKEN",
+    });
   });
   afterAll(async () => {
     if (h) await h.stop();
@@ -218,21 +210,19 @@ describe("tenant-scoped read tools", () => {
     ).toThrow();
   });
   test("fixed safe log categories preserve diagnosis without leaking payloads", async () => {
-    await h.db
-      .insert(s.channelSyncLogs)
-      .values(
-        [
-          "Woo uygulamadı (fiyat gönderilen PRIVATE-PRICE; stok gönderilen PRIVATE-STOCK)",
-          "Woo 2xx döndü ama yanıt ürün JSON'u değil PRIVATE-BODY",
-          "request timeout PRIVATE-TOKEN",
-        ].map((note) => ({
-          tenantId: tenant,
-          mscId: product,
-          channelId: site,
-          action: "error",
-          note,
-        })),
-      );
+    await h.db.insert(s.channelSyncLogs).values(
+      [
+        "Woo uygulamadı (fiyat gönderilen PRIVATE-PRICE; stok gönderilen PRIVATE-STOCK)",
+        "Woo 2xx döndü ama yanıt ürün JSON'u değil PRIVATE-BODY",
+        "request timeout PRIVATE-TOKEN",
+      ].map((note) => ({
+        tenantId: tenant,
+        mscId: product,
+        channelId: site,
+        action: "error",
+        note,
+      })),
+    );
     const result = await executeAssistantQuery(tenant, {
       tool: "product_detail",
       productId: product,
@@ -311,5 +301,192 @@ describe("tenant-scoped read tools", () => {
       expect(result.tool).toBe(tool);
       expect(result.observedAt).toBeTruthy();
     }
+  });
+});
+
+test("catalog date and field contracts reject invalid or ignored inputs", () => {
+  for (const q of [
+    { tool: "products", createdAfter: "2026-02-30" },
+    { tool: "products", createdBefore: "2026-2-03" },
+    {
+      tool: "products",
+      createdAfter: "2026-09-30",
+      createdBefore: "2026-09-29",
+    },
+    { tool: "feeds", createdAfter: "2026-09-29" },
+    { tool: "catalog_insights", sort: "newest" },
+    { tool: "products", groupBy: "brand" },
+    { tool: "products", sort: "random" },
+    { tool: "catalog_insights", groupBy: "supplier" },
+    { tool: "products", stockAtLeast: 1.5 },
+    { tool: "products", missingMeta: "yes" },
+  ])
+    expect(() => validateAssistantQuery(q)).toThrow();
+  expect(
+    validateAssistantQuery({
+      tool: "catalog_insights",
+      createdAfter: "2024-02-29",
+      stockAtLeast: 0,
+      groupBy: "category",
+    }).tool,
+  ).toBe("catalog_insights");
+});
+describe("live catalog advisory aggregates", () => {
+  let h: TestDb, tenant: string, other: string, site: string;
+  beforeAll(async () => {
+    h = await startTestDb();
+    const ts = await h.db
+      .insert(s.tenants)
+      .values([
+        { name: "Insights", slug: "insights" },
+        { name: "Foreign", slug: "insights-foreign" },
+      ])
+      .returning();
+    tenant = ts[0].id;
+    other = ts[1].id;
+    const [channel] = await h.db
+      .insert(s.channels)
+      .values({ tenantId: tenant, name: "Insights shop" })
+      .returning();
+    site = channel.id;
+    const cards = await h.db
+      .insert(s.masterStockCards)
+      .values([
+        {
+          tenantId: tenant,
+          name: "A before",
+          brand: "B1",
+          category: "C1",
+          stock: 0,
+          createdAt: new Date("2026-09-28T20:59:59Z"),
+        },
+        {
+          tenantId: tenant,
+          name: "B start",
+          brand: "B1",
+          category: "C1",
+          stock: 5,
+          longDescription: "Description",
+          metaTitle: "Title",
+          metaDescription: "Description",
+          createdAt: new Date("2026-09-28T21:00:00Z"),
+        },
+        {
+          tenantId: tenant,
+          name: "C end",
+          brand: "B2",
+          category: "C2",
+          stock: -1,
+          createdAt: new Date("2026-09-29T20:59:59Z"),
+        },
+        {
+          tenantId: tenant,
+          name: "D after",
+          brand: null,
+          category: null,
+          stock: 10,
+          createdAt: new Date("2026-09-29T21:00:00Z"),
+        },
+        { tenantId: other, name: "Foreign", brand: "Foreign", stock: 900 },
+      ])
+      .returning();
+    await h.db
+      .insert(s.mscPublications)
+      .values({
+        tenantId: tenant,
+        mscId: cards[1].id,
+        channelId: site,
+        status: "published",
+      });
+  });
+  afterAll(async () => {
+    if (h) await h.stop();
+  });
+  test("Turkey inclusive dates and newest sort use live created_at", async () => {
+    const d = (
+      await executeAssistantQuery(tenant, {
+        tool: "products",
+        createdAfter: "2026-09-29",
+        createdBefore: "2026-09-29",
+        sort: "newest",
+      })
+    ).data as any;
+    expect(d.total).toBe(2);
+    expect(d.rows.map((r: any) => r.name)).toEqual(["C end", "B start"]);
+    expect(d.rows[0].created_at).toBeTruthy();
+    const stocks = (
+      await executeAssistantQuery(tenant, {
+        tool: "products",
+        stockAtLeast: 1,
+        missingMeta: false,
+        sort: "stock_desc",
+      })
+    ).data as any;
+    expect(stocks.total).toBe(1);
+    expect(stocks.rows[0].name).toBe("B start");
+  });
+  test("aggregates count full filtered catalog and groups, independently of limit", async () => {
+    const d = (
+      await executeAssistantQuery(tenant, {
+        tool: "catalog_insights",
+        groupBy: "brand",
+        limit: 1,
+      })
+    ).data as any;
+    expect(d).toMatchObject({
+      total: 4,
+      base_in_stock: 2,
+      base_out_of_stock: 2,
+      missing_description: 3,
+      missing_meta: 3,
+      published_products: 1,
+      unpublished_products: 3,
+      total_groups: 3,
+    });
+    expect(d.groups).toHaveLength(1);
+    expect(d.groups[0]).toMatchObject({
+      label: "B1",
+      total: 2,
+      base_in_stock: 1,
+      missing_description: 1,
+      missing_meta: 1,
+    });
+    const scoped = (
+      await executeAssistantQuery(tenant, {
+        tool: "catalog_insights",
+        siteId: site,
+        groupBy: "category",
+      })
+    ).data as any;
+    expect(scoped.total).toBe(1);
+    expect(scoped.published_products).toBe(1);
+  });
+  test("newly inserted products appear immediately without reindexing", async () => {
+    const [card] = await h.db
+      .insert(s.masterStockCards)
+      .values({
+        tenantId: tenant,
+        name: "Just inserted",
+        brand: "Fresh",
+        stock: 9,
+        createdAt: new Date(),
+      })
+      .returning();
+    const d = (
+      await executeAssistantQuery(tenant, {
+        tool: "catalog_insights",
+        brand: "Fresh",
+      })
+    ).data as any;
+    expect(d.total).toBe(1);
+    expect(d.added_last_7_days).toBe(1);
+    const detail = (
+      await executeAssistantQuery(tenant, {
+        tool: "product_detail",
+        productId: card.id,
+      })
+    ).data as any;
+    expect(detail.product).toHaveProperty("meta_title");
+    expect(detail.product).toHaveProperty("meta_description");
   });
 });

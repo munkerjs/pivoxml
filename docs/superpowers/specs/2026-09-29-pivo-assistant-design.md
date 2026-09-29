@@ -11,3 +11,8 @@ Yeni tablolar assistant_conversations, assistant_turns ve assistant_ai_calls RLS
 Doğrulama: sorgu allowlist/SQL enjeksiyonu/tenant izolasyonu, sohbet sahipliği/idempotency/lease, planlayıcı sınırları ve maliyet, UI derlemesi; tsc baseline artmamalı. Prod değişikliği ve ücretli AI çağrısı testin parçası değildir.
 
 Her AI çağrısından önce assistant_ai_calls kotası atomik ayrılır; SEO ile aynı tenant kilidi kullanılır. Çağrı başlatılmış olabileceği için başarısız denemenin rezervasyonu geri verilmez. Sohbet silinirken mesajlar, yanıtlar, kaynaklar ve başlık temizlenir; tekrar ücretleme/kota atlatmayı önlemek için kimlik, zaman ve kullanım sayaçları korunur.
+
+## 29 Eylül — iş geliştirme ve dijital pazarlama kapsamı
+Kullanıcı kod yazma isteğini geri çekip ürünlerine hakim iş/pazarlama yardımcısı istedi; salt okunur kapsam korunur. Asistan genel pazarlama bilgisiyle fikir, içerik taslağı ve uygulanabilir plan sunar; kullanıcı ürünleri hakkındaki olgular güncel sorgulara dayanır. Ölçülmüş bulgu, öneri ve varsayım ayrılır. Satış/trafik/reklam analitiği bağlı olmadığından en çok satan/ROAS/arama hacmi/garantili görünürlük iddiaları üretilemez.
+
+Ürünlere eklenme tarihi, Türkiye takvimine göre tarih aralığı, yeniye göre sıralama, asgari temel stok ve boş meta filtresi eklendi. catalog_insights tüm eşleşmelerde kesin stok/içerik/yayın/yeni ürün sayıları ve marka/kategori grupları verir. Örnek liste uzunluğu toplam değildir. Her turda Türkiye tarihi bağlama eklenir. Yeni ürünler soru anında okunur; yeniden indeksleme veya eğitim yoktur. Otomatik izleme/bildirim veya kampanya yayını bu kapsamda değildir.

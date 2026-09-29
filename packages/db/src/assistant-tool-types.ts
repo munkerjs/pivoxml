@@ -7,7 +7,8 @@ export interface AssistantQuery {
     | "feeds"
     | "sites"
     | "pricing_rules"
-    | "sync_status";
+    | "sync_status"
+    | "catalog_insights";
   search?: string;
   productId?: string;
   siteId?: string;
@@ -15,6 +16,12 @@ export interface AssistantQuery {
   brand?: string;
   category?: string;
   stockBelow?: number;
+  stockAtLeast?: number;
+  createdAfter?: string;
+  createdBefore?: string;
+  sort?: "newest" | "name" | "stock_asc" | "stock_desc";
+  groupBy?: "brand" | "category";
+  missingMeta?: boolean;
   missingDescription?: boolean;
   publicationStatus?: "published" | "pending" | "removed" | "unpublished";
   limit?: number;
