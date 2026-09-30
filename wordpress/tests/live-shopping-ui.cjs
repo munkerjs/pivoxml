@@ -477,3 +477,22 @@ test('coupon picker and quick creation keep the offer open and do not send it au
  assert.equal(byLabel('Mevcut WooCommerce kuponu').value,'QUICK10');assert.equal(w.document.querySelector('dialog').open,true);
  assert.equal(calls.filter(c=>c.op==='coupon_create').length,1);assert.equal(calls.filter(c=>c.op==='offer').length,0);
 });
+test('detail tabs preserve draft; media is inside native dialog; backdrop and Escape respect nested media', async t => {
+  const w=setup(t); let frame, hooks={};
+  w.wp={media:()=>{hooks={};const host=w.document.createElement('div');host.className='media-host';frame={modal:{options:{container:w.document.body},el:host},on:(name,fn)=>{hooks[name]=fn;return frame;},open:()=>{frame.modal.options.container.appendChild(host);w.document.querySelector('dialog').setAttribute('aria-hidden','true');hooks.open?.();},close:()=>{host.style.display='none';hooks.close?.();},remove:()=>host.remove(),state:()=>({get:()=>({first:()=>({toJSON:()=>({url:'https://shop.test/image.png'})})})})};return frame;}};
+  w.VSTLiveAdmin={url:'/ajax',nonce:'n',view:'carts',settings:{enabled:true}};
+  const session={id:'abc',visitor:'Test',status:'active',currency:'TRY'};
+  w.fetch=async(_,r)=>response(r.body.get('op')==='detail'?{session,cart:{items:[],coupons:[],total:0,currency:'TRY'},events:[],offers:[]}:{rows:[session],total:1,page:1,pages:1,stats:{}});
+  w.eval(admin);await settle();const b=text=>[...w.document.querySelectorAll('button')].find(b=>b.textContent===text);
+  b('İncele').click();await settle();const dialog=w.document.querySelector('dialog');
+  assert.ok(b('Özel Teklif'));assert.equal(dialog.querySelector('.vst-live-offer-form').closest('[role=tabpanel]').hidden,true);
+  b('Özel Teklif').click();const field=dialog.querySelector('.vst-live-offer-form input');field.value='Taslak';b('Oturum ve Sepet').click();b('Özel Teklif').click();assert.equal(field.value,'Taslak');
+  [...dialog.querySelectorAll('button')].find(b=>b.textContent==='Medya kütüphanesinden seç').click();assert.equal(frame.modal.options.container,dialog);assert.ok(dialog.contains(frame.modal.el));assert.equal(dialog.hasAttribute('aria-hidden'),false);
+  const escape=new w.Event('cancel',{cancelable:true});dialog.dispatchEvent(escape);assert.equal(escape.defaultPrevented,true);assert.ok(dialog.isConnected);
+  [...dialog.querySelectorAll('button')].find(b=>b.textContent==='Medya kütüphanesinden seç').click();hooks.select();assert.equal(dialog.querySelector('input[type=url]').value,'https://shop.test/image.png');frame.close();
+  dialog.getBoundingClientRect=()=>({left:100,right:800,top:100,bottom:600});
+  const pointer=(type,x,y)=>dialog.dispatchEvent(new w.MouseEvent(type,{bubbles:true,clientX:x,clientY:y}));
+  pointer('pointerdown',120,120);pointer('click',120,120);assert.ok(dialog.isConnected);
+  pointer('pointerdown',120,120);pointer('click',20,120);assert.ok(dialog.isConnected);
+  pointer('pointerdown',20,120);pointer('click',20,120);assert.equal(dialog.isConnected,false);assert.equal(w.document.body.style.overflow,'');
+});

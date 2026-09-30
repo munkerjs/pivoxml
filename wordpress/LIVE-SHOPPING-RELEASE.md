@@ -1,7 +1,7 @@
-# Velocity Storefront 0.57.0 — Canlı alışveriş
+# Velocity Storefront 0.57.1 — Canlı alışveriş
 
 ## Kurulum ve kullanım
-1. `velocity-storefront-0.57.0.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
+1. `velocity-storefront-0.57.1.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
 2. Velocity → Analiz → Takip ve gizlilik ayarları: canlı takibi açın. Başlangıçta kapalıdır. Ziyaretçi izni varsayılan açıktır.
 3. Misafir tarayıcıda ürün sayfasını açıp izin verin ve sepete ürün ekleyin. Yönetici/mağaza yöneticisi mağaza ziyaretleri de izlenir ve Yönetici etiketiyle gösterilir.
 4. Velocity → Sepetler → İncele: mevcut WooCommerce kupon kodu, başlık, mesaj ve geçerlilik süresini girin. Önizlemeyi kontrol edip teklifi gönderin.
@@ -64,3 +64,9 @@ Doğrulama: PHP7.4 syntax/policy testleri; UI etkileşim/güvenlik/filtre testle
 - Kimliksiz günlük huni satırları `vst_performance_funnel` tablosunda saklanır; rastgele huni anahtarı ziyaretçi adı/IP/URL içermez. Mevcut kısa ömürlü oturum kaydı bu anahtarla ilişkilidir. Sipariş katkı tablosu geri alma için huni anahtarını taşır. Şema4 yükseltmesi önceki performans verilerini korur. Huni geçmişe dönük doldurulmaz.
 - Ziyaretçiye ek dosya/istek eklenmez; yalnız adım değiştiğinde huni yazılır. Rapor yalnız yönetim ekranında, tarih indeksiyle okunur.
 - Doğrulama: PHP7.4 politika/lint, 20 JS testi, izole WooCommerce'de sıralama, tekrar sayım, çoklu sipariş, iptal/iade, tarih ve yönetici filtreleri; tarayıcıda dört adım görsel kontrolü.
+
+## 0.57.1 — Oturum ayrıntıları ve medya seçimi
+- Oturum ve Sepet / Özel Teklif sekmeleri; teklif taslağı sekme değişiminde korunur. Klavye okları ve Home/End ile sekme geçişi.
+- WordPress medya penceresi native oturum dialog'u içine bağlanır; arka katmanda/inert kalmaz. Medya kapanınca odak seçme düğmesine döner.
+- Dış boşlukta başlayıp biten tıklama detay penceresini kapatır. İçeriden dışarı sürükleme kapatmaz. Medya açıkken Escape yalnız medyayı kapatır. Kapanışta sayfa scroll kilidi ve medya katmanı temizlenir.
+- Doğrulama: 21 JS testi geçti; gerçek WordPress medya kütüphanesinde seçim/forma aktarım ve dış boşluktan kapanış tarayıcıda doğrulandı.

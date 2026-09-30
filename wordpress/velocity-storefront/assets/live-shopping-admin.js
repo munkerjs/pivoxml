@@ -199,14 +199,32 @@
     const url = input('url', value.image_url);
     url.placeholder = 'https://…';
     addField('image_url', 'Görsel adresi (isteğe bağlı)', url);
+    let mediaFrame = null;
     const media = button('Medya kütüphanesinden seç', () => {
       if (!window.wp || !window.wp.media) return;
-      const frame = window.wp.media({
+      if (mediaFrame) { mediaFrame.open(); return; }
+      const frame = mediaFrame = window.wp.media({
         title: 'Teklif görseli seç',
         button: { text: 'Görseli kullan' },
         multiple: false,
         library: { type: 'image' },
       });
+      const owner = media.closest('dialog');
+      if (owner && frame.modal) {
+        // WordPress body katmanı native dialog'un üst katmanına çıkamaz.
+        frame.modal.options.container = owner;
+        frame.on('open', () => {
+          owner.vstMediaFrame = frame;
+          // WP FocusManager body çocuklarını gizler; medya artık bu dialog'un çocuğudur.
+          owner.removeAttribute('aria-hidden');
+        });
+        frame.on('close', () => {
+          if (owner.vstMediaFrame === frame) owner.vstMediaFrame = null;
+          owner.removeAttribute('aria-hidden');
+          if (media.isConnected) media.focus();
+        });
+        owner.addEventListener('close', () => { frame.close(); frame.remove(); }, { once: true });
+      }
       frame.on('select', () => {
         const image = frame.state().get('selection').first().toJSON();
         value = engine.normalize(
@@ -543,6 +561,7 @@
       'close',
       () => {
         generation++;
+        if (dialog.vstMediaFrame) dialog.vstMediaFrame.close();
         modal = null;
         dialog.remove();
         document.body.style.overflow = oldOverflow;
@@ -551,6 +570,21 @@
       },
       { once: true },
     );
+    let outsideDown = false;
+    const outside = e => {
+      if (e.target !== dialog) return false;
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    dialog.addEventListener('pointerdown', e => { outsideDown = outside(e); });
+    dialog.addEventListener('pointercancel', () => { outsideDown = false; });
+    dialog.addEventListener('click', e => {
+      if (outsideDown && outside(e) && !dialog.vstMediaFrame) dialog.close();
+      outsideDown = false;
+    });
+    dialog.addEventListener('cancel', e => {
+      if (dialog.vstMediaFrame) { e.preventDefault(); dialog.vstMediaFrame.close(); }
+    });
     dialog.showModal();
     try {
       const d = await api('detail', { id });
@@ -577,7 +611,7 @@
         ),
         el('p', (s.page_title || '') + ' ' + (s.page_path || '')),
       );
-      const grid = el('div', null, 'vst-live-detail-grid'),
+      const grid = el('div', null, 'vst-live-detail-panels'),
         left = el('section'),
         right = el('section');
       append(left, el('h3', 'Sepet içeriği'));
@@ -656,8 +690,34 @@
           );
         right.appendChild(card);
       });
+      const tablist = el('div', null, 'vst-live-detail-tabs');
+      tablist.setAttribute('role', 'tablist');
+      tablist.setAttribute('aria-label', 'Oturum ayrıntıları bölümleri');
+      const panels = [left, right], tabButtons = [];
+      const activate = index => {
+        panels.forEach((panel, i) => {
+          panel.hidden = i !== index;
+          tabButtons[i].setAttribute('aria-selected', i === index ? 'true' : 'false');
+          tabButtons[i].tabIndex = i === index ? 0 : -1;
+        });
+      };
+      ['Oturum ve Sepet', 'Özel Teklif'].forEach((label, i) => {
+        const tab = button(label, () => activate(i));
+        tab.id = 'vst-detail-tab-' + i; tab.setAttribute('role', 'tab');
+        panels[i].id = 'vst-detail-panel-' + i;
+        panels[i].setAttribute('role', 'tabpanel');
+        panels[i].setAttribute('aria-labelledby', tab.id);
+        tab.setAttribute('aria-controls', panels[i].id);
+        tab.addEventListener('keydown', e => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+          e.preventDefault(); const next = e.key === 'Home' ? 0 : e.key === 'End' ? 1 : 1 - i;
+          activate(next); tabButtons[next].focus();
+        });
+        tabButtons.push(tab); tablist.appendChild(tab);
+      });
+      activate(0);
       append(grid, left, right);
-      content.appendChild(grid);
+      append(content, tablist, grid);
     } catch (err) {
       content.textContent = err.message;
     }
