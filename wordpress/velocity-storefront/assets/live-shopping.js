@@ -12,6 +12,7 @@
     consentBox = null,
     revokeButton = null,
     consentEpoch = 0;
+  let settingsReady = !cfg.settingsCheck;
   const seen = new Set();
   const inFlight = new Set();
   let pendingForget = false,
@@ -142,7 +143,7 @@
   }
   function setConsent(value) {
     // Yerel seçim bilinen CMP reddini geçersiz kılamaz.
-    value = value && cmp() !== false;
+    value = value && settingsReady && cfg.enabled !== false && cmp() !== false;
     const previousPermission = cookie('vst_live_permission');
     const withdrawing = !value && (granted || previousPermission === 'yes');
     if (value || previousPermission !== null || granted) setPermission(value);
@@ -207,6 +208,8 @@
     document.body.appendChild(consentBox);
   }
   function reconcile() {
+    if (!settingsReady) return;
+    if (cfg.enabled === false) { setConsent(false); return; }
     const external = cmp();
     const allowed =
       choice === false
@@ -417,7 +420,17 @@
         'added_to_cart removed_from_cart updated_cart_totals updated_checkout applied_coupon removed_coupon',
         schedule,
       );
-  reconcile();
+  async function loadSettings() {
+    try {
+      const fresh = await transport('config');
+      cfg.enabled = fresh.enabled === true;
+      cfg.consentRequired = fresh.consent_required !== false;
+      settingsReady = true;
+      reconcile();
+    } catch (_) { setTimeout(loadSettings, 5000); }
+  }
+  if (cfg.settingsCheck) loadSettings();
+  else reconcile();
   flushForget();
   window.addEventListener('online', flushForget);
 })();

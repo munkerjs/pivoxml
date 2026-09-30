@@ -439,3 +439,41 @@ test('admin editor previews validated coupon and submits customized design snaps
   assert.equal(snapshot.accent, '#cc3377');
   assert.equal(sent[0].coupon_code, 'REAL17');
 });
+
+test('fresh server settings override cached consent requirement without prompting or identifying on config', async (t) => {
+  const w=setup(t), calls=[];
+  w.VSTLive.settingsCheck=true;
+  w.fetch=async (url,o)=>{const op=o.body.get('op');calls.push(op);return response(op==='config'?{enabled:true,consent_required:false}:{offer:null});};
+  w.eval(frontend); await settle(); await settle();
+  assert.deepEqual(calls,['config','heartbeat']);
+  assert.equal(w.document.querySelector('.vst-live-consent'),null);
+});
+test('fresh required setting overrides cached permission-free mode', async (t)=>{
+  const w=setup(t),calls=[];w.VSTLive.settingsCheck=true;w.VSTLive.consentRequired=false;
+  w.fetch=async (url,o)=>{calls.push(o.body.get('op'));return response({enabled:true,consent_required:true});};
+  w.eval(frontend);await settle();assert.deepEqual(calls,['config']);assert.ok(w.document.querySelector('.vst-live-consent'));
+});
+
+test('coupon picker and quick creation keep the offer open and do not send it automatically', async(t)=>{
+ const w=setup(t),calls=[];
+ w.VSTLiveAdmin={url:'/ajax',nonce:'fixture',view:'carts',settings:{enabled:true}};
+ const session={id:'s1',visitor:'Admin',is_admin:true,last_seen:Date.now()/1000,status:'active',cart_count:1};
+ w.fetch=async(url,o)=>{const q=Object.fromEntries(o.body);calls.push(q);
+  if(q.op==='detail')return response({session,cart:{items:[{name:'Kalem',quantity:1,total:100}],total:100,currency:'TRY'},events:[],offers:[]});
+  if(q.op==='coupon_list')return response({rows:[{code:'EXISTING',discount_label:'%10',available:true}],page:1,pages:1});
+  if(q.op==='coupon_create')return response({code:q.code,discount_label:'%10',available:true});
+  if(q.op==='coupon_preview')return response({discount_label:'%10'});
+  return response({rows:[session],stats:{},total:1,page:1,pages:1});
+ };
+ w.eval(admin);await settle();assert.equal(w.document.querySelector('.vst-live-admin-badge').textContent,'Yönetici');
+ const click=(text)=>[...w.document.querySelectorAll('button')].find(b=>b.textContent===text).click();
+ click('İncele');await settle();
+ const box=w.document.querySelector('.vst-live-coupon-tools');box.open=true;box.dispatchEvent(new w.Event('toggle'));await settle();
+ click('EXISTING · %10');
+ const form=w.document.querySelector('.vst-live-offer-form');
+ const byLabel=(label)=>[...form.querySelectorAll('label')].find(l=>l.querySelector('span').textContent===label).querySelector('input,select');
+ assert.equal(byLabel('Mevcut WooCommerce kuponu').value,'EXISTING');
+ box.open=true;byLabel('Yeni kupon kodu').value='QUICK10';click('Kuponu oluştur ve seç');await settle();
+ assert.equal(byLabel('Mevcut WooCommerce kuponu').value,'QUICK10');assert.equal(w.document.querySelector('dialog').open,true);
+ assert.equal(calls.filter(c=>c.op==='coupon_create').length,1);assert.equal(calls.filter(c=>c.op==='offer').length,0);
+});

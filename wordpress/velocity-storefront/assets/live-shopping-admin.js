@@ -299,7 +299,7 @@
     panel,
     el(
       'p',
-      'Ziyaretçi verileri yalnız bu WordPress sitesinde saklanır. Sipariş oluşması ödeme alındığı anlamına gelmez.',
+      'Ziyaretçi verileri yalnız bu WordPress sitesinde saklanır. Yöneticiler de izlenir ve Yönetici etiketiyle görünür. İzin gereksinimi kapalıysa yeni ziyaretlerde izin sorulmaz; ziyaretçinin önceki açık ret tercihi korunur.',
     ),
     form,
   );
@@ -452,7 +452,7 @@
         );
         append(
           r,
-          el('td', row.visitor || 'Anonim ziyaretçi'),
+          append(el('td'), el('span', row.visitor || 'Anonim ziyaretçi'), ...(row.is_admin ? [el('span','Yönetici','vst-live-admin-badge')] : [])),
           page,
           el('td', devices[row.device] || '—'),
           el(
@@ -561,7 +561,7 @@
         content,
         el(
           'p',
-          (s.visitor || 'Anonim ziyaretçi') +
+          (s.visitor || 'Anonim ziyaretçi') + (s.is_admin ? ' · Yönetici' : '') +
             ' · ' +
             (labels[s.status] || s.status) +
             ' · ' +
@@ -671,8 +671,8 @@
       feedback = el('p');
     feedback.setAttribute('role', 'status');
     title.required = true;
-    title.maxLength = 160;
-    message.maxLength = 1000;
+    title.maxLength = 120;
+    message.maxLength = 600;
     message.rows = 3;
     coupon.required = true;
     minutes.min = 1;
@@ -719,6 +719,58 @@
         }
       }, 400);
     });
+    const chooser = el('details', null, 'vst-live-coupon-tools');
+    chooser.appendChild(el('summary','Kupon seç veya hızlı oluştur'));
+    const search = input('search'), results = el('div'), listStatus = el('p'),
+      previous = button('Önceki',()=>fetchCoupons(couponPage-1)),
+      next = button('Sonraki',()=>fetchCoupons(couponPage+1));
+    search.placeholder='Kupon kodunda ara';
+    let couponPage=1, listSequence=0, searchTimer;
+    const selectCoupon = (row) => {
+      coupon.value=row.code;
+      coupon.dispatchEvent(new Event('input', {bubbles:true}));
+      chooser.open=false;
+    };
+    async function fetchCoupons(page=1) {
+      const seq=++listSequence;
+      listStatus.textContent='Kuponlar yükleniyor…'; previous.disabled=true; next.disabled=true;
+      try {
+        const data=await api('coupon_list',{search:search.value,page});
+        if (seq!==listSequence || !f.isConnected) return;
+        couponPage=data.page; results.replaceChildren();
+        for (const row of data.rows) {
+          const pick=button(row.code+' · '+row.discount_label+(row.available?'':' · Süresi veya limiti dolmuş'),()=>selectCoupon(row));
+          pick.disabled=!row.available; results.appendChild(pick);
+        }
+        listStatus.textContent=data.rows.length ? 'Sayfa '+data.page+' / '+data.pages : 'Eşleşen kupon bulunamadı.';
+        previous.disabled=data.page<=1; next.disabled=data.page>=data.pages;
+      } catch(err) { if(seq===listSequence) listStatus.textContent=err.message; }
+    }
+    search.addEventListener('keydown',(e)=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(searchTimer);fetchCoupons(1);}});
+    search.addEventListener('input',()=>{++listSequence; clearTimeout(searchTimer);searchTimer=setTimeout(()=>fetchCoupons(1),300);});
+    chooser.addEventListener('toggle',()=>{if(chooser.open) fetchCoupons(1);});
+    append(chooser,field('Kupon ara',search),results,listStatus,append(el('div'),previous,next));
+    const createBox=el('details'), createStatus=el('p');
+    createStatus.setAttribute('role','status'); createBox.appendChild(el('summary','Hızlı kupon oluştur'));
+    const code=input('text'), amount=input('text','10'),
+      kind=el('select'), duration=input('number','30'), uses=input('number','1'), minimum=input('text','0');
+    const requestId=window.crypto.randomUUID ? window.crypto.randomUUID() : Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-vst';
+    code.value='VST-'+requestId.replace(/-/g,'').slice(0,12).toUpperCase(); code.maxLength=100;
+    amount.inputMode='decimal'; minimum.inputMode='decimal';
+    [['percent','Yüzde indirim'],['fixed_cart','Sabit sepet indirimi'],['fixed_product','Ürün başına sabit indirim']].forEach(([value,label])=>{const o=el('option',label);o.value=value;kind.appendChild(o);});
+    duration.min=1;duration.max=43200;uses.min=1;uses.max=10000;
+    const create=button('Kuponu oluştur ve seç',async()=>{
+      create.disabled=true; createStatus.textContent='Kupon oluşturuluyor…';
+      try {
+        const row=await api('coupon_create',{code:code.value,discount_type:kind.value,amount:amount.value,minutes:duration.value,usage_limit:uses.value,minimum_amount:minimum.value,request_id:requestId});
+        selectCoupon(row); createStatus.textContent='Kupon oluşturuldu ve seçildi. Teklif henüz gönderilmedi.';
+        create.textContent='Kupon oluşturuldu';
+      } catch(err) { createStatus.textContent=err.message;create.disabled=false; }
+    });
+    append(createBox,el('p','Yeni kupon tüm uygun ürünlerde geçerlidir; başka kuponlarla birleşmez ve kişi başı bir kez kullanılabilir. Site kuponudur, yalnız bu oturuma bağlı değildir. Daha ayrıntılı kısıtlar WooCommerce kupon düzenleyicisinden yönetilir.'),
+      field('Yeni kupon kodu',code),field('İndirim türü',kind),field('İndirim tutarı / yüzdesi',amount),
+      field('Kupon süresi (dakika)',duration),field('Toplam kullanım limiti',uses),field('Minimum sepet tutarı',minimum),create,createStatus);
+    chooser.appendChild(createBox);
     const send = el(
       'button',
       'Önizlemedeki teklifi gönder',
@@ -738,6 +790,7 @@
       field('Başlık', title),
       field('Mesaj', message),
       field('Mevcut WooCommerce kuponu', coupon),
+      chooser,
       couponStatus,
       field('Geçerlilik (dakika)', minutes),
       design.element,

@@ -87,6 +87,7 @@ class VST_Live_Shopping_Store {
     }
     public static function present($row) {
         $user = $row['user_id'] ? get_userdata((int)$row['user_id']) : null;
+        $row['is_admin'] = $user && (user_can($user,'manage_options') || user_can($user,'manage_woocommerce'));
         $row['visitor'] = $user ? $user->display_name : 'Misafir · '.substr($row['id'],0,8);
         foreach (['started_at','last_seen','cart_count','order_id','event_count'] as $field) { $row[$field]=(int)$row[$field]; }
         $row['cart_total'] = (float)$row['cart_total'];

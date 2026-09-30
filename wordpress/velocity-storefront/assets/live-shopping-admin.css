@@ -351,3 +351,9 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+.vst-live-admin-badge { display:inline-block; margin-inline-start:8px; padding:2px 7px; border-radius:5px; background:#ede9fe; color:#5b21b6; font-size:11px; font-weight:600; }
+.vst-live-coupon-tools { border:1px solid #dcdcde; border-radius:8px; padding:12px; margin-block:8px; }
+.vst-live-coupon-tools summary { cursor:pointer; font-weight:600; padding-block:6px; }
+.vst-live-coupon-tools button { margin:4px 6px 4px 0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.vst-live-coupon-tools details { border-top:1px solid #dcdcde; margin-top:12px; padding-top:8px; }

@@ -2,6 +2,7 @@
 /** Oturum bazlı canlı sepet takibi ve yönetici teklifleri. */
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/class-vst-live-shopping-design.php';
+require_once __DIR__.'/class-vst-live-shopping-coupons.php';
 class VST_Live_Shopping {
     const COOKIE = 'vst_live_session';
     public static function hooks() {
@@ -31,12 +32,12 @@ class VST_Live_Shopping {
         if (!wp_next_scheduled('vst_live_cleanup')) { wp_schedule_event(time()+HOUR_IN_SECONDS,'daily','vst_live_cleanup'); }
     }
     public static function assets() {
-        if (!self::settings()['enabled'] || !function_exists('WC') || is_admin() || current_user_can('manage_woocommerce') || current_user_can('manage_options')) { return; }
+        if (!function_exists('WC') || is_admin()) { return; }
         wp_enqueue_style('vst-live-design',VST_URL.'assets/live-shopping-design.css',[],VST_VERSION);
         wp_enqueue_script('vst-live-design',VST_URL.'assets/live-shopping-design.js',[],VST_VERSION,true);
         wp_enqueue_style('vst-live',VST_URL.'assets/live-shopping.css',['vst-live-design'],VST_VERSION);
         wp_enqueue_script('vst-live',VST_URL.'assets/live-shopping.js',['vst-live-design'],VST_VERSION,true);
-        wp_localize_script('vst-live','VSTLive',['url'=>admin_url('admin-ajax.php'),'consentRequired'=>self::settings()['consent_required'],'interval'=>20000]);
+        wp_localize_script('vst-live','VSTLive',['url'=>admin_url('admin-ajax.php'),'consentRequired'=>self::settings()['consent_required'],'interval'=>20000,'settingsCheck'=>true]);
     }
     public static function text($value, $length) {
         $value=is_scalar($value)?(string)$value:'';
@@ -110,15 +111,16 @@ class VST_Live_Shopping {
         $origin=$_SERVER['HTTP_ORIGIN'] ?? ($_SERVER['HTTP_REFERER'] ?? '');
         if (!self::same_origin($origin,home_url())) { self::error('Geçersiz kaynak.',403); }
         $op=self::posted('op');
+        // Configuration creates no visitor identity; bypass full-page cached consent settings.
+        if ($op==='config') { $s=self::settings(); wp_send_json_success(['enabled'=>$s['enabled'],'consent_required'=>$s['consent_required']]); }
         // Revocation remains usable even after the admin disables tracking.
         if ($op==='forget') {
             $id=self::identity();
             try { if ($id) { VST_Live_Shopping_Store::locked($id,function() use($id){ VST_Live_Shopping_Store::forget($id); }); } } catch (Throwable $e) { self::error('İzin kaldırıldı; geçmiş silinemedi, tekrar deneyin.',503); }
             self::clear_cookie(); wp_send_json_success(['forgotten'=>true]);
         }
-        if (!self::settings()['enabled'] || self::consent_denied() || self::posted('consent')!=='1' || !function_exists('WC')) { self::error('Canlı takip kapalı veya izin verilmedi.',403); }
+        if (!self::settings()['enabled'] || self::consent_denied() || (self::settings()['consent_required'] && self::posted('consent')!=='1') || !function_exists('WC')) { self::error('Canlı takip kapalı veya izin verilmedi.',403); }
         if (!in_array($op,['heartbeat','viewed','dismiss','apply'],true)) { self::error('Geçersiz işlem.'); }
-        if (current_user_can('manage_woocommerce') || current_user_can('manage_options')) { self::error('Yönetici oturumları takip edilmez.',403); }
         try {
             $id=self::identity($op==='heartbeat');
             if (!$id) { throw new RuntimeException('Oturum bulunamadı.'); }
@@ -239,6 +241,11 @@ class VST_Live_Shopping {
             $op=self::posted('op');
             if ($op==='list') { $result=VST_Live_Shopping_Store::listing(array_map([self::class,'posted'],array_combine(['view','search','status','page','sort','direction'],['view','search','status','page','sort','direction']))); }
             elseif ($op==='detail') { $result=VST_Live_Shopping_Store::detail(self::posted('id')); }
+            elseif ($op==='coupon_list') { $result=VST_Live_Shopping_Coupons::listing(self::posted('search'),self::posted('page','1')); }
+            elseif ($op==='coupon_create') {
+                $data=[]; foreach (['code','discount_type','amount','minutes','usage_limit','minimum_amount','request_id'] as $key) { $data[$key]=self::posted($key); }
+                $result=VST_Live_Shopping_Coupons::create($data);
+            }
             elseif ($op==='coupon_preview') {
                 if (!class_exists('WC_Coupon')) { throw new RuntimeException('WooCommerce etkin değil.'); }
                 $coupon=new WC_Coupon(wc_format_coupon_code(self::text(self::posted('coupon_code'),200)));
