@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { SyncMonitorRow } from "@velocity/db";
 import type { MonitorLive } from "@/lib/syncMonitor/telemetry";
-import type { MonitorRun } from "@/lib/syncMonitor/state";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Pause, Play, RefreshCw, Timer } from "lucide-react";
 import { fetchMonitorHistory, fetchMonitorProducts, getMonitorOverview } from "./actions";
-import RunDetails from "./RunDetails";
+import RunActivity from "./RunActivity";
 
 type Site = { id: string; name: string; active: boolean; pending: number; retrying: number; total: number };
 type Overview = Awaited<ReturnType<typeof getMonitorOverview>>;
@@ -54,8 +53,6 @@ function SiteMonitor({ channelId }: { channelId: string }) {
   const [error, setError] = useState("");
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [showAllRuns, setShowAllRuns] = useState(false);
-  const [selectedRun, setSelectedRun] = useState<MonitorRun | null>(null);
   const [now, setNow] = useState(Date.now());
   const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState<Filters>({});
@@ -135,8 +132,6 @@ function SiteMonitor({ channelId }: { channelId: string }) {
   const currentCount = sendingIds.size;
   const nextSeconds = schedulerFresh && live?.nextCheckAt ? Math.max(0, Math.ceil((live.nextCheckAt - now) / 1000)) : null;
   const overview = snapshot?.overview;
-  const sortedRuns = [...(live?.runs ?? [])].sort((a, b) => Number(b.state === "running") - Number(a.state === "running") || b.startedAt - a.startedAt);
-  const displayedRuns = showAllRuns ? sortedRuns : sortedRuns.slice(0, 3);
   return <div className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="text-xs text-muted-foreground" role="status">{paused ? "Canlı yenileme duraklatıldı" : "10 saniyede bir yenilenir"} · Son gözlem: {date(snapshot?.observedAt)}</div>
@@ -147,19 +142,11 @@ function SiteMonitor({ channelId }: { channelId: string }) {
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {[{ label: "İzlenen yayın", value: overview?.total }, { label: "Gönderim bekleyen", value: overview?.pending }, { label: "Şu an işlenen", value: live && !stale ? currentCount : undefined }, { label: "Yeniden denenecek", value: overview?.retrying }].map((metric) => <Card key={metric.label} className="py-0"><CardContent className="p-4"><p className="text-xs text-muted-foreground">{metric.label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{metric.value == null ? "—" : metric.value.toLocaleString("tr-TR")}</p></CardContent></Card>)}
     </div>
-    <Card className="py-0"><CardContent className="space-y-3 p-4">
+    <Card className="min-w-0 py-0"><CardContent className="min-w-0 space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Gönderim hareketleri</h3><span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Timer className="size-3.5" />{nextSeconds == null ? "Otomatik kontrol zamanı bekleniyor" : nextSeconds === 0 ? "Otomatik kontrol bekleniyor" : `Sonraki otomatik kontrol: ${Math.floor(nextSeconds / 60)} dk ${nextSeconds % 60} sn`}</span></div>
       <p className="text-xs text-muted-foreground">Gönderim zamanı kuyruk yoğunluğuna ve yeniden deneme koşullarına bağlıdır. Son başarılı gönderim: {date(overview?.lastSentAt)}.</p>
-      {!live ? <p className="text-sm text-muted-foreground">Canlı iş kaydı alınamadı.</p> : !live.runs.length ? <p className="text-sm text-muted-foreground">Bu site için yakın tarihli iş kaydı yok.</p> : <div className="max-h-[480px] space-y-3 overflow-y-auto">{displayedRuns.map((run) => <div key={run.id} className="min-w-0 rounded-md border p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-medium">{sourceLabels[run.source] ?? "Senkronizasyon"}</span><Badge variant="outline">{run.state === "interrupted" ? "Kesildi / güncel sinyal yok" : run.state === "done" ? (run.failed > 0 ? "Hatalarla tamamlandı" : "Tamamlandı") : stale ? "Son gözlemde çalışıyordu" : run.phase === "preparing" ? "Hazırlanıyor" : run.phase === "waiting" ? "Bekliyor" : "Gönderiliyor"}</Badge></div>
-        <div className="mt-2 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground"><span>{run.processed.toLocaleString("tr-TR")} / {run.total.toLocaleString("tr-TR")} işlendi</span><span>%{run.total ? Math.round(run.processed / run.total * 100) : 0} · {run.sent} gönderildi · {run.failed} hata</span></div>
-        <progress aria-label="İş ilerlemesi" className="mt-2 h-1.5 w-full accent-primary" max={Math.max(1, run.total)} value={Math.min(run.processed, Math.max(1, run.total))} />
-        <p className="mt-1 text-xs text-muted-foreground">Başlangıç: {date(run.startedAt)} · Son sinyal: {date(run.updatedAt)}{run.finishedAt && <> · Bitiş: {date(run.finishedAt)}</>}</p>
-        <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => setSelectedRun(run)}>Detaylar</Button>
-        {!!run.current.length && <details className="mt-2 text-xs"><summary className="cursor-pointer text-primary">İşlenen ürünler ({run.current.length})</summary><ul className="mt-2 max-h-40 space-y-1 overflow-y-auto">{run.current.slice(0, 20).map((item) => <li key={item.id} className="truncate" title={item.name}>{item.name} <span className="text-muted-foreground">{item.sku ?? ""}</span></li>)}</ul>{run.current.length > 20 && <p className="text-muted-foreground">İlk 20 ürün gösteriliyor.</p>}</details>}
-      </div>)}</div>}
-      {!!live && live.runs.length > 3 && <Button variant="ghost" size="sm" onClick={() => setShowAllRuns((value) => !value)}>{showAllRuns ? "Daha az göster" : `Tüm iş kayıtları (${live.runs.length})`}</Button>}
-      {snapshot?.manual && !live?.runs.some((run) => run.source === "manual") && <div className="rounded-md border p-3 text-xs"><p className="font-medium">Manuel gönderim kaydı · {snapshot.manual.state === "queued" ? "Kuyrukta" : snapshot.manual.state === "done" ? "Tamamlandı" : snapshot.manual.state === "error" ? "Hata" : "Son kayıtta çalışıyor"}</p><p className="mt-1 text-muted-foreground">{snapshot.manual.processed} / {snapshot.manual.total} işlendi · {snapshot.manual.sent} gönderildi · {snapshot.manual.failed} hata · Başlangıç: {date(snapshot.manual.startedAt)}</p>{snapshot.manual.current && <p className="mt-1 truncate">{snapshot.manual.current}</p>}</div>}
+      {!live && <p className="text-sm text-muted-foreground">Canlı iş kaydı alınamadı.</p>}
+      <RunActivity channelId={channelId} runs={live?.runs ?? []} manual={snapshot?.manual ?? null} observedAt={snapshot?.observedAt ?? 0} stale={stale} />
     </CardContent></Card>
     <Card className="py-0"><CardContent className="p-4"><details><summary className="cursor-pointer text-sm font-semibold">Kaynak feedler ({overview?.feeds.length ?? 0})</summary><p className="my-2 text-xs text-muted-foreground">Son okuma sonuçlarıdır; ürünün hangi alanının değiştiğini tek başına göstermez.</p><div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="border-b text-muted-foreground"><th className="p-2">Feed</th><th className="p-2">Durum</th><th className="p-2">Son okuma</th><th className="p-2">Bitiş</th><th className="p-2">Güncellenen</th></tr></thead><tbody>{overview?.feeds.map((feed) => <tr key={feed.id} className="border-b last:border-0"><td className="p-2">{feed.name}</td><td className="p-2">{({ running: "Okunuyor", success: "Tamamlandı", completed: "Tamamlandı", done: "Tamamlandı", failed: "Hata", error: "Hata", queued: "Kuyrukta", pending: "Bekliyor" } as Record<string, string>)[feed.status ?? ""] ?? (feed.status ?? "Kayıt yok")}</td><td className="whitespace-nowrap p-2">{date(feed.lastRunAt)}</td><td className="whitespace-nowrap p-2">{date(feed.finishedAt)}</td><td className="p-2">{feed.updatedCount}</td></tr>)}</tbody></table>{!overview?.feeds.length && <p className="py-3 text-muted-foreground">Kaynak feed kaydı yok.</p>}</div></details></CardContent></Card>
     <Card className="min-w-0 py-0"><CardContent className="min-w-0 p-4">
@@ -171,7 +158,6 @@ function SiteMonitor({ channelId }: { channelId: string }) {
         filtersSlot={<div className="space-y-4"><div><Label htmlFor="monitor-state">Durum</Label><select id="monitor-state" className={`${selectClass} mt-1`} value={filters.state ?? ""} onChange={(e) => setFilters({ ...filters, state: e.target.value })}><option value="">Tüm durumlar</option>{Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div><div><Label htmlFor="monitor-feed">Kaynak feed</Label><select id="monitor-feed" className={`${selectClass} mt-1`} value={filters.feedId ?? ""} onChange={(e) => setFilters({ ...filters, feedId: e.target.value })}><option value="">Tüm feedler</option>{overview?.feeds.map((feed) => <option key={feed.id} value={feed.id}>{feed.name}</option>)}</select></div><div><Label htmlFor="monitor-from">Başlangıç tarihi</Label><Input id="monitor-from" type="date" value={filters.from ?? ""} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></div><div><Label htmlFor="monitor-to">Bitiş tarihi</Label><Input id="monitor-to" type="date" min={filters.from} value={filters.to ?? ""} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></div><p className="text-xs text-muted-foreground">Tarih aralığı havuz kaydının güncellenme zamanını süzer (Türkiye saati).</p></div>}
       />
     </CardContent></Card>
-    {selectedRun && <RunDetails key={selectedRun.id} channelId={channelId} run={selectedRun} onClose={() => setSelectedRun(null)} />}
     <Offcanvas open={productId !== null} onClose={() => setProductId(null)} title="Ürün senkronizasyon geçmişi">
       {historyLoading ? <p className="text-sm text-muted-foreground">Kayıtlar yükleniyor…</p> : historyError ? <p role="alert" className="text-sm text-destructive">{historyError}</p> : !history ? <p className="text-sm text-muted-foreground">Kayıt yok.</p> : <div className="space-y-5"><div><h4 className="break-words font-semibold">{history.product.name}</h4><p className="mt-1 text-xs text-muted-foreground">SKU: {history.product.sku ?? "—"} · {history.product.feedName ?? "Kaynak yok"}</p><div className="mt-2"><StateBadge state={history.product.state} /></div></div><section><h4 className="mb-3 text-sm font-semibold">Mevcut kayıttaki zamanlar</h4><ol className="space-y-3 border-l pl-4 text-xs">{[{ title: "Havuz kaydı güncellendi", at: history.product.poolUpdatedAt }, { title: "Gönderim kuyruğuna alındı", at: history.product.pendingAt }, { title: "Son başarısız deneme", at: history.product.lastAttemptAt }, { title: "Son başarılı gönderim", at: history.product.lastSentAt }, { title: "Tekrar denemeye uygun zaman", at: history.product.nextRetryAt }].map((event) => <li key={event.title}><p className="font-medium">{event.title}</p><p className="mt-0.5 text-muted-foreground">{date(event.at)}</p></li>)}</ol><p className="mt-3 text-xs text-muted-foreground">Bu zamanlar ayrı kayıtlardır; aynı XML değişikliğinin uçtan uca izi değildir. Tekrar deneme zamanı kesin gönderim saati değildir.</p>{!!history.product.fields?.length && <p className="mt-2 text-xs">İzin verilen alanlar: {history.product.fields.map((field) => fieldLabels[field] ?? field).join(", ")}</p>}</section><section><h4 className="mb-3 text-sm font-semibold">Gönderim kayıtları · son 14 gün</h4>{!history.events.length ? <p className="text-xs text-muted-foreground">Kayıt yok.</p> : <ol className="space-y-4 border-l pl-4">{history.events.map((event) => <li key={event.id} className="text-xs"><p className="font-medium">{event.action === "sync" || event.action === "sync.success" || event.action === "price-stock" ? "Senkronizasyon" : event.action === "publish" ? "Yayınlama" : event.action === "stock-zero" ? "Stok sıfırlama" : event.action === "error" || event.action === "sync.error" ? "Gönderim hatası" : event.action}</p><p className="mt-1 text-muted-foreground">{date(event.at)} · {sourceLabels[event.source] ?? event.source}</p>{event.note && <p className="mt-1 break-words">{event.note}</p>}<p className="mt-1 text-muted-foreground">Fiyat: {event.price ?? "Kayıt yok"} · Stok: {event.stock ?? "Kayıt yok"}</p></li>)}</ol>}</section></div>}
     </Offcanvas>

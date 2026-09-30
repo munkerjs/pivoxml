@@ -90,7 +90,7 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
     { accessorKey: "note", header: "Açıklama", enableSorting: false, cell: ({ row }) => <span className="block max-w-80 break-words text-xs text-muted-foreground">{row.original.note || (row.original.state === "skipped" ? "Bu ürüne gönderim yapılmadı." : "—")}</span> },
   ], [fresh, now]);
 
-  return <Modal open onClose={onClose} title="Senkronizasyon işlem ayrıntıları" className="max-w-5xl min-w-0 overflow-hidden">
+  return <Modal open onClose={onClose} title="Senkronizasyon işlem ayrıntıları" className="max-w-7xl min-w-0 overflow-hidden">
     <div className="min-w-0 space-y-4" role="dialog" aria-label="Senkronizasyon işlem ayrıntıları" aria-modal="true">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
