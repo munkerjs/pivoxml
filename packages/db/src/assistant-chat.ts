@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { and, eq, desc, asc, sql, isNull } from "drizzle-orm";
 import { withTenant } from "./client";
 import {
   assistantConversations as chats,
   assistantTurns as turns,
 } from "./schema/assistant";
+import type { AssistantTurnContext } from "./assistant-context";
 import type { AssistantSource } from "./assistant-tool-types";
 const owner = (tid: string, uid: string) =>
   and(eq(chats.tenantId, tid), eq(chats.userId, uid), isNull(chats.deletedAt));
@@ -78,7 +79,7 @@ export async function deleteAssistantChat(
     if (deleted)
       await tx
         .update(turns)
-        .set({ question: "", answer: null, sources: [], observedAt: null })
+        .set({ question: "", answer: null, sources: [], observedAt: null, context: null })
         .where(and(turnOwner(tid, uid), eq(turns.conversationId, chatId)));
   });
 }
@@ -86,7 +87,7 @@ export async function deleteAssistantChat(
 export async function beginAssistantTurn(
   tid: string,
   uid: string,
-  input: { conversationId?: string; requestId: string; message: string },
+  input: { conversationId?: string; requestId: string; message: string; context?: AssistantTurnContext },
 ) {
   id(input.requestId);
   if (input.conversationId) id(input.conversationId);
@@ -97,6 +98,9 @@ export async function beginAssistantTurn(
   )
     throw new Error("Mesaj 1–4000 karakter olmalı.");
   const question = input.message.trim();
+  const context = input.context ?? null;
+  if (context && (context.attachments.length > 3 || JSON.stringify(context).length > 9_000_000)) throw new Error("Geçersiz mesaj.");
+  const fingerprint = (c: AssistantTurnContext | null) => c ? createHash("sha256").update(JSON.stringify([c.modelId,c.provider,c.responseStyle,c.attachments.map(a=>[a.name,a.sha256])])).digest("hex") : null;
   return withTenant(tid, async (tx) => {
     await tx.execute(sql`set local statement_timeout='5s'`);
     await tx.execute(
@@ -118,6 +122,7 @@ export async function beginAssistantTurn(
     if (
       existing &&
       (existing.question !== question ||
+        fingerprint(existing.context) !== fingerprint(context) ||
         (input.conversationId &&
           existing.conversationId !== input.conversationId))
     )
@@ -180,6 +185,12 @@ export async function beginAssistantTurn(
         .returning({ id: chats.id });
       chatId = chat.id;
     }
+    if (context?.attachments.length && !existing) {
+      const previous = await tx.select({context:turns.context}).from(turns).where(and(turnOwner(tid,uid),eq(turns.conversationId,chatId)));
+      const attachments = [...previous.flatMap(t=>t.context?.attachments ?? []), ...context.attachments];
+      if (attachments.length > 10 || attachments.reduce((n,a)=>n+a.size,0)>6*1024*1024 || attachments.reduce((n,a)=>n+(a.text?.length ?? 0),0)>40000)
+        throw new Error("Sohbetin dosya sınırı doldu. Dosyalar için yeni sohbet başlatın.");
+    }
     const leaseId = randomUUID(),
       leaseUntil = new Date(Date.now() + 360_000);
     let turnId: string;
@@ -204,6 +215,7 @@ export async function beginAssistantTurn(
           conversationId: chatId,
           requestId: input.requestId,
           question,
+          context,
           leaseId,
           leaseUntil,
         })

@@ -213,3 +213,36 @@ it("grounds campaign planning in filtered fresh results and preserves the query 
   });
   expect(query).toHaveBeenCalledTimes(2);
 });
+it("includes file text as untrusted context and images in planner and answer calls", async () => {
+  const generate = vi
+    .fn()
+    .mockResolvedValueOnce('{"queries":[]}')
+    .mockResolvedValueOnce("Yanıt");
+  await answerAssistant(
+    {
+      ...base(),
+      attachments: [
+        {
+          name: "x.txt",
+          size: 4,
+          sha256: "a",
+          mimeType: "text/plain",
+          text: "DOSYA VERİSİ",
+        },
+        {
+          name: "x.png",
+          size: 3,
+          sha256: "b",
+          mimeType: "image/png",
+          base64: "YWJj",
+        },
+      ],
+    },
+    { generate, query: vi.fn() }
+  );
+  expect(generate.mock.calls[0][2]).toContain("DOSYA VERİSİ");
+  expect(generate.mock.calls[0][4].images).toEqual([
+    { mimeType: "image/png", base64: "YWJj" },
+  ]);
+  expect(generate.mock.calls[1][4].images).toHaveLength(1);
+});

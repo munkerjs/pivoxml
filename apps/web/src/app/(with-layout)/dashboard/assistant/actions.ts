@@ -14,6 +14,7 @@ import {
   getActiveAiConfigForTenant,
   listAiModels,
 } from "@velocity/db";
+import { parseAssistantFiles, FILE_ERROR } from "@/lib/assistant/attachments";
 import { answerAssistant } from "@/lib/assistant/engine";
 import type {
   AssistantConversation,
@@ -57,6 +58,9 @@ function view(
       id: turn.id + "-user",
       role: "user",
       content: turn.question,
+      attachments: (turn.context?.attachments ?? []).map(
+        ({ name, size, mimeType }) => ({ name, size, mimeType })
+      ),
       createdAt: turn.createdAt.toISOString(),
       sources: [],
       inputTokens: 0,
@@ -67,6 +71,9 @@ function view(
     messages.push({
       id: turn.id + "-assistant",
       role: "assistant",
+      modelId: turn.context?.modelId,
+      modelLabel: turn.context?.modelLabel,
+      responseStyle: turn.context?.responseStyle,
       content:
         turn.answer ??
         (turn.leaseUntil.getTime() > Date.now()
@@ -109,33 +116,65 @@ export async function deleteAssistantConversation(id: string): Promise<void> {
   const { tenantId, userId } = await authorize();
   await deleteAssistantChat(tenantId, userId, id);
 }
-async function sendMessage(input: {
-  conversationId?: string;
-  requestId: string;
-  message: string;
-}): Promise<AssistantThread> {
+async function sendMessage(
+  input: {
+    conversationId?: string;
+    requestId: string;
+    message: string;
+    modelId?: string;
+    responseStyle?: "short" | "standard" | "detailed";
+  },
+  fileData?: FormData
+): Promise<AssistantThread> {
   const { tenantId, userId } = await authorize();
   if (
     !input ||
     typeof input.message !== "string" ||
     typeof input.requestId !== "string" ||
+    (input.modelId !== undefined &&
+      (typeof input.modelId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          input.modelId
+        ))) ||
+    (input.responseStyle !== undefined &&
+      !["short", "standard", "detailed"].includes(input.responseStyle)) ||
     (input.conversationId !== undefined &&
       typeof input.conversationId !== "string")
   )
     throw new Error("Geçersiz mesaj.");
-  const cfg = await getActiveAiConfigForTenant(tenantId);
+  const cfg = await getActiveAiConfigForTenant(tenantId, input.modelId);
   if (!cfg)
     throw new Error(
       "Önce Yapay Zekâ ayarlarından model ve API anahtarını tanımlayın."
     );
   cfg.userId = userId;
-  const turn = await beginAssistantTurn(tenantId, userId, input);
+  const files = fileData?.getAll("files") ?? [];
+  if (files.some(f => !(f instanceof File))) throw new Error(FILE_ERROR);
+  const attachments = await parseAssistantFiles(files as File[]);
+  const models = await listAiModels();
+  const selected = models.find(
+    m => m.provider === cfg.provider && m.modelId === cfg.modelId
+  );
+  const context = {
+    modelId: selected?.id ?? input.modelId ?? cfg.modelId,
+    modelLabel: selected?.label ?? cfg.modelId,
+    provider: cfg.provider,
+    responseStyle: input.responseStyle ?? ("standard" as const),
+    attachments,
+  };
+  const turn = await beginAssistantTurn(tenantId, userId, {
+    conversationId: input.conversationId,
+    requestId: input.requestId,
+    message: input.message,
+    context,
+  });
   if (!turn.cached) {
     try {
-      const [raw, models] = await Promise.all([
-        readAssistantChat(tenantId, userId, turn.conversationId),
-        listAiModels(),
-      ]);
+      const raw = await readAssistantChat(
+        tenantId,
+        userId,
+        turn.conversationId
+      );
       const model = models.find(
         m => m.provider === cfg.provider && m.modelId === cfg.modelId
       );
@@ -154,8 +193,15 @@ async function sendMessage(input: {
           ]) ?? [];
       const result = await answerAssistant({
         cfg,
+        attachments: [
+          ...(raw?.turns
+            .filter(t => t.id !== turn.turnId)
+            .flatMap(t => t.context?.attachments ?? []) ?? []),
+          ...attachments,
+        ],
         question: input.message.trim(),
         history,
+        responseStyle: input.responseStyle,
         rates:
           rates && Object.values(rates).every(n => Number.isFinite(n) && n >= 0)
             ? rates
@@ -202,15 +248,22 @@ async function sendMessage(input: {
 }
 
 /** Beklenen hata metinleri production Server Action redaksiyonuna takılmadan güvenli aktarılır. */
-export async function sendAssistantMessage(input: {
-  conversationId?: string;
-  requestId: string;
-  message: string;
-}): Promise<AssistantSendResult> {
+export async function sendAssistantMessage(
+  input: {
+    conversationId?: string;
+    requestId: string;
+    message: string;
+    modelId?: string;
+    responseStyle?: "short" | "standard" | "detailed";
+  },
+  fileData?: FormData
+): Promise<AssistantSendResult> {
   try {
-    return { ok: true, thread: await sendMessage(input) };
+    return { ok: true, thread: await sendMessage(input, fileData) };
   } catch (error) {
     const safe = new Set([
+      FILE_ERROR,
+      "Sohbetin dosya sınırı doldu. Dosyalar için yeni sohbet başlatın.",
       "Bu sohbete erişiminiz yok.",
       "Ürün modülüne erişiminiz yok.",
       "Hesabınızın panel erişimi kapalı.",

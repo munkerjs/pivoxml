@@ -26,6 +26,7 @@ async function callApi(provider: string, url: string, init: RequestInit): Promis
  * opts.json=false → Gemini JSON modu KAPANIR (HTML/düz metin çıktıları için; varsayılan JSON modu açık). */
 export interface AiUsage { inputTokens: number; outputTokens: number }
 export interface GenerateOptions {
+  images?: { mimeType: string; base64: string }[];
   json?: boolean; feature?: string;
   /** Planlı/bütçeli üretimde eksik kullanım veya kesik çıktı başarı sayılmaz. */
   strict?: boolean;
@@ -57,7 +58,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     const res = await callApi("Anthropic", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
+      body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, system, messages: [{ role: "user", content: opts?.images?.length ? [...opts.images.map(i => ({ type: "image", source: { type: "base64", media_type: i.mimeType, data: i.base64 } })), { type: "text", text: user }] : user }] }),
     });
     if (!res.ok) throw new Error(`Anthropic ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
@@ -67,7 +68,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     const res = await callApi("OpenAI", "https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+      body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: opts?.images?.length ? [...opts.images.map(i => ({ type: "image_url", image_url: { url: `data:${i.mimeType};base64,${i.base64}` } })), { type: "text", text: user }] : user }] }),
     });
     if (!res.ok) throw new Error(`OpenAI ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
@@ -80,7 +81,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
       headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
+        contents: [{ role: "user", parts: [...(opts?.images ?? []).map(i => ({ inlineData: { mimeType: i.mimeType, data: i.base64 } })), { text: user }] }],
         // 2.5-pro "thinking" token yiyor → bütçeye pay bırak. JSON modu yalnız JSON bekleyen çağrılarda
         // (opts.json !== false); HTML/düz metin çıktılarda kapalı olmalı yoksa çıktı bozulur.
         generationConfig: { maxOutputTokens: opts?.strict ? maxTokens : Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },

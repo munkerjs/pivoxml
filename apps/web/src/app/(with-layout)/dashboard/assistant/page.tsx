@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getActiveAiConfigForTenant } from "@velocity/db";
+import { getTenantAiSettings, listAiModels } from "@velocity/db";
+import { availableAssistantModels } from "@/lib/assistant/model-options";
 import PageHeader from "@/components/layout/PageHeader";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { requireModule } from "@/lib/moduleGate";
@@ -18,16 +19,19 @@ export default async function AssistantPage() {
     currentUserId(),
   ]);
   if (!tenantId || !userId) redirect("/login");
-  const [config, conversations] = await Promise.all([
-    getActiveAiConfigForTenant(tenantId),
+  const [settings, catalog, conversations] = await Promise.all([
+    getTenantAiSettings(tenantId),
+    listAiModels(),
     listAssistantConversations(),
   ]);
+  const models = availableAssistantModels(catalog, settings);
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader title="Pivo Asistan" parent="Kontrol Paneli" />
       <AssistantChat
         initialConversations={conversations}
-        configured={!!config}
+        models={models}
+        defaultModelId={settings.activeAiModelId}
       />
     </div>
   );

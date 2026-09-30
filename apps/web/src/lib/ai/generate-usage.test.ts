@@ -73,3 +73,14 @@ it("strict Gemini output limit is not silently increased to8192", async () => {
       .maxOutputTokens
   ).toBe(500);
 });
+it('sends actual image blocks to each provider', async () => {
+  for(const provider of ['openai','anthropic','gemini'] as const) {
+    const fetcher=vi.fn(async()=>new Response(JSON.stringify({choices:[{message:{content:'ok'}}],content:[{text:'ok'}],candidates:[{content:{parts:[{text:'ok'}]}}]})));
+    vi.stubGlobal('fetch',fetcher);
+    await generateText({...cfg,provider},'s','u',100,{images:[{mimeType:'image/png',base64:'YWJj'}]});
+    const body=JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    if(provider==='openai') expect(body.messages[1].content[0]).toEqual({type:'image_url',image_url:{url:'data:image/png;base64,YWJj'}});
+    if(provider==='anthropic') expect(body.messages[0].content[0].source.data).toBe('YWJj');
+    if(provider==='gemini') expect(body.contents[0].parts[0].inlineData.data).toBe('YWJj');
+  }
+});

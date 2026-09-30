@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Paperclip,
+  X,
+  FileText,
   History,
   Loader2,
   Plus,
@@ -12,6 +15,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
+import type { AssistantModelOption } from "@/lib/assistant/model-options";
 import type {
   AssistantConversation,
   AssistantMessage,
@@ -72,6 +76,22 @@ function Message({ message }: { message: AssistantMessage }) {
         <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">
           {message.content}
         </p>
+        {!!message.attachments?.length && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {message.attachments.map((a, i) => (
+              <span
+                key={i}
+                className="inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-1 text-xs"
+              >
+                <FileText className="size-3 shrink-0" />
+                <span className="truncate">{a.name}</span>
+                <span className="shrink-0 text-muted-foreground">
+                  {Math.ceil(a.size / 1024)} KB
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
         {assistant && !!message.sources.length && (
           <div className="mt-4 flex flex-wrap gap-2">
             {message.sources
@@ -96,6 +116,7 @@ function Message({ message }: { message: AssistantMessage }) {
             </summary>
             <div className="mt-1 space-y-1 border-l pl-3">
               <p>{formatDate(message.createdAt)}</p>
+              {message.modelLabel && <p>Model: {message.modelLabel}</p>}
               {message.observedAt && (
                 <p>Veri kontrolü: {formatDate(message.observedAt)}</p>
               )}
@@ -114,11 +135,23 @@ function Message({ message }: { message: AssistantMessage }) {
 
 export default function AssistantChat({
   initialConversations,
-  configured,
+  models,
+  defaultModelId,
 }: {
   initialConversations: AssistantConversation[];
-  configured: boolean;
+  models: AssistantModelOption[];
+  defaultModelId: string | null;
 }) {
+  const [modelId, setModelId] = useState(
+    models.find(m => m.id === defaultModelId)?.id ?? models[0]?.id ?? ""
+  );
+  const [responseStyle, setResponseStyle] = useState<
+    "short" | "standard" | "detailed"
+  >("standard");
+  const [files, setFiles] = useState<File[]>([]);
+  const fileDrafts = useRef<Record<string, File[]>>({});
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const configured = !!models.length;
   const [conversations, setConversations] = useState(initialConversations);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [thread, setThread] = useState<AssistantThread | null>(null);
@@ -134,7 +167,7 @@ export default function AssistantChat({
   const actionLock = useRef(false);
   const drafts = useRef<Record<string, string>>({});
   const retries = useRef<
-    Record<string, { message: string; requestId: string }>
+    Record<string, { signature: string; requestId: string }>
   >({});
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -177,6 +210,7 @@ export default function AssistantChat({
     setThread(null);
     setError("");
     setDraft(drafts.current[draftKey(id)] ?? "");
+    setFiles(fileDrafts.current[draftKey(id)] ?? []);
     setHistoryOpen(false);
     setLoading(id !== null);
     if (!id) {
@@ -187,6 +221,10 @@ export default function AssistantChat({
       const result = await getAssistantConversation(id);
       if (!mounted.current || request !== sequence.current) return;
       setThread(result);
+      const last = result?.messages.filter(m => m.role === "assistant").at(-1);
+      if (last?.modelId && models.some(m => m.id === last.modelId))
+        setModelId(last.modelId);
+      if (last?.responseStyle) setResponseStyle(last.responseStyle);
       if (!result)
         setError(
           "Sohbet bulunamadı. Silinmiş olabilir; yeni bir sohbet başlatabilirsiniz."
@@ -204,7 +242,8 @@ export default function AssistantChat({
   }
 
   async function send() {
-    const message = draft.trim();
+    const message =
+      draft.trim() || (files.length ? "Eklediğim dosyaları incele." : "");
     if (
       !configured ||
       !message ||
@@ -218,16 +257,31 @@ export default function AssistantChat({
     setError("");
     const key = draftKey(activeId);
     const previous = retries.current[key];
+    const signature = JSON.stringify([
+      message,
+      modelId,
+      responseStyle,
+      files.map(f => [f.name, f.size, f.lastModified]),
+    ]);
     const requestId =
-      previous?.message === message ? previous.requestId : crypto.randomUUID();
-    retries.current[key] = { message, requestId };
+      previous?.signature === signature
+        ? previous.requestId
+        : crypto.randomUUID();
+    retries.current[key] = { signature, requestId };
     const request = ++sequence.current;
     try {
-      const response = await sendAssistantMessage({
-        conversationId: activeId ?? undefined,
-        requestId,
-        message,
-      });
+      const fileData = new FormData();
+      files.forEach(f => fileData.append("files", f));
+      const response = await sendAssistantMessage(
+        {
+          conversationId: activeId ?? undefined,
+          requestId,
+          message,
+          modelId,
+          responseStyle,
+        },
+        fileData
+      );
       if (!response.ok) throw new Error(response.error);
       const result = response.thread;
       if (!mounted.current || request !== sequence.current) return;
@@ -240,6 +294,8 @@ export default function AssistantChat({
         ].slice(0, 100)
       );
       delete drafts.current[key];
+      delete fileDrafts.current[key];
+      setFiles([]);
       delete retries.current[key];
       setDraft("");
     } catch (cause) {
@@ -281,12 +337,14 @@ export default function AssistantChat({
         items.filter(item => item.id !== conversation.id)
       );
       delete drafts.current[conversation.id];
+      delete fileDrafts.current[conversation.id];
       delete retries.current[conversation.id];
       if (activeId === conversation.id) {
         sequence.current++;
         setActiveId(null);
         setThread(null);
         setDraft(drafts.current.new ?? "");
+        setFiles(fileDrafts.current.new ?? []);
         setError("");
       }
     } catch (cause) {
@@ -481,7 +539,7 @@ export default function AssistantChat({
                       <h3 className="text-xl font-semibold tracking-tight sm:text-2xl">
                         Bugün neyi birlikte büyütelim?
                       </h3>
-                      <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
+                      <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground [@media(max-height:760px)]:hidden">
                         Ürünlerinize dayanan fikirler ve uygulanabilir pazarlama
                         planları.
                       </p>
@@ -497,7 +555,7 @@ export default function AssistantChat({
                               inputRef.current?.focus();
                             }}
                           >
-                            <span className="mb-2 block text-xs font-medium text-muted-foreground">
+                            <span className="mb-2 block text-xs font-medium text-muted-foreground [@media(max-height:760px)]:hidden">
                               {
                                 [
                                   "Yeni ürünler",
@@ -521,7 +579,7 @@ export default function AssistantChat({
                       <>
                         <article className="ml-auto max-w-[90%] rounded-3xl rounded-br-md bg-muted px-5 py-3 sm:max-w-[80%]">
                           <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">
-                            {draft.trim()}
+                            {draft.trim() || "Eklediğim dosyaları incele."}
                           </p>
                         </article>
                         <div
@@ -569,6 +627,33 @@ export default function AssistantChat({
                   void send();
                 }}
               >
+                {!!files.length && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {files.map((f, i) => (
+                      <div
+                        key={i}
+                        className="flex max-w-full items-center gap-1 rounded-xl border bg-muted/40 px-2 py-1 text-xs"
+                      >
+                        <FileText className="size-3 shrink-0" />
+                        <span className="max-w-48 truncate">{f.name}</span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`${f.name} dosyasını kaldır`}
+                          onClick={() => {
+                            const next = files.filter((_, j) => j !== i);
+                            setFiles(next);
+                            fileDrafts.current[draftKey(activeId)] = next;
+                            delete retries.current[draftKey(activeId)];
+                          }}
+                          className="rounded p-1 hover:bg-accent"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <label htmlFor="assistant-message" className="sr-only">
                   Pivo Asistan’a mesaj
                 </label>
@@ -595,6 +680,77 @@ export default function AssistantChat({
                   placeholder="Bir fikir paylaşın veya ürünleriniz hakkında sorun…"
                   className="max-h-40 min-h-10 w-full resize-none border-0 bg-transparent px-2 py-2 text-sm leading-6 outline-none disabled:opacity-50"
                 />
+                <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="sr-only"
+                    tabIndex={-1}
+                    accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp"
+                    onChange={e => {
+                      const next = [
+                        ...files,
+                        ...Array.from(e.target.files ?? []),
+                      ];
+                      e.target.value = "";
+                      if (
+                        next.length > 3 ||
+                        next.reduce((n, f) => n + f.size, 0) > 6 * 1024 * 1024
+                      ) {
+                        setError(
+                          "Mesaj başına en fazla 3 dosya, toplam 6 MB ekleyebilirsiniz."
+                        );
+                        return;
+                      }
+                      setFiles(next);
+                      fileDrafts.current[draftKey(activeId)] = next;
+                      delete retries.current[draftKey(activeId)];
+                      setError("");
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 rounded-full"
+                    aria-label="Dosya ekle"
+                    title="Dosya ekle"
+                    disabled={!configured || busy || loading}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Paperclip className="size-4" />
+                  </Button>
+                  <select
+                    aria-label="Yapay zekâ modeli"
+                    value={modelId}
+                    onChange={e => setModelId(e.target.value)}
+                    disabled={!configured || busy}
+                    className="h-8 min-w-0 max-w-full flex-1 rounded-full border bg-background px-3 text-xs sm:max-w-64"
+                  >
+                    {!models.length && (
+                      <option value="">Anahtarı tanımlı model yok</option>
+                    )}
+                    {models.map(m => (
+                      <option key={m.id} value={m.id}>
+                        {m.label} · {m.provider}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Yanıt uzunluğu"
+                    value={responseStyle}
+                    onChange={e =>
+                      setResponseStyle(e.target.value as typeof responseStyle)
+                    }
+                    disabled={busy}
+                    className="h-8 max-w-full rounded-full border bg-background px-2 text-xs"
+                  >
+                    <option value="short">Kısa yanıt</option>
+                    <option value="standard">Standart yanıt</option>
+                    <option value="detailed">Detaylı yanıt</option>
+                  </select>
+                </div>
                 <div className="flex items-center justify-between gap-3 pl-2">
                   <span className="text-[11px] text-muted-foreground">
                     {sending
@@ -610,7 +766,7 @@ export default function AssistantChat({
                       !configured ||
                       busy ||
                       loading ||
-                      !draft.trim() ||
+                      (!draft.trim() && !files.length) ||
                       !!(activeId && !thread)
                     }
                   >
@@ -622,6 +778,21 @@ export default function AssistantChat({
                   </Button>
                 </div>
               </form>
+              <details className="mt-2 text-xs text-muted-foreground">
+                <summary className="cursor-pointer">
+                  Dosya desteği ve sınırlar
+                </summary>
+                <p className="mt-1 leading-5">
+                  TXT, MD, CSV, JSON, PDF, DOCX, XLSX, PNG, JPG ve WEBP. Mesajda
+                  en fazla 3 ek; sohbet toplamı 10 ek, 6 MB ve 40.000 metin
+                  karakteri. Görsel başına 2 MB, PDF başına 50 sayfa. Belgelerin
+                  metni ve hücre değerleri okunur; gömülü görseller ve
+                  biçimlendirme aktarılmaz. Taranmış PDF için sayfayı görsel
+                  olarak ekleyin. Görseller için görsel destekli model seçin.
+                  Ekler bu sohbetteki sonraki yanıtlarda da kullanılır ve
+                  seçilen AI sağlayıcısına gönderilir.
+                </p>
+              </details>
               <p className="mt-2 text-center text-[11px] leading-4 text-muted-foreground">
                 Güncel kayıtlarınıza dayanır. Öneri sunar; ürün veya ayar
                 değiştirmez.

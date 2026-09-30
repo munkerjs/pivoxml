@@ -64,6 +64,7 @@ beforeAll(async () => {
       ),
     );
   }
+  await admin.unsafe(await readFile(new URL("../migrations/0148_assistant_context.sql", import.meta.url), "utf8"));
   getDb();
 });
 afterAll(async () => {

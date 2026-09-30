@@ -12,6 +12,7 @@ import {
   foreignKey,
 } from "drizzle-orm/pg-core";
 import { tenants, users } from "./foundation";
+import type { AssistantTurnContext } from "../assistant-context";
 import type { AssistantSource } from "../assistant-tool-types";
 const time = (n: string) => timestamp(n, { withTimezone: true });
 export const assistantConversations = pgTable(
@@ -55,6 +56,7 @@ export const assistantTurns = pgTable(
     conversationId: uuid("conversation_id").notNull(),
     requestId: uuid("request_id").notNull(),
     question: text("question").notNull(),
+    context: jsonb("context").$type<AssistantTurnContext>(),
     answer: text("answer"),
     status: text("status").notNull().default("running"),
     leaseId: uuid("lease_id").notNull(),

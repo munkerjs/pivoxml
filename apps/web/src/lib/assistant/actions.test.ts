@@ -15,6 +15,7 @@ const f = vi.hoisted(() => ({
   models: vi.fn(),
   answer: vi.fn(),
 }));
+vi.mock("@/lib/assistant/attachments", async () => import("./attachments"));
 vi.mock("@/auth", () => ({ auth: f.auth }));
 vi.mock("@/lib/tenant", () => ({ currentTenantId: f.tid }));
 vi.mock("@/lib/moduleGate", () => ({ requireModule: f.gate }));
@@ -143,4 +144,42 @@ it("sanitizes provider failures and marks unknown final cost", async () => {
     "lease",
     expect.objectContaining({ error: true })
   );
+});
+it("resolves the selected model with tenant-owned credentials and rejects unavailable choices", async () => {
+  f.config.mockResolvedValueOnce(null);
+  const result = await sendAssistantMessage({
+    ...message,
+    modelId: "11111111-1111-4111-8111-111111111111",
+  });
+  expect(result.ok).toBe(false);
+  expect(f.config).toHaveBeenCalledWith(
+    "tenant",
+    "11111111-1111-4111-8111-111111111111"
+  );
+  expect(f.begin).not.toHaveBeenCalled();
+});
+it("rejects unknown response styles before starting or billing a turn", async () => {
+  const result = await sendAssistantMessage({
+    ...message,
+    responseStyle: "unsafe",
+  } as any);
+  expect(result.ok).toBe(false);
+  expect(f.begin).not.toHaveBeenCalled();
+});
+
+it("passes parsed files to the model and does not expose content or keys in message metadata", async () => {
+  const data = new FormData();
+  data.append("files", new File(["STOK;20"], "stock.csv"));
+  const result = await sendAssistantMessage(message, data);
+  expect(result.ok).toBe(true);
+  expect(f.answer.mock.calls[0][0].attachments[0].text).toBe("STOK;20");
+  expect(f.begin.mock.calls[0][2].context.attachments[0].name).toBe(
+    "stock.csv"
+  );
+});
+it("rejects uploads before starting a turn if their type is not supported", async () => {
+  const data = new FormData();
+  data.append("files", new File(["bad"], "x.exe"));
+  expect((await sendAssistantMessage(message, data)).ok).toBe(false);
+  expect(f.begin).not.toHaveBeenCalled();
 });

@@ -54,6 +54,7 @@ beforeAll(async () => {
   await admin.unsafe(migration);
   // Migration tekrar çalıştırılabilir olmalı.
   await admin.unsafe(migration);
+  await admin.unsafe(await readFile(new URL("../migrations/0148_assistant_context.sql", import.meta.url), "utf8"));
   getDb();
 });
 afterAll(async () => {
@@ -351,4 +352,26 @@ test("silme içeriği temizler, kotayı ve request kimliğini korur", async () =
   expect(
     await admin`select id from assistant_turns where id=${turn.turnId}`,
   ).toHaveLength(1);
+});
+
+test('ekler ve model istek kimliğine bağlıdır, sohbet silinince içerik temizlenir', async () => {
+  const uid = await user();
+  const input = {requestId:randomUUID(), message:'Dosyayı incele', context:{modelId:randomUUID(),modelLabel:'Model',provider:'openai',responseStyle:'standard' as const,attachments:[{name:'x.txt',size:4,mimeType:'text/plain',sha256:'a'.repeat(64),text:'özel'}]}};
+  const turn=await beginAssistantTurn(tenant,uid,input);
+  await finishAssistantTurn(tenant,uid,turn.turnId,turn.leaseId,answer);
+  const read=await readAssistantChat(tenant,uid,turn.conversationId);
+  expect(read?.turns[0].context?.attachments[0].text).toBe('özel');
+  await expect(beginAssistantTurn(tenant,uid,{...input,context:{...input.context,modelId:randomUUID()}})).rejects.toThrow('başka bir mesaj');
+  await deleteAssistantChat(tenant,uid,turn.conversationId);
+  const [stored]=await admin`select context from assistant_turns where id=${turn.turnId}`;
+  expect(stored.context).toBeNull();
+});
+
+test('sohbetin toplam ek bütçesi yeni mesajla aşılamaz', async () => {
+  const uid=await user();
+  const context={modelId:randomUUID(),modelLabel:'M',provider:'openai',responseStyle:'standard' as const,attachments:[{name:'a.txt',size:30000,mimeType:'text/plain',sha256:'a'.repeat(64),text:'a'.repeat(30000)}]};
+  const first=await beginAssistantTurn(tenant,uid,{requestId:randomUUID(),message:'İncele',context});
+  await finishAssistantTurn(tenant,uid,first.turnId,first.leaseId,answer);
+  await expect(beginAssistantTurn(tenant,uid,{conversationId:first.conversationId,requestId:randomUUID(),message:'Bir ek daha',context})).rejects.toThrow('dosya sınırı');
+  expect((await readAssistantChat(tenant,uid,first.conversationId))?.turns).toHaveLength(1);
 });

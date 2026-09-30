@@ -100,13 +100,15 @@ export async function getVisibilityKeysForTenant(tenantId: string): Promise<Visi
 }
 
 /** Tenant'ın seçtiği model (global katalog) + kendi çözülmüş API anahtarı. Eksikse null. */
-export async function getActiveAiConfigForTenant(tenantId: string): Promise<ActiveAiConfig | null> {
+export async function getActiveAiConfigForTenant(tenantId: string, selectedModelId?: string): Promise<ActiveAiConfig | null> {
   return withTenant(tenantId, async (tx) => {
     const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
-    if (!r || !r.activeAiModelId) return null;
+    if (!r) return null;
+    const modelId = selectedModelId ?? r.activeAiModelId;
+    if (!modelId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(modelId)) return null;
     // aiModels global katalog (RLS'siz) — aynı tx ile okunabilir.
-    const [m] = await tx.select().from(schema.aiModels).where(eq(schema.aiModels.id, r.activeAiModelId)).limit(1);
-    if (!m || !m.isActive) return null;
+    const [m] = await tx.select().from(schema.aiModels).where(eq(schema.aiModels.id, modelId)).limit(1);
+    if (!m || !m.isActive || !["openai", "anthropic", "gemini"].includes(m.provider)) return null;
     const provider = m.provider as AiProviderKind;
     const enc = provider === "openai" ? r.openaiKeyEnc : provider === "gemini" ? r.geminiKeyEnc : r.anthropicKeyEnc;
     if (!enc) return null;

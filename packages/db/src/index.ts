@@ -203,3 +203,5 @@ export * from "./assistant-chat";
 export * from "./assistant-tools";
 export * from "./assistant-tool-types";
 export * from "./assistant-quota";
+
+export type { AssistantAttachment, AssistantTurnContext } from "./assistant-context";
