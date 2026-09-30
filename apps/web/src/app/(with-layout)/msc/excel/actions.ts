@@ -24,6 +24,7 @@ import {
 } from "@velocity/db";
 import { parseExcelFile, mapExcelRows } from "@/lib/excelManagement/parse";
 import { evaluateExcelRules } from "@/lib/excelManagement/rules";
+import { validateExcelFileDate } from "@/lib/excelManagement/fileDate";
 import { validateExcelSettings } from "@/lib/excelManagement/settings";
 import type {
   ExcelColumnMapping,
@@ -155,16 +156,11 @@ export async function uploadExcelFile(profileId: string, form: FormData) {
   const file = form.get("file");
   if (!(file instanceof File) || file.size > 10 * 1024 * 1024)
     throw new Error("En fazla 10 MB CSV/XLSX yükleyin.");
+  const checkedDate = validateExcelFileDate(String(form.get("fileDate") ?? ""));
+  if (!checkedDate.ok) return checkedDate;
+  const fileDate = checkedDate.date;
   const bytes = new Uint8Array(await file.arrayBuffer());
   const data = await parseExcelFile(bytes, file.name);
-  const fileDate = new Date(
-    String(form.get("fileDate") || new Date().toISOString())
-  );
-  if (
-    !Number.isFinite(fileDate.getTime()) ||
-    fileDate.getTime() > Date.now() + 60000
-  )
-    throw new Error("Dosya tarihi geçersiz.");
   const row = await createExcelImportDb(tid, {
     profileId,
     fileName: file.name.slice(0, 200),
@@ -172,7 +168,7 @@ export async function uploadExcelFile(profileId: string, form: FormData) {
     fileDate,
     data,
   });
-  return { id: row.id, headers: row.data.headers };
+  return { ok: true as const, id: row.id, headers: row.data.headers };
 }
 export async function findExcelProducts(search: string) {
   const tid = await context();

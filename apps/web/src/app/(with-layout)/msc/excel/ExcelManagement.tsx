@@ -41,6 +41,8 @@ import type {
   ExcelUpload,
 } from "./ui-types";
 
+import { validateExcelFileDate } from "@/lib/excelManagement/fileDate";
+
 const defaults: ExcelSettings = {
   matchField: "sku",
   vatIncluded: false,
@@ -1227,7 +1229,9 @@ export default function ExcelManagement({
                 />
               </Field>
               <p className="text-xs text-muted-foreground">
-                Ürün kodları ve barkodlar metin olarak okunur. Eski dosyalar
+                Dosyanın tedarikçi tarafından hazırlandığı tarih ve saati
+                seçin; gelecekte bir tarih kullanılamaz. Saat, bilgisayarınızın
+                yerel saat dilimindedir. Ürün kodları ve barkodlar metin olarak okunur. Eski dosyalar
                 satılan kotayı yeniden açmaz.
               </p>
               <div className="flex justify-end">
@@ -1235,11 +1239,13 @@ export default function ExcelManagement({
                   disabled={busy || !profileId || !file || !fileDate}
                   onClick={() =>
                     run(async () => {
+                      const checkedDate = validateExcelFileDate(fileDate);
+                      if (!checkedDate.ok) throw new Error(checkedDate.error);
                       const form = new FormData();
                       form.set("file", file!);
-                      if (fileDate)
-                        form.set("fileDate", new Date(fileDate).toISOString());
+                      form.set("fileDate", checkedDate.date.toISOString());
                       const result = await uploadExcelFile(profileId, form);
+                      if (!result.ok) throw new Error(result.error);
                       setImportId(result.id);
                       setHeaders(result.headers);
                       setMapping(chosenProfile?.settings.mapping || {});
