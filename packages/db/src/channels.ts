@@ -19,6 +19,8 @@ export interface ReconcileSummary {
   avgMarginPct?: number | null; medianMarginPct?: number | null; error?: string;
 }
 export interface ChannelSettings {
+  /** Panel listelerinde site kimliği; sitenin temasını değiştirmez. */
+  panelIdentity?: { logoUrl?: string | null };
   orders?: { enabled?: boolean };
   /** Gerçek-zamanlı sipariş webhook'u için gizli anahtar (HMAC doğrulama). */
   webhookSecret?: string;

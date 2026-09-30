@@ -783,3 +783,20 @@ export async function cleanupChannelDeletedPublications(tenantId: string, channe
     return { dropped: (list as unknown[]).length };
   });
 }
+
+/** Seçili kartların kaldırılabilir Woo yayınları; tek tenant kapsamlı sorgu. */
+export async function listSelectedWooPublications(tenantId: string, mscIds: string[]) {
+  if (!mscIds.length) return [];
+  return withTenant(tenantId, tx => tx.select({
+    mscId: schema.mscPublications.mscId,
+    channelId: schema.channels.id,
+    channelName: schema.channels.name,
+  }).from(schema.mscPublications)
+    .innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
+    .where(and(
+      inArray(schema.mscPublications.mscId, mscIds),
+      eq(schema.mscPublications.status, "published"),
+      isNotNull(schema.mscPublications.wooProductId),
+      eq(schema.channels.type, "woocommerce"),
+    )));
+}

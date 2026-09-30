@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { ChannelLogoSettings } from "./ChannelLogoSettings";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -466,6 +467,7 @@ function SettingsTab({ channel }: { channel: ChannelRow }) {
     <Card>
       <CardContent className="max-w-2xl space-y-6 pt-6">
         <ChannelForm channel={channel} onDone={() => router.refresh()} />
+        <ChannelLogoSettings id={channel.id} name={channel.name} type={channel.type} initialLogo={channel.settings?.panelIdentity?.logoUrl} />
         {channel.type === "woocommerce" && (
           <div className="border-t pt-5">
             <p className="text-sm font-medium">Senkron Performansı</p>

@@ -3,6 +3,7 @@
 // Sunucu-sayfalı + filtreli + özet/kâr kartları + grafik + tekil detay + "Dükkâna Gönder".
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ChannelIdentity } from "@/components/channels/ChannelIdentity";
 import { toast } from "sonner";
 import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +25,7 @@ const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
   { v: "cancelled", label: "İptal" }, { v: "refunded", label: "İade" },
 ];
 
-interface Channel { id: string; name: string; type: string }
+interface Channel { id: string; name: string; type: string; logoUrl?: string | null }
 
 const SRC: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
 const isMp = (s: string) => s === "trendyol" || s === "hepsiburada" || s === "n11";
@@ -324,10 +325,9 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                     {woo && <input type="checkbox" className="size-4 accent-primary align-middle" checked={selected.has(o.id)} onChange={() => toggleOne(o.id)} />}
                   </td>
                   <td className="px-3 py-1.5">
-                    <div className="flex items-center gap-1.5">
-                      {mp && o.channelId ? <Link href={`/marketplaces/${o.channelId}`} className="hover:underline">{ch?.name ?? SRC[o.source]}</Link> : (ch?.name ?? SRC[o.source])}
-                      <Badge variant={mp ? "secondary" : "outline"}>{SRC[o.source] ?? o.source}</Badge>
-                    </div>
+                    {o.channelId ? <Link href={`${mp ? "/marketplaces" : "/channels"}/${o.channelId}`} className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                      <ChannelIdentity id={o.channelId} name={ch?.name ?? SRC[o.source] ?? o.source} type={o.source} logoUrl={ch?.logoUrl} />
+                    </Link> : <ChannelIdentity id={o.source} name={SRC[o.source] ?? o.source} type={o.source} />}
                   </td>
                   <td className="px-3 py-1.5">
                     {(() => { const lbl = originLabel(o); return lbl ? <span className="text-xs">{lbl}</span> : <span className="text-muted-foreground">—</span>; })()}

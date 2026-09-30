@@ -207,3 +207,5 @@ export * from "./assistant-quota";
 export type { AssistantAttachment, AssistantTurnContext } from "./assistant-context";
 
 export * from "./excel-management";
+
+export { listSelectedWooPublications } from "./msc-publications";

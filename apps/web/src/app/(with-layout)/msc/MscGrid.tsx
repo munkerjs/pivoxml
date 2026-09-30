@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { BulkRemoveDialog } from "./BulkRemoveDialog";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets, MscBulkField, MscBulkFieldUpdate } from "@velocity/db";
@@ -162,6 +163,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   // İşlem Bekleyenler ana görünümü (satılmayan, manuel değil, çöp değil) → "Havuza Geri Gönder" seçimi.
   const pending = !exhaustedManual && !manual && !trash && baseFilter?.sold !== "yes";
   const [selIds, setSelIds] = useState<string[]>([]);
+  const [removeIds, setRemoveIds] = useState<string[] | null>(null);
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
   const [pubTarget, setPubTarget] = useState("");
@@ -573,9 +575,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={openBulkFields}><Pencil className="size-4" /> Toplu Alan Düzenle ({selIds.length})</Button>
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Kanala Ekle ({selIds.length})</Button>
+          <Button size="sm" variant="destructive" disabled={bulkBusy} onClick={() => setRemoveIds([...selIds])}><Trash2 className="size-4" /> Yayından Kaldır ({selIds.length})</Button>
         </div>
       </div>
     )}
+    {removeIds && <BulkRemoveDialog ids={removeIds} onClose={() => setRemoveIds(null)} onChanged={() => { setSelIds([]); setReloadKey(k => k + 1); }} />}
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff, shuffleSeed)}
