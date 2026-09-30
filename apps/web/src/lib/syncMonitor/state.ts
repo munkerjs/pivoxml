@@ -21,4 +21,4 @@ export interface MonitorRunItem extends MonitorProduct {
   at: number; state: "sending" | "sent" | "skipped" | "error" | "removed" | "unknown";
   price?: number | null; stock?: number | null; note?: string;
 }
-export interface MonitorRunDetails { run: MonitorRun; rows: MonitorRunItem[]; total: number; available: boolean }
+export interface MonitorRunDetails { run: MonitorRun; rows: MonitorRunItem[]; total: number; recordedTotal?: number; available: boolean }

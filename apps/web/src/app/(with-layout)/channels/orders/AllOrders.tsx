@@ -89,6 +89,7 @@ interface Filters {
 const EMPTY: Filters = { source: "", status: "", channelId: "", min: "", max: "", from: "", to: "", search: "", customer: "", email: "", phone: "", taxId: "", orderNo: "", origin: "", onlyProfit: false, poolProfit: true };
 
 export function AllOrders({ channels, portalEnabled = false }: { channels: Channel[]; portalEnabled?: boolean }) {
+  const channelColors = useMemo(() => new Map([...channels].sort((a,b) => a.id.localeCompare(b.id)).map((c,i) => [c.id, i])), [channels]);
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const [rows, setRows] = useState<OrderPoolRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -191,8 +192,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Toplam Net Kâr" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
-        <Stat label="Toplam Ciro" value={stats.revenue} />
+        <Stat label="Toplam Net Kâr (iptal/iade hariç)" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
+        <Stat label="Toplam Ciro (iptal/iade hariç)" value={stats.revenue} />
         <div className="rounded-lg border bg-card px-4 py-3">
           <div className="text-xs text-muted-foreground">Sipariş Sayısı</div>
           <div className="text-2xl font-bold tabular-nums">{stats.count.toLocaleString("tr-TR")}</div>
@@ -326,7 +327,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                   </td>
                   <td className="px-3 py-1.5">
                     {o.channelId ? <Link href={`${mp ? "/marketplaces" : "/channels"}/${o.channelId}`} className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                      <ChannelIdentity id={o.channelId} name={ch?.name ?? SRC[o.source] ?? o.source} type={o.source} logoUrl={ch?.logoUrl} />
+                      <ChannelIdentity id={o.channelId} name={ch?.name ?? SRC[o.source] ?? o.source} type={o.source} logoUrl={ch?.logoUrl} colorIndex={channelColors.get(o.channelId)} />
                     </Link> : <ChannelIdentity id={o.source} name={SRC[o.source] ?? o.source} type={o.source} />}
                   </td>
                   <td className="px-3 py-1.5">

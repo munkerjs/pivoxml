@@ -130,7 +130,7 @@ export async function readQueuedMonitor(tid: string, channelId: string): Promise
 
 
 /** Ayrıntılar da tenant + site + iş kimliğiyle ayrılır; bütün katalog taranmaz. */
-export async function readMonitorRunDetails(tid: string, channelId: string, id: string, pageIndex: number, pageSize: number): Promise<MonitorRunDetails | null> {
+export async function readMonitorRunDetails(tid: string, channelId: string, id: string, pageIndex: number, pageSize: number, filters: { search?: string; state?: string } = {}): Promise<MonitorRunDetails | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Geçersiz işlem kimliği.");
   const page = Number.isFinite(pageIndex) ? Math.max(0, Math.min(1000000, Math.trunc(pageIndex))) : 0;
   const size = Number.isFinite(pageSize) ? Math.max(1, Math.min(100, Math.trunc(pageSize))) : 25;
@@ -138,15 +138,31 @@ export async function readMonitorRunDetails(tid: string, channelId: string, id: 
     const raw = await redis.get(runKey(tid, channelId, id));
     if (!raw) return null;
     const run = visibleRun(JSON.parse(raw) as MonitorRun, Date.now());
-    const [total, ids] = await Promise.all([
-      redis.zcard(orderKey(tid, channelId, id)),
-      redis.zrevrange(orderKey(tid, channelId, id), page * size, (page + 1) * size - 1),
-    ]);
-    const values = ids.length ? await redis.hmget(itemKey(tid, channelId, id), ...ids) : [];
-    const rows = values.filter((v): v is string => !!v).map(v => {
+    const recordedTotal = await redis.zcard(orderKey(tid, channelId, id));
+    const search = (filters.search ?? "").trim().slice(0, 200).toLocaleLowerCase("tr-TR");
+    const state = ["sending", "sent", "skipped", "error", "removed", "unknown"].includes(filters.state ?? "") ? filters.state : "";
+    const decode = (values: (string | null)[]) => values.filter((v): v is string => !!v).map(v => {
       const item = JSON.parse(v) as MonitorRunItem;
       return item.state === "sending" && run.state !== "running" ? { ...item, state: "unknown" as const, note: "Gönderim başladı; sonuç kaydı alınamadı." } : item;
     });
-    return { run, rows, total, available: run.detailsVersion === 1 };
+    let rows: MonitorRunItem[] = [], total = recordedTotal;
+    if (search || state) {
+      total = 0;
+      // Filtre yalnız görünen sayfaya değil, tüm işlem kayıtlarına uygulanır.
+      for (let offset = 0; offset < recordedTotal; offset += 500) {
+        const ids = await redis.zrevrange(orderKey(tid, channelId, id), offset, offset + 499);
+        const items = decode(ids.length ? await redis.hmget(itemKey(tid, channelId, id), ...ids) : []);
+        for (const item of items) {
+          if (state && item.state !== state) continue;
+          if (search && ![item.name, item.sku, item.note].join(" ").toLocaleLowerCase("tr-TR").includes(search)) continue;
+          if (total >= page * size && rows.length < size) rows.push(item);
+          total++;
+        }
+      }
+    } else {
+      const ids = await redis.zrevrange(orderKey(tid, channelId, id), page * size, (page + 1) * size - 1);
+      rows = decode(ids.length ? await redis.hmget(itemKey(tid, channelId, id), ...ids) : []);
+    }
+    return { run, rows, total, recordedTotal, available: run.detailsVersion === 1 };
   });
 }

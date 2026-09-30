@@ -48,6 +48,16 @@ describe('sync observation',()=>{
    expect(await readMonitorRunDetails('other','site',id,0,25)).toBeNull();
    expect(await readMonitorRunDetails('tenant','other',id,0,25)).toBeNull();
  });
+ it('filters across Redis chunks before pagination and preserves the recorded count',async()=>{
+   const a=await new SyncObservation('tenant','manual',[{channelId:'site',total:503}]).start();
+   a.record('site',Array.from({length:503},(_,i)=>({id:`p${i}`,name:i<3?'İndirimli ürün':'Diğer',sku:`SKU-${i}`,at:i,state:i===1?'error' as const:'sent' as const})));
+   await a.settled('site',503,502,1);await a.finish();
+   const id=read()[0].id;
+   const result=await readMonitorRunDetails('tenant','site',id,1,1,{search:'indirimli',state:'sent'});
+   expect(result).toMatchObject({total:2,recordedTotal:503,rows:[{id:'p0'}]});
+   expect((await readMonitorRunDetails('tenant','site',id,0,10,{search:'SKU-1',state:'error'}))?.rows.map(r=>r.id)).toEqual(['p1']);
+   expect((await readMonitorRunDetails('tenant','site',id,0,10,{search:'bulunamayan'}))?.total).toBe(0);
+ });
  it('does not invent results for unfinished or legacy records',async()=>{
    const a=await new SyncObservation('tenant','manual',[{channelId:'site',total:1}]).start();
    await a.sending('site',[{id:'p',name:'P',sku:null}]);await a.finish();

@@ -31,7 +31,7 @@ export async function fetchMonitorHistory(channelId: string, publicationId: stri
   return getSyncMonitorProductHistory(tid, channelId, publicationId);
 }
 
-export async function fetchMonitorRunDetails(channelId: string, runId: string, pageIndex: number, pageSize: number) {
+export async function fetchMonitorRunDetails(channelId: string, runId: string, pageIndex: number, pageSize: number, filters: { search?: string; state?: string } = {}) {
   const tid = await authorize(channelId);
-  return readMonitorRunDetails(tid, channelId, runId, pageIndex, pageSize);
+  return readMonitorRunDetails(tid, channelId, runId, pageIndex, pageSize, filters);
 }

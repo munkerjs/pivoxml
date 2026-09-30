@@ -216,7 +216,7 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
       revenue: sql<number>`coalesce(sum(${o.totalAmount}) filter (where ${live}), 0)::float8`,
       cost: sql<number>`coalesce(sum(${o.costTotal}) filter (where ${live}), 0)::float8`,
       profit: sql<number>`coalesce(sum(${o.profitTotal}) filter (where ${profitLive}), 0)::float8`,
-      maxOrder: sql<number>`coalesce(max(${o.totalAmount}), 0)::float8`,
+      maxOrder: sql<number>`coalesce(max(${o.totalAmount}) filter (where ${live}), 0)::float8`,
     }).from(o).where(where);
     return { count: row?.count ?? 0, revenue: row?.revenue ?? 0, cost: row?.cost ?? 0, profit: row?.profit ?? 0, maxOrder: row?.maxOrder ?? 0 };
   });

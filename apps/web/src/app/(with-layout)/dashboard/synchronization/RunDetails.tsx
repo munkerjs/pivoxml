@@ -6,6 +6,7 @@ import type { MonitorRun, MonitorRunDetails, MonitorRunItem } from "@/lib/syncMo
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { fetchMonitorRunDetails } from "./actions";
 
@@ -17,6 +18,9 @@ function date(at: number | null | undefined) {
 export default function RunDetails({ channelId, run: initialRun, onClose }: {
   channelId: string; run: MonitorRun; onClose: () => void;
 }) {
+  const [search, setSearch] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
+  const [filter, setFilter] = useState({ search: "", state: "" });
   const [details, setDetails] = useState<MonitorRunDetails | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState("");
@@ -38,7 +42,7 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
     pending.current++;
     setLoading(true);
     try {
-      const result = await fetchMonitorRunDetails(channelId, initialRun.id, query.pageIndex, query.pageSize);
+      const result = await fetchMonitorRunDetails(channelId, initialRun.id, query.pageIndex, query.pageSize, filter);
       if (mounted.current && request === sequence.current) {
         setDetails(result);
         setMissing(result === null);
@@ -53,7 +57,7 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
       pending.current--;
       if (mounted.current && request === sequence.current) setLoading(false);
     }
-  }, [channelId, initialRun.id]);
+  }, [channelId, initialRun.id, filter]);
 
   useEffect(() => {
     if (run.state !== "running" || missing || details?.available === false) return;
@@ -73,7 +77,7 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
 
   const fresh = run.state === "running" && now - run.updatedAt <= 90_000;
   const columns = useMemo<ColumnDef<MonitorRunItem, unknown>[]>(() => [
-    { accessorKey: "name", header: "Ürün", enableSorting: false, cell: ({ row }) => <a href={`/msc/${encodeURIComponent(row.original.id)}`} target="_blank" rel="noopener noreferrer" title={row.original.name} className="block w-56 max-w-56 truncate font-medium text-primary hover:underline">{row.original.name || "Ürün detayı"}</a> },
+    { accessorKey: "name", header: "Ürün", enableSorting: false, cell: ({ row }) => <a href={`/msc/${encodeURIComponent(row.original.id)}`} target="_blank" rel="noopener noreferrer" title={row.original.name} className="block w-44 max-w-44 truncate font-medium text-primary hover:underline">{row.original.name || "Ürün detayı"}</a> },
     { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="block w-28 truncate text-xs" title={row.original.sku ?? undefined}>{row.original.sku ?? "—"}</span> },
     { accessorKey: "state", header: "İşlem sonucu", enableSorting: false, cell: ({ row }) => {
       const item = row.original;
@@ -87,11 +91,11 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
     { accessorKey: "at", header: "Son hareket", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs">{date(row.original.at)}</span> },
     { id: "priceChange", header: "Eski fiyat → Yeni fiyat", enableSorting: false, cell: ({ row }) => <ValueChange previous={row.original.previousPrice} next={row.original.price} /> },
     { id: "stockChange", header: "Eski stok → Yeni stok", enableSorting: false, cell: ({ row }) => <ValueChange previous={row.original.previousStock} next={row.original.stock} /> },
-    { id: "sentFields", header: "Gönderilen alanlar", enableSorting: false, cell: ({ row }) => <span className="block w-48 whitespace-normal break-words text-xs">{row.original.sentFields?.map(field => fieldLabels[field] ?? field).join(", ") || "Alan kaydı yok"}</span> },
-    { accessorKey: "note", header: "Açıklama", enableSorting: false, cell: ({ row }) => <span className="block w-64 whitespace-normal break-words text-xs text-muted-foreground">{row.original.note || (row.original.state === "skipped" ? "Bu ürüne gönderim yapılmadı." : "—")}</span> },
+    { id: "sentFields", header: "Gönderilen alanlar", enableSorting: false, cell: ({ row }) => <span className="block w-36 whitespace-normal break-words text-xs">{row.original.sentFields?.map(field => fieldLabels[field] ?? field).join(", ") || "Alan kaydı yok"}</span> },
+    { accessorKey: "note", header: "Açıklama", enableSorting: false, cell: ({ row }) => <span className="block w-44 whitespace-normal break-words text-xs text-muted-foreground">{row.original.note || (row.original.state === "skipped" ? "Bu ürüne gönderim yapılmadı." : "—")}</span> },
   ], [fresh, now]);
 
-  return <Modal open onClose={onClose} title="Senkronizasyon işlem ayrıntıları" className="max-w-7xl min-w-0 overflow-hidden">
+  return <Modal open onClose={onClose} title="Senkronizasyon işlem ayrıntıları" className="w-[96vw] max-w-[1800px] min-w-0 overflow-hidden">
     <div className="min-w-0 space-y-4" role="dialog" aria-label="Senkronizasyon işlem ayrıntıları" aria-modal="true">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
@@ -104,9 +108,17 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
       {error && <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
       {missing && <p className="text-sm text-muted-foreground">İşlem kaydı bulunamadı veya 24 saatlik saklama süresi doldu.</p>}
       {details?.available === false && <p className="text-sm text-muted-foreground">Bu işlemde ürün bazlı ayrıntı kaydedilmemiş. Ayrıntılı takip yeni işlemlerde oluşur.</p>}
-      {details?.available && <p className="text-xs text-muted-foreground">{details.total.toLocaleString("tr-TR")} ürünün ayrıntısı kaydedildi · İşlem kapsamı: {run.total.toLocaleString("tr-TR")} ürün. {details.total < run.total && "Henüz hareket kaydı oluşmayan ürünler bu listede görünmez."} En son hareketler önce gösterilir.</p>}
+      {details?.available && <p className="text-xs text-muted-foreground">{(details.recordedTotal ?? details.total).toLocaleString("tr-TR")} ürünün ayrıntısı kaydedildi · İşlem kapsamı: {run.total.toLocaleString("tr-TR")} ürün. {(details.recordedTotal ?? details.total) < run.total && "Henüz hareket kaydı oluşmayan ürünler bu listede görünmez."} En son hareketler önce gösterilir.</p>}
+      <form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); setFilter({ search: search.trim(), state: stateFilter }); }}>
+        <Input aria-label="Ürün adı, SKU veya açıklama ara" placeholder="Ürün adı, SKU veya açıklama ara…" className="w-full sm:max-w-sm" value={search} onChange={e => setSearch(e.target.value)} />
+        <select aria-label="İşlem sonucu filtresi" className="h-9 rounded-md border bg-background px-2 text-sm" value={stateFilter} onChange={e => setStateFilter(e.target.value)}>
+          <option value="">Tüm sonuçlar</option><option value="sent">Gönderildi</option><option value="error">Hata</option><option value="skipped">Gönderim yapılmadı</option><option value="sending">Gönderiliyor</option><option value="removed">Hedefte bulunamadı</option><option value="unknown">Sonuç kaydı yok</option>
+        </select>
+        <Button size="sm" type="submit">Filtrele</Button>
+        <Button size="sm" type="button" variant="outline" onClick={() => { setSearch(""); setStateFilter(""); setFilter({ search: "", state: "" }); }}>Temizle</Button>
+      </form>
       <div className={missing || details?.available === false ? "hidden" : "min-w-0 overflow-x-auto"}>
-        <DataGrid<MonitorRunItem> columns={columns} fetcher={fetcher} getRowId={(row) => row.id} reloadKey={reloadKey} hideSearch enableSelection={false} enableSortMenu={false} />
+        <DataGrid<MonitorRunItem> key={JSON.stringify(filter)} columns={columns} fetcher={fetcher} getRowId={(row) => row.id} reloadKey={reloadKey} hideSearch enableSelection={false} enableSortMenu={false} />
       </div>
       <p className="text-xs text-muted-foreground">İşlem ayrıntıları 24 saat saklanır. Gönderim değerleri siteye iletilmek istenen değerlerdir; sonucu durum sütunundan kontrol edin. Eski değer son başarılı gönderim kaydıdır; siteden canlı okunmaz. Yeni değer gönderilmek istenen değerdir, uygulanma sonucunu durum sütunundan kontrol edin. Eski işlemlerde önceki değer ve alan ayrıntısı bulunmayabilir. “—” gönderim değeri kaydedilmediğini belirtir. Gönderilen alanlar aynı değerle yeniden gönderilen alanları da içerir.{run.state === "running" && " Pencere açıkken 10 saniyede bir yenilenir."}</p>
     </div>
@@ -117,5 +129,5 @@ const fieldLabels: Record<string, string> = { price: "Fiyat", stock: "Stok", sal
 function ValueChange({ previous, next }: { previous?: number | null; next?: number | null }) {
   if (next == null) return <span className="text-muted-foreground">—</span>;
   const format = (value: number) => value.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
-  return <div className="min-w-36 whitespace-nowrap text-xs"><span className="text-muted-foreground">{previous == null ? "Kayıt yok" : format(previous)}</span><span className="mx-2">→</span><span className="font-medium">{format(next)}</span>{previous != null && <p className="mt-1 text-muted-foreground">{previous === next ? "Aynı değer" : "Değişiklik gönderimi"}</p>}</div>;
+  return <div className="min-w-28 whitespace-nowrap text-xs"><span className="text-muted-foreground">{previous == null ? "Kayıt yok" : format(previous)}</span><span className="mx-2">→</span><span className="font-medium">{format(next)}</span>{previous != null && <p className="mt-1 text-muted-foreground">{previous === next ? "Aynı değer" : "Değişiklik gönderimi"}</p>}</div>;
 }

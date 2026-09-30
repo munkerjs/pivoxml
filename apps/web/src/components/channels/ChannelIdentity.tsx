@@ -15,7 +15,7 @@ const colors = [
   "border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200",
   "border-indigo-300 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-200",
 ];
-export function ChannelIdentity({ id, name, type, logoUrl }: { id: string; name: string; type: string; logoUrl?: string | null }) {
+export function ChannelIdentity({ id, name, type, logoUrl, colorIndex }: { id: string; name: string; type: string; logoUrl?: string | null; colorIndex?: number }) {
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const [failedPlatform, setFailedPlatform] = useState(false);
   const platform = platforms[type];
@@ -23,8 +23,8 @@ export function ChannelIdentity({ id, name, type, logoUrl }: { id: string; name:
   const showLogo = logoUrl && logoUrl !== failedLogo;
   return <span title={`${name} · ${platform?.name ?? type}`} aria-label={`${name} · ${platform?.name ?? type}`} className="inline-flex h-5 max-w-[220px] items-center gap-1.5 align-middle">
     {platform && !failedPlatform ? <img src={platform.logo} alt={platform.name} className="h-4 w-9 shrink-0 object-contain" onError={() => setFailedPlatform(true)} /> : <Store aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
-    <span className={`inline-flex h-5 min-w-0 items-center rounded border px-2 text-xs font-medium ${colors[hash % colors.length]}`}>
-      {showLogo ? <span className="inline-flex h-4 w-24 items-center rounded-sm bg-white px-1"><img src={logoUrl} alt={name} className="h-4 w-full object-contain" onError={() => setFailedLogo(logoUrl)} /></span> : <span className="truncate">{name}</span>}
-    </span>
+    {showLogo ? <img src={logoUrl} alt={name} className="h-5 w-24 object-contain" onError={() => setFailedLogo(logoUrl)} /> :
+      <span className={`inline-flex h-5 min-w-0 items-center rounded border px-2 text-xs font-medium ${colors[(colorIndex ?? hash) % colors.length]}`}><span className="truncate">{name}</span></span>}
+
   </span>;
 }
