@@ -52,6 +52,11 @@ describe("Excel profile validation", () => {
       validateExcelSettings({ ...base, unitMultipliers: { PKT: 0 } })
     ).toThrow();
   });
+  it("treats zero optional fallback as unset without allowing a zero offer cost override", () => {
+    expect(validateExcelSettings({ ...base, defaultCost: 0 }).defaultCost).toBeNull();
+    expect(() => validateExcelSettings({ ...base, defaultCost: -1 })).toThrow();
+    expect(() => validateExcelSettings({ ...base, costOverride: 0 })).toThrow();
+  });
   it("supports explicit cost fallback and removable override", () => {
     expect(
       validateExcelSettings({ ...base, defaultCost: 100, costOverride: null })

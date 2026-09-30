@@ -124,18 +124,30 @@ export async function saveExcelProfile(input: {
   version?: number;
 }) {
   const tid = await context();
-  if (input.id) uuid(input.id);
-  uuid(input.channelId);
-  if (input.supplierId) uuid(input.supplierId);
-  if (!input.name?.trim() || input.name.length > 120)
-    throw new Error("Profil adı 1–120 karakter olmalı.");
-  const result = await saveExcelProfileDb(tid, {
-    ...input,
-    name: input.name.trim(),
-    settings: validateExcelSettings(input.settings),
-  });
-  revalidatePath("/msc/excel");
-  return result;
+  let settings: Record<string, unknown>;
+  try {
+    if (input.id) uuid(input.id);
+    uuid(input.channelId);
+    if (input.supplierId) uuid(input.supplierId);
+    if (!input.name?.trim() || input.name.length > 120)
+      throw new Error("Profil adı 1–120 karakter olmalı.");
+    settings = validateExcelSettings(input.settings);
+  } catch (error) {
+    // Beklenen form hataları production Server Action tarafından maskelenmemeli.
+    return { ok: false as const, error: error instanceof Error ? error.message : "Profil ayarlarını kontrol edin." };
+  }
+  try {
+    const profile = await saveExcelProfileDb(tid, {
+      ...input,
+      name: input.name.trim(),
+      settings,
+    });
+    revalidatePath("/msc/excel");
+    return { ok: true as const, profile };
+  } catch (error) {
+    console.error("[excel-profile] Kayıt başarısız", error);
+    return { ok: false as const, error: "Profil kaydedilemedi. Site ve tedarikçi seçimini kontrol edip tekrar deneyin; profil başka sekmede değiştiyse sayfayı yenileyin." };
+  }
 }
 export async function uploadExcelFile(profileId: string, form: FormData) {
   const tid = await context();

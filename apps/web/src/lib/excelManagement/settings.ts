@@ -54,7 +54,7 @@ export function validateExcelSettings(value: unknown): Record<string, unknown> {
   }
   for (const key of ["defaultCost", "costOverride"]) {
     const n = v[key];
-    if (n == null || n === "") out[key] = null;
+    if (n == null || n === "" || (key === "defaultCost" && n === 0)) out[key] = null;
     else if (
       typeof n === "number" &&
       Number.isFinite(n) &&

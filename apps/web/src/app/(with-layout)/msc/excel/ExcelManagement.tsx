@@ -730,7 +730,8 @@ export default function ExcelManagement({
             onSubmit={e => {
               e.preventDefault();
               run(async () => {
-                await saveExcelProfile(profile as ExcelProfile);
+                const result = await saveExcelProfile(profile as ExcelProfile);
+                if (!result.ok) throw new Error(result.error);
                 await refresh();
                 setProfile(null);
                 toast.success("Profil kaydedildi");
@@ -885,7 +886,9 @@ export default function ExcelManagement({
                 ))}
               </div>
               <p className="text-xs text-muted-foreground">
-                Dosyanın fiyatı alış maliyetidir. Yeni yüklemeler teklifin
+                Dosyada maliyet yoksa kullanılacak alış maliyeti isteğe bağlıdır;
+                boş veya 0 bırakıldığında kullanılmaz. Dosyanın fiyatı alış
+                maliyetidir. Yeni yüklemeler teklifin
                 tedarikçi maliyetini günceller; ürünün XML maliyeti değişmez.
               </p>
             </fieldset>
