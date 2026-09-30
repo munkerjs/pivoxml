@@ -73,8 +73,8 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
 
   const fresh = run.state === "running" && now - run.updatedAt <= 90_000;
   const columns = useMemo<ColumnDef<MonitorRunItem, unknown>[]>(() => [
-    { accessorKey: "name", header: "Ürün", enableSorting: false, cell: ({ row }) => <span className="block max-w-72 break-words font-medium">{row.original.name}</span> },
-    { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="text-xs">{row.original.sku ?? "—"}</span> },
+    { accessorKey: "name", header: "Ürün", enableSorting: false, cell: ({ row }) => <a href={`/msc/${encodeURIComponent(row.original.id)}`} target="_blank" rel="noopener noreferrer" title={row.original.name} className="block w-56 max-w-56 truncate font-medium text-primary hover:underline">{row.original.name || "Ürün detayı"}</a> },
+    { accessorKey: "sku", header: "SKU", enableSorting: false, cell: ({ row }) => <span className="block w-28 truncate text-xs" title={row.original.sku ?? undefined}>{row.original.sku ?? "—"}</span> },
     { accessorKey: "state", header: "İşlem sonucu", enableSorting: false, cell: ({ row }) => {
       const item = row.original;
       const labels: Record<MonitorRunItem["state"], string> = {
@@ -85,9 +85,10 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
       return <Badge variant={item.state === "error" ? "destructive" : item.state === "sent" ? "secondary" : "outline"}>{labels[item.state]}</Badge>;
     } },
     { accessorKey: "at", header: "Son hareket", enableSorting: false, cell: ({ row }) => <span className="whitespace-nowrap text-xs">{date(row.original.at)}</span> },
-    { accessorKey: "price", header: "Gönderim fiyatı", enableSorting: false, cell: ({ row }) => row.original.price == null ? "—" : row.original.price.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) },
-    { accessorKey: "stock", header: "Gönderim stoğu", enableSorting: false, cell: ({ row }) => row.original.stock == null ? "—" : row.original.stock.toLocaleString("tr-TR") },
-    { accessorKey: "note", header: "Açıklama", enableSorting: false, cell: ({ row }) => <span className="block max-w-80 break-words text-xs text-muted-foreground">{row.original.note || (row.original.state === "skipped" ? "Bu ürüne gönderim yapılmadı." : "—")}</span> },
+    { id: "priceChange", header: "Eski fiyat → Yeni fiyat", enableSorting: false, cell: ({ row }) => <ValueChange previous={row.original.previousPrice} next={row.original.price} /> },
+    { id: "stockChange", header: "Eski stok → Yeni stok", enableSorting: false, cell: ({ row }) => <ValueChange previous={row.original.previousStock} next={row.original.stock} /> },
+    { id: "sentFields", header: "Gönderilen alanlar", enableSorting: false, cell: ({ row }) => <span className="block w-48 whitespace-normal break-words text-xs">{row.original.sentFields?.map(field => fieldLabels[field] ?? field).join(", ") || "Alan kaydı yok"}</span> },
+    { accessorKey: "note", header: "Açıklama", enableSorting: false, cell: ({ row }) => <span className="block w-64 whitespace-normal break-words text-xs text-muted-foreground">{row.original.note || (row.original.state === "skipped" ? "Bu ürüne gönderim yapılmadı." : "—")}</span> },
   ], [fresh, now]);
 
   return <Modal open onClose={onClose} title="Senkronizasyon işlem ayrıntıları" className="max-w-7xl min-w-0 overflow-hidden">
@@ -107,7 +108,14 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
       <div className={missing || details?.available === false ? "hidden" : "min-w-0 overflow-x-auto"}>
         <DataGrid<MonitorRunItem> columns={columns} fetcher={fetcher} getRowId={(row) => row.id} reloadKey={reloadKey} hideSearch enableSelection={false} enableSortMenu={false} />
       </div>
-      <p className="text-xs text-muted-foreground">İşlem ayrıntıları 24 saat saklanır. Gönderim değerleri siteye iletilmek istenen değerlerdir; sonucu durum sütunundan kontrol edin. Fiyat ve stok alanındaki “—”, bu işlemde gönderilen bir değer kaydedilmediğini gösterir.{run.state === "running" && " Pencere açıkken 10 saniyede bir yenilenir."}</p>
+      <p className="text-xs text-muted-foreground">İşlem ayrıntıları 24 saat saklanır. Gönderim değerleri siteye iletilmek istenen değerlerdir; sonucu durum sütunundan kontrol edin. Eski değer son başarılı gönderim kaydıdır; siteden canlı okunmaz. Yeni değer gönderilmek istenen değerdir, uygulanma sonucunu durum sütunundan kontrol edin. Eski işlemlerde önceki değer ve alan ayrıntısı bulunmayabilir. “—” gönderim değeri kaydedilmediğini belirtir. Gönderilen alanlar aynı değerle yeniden gönderilen alanları da içerir.{run.state === "running" && " Pencere açıkken 10 saniyede bir yenilenir."}</p>
     </div>
   </Modal>;
+}
+
+const fieldLabels: Record<string, string> = { price: "Fiyat", stock: "Stok", salePrice: "İndirimli fiyat", name: "Ürün adı", shortDescription: "Kısa açıklama", longDescription: "Açıklama", weight: "Ağırlık", images: "Görseller", additionalShipping: "Ek kargo ücreti", askPriceWhenOutOfStock: "Fiyat sorunuz ayarı", orderIncrement: "Adet artışı", seoMeta: "SEO meta" };
+function ValueChange({ previous, next }: { previous?: number | null; next?: number | null }) {
+  if (next == null) return <span className="text-muted-foreground">—</span>;
+  const format = (value: number) => value.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+  return <div className="min-w-36 whitespace-nowrap text-xs"><span className="text-muted-foreground">{previous == null ? "Kayıt yok" : format(previous)}</span><span className="mx-2">→</span><span className="font-medium">{format(next)}</span>{previous != null && <p className="mt-1 text-muted-foreground">{previous === next ? "Aynı değer" : "Değişiklik gönderimi"}</p>}</div>;
 }

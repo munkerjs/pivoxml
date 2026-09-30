@@ -1,4 +1,4 @@
-export interface MonitorProduct { id: string; name: string; sku: string | null; price?: number | null; stock?: number | null }
+export interface MonitorProduct { previousPrice?: number | null; previousStock?: number | null; sentFields?: string[]; id: string; name: string; sku: string | null; price?: number | null; stock?: number | null }
 export interface MonitorRun {
   detailsVersion?: number;
   id: string; source: string; startedAt: number; updatedAt: number; finishedAt: number | null;

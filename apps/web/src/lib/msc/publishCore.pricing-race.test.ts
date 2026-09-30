@@ -211,6 +211,20 @@ describe.each(["batch", "single"] as const)("%s stock snapshot race", mode => {
 
 
 describe('monitoring send outcomes', () => {
+  it('keeps batch before/after values for successful sends, including zero stock', async () => {
+    fake.stock.mockReturnValue(0);
+    fake.list.mockResolvedValue([{ ...publication("75"), updateFields: ["price", "stock"], lastSyncedStock: 9 }]);
+    fake.rules.mockResolvedValue([]);
+    await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({ state: "sent", previousPrice: 75, price: 100, previousStock: 9, stock: 0, sentFields: expect.arrayContaining(["price", "stock"]) })]);
+  });
+  it('captures fresh per-product history rather than an older publication snapshot', async () => {
+    fake.list.mockResolvedValue([publication("40")]);
+    fake.snapshot.mockResolvedValue(publication("60"));
+    fake.rules.mockResolvedValue([]);
+    await syncPublishedPricesFor("tenant", "msc", "manual", "site");
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({ state: "sent", previousPrice: 60, price: 100, stock: null })]);
+  });
   it('records unchanged products without claiming a price was sent', async () => {
     fake.list.mockResolvedValue([publication("100")]);
     fake.rules.mockResolvedValue([]);
@@ -229,7 +243,7 @@ describe('monitoring send outcomes', () => {
     fake.list.mockResolvedValue([publication(null)]);fake.rules.mockResolvedValue([]);
     fake.woo.mockResolvedValue(new Response("Unavailable",{status:503}));
     await syncManyPublished("tenant", ["msc"], "manual", undefined, "site");
-    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"error",price:100,stock:null,note:"Woo 503: Unavailable"})]);
+    expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"error",previousPrice:null,previousStock:5,price:100,stock:null,note:"Woo 503: Unavailable"})]);
   });
   it('records forced unchanged successful requests for last-send history', async () => {
     fake.list.mockResolvedValue([publication("100")]);
