@@ -26,6 +26,8 @@ async function callApi(provider: string, url: string, init: RequestInit): Promis
  * opts.json=false → Gemini JSON modu KAPANIR (HTML/düz metin çıktıları için; varsayılan JSON modu açık). */
 export interface AiUsage { inputTokens: number; outputTokens: number }
 export interface GenerateOptions {
+  /** Gemini 2.5 için çıktı bütçesi içindeki düşünme payı; diğer modellerde gönderilmez. */
+  thinkingBudget?: number;
   images?: { mimeType: string; base64: string }[];
   json?: boolean; feature?: string;
   /** Planlı/bütçeli üretimde eksik kullanım veya kesik çıktı başarı sayılmaz. */
@@ -76,6 +78,9 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
   }
   if (cfg.provider === "gemini") {
     const model = cfg.modelId.replace(/^models\//, "");
+    const thinking = opts?.thinkingBudget;
+    const boundedThinking = thinking !== undefined && /^gemini-2\.5-(?:pro|flash)(?:-preview(?:-|$)|$)/.test(model);
+    if (boundedThinking && (!Number.isInteger(thinking) || thinking < 128 || thinking >= maxTokens)) throw new Error("Geçersiz düşünme bütçesi.");
     const res = await callApi("Gemini", `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": cfg.apiKey },
@@ -84,15 +89,22 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
         contents: [{ role: "user", parts: [...(opts?.images ?? []).map(i => ({ inlineData: { mimeType: i.mimeType, data: i.base64 } })), { text: user }] }],
         // 2.5-pro "thinking" token yiyor → bütçeye pay bırak. JSON modu yalnız JSON bekleyen çağrılarda
         // (opts.json !== false); HTML/düz metin çıktılarda kapalı olmalı yoksa çıktı bozulur.
-        generationConfig: { maxOutputTokens: opts?.strict ? maxTokens : Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },
+        generationConfig: { ...(boundedThinking ? { thinkingConfig: { thinkingBudget: thinking } } : {}), maxOutputTokens: opts?.strict ? maxTokens : Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },
       }),
     });
     if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
     const j = await res.json();
     const um = j.usageMetadata ?? {};
-    const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string }[];
-    const output = typeof um.candidatesTokenCount === "number" ? um.candidatesTokenCount + (um.thoughtsTokenCount ?? 0) : undefined;
-    return await finish(parts.map((p) => p.text ?? "").join(""), um.promptTokenCount, output, j.candidates?.[0]?.finishReason === "MAX_TOKENS");
+    const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string; thought?: boolean }[];
+    const validCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+    const thoughts = um.thoughtsTokenCount ?? 0;
+    // Düşünme sırasında kesilen yanıtta candidatesTokenCount bulunmayabilir.
+    // Sağlayıcının toplam sayacı varsa çıktı maliyetini yine doğru kaydet.
+    const output = validCount(um.candidatesTokenCount) && validCount(thoughts)
+      ? um.candidatesTokenCount + thoughts
+      : um.candidatesTokenCount == null && validCount(um.totalTokenCount) && validCount(um.promptTokenCount) && validCount(thoughts) && um.totalTokenCount >= um.promptTokenCount + thoughts && !um.toolUsePromptTokenCount
+        ? um.totalTokenCount - um.promptTokenCount : undefined;
+    return await finish(parts.filter(p => !p.thought).map((p) => p.text ?? "").join(""), um.promptTokenCount, output, j.candidates?.[0]?.finishReason === "MAX_TOKENS");
   }
   throw new Error(`Bu sağlayıcı (${cfg.provider}) henüz desteklenmiyor.`);
   } catch (e) {

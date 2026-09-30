@@ -73,14 +73,130 @@ it("strict Gemini output limit is not silently increased to8192", async () => {
       .maxOutputTokens
   ).toBe(500);
 });
-it('sends actual image blocks to each provider', async () => {
-  for(const provider of ['openai','anthropic','gemini'] as const) {
-    const fetcher=vi.fn(async()=>new Response(JSON.stringify({choices:[{message:{content:'ok'}}],content:[{text:'ok'}],candidates:[{content:{parts:[{text:'ok'}]}}]})));
-    vi.stubGlobal('fetch',fetcher);
-    await generateText({...cfg,provider},'s','u',100,{images:[{mimeType:'image/png',base64:'YWJj'}]});
-    const body=JSON.parse((fetcher.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    if(provider==='openai') expect(body.messages[1].content[0]).toEqual({type:'image_url',image_url:{url:'data:image/png;base64,YWJj'}});
-    if(provider==='anthropic') expect(body.messages[0].content[0].source.data).toBe('YWJj');
-    if(provider==='gemini') expect(body.contents[0].parts[0].inlineData.data).toBe('YWJj');
+it("sends actual image blocks to each provider", async () => {
+  for (const provider of ["openai", "anthropic", "gemini"] as const) {
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "ok" } }],
+            content: [{ text: "ok" }],
+            candidates: [{ content: { parts: [{ text: "ok" }] } }],
+          })
+        )
+    );
+    vi.stubGlobal("fetch", fetcher);
+    await generateText({ ...cfg, provider }, "s", "u", 100, {
+      images: [{ mimeType: "image/png", base64: "YWJj" }],
+    });
+    const body = JSON.parse(
+      (fetcher.mock.calls[0] as unknown as [string, RequestInit])[1]
+        .body as string
+    );
+    if (provider === "openai")
+      expect(body.messages[1].content[0]).toEqual({
+        type: "image_url",
+        image_url: { url: "data:image/png;base64,YWJj" },
+      });
+    if (provider === "anthropic")
+      expect(body.messages[0].content[0].source.data).toBe("YWJj");
+    if (provider === "gemini")
+      expect(body.contents[0].parts[0].inlineData.data).toBe("YWJj");
   }
+});
+it("reserves bounded Gemini 2.5 thinking while leaving room for output", async () => {
+  const fetcher = vi.fn(
+    async (_url: unknown, _init?: RequestInit) =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text: "{}" }] }, finishReason: "STOP" },
+          ],
+          usageMetadata: {
+            promptTokenCount: 5,
+            candidatesTokenCount: 2,
+            thoughtsTokenCount: 128,
+            totalTokenCount: 135,
+          },
+        })
+      )
+  );
+  vi.stubGlobal("fetch", fetcher);
+  await generateText(
+    { ...cfg, provider: "gemini", modelId: "gemini-2.5-pro" },
+    "s",
+    "u",
+    2048,
+    { strict: true, thinkingBudget: 256 }
+  );
+  expect(
+    JSON.parse(fetcher.mock.calls[0][1]!.body as string).generationConfig
+  ).toMatchObject({
+    maxOutputTokens: 2048,
+    thinkingConfig: { thinkingBudget: 256 },
+  });
+});
+it("accounts for thinking-only truncated Gemini responses from total usage before reporting truncation", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              { finishReason: "MAX_TOKENS", content: { parts: [] } },
+            ],
+            usageMetadata: {
+              promptTokenCount: 1538,
+              thoughtsTokenCount: 1500,
+              totalTokenCount: 3038,
+            },
+          })
+        )
+    )
+  );
+  const onUsage = vi.fn();
+  await expect(
+    generateText({ ...cfg, provider: "gemini" }, "s", "u", 1500, {
+      strict: true,
+      onUsage,
+    })
+  ).rejects.toThrow("token sınırında");
+  expect(onUsage).toHaveBeenCalledWith({
+    inputTokens: 1538,
+    outputTokens: 1500,
+  });
+});
+it("does not treat thought summaries as the JSON plan or answer", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    { thought: true, text: "private reasoning" },
+                    { text: '{"queries":[]}' },
+                  ],
+                },
+                finishReason: "STOP",
+              },
+            ],
+            usageMetadata: {
+              promptTokenCount: 5,
+              candidatesTokenCount: 2,
+              thoughtsTokenCount: 10,
+            },
+          })
+        )
+    )
+  );
+  expect(
+    await generateText({ ...cfg, provider: "gemini" }, "s", "u", 1500, {
+      strict: true,
+    })
+  ).toBe('{"queries":[]}');
 });

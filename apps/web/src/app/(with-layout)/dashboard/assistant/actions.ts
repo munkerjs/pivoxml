@@ -15,6 +15,10 @@ import {
   listAiModels,
 } from "@velocity/db";
 import { parseAssistantFiles, FILE_ERROR } from "@/lib/assistant/attachments";
+import {
+  classifyAssistantFailure,
+  assistantFailureMessages,
+} from "@/lib/assistant/errors";
 import { answerAssistant } from "@/lib/assistant/engine";
 import type {
   AssistantConversation,
@@ -169,6 +173,7 @@ async function sendMessage(
     context,
   });
   if (!turn.cached) {
+    let unaccountedCall = false;
     try {
       const raw = await readAssistantChat(
         tenantId,
@@ -213,9 +218,18 @@ async function sendMessage(
             turn.turnId,
             turn.leaseId
           );
+          unaccountedCall = true;
         },
-        onUsage: u =>
-          recordAssistantUsage(tenantId, userId, turn.turnId, turn.leaseId, u),
+        onUsage: async u => {
+          await recordAssistantUsage(
+            tenantId,
+            userId,
+            turn.turnId,
+            turn.leaseId,
+            u
+          );
+          unaccountedCall = false;
+        },
       });
       await finishAssistantTurn(
         tenantId,
@@ -224,15 +238,27 @@ async function sendMessage(
         turn.leaseId,
         result
       );
-    } catch {
+    } catch (error) {
       // Sağlayıcı hata gövdeleri/sorgu metinleri istemciye veya sohbet geçmişine taşınmaz.
-      await recordAssistantUsage(tenantId, userId, turn.turnId, turn.leaseId, {
-        inputTokens: 0,
-        outputTokens: 0,
-        costUsd: null,
-      }).catch(() => {});
-      const message =
-        "Yanıt tamamlanamadı. AI ayarlarınızı ve kullanım kotanızı kontrol edip tekrar deneyin.";
+      if (unaccountedCall)
+        await recordAssistantUsage(
+          tenantId,
+          userId,
+          turn.turnId,
+          turn.leaseId,
+          {
+            inputTokens: 0,
+            outputTokens: 0,
+            costUsd: null,
+          }
+        ).catch(() => {});
+      const { code, message } = classifyAssistantFailure(error);
+      console.error("[assistant:failure]", {
+        turnId: turn.turnId,
+        model: cfg.modelId,
+        code,
+        unaccountedCall,
+      });
       await finishAssistantTurn(tenantId, userId, turn.turnId, turn.leaseId, {
         answer: message,
         sources: [],
@@ -262,6 +288,7 @@ export async function sendAssistantMessage(
     return { ok: true, thread: await sendMessage(input, fileData) };
   } catch (error) {
     const safe = new Set([
+      ...assistantFailureMessages,
       FILE_ERROR,
       "Sohbetin dosya sınırı doldu. Dosyalar için yeni sohbet başlatın.",
       "Bu sohbete erişiminiz yok.",

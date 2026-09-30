@@ -246,3 +246,20 @@ it("includes file text as untrusted context and images in planner and answer cal
   ]);
   expect(generate.mock.calls[1][4].images).toHaveLength(1);
 });
+it("uses bounded thinking for Gemini 2.5 Pro in planning and answer phases", async () => {
+  const generate = vi
+    .fn()
+    .mockResolvedValueOnce('{"queries":[]}')
+    .mockResolvedValueOnce("Yanıt");
+  await answerAssistant(
+    {
+      ...base(),
+      cfg: { ...cfg, provider: "gemini", modelId: "gemini-2.5-pro" },
+    },
+    { generate, query: vi.fn() }
+  );
+  expect(generate.mock.calls[0][3]).toBe(2048);
+  expect(generate.mock.calls[0][4].thinkingBudget).toBe(256);
+  expect(generate.mock.calls[1][3]).toBe(4096);
+  expect(generate.mock.calls[1][4].thinkingBudget).toBe(1024);
+});

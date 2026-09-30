@@ -110,6 +110,11 @@ export async function answerAssistant(
   const results: (AssistantToolResult & { query: AssistantQuery })[] = [],
     seen = new Set<string>();
   const time = assistantTimeContext();
+  const gemini25 =
+    input.cfg.provider === "gemini" &&
+    /^gemini-2\.5-(?:pro|flash)(?:-preview(?:-|$)|$)/.test(
+      input.cfg.modelId.replace(/^models\//, "")
+    );
   const history = input.history
     .slice(-12)
     .map(m => ({ role: m.role, content: m.content.slice(0, 3000) }));
@@ -143,8 +148,9 @@ export async function answerAssistant(
       input.cfg,
       POLICY + "\n" + TOOLS,
       payload(),
-      1500,
+      gemini25 ? 2048 : 1500,
       {
+        ...(gemini25 ? { thinkingBudget: 256 } : {}),
         images,
         feature: "assistant",
         json: true,
@@ -196,8 +202,9 @@ export async function answerAssistant(
           : "") +
       "\nKullanıcının asıl amacına cevap ver; yalnız veri dökümüyle yetinme. Pazarlama veya iş geliştirme isteğinde bulguların hangi öneriyi desteklediğini açıkla, uygulanabilir taslak ve sonraki adımı sun. Kayıt azsa veya sorgu hata verdiyse bunu açıkla. Sayılar için sonuçlardaki kesin sayım alanlarını kullan; sınırlı listedeki satır sayısını toplam sanma. Kaynak bağlantıları arayüzde ayrıca gösterilecek; URL uydurma. Düz metin kullan, HTML yazma. Genel selamlamaya doğal cevap ver. Desteklenmeyen analiz için sahip olmadığın veriyi açıkça belirt.",
     payload(),
-    3000,
+    gemini25 ? 4096 : 3000,
     {
+      ...(gemini25 ? { thinkingBudget: 1024 } : {}),
       images,
       feature: "assistant",
       json: false,

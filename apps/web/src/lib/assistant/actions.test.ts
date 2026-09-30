@@ -16,6 +16,7 @@ const f = vi.hoisted(() => ({
   answer: vi.fn(),
 }));
 vi.mock("@/lib/assistant/attachments", async () => import("./attachments"));
+vi.mock("@/lib/assistant/errors", async () => import("./errors"));
 vi.mock("@/auth", () => ({ auth: f.auth }));
 vi.mock("@/lib/tenant", () => ({ currentTenantId: f.tid }));
 vi.mock("@/lib/moduleGate", () => ({ requireModule: f.gate }));
@@ -126,9 +127,10 @@ it("returns existing answer without another provider request on retry", async ()
   expect(f.finish).not.toHaveBeenCalled();
 });
 it("sanitizes provider failures and marks unknown final cost", async () => {
-  f.answer.mockRejectedValue(
-    new Error("Provider private-key database-password")
-  );
+  f.answer.mockImplementation(async input => {
+    await input.beforeCall();
+    throw new Error("Provider private-key database-password");
+  });
   const response = await sendAssistantMessage(message);
   expect(response.ok).toBe(false);
   expect(JSON.stringify(response)).not.toContain("private-key");
@@ -182,4 +184,21 @@ it("rejects uploads before starting a turn if their type is not supported", asyn
   data.append("files", new File(["bad"], "x.exe"));
   expect((await sendAssistantMessage(message, data)).ok).toBe(false);
   expect(f.begin).not.toHaveBeenCalled();
+});
+it("reports a plan validation failure without discarding already recorded cost", async () => {
+  f.answer.mockImplementation(async input => {
+    await input.beforeCall();
+    await input.onUsage({ inputTokens: 10, outputTokens: 5, costUsd: 0.001 });
+    throw new Error(
+      "Asistan sorguyu hazırlayamadı. Sorunuzu daha açık yazarak tekrar deneyin."
+    );
+  });
+  const result = await sendAssistantMessage(message);
+  expect(result).toEqual({
+    ok: false,
+    error:
+      "Asistan veri sorgusunu hazırlayamadı. Bu bir API anahtarı hatası değildir; mesajınızı yeniden deneyin.",
+  });
+  expect(f.usage).toHaveBeenCalledTimes(1);
+  expect(f.usage.mock.calls[0][4].costUsd).toBe(0.001);
 });
