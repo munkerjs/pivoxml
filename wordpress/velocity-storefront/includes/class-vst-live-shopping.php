@@ -3,12 +3,16 @@
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/class-vst-live-shopping-design.php';
 require_once __DIR__.'/class-vst-live-shopping-coupons.php';
+require_once __DIR__.'/class-vst-performance.php';
+require_once __DIR__.'/class-vst-performance-orders.php';
+require_once __DIR__.'/class-vst-performance-report.php';
 class VST_Live_Shopping {
     const COOKIE = 'vst_live_session';
     public static function hooks() {
         require_once __DIR__.'/class-vst-live-shopping-store.php';
         require_once __DIR__.'/class-vst-live-shopping-admin.php';
         VST_Live_Shopping_Admin::hooks();
+        VST_Performance::hooks();
         add_action('init',[self::class,'init']);
         add_action('wp_enqueue_scripts',[self::class,'assets']);
         add_action('wp_ajax_vst_live_admin',[self::class,'admin_ajax']);
@@ -28,7 +32,7 @@ class VST_Live_Shopping {
     }
     public static function init() {
         // Upgrade runs in admin, including first AJAX after an update, never cached page requests.
-        if (is_admin()) { VST_Live_Shopping_Store::install(); }
+        if (is_admin()) { VST_Live_Shopping_Store::install(); VST_Performance::install(); }
         if (!wp_next_scheduled('vst_live_cleanup')) { wp_schedule_event(time()+HOUR_IN_SECONDS,'daily','vst_live_cleanup'); }
     }
     public static function assets() {
@@ -144,7 +148,7 @@ class VST_Live_Shopping {
         if (!$cart) { throw new RuntimeException('WooCommerce sepeti okunamadı.'); }
         foreach ($cart->get_cart() as $key=>$line) {
             $product=$line['data'] ?? null; if (!$product) { continue; }
-            $items[]=['key'=>$key,'name'=>self::text($product->get_name(),200),'sku'=>self::text($product->get_sku(),100),'quantity'=>(float)$line['quantity'],'total'=>(float)($line['line_total'] ?? 0)+(float)($line['line_tax'] ?? 0),'url'=>get_permalink($product->get_parent_id() ?: $product->get_id())];
+            $items[]=['key'=>$key,'product_id'=>$product->get_parent_id() ?: $product->get_id(),'name'=>self::text($product->get_name(),200),'sku'=>self::text($product->get_sku(),100),'quantity'=>(float)$line['quantity'],'total'=>(float)($line['line_total'] ?? 0)+(float)($line['line_tax'] ?? 0),'url'=>get_permalink($product->get_parent_id() ?: $product->get_id())];
         }
         return ['items'=>$items,'coupons'=>array_values($cart->get_applied_coupons()),'total'=>(float)$cart->get_total('edit'),'currency'=>get_woocommerce_currency()];
     }
@@ -158,6 +162,7 @@ class VST_Live_Shopping {
                 if (!$row || !empty($row['order_id']) || ((int)$row['user_id'] && (int)$row['user_id']!==get_current_user_id())) { return; }
                 $snapshot=self::snapshot($cart); $json=wp_json_encode($snapshot);
                 if ($json===$row['cart_json']) { return; }
+                VST_Performance::safe('observe',$id,json_decode($row['cart_json'],true)?:[],$snapshot);
                 VST_Live_Shopping_Store::save($id,['cart_json'=>$json,'cart_count'=>array_sum(array_column($snapshot['items'],'quantity')),'cart_total'=>$snapshot['total'],'currency'=>$snapshot['currency']],true);
                 foreach (self::cart_changes(json_decode($row['cart_json'],true) ?: [],$snapshot) as $event) { VST_Live_Shopping_Store::event($id,$event['type'],$event['message']); }
             });
@@ -186,6 +191,7 @@ class VST_Live_Shopping {
         if (!$row || $path!==$row['page_path']) { VST_Live_Shopping_Store::event($id,'page',$path ?: 'Sayfa ziyareti'); }
         $old=$row?json_decode($row['cart_json'],true):[];
         foreach (self::cart_changes($old ?: [],$snapshot) as $event) { VST_Live_Shopping_Store::event($id,$event['type'],$event['message']); }
+        VST_Performance::safe('observe',$id,$old?:[],$snapshot,$path,self::posted('view_token'),self::posted('referrer'),self::posted('source_hint'),true);
         return self::visit_result($id);
     }
     private static function visit_result($id) {
@@ -228,6 +234,7 @@ class VST_Live_Shopping {
         }
         if ($data) {
             if ($wpdb->update(VST_Live_Shopping_Store::table('offers'),$data,['id'=>$offer['id'],'session_id'=>$id])===false) { throw new RuntimeException('Teklif durumu kaydedilemedi; sayfayı yenileyin.'); }
+            VST_Performance::safe('offer_metric',$id,$offer['coupon_code'],$data['status']);
             VST_Live_Shopping_Store::event($id,'offer_'.$data['status'],'Teklif: '.$offer['title'].' · '.(['viewed'=>'Görüldü','dismissed'=>'Reddedildi','applied'=>'Uygulandı'][$data['status']] ?? $data['status']));
         }
         return ['checkout_url'=>wc_get_checkout_url(),'message'=>$op==='apply'?'İndirim sepetinize uygulandı.':'Kaydedildi.'];
@@ -239,7 +246,8 @@ class VST_Live_Shopping {
         if (($_SERVER['REQUEST_METHOD'] ?? '')!=='POST') { self::error('Geçersiz istek.',405); }
         try {
             $op=self::posted('op');
-            if ($op==='list') { $result=VST_Live_Shopping_Store::listing(array_map([self::class,'posted'],array_combine(['view','search','status','page','sort','direction'],['view','search','status','page','sort','direction']))); }
+            if ($op==='performance') { $args=[];foreach(['tab','from','to','include_admin','search','sort','direction','page'] as $key){$args[$key]=self::posted($key);} $result=VST_Performance_Report::get($args); }
+            elseif ($op==='list') { $result=VST_Live_Shopping_Store::listing(array_map([self::class,'posted'],array_combine(['view','search','status','page','sort','direction'],['view','search','status','page','sort','direction']))); }
             elseif ($op==='detail') { $result=VST_Live_Shopping_Store::detail(self::posted('id')); }
             elseif ($op==='coupon_list') { $result=VST_Live_Shopping_Coupons::listing(self::posted('search'),self::posted('page','1')); }
             elseif ($op==='coupon_create') {
@@ -280,6 +288,7 @@ class VST_Live_Shopping {
         if (!$coupon->get_id() || $coupon->get_status()!=='publish' || ($expiry && $expiry->getTimestamp()<=time()) || ($coupon->get_usage_limit() && $coupon->get_usage_count()>=$coupon->get_usage_limit())) { throw new RuntimeException('Kupon bulunamadı, kullanım limiti doldu veya süresi geçmiş.'); }
         $offer=['id'=>wp_generate_uuid4(),'session_id'=>$id,'title'=>$title,'message'=>$message,'coupon_code'=>$code,'design_json'=>wp_json_encode(isset($_POST['design'])?VST_Live_Shopping_Design::sanitize(json_decode(self::posted('design'),true)):self::settings()['design']),'status'=>'queued','created_at'=>time(),'expires_at'=>time()+max(1,min(60,(int)self::posted('minutes','15')))*60,'created_by'=>get_current_user_id()];
         if ($wpdb->insert(VST_Live_Shopping_Store::table('offers'),$offer)===false) { throw new RuntimeException('Teklif kaydedilemedi.'); }
+        VST_Performance::safe('offer_metric',$id,$code,'sent');
         VST_Live_Shopping_Store::event($id,'offer_sent','Kuponlu teklif gönderildi: '.$title);
         return ['id'=>$offer['id']];
     }
@@ -293,6 +302,7 @@ class VST_Live_Shopping {
                 global $wpdb; $row=VST_Live_Shopping_Store::get($id);
                 if (!$row || !empty($row['order_id'])) { return; }
                 if ((int)$row['user_id'] && (int)$row['user_id']!==(int)$order->get_customer_id()) { return; }
+                VST_Performance::safe('bind_order',$order,$id);
                 $items=[];
                 foreach ($order->get_items() as $item_id=>$item) {
                     $product=$item->get_product();

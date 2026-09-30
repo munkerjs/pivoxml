@@ -92,7 +92,7 @@ class VST_Live_Shopping_Store {
         foreach (['started_at','last_seen','cart_count','order_id','event_count'] as $field) { $row[$field]=(int)$row[$field]; }
         $row['cart_total'] = (float)$row['cart_total'];
         $row['status'] = self::status($row);
-        unset($row['cart_json'], $row['user_id']);
+        unset($row['cart_json'], $row['user_id'], $row['analytics_json']);
         return $row;
     }
     public static function listing($args) {

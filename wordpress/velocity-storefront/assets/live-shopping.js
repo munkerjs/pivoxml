@@ -13,6 +13,7 @@
     revokeButton = null,
     consentEpoch = 0;
   let settingsReady = !cfg.settingsCheck;
+  const viewToken = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
   const seen = new Set();
   const inFlight = new Set();
   let pendingForget = false,
@@ -238,6 +239,8 @@
     try {
       const d = await request('heartbeat', {
         page: location.pathname,
+        view_token: viewToken,
+        source_hint: sourceHint(),
         title: document.title,
         referrer: referrerOrigin(),
         device: matchMedia('(max-width:767px)').matches ? 'mobile' : 'desktop',
@@ -259,6 +262,17 @@
     } finally {
       busy = false;
     }
+  }
+  function sourceHint() {
+    const q=new URLSearchParams(location.search);
+    const source=(q.get('utm_source')||'').toLowerCase(), medium=(q.get('utm_medium')||'').toLowerCase();
+    if(q.has('gclid') || q.has('gbraid') || q.has('wbraid')) return 'google_paid';
+    if(q.has('msclkid')) return 'bing_paid';
+    const paid=['cpc','ppc','paid','paid_social','paidsearch'].includes(medium);
+    if(paid) return /facebook|instagram|tiktok|linkedin|social/.test(source)?'social_paid':source==='google'?'google_paid':'search_paid';
+    if(medium==='email') return 'email';
+    if(medium==='social' || /^(facebook|instagram|tiktok|linkedin)$/.test(source)) return 'social';
+    return '';
   }
   function referrerOrigin() {
     try {

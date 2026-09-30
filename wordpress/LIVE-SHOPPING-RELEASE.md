@@ -1,7 +1,7 @@
-# Velocity Storefront 0.55.1 — Canlı alışveriş
+# Velocity Storefront 0.56.0 — Canlı alışveriş
 
 ## Kurulum ve kullanım
-1. `velocity-storefront-0.55.1.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
+1. `velocity-storefront-0.56.0.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
 2. Velocity → Analiz → Takip ve gizlilik ayarları: canlı takibi açın. Başlangıçta kapalıdır. Ziyaretçi izni varsayılan açıktır.
 3. Misafir tarayıcıda ürün sayfasını açıp izin verin ve sepete ürün ekleyin. Yönetici/mağaza yöneticisi mağaza ziyaretleri de izlenir ve Yönetici etiketiyle gösterilir.
 4. Velocity → Sepetler → İncele: mevcut WooCommerce kupon kodu, başlık, mesaj ve geçerlilik süresini girin. Önizlemeyi kontrol edip teklifi gönderin.
@@ -41,3 +41,18 @@ Yönetici ziyaretleri takip edilir ve Yönetici etiketiyle ayırt edilir. Sayfa 
 Teklif penceresinde aramalı ve sayfalı Woo kupon seçimi, hızlı kupon oluşturma: kod, yüzde/sepet/ürün indirimi, tutar, süre, toplam limit ve minimum sepet. Varsayılan 30 dakika ve toplam tek kullanım; kişi başı bir kullanım, başka kuponlarla birleşmez. Kupon oluşturmak teklifi göndermez. Yetki ve nonce kontrolleri, aynı isteğin tekrarlanmasında mükerrer oluşturmayı önleme, geçersiz yüzde/tutar kontrolleri vardır.
 
 Doğrulama: 12 jsdom testi, PHP kupon doğrulama testleri, gerçek WooCommerce’te yönetici etiketi ve izin gerektirmeyen misafir başlangıcı, kupon arama/oluşturma/tekrar deneme ve 100→87,50 tutar kontrolü.
+
+## 0.56.0 — Ürün Performansı
+Velocity → Ürün Performansı: Ürünler, Trafik kaynakları, Kupon dönüşümleri ve Fırsatlar. Bugün/dün/7gün/30gün/özel tarih (en çok366gün), arama, sıralama ve sayfalama. Yönetici ziyaretleri varsayılan hariçtir; filtreyle dahil edilir.
+
+Görüntülemeler her sayfa açılışında, tekiller günlük oturum+ürün olarak sayılır; çok sekme heartbeat tekrarları sayılmaz. Sepet işlem/adet/günlük tekil sayıları ayrıdır. Sepete ekleme oranı aynı günlük oturumda hem görüntüleyen hem sepete ekleyenlerin oranıdır. Ürünler varyasyonların ana ürünü altında toplanır. Stoksuz görüntülemeler ayrıca sayılır.
+
+30 dakika hareketsiz dolu sepetler WP-Cron ile yaklaşık5 dakikada bir, tur başına200 oturum işlenerek terk olarak sayılır; ziyaretçi geri dönerse veya sipariş verirse işaret geri alınır. WP-Cron devre dışıysa sunucu cron’u gereklidir. Öneriler≥20 görüntüleme/≤%5 sepet oranı,≥5 sepet/≥%50 terk,≥5 sepet/≤%20 sipariş ve≥5 stoksuz görüntüleme eşiklerini kullanır; düşük sipariş oranı kesin terk sayısı değildir.
+
+İlk temas kaynağı izin verilen sınıflara indirgenir; ham URL sorgusu, UTM metni ve reklam tıklama kimliği saklanmaz. Kupon raporu yalnız Velocity tekliflerine aittir. Gönderilen/görülen/uygulanan ve aynı kuponu içeren ilişkili siparişler gösterilir; bu nedensellik kanıtı değildir.
+
+Yalnız processing/completed siparişler net satışa sayılır. İptal/tam iade geri alınır, kısmi iade satır tutar/adetine yansır; satırsız iadeler kalan ürün gelirine orantılı dağıtılır. Net ürün geliri kargo/vergi hariçtir; para birimleri ayrı satırlardır. Bir siparişte birden çok kuponun gelirleri toplanmamalıdır. Sipariş özeti oluşturulma gününe yazılır; sonradan durum değişimi aynı güne yansır.
+
+Günlük özetler kimliksizdir ve canlı oturumlar temizlense de kalır. Sipariş katkı tablosu, iade/iptal düzeltmeleri için Woo sipariş kimliğiyle ilişkilidir. Oturum içi günlük tekilleştirme en fazla2000 ürün/sekme anahtarı tutar; aşırı büyük oturumlarda yaklaşık sayım oluşabilir. Performans toplama hataları alışverişi kesmez ve PHP loguna genel hata yazar. Bu nedenle rapor operasyonel analizdir, muhasebe kaydı değildir. Geçmiş dönemler geriye dönük üretilmez.
+
+Doğrulama: PHP7.4 syntax/policy testleri; UI etkileşim/güvenlik/filtre testleri; izole Woo’da çok sekme tekilleştirme, yönetici filtresi, gerçek checkout kupon/kaynak atfı, statü tekrarı, kısmi iade, iptal/geri alma, terk tekrar/gün değişimi testleri. Kalıcı entegrasyon testi yalnız localhost WP-CLI’da çalıştırılır: wordpress/tests/performance-integration.php.
