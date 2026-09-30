@@ -1,0 +1,353 @@
+#vst-live-root {
+  max-width: 1440px;
+}
+#vst-live-root h1 {
+  margin-bottom: 8px;
+}
+.vst-live-stat {
+  font-size: 28px;
+  line-height: 1.5;
+}
+.vst-live-settings {
+  padding: 16px 20px;
+  border: 1px solid #dcdcde;
+  background: #fff;
+  border-radius: 8px;
+  margin: 20px 0;
+}
+.vst-live-settings summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.vst-live-toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.vst-live-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-weight: 500;
+}
+.vst-live-field input[type='checkbox'] {
+  margin: 5px;
+}
+.vst-live-field input[type='number'] {
+  width: 100px;
+}
+.vst-live-toolbar input[type='search'] {
+  min-width: 230px;
+}
+.vst-live-notice:empty {
+  display: none;
+}
+.vst-live-notice {
+  padding: 12px;
+  border-left: 3px solid #2271b1;
+  background: #fff;
+}
+.vst-live-muted,
+.vst-live-path {
+  color: #646970;
+}
+.vst-live-path {
+  display: block;
+  margin-top: 5px;
+  max-width: 380px;
+  overflow-wrap: anywhere;
+}
+.vst-live-table-wrap {
+  overflow: auto;
+  border: 1px solid #dcdcde;
+  border-radius: 8px;
+}
+.vst-live-table-wrap table {
+  border: 0;
+}
+.vst-live-table-wrap td {
+  padding: 15px 10px;
+  vertical-align: middle;
+}
+.vst-live-table-wrap th {
+  padding: 12px 10px;
+}
+.vst-live-badge {
+  display: inline-block;
+  padding: 4px 9px;
+  background: #edf0f2;
+  border-radius: 20px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.vst-live-online,
+.vst-live-active {
+  background: #e4f5eb;
+  color: #126736;
+}
+.vst-live-converted {
+  background: #e7effb;
+  color: #1e5088;
+}
+.vst-live-abandoned {
+  background: #fff1de;
+  color: #825208;
+}
+.vst-live-pager {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0;
+}
+.vst-live-pager span {
+  margin-right: auto;
+}
+.vst-live-dialog {
+  box-sizing: border-box;
+  width: min(1200px, 94vw);
+  max-height: 90vh;
+  border: 1px solid #dcdcde;
+  border-radius: 12px;
+  padding: 24px;
+  color: #1d2327;
+  background: #fff;
+  box-shadow: 0 20px 70px #0003;
+  font:
+    13px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  overscroll-behavior: contain;
+}
+.vst-live-dialog::backdrop {
+  background: #10182799;
+}
+.vst-live-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 14px;
+}
+.vst-live-dialog h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.vst-live-dialog h3 {
+  font-size: 16px;
+  margin: 20px 0 12px;
+}
+.vst-live-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 28px;
+}
+.vst-live-detail-grid section {
+  min-width: 0;
+}
+.vst-live-detail-grid td {
+  overflow-wrap: anywhere;
+}
+.vst-live-offer-form {
+  display: grid;
+  gap: 12px;
+}
+.vst-live-offer-form input,
+.vst-live-offer-form textarea {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.vst-live-preview {
+  background: linear-gradient(130deg, #f1f6fd, #f8fafc);
+  border: 1px solid #d7e3ef;
+  border-radius: 12px;
+  padding: 22px;
+  overflow-wrap: anywhere;
+}
+.vst-live-preview small {
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  color: #426487;
+}
+.vst-live-preview h4 {
+  font-size: 19px;
+  margin: 12px 0;
+}
+.vst-live-preview code {
+  display: inline-block;
+  background: #fff;
+  padding: 8px 15px;
+  border: 1px dashed #97afc9;
+  border-radius: 4px;
+}
+.vst-live-history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+}
+.vst-live-history li {
+  border-left: 2px solid #c5d6e8;
+  padding: 8px 12px;
+  margin: 0 0 2px;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.vst-live-history time {
+  font-size: 11px;
+  color: #646970;
+}
+.vst-live-offer-record {
+  padding: 14px;
+  border: 1px solid #e2e5e9;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.vst-live-dialog :focus-visible,
+#vst-live-root :focus-visible {
+  outline: 2px solid #2271b1;
+  outline-offset: 3px;
+}
+@media (max-width: 780px) {
+  .vst-live-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .vst-live-dialog {
+    padding: 16px;
+  }
+  .vst-live-toolbar {
+    align-items: stretch;
+  }
+  .vst-live-toolbar .vst-live-field {
+    flex: 1;
+  }
+  .vst-live-table-wrap table {
+    min-width: 800px;
+  }
+}
+.vst-design-editor {
+  width: 100%;
+  border-top: 1px solid #e3e7ec;
+  margin-top: 16px;
+  padding-top: 10px;
+}
+.vst-design-presets {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 22px;
+}
+.vst-design-preset {
+  cursor: pointer;
+  background: #fff;
+  border: 1px solid #dce1e8;
+  border-radius: 8px;
+  padding: 6px;
+  font:
+    500 11px/1.4 system-ui,
+    sans-serif;
+  min-width: 0;
+  color: #253247;
+}
+.vst-design-preset[aria-pressed='true'] {
+  border: 2px solid #2271b1;
+  padding: 5px;
+  box-shadow: 0 0 0 2px #2271b119;
+}
+.vst-design-swatch {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-size: 25px;
+  font-weight: 750;
+  margin-bottom: 6px;
+}
+.vst-design-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(300px, 1.15fr);
+  gap: 26px;
+  align-items: start;
+}
+.vst-design-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.vst-design-controls .vst-live-field {
+  min-width: 0;
+  font-size: 12px;
+}
+.vst-design-controls input,
+.vst-design-controls select {
+  width: 100%;
+  min-width: 0;
+}
+.vst-design-controls input[type='color'] {
+  height: 36px;
+  padding: 3px;
+  border: 1px solid #cbd2db;
+  border-radius: 5px;
+  background: #fff;
+}
+.vst-design-controls input[type='range'] {
+  margin-top: 10px;
+}
+.vst-design-preview.vst-live-preview {
+  background: repeating-conic-gradient(#f0f2f5 0 25%, #f7f8fa 0 50%) 50%/20px
+    20px;
+  padding: 22px;
+  border: 1px solid #e1e5eb;
+  border-radius: 10px;
+  position: sticky;
+  top: 0;
+}
+.vst-design-preview .vst-promo {
+  max-width: 480px;
+  margin: auto;
+  box-shadow: 0 12px 35px #17223318;
+}
+.vst-design-demo {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6a5a3b;
+  padding: 10px 12px;
+  background: #fff7e7;
+  border-radius: 5px;
+}
+.vst-live-offer-form .vst-design-grid {
+  grid-template-columns: 1fr;
+}
+.vst-live-offer-form .vst-design-preview {
+  position: static;
+  padding: 14px;
+}
+.vst-live-offer-form .vst-design-presets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.vst-live-offer-form .vst-design-editor {
+  margin-top: 0;
+}
+.vst-live-dialog:has(.vst-design-editor) {
+  width: min(1440px, 96vw);
+}
+.vst-live-dialog:has(.vst-design-editor) .vst-live-detail-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 1fr);
+}
+@media (max-width: 900px) {
+  .vst-design-grid,
+  .vst-live-dialog:has(.vst-design-editor) .vst-live-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .vst-design-presets {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
