@@ -51,3 +51,11 @@ test('coupon summary uses offer funnel metrics instead of unrelated product coun
   const cards = [...w.document.querySelectorAll('.vst-perf-stat')].map(n => n.textContent);
   assert.deepEqual(cards, ['Gönderilen8', 'Görülen6', 'Uygulanan3', 'Net sipariş2']);
 });
+test('purchase funnel renders ordered steps, losses and no unrelated search or paging', async t => {
+  const calls=[];const w=setup(t,async(_,req)=>{calls.push(Object.fromEntries(req.body));return response(req.body.get('tab')==='funnel'?{steps:[{label:'Ürün görüntüledi',count:10,rate:null,lost:null,overall:100},{label:'Sepete ekledi',count:4,rate:40,lost:6,overall:40},{label:'Ödeme adımına geçti',count:2,rate:50,lost:2,overall:20},{label:'Satışa dönüştü',count:1,rate:50,lost:1,overall:10}],notes:['Sıralı günlük oturumlar.'],started_at:1790812800}:data());});await settle();
+  assert.ok(button(w,'Satın Alma Hunisi'));button(w,'Satın Alma Hunisi').click();await settle();
+  assert.equal(calls.at(-1).tab,'funnel');assert.equal(w.document.querySelectorAll('.vst-funnel-step').length,4);
+  assert.match(w.document.body.textContent,/6 oturum sonraki adıma geçmedi/);assert.match(w.document.body.textContent,/%40/);
+  assert.equal(w.document.querySelector('[type=search]').closest('label').hidden,true);assert.equal(w.document.querySelector('.vst-perf-paging').textContent,'');
+  button(w,'Ürünler').click();await settle();assert.equal(w.document.querySelector('[type=search]').closest('label').hidden,false);
+});

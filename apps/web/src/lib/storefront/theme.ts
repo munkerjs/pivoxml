@@ -14,7 +14,7 @@ export const VELOCITY_THEME_NAME = "Velocity Storefront";
 
 /** Velocity companion EKLENTİSİ — kendini SaaS zip'inden güncelleyebilir (bkz. VST_Provision /self-update). */
 export const VELOCITY_PLUGIN_SLUG = "velocity-storefront";
-export const VELOCITY_PLUGIN_VERSION = "0.56.0";
+export const VELOCITY_PLUGIN_VERSION = "0.57.0";
 
 /** Sihirbazdaki tema seçimi. */
 export type StoreThemeChoice = "velocity" | "astra";

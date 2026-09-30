@@ -10,8 +10,9 @@ class VST_Performance_Report {
         return [$from,$to];
     }
     public static function get($args) {
-        if(get_option('vst_performance_schema')!=='3')throw new RuntimeException('Rapor tabloları hazır değil. Sayfayı yenileyin.');
+        if(get_option('vst_performance_schema')!=='4')throw new RuntimeException('Rapor tabloları hazır değil. Sayfayı yenileyin.');
         global $wpdb;list($from,$to)=self::range($args['from']??'',$args['to']??'');
+        if(($args['tab']??'')==='funnel')return VST_Performance_Funnel::report($from,$to,($args['include_admin']??'')==='1');
         $tab=in_array($args['tab']??'',['products','sources','coupons','opportunities'],true)?$args['tab']:'products';
         $kind=$tab==='sources'?'source':($tab==='coupons'?'coupon':'product');
         $where=$wpdb->prepare('d.day BETWEEN %s AND %s AND d.kind=%s',$from,$to,$kind);

@@ -1,0 +1,36 @@
+<?php
+require __DIR__.'/performance-integration.php';
+function funnel_row($id){global $wpdb;$s=json_decode(VST_Live_Shopping_Store::get($id)['analytics_json'],true);return empty($s['funnel_id'])?null:$wpdb->get_row($wpdb->prepare('SELECT * FROM '.VST_Performance::table('funnel').' WHERE id=%s',$s['funnel_id']),ARRAY_A);}
+$id=hash('sha256','funnel-'.microtime(true));$empty=['items'=>[],'currency'=>'TRY'];$cart=['items'=>[['product_id'=>$pid,'quantity'=>1]],'currency'=>'TRY'];
+VST_Live_Shopping_Store::save($id,['user_id'=>0,'started_at'=>time(),'last_seen'=>time(),'cart_json'=>wp_json_encode($empty),'currency'=>'TRY'],false);
+VST_Performance::observe($id,$empty,$cart,'/checkout/','direct-token','','',true);
+qa(funnel_row($id)===null,'Direct checkout cannot fabricate earlier funnel stages');
+VST_Performance::observe($id,$cart,$cart,$path,'funnel-view-token','','',true);
+qa((int)funnel_row($id)['stage']===1,'Product view starts cohort once, existing cart not a new add');
+VST_Performance::observe($id,$empty,$cart);VST_Performance::observe($id,$cart,$cart);
+qa((int)funnel_row($id)['stage']===2,'Server cart add advances once');
+$checkout=wp_parse_url(wc_get_checkout_url(),PHP_URL_PATH);
+VST_Performance::observe($id,$cart,$cart,$checkout,'checkout-token','','',true);
+qa((int)funnel_row($id)['stage']===3,'Actual checkout path advances funnel');
+qa(!VST_Performance_Funnel::is_checkout_path($checkout.'order-received/123/'),'Thank-you endpoint not a checkout visit');
+$o=wc_create_order();$o->add_product(wc_get_product($pid),1);$o->set_currency('TRY');$o->calculate_totals();$o->save();VST_Performance_Orders::bind($o,$id);
+qa((int)funnel_row($id)['paid_orders']===0,'Pending checkout not a conversion');
+$o->update_status('processing');VST_Performance_Orders::reconcile($o->get_id());
+qa((int)funnel_row($id)['paid_orders']===1,'Processing and duplicate hooks count once');
+$o2=wc_create_order();$o2->add_product(wc_get_product($pid),1);$o2->set_currency('TRY');$o2->calculate_totals();$o2->save();VST_Performance_Orders::bind($o2,$id);$o2->update_status('completed');
+qa((int)funnel_row($id)['paid_orders']===2,'Multiple orders retained for one cohort');
+$o->update_status('cancelled');qa((int)funnel_row($id)['paid_orders']===1,'Cancelling one order preserves other conversion');
+$o2->update_status('refunded');qa((int)funnel_row($id)['paid_orders']===0,'Last refund reverses conversion');
+$o->update_status('completed');qa((int)funnel_row($id)['paid_orders']===1,'Reinstatement restores conversion');
+$r=VST_Performance_Report::get(['tab'=>'funnel','from'=>$day,'to'=>$day]);$c=array_column($r['steps'],'count');qa(count($c)===4 && $c[0]>=$c[1] && $c[1]>=$c[2] && $c[2]>=$c[3],'Report sequential counts stay monotonic');
+VST_Performance_Orders::reconcile($o->get_id(),true);qa((int)funnel_row($id)['paid_orders']===0,'Order deletion reverses conversion');
+$s=json_decode(VST_Live_Shopping_Store::get($id)['analytics_json'],true);$s['day']=VST_Performance::day(time()-DAY_IN_SECONDS);
+qa(VST_Performance_Funnel::bind($s,'TRY')==='','Next-day checkout cannot convert previous daily cohort');
+echo json_encode(['funnel'=>$r['steps']])."\n";
+$withAdmin=VST_Performance_Report::get(['tab'=>'funnel','from'=>$day,'to'=>$day,'include_admin'=>'1']);
+qa($withAdmin['steps'][0]['count']>$r['steps'][0]['count'],'Administrator cohorts excluded by default');
+$none=VST_Performance_Report::get(['tab'=>'funnel','from'=>'2001-01-01','to'=>'2001-01-01']);qa($none['steps'][0]['count']===0 && $none['steps'][3]['overall']===null,'Empty range has no invented conversion rate');
+$o3=wc_create_order();$o3->add_product(wc_get_product($pid),1);$o3->set_currency('TRY');$o3->calculate_totals();$o3->save();VST_Performance_Orders::bind($o3,$id);$o3->update_status('processing');
+$refund=wc_create_refund(['order_id'=>$o3->get_id(),'amount'=>100,'refund_payment'=>false,'restock_items'=>false]);qa(!is_wp_error($refund),'Amount-only full refund created');
+$o3=wc_get_order($o3->get_id());$o3->update_status('processing');VST_Performance_Orders::reconcile($o3->get_id());
+qa((int)funnel_row($id)['paid_orders']===0,'Full monetary refund excluded even with processing status');

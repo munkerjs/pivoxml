@@ -5,7 +5,7 @@ class VST_Performance {
     const METRICS=['views','visitors','adds','added_qty','removes','removed_qty','carts','sent','viewed','applied','orders','units','revenue','discount','out_views','abandoned_carts','cart_visitors'];
     public static function table($suffix='daily') { global $wpdb; return $wpdb->prefix.'vst_performance_'.$suffix; }
     public static function install() {
-        if (get_option('vst_performance_schema')==='3') { return; }
+        if (get_option('vst_performance_schema')==='4') { return; }
         global $wpdb; require_once ABSPATH.'wp-admin/includes/upgrade.php'; $t=self::table();$o=self::table('orders');$collate=$wpdb->get_charset_collate();
         $metrics='';foreach(self::METRICS as $m) { $metrics.="$m decimal(22,6) NOT NULL DEFAULT 0,\n"; }
         dbDelta("CREATE TABLE $t (
@@ -23,10 +23,11 @@ class VST_Performance {
             contribution_json longtext NOT NULL,
             PRIMARY KEY  (order_id)
         ) $collate;");
+        $funnel_ready=VST_Performance_Funnel::install();
         $sessions=VST_Live_Shopping_Store::table('sessions');
         if (!$wpdb->get_var("SHOW COLUMNS FROM $sessions LIKE 'analytics_json'")) { $wpdb->query("ALTER TABLE $sessions ADD analytics_json longtext NULL"); }
-        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($t)))===$t && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($o)))===$o && $wpdb->get_var("SHOW COLUMNS FROM $sessions LIKE 'analytics_json'") && $wpdb->get_var("SHOW COLUMNS FROM $t LIKE 'abandoned_carts'") && $wpdb->get_var("SHOW COLUMNS FROM $t LIKE 'cart_visitors'")) {
-            update_option('vst_performance_schema','3',false); add_option('vst_performance_started',time(),'','no');
+        if ($funnel_ready && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($t)))===$t && $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($o)))===$o && $wpdb->get_var("SHOW COLUMNS FROM $sessions LIKE 'analytics_json'") && $wpdb->get_var("SHOW COLUMNS FROM $t LIKE 'abandoned_carts'") && $wpdb->get_var("SHOW COLUMNS FROM $t LIKE 'cart_visitors'")) {
+            update_option('vst_performance_schema','4',false); add_option('vst_performance_started',time(),'','no'); add_option('vst_funnel_started',time(),'','no');
         }
     }
     public static function hooks() {
@@ -41,7 +42,7 @@ class VST_Performance {
         add_action('before_delete_post',[self::class,'legacy_order_deleted'],10,1);
     }
     public static function safe($method,...$args) {
-        try { if (get_option('vst_performance_schema')==='3') { return call_user_func_array([self::class,$method],$args); } }
+        try { if (get_option('vst_performance_schema')==='4') { return call_user_func_array([self::class,$method],$args); } }
         catch(Throwable $e) { error_log('Velocity performans kaydı tamamlanamadı: '.get_class($e)); }
         return null;
     }
@@ -82,11 +83,12 @@ class VST_Performance {
             if(!empty($state['abandonment'])){self::abandoned_delta($state['abandonment'],-1);unset($state['abandonment']);}
             $admin=self::admin($row);$currency=$after['currency']??get_woocommerce_currency();
             if(($state['day']??'')!==$day || ($state['admin']??-1)!==$admin || ($state['currency']??'')!==$currency){$state=['day'=>$day,'source'=>$source,'products'=>[],'admin'=>$admin,'currency'=>$currency];}
-            $sourceDelta=[];
+            $sourceDelta=[];$funnelView=false;
             if($heartbeat && preg_match('/^[a-zA-Z0-9-]{8,80}$/D',$token)){
                 if(empty($state['tokens'][$token])){$sourceDelta['views']=1;$state['tokens'][$token]=1;
                     $pid=$path?url_to_postid(home_url($path)):0;$p=$pid?wc_get_product($pid):null;
                     if($p && in_array(get_post_status($pid),['publish','private'],true)){
+                        $funnelView=true;
                         $pid=$p->get_parent_id()?:$p->get_id();$v=['views'=>1];
                         if(empty($state['products'][$pid]['viewed'])){$v['visitors']=1;$state['products'][$pid]['viewed']=1;}
                         if(!empty($state['products'][$pid]['cart']) && empty($state['products'][$pid]['converted_view'])){$v['cart_visitors']=1;$state['products'][$pid]['converted_view']=1;}
@@ -106,6 +108,7 @@ class VST_Performance {
             if(!empty($after['items']) && empty($state['cart'])){$sourceDelta['carts']=1;$state['cart']=1;}
             if(!empty($state['visited']) && !empty($state['cart']) && empty($state['converted_view'])){$sourceDelta['cart_visitors']=1;$state['converted_view']=1;}
             self::add($day,'source',$source,$admin,$currency,$sourceDelta);
+            VST_Performance_Funnel::observe($state,$funnelView,!empty($sourceDelta['adds']),$heartbeat && VST_Performance_Funnel::is_checkout_path($path));
             // Bound per-session state for crawler/very large catalogs; daily totals remain aggregate.
             if(count($state['tokens']??[])>2000)$state['tokens']=array_slice($state['tokens'],-2000,null,true);
             if(count($state['products'])>2000)$state['products']=array_slice($state['products'],-2000,null,true);

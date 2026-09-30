@@ -4,6 +4,7 @@ if (!defined('ABSPATH')) { exit; }
 require_once __DIR__.'/class-vst-live-shopping-design.php';
 require_once __DIR__.'/class-vst-live-shopping-coupons.php';
 require_once __DIR__.'/class-vst-performance.php';
+require_once __DIR__.'/class-vst-performance-funnel.php';
 require_once __DIR__.'/class-vst-performance-orders.php';
 require_once __DIR__.'/class-vst-performance-report.php';
 class VST_Live_Shopping {

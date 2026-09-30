@@ -1,7 +1,7 @@
-# Velocity Storefront 0.56.0 — Canlı alışveriş
+# Velocity Storefront 0.57.0 — Canlı alışveriş
 
 ## Kurulum ve kullanım
-1. `velocity-storefront-0.56.0.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
+1. `velocity-storefront-0.57.0.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
 2. Velocity → Analiz → Takip ve gizlilik ayarları: canlı takibi açın. Başlangıçta kapalıdır. Ziyaretçi izni varsayılan açıktır.
 3. Misafir tarayıcıda ürün sayfasını açıp izin verin ve sepete ürün ekleyin. Yönetici/mağaza yöneticisi mağaza ziyaretleri de izlenir ve Yönetici etiketiyle gösterilir.
 4. Velocity → Sepetler → İncele: mevcut WooCommerce kupon kodu, başlık, mesaj ve geçerlilik süresini girin. Önizlemeyi kontrol edip teklifi gönderin.
@@ -56,3 +56,11 @@ Yalnız processing/completed siparişler net satışa sayılır. İptal/tam iade
 Günlük özetler kimliksizdir ve canlı oturumlar temizlense de kalır. Sipariş katkı tablosu, iade/iptal düzeltmeleri için Woo sipariş kimliğiyle ilişkilidir. Oturum içi günlük tekilleştirme en fazla2000 ürün/sekme anahtarı tutar; aşırı büyük oturumlarda yaklaşık sayım oluşabilir. Performans toplama hataları alışverişi kesmez ve PHP loguna genel hata yazar. Bu nedenle rapor operasyonel analizdir, muhasebe kaydı değildir. Geçmiş dönemler geriye dönük üretilmez.
 
 Doğrulama: PHP7.4 syntax/policy testleri; UI etkileşim/güvenlik/filtre testleri; izole Woo’da çok sekme tekilleştirme, yönetici filtresi, gerçek checkout kupon/kaynak atfı, statü tekrarı, kısmi iade, iptal/geri alma, terk tekrar/gün değişimi testleri. Kalıcı entegrasyon testi yalnız localhost WP-CLI’da çalıştırılır: wordpress/tests/performance-integration.php.
+
+## 0.57.0 — Satın Alma Hunisi
+- Ürün Performansı → Satın Alma Hunisi: ürün görüntüleme, gerçek sepete ekleme, ödeme adımı ve net satışa dönüşüm. Sıralı günlük oturumlar; adım geçiş/kayıp sayıları ve genel dönüşüm. Tarihler site saat dilimindedir, yöneticiler varsayılan hariçtir.
+- Doğrudan sepet/ödeme girişleri ürün hunisine katılmaz. Aynı gün sırası tamamlanmayan yol ertesi gün birleştirilmez. Checkout sayfası mevcut heartbeat'ten; hızlı checkout ayrıca mevcut sunucu hook'undan alınır. Query tabanlı sade kalıcı bağlantıda ödeme sayfası sinyali ayrıştırılamaz; sunucu checkout kanıtı kullanılır.
+- Satış, işleniyor/tamamlandı statüsünde geçerli siparişi bulunan oturumdur; gerçek banka tahsilatı değildir. İptal/tam iade geri alınır, kısmi iade dönüşümü korur. Aynı oturumdaki birden fazla sipariş oranı şişirmez.
+- Kimliksiz günlük huni satırları `vst_performance_funnel` tablosunda saklanır; rastgele huni anahtarı ziyaretçi adı/IP/URL içermez. Mevcut kısa ömürlü oturum kaydı bu anahtarla ilişkilidir. Sipariş katkı tablosu geri alma için huni anahtarını taşır. Şema4 yükseltmesi önceki performans verilerini korur. Huni geçmişe dönük doldurulmaz.
+- Ziyaretçiye ek dosya/istek eklenmez; yalnız adım değiştiğinde huni yazılır. Rapor yalnız yönetim ekranında, tarih indeksiyle okunur.
+- Doğrulama: PHP7.4 politika/lint, 20 JS testi, izole WooCommerce'de sıralama, tekrar sayım, çoklu sipariş, iptal/iade, tarih ve yönetici filtreleri; tarayıcıda dört adım görsel kontrolü.

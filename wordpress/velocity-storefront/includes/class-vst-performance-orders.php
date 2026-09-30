@@ -6,8 +6,10 @@ class VST_Performance_Orders {
         VST_Performance::resume($session_id);
         global $wpdb;$row=VST_Live_Shopping_Store::get($session_id);if(!$row)return;
         $state=json_decode($row['analytics_json']??'',true)?:[];
+        $funnel=VST_Performance_Funnel::bind($state,$order->get_currency());
+        if($funnel)VST_Live_Shopping_Store::save($session_id,['analytics_json'=>wp_json_encode($state)],true);
         $codes=$wpdb->get_col($wpdb->prepare('SELECT DISTINCT coupon_code FROM '.VST_Live_Shopping_Store::table('offers')." WHERE session_id=%s AND status='applied'",$session_id));
-        $ctx=['day'=>VST_Performance::day($order->get_date_created()?$order->get_date_created()->getTimestamp():time()),'source'=>$state['source']??'direct','admin'=>VST_Performance::admin($row),'currency'=>$order->get_currency(),'coupons'=>array_values(array_intersect(array_map('wc_format_coupon_code',$codes),array_map('wc_format_coupon_code',$order->get_coupon_codes())))];
+        $ctx=['funnel'=>$funnel,'day'=>VST_Performance::day($order->get_date_created()?$order->get_date_created()->getTimestamp():time()),'source'=>$state['source']??'direct','admin'=>VST_Performance::admin($row),'currency'=>$order->get_currency(),'coupons'=>array_values(array_intersect(array_map('wc_format_coupon_code',$codes),array_map('wc_format_coupon_code',$order->get_coupon_codes())))];
         if($wpdb->query($wpdb->prepare('INSERT IGNORE INTO '.VST_Performance::table('orders').' (order_id,context_json,contribution_json) VALUES (%d,%s,%s)',$order->get_id(),wp_json_encode($ctx),'{}'))===false)throw new RuntimeException('Sipariş bağlantısı kaydedilemedi.');
         self::reconcile($order->get_id());
     }
@@ -35,6 +37,10 @@ class VST_Performance_Orders {
             $original=array_sum(array_map(function($i){return (float)$i->get_total();},$order->get_items()));
             $out['coupon:'.$code]=['orders'=>1,'units'=>$units,'revenue'=>$revenue,'discount'=>(float)$item->get_discount()*($original>0?min(1,$revenue/$original):0)];
         }
+        if(!empty($ctx['funnel'])){
+            $fullRefund=(float)$order->get_total()>0 && (float)$order->get_total_refunded()>=(float)$order->get_total();
+            $out['funnel:'.$ctx['funnel']]=['orders'=>$fullRefund?0:1];
+        }
         return $out;
     }
     public static function reconcile($id,$remove=false) {
@@ -47,7 +53,9 @@ class VST_Performance_Orders {
             $wpdb->query('START TRANSACTION');
             try{
                 foreach(array_unique(array_merge(array_keys($old),array_keys($new))) as $key){
-                    list($kind,$dimension)=explode(':',$key,2);$delta=[];
+                    list($kind,$dimension)=explode(':',$key,2);
+                    if($kind==='funnel'){VST_Performance_Funnel::order_delta($dimension,(int)($new[$key]['orders']??0)-(int)($old[$key]['orders']??0));continue;}
+                    $delta=[];
                     foreach(VST_Performance::METRICS as $m){$delta[$m]=(float)($new[$key][$m]??0)-(float)($old[$key][$m]??0);}
                     VST_Performance::add($ctx['day'],$kind,$dimension,$ctx['admin'],$ctx['currency'],$delta);
                 }

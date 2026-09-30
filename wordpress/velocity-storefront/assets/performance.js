@@ -2,7 +2,7 @@
   'use strict';
   const cfg = window.VSTPerformance, root = document.getElementById('vst-performance-root');
   if (!cfg || !root) return;
-  const tabs = { products: 'Ürünler', sources: 'Trafik kaynakları', coupons: 'Kupon dönüşümleri', opportunities: 'Fırsatlar' };
+  const tabs = { products: 'Ürünler', sources: 'Trafik kaynakları', coupons: 'Kupon dönüşümleri', opportunities: 'Fırsatlar', funnel: 'Satın Alma Hunisi' };
   const state = { tab: 'products', from: cfg.today, to: cfg.today, include_admin: '0', search: '', sort: 'views', direction: 'desc', page: 1 };
   let generation = 0;
   function el(tag, text, cls) { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }
@@ -48,8 +48,30 @@
     if (href) { name.href = href; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
     add(text, name, el('small', 'SKU: ' + (row.sku || '—'))); box.appendChild(text); return box;
   }
+  function renderFunnel(data) {
+    const steps = data.steps || [];
+    const started = new Date(Number(data.started_at) * 1000);
+    notes.appendChild(el('p', 'Sıralı günlük oturumlar · Ölçüm başlangıcı: ' + (data.started_label || (Number.isNaN(started.getTime()) ? '—' : started.toLocaleDateString('tr-TR')))));
+    const list = el('ol', null, 'vst-funnel');
+    steps.forEach((step, i) => {
+      const item = el('li', null, 'vst-funnel-step');
+      add(item, el('h2', (i + 1) + '. ' + step.label), el('strong', num(step.count) + ' oturum'));
+      const track = el('div', null, 'vst-funnel-track'), bar = el('div', null, 'vst-funnel-bar');
+      bar.style.width = Math.max(0, Math.min(100, Number(step.overall) || 0)) + '%'; track.setAttribute('aria-hidden', 'true'); track.appendChild(bar); item.appendChild(track);
+      if (i) add(item, el('p', step.rate == null ? 'Önceki adımda veri yok' : 'Önceki adımdan dönüşüm: %' + num(step.rate)), el('small', num(step.lost) + ' oturum sonraki adıma geçmedi'));
+      else item.appendChild(el('p', 'Ürün görüntüleyen günlük oturumlar'));
+      list.appendChild(item);
+    });
+    tableArea.appendChild(list);
+    const final = steps[steps.length - 1];
+    summary.appendChild(add(el('div', null, 'vst-perf-stat'), el('span', 'Ürün → satış dönüşümü'), el('strong', final && final.overall != null ? '%' + num(final.overall) : '—')));
+    if (!steps.length || !steps[0].count) tableArea.appendChild(el('p', 'Bu dönemde ölçülen ürün hunisi yok. Canlı takip açıkken yeni ziyaretler geldikçe oluşur.', 'vst-perf-empty'));
+    const details = add(el('details'), el('summary', 'Huni nasıl hesaplanır?'));
+    (data.notes || []).forEach(n => details.appendChild(el('p', String(n)))); notes.appendChild(details);
+  }
   function render(data) {
     summary.replaceChildren(); notes.replaceChildren(); tableArea.replaceChildren(); paging.replaceChildren();
+    if (state.tab === 'funnel') { renderFunnel(data); return; }
     Object.entries(state.tab === 'coupons' ? { sent: 'Gönderilen', viewed: 'Görülen', applied: 'Uygulanan', orders: 'Net sipariş' } : { views: 'Görüntüleme', visitors: (state.tab === 'products' || state.tab === 'opportunities' ? 'Ürün × günlük tekil toplamı' : 'Günlük tekil oturum toplamı'), adds: 'Sepete ekleme', carts: 'Tekil sepet', orders: 'Net sipariş' }).forEach(([key, label]) => { summary.appendChild(add(el('div', null, 'vst-perf-stat'), el('span', label), el('strong', num((data.summary || {})[key])))); });
     const explanations = [
       'Tekiller, seçilen dönemdeki günlük tekil oturumların toplamıdır; farklı günlerde gelen aynı kişi tekrar sayılabilir. Ürün raporunun özetindeki tekil toplam, ürün başına günlük tekillerin toplamıdır; mağazanın tekil ziyaretçi sayısı değildir.',
@@ -74,6 +96,8 @@
     add(paging, el('span', num(data.total) + ' kayıt · Sayfa ' + page + ' / ' + pages), prev, next);
   }
   async function load() {
+    search.closest('label').hidden = state.tab === 'funnel';
+    tableArea.setAttribute('aria-label', state.tab === 'funnel' ? 'Satın alma hunisi' : 'Performans tablosu; yatay kaydırılabilir');
     const request = ++generation; status.textContent = 'Veriler yükleniyor…'; root.setAttribute('aria-busy', 'true');
     Object.entries(tabButtons).forEach(([key, b]) => { b.classList.toggle('is-active', state.tab === key); b.setAttribute('aria-current', state.tab === key ? 'page' : 'false'); });
     // Do not show the previous tab's figures beneath a new tab while awaiting its response.
