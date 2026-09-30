@@ -12,6 +12,8 @@ export type OrderStatusKind = "pending" | "processing" | "shipped" | "delivered"
 export const ORDER_DEAD_STATUSES: readonly OrderStatusKind[] = ["cancelled", "returned", "refunded"] as const;
 
 export interface OrderItemInput {
+  excelOfferId?: string | null;
+  excelOfferRevision?: string | null;
   externalStockCode?: string | null; // Pazaryerinin yayın kimliği (Trendyol barkod, HB merchantSku, N11 stockCode).
   externalProductId?: number | null; // Woo kimliği: stok düşümü SKU maliyet yedeğine güvenmez.
   productName: string | null; sku: string | null; barcode: string | null;

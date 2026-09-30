@@ -1,3 +1,5 @@
+import { getExcelOfferForPublication } from "@velocity/db";
+import { applyExcelOffer, excelOfferMeta, requireExcelOfferSupport } from "../excelManagement/runtime";
 // WooCommerce yayın-OLUŞTUR çekirdeği — WORKER-GÜVENLİ (relative import, "use server" YOK, currentTenantId YOK).
 // publishToChannel (request-scoped server action) yalnız SmartStore dalını tutar; Woo dalını buraya delege eder.
 // Arka-plan toplu yayın (bulkPublish worker) da bunu doğrudan çağırır. tid AÇIKÇA geçilir.
@@ -77,17 +79,23 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
 
   // Fiyat (kanal "KDV dahil" ise KDV'li) + stok toplamı — ortak çekirdek.
   // Ek Kargo Ücreti fiyata DAHİL edilir (dropshipping kargo maliyeti satışa yansır; SmartStore ile simetrik).
+  const excel = applyExcelOffer(msc, await getExcelOfferForPublication(tid, mscId, channelId), pub?.manualStock ?? 0);
+  msc = excel.msc;
+  if (excel.managed && msc.stock > 0) {
+    try { await requireExcelOfferSupport(c); } catch (error) { return { ok: false, error: (error as Error).message }; }
+  }
   const rules = toPrRules(await listActivePricingRules(tid));
   const regularExVat = channelExVatPrice(msc, rules, channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
   const regularVat = parseFloat(msc.vatRate ?? "") || 0;
   const regular = c.pricesTaxInclusive ? regularExVat * (1 + regularVat / 100) : regularExVat;
-  const totalStock = channelStock(msc, pub?.manualStock);
+  const totalStock = channelStock(msc, excel.manualStock);
 
   const existingId = pub?.wooProductId ?? null;
   // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
-  const want = fieldGate(s.updateFields, !!existingId);
+  const fieldWanted = fieldGate(s.updateFields, !!existingId);
+  const want = (field: string) => excel.managed && (field === "price" || field === "stock") || fieldWanted(field);
 
-  const body: Record<string, unknown> = { type: "simple", status: "publish" };
+  const body: Record<string, unknown> = { type: "simple", status: "publish", ...(excel.managed ? { backorders: "no" } : {}) };
   if (want("name")) body.name = msc.name;
   if (want("longDescription")) body.description = msc.longDescription ?? "";
   if (want("shortDescription")) body.short_description = msc.shortDescription ?? "";
@@ -172,7 +180,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   }
 
   // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
-  const metaData: { key: string; value: string }[] = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }];
+  const metaData: { key: string; value: string }[] = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel.offer, totalStock)];
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
   // SEO meta yalnız kanalda eklenti seçiliyse + ilgili alan "Güncellenecek Alanlar"da işaretliyse gider
   // (oluşturmada want hepsini kapsar). Odak kelime meta başlık/açıklamadan biri seçiliyse eklenir.
@@ -191,7 +199,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   if (deliveryTotal > 0) metaData.push({ key: "_vt_delivery_days", value: String(deliveryTotal) });
   // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
   const orderInc = msc.orderIncrement ?? 1;
-  if (orderInc > 1) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
+  if (orderInc > 1 || excel.managed) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
   if (metaData.length) body.meta_data = metaData;
 
   try {
@@ -238,10 +246,10 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     if (pub) await setPublicationResult(tid, pub.id, { wooProductId: Number(j.id), mediaIds: storedMediaIds, status: "published", lastPublishedAt: new Date() });
     if (pub && want("stock")) {
       const appliedStock = j.stock_quantity == null ? NaN : Number(j.stock_quantity);
-      const stockVerified = Number.isFinite(appliedStock) && appliedStock === totalStock;
+      const stockVerified = Number.isFinite(appliedStock) && (excel.managed ? appliedStock >= 0 && appliedStock <= totalStock : appliedStock === totalStock);
       // İçerik işaretlerini burada temizleme. Eski yanıt ya da doğrulanamayan stok,
       // last_synced değerini geçersiz kılıp sonraki drain turunda güncel stoğu gönderir.
-      await completePublicationSync(tid, pub.id, stockVerified ? (pub.pendingAt ?? null) : null, null, totalStock, { keepPending: true });
+      await completePublicationSync(tid, pub.id, stockVerified ? (pub.pendingAt ?? null) : null, null, stockVerified ? appliedStock : totalStock, { keepPending: true });
       if (!stockVerified) {
         await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true });
         await insertSyncLogs(tid, [{ channelId, mscId: msc.id, sku: msc.sku ?? String(j.id ?? ""), action: "error", source: "publish", note: `Woo stok doğrulanamadı: gönderilen ${totalStock}, yanıtta ${String(j.stock_quantity ?? "yok")} — yeniden denenecek` }]).catch(() => {});
@@ -252,6 +260,15 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
       (!Array.isArray(j.meta_data) || !j.meta_data.some((m: { key: string; value: unknown }) => m.key === "_vst_ask_price_when_out_of_stock" && m.value === (msc.askPriceWhenOutOfStock ? "yes" : "no")))) {
       if (pub) await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true, pendingField: "askPriceWhenOutOfStock" });
       return { ok: false, error: "Ürün kaydedildi ancak Fiyat Sorunuz ayarı sitede doğrulanamadı." };
+    }
+    if (excel.managed) {
+      const metaMismatch = totalStock > 0 && excelOfferMeta(excel.offer, totalStock).some(expected =>
+        !Array.isArray(j.meta_data) || !j.meta_data.some((actual: { key: string; value: unknown }) => actual.key === expected.key && String(actual.value) === String(expected.value)));
+      const applied = Number(j.regular_price);
+      if (metaMismatch || j.regular_price == null || !Number.isFinite(applied) || Math.abs(applied - regular) >= 0.01) {
+        if (pub) await bumpPublicationSyncAttempt(tid, pub.id, { ensurePending: true });
+        return { ok: false, error: "Excel teklifinin fiyatı veya koruma bilgileri sitede doğrulanamadı; yeniden senkronlanacak." };
+      }
     }
     return { ok: true, wooProductId: Number(j.id) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }

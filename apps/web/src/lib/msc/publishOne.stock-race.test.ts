@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const fake = vi.hoisted(() => ({ stock: 20, upsert: vi.fn(), pub: vi.fn(), woo: vi.fn(), complete: vi.fn(), bump: vi.fn() }));
 vi.mock("@velocity/db", () => ({
+  getExcelOfferForPublication: async () => null,
   getChannelCredentials: async () => ({ type: "woocommerce", status: true }),
   getChannel: async () => ({ settings: {} }),
   getMasterStockCard: async () => ({ id: "msc", name: "Ürün", stock: fake.stock, listPrice: "100" }),

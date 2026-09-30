@@ -42,6 +42,8 @@ export function normalizeStatus(raw: string | null | undefined): NormalizedStatu
 }
 
 export interface NormalizedItem {
+  excelOfferId?: string | null;
+  excelOfferRevision?: string | null;
   externalStockCode?: string | null;
   productName: string | null; sku: string | null; barcode: string | null;
   quantity: number; unitPrice: number;
@@ -66,7 +68,7 @@ export interface WooOrderInput {
   id: number; number: string; status: string; total: string; currency: string;
   customer: string; email: string; date: string; phone?: string | null; taxId?: string | null;
   attribution?: { t: string; s: string; m: string } | null; // Menşe (WC Order Attribution) — raw'da saklanır
-  items?: { productId: number; sku: string; qty: number; total: number }[];
+  items?: { productId: number; sku: string; qty: number; total: number; excelOfferId?: string | null; excelOfferRevision?: string | null }[];
 }
 
 const num = (v: unknown): number => { const n = parseFloat(String(v ?? "")); return Number.isFinite(n) ? n : 0; };
@@ -77,6 +79,7 @@ export function wooToOrder(order: WooOrderInput): NormalizedOrder {
     const qty = it.qty > 0 ? it.qty : 1;
     return {
       productName: null, sku: it.sku || null, barcode: null,
+      excelOfferId: it.excelOfferId ?? null, excelOfferRevision: it.excelOfferRevision ?? null,
       quantity: qty, unitPrice: num(it.total) / qty,
       externalProductId: it.productId || null, unitCost: null, mscId: null, vatRate: null, costSource: null, commissionRate: null, desi: null,
     };
@@ -108,4 +111,14 @@ export function mpToOrder(source: OrderSource, order: MpOrder): NormalizedOrder 
     cargoProvider: order.cargoProvider || null, cargoTrackingNumber: order.cargoTrackingNumber || null,
     readOnly: true, raw: order, items,
   };
+}
+
+/** Teklif kimliği sipariş anındaki satır metasından gelir; mevcut ürün teklifine göre yeniden türetilmez. */
+export function wooLineExcelAttribution(line: Record<string, unknown>) {
+  const meta = Array.isArray(line.meta_data) ? line.meta_data : [];
+  const get = (key: string): string | null => {
+    const value = meta.find((entry: { key?: string } | null) => entry?.key === key)?.value;
+    return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null;
+  };
+  return { excelOfferId: get("_vst_excel_offer_id"), excelOfferRevision: get("_vst_excel_revision") };
 }

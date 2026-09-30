@@ -3,6 +3,7 @@ import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields, listMa
 import * as cron from "cron-parser";
 import { currentTenantId } from "@/lib/tenant";
 import { MscEditForm } from "./MscEditForm";
+import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,8 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
     : null;
 
   return (
+    <>
+    {msc.excelManaged && <div className="mb-3"><ExcelManagedBadge mscId={msc.id} /></div>}
     <MscEditForm
       msc={msc}
       channels={channels.map((c) => ({ id: c.id, name: c.name, storeUrl: c.storeUrl, status: c.status, type: c.type }))}
@@ -70,5 +73,6 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
       backHref={from === "manual-stock" ? "/reports/manual-stock" : from === "sold" ? "/msc/sold" : from === "manual" ? "/msc/manual" : "/msc"}
       backLabel={from === "manual-stock" ? "Tükenen Manuel Stoklar" : from === "sold" ? "Yayınlanan Ürünler" : from === "manual" ? "Manuel Ürünler" : "İşlem Bekleyenler"}
     />
+    </>
   );
 }

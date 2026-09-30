@@ -1,3 +1,4 @@
+import { debitOrderExcelOffers } from "./excel-management";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { withTenant, type Database } from "./client";
 import * as s from "./schema";
@@ -51,8 +52,10 @@ export async function lockOrderManualStocks(tx: Database, rows: OrderUpsertInput
  * İptal/iade durumundan fiziksel stok iadesi türetilmez. Bu sağlayıcılarda mal-kabul kanıtı yoktur. */
 export async function debitOrderManualStocks(tx: Database, tenantId: string, orderId: string, input: OrderUpsertInput, context: OrderStockContext): Promise<void> {
   if (!shouldDebitOrderStock(input.source, input.normalizedStatus, input.status)) return;
+  const excelHandled = await debitOrderExcelOffers(tx, tenantId, orderId, input, context);
   const l = s.orderManualStockLedger;
   for (const [mscId, quantity] of context.quantities.get(input) ?? []) {
+    if (excelHandled.has(mscId)) continue;
     const card = context.cards.get(mscId), pub = context.publications.get(`${mscId}:${input.channelId}`);
     if (!card || !pub) continue;
     // Kilit alınmadan kimlik değişmişse güvenli atla; sonraki senkron yeniden çözer.

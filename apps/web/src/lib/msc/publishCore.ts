@@ -1,3 +1,5 @@
+import { getExcelOfferForPublication } from "@velocity/db";
+import { applyExcelOffer, excelOfferMeta, requireExcelOfferSupport } from "../excelManagement/runtime";
 import { describeSyncValues } from "../syncMonitor/changes";
 import type { MonitorRunItem } from "../syncMonitor/state";
 import { SyncObservation } from "../syncMonitor/telemetry";
@@ -234,9 +236,11 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     if (!c) { failed++; await bumpPublicationSyncAttempt(tid, pub.id).catch(() => {}); continue; } // kimlik çözülemedi (çoğu zaman kalıcı) → backoff seyrekleştirir
     if (!c.status) { await clearDead(); continue; } // Pasif kanala GÖNDERME; kanal yeniden açılışı zaten tam senkron ister
     // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
+    const excel = c.type === "woocommerce" ? applyExcelOffer(msc, await getExcelOfferForPublication(tid, mscId, pub.channelId), pub.manualStock ?? 0) : null;
+    if (excel) msc = excel.msc;
     const uf = pub.updateFields;
-    const wantPrice = !Array.isArray(uf) || uf.includes("price");
-    const wantStock = !Array.isArray(uf) || uf.includes("stock");
+    const wantPrice = !!excel?.managed || !Array.isArray(uf) || uf.includes("price");
+    const wantStock = !!excel?.managed || !Array.isArray(uf) || uf.includes("stock");
     // Ek Nakliye Ücreti (SmartStore AdditionalShippingCharge) AYRI kapı: fiyattan bağımsız, YALNIZ açıkça
     // "Ek Kargo Ücreti" seçiliyse gider. null/varsayılan (yalnız fiyat+stok) → GİTMEZ; müşterinin SmartStore'daki
     // kendi ek nakliye değeri seçilmedikçe ezilmez. (SmartStore'a özel; Woo'da ek kargo fiyata gömülür.)
@@ -329,12 +333,12 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       const validPct = pct > 0 && pct < 100 ? pct : 0;
       body.sale_price = pub.saleEnabled && validPct > 0 ? (regular * (1 - validPct / 100)).toFixed(2) : "";
     }
-    const wooQty = channelStock(msc, pub.manualStock);
+    const wooQty = channelStock(msc, excel?.manualStock ?? pub.manualStock);
     // stock_status AÇIKÇA gönderilir (WC qty=0'da durumu her zaman çevirmez; tema stok sayısını gizlediğinden
     // site "Stokta/Stokta yok"u stock_status'tan okur). Feed senkronu 0 stoğu artık "Stokta yok" yapar.
     if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
-    const changed = (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
+    const changed = !!excel?.managed || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
     // Bekleyen İÇERİK alanları (Kilitli Alanlar sözleşmesi: kilitliyse MSC'ye yazılmadı → burada yok;
     // kilitsizse XML'i takip eder → siteye de gider). Yayının "Güncellenecek Alanlar" seçimi de sayılır.
     const contentFields = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
@@ -377,13 +381,15 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
     // SEO meta varsa onunla birleşir; içerik beklemese de (yalnız fiyat/stok değişiminde) gönderilir.
     const minInc = msc.orderIncrement ?? 1;
-    if (minInc > 1) {
+    if (minInc > 1 || excel?.managed) {
       const md = Array.isArray(body.meta_data) ? (body.meta_data as { key: string; value: unknown }[]) : [];
       md.push({ key: "_vst_min_qty", value: minInc });
       body.meta_data = md;
     }
-    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }];
+    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel?.offer ?? null, wooQty)];
+    if (excel?.managed) body.backorders = "no";
     try {
+      if (excel?.managed && wooQty > 0) await requireExcelOfferSupport(c);
       if (msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock")) await requireAskPriceSupport(tid, pub.channelId, c);
       await beginSending(wooPriceToSync, wantStock ? wooQty : null, body);
       const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify(body) });
@@ -409,17 +415,20 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // Woo PUT yanıtı stock_quantity'yi döndürür; salt-fiyat değişiminde stok body'de yoksa (wantStock
           // false) doğrulama atlanır.
           const appliedStock = Number(j.stock_quantity);
-          const stockMismatch = wantStock && Number.isFinite(appliedStock) && appliedStock !== wooQty;
+          const stockMismatch = wantStock && (excel?.managed
+            ? j.stock_quantity == null || !Number.isFinite(appliedStock) || appliedStock < 0 || appliedStock > wooQty
+            : Number.isFinite(appliedStock) && appliedStock !== wooQty);
           const expectedAskPrice = msc.askPriceWhenOutOfStock ? "yes" : "no";
           const metaMismatch = (msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock")) && (!Array.isArray(j.meta_data) || !j.meta_data.some(m => m.key === "_vst_ask_price_when_out_of_stock" && m.value === expectedAskPrice));
-          const mismatch = priceMismatch || stockMismatch || metaMismatch;
+          const excelMetaMismatch = !!excel?.managed && wooQty > 0 && excelOfferMeta(excel.offer, wooQty).some(expected => !j.meta_data?.some(actual => actual.key === expected.key && String(actual.value) === String(expected.value)));
+          const mismatch = priceMismatch || stockMismatch || metaMismatch || excelMetaMismatch || (!!excel?.managed && !Number.isFinite(applied));
           updated++;
           // Sapmada last_synced'e GÖNDERİLEN değil Woo'nun GERÇEKTEN kaydettiği fiyat yazılır
           // (alreadySynced "değişmedi" diyemez) ve işaret KALIR + backoff büyür (ensurePending:
           // priming'ten gelindiyse pending boş olabilirdi; o zaman tek denemede kuyruğun dışına
           // düşer, "uygulanana kadar dene" vaadi kırılırdı). Uygulamayan siteye istekler
           // 5dk→…→5sa aralıkla sürer — sonsuz spam yok, vazgeçme de yok.
-          await completePublicationSync(tid, pub.id, pend, priceMismatch ? applied : wooPriceToSync, wantStock ? (stockMismatch ? appliedStock : wooQty) : null, { keepPending: mismatch }).catch(() => {});
+          await completePublicationSync(tid, pub.id, pend, priceMismatch ? applied : wooPriceToSync, wantStock ? (stockMismatch || excel?.managed ? appliedStock : wooQty) : null, { keepPending: mismatch }).catch(() => {});
           // Görsel gönderildiyse medya defteri HER durumda (fiyat SAPMASINDA bile) güncellenir: Woo her
           // PUT'ta harici görselleri yeniden indirip YENİ attachment üretir; defter güncellenmezse mismatch
           // yolunda her backoff denemesi galerinin tam bir kopyasını WP medyaya bırakır (L5). newMediaIds
@@ -504,6 +513,12 @@ export async function markRemovedOnSites(tid: string, mscId: string, observation
     try {
     const c = await getChannelCredentials(tid, pub.channelId);
     if (!c) continue;
+    // XML kaynağından kaybolma, bağımsız Excel teklifinin stoğunu ve yayınını kapatmaz.
+    const offer = c.type === "woocommerce" ? await getExcelOfferForPublication(tid, mscId, pub.channelId) : null;
+    if (offer && offer.state !== "exhausted" && offer.state !== "ended" && offer.remainingQuota > 0) {
+      await syncPublishedPricesFor(tid, mscId, "feed-sync", pub.channelId);
+      continue;
+    }
     await observation?.sending(pub.channelId, [{ id: mscId, name: card?.name ?? "", sku: card?.sku ?? null, stock: 0, ...observationValues }]);
     try {
       if (isMarketplace(c.type)) {
@@ -526,7 +541,7 @@ export async function markRemovedOnSites(tid: string, mscId: string, observation
         if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
         if (!(r.ok || r.status === 204)) continue; // sıfırlama UYGULANMADI (5xx/WAF) → 'removed' YAPMA, sonraki turda yeniden dene
       } else {
-        const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify({ manage_stock: true, stock_quantity: 0 }) });
+        const r = await wooRequest(c, `/products/${pub.wooProductId}`, { method: "PUT", body: JSON.stringify({ manage_stock: true, stock_quantity: 0, stock_status: "outofstock", ...(offer ? { backorders: "no", meta_data: excelOfferMeta(offer, 0) } : {}) }) });
         if (r.status === 404) { await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null }); continue; }
         if (!r.ok) continue; // stok 0 uygulanmadı (5xx/WAF sahte-yanıt) → 'removed' YAPMA, sonraki feed turunda yeniden dene
       }
@@ -703,7 +718,10 @@ export async function syncManyPublished(
       const skips: { pubId: string; pend: Date | null }[] = [];
       const skippedChannels: { channel: string; note?: string }[] = [];
       for (const pub of pubs) {
-        const cls = classifyWooPub(msc, pub, await getCred(pub.channelId), rules, force);
+        const credentials = await getCred(pub.channelId);
+        // Excel teklifleri capability, revision ve checkout metası için tekil güvenli yoldan geçer.
+        const offer = credentials?.type === "woocommerce" ? await getExcelOfferForPublication(tid, mscId, pub.channelId) : null;
+        const cls = offer ? { kind: "fallback" as const } : classifyWooPub(msc, pub, credentials, rules, force);
         if (cls.kind === "fallback") { allHandled = false; break; }
         if (cls.kind === "batch") built.push(cls.item);
         else { if (pub.status !== "removed") skippedChannels.push({ channel: pub.channelId, note: cls.note }); if (cls.clearPend) skips.push(cls.clearPend); }

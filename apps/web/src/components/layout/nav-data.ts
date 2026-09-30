@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
+  FileSpreadsheet, LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
   ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, Unplug, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, TriangleAlert, Megaphone, Wand2,
 } from "lucide-react";
@@ -46,6 +46,7 @@ export const appNav: NavGroup[] = [
       { label: "İşlem Bekleyenler", href: "/msc", icon: PackageCheck },
       { label: "Yayınlanan Ürünler", href: "/msc/sold", icon: ShoppingCart },
       { label: "Manuel Ürünler", href: "/msc/manual", icon: PackagePlus },
+      { label: "Excel Yönetimi", href: "/msc/excel", icon: FileSpreadsheet },
       { label: "Toplu Yayınlama", href: "/publish", icon: Rocket },
       { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
       { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },

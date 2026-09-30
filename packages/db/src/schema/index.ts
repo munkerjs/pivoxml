@@ -29,3 +29,5 @@ export * from './seo';
 export * from "./manual-stock";
 
 export * from "./assistant";
+
+export * from "./excel-management";

@@ -94,6 +94,7 @@ class VST_REST {
 				'plugin'               => 'velocity-storefront',
 				'version'              => VST_VERSION,
 				'ask_price_when_out_of_stock' => true,
+				'excel_offers_v1' => class_exists( 'VST_Excel_Offers' ) && function_exists( 'wc_get_page_id' ) && ! has_block( 'woocommerce/checkout', get_post( wc_get_page_id( 'checkout' ) ) ),
 				'wp_version'           => get_bloginfo( 'version' ),
 				'wc_active'            => class_exists( 'WooCommerce' ),
 				'wc_version'           => defined( 'WC_VERSION' ) ? WC_VERSION : null,

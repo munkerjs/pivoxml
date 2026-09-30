@@ -13,7 +13,7 @@ import { wooOrderDateString } from "./order-date";
 import { getMarketplaceAdapter } from "../marketplace/registry";
 import { computeMscPricing, type MarginType } from "../msc/pricing";
 import { computeDesi } from "../shipping/desi";
-import { wooToOrder, mpToOrder, type WooOrderInput, type NormalizedOrder } from "./normalize";
+import { wooLineExcelAttribution, wooToOrder, mpToOrder, type WooOrderInput, type NormalizedOrder } from "./normalize";
 import { runAutomationsForNewOrders, type AutomationEntry } from "./run-automations";
 
 const num = (v: string | null | undefined): number => parseFloat(v ?? "") || 0;
@@ -62,6 +62,7 @@ export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
     email: String(b?.email ?? ""), date: wooOrderDateString(o),
     phone: b?.phone ?? null, taxId: wooTaxId(o), attribution: wooAttribution(o),
     items: li.map((l) => ({
+      ...wooLineExcelAttribution(l),
       productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),
       qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,
     })),
@@ -217,6 +218,7 @@ function toUpsert(o: NormalizedOrder, channelId: string): OrderUpsertInput {
     if (it.costSource === "pool") usedPool = true;
     return {
       productName: it.productName, sku: it.sku, barcode: it.barcode, quantity: it.quantity,
+      excelOfferId: it.excelOfferId, excelOfferRevision: it.excelOfferRevision,
       unitPrice: it.unitPrice, mscId: it.mscId, unitCost: it.unitCost, lineProfit, externalProductId: it.externalProductId, externalStockCode: it.externalStockCode,
     };
   });

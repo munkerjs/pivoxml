@@ -424,6 +424,7 @@ export interface MscInput {
 }
 
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
+  excelManaged?: boolean;
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
   exhaustedManualStock?: { shared: boolean; channels: { id: string; name: string }[] };
@@ -658,7 +659,9 @@ export async function getMscBySourceProduct(tenantId: string, feedProductId: str
 export async function getMasterStockCard(tenantId: string, id: string): Promise<MscRow | null> {
   return withTenant(tenantId, async (tx) => {
     const row = await tx.query.masterStockCards.findFirst({ where: eq(schema.masterStockCards.id, id) });
-    return (row as MscRow) ?? null;
+    if (!row) return null;
+    const managed = await tx.select({id:schema.excelOffers.id}).from(schema.excelOffers).where(and(eq(schema.excelOffers.mscId,id),inArray(schema.excelOffers.state,["active","confirmation"]))).limit(1);
+    return {...row, excelManaged:managed.length>0} as MscRow;
   });
 }
 
@@ -978,6 +981,7 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     }
     const rows = await tx.select({
       ...getTableColumns(c),
+      excelManaged: sql<boolean>`exists(select 1 from excel_offers eo where eo.msc_id = ${c.id} and eo.state in ('active','confirmation'))`,
       publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`,
       // Kaynak feed ürününün EN SON FARKLI fiyatı (mevcut list_price'tan farklı en yeni kayıt) → grid'de düştü/arttı göstergesi. Filtreyle aynı mantık.
       prevListPrice: sql<string | null>`(select h.price::text from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id and h.price is distinct from ${c.listPrice} order by h.recorded_at desc limit 1)`,

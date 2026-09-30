@@ -11,9 +11,11 @@ const fake = vi.hoisted(() => ({
   clear: vi.fn(),
   synced: vi.fn(),
   list: vi.fn(),
+  offer: vi.fn(),
 }));
 vi.mock("@velocity/db", () => ({
   getSyncMonitorTargets: async () => [],
+  getExcelOfferForPublication: fake.offer,
   getMasterStockCard: async () => ({
     id: "msc",
     sku: "SKU",
@@ -53,7 +55,7 @@ vi.mock("../syncMonitor/telemetry", () => ({ SyncObservation: class {
 } }));
 vi.mock("../woo/client", () => ({
   wooRequest: fake.woo,
-  vstRequest: async () => new Response(null, { status: 404 }),
+  vstRequest: async () => new Response(JSON.stringify({ excel_offers_v1: true })),
 }));
 vi.mock("../marketplace/registry", () => ({ isMarketplace: () => false }));
 vi.mock("./askPrice", () => ({ requireAskPriceSupport: async () => {} }));
@@ -96,6 +98,7 @@ const rules = (value: string) => [
 
 beforeEach(() => {
   vi.resetAllMocks();
+  fake.offer.mockResolvedValue(null);
   fake.logs.mockResolvedValue(undefined);
   fake.stock.mockReturnValue(5);
   fake.clear.mockResolvedValue(undefined);
@@ -270,5 +273,25 @@ describe('monitoring send outcomes', () => {
     expect(fake.observed).toHaveBeenCalledWith("site",1,1,1);
     expect(fake.details).toHaveBeenCalledWith("site", [expect.objectContaining({id:"msc",state:"error",price:100,note:expect.stringContaining("Woo uygulamadı")})]);
     expect(fake.logs.mock.calls.flatMap(c=>c[1]).some(l=>l.action==='price-stock')).toBe(false);
+  });
+});
+
+
+describe.each(["batch", "single"] as const)("%s Excel offer safety", mode => {
+  it("forces managed price and zero stock even when publication field selection disables both", async () => {
+    fake.list.mockResolvedValue([{ ...publication(null), updateFields: ["name"] }]);
+    fake.snapshot.mockResolvedValue({ ...publication(null), updateFields: ["name"] });
+    fake.rules.mockResolvedValue([]);
+    fake.offer.mockResolvedValue({ id: "offer", revision: "import", revisionAt: 1, state: "confirmation", remainingStock: 20, remainingQuota: 8,
+      safetyStock: 2, expiresAt: new Date(Date.now() + 60_000), cost: "50", costIncludesVat: false, vatRate: 20, minOrderQuantity: 1,
+      pricing: { fxRate: 1, discounts: [], supplierMargin: 0, marginValue: 20, marginType: "percent", extraShipping: 0 } });
+    const result = mode === "batch" ? await syncManyPublished("tenant", ["msc"]) : await syncPublishedPricesFor("tenant", "msc");
+    expect(result.failed).toBe(0);
+    const body = JSON.parse(fake.woo.mock.calls[0][2].body);
+    expect(fake.woo.mock.calls[0][1]).toBe("/products/42");
+    expect(body.stock_quantity).toBe(0);
+    expect(body.regular_price).toBe("60.00");
+    expect(body.meta_data).toContainEqual({ key: "_vst_excel_stop", value: "yes" });
+    expect(fake.synced).toHaveBeenCalledWith("tenant", "pub", 60, 0);
   });
 });
