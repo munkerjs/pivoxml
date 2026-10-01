@@ -1,7 +1,7 @@
-# Velocity Storefront 0.57.1 — Canlı alışveriş
+# Velocity Storefront 0.58.0 — Canlı alışveriş
 
 ## Kurulum ve kullanım
-1. `velocity-storefront-0.57.1.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
+1. `velocity-storefront-0.58.0.zip` dosyasını WordPress → Eklentiler → Yeni eklenti ekle → Eklenti yükle üzerinden mevcut sürümün üzerine yükleyin.
 2. Velocity → Analiz → Takip ve gizlilik ayarları: canlı takibi açın. Başlangıçta kapalıdır. Ziyaretçi izni varsayılan açıktır.
 3. Misafir tarayıcıda ürün sayfasını açıp izin verin ve sepete ürün ekleyin. Yönetici/mağaza yöneticisi mağaza ziyaretleri de izlenir ve Yönetici etiketiyle gösterilir.
 4. Velocity → Sepetler → İncele: mevcut WooCommerce kupon kodu, başlık, mesaj ve geçerlilik süresini girin. Önizlemeyi kontrol edip teklifi gönderin.
@@ -70,3 +70,11 @@ Doğrulama: PHP7.4 syntax/policy testleri; UI etkileşim/güvenlik/filtre testle
 - WordPress medya penceresi native oturum dialog'u içine bağlanır; arka katmanda/inert kalmaz. Medya kapanınca odak seçme düğmesine döner.
 - Dış boşlukta başlayıp biten tıklama detay penceresini kapatır. İçeriden dışarı sürükleme kapatmaz. Medya açıkken Escape yalnız medyayı kapatır. Kapanışta sayfa scroll kilidi ve medya katmanı temizlenir.
 - Doğrulama: 21 JS testi geçti; gerçek WordPress medya kütüphanesinde seçim/forma aktarım ve dış boşluktan kapanış tarayıcıda doğrulandı.
+
+## 0.58.0 — Özel sözleşme şablonları
+- Velocity → Sözleşmeler: Mesafeli Satış Sözleşmesi ve Ön Bilgilendirme Formu için ayrı zengin metin editörleri. Yetki/nonce, boş/çok büyük içerik ve tanımsız değişken kontrolü. Eşzamanlı eski form kaydı yeni metni ezmez.
+- İlk geçişte mevcut parametrik sayfa, yoksa son 50 WordPress sürümü içindeki en yeni parametrik metin, yoksa mevcut gömülü varsayılan kopyalanır. Kaynak editörde gösterilir; mağaza sahibi aktarılan metni/firma bilgilerini kontrol etmelidir. Açık sayfalar yazılmaz; ilk geçişten sonra checkout/e-posta onları okumaz. Şablonda shortcode çalıştırılmaz.
+- Klasik checkout popup'ı özel şablonu canlı form/sepet bilgileriyle doldurur. Fatura ve ayrı teslimat alanları eşlenir; boş opsiyonel teslimat alanları faturadan doldurulmaz. Parametrelerdeki müşteri metinleri escape edilir.
+- Yeni klasik checkout siparişlerinde şablon+değerler oluşturma sırasında dondurulur, sipariş numarası atanınca HTML kopyası order meta'ya kaydedilir. E-postalar bu kopyayı kullanır. Sipariş/şablon düzenlemeleri kopyayı değiştirmez. Gerçek pending/failed checkout yeniden denemesinde önceki kabul ayrı meta'da korunur ve yeni deneme kopyası üretilir; dosya adındaki belge hash'i eski eki ezmez.
+- Eski siparişler sadece varsa mevcut HTML ekini tekrar kullanır; geçmiş onay belgesi uydurulmaz. Blocks checkout bu klasik sözleşme arayüzünün kapsamı dışındadır.
+- Doğrulama: 21 sözleşme entegrasyon kontrolü, 21 JS testi, PHP7.4 lint; yerel gerçek checkout/snapshot, yetkisiz yazma reddi ve canlı sözleşme önizleme AJAX kontrolü. Yönetim ekranında editör/kaydetme tarayıcı testi; bağımsız inceleme bulguları giderildi.

@@ -2,7 +2,7 @@
 /**
  * Sözleşme motoru (Hezarfen tarzı) — dinamik/parametrik sözleşme üretimi.
  *
- * - Şablon = WordPress sayfası (mesafeli-satis-sozlesmesi / on-bilgilendirme) içinde {{degisken}}'ler.
+ * - Şablon = Velocity Sözleşmeler özel deposu; açık WordPress sayfalarından bağımsız.
  * - Checkout'ta sözleşmeler MODAL'da gösterilir (bkz. VST_Checkout::sozlesme_checkboxes — sayfa içeriği gömülü).
  * - Sipariş verilince: değişkenler GERÇEK sipariş verisiyle değiştirilir → yazdırılabilir belge üretilir →
  *   uploads/velocity-contracts/ altında HASH'li dosya olarak saklanır → MÜŞTERİ sipariş e-postasına EK yapılır.
@@ -20,6 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Class VST_Contracts
  */
+require_once __DIR__ . '/class-vst-contract-templates.php';
+
 class VST_Contracts {
 
 	const SUBDIR = 'velocity-contracts';
@@ -33,6 +35,9 @@ class VST_Contracts {
 	}
 
 	public function hooks() {
+        VST_Contract_Templates::hooks();
+        add_action('woocommerce_checkout_create_order',[$this,'freeze_checkout_order'],30,1);
+        add_action('woocommerce_checkout_order_created',[$this,'capture_order'],1,1);
 		add_filter( 'woocommerce_email_attachments', array( $this, 'attach_contracts' ), 10, 3 );
 	}
 
@@ -200,9 +205,9 @@ class VST_Contracts {
 
 		$created = $order->get_date_created();
 
-		// Teslimat boşsa faturaya düş (WC "aynı adres" ise shipping alanları dolu gelmeyebilir).
-		$ship_first = $order->get_shipping_first_name() ?: $order->get_billing_first_name();
-		$ship_last  = $order->get_shipping_last_name() ?: $order->get_billing_last_name();
+        // Adres bir bütün olarak seçilir; ayrı teslimatın boş alanları faturadan doldurulmaz.
+        $shipping=$order->get_shipping_address_1()!=='';
+        $ship=static function($field)use($order,$shipping){$method='get_'.($shipping?'shipping_':'billing_').$field;return $order->$method();};
 
 		return array_merge( $this->seller_vars(), array(
 			// Sipariş
@@ -230,17 +235,17 @@ class VST_Contracts {
 			'fatura_ulke'        => $country( $order->get_billing_country() ),
 			'fatura_telefon'     => $order->get_billing_phone(),
 			'fatura_eposta'      => $order->get_billing_email(),
-			// Teslimat adresi (boşsa faturaya düşer)
-			'teslimat_adi'       => $ship_first,
-			'teslimat_soyadi'    => $ship_last,
-			'teslimat_sirket'    => $order->get_shipping_company() ?: $order->get_billing_company(),
-			'teslimat_adres_1'   => $order->get_shipping_address_1() ?: $order->get_billing_address_1(),
-			'teslimat_adres_2'   => $order->get_shipping_address_2() ?: $order->get_billing_address_2(),
-			'teslimat_ilce'      => $meta( '_shipping_ilce' ) ?: ( $order->get_shipping_address_1() ? '' : $meta( '_billing_ilce' ) ),
-			'teslimat_il'        => $state( $order->get_shipping_state() ?: $order->get_billing_state() ),
-			'teslimat_sehir'     => $order->get_shipping_city() ?: $order->get_billing_city(),
-			'teslimat_posta_kodu' => $order->get_shipping_postcode() ?: $order->get_billing_postcode(),
-			'teslimat_ulke'      => $country( $order->get_shipping_country() ?: $order->get_billing_country() ),
+            // Ayrı adres varsa boş opsiyonel alanlar aynen korunur.
+            'teslimat_adi'       => $ship('first_name'),
+            'teslimat_soyadi'    => $ship('last_name'),
+            'teslimat_sirket'    => $ship('company'),
+            'teslimat_adres_1'   => $ship('address_1'),
+            'teslimat_adres_2'   => $ship('address_2'),
+            'teslimat_ilce'      => $meta($shipping?'_shipping_ilce':'_billing_ilce'),
+            'teslimat_il'        => $state($ship('state')),
+            'teslimat_sehir'     => $ship('city'),
+            'teslimat_posta_kodu'=> $ship('postcode'),
+            'teslimat_ulke'      => $country($ship('country')),
 			// Site
 			'site_adi'           => get_bloginfo( 'name' ),
 			'site_url'           => home_url(),
@@ -272,8 +277,8 @@ class VST_Contracts {
 		// Değer önceliği: canlı POST verisi (modal açılışında serialize edilir) > checkout session/customer.
 		$posted = is_array( $posted ) ? $posted : array();
 		$g   = static function ( $k ) use ( $chk, $posted ) {
-			if ( isset( $posted[ $k ] ) && '' !== trim( (string) $posted[ $k ] ) ) {
-				return sanitize_text_field( (string) $posted[ $k ] );
+			if ( array_key_exists( $k, $posted ) ) {
+				return is_scalar($posted[$k]) ? sanitize_text_field( (string) $posted[ $k ] ) : '';
 			}
 			return $chk ? (string) $chk->get_value( $k ) : '';
 		};
@@ -286,6 +291,9 @@ class VST_Contracts {
 				$odeme = $gws[ $pm ]->get_title();
 			}
 		}
+        $shipping=!empty($posted['ship_to_different_address'])?'shipping_':'billing_';
+        $countries=WC()->countries->get_countries();
+        $country=static function($code)use($countries){return $countries[$code]??$code;};
 		return array_merge( $this->seller_vars(), array(
 			// Sipariş (henüz yok → tarih bugün, no boş)
 			'siparis_no'         => '',
@@ -302,23 +310,27 @@ class VST_Contracts {
 			// Fatura (girilmişse session'dan; boşsa JS canlı doldurur)
 			'fatura_adi'         => $g( 'billing_first_name' ),
 			'fatura_soyadi'      => $g( 'billing_last_name' ),
-			'fatura_sirket'      => $g( 'billing_company' ),
+			'fatura_sirket'      => $g('billing_fatura_tipi')==='kurumsal' ? ($g('billing_firma') ?: $g('billing_company')) : $g('billing_company'),
 			'fatura_adres_1'     => $g( 'billing_address_1' ),
 			'fatura_adres_2'     => $g( 'billing_address_2' ),
 			'fatura_ilce'        => $g( 'billing_ilce' ),
 			'fatura_il'          => $g( 'billing_state' ),
 			'fatura_sehir'       => $g( 'billing_city' ),
 			'fatura_posta_kodu'  => $g( 'billing_postcode' ),
-			'fatura_ulke'        => 'Türkiye',
+			'fatura_ulke'        => $country($g('billing_country') ?: 'TR'),
 			'fatura_telefon'     => $g( 'billing_phone' ),
 			'fatura_eposta'      => $g( 'billing_email' ),
-			// Teslimat = fatura (checkout öncesi ayrı bilinmez)
-			'teslimat_adi'       => $g( 'billing_first_name' ),
-			'teslimat_soyadi'    => $g( 'billing_last_name' ),
-			'teslimat_adres_1'   => $g( 'billing_address_1' ),
-			'teslimat_ilce'      => $g( 'billing_ilce' ),
-			'teslimat_il'        => $g( 'billing_state' ),
-			'teslimat_sehir'     => $g( 'billing_city' ),
+            // Ayrı teslimat adresi seçilmişse canlı shipping alanlarını kullan.
+            'teslimat_adi'       => $g($shipping.'first_name'),
+            'teslimat_soyadi'    => $g($shipping.'last_name'),
+            'teslimat_sirket'    => $g($shipping.'company'),
+            'teslimat_adres_1'   => $g($shipping.'address_1'),
+            'teslimat_adres_2'   => $g($shipping.'address_2'),
+            'teslimat_ilce'      => $g($shipping.'ilce'),
+            'teslimat_il'        => $g($shipping.'state'),
+            'teslimat_sehir'     => $g($shipping.'city'),
+            'teslimat_posta_kodu'=> $g($shipping.'postcode'),
+            'teslimat_ulke'      => $country($g($shipping.'country') ?: 'TR'),
 			// Site
 			'site_adi'           => get_bloginfo( 'name' ),
 			'site_url'           => home_url(),
@@ -334,11 +346,10 @@ class VST_Contracts {
 
 	/** Şablondaki {{degisken}}'leri VERİLEN değer haritasıyla değiştir (sipariş veya sepet). */
 	public function render_with( $template, $vars ) {
-		$out = (string) $template;
-		foreach ( (array) $vars as $k => $v ) {
-			$out = str_replace( array( '{{' . $k . '}}', '{{ ' . $k . ' }}' ), (string) $v, $out );
-		}
-		return $out;
+        return preg_replace_callback('/{{\s*([a-z][a-z0-9_]*)\s*}}/',static function($m)use($vars){
+            if(!array_key_exists($m[1],$vars))return $m[0];
+            return in_array($m[1],['urunler','urun_tablosu'],true)?wp_kses_post($vars[$m[1]]):esc_html((string)$vars[$m[1]]);
+        },(string)$template);
 	}
 
 	/** Şablondaki {{degisken}}'leri sipariş değerleriyle değiştir. */
@@ -362,22 +373,54 @@ class VST_Contracts {
 		if ( ! in_array( $email_id, $customer_emails, true ) ) {
 			return $attachments;
 		}
-		foreach ( $this->docs() as $key => $d ) {
-			$page = get_page_by_path( $d['slug'] );
-			if ( ! $page instanceof WP_Post || '' === trim( (string) $page->post_content ) ) {
-				continue;
-			}
-			$html = $this->render( apply_filters( 'the_content', $page->post_content ), $order );
-			$file = $this->write_file( $order, $key, $d['title'], $html );
-			if ( $file && ! in_array( $file, $attachments, true ) ) {
-				$attachments[] = $file;
-			}
-		}
+        // Yeni sipariş yalnız oluşturulurken dondurulmuş şablondan tamamlanabilir.
+        if(!$order->get_meta('_vst_contract_snapshot') && $order->get_meta('_vst_contract_frozen'))$this->capture_order($order);
+        $snapshot=$order->get_meta('_vst_contract_snapshot');
+        foreach($this->docs() as $key=>$doc){
+            $html=$snapshot['documents'][$key]['html']??'';
+            // Eski sipariş: mevcut arşivi tekrar ekle, güncel şablonla geçmiş belge uydurma.
+            $file=$this->write_file($order,$key,$doc['title'],$html,$html!=='',$snapshot['documents'][$key]['hash']??'');
+            if($file && !in_array($file,$attachments,true))$attachments[]=$file;
+        }
 		return $attachments;
 	}
 
+    /** Woo'nun pending/failed siparişi yeniden kullandığı gerçek checkout denemesi. */
+    public function freeze_checkout_order($order){
+        if(!$order instanceof WC_Order)return;
+        if($order->get_meta('_vst_contract_frozen') && $order->has_status(['pending','failed'])){
+            $order->add_meta_data('_vst_contract_previous_attempt',['frozen'=>$order->get_meta('_vst_contract_frozen'),'snapshot'=>$order->get_meta('_vst_contract_snapshot')],false);
+            $order->delete_meta_data('_vst_contract_frozen');
+            $order->delete_meta_data('_vst_contract_snapshot');
+        }
+        $this->freeze_order($order);
+    }
+    /** Sipariş henüz kaydedilmeden, şablon ve kişiselleştirme değerlerini dondur. */
+    public function freeze_order($order){
+        if(!$order instanceof WC_Order || $order->get_meta('_vst_contract_frozen') || $order->get_meta('_vst_contract_snapshot'))return;
+        $templates=VST_Contract_Templates::all();
+        $order->update_meta_data('_vst_contract_frozen',['templates'=>$templates,'values'=>$this->variables($order),'at'=>time()]);
+    }
+    /** Atanan sipariş numarasıyla bir kez render edilir; e-posta tekrarı belgeyi değiştirmez. */
+    public function capture_order($order){
+        if(!$order instanceof WC_Order || !$order->get_id() || $order->get_meta('_vst_contract_snapshot'))return;
+        $frozen=$order->get_meta('_vst_contract_frozen');if(!is_array($frozen))return;
+        $vars=$frozen['values'];$vars['siparis_no']=$order->get_order_number();
+        $created=$order->get_date_created();
+        $vars['siparis_tarihi']=$created?$created->date_i18n('d.m.Y'):wp_date('d.m.Y',$frozen['at']);
+        $vars['siparis_saati']=$created?$created->date_i18n('H:i'):wp_date('H:i',$frozen['at']);
+        $documents=[];
+        foreach($this->docs() as $key=>$doc){
+            $template=$frozen['templates'][$key]['content'];
+            $html=wp_kses_post($this->render_with(wpautop($template),$vars));
+            $documents[$key]=['title'=>$doc['title'],'html'=>$html,'template_hash'=>hash('sha256',$template),'hash'=>hash('sha256',$html)];
+        }
+        $order->update_meta_data('_vst_contract_snapshot',['created_at'=>$frozen['at'],'documents'=>$documents]);
+        $order->save_meta_data();
+    }
+
 	/** Belgeyi uploads/velocity-contracts/{...}-{hash}.html olarak yaz; yolu döndür (idempotent). */
-	private function write_file( $order, $key, $title, $body_html ) {
+	private function write_file( $order, $key, $title, $body_html, $create = true, $document_hash = '' ) {
 		$up = wp_upload_dir();
 		if ( ! empty( $up['error'] ) ) {
 			return '';
@@ -394,10 +437,10 @@ class VST_Contracts {
 			@file_put_contents( $dir . '/.htaccess', "Order allow,deny\nDeny from all\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions, WordPress.PHP.NoSilencedErrors -- PII dizinine dış erişimi kapat (best effort).
 		}
 		// Tahmin edilemez hash: sipariş id + tür + sipariş anahtarı (gizli) → doğrudan URL ile tahmin edilemez.
-		$hash = substr( wp_hash( $order->get_id() . '|' . $key . '|' . $order->get_order_key() ), 0, 20 );
+		$hash = substr( wp_hash( $order->get_id() . '|' . $key . '|' . $order->get_order_key() . ( $document_hash ? '|' . $document_hash : '' ) ), 0, 20 );
 		$name = sanitize_file_name( remove_accents( $title ) . '-' . $order->get_order_number() . '-' . $hash ) . '.html';
 		$path = $dir . '/' . $name;
-		if ( ! file_exists( $path ) ) {
+		if ( $create && ! file_exists( $path ) ) {
 			$doc = $this->wrap_html( $title, $body_html );
 			file_put_contents( $path, $doc ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- kısa, güvenli, uploads içi.
 		}

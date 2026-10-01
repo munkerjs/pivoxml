@@ -433,28 +433,13 @@ class VST_Checkout {
 		}
 	}
 
-	/** Sayfa varsa link, yoksa düz metin döndür. */
-	private function page_link( $slug, $text ) {
-		$page = get_page_by_path( $slug );
-		if ( $page ) {
-			return '<a href="' . esc_url( get_permalink( $page ) ) . '" target="_blank" rel="noopener">' . esc_html( $text ) . '</a>';
-		}
-		return esc_html( $text );
-	}
-
-	/** Sözleşme sayfası içeriğini güvenli işle + {{degisken}}'leri SEPET + (verilen) canlı form verisiyle doldur.
-	 *  $posted boşsa session değerleri kullanılır (sayfa-yükü); AJAX'ta serialize edilmiş form geçilir (canlı). */
-	private function doc_html( $page, $posted = array() ) {
-		return $this->render_doc( (string) $page->post_content, $posted );
-	}
-
 	/** Ham sözleşme metnini (WP sayfası VEYA gömülü fallback) güvenli işle + {{degisken}}'leri doldur. */
 	private function render_doc( $content, $posted = array() ) {
 		// HAM içerik — `the_content` filtresini KASITLI ÇALIŞTIRMA (bayat Elementor meta'sı ele geçirip
 		// düz şablon yerine kendi boş çıktısını basabiliyor). Yalnız shortcode + paragraf + {{degisken}}.
 		$content = preg_replace( '#<(style|script)\b[^>]*>.*?</\1>#is', '', (string) $content ); // gömülü stil/script sızmasın
 		$content = preg_replace( '#<link\b[^>]*>#i', '', (string) $content );
-		$content = do_shortcode( wpautop( (string) $content ) );
+		$content = wpautop( (string) $content );
 		if ( class_exists( 'VST_Contracts' ) ) {
 			$c       = new VST_Contracts();
 			$content = $c->render_with( $content, $c->cart_variables( $posted ) );
@@ -462,13 +447,9 @@ class VST_Checkout {
 		return $content;
 	}
 
-	/** Sayfa VARSA post_content, YOKSA eklentiye gömülü varsayılan şablonu döndürür (self-heal). */
+	/** Özel şablon deposu; açık sayfa bu akışta okunmaz. */
 	private function doc_raw( $slug ) {
-		$page = get_page_by_path( $slug );
-		if ( $page instanceof WP_Post && '' !== trim( wp_strip_all_tags( (string) $page->post_content ) ) ) {
-			return (string) $page->post_content;
-		}
-		return class_exists( 'VST_Contracts' ) ? ( new VST_Contracts() )->default_doc( $slug ) : '';
+        return VST_Contract_Templates::get($slug);
 	}
 
 	/** AJAX: modal açılınca CANLI sözleşme HTML'i — checkout form'u (fatura + seçili ödeme) + sepetle render. */
