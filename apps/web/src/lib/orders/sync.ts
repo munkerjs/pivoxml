@@ -8,7 +8,7 @@ import {
   findCommissionRate, createNotification,
   type ChannelCredentials, type MscRow, type OrderUpsertInput, type OrderSourceKind, type InsertedOrder,
 } from "@velocity/db";
-import { wooRequest } from "../woo/client";
+import { fetchWooOrderRecords } from "./woo-orders";
 import { wooOrderDateString } from "./order-date";
 import { getMarketplaceAdapter } from "../marketplace/registry";
 import { computeMscPricing, type MarginType } from "../msc/pricing";
@@ -49,9 +49,7 @@ function wooAttribution(o: Record<string, unknown>): { t: string; s: string; m: 
   return t || s || m ? { t, s, m } : null;
 }
 
-const WOO_PAGES = 3; // sayfa başına 100 → son penceredeki ≤300 sipariş (upsert güvenli)
-
-/** Woo REST sipariş nesnesi → havuz girdisi (fetchWooOrders + webhook ortak). */
+/** Woo REST sipariş nesnesi → havuz girdisi (periyodik senkron + webhook ortak). */
 export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
   const b = o.billing as { first_name?: string; last_name?: string; email?: string; phone?: string } | undefined;
   const li = Array.isArray(o.line_items) ? (o.line_items as Record<string, unknown>[]) : [];
@@ -67,21 +65,6 @@ export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
       qty: Number(l.quantity ?? 0) || 0, total: parseFloat(String(l.total ?? "0")) || 0,
     })),
   };
-}
-
-/** WooCommerce /orders — son N gün, satır kalemleriyle. */
-async function fetchWooOrders(c: ChannelCredentials, since: Date): Promise<WooOrderInput[]> {
-  const out: WooOrderInput[] = [];
-  const after = since.toISOString();
-  for (let page = 1; page <= WOO_PAGES; page++) {
-    const res = await wooRequest(c, `/orders?per_page=100&page=${page}&after=${encodeURIComponent(after)}&orderby=date&order=desc`);
-    if (!res.ok) break;
-    const arr = (await res.json()) as Record<string, unknown>[];
-    if (!arr.length) break;
-    for (const o of arr) out.push(parseWooOrder(o));
-    if (arr.length < 100) break;
-  }
-  return out;
 }
 
 const SRC_LABEL: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
@@ -253,7 +236,7 @@ export async function syncChannelOrders(tenantId: string, channel: { id: string;
     const since = new Date(Date.now() - Math.max(1, Math.min(90, days)) * 86_400_000);
     let normalized: NormalizedOrder[];
     if (channel.type === "woocommerce") {
-      normalized = (await fetchWooOrders(c, since)).map(wooToOrder);
+      normalized = (await fetchWooOrderRecords(c, since)).map(parseWooOrder).map(wooToOrder);
       await applyWooCosts(tenantId, channel.id, normalized);
     } else {
       const adapter = getMarketplaceAdapter(channel.type as ChannelCredentials["type"]);
