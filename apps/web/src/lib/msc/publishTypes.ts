@@ -14,4 +14,6 @@ export interface PublishSettings {
   externalSku?: string | null; quantityUnitId?: number | null; taxCategoryId?: number | null;
   // Bu sitede güncellenecek alanlar (null = hepsi). Güncellemede/senkronda geçerli.
   updateFields?: string[] | null;
+  /** Tek seferlik ürün güncellemesinde updateFields geçici kullanılır; yayın ayarına kaydedilmez. */
+  transientUpdateFields?: boolean;
 }

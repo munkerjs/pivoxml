@@ -61,11 +61,12 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
 
   // Ayarları kaydet.
   try {
+    const savedPublication = s.transientUpdateFields ? await getPublication(tid, mscId, channelId) : null;
     await upsertPublication(tid, {
       mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
       categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, featured: s.featured,
       externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
-      updateFields: s.updateFields ?? null,
+      updateFields: s.transientUpdateFields ? (savedPublication?.updateFields ?? null) : (s.updateFields ?? null),
       saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
       saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null,
     });
@@ -93,7 +94,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   const existingId = pub?.wooProductId ?? null;
   // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
   const fieldWanted = fieldGate(s.updateFields, !!existingId);
-  const want = (field: string) => excel.managed && (field === "price" || field === "stock") || fieldWanted(field);
+  const want = (field: string) => !s.transientUpdateFields && excel.managed && (field === "price" || field === "stock") || fieldWanted(field);
 
   const body: Record<string, unknown> = { type: "simple", status: "publish", ...(excel.managed ? { backorders: "no" } : {}) };
   if (want("name")) body.name = msc.name;
@@ -180,7 +181,9 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   }
 
   // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
-  const metaData: { key: string; value: string }[] = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel.offer, totalStock)];
+  const metaData: { key: string; value: string }[] = s.transientUpdateFields
+    ? (want("price") || want("stock") ? excelOfferMeta(excel.offer, totalStock) : [])
+    : [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel.offer, totalStock)];
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
   // SEO meta yalnız kanalda eklenti seçiliyse + ilgili alan "Güncellenecek Alanlar"da işaretliyse gider
   // (oluşturmada want hepsini kapsar). Odak kelime meta başlık/açıklamadan biri seçiliyse eklenir.
@@ -191,15 +194,21 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
       focusKeyword: msc.metaKeywords?.[0] ?? null,
     }));
   }
-  const acfDefs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
-  metaData.push(...customFieldMeta(acfDefs, (msc.customValues ?? {}) as Record<string, string>));
+  if (!s.transientUpdateFields || s.updateFields?.includes("customValues")) {
+    const acfDefs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
+    metaData.push(...customFieldMeta(acfDefs, (msc.customValues ?? {}) as Record<string, string>));
+  }
   // Tahmini teslimat süresi (gün) = tedarikçi ortalama teslim + ürüne özel ek gün. Tema _vt_delivery_days meta'sını okur.
-  const delSupplier = msc.supplierId ? await getSupplier(tid, msc.supplierId).catch(() => null) : null;
-  const deliveryTotal = (delSupplier?.avgDeliveryDays ?? 0) + (msc.deliveryDays ?? 0);
-  if (deliveryTotal > 0) metaData.push({ key: "_vt_delivery_days", value: String(deliveryTotal) });
+  if (!s.transientUpdateFields) {
+    const delSupplier = msc.supplierId ? await getSupplier(tid, msc.supplierId).catch(() => null) : null;
+    const deliveryTotal = (delSupplier?.avgDeliveryDays ?? 0) + (msc.deliveryDays ?? 0);
+    if (deliveryTotal > 0) metaData.push({ key: "_vt_delivery_days", value: String(deliveryTotal) });
+  }
   // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
-  const orderInc = msc.orderIncrement ?? 1;
-  if (orderInc > 1 || excel.managed) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
+  if (!s.transientUpdateFields) {
+    const orderInc = msc.orderIncrement ?? 1;
+    if (orderInc > 1 || excel.managed) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
+  }
   if (metaData.length) body.meta_data = metaData;
 
   try {

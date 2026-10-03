@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock, LineChart, DownloadCloud, FileSearch } from "lucide-react";
 import { computeDesi } from "@/lib/shipping/desi";
 import { estimateForDesi } from "../../tools/shipping/actions";
-import type { MscRow, MscInput, MscMarginType, PublicationRow } from "@velocity/db";
+import type { MscRow, MscInput, MscMarginType, PublicationRow, ChannelType } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +33,7 @@ import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
 import { HistoryTab } from "./HistoryTab";
 import { PriceStockHistory } from "./PriceStockHistory";
+import { normalizeSupplierRefreshFields, SUPPLIER_REFRESH_FIELDS, type SupplierRefreshField } from "@/lib/msc/supplierRefreshFields";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
 const PLATFORM_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
@@ -76,12 +77,15 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
 
   // Tedarikçiden Anında Güncelle — o ürünü feed'den tazele + siteye zorla gönder (görsel dahil).
   const [supUpdating, setSupUpdating] = React.useState(false);
+  const [supplierRefreshOpen, setSupplierRefreshOpen] = React.useState(false);
+  const [supplierFields, setSupplierFields] = React.useState<SupplierRefreshField[]>(() => normalizeSupplierRefreshFields());
   const onRefreshFromSupplier = async () => {
     setSupUpdating(true);
     try {
-      const r = await refreshFromSupplier(msc.id);
+      const r = await refreshFromSupplier(msc.id, supplierFields);
       if (r.ok) {
-        toast.success(`Tedarikçiden güncellendi${r.synced ? ` · ${r.synced} sitede yenilendi (görsel dahil)` : ""}.`);
+        setSupplierRefreshOpen(false);
+        toast.success(`Seçilen alanlar tedarikçiden güncellendi${r.synced ? ` · ${r.synced} sitede yenilendi` : ""}.`);
         setTimeout(() => window.location.reload(), 800);
       } else toast.error(r.error ?? "Güncellenemedi.");
     } catch { toast.error("Bağlantı hatası."); }
@@ -344,8 +348,8 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </DropdownMenu>
           {!isManual && msc.feedId && (
             <>
-              <Button type="button" variant="outline" size="sm" disabled={supUpdating} onClick={onRefreshFromSupplier} title="Bu ürünü tedarikçi feed'inden anında tazele ve siteye gönder (görsel dahil)">
-                {supUpdating ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} Tedarikçiden Güncelle
+              <Button type="button" variant="outline" size="sm" disabled={supUpdating} onClick={() => { setSupplierFields(normalizeSupplierRefreshFields()); setSupplierRefreshOpen(true); }} title="Tedarikçiden alınacak alanları seç ve ürünü anında güncelle">
+                <DownloadCloud className="size-4" /> Tedarikçiden Güncelle
               </Button>
               <Button type="button" variant="outline" size="sm" disabled={peekLoading} onClick={onPeekSupplier} title="Tedarikçinin CANLI XML'inde bu ürünü bul: ham alanlar (fiyat/stok) + nasıl çözüldüğü">
                 {peekLoading ? <Loader2 className="size-4 animate-spin" /> : <FileSearch className="size-4" />} Tedarikçi XML&apos;i
@@ -602,7 +606,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         const label = PLATFORM_LABEL[pubType ?? ""] ?? (isMp ? "Pazaryeri" : "Site");
         return (
           <Modal open={!!publishCh} onClose={() => setPublishCh(null)} title={`${isMp ? "Pazaryerine" : "Siteye"} Yayınla (${label})`} className={isMp ? "max-w-4xl" : "max-w-2xl"}>
-            {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={pubType ?? "woocommerce"} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} mappedFields={mappedFields} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
+            {publishCh && <PublishModal mscId={msc.id} channelId={publishCh} channelType={(pubType ?? "woocommerce") as ChannelType} mscVat={msc.vatRate ?? "0"} mscStock={msc.stock ?? 0} mscUnit={msc.unit ?? ""} mscSku={msc.sku ?? ""} mappedFields={mappedFields} existing={pubOf(publishCh)} onDone={() => { setPublishCh(null); loadPubs(); }} />}
           </Modal>
         );
       })()}
@@ -622,6 +626,37 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               Analizli üretim, ürün için önce pazar/SEO stratejisi çıkarıp içeriği ona göre yazar — daha kaliteli sonuç verir ama <strong>yaklaşık 1-2 dakika</strong> sürebilir. Lütfen bu pencereyi kapatmayın.
             </p>
           )}
+        </div>
+      </Modal>
+
+      <Modal open={supplierRefreshOpen} onClose={() => { if (!supUpdating) setSupplierRefreshOpen(false); }} title="Tedarikçiden Güncelle" className="max-w-2xl">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Seçili alanlar son kaydedilmiş tedarikçi verisinden alınır. Seçimi kaldırılan alanlar mevcut değerini korur.</p>
+            <div className="flex gap-2 text-xs">
+              <button type="button" className="text-primary underline underline-offset-2" onClick={() => setSupplierFields(normalizeSupplierRefreshFields())}>Tümünü seç</button>
+              <button type="button" className="text-muted-foreground underline underline-offset-2" onClick={() => setSupplierFields([])}>Temizle</button>
+            </div>
+          </div>
+          {Array.from(new Set(SUPPLIER_REFRESH_FIELDS.map((field) => field.group))).map((group) => {
+            const groupFields = SUPPLIER_REFRESH_FIELDS.filter((field) => field.group === group);
+            return <section key={group} className="rounded-md border p-3">
+              <h4 className="mb-2 text-sm font-semibold">{group}</h4>
+              <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+                {groupFields.map((field) => <label key={field.key} className="flex cursor-pointer items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 accent-primary" checked={supplierFields.includes(field.key)} disabled={supUpdating} onChange={(event) => setSupplierFields((current) => normalizeSupplierRefreshFields(event.target.checked ? [...current, field.key] : current.filter((key) => key !== field.key)))} />
+                  <span>{field.label}</span>
+                </label>)}
+              </div>
+            </section>;
+          })}
+          <p className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">Tedarikçi fiyatı veya iskontolar seçilirse satış fiyatı yeniden hesaplanır ve gönderilir; stok seçilirse stok da gönderilir. Siteye yalnız platformun desteklediği seçili alanlar iletilir. Panelde kilitli alanlar korunur.</p>
+          <div className="flex justify-end gap-2 border-t pt-3">
+            <Button type="button" variant="outline" disabled={supUpdating} onClick={() => setSupplierRefreshOpen(false)}>Vazgeç</Button>
+            <Button type="button" disabled={supUpdating || supplierFields.length === 0} onClick={onRefreshFromSupplier}>
+              {supUpdating ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />} Güncelle ({supplierFields.length} alan)
+            </Button>
+          </div>
         </div>
       </Modal>
 

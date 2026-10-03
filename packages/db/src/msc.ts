@@ -208,17 +208,21 @@ export interface PropagateResult {
  * runEngine dönüşle yayınları "senkron bekliyor" işaretler → site yazma yalnız değişenlere gider
  * (80K okunur, ~değişen kadar gönderilir) ve kalıcı kuyruk + drain sonraki senkrondan önce bitirir.
  */
-export async function propagateFeedToMscs(tenantId: string, feedId: string, onlyMscId?: string): Promise<PropagateResult> {
+export async function propagateFeedToMscs(tenantId: string, feedId: string, onlyMscId?: string, selectedFields?: readonly string[]): Promise<PropagateResult> {
   return withTenant(tenantId, async (tx) => {
     // Tek ürün tazeleme ("Tedarikçiden Anında Güncelle"): filtreyi HER İKİ CTE'ye ekle. onlyMscId
     // yoksa boş sql (mevcut toplu davranış birebir korunur).
     const beforeFilter = onlyMscId ? sql`AND id = ${onlyMscId}` : sql``;
     const updFilter = onlyMscId ? sql`AND m.id = ${onlyMscId}` : sql``;
+    const selected = selectedFields ? new Set(selectedFields) : null;
+    const use = (field: string) => selected === null || selected.has(field);
     const [feed] = await tx.select({ d: schema.supplierFeeds.discountsEnabled }).from(schema.supplierFeeds).where(eq(schema.supplierFeeds.id, feedId)).limit(1);
     // İskonto kapalıysa MSC iskonto alanları temizlenir (fiyat hesabına girmesin).
-    const discountSet = (feed?.d ?? true)
-      ? sql`discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5,`
-      : sql`discount1 = NULL, discount2 = NULL, discount3 = NULL, discount4 = NULL, discount5 = NULL,`;
+    const discountSet = use("discounts")
+      ? (feed?.d ?? true)
+        ? sql`discount1 = p.discount1, discount2 = p.discount2, discount3 = p.discount3, discount4 = p.discount4, discount5 = p.discount5,`
+        : sql`discount1 = NULL, discount2 = NULL, discount3 = NULL, discount4 = NULL, discount5 = NULL,`
+      : sql``;
     // before: güncelleme öncesi fiyat/stok değerleri (RETURNING yalnız YENİ satırı verir; değişimi
     // tespit için eski değerleri ayrı CTE'de tutuyoruz). upd: asıl UPDATE. Son SELECT ikisini
     // karşılaştırıp yalnız fiyat/stok/iskonto/kur değişen id'leri döndürür.
@@ -232,36 +236,36 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
           -- list_price KORUMASI (fx_rate/stok/görsel gibi): tedarikçi geçici 0/boş/sayısal-olmayan fiyat
           -- gönderirse (numStrOrNull null=0'a düşer; "Arayınız"/"Tükendi") canlı ürünü ₺0 yapmasın → son
           -- geçerli fiyatı KORU. Hiçbir gerçek ürünün liste fiyatı 0/negatif değildir.
-          list_price = CASE WHEN p.price IS NULL OR p.price::numeric <= 0 THEN m.list_price ELSE p.price END,
-          cost_currency = COALESCE(p.currency, 'TRY'),
+          list_price = CASE WHEN ${use("price")} AND p.price IS NOT NULL AND p.price::numeric > 0 THEN p.price ELSE m.list_price END,
+          cost_currency = CASE WHEN ${use("price")} THEN COALESCE(p.currency, 'TRY') ELSE m.cost_currency END,
           -- Kur bulunamazsa (price_converted boş/0) fx_rate'i 1'e DÜŞÜRME: dövizli ürünü TRY sanıp
           -- satış fiyatını ~kur katı düşürürdü. Son geçerli kuru KORU (m.fx_rate). TRY ürünlerde 1.
-          fx_rate = CASE
+          fx_rate = CASE WHEN NOT ${use("price")} THEN m.fx_rate ELSE CASE
                       WHEN p.currency IS NULL OR p.currency = 'TRY' THEN 1
                       WHEN p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
                         THEN round((p.price_converted::numeric / p.price::numeric), 6)
-                      ELSE COALESCE(m.fx_rate, 1) END,
-          stock = CASE WHEN m.locked_fields ? 'stock' THEN m.stock ELSE COALESCE(p.stock, 0) END,
+                      ELSE COALESCE(m.fx_rate, 1) END END,
+          stock = CASE WHEN NOT ${use("stock")} OR m.locked_fields ? 'stock' THEN m.stock ELSE COALESCE(p.stock, 0) END,
           ${discountSet}
-          name             = CASE WHEN m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
-          sku              = CASE WHEN m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,
-          barcode          = CASE WHEN m.locked_fields ? 'barcode'          THEN m.barcode          ELSE COALESCE(p.gtin, m.barcode) END,
-          model_no         = CASE WHEN m.locked_fields ? 'modelNo'          THEN m.model_no         ELSE COALESCE(p.mpn, m.model_no) END,
-          brand            = CASE WHEN m.locked_fields ? 'brand'            THEN m.brand            ELSE COALESCE(p.brand, m.brand) END,
-          category         = CASE WHEN m.locked_fields ? 'category'         THEN m.category         ELSE COALESCE(p.category, m.category) END,
-          short_description= CASE WHEN m.locked_fields ? 'shortDescription' THEN m.short_description ELSE COALESCE(p.short_description, m.short_description) END,
-          long_description = CASE WHEN m.locked_fields ? 'longDescription'  THEN m.long_description  ELSE COALESCE(p.description, m.long_description) END,
-          meta_title       = CASE WHEN m.locked_fields ? 'metaTitle'        THEN m.meta_title       ELSE COALESCE(p.meta_title, m.meta_title) END,
-          meta_description = CASE WHEN m.locked_fields ? 'metaDescription'  THEN m.meta_description ELSE COALESCE(p.meta_description, m.meta_description) END,
-          sef_url          = CASE WHEN m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
-          weight           = CASE WHEN m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
-          unit             = CASE WHEN m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
+          name             = CASE WHEN NOT ${use("name")} OR m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
+          sku              = CASE WHEN NOT ${use("sku")} OR m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,
+          barcode          = CASE WHEN NOT ${use("barcode")} OR m.locked_fields ? 'barcode'          THEN m.barcode          ELSE COALESCE(p.gtin, m.barcode) END,
+          model_no         = CASE WHEN NOT ${use("modelNo")} OR m.locked_fields ? 'modelNo'          THEN m.model_no         ELSE COALESCE(p.mpn, m.model_no) END,
+          brand            = CASE WHEN NOT ${use("brand")} OR m.locked_fields ? 'brand'            THEN m.brand            ELSE COALESCE(p.brand, m.brand) END,
+          category         = CASE WHEN NOT ${use("category")} OR m.locked_fields ? 'category'         THEN m.category         ELSE COALESCE(p.category, m.category) END,
+          short_description= CASE WHEN NOT ${use("shortDescription")} OR m.locked_fields ? 'shortDescription' THEN m.short_description ELSE COALESCE(p.short_description, m.short_description) END,
+          long_description = CASE WHEN NOT ${use("longDescription")} OR m.locked_fields ? 'longDescription'  THEN m.long_description  ELSE COALESCE(p.description, m.long_description) END,
+          meta_title       = CASE WHEN NOT ${use("metaTitle")} OR m.locked_fields ? 'metaTitle'        THEN m.meta_title       ELSE COALESCE(p.meta_title, m.meta_title) END,
+          meta_description = CASE WHEN NOT ${use("metaDescription")} OR m.locked_fields ? 'metaDescription'  THEN m.meta_description ELSE COALESCE(p.meta_description, m.meta_description) END,
+          sef_url          = CASE WHEN NOT ${use("sefUrl")} OR m.locked_fields ? 'sefUrl'           THEN m.sef_url          ELSE COALESCE(p.sef_url, m.sef_url) END,
+          weight           = CASE WHEN NOT ${use("weight")} OR m.locked_fields ? 'weight'           THEN m.weight           ELSE COALESCE(p.weight, m.weight) END,
+          unit             = CASE WHEN NOT ${use("unit")} OR m.locked_fields ? 'unit'             THEN m.unit             ELSE COALESCE(p.stock_unit, m.unit) END,
           -- Feed BOŞ görsel verirse (geçici XML hiccup / kısmi ingest) MSC görselini KORU. Aksi halde
           -- p.images = '[]' mevcut görselleri silerdi (feed_products.images NOT NULL DEFAULT '[]').
-          images           = CASE WHEN m.locked_fields ? 'images'           THEN m.images
+          images           = CASE WHEN NOT ${use("images")} OR m.locked_fields ? 'images'           THEN m.images
                                   WHEN jsonb_array_length(COALESCE(p.images,'[]'::jsonb)) = 0 THEN m.images
                                   ELSE p.images END,
-          custom_values = COALESCE(m.custom_values, '{}'::jsonb) || COALESCE(p.custom_values, '{}'::jsonb),
+          custom_values = CASE WHEN ${use("customValues")} THEN COALESCE(m.custom_values, '{}'::jsonb) || COALESCE(p.custom_values, '{}'::jsonb) ELSE m.custom_values END,
           updated_at = now()
         FROM feed_products p
         WHERE m.source_feed_product_id = p.id AND m.feed_id = ${feedId} ${updFilter}

@@ -13,6 +13,7 @@ import { resyncPublishedFull, publishToChannel, siteTrashMscPublications, siteRe
 import { updateMscFromSite } from "../channels/[id]/reconcileActions";
 import { saveUploadedImage } from "@/lib/uploads";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
+import { normalizeSupplierRefreshFields } from "@/lib/msc/supplierRefreshFields";
 
 export interface ManualMscInput {
   name: string; sku?: string; barcode?: string; brand?: string; category?: string; unit?: string;
@@ -344,17 +345,20 @@ export async function updateMsc(id: string, patch: Partial<MscInput>, expectedSt
  * Feed senkronu yalnız MSC-DEĞİŞTİĞİNDE siteye push eder; sitedeki manuel/hata kaynaklı eksikliği
  * (ör. silinmiş görsel) görmez. Bu buton MSC'yi feed'den yeniler ve içeriği (görsel dahil) koşulsuz basar.
  */
-export async function refreshFromSupplier(id: string): Promise<{ ok: boolean; synced?: number; error?: string }> {
+export async function refreshFromSupplier(id: string, requestedFields?: string[]): Promise<{ ok: boolean; synced?: number; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const msc = await getMasterStockCard(tid, id);
   if (!msc) return { ok: false, error: "Ürün bulunamadı." };
   if (!msc.feedId || !msc.sourceFeedProductId) return { ok: false, error: "Bu ürün bir tedarikçi feed'ine bağlı değil (manuel ürün)." };
+  const fields = normalizeSupplierRefreshFields(requestedFields);
+  if (!fields.length) return { ok: false, error: "Güncellenecek en az bir alan seçin." };
   try {
-    // 1) Kaynak feed ürününü (feed_products, son çekim) MSC'ye yeniden uygula — kilitli alanlara dokunmaz.
-    await propagateFeedToMscs(tid, msc.feedId, id);
-    // 2) Yayındaki sitelere içeriği ZORLA gönder (forceContent=true → görsel dahil içerik).
-    const sync = await resyncPublishedFull(id, true);
+    // 1) Kaynak feed ürününü MSC'ye yalnız seçilen alanlarla uygula — kilitli alanlara dokunmaz.
+    await propagateFeedToMscs(tid, msc.feedId, id, fields);
+    // 2) Siteye bu işlemde seçilen ve o platformda desteklenen alanları zorla gönder.
+    // İskonto seçimi yeni hesaplanan fiyatı etkilediği için fiyat gönderimine de izin verir.
+    const sync = await resyncPublishedFull(id, true, fields);
     // Push BAŞARISIZ olsa bile "başarılı" dememeli (buton zaten kırık galeriyi kurtarmak için basılıyor).
     if (sync.failed > 0) return { ok: false, synced: sync.updated, error: `${sync.failed} sitede güncelleme başarısız (site erişilemez / API anahtarı?).` };
     return { ok: true, synced: sync.updated };

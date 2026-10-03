@@ -20,6 +20,7 @@ import type { MpBatchResult } from "@/lib/marketplace/types";
 // Woo yayın-oluştur çekirdeği artık worker-güvenli publishOne'da (arka-plan toplu yayın da bunu kullanır).
 import { publishMscToChannel, errMsg } from "@/lib/msc/publishOne";
 import type { PublishSettings } from "@/lib/msc/publishTypes";
+import { supplierFieldsForPublish } from "@/lib/msc/supplierRefreshFields";
 export type { PublishSettings, PublishAttribute } from "@/lib/msc/publishTypes";
 
 /** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
@@ -348,11 +349,12 @@ export async function publishToChannel(mscId: string, channelId: string, s: Publ
     const msc = await getMasterStockCard(tid, mscId);
     if (!msc) return { ok: false, error: "Ürün bulunamadı." };
     // Ayarları kaydet.
+    const savedPublication = s.transientUpdateFields ? await getPublication(tid, mscId, channelId) : null;
     await upsertPublication(tid, {
       mscId, channelId, taxClass: s.taxClass, brandId: s.brandId, brandName: s.brandName,
       categoryId: s.categoryId, categoryName: s.categoryName, manualStock: s.manualStock, expectedManualStock: s.expectedManualStock, featured: s.featured,
       externalSku: s.externalSku ?? null, quantityUnitId: s.quantityUnitId ?? null, taxCategoryId: s.taxCategoryId ?? null,
-      updateFields: s.updateFields ?? null,
+      updateFields: s.transientUpdateFields ? (savedPublication?.updateFields ?? null) : (s.updateFields ?? null),
       saleEnabled: s.saleEnabled, salePercent: s.salePercent || null,
       saleFrom: s.saleFrom ? new Date(s.saleFrom) : null, saleTo: s.saleTo ? new Date(s.saleTo) : null,
     });
@@ -390,7 +392,7 @@ export async function syncAllPublishedPrices(): Promise<{ ok: boolean; products:
 /** forceContent'te KOŞULSUZ gönderilen içerik alanları (fiyat/stok/kategori HARİÇ — yayın filtresinde). */
 const FORCE_CONTENT_FIELDS = ["name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "weight", "images"];
 
-export async function resyncPublishedFull(mscId: string, forceContent = false): Promise<{ ok: boolean; updated: number; failed: number }> {
+export async function resyncPublishedFull(mscId: string, forceContent = false, updateFieldsOverride?: string[]): Promise<{ ok: boolean; updated: number; failed: number }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, updated: 0, failed: 0 };
   // Site yayınları wooProductId ile, pazaryeri yayınları externalSku (barkod) ile tutulur — ikisi de dahil.
@@ -401,17 +403,19 @@ export async function resyncPublishedFull(mscId: string, forceContent = false): 
     const pub = await getPublication(tid, mscId, pubSnap.channelId);
     if (!pub || pub.status === "removed") continue;
     const c = await getChannelCredentials(tid, pub.channelId);
+    const oneOffFields = updateFieldsOverride === undefined ? undefined : c ? supplierFieldsForPublish(updateFieldsOverride, c.type) : updateFieldsOverride;
+    if (updateFieldsOverride !== undefined && c && oneOffFields?.length === 0) continue;
     // PAZARYERİ (Trendyol vb.): tam re-publish değil (kategori/nitelik ayrı akıştan) — fiyat/stoğu adapter ile
     // push eder. Registry deseni sayesinde YENİ pazaryeri eklendiğinde bu kod DEĞİŞMEDEN otomatik çalışır.
     if (c && isMarketplace(c.type)) {
       if (pub.status !== "published" || !pub.externalSku) continue;
       const mpMsc = await getMasterStockCard(tid, mscId);
       if (!mpMsc) { failed++; continue; }
-      const uf = pub.updateFields;
+      const uf = oneOffFields ?? pub.updateFields;
       const wantPrice = !Array.isArray(uf) || uf.includes("price");
       // Kullanıcı-tetikli güncelleme (kaydet / tedarikçiden güncelle): stok DAİMA gönderilir.
       // UI sözü: "Fiyat & Stok otomatik güncellenir." Feed/worker senkronu ayrı (updateFields'e saygılı) kalır.
-      const wantStock = true;
+      const wantStock = oneOffFields ? oneOffFields.includes("stock") : updateFieldsOverride ? updateFieldsOverride.includes("stock") : true;
       const sale = marketplaceSalePrice(mpMsc, pub.mpMarkupPct); // KDV dahil + pazaryeri kâr marjı
       const item: { barcode: string; quantity?: number; salePrice?: number; listPrice?: number } = { barcode: pub.externalSku };
       if (wantPrice) { item.salePrice = sale; item.listPrice = sale; }
@@ -441,7 +445,7 @@ export async function resyncPublishedFull(mscId: string, forceContent = false): 
       // Force-add YALNIZ BİLİNEN, smartstore-DIŞI tip için. c null (kanal silinmiş) ise tip bilinmez → force-add
       // YAPMA (aksi halde `c?.type !== "smartstore"` null'da true olup SmartStore pub'ına ad ekler; şimdilik
       // publishToChannel zaten "Site bulunamadı" ile durduruyor ama kaynağı da güvenli tutuyoruz).
-      updateFields: (() => {
+      updateFields: oneOffFields ?? (() => {
         const base = (forceContent && !!c?.type && c.type !== "smartstore")
           ? (pub.updateFields === null ? null : [...new Set([...pub.updateFields, ...FORCE_CONTENT_FIELDS])])
           : pub.updateFields;
@@ -449,6 +453,7 @@ export async function resyncPublishedFull(mscId: string, forceContent = false): 
         // null = zaten tüm alanlar. Fiyat gate'i korunur (bir sitede fiyatı manuel yönetenler için).
         return base === null ? null : [...new Set([...base, "stock"])];
       })(),
+      transientUpdateFields: updateFieldsOverride !== undefined,
     };
     const r = await publishToChannel(mscId, pub.channelId, s);
     if (r.ok) updated++; else failed++;
