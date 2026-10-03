@@ -617,7 +617,7 @@ export async function getProductHistory(tenantId: string, productId: string, lim
 }
 
 /** Elle kaynak bağlama: SKU/barkod/ad ile TÜM feed'lerde aktif ürün ara (feed adı + fiyatla). */
-export interface FeedProductLinkHit { id: string; feedId: string; feedName: string | null; supplierName: string | null; sku: string | null; gtin: string | null; name: string; price: string | null; currency: string | null }
+export interface FeedProductLinkHit { id: string; feedId: string; feedName: string | null; supplierName: string | null; sku: string | null; gtin: string | null; name: string; price: string | null; currency: string | null; linkedMscId: string | null; linkedMscName: string | null }
 export async function searchFeedProductsForLink(tenantId: string, query: string, limit = 25, unlinkedOnly = false): Promise<FeedProductLinkHit[]> {
   const q = query.trim();
   if (!q) return [];
@@ -627,11 +627,13 @@ export async function searchFeedProductsForLink(tenantId: string, query: string,
     const rows = await tx.select({
       id: fp.id, feedId: fp.feedId, feedName: sf.name, supplierName: sup.name, sku: fp.sku, gtin: fp.gtin,
       name: fp.name, matchValue: fp.matchValue, price: fp.price, currency: fp.currency,
+      linkedMscId: sql<string | null>`(select m.id from master_stock_cards m where m.source_feed_product_id = ${fp.id} limit 1)`,
+      linkedMscName: sql<string | null>`(select m.name from master_stock_cards m where m.source_feed_product_id = ${fp.id} limit 1)`,
     }).from(fp).leftJoin(sf, eq(sf.id, fp.feedId)).leftJoin(sup, eq(sup.id, sf.supplierId))
       .where(and(sql`${fp.removedAt} is null and (${fp.sku} ilike ${like} or ${fp.gtin} ilike ${like} or ${fp.name} ilike ${like} or ${fp.matchValue} ilike ${like})`,
         unlinkedOnly ? sql`not exists (select 1 from master_stock_cards m where m.source_feed_product_id = ${fp.id})` : undefined))
       .limit(limit);
-    return rows.map((r) => ({ id: r.id, feedId: r.feedId, feedName: r.feedName, supplierName: r.supplierName, sku: r.sku, gtin: r.gtin, name: r.name || r.matchValue || r.sku || "—", price: r.price, currency: r.currency }));
+    return rows.map((r) => ({ id: r.id, feedId: r.feedId, feedName: r.feedName, supplierName: r.supplierName, sku: r.sku, gtin: r.gtin, name: r.name || r.matchValue || r.sku || "—", price: r.price, currency: r.currency, linkedMscId: r.linkedMscId, linkedMscName: r.linkedMscName }));
   });
 }
 

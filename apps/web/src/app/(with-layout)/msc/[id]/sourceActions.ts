@@ -1,6 +1,6 @@
 "use server";
-import { getMasterStockCard, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc, searchFeedProductsForLink, linkMscToFeedProduct, type FeedProductLinkHit, type FeedSourceConflict } from "@velocity/db";
-import { currentTenantId } from "@/lib/tenant";
+import { getMasterStockCard, listMscsByIdsOrSkus, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc, searchFeedProductsForLink, linkMscToFeedProduct, type FeedProductLinkHit, type FeedSourceConflict, type AuditEventInput, logAuditEvents } from "@velocity/db";
+import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { mscPricingOf } from "@/lib/msc/publishCore";
 import { resyncPublishedFull } from "./publishActions";
 
@@ -8,6 +8,28 @@ import { resyncPublishedFull } from "./publishActions";
 export interface SourceInfo {
   sourceKind: "feed" | "shop"; supplierName: string; feedName: string; productName: string; gtin: string | null;
   currency: string; listPrice: string; netCostTRY: number; stock: number;
+}
+
+export interface BulkSourceTarget { id: string; name: string; sku: string | null; barcode: string | null }
+
+/** Toplu bağlama penceresi için seçilen kartları tekrar doğrula; kaynaklı/çöpteki kartları işleme alma. */
+export async function getBulkSourceTargets(mscIds: string[]): Promise<{ ok: boolean; rows?: BulkSourceTarget[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ids = [...new Set(mscIds.filter(Boolean))];
+  if (ids.length > 500) return { ok: false, error: "Toplu kaynak bağlama bir seferde en fazla 500 ürün destekler. Seçimi küçültüp tekrar deneyin." };
+  const cards = await listMscsByIdsOrSkus(tid, ids, []);
+  const rows: BulkSourceTarget[] = [];
+  for (let i = 0; i < cards.length; i += 20) {
+    const chunk = cards.slice(i, i + 20);
+    const supplierProducts = await Promise.all(chunk.map((msc) => getSupplierProductByMsc(tid, msc.id)));
+    for (let j = 0; j < chunk.length; j++) {
+      const msc = chunk[j];
+      if ((msc as typeof msc & { deletedAt?: Date | null }).deletedAt || msc.sourceFeedProductId || msc.feedId || msc.supplierId || supplierProducts[j]) continue;
+      rows.push({ id: msc.id, name: msc.name, sku: msc.sku ?? null, barcode: msc.barcode ?? null });
+    }
+  }
+  return { ok: true, rows };
 }
 
 /** Ürünün kaynağı: feed'den (sourceFeedProductId) ya da dükkân panelinden (kataloğa alınmışsa). Yoksa null. */
@@ -64,8 +86,29 @@ export async function linkFeedSource(mscId: string, feedProductId: string, trans
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
+    const before = await getMasterStockCard(tid, mscId);
+    const previousOwner = transferFromMscId ? await getMasterStockCard(tid, transferFromMscId) : null;
+    const feedProduct = await getFeedProduct(tid, feedProductId);
     const r = await linkMscToFeedProduct(tid, mscId, feedProductId, transferFromMscId, replacementFeedProductId, mergeDuplicate);
     if (!r.ok) return r; // Çakışma varsa iki ürünün etkisi onay penceresinde özetlenir.
+    // Kaynak bağlama ve kart birleştirme ürün değişiklik geçmişinde izlenebilir olsun.
+    try {
+      const userId = await currentUserId();
+      const feed = feedProduct ? await getFeed(tid, feedProduct.feedId) : null;
+      const supplier = feed?.supplierId ? await getSupplier(tid, feed.supplierId) : null;
+      const changes = [
+        { field: "sourceFeedProductId", label: "Tedarikçi kaynağı", from: before?.sourceFeedProductId ?? null, to: feedProductId },
+        { field: "feedId", label: "Feed", from: before?.feedId ?? null, to: feedProduct?.feedId ?? null },
+        { field: "supplierId", label: "Tedarikçi", from: before?.supplierId ?? null, to: feed?.supplierId ?? feedProduct?.supplierId ?? null },
+        { field: "listPrice", label: "Liste fiyatı", from: before?.listPrice ?? null, to: r.listPrice ?? null },
+        { field: "stock", label: "Stok", from: before?.stock == null ? null : String(before.stock), to: feedProduct?.stock == null ? null : String(feedProduct.stock) },
+      ];
+      const events: AuditEventInput[] = [{ userId, action: r.mergedMscId ? "msc.source.merge" : "msc.source.link", entity: "msc", entityId: mscId,
+        meta: { name: before?.name ?? feedProduct?.name ?? "Ürün", changes, note: `Tedarikçi: ${supplier?.name ?? feed?.name ?? "—"}; feed: ${feed?.name ?? "—"}${r.mergedMscId ? `; birleştirilen eski kart: ${r.mergedMscId}` : ""}` } }];
+      if (r.mergedMscId) events.push({ userId, action: "msc.source.merged-away", entity: "msc", entityId: r.mergedMscId,
+        meta: { name: previousOwner?.name ?? "Eski kaynak kartı", changes: [{ field: "deletedAt", label: "Kart durumu", from: "Kaynaklı", to: "Geri alınabilir çöp kutusu" }], note: `Kart ${mscId} ile birleştirildi; yayınları hedef karta taşındı ve bu kart geri alınabilir çöp kutusuna alındı.` } });
+      await logAuditEvents(tid, events);
+    } catch { /* Audit hatası başarılı kaynak bağlamasını geri aldırmamalı. */ }
     // Fiyat feed'den tazelendi → yayınlı site/pazaryerlerine anında gönder (bundan sonraki güncellemeleri feed senkronu yapar).
     const syncs = await Promise.all([mscId, ...(r.previousOwnerId ? [r.previousOwnerId] : [])].map((id) => resyncPublishedFull(id).catch(() => ({ ok: false, updated: 0, failed: 0 }))));
     return { ok: true, listPrice: r.listPrice, synced: syncs.reduce((sum, sync) => sum + sync.updated, 0), failed: syncs.reduce((sum, sync) => sum + sync.failed, 0), mergedMscId: r.mergedMscId };

@@ -10,6 +10,9 @@ import { fetchMscHistory } from "./historyActions";
 
 const ACTION_LABEL: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" | "success" }> = {
   "msc.update": { label: "Güncelleme", variant: "secondary" },
+  "msc.source.link": { label: "Tedarikçi Kaynağı Bağlandı", variant: "secondary" },
+  "msc.source.merge": { label: "Kart Birleştirme ve Kaynak Bağlama", variant: "secondary" },
+  "msc.source.merged-away": { label: "Birleştirme ile Arşivlendi", variant: "outline" },
   "msc.create": { label: "Oluşturma", variant: "success" },
   "msc.delete": { label: "Silme", variant: "destructive" },
   "msc.restore": { label: "Geri Alma", variant: "outline" },

@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BulkRemoveDialog } from "./BulkRemoveDialog";
+import { BulkSupplierLinkDialog } from "./BulkSupplierLinkDialog";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets, MscBulkField, MscBulkFieldUpdate } from "@velocity/db";
@@ -20,7 +21,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X, Link2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, bulkUpdateMscFields, listPublishTargets } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
@@ -166,6 +167,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const pending = !exhaustedManual && !manual && !trash && baseFilter?.sold !== "yes";
   const [selIds, setSelIds] = useState<string[]>([]);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
+  const [supplierLinkOpen, setSupplierLinkOpen] = useState(false);
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
   const [pubTarget, setPubTarget] = useState("");
@@ -566,6 +568,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          {eff.noSupplierSource && <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setSupplierLinkOpen(true)}><Link2 className="size-4" /> Toplu Tedarikçiye Bağla ({selIds.length})</Button>}
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Yayınla ({selIds.length})</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkRevert}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />} Havuza Geri Gönder ({selIds.length})</Button>
         </div>
@@ -576,6 +579,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          {eff.noSupplierSource && <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setSupplierLinkOpen(true)}><Link2 className="size-4" /> Toplu Tedarikçiye Bağla ({selIds.length})</Button>}
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={openBulkFields}><Pencil className="size-4" /> Toplu Alan Düzenle ({selIds.length})</Button>
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Kanala Ekle ({selIds.length})</Button>
           <Button size="sm" variant="destructive" disabled={bulkBusy} onClick={() => setRemoveIds([...selIds])}><Trash2 className="size-4" /> Yayından Kaldır ({selIds.length})</Button>
@@ -583,6 +587,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       </div>
     )}
     {removeIds && <BulkRemoveDialog ids={removeIds} onClose={() => setRemoveIds(null)} onChanged={() => { setSelIds([]); setReloadKey(k => k + 1); }} />}
+    {supplierLinkOpen && <BulkSupplierLinkDialog ids={selIds} onClose={() => setSupplierLinkOpen(false)} onChanged={() => setReloadKey((key) => key + 1)} />}
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff, shuffleSeed)}
