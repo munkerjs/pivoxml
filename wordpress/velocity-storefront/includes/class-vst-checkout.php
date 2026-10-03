@@ -37,6 +37,9 @@ class VST_Checkout {
 		add_action( 'woocommerce_checkout_process', array( $this, 'validate' ) );
 		add_action( 'woocommerce_checkout_create_order', array( $this, 'save' ), 10, 2 );
 		add_action( 'woocommerce_admin_order_data_after_billing_address', array( $this, 'admin_display' ) );
+		add_filter( 'woocommerce_admin_billing_fields', array( $this, 'admin_billing_fields' ) );
+		add_filter( 'woocommerce_admin_shipping_fields', array( $this, 'admin_shipping_fields' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'admin_order_assets' ) );
 		add_action( 'woocommerce_order_details_after_customer_details', array( $this, 'customer_display' ) );
 		// WC'nin checkout gizlilik ilkesi metnini KALDIR ("Your personal data will be used…") — kendi
 		// sözleşme onaylarımız var.
@@ -525,7 +528,79 @@ class VST_Checkout {
 		if ( isset( $_POST['billing_fatura_tipi'] ) && 'kurumsal' === sanitize_text_field( wp_unslash( $_POST['billing_fatura_tipi'] ) ) && ! empty( $_POST['billing_firma'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
 			$order->set_billing_company( sanitize_text_field( wp_unslash( $_POST['billing_firma'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		}
+		// İlçeyi standart WooCommerce city alanlarına da yaz: adres özeti ve sipariş ayrıntıları doğru ilçeyi gösterir.
+		if ( isset( $_POST['billing_ilce'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$billing_ilce = sanitize_text_field( wp_unslash( $_POST['billing_ilce'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
+			if ( '' !== $billing_ilce ) {
+				$order->set_billing_city( $billing_ilce );
+			}
+		}
+		if ( isset( $_POST['shipping_ilce'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$shipping_ilce = sanitize_text_field( wp_unslash( $_POST['shipping_ilce'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
+			if ( '' !== $shipping_ilce ) {
+				$order->set_shipping_city( $shipping_ilce );
+			}
+		}
 		$order->update_meta_data( '_vst_sozlesme_onay', current_time( 'mysql' ) );
+	}
+
+	/** WooCommerce sipariş düzenle ekranında ilçe alanını il seçimine bağlı select olarak göster. */
+	public function admin_billing_fields( $fields ) {
+		return $this->admin_city_field( $fields, 'billing' );
+	}
+
+	/** Teslimat ilçesi için de fatura adresiyle aynı bağlı select davranışı. */
+	public function admin_shipping_fields( $fields ) {
+		return $this->admin_city_field( $fields, 'shipping' );
+	}
+
+	private function admin_city_field( $fields, $address_type ) {
+		if ( ! isset( $fields['city'] ) ) {
+			return $fields;
+		}
+		$districts = array();
+		foreach ( $this->provinces() as $items ) {
+			foreach ( $items as $district ) {
+				$districts[ $district ] = $district;
+			}
+		}
+		$fields['city']['label']          = __( 'İlçe', 'velocity-storefront' );
+		$fields['city']['type']           = 'select';
+		$fields['city']['options']        = array( '' => __( 'İlçe seçin…', 'velocity-storefront' ) ) + $districts;
+		$fields['city']['class']          = array( 'js_field-city', 'select', 'short' );
+		$fields['city']['update_callback'] = array( $this, 'billing' === $address_type ? 'save_admin_billing_district' : 'save_admin_shipping_district' );
+		$fields['city']['id']             = '_' . $address_type . '_city';
+		return $fields;
+	}
+
+	/** Yönetim ekranında düzenlenen ilçeyi hem native city alanına hem checkout meta'sına kaydet. */
+	public function save_admin_billing_district( $key, $value, $order ) {
+		$value = sanitize_text_field( $value );
+		$order->set_billing_city( $value );
+		$order->update_meta_data( '_billing_ilce', $value );
+	}
+
+	public function save_admin_shipping_district( $key, $value, $order ) {
+		$value = sanitize_text_field( $value );
+		$order->set_shipping_city( $value );
+		$order->update_meta_data( '_shipping_ilce', $value );
+	}
+
+	/** Yalnız WooCommerce sipariş düzenleme ekranlarında il/ilçe bağlı alan betiğini yükle. */
+	public function admin_order_assets( $hook ) {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		$screen_id = $screen && isset( $screen->id ) ? (string) $screen->id : '';
+		if ( ! in_array( $screen_id, array( 'shop_order', 'woocommerce_page_wc-orders' ), true ) ) {
+			return;
+		}
+		$states = function_exists( 'WC' ) && WC()->countries ? WC()->countries->get_states( 'TR' ) : array();
+		wp_enqueue_script( 'vst-admin-order-districts', VST_URL . 'assets/admin-order-districts.js', array(), VST_VERSION, true );
+		wp_localize_script( 'vst-admin-order-districts', 'VST_ORDER_DISTRICTS', array(
+			'districts'      => $this->provinces(),
+			'provinceByCode' => is_array( $states ) ? $states : array(),
+			'placeholder'    => __( 'İlçe seçin…', 'velocity-storefront' ),
+			'savedPrefix'    => __( 'Kayıtlı değer', 'velocity-storefront' ),
+		) );
 	}
 
 	/** Admin sipariş ekranında Türk fatura bilgileri. */

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { redirect } from "next/navigation";
 import { getTenantAiSettings, listAiModels } from "@velocity/db";
 import { availableAssistantModels } from "@/lib/assistant/model-options";
@@ -28,6 +30,11 @@ export default async function AssistantPage() {
   return (
     <div className="min-w-0 space-y-4">
       <PageHeader title="Pivo Asistan" parent="Kontrol Paneli" />
+      <div className="flex justify-end">
+        <Button asChild variant="outline">
+          <Link href="/dashboard/assistant/marketing">Pazarlama Asistanı</Link>
+        </Button>
+      </div>
       <AssistantChat
         initialConversations={conversations}
         models={models}

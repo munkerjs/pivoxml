@@ -8,7 +8,8 @@ export interface AssistantQuery {
     | "sites"
     | "pricing_rules"
     | "sync_status"
-    | "catalog_insights";
+    | "catalog_insights"
+    | "growth_status";
   search?: string;
   productId?: string;
   siteId?: string;

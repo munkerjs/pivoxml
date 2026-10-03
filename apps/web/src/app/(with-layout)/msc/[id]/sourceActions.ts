@@ -1,5 +1,5 @@
 "use server";
-import { getMasterStockCard, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc, searchFeedProductsForLink, linkMscToFeedProduct, type FeedProductLinkHit } from "@velocity/db";
+import { getMasterStockCard, getFeedProduct, getFeed, getSupplier, getSupplierProductByMsc, searchFeedProductsForLink, linkMscToFeedProduct, type FeedProductLinkHit, type FeedSourceConflict } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { mscPricingOf } from "@/lib/msc/publishCore";
 import { resyncPublishedFull } from "./publishActions";
@@ -50,16 +50,25 @@ export async function searchLinkableFeeds(mscId: string, query: string): Promise
   return { ok: true, usedQuery: q, hits };
 }
 
+/** Eski kartı yetim bırakmadan kaynak aktarımı için, başka MSC'ye bağlı olmayan alternatifleri ara. */
+export async function searchReplacementFeeds(mscId: string, query: string): Promise<{ ok: boolean; hits?: FeedProductLinkHit[]; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const q = (query ?? "").trim();
+  if (!q) return { ok: true, hits: [] };
+  return { ok: true, hits: await searchFeedProductsForLink(tid, q, 25, true) };
+}
+
 /** Seçilen feed ürününü bu MSC'ye kaynak olarak bağla + fiyatı feed'den tazele + yayınlı sitelere anında gönder. */
-export async function linkFeedSource(mscId: string, feedProductId: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null; synced?: number; failed?: number }> {
+export async function linkFeedSource(mscId: string, feedProductId: string, transferFromMscId?: string, replacementFeedProductId?: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null; synced?: number; failed?: number; conflict?: FeedSourceConflict }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
-    const r = await linkMscToFeedProduct(tid, mscId, feedProductId);
-    if (!r.ok) return r; // linkMscToFeedProduct artık net hata mesajı döndürür (ör. zaten bağlı)
+    const r = await linkMscToFeedProduct(tid, mscId, feedProductId, transferFromMscId, replacementFeedProductId);
+    if (!r.ok) return r; // Çakışma varsa iki ürünün etkisi onay penceresinde özetlenir.
     // Fiyat feed'den tazelendi → yayınlı site/pazaryerlerine anında gönder (bundan sonraki güncellemeleri feed senkronu yapar).
-    const sync = await resyncPublishedFull(mscId).catch(() => ({ ok: false, updated: 0, failed: 0 }));
-    return { ok: true, listPrice: r.listPrice, synced: sync.updated, failed: sync.failed };
+    const syncs = await Promise.all([mscId, ...(r.previousOwnerId ? [r.previousOwnerId] : [])].map((id) => resyncPublishedFull(id).catch(() => ({ ok: false, updated: 0, failed: 0 }))));
+    return { ok: true, listPrice: r.listPrice, synced: syncs.reduce((sum, sync) => sum + sync.updated, 0), failed: syncs.reduce((sum, sync) => sum + sync.failed, 0) };
   } catch (e) {
     return { ok: false, error: (e as Error).message || "Bağlama başarısız." };
   }

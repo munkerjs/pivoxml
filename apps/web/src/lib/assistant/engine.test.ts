@@ -263,3 +263,10 @@ it("uses bounded thinking for Gemini 2.5 Pro in planning and answer phases", asy
   expect(generate.mock.calls[1][3]).toBe(4096);
   expect(generate.mock.calls[1][4].thinkingBudget).toBe(1024);
 });
+it("accepts read-only growth queries and only exact marketing source links", () => {
+  const id="10000000-0000-4000-8000-000000000001";
+  expect(parseAssistantPlan(JSON.stringify({queries:[{tool:"growth_status",siteId:id,limit:2}]}))).toEqual([{tool:"growth_status",siteId:id,limit:2}]);
+  expect(()=>parseAssistantPlan(JSON.stringify({queries:[{tool:"growth_status",publicationStatus:"published"}]}))).toThrow();
+  const links=["/dashboard/assistant/marketing",`/dashboard/assistant/marketing?siteId=${id}`,`/dashboard/assistant/marketing?siteId=${id}&next=https://evil.example`,"/dashboard/assistant/marketing?siteId=oops","https://evil.example"];
+  expect(safeAssistantSources([{tool:"growth_status",observedAt:"",data:{},sources:links.map(href=>({label:"Pazarlama",href}))}]).map(s=>s.href)).toEqual(links.slice(0,2));
+});

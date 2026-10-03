@@ -23,6 +23,23 @@ import { SEO_QUEUE, scheduleSeoPlans, type SeoJob } from "../src/lib/seo/queue";
 import { runSeoItem } from "../src/lib/seo/engine";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
 
+import {GROWTH_QUEUE,scheduleGrowth,type GrowthJob} from "../src/lib/growth/queue";
+import {analyzeSite,monitorSite} from "../src/lib/growth/service";
+const growthWorker=new Worker<GrowthJob>(GROWTH_QUEUE,async job=>{
+ const {tenantId,channelId,kind}=job.data;
+ if(kind==='analysis')await analyzeSite(tenantId,channelId,true);
+ else await monitorSite(tenantId,channelId);
+},{connection:connection as unknown as ConnectionOptions,concurrency:2,lockDuration:600000,maxStalledCount:0});
+growthWorker.on('error',()=>console.error('[growth-worker] Kuyruk bağlantı hatası.'));
+growthWorker.on('failed',job=>console.error('[growth-worker] İşlem tamamlanamadı.',job?.id));
+let growthScheduling=false;
+setInterval(async()=>{
+ if(growthScheduling)return;
+ growthScheduling=true;
+ try{await scheduleGrowth();}catch{console.error('[growth-scheduler] Zamanlama tamamlanamadı.');}
+ finally{growthScheduling=false;}
+},60000);
+
 const GLOBAL_CONCURRENCY = Number(process.env.FEED_WORKER_CONCURRENCY ?? 4);
 const seoWorker = new Worker<SeoJob>(SEO_QUEUE, async job => {
   await runSeoItem(job.data.tenantId, job.data.itemId);

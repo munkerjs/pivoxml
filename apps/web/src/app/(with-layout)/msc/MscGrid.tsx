@@ -66,18 +66,19 @@ interface Draft {
   priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
   published: string; sold: string; channelId: string; priceChange: string; priceChangedFrom: string; priceChangedTo: string;
   hasDiscount: boolean;
+  noSupplierSource: boolean;
   // Hazır Filtreler (eksik/boş veri) — offcanvas "Hazır Filtreler" sekmesindeki tek-tık toggle'lar.
   noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
-  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false,
+  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false,
   noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
 };
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
-  const n = (v: string) => (v.trim() === "" ? undefined : Number(v));
+  const n = (v: string) => { if (v.trim() === "") return undefined; const value = Number(v); return Number.isFinite(value) ? value : undefined; };
   return {
     name: s(d.name), supplierId: s(d.supplierId), brand: s(d.brand), noImages: d.noImages || undefined,
     sku: s(d.sku), barcode: s(d.gtin), modelNo: s(d.mpn), category: s(d.category),
@@ -88,6 +89,7 @@ function toFilters(d: Draft): MscFilters {
     priceChange: (d.priceChange as "drop" | "rise" | "any") || undefined,
     priceChangedFrom: s(d.priceChangedFrom), priceChangedTo: s(d.priceChangedTo),
     hasDiscount: d.hasDiscount || undefined,
+    noSupplierSource: d.noSupplierSource || undefined,
     noBrand: d.noBrand || undefined, noUnit: d.noUnit || undefined, noVat: d.noVat || undefined,
     noCategory: d.noCategory || undefined, noBarcode: d.noBarcode || undefined, noSku: d.noSku || undefined,
     noPrice: d.noPrice || undefined, noStock: d.noStock || undefined,
@@ -455,12 +457,13 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
       <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} /></Field>
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
+      {(pending || sold) && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier-source" className="cursor-pointer text-sm">Tedarikçi kaynağı olmayanlar</Label><Switch id="msc-no-supplier-source" checked={draft.noSupplierSource} onCheckedChange={(checked) => set("noSupplierSource", checked)} /></div>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
         <Field label="Barkod (GTIN)"><Input value={draft.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
       </div>
       <Field label="MPN / Model No"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
-      <Field label="Fiyat Aralığı">
+      <Field label="Liste Fiyatı Aralığı">
         <div className="space-y-2">
           {pb.max > pb.min && (
             <>
@@ -469,9 +472,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             </>
           )}
           <div className="flex items-center gap-2">
-            <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
+            <Input type="number" step="any" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
             <span className="text-muted-foreground">–</span>
-            <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+            <Input type="number" step="any" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
           </div>
         </div>
       </Field>

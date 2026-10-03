@@ -21,6 +21,7 @@ const tools = [
   "pricing_rules",
   "sync_status",
   "catalog_insights",
+  "growth_status",
 ];
 const allowed = new Set([
   "tool",
@@ -131,6 +132,7 @@ export function validateAssistantQuery(input: unknown): AssistantQuery {
   );
   const filtersByTool: Record<string, string[]> = {
     overview: [],
+    growth_status: ["siteId", "limit"],
     feeds: ["feedId", "search", "limit"],
     sites: ["siteId", "search", "limit"],
     pricing_rules: ["siteId", "search", "limit"],
@@ -393,6 +395,21 @@ export async function executeAssistantQuery(
       };
       source("Siteler", "channels");
       rows.forEach((r) => source(r.name, "channels", r.id));
+    } else if (q.tool === "growth_status") {
+      const scope = sql`r.tenant_id=${tenantId}::uuid ${q.siteId ? sql`and r.channel_id=${q.siteId}::uuid` : sql``}`;
+      const runs = await read(sql`select r.id,r.channel_id,left(c.name,120) as site_name,r.status,r.created_at,r.updated_at,left(r.report,2000) as report,
+        jsonb_build_object('from',left(r.snapshot#>>'{totals,from}',10),'to',left(r.snapshot#>>'{totals,to}',10),'currency',left(r.snapshot#>>'{totals,currency}',10),'observedAt',left(r.snapshot#>>'{totals,observedAt}',40),
+        'views',case when jsonb_typeof(r.snapshot#>'{totals,products,views}')='number' and length((r.snapshot#>'{totals,products,views}')::text)<32 then r.snapshot#>'{totals,products,views}' else null end,'visitors',case when jsonb_typeof(r.snapshot#>'{totals,products,visitors}')='number' and length((r.snapshot#>'{totals,products,visitors}')::text)<32 then r.snapshot#>'{totals,products,visitors}' else null end,'carts',case when jsonb_typeof(r.snapshot#>'{totals,products,carts}')='number' and length((r.snapshot#>'{totals,products,carts}')::text)<32 then r.snapshot#>'{totals,products,carts}' else null end,'orders',case when jsonb_typeof(r.snapshot#>'{totals,products,orders}')='number' and length((r.snapshot#>'{totals,products,orders}')::text)<32 then r.snapshot#>'{totals,products,orders}' else null end,
+        'signalCount',case when jsonb_typeof(r.snapshot->'signals')='array' then jsonb_array_length(r.snapshot->'signals') else 0 end) as evidence
+        from growth_runs r join channels c on c.id=r.channel_id and c.tenant_id=r.tenant_id where ${scope} and r.purpose='analysis' order by r.created_at desc,r.id desc limit ${limit}`);
+      const campaigns = await read(sql`select p.id,p.channel_id,left(c.name,120) as site_name,left(p.title,160) as title,p.status,p.created_at,p.updated_at,p.applied_at,
+        left(p.spec->>'kind',20) as kind,left(p.spec->>'endsAt',40) as ends_at,
+        jsonb_build_object('views',case when jsonb_typeof(p.stats->'views')='number' and length((p.stats->'views')::text)<32 then p.stats->'views' else null end,'clicks',case when jsonb_typeof(p.stats->'clicks')='number' and length((p.stats->'clicks')::text)<32 then p.stats->'clicks' else null end) as stats
+        from growth_proposals p join channels c on c.id=p.channel_id and c.tenant_id=p.tenant_id where p.tenant_id=${tenantId}::uuid ${q.siteId ? sql`and p.channel_id=${q.siteId}::uuid` : sql``} order by p.updated_at desc,p.id desc limit ${limit}`);
+      data = { runs, campaigns, semantics: "Bunlar kayıtlı pazarlama analizleri ve son ölçüm kayıtlarıdır; canlı site sorgusu değildir. Tarih aralığı ve observedAt ölçüm zamanını belirtir; günlük tekil oturum toplamı kişi sayısı değildir. Para birimleri birleştirilmez. Kampanya durumu/stats son kayıt zamanına aittir; artış kampanyanın neden olduğu satış kanıtı değildir. Reklam harcaması, ROAS ve net kâr ölçülmez. Boş kayıt veri yok demektir; sıfır trafik veya satış anlamına gelmez." };
+      const ids = new Set<string>([...(q.siteId ? [q.siteId] : []), ...runs.map(r=>String(r.channel_id)), ...campaigns.map(r=>String(r.channel_id))]);
+      sources.push({label:"Pazarlama Asistanı",href:"/dashboard/assistant/marketing"});
+      for(const id of ids) if(uuid.test(id)) sources.push({label:"Site pazarlama raporları",href:`/dashboard/assistant/marketing?siteId=${id}`});
     } else if (q.tool === "pricing_rules") {
       const where = sql`r.tenant_id=${tenantId}::uuid ${q.siteId ? sql`and (cardinality(r.channel_ids)=0 or ${q.siteId}::uuid=any(r.channel_ids))` : sql``} ${q.search ? sql`and r.name ilike ${like(q.search)}` : sql``}`;
       const rows = await read(

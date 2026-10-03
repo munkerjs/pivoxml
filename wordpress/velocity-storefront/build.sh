@@ -44,6 +44,7 @@ mkdir -p "$STAGE/$SLUG"
 ( cd "$PLUGIN_DIR" && find . -type f \
     ! -name "build.sh" \
     ! -path "./dist/*" \
+    ! -path "./tests/*" \
     ! -name ".DS_Store" \
     -print0 | while IFS= read -r -d '' f; do
       mkdir -p "$STAGE/$SLUG/$(dirname "$f")"

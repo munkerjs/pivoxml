@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.58.0
+Stable tag: 0.60.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
@@ -27,6 +27,14 @@ YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme
 (adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
+
+= 0.60.0 =
+* Checkout fatura ve teslimat ilçeleri standart WooCommerce city alanlarına yazılır; sipariş yönetim ekranında il seçimine bağlı ilçe listeleri açılır.
+* Kaynak aktarımı kullanıcı onayıyla yapılır; eski ürünün kaynağı aynı işlemde boşta başka bir feed kaynağıyla değiştirilir.
+
+= 0.59.0 =
+* Onaylı pazarlama kampanyaları: güvenli banner, ürün vitrini ve popup; rapor API, kupon/stok geçerliliği ve gösterim/tıklama ölçümü.
+* Pazarlama kişileri: açık izinli bülten kayıtları, izin geri çekme ve yönetici dışa aktarımı.
 
 = 0.49.6 =
 * Sozlesme modallari: yasal sayfa duz post_content-ten okunur (the_content Elementor ele gecirmesi atlanir) + apply_elementor duz-icerik yeniden basiminda bayat Elementor meta-sini TEMIZLER â {{degisken}}-li sozlesme sablonu dogru render olur.

@@ -87,9 +87,10 @@ export async function logAiUsage(input: LogAiUsageInput, db: Database = getDb())
 export async function countAiRequestsThisMonth(tenantId: string, db: Database = getDb()): Promise<number> {
   const result = await db.execute(sql`select (
     (select count(*) from seo_calls where tenant_id=${tenantId}::uuid and created_at>=date_trunc('month',now())) +
+    (select count(*) from growth_runs where tenant_id=${tenantId}::uuid and reserved_usd>0 and created_at>=date_trunc('month',now())) +
     (select count(*) from assistant_ai_calls where tenant_id=${tenantId}::uuid and created_at>=date_trunc('month',now())) +
     (select count(*) from ai_usage_logs where tenant_id=${tenantId}::uuid and status='ok'
-      and created_at>=date_trunc('month',now()) and coalesce(feature,'') not in ('seo-analysis','seo-generation','assistant'))
+      and created_at>=date_trunc('month',now()) and coalesce(feature,'') not in ('seo-analysis','seo-generation','assistant','growth-analysis','growth-image'))
   ) as n`);
   return Number(result[0]?.n ?? 0);
 }

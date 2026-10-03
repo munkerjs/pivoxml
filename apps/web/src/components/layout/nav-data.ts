@@ -100,6 +100,7 @@ export const appNav: NavGroup[] = [
     icon: Megaphone,
     items: [
       { label: "Toplu SEO Editörü", href: "/marketing/seo-editor", icon: Sparkles },
+      { label: "Pivo Pazarlama Asistanı", href: "/dashboard/assistant/marketing", icon: Megaphone },
       { label: "AI Mağaza Kurucu", href: "/marketing/store-builder", icon: Wand2 },
       { label: "Potansiyel Ürünler", href: "/marketing/opportunities", icon: Rocket },
     ],

@@ -34,7 +34,7 @@ const EMPTY: Draft = {
 };
 
 function toFilters(d: Draft): PoolProductFilters {
-  const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
+  const num = (s: string) => { if (s.trim() === "") return undefined; const value = Number(s); return Number.isFinite(value) ? value : undefined; };
   const str = (s: string) => (s.trim() === "" ? undefined : s.trim());
   return {
     name: str(d.name), supplierId: str(d.supplierId), feedId: str(d.feedId),
@@ -180,7 +180,7 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
         <Field label="Barkod (GTIN)"><Input value={draft.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
       </div>
       <Field label="MPN"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
-      <Field label="Fiyat Aralığı">
+      <Field label="Ham Fiyat Aralığı">
         <div className="space-y-2">
           {pb.max > pb.min && (
             <>
@@ -189,9 +189,9 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
             </>
           )}
           <div className="flex items-center gap-2">
-            <Input type="number" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
+            <Input type="number" step="any" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
             <span className="text-muted-foreground">–</span>
-            <Input type="number" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+            <Input type="number" step="any" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
           </div>
         </div>
       </Field>
