@@ -1,16 +1,16 @@
 "use client";
 import React from "react";
-import { AlertTriangle, Check, Loader2, Link2, Search } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Link2, Search, Eye } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import type { FeedProductLinkHit, FeedSourceConflict } from "@velocity/db";
 import { getBulkSourceTargets, linkFeedSource, searchLinkableFeeds, searchReplacementFeeds, type BulkSourceTarget } from "./[id]/sourceActions";
-import { freezeBulkSupplierLinkSelection, partitionSupplierLinkCandidates } from "@/lib/msc/supplierLinkCandidates";
+import { freezeBulkSupplierLinkSelection, isExactDuplicateCard, partitionSupplierLinkCandidates } from "@/lib/msc/supplierLinkCandidates";
 
 type Row = BulkSourceTarget & { query: string; hits: FeedProductLinkHit[]; selectedId: string; state: "searching" | "ready" | "linked" | "error"; message?: string };
-type ConflictState = { row: Row; hit: FeedProductLinkHit; value: FeedSourceConflict };
+type ConflictState = { row: Row; hit: FeedProductLinkHit; value: FeedSourceConflict; readOnly?: boolean };
 
 export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: string[]; onClose: () => void; onChanged: () => void }) {
   // Grid'in yenilenmesi seçimi boşaltabilir; bu popup açıkken işlem kaynağı olarak başlangıç seçimini sabit tut.
@@ -20,6 +20,7 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [conflict, setConflict] = React.useState<ConflictState | null>(null);
+  const [conflictDetails, setConflictDetails] = React.useState<Record<string, ConflictState>>({});
   const [replacementQuery, setReplacementQuery] = React.useState("");
   const [replacementHits, setReplacementHits] = React.useState<FeedProductLinkHit[]>([]);
   const [replacementId, setReplacementId] = React.useState("");
@@ -104,9 +105,44 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
     if (completed) toast.success(`${completed} doğrudan kaynak bağlama işlemi tamamlandı. Çakışmalı ürünleri ayrıca çözebilirsiniz.`);
   };
 
-  const inspectConflict = async (row: Row, hit: FeedProductLinkHit) => {
+  const inspectConflict = async (row: Row, hit: FeedProductLinkHit, forceDetails = false) => {
+    const cached = conflictDetails[row.id];
+    if (cached) {
+      const exactDuplicate = isExactDuplicateCard(
+        { sku: cached.value.target.sku, name: cached.value.target.name, barcode: cached.value.target.barcode },
+        { sku: cached.value.sku, name: cached.value.name, barcode: cached.value.barcode },
+      );
+      if (forceDetails || !exactDuplicate || !cached.value.merge.eligible) {
+        setConflict({ ...cached, readOnly: row.state === "linked" });
+        return;
+      }
+      setBusy(true);
+      await linkOne(row, hit, cached.value.mscId, undefined, true);
+      setBusy(false);
+      return;
+    }
     setBusy(true);
-    await linkOne(row, hit); // İlk çağrı yalnızca çakışma özetini döndürür, kartı değiştirmez.
+    const result = await linkFeedSource(row.id, hit.id);
+    if (result.conflict) {
+      const details = { row, hit, value: result.conflict };
+      setConflictDetails((current) => ({ ...current, [row.id]: details }));
+      const exactDuplicate = isExactDuplicateCard(
+        { sku: result.conflict.target.sku, name: result.conflict.target.name, barcode: result.conflict.target.barcode },
+        { sku: result.conflict.sku, name: result.conflict.name, barcode: result.conflict.barcode },
+      );
+      if (exactDuplicate && result.conflict.merge.eligible && !forceDetails) {
+        const merged = await linkOne(row, hit, result.conflict.mscId, undefined, true);
+        if (merged === "linked") setConflict({ ...details, readOnly: true });
+        else if (merged === "error") toast.error("Kartlar birleştirilemedi; ayrıntıları kontrol edin.");
+      } else {
+        setConflict(details);
+      }
+    } else if (!result.ok) {
+      patchRow(row.id, { state: "error", message: result.error ?? "Çakışma kontrolü başarısız." });
+    } else {
+      changedRef.current = true;
+      patchRow(row.id, { state: "linked", message: "Kaynak bağlandı." });
+    }
     setBusy(false);
   };
 
@@ -153,9 +189,13 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
           {resolutionRows.length === 0 && <p className="rounded border p-3 text-sm text-muted-foreground">Seçili eşleşmeler arasında başka karta bağlı kaynak yok.</p>}
           {resolutionRows.map((row) => {
             const hit = row.hits.find((candidate) => candidate.id === row.selectedId)!;
+            const details = conflictDetails[row.id];
             return <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 p-3">
               <div className="min-w-0"><p className="truncate font-medium">{row.name}</p><p className="text-xs text-muted-foreground">SKU {row.sku || "—"} · kaynak şu kartta bağlı: {hit.linkedMscName || hit.linkedMscId}</p><p className="truncate text-xs">{hit.supplierName || "Tedarikçi"} · {hit.feedName || "Feed"} · {hit.name}</p></div>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => inspectConflict(row, hit)}><AlertTriangle className="size-4" /> Çakışmayı çöz</Button>
+              <div className="flex items-center gap-2">
+                {row.state === "linked" ? <span className="text-xs text-emerald-700">✓ {row.message}</span> : <Button size="sm" variant="outline" disabled={busy} onClick={() => inspectConflict(row, hit)}><Link2 className="size-4" /> Birleştir ve bağla</Button>}
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => inspectConflict(row, hit, true)} title="Çakışma ayrıntılarını göster"><Eye className="size-4" /><span className="sr-only">Detay</span></Button>
+              </div>
             </div>;
           })}
         </section>
@@ -175,7 +215,7 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
           <SummaryCard title="Kaynağın bağlı olduğu kart" name={conflict.value.name} sku={conflict.value.sku} price={conflict.value.listPrice} stock={conflict.value.stock} channels={conflict.value.publications.map((p) => `${p.channelName}${p.live ? " (yayında)" : ""}`)} id={conflict.value.mscId} />
           <div className="rounded border p-3"><p className="mb-1 text-xs uppercase text-muted-foreground">Seçilen kaynak</p><p className="font-semibold">{conflict.hit.name}</p><p>{conflict.hit.supplierName || "—"} · {conflict.hit.feedName || "Feed"}</p><p>SKU {conflict.hit.sku || "—"} · {conflict.hit.price || "—"} {conflict.hit.currency || ""}</p></div>
         </div>
-        {conflict.value.merge.eligible ? <div className="rounded border border-emerald-500/40 bg-emerald-500/5 p-3"><p className="font-semibold">Manuel kartı birleştir ve kaynağa bağla</p><p className="mt-1 text-muted-foreground">Manuel kart hedefte kalır, diğer kartın çakışmayan site yayınları taşınır; eski kart geri alınabilir çöp kutusuna alınır. Sitedeki ürün silinmez.</p><Button className="mt-3" disabled={resolutionBusy} onClick={() => resolveConflict(true)}>{resolutionBusy ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Birleştir ve bağla</Button></div> : <div className="space-y-3 rounded border p-3"><p className="font-medium text-amber-900">Otomatik birleştirme uygun değil: {conflict.value.merge.reason}</p><div className="flex gap-2"><Input value={replacementQuery} onChange={(event) => setReplacementQuery(event.target.value)} placeholder="Eski kart için SKU / barkod / ürün adı" /><Button variant="outline" onClick={findReplacement} disabled={searchingReplacement}>{searchingReplacement ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Ara</Button></div>{replacementHits.map((hit) => <button key={hit.id} className={`block w-full rounded border p-2 text-left ${replacementId === hit.id ? "border-primary bg-primary/5" : ""}`} onClick={() => setReplacementId(hit.id)}>{hit.name} · {hit.supplierName || "Tedarikçi"} · SKU {hit.sku || "—"}</button>)}<Button disabled={!replacementId || resolutionBusy} onClick={() => resolveConflict(false)}>{resolutionBusy ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Kaynakları değiştir ve bağla</Button></div>}
+        {conflict.readOnly ? <p className="rounded border border-emerald-500/40 bg-emerald-500/5 p-3 font-medium text-emerald-800">Kartlar birleştirildi ve kaynak bağlandı. Bu özet işlem öncesi kart bilgilerini gösterir.</p> : conflict.value.merge.eligible ? <div className="rounded border border-emerald-500/40 bg-emerald-500/5 p-3"><p className="font-semibold">Manuel kartı birleştir ve kaynağa bağla</p><p className="mt-1 text-muted-foreground">Manuel kart hedefte kalır, diğer kartın çakışmayan site yayınları taşınır; eski kart geri alınabilir çöp kutusuna alınır. Sitedeki ürün silinmez.</p><Button className="mt-3" disabled={resolutionBusy} onClick={() => resolveConflict(true)}>{resolutionBusy ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Birleştir ve bağla</Button></div> : <div className="space-y-3 rounded border p-3"><p className="font-medium text-amber-900">Otomatik birleştirme uygun değil: {conflict.value.merge.reason}</p><div className="flex gap-2"><Input value={replacementQuery} onChange={(event) => setReplacementQuery(event.target.value)} placeholder="Eski kart için SKU / barkod / ürün adı" /><Button variant="outline" onClick={findReplacement} disabled={searchingReplacement}>{searchingReplacement ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Ara</Button></div>{replacementHits.map((hit) => <button key={hit.id} className={`block w-full rounded border p-2 text-left ${replacementId === hit.id ? "border-primary bg-primary/5" : ""}`} onClick={() => setReplacementId(hit.id)}>{hit.name} · {hit.supplierName || "Tedarikçi"} · SKU {hit.sku || "—"}</button>)}<Button disabled={!replacementId || resolutionBusy} onClick={() => resolveConflict(false)}>{resolutionBusy ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Kaynakları değiştir ve bağla</Button></div>}
         <div className="flex justify-end"><Button variant="outline" disabled={resolutionBusy} onClick={() => setConflict(null)}>Daha sonra</Button></div>
       </div>}
     </Modal>
