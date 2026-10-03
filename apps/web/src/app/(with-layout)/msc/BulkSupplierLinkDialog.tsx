@@ -19,6 +19,7 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
+  const [busyRowActions, setBusyRowActions] = React.useState<Record<string, "merge" | "details">>({});
   const [conflict, setConflict] = React.useState<ConflictState | null>(null);
   const [conflictDetails, setConflictDetails] = React.useState<Record<string, ConflictState>>({});
   const [replacementQuery, setReplacementQuery] = React.useState("");
@@ -27,6 +28,11 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
   const [searchingReplacement, setSearchingReplacement] = React.useState(false);
   const [resolutionBusy, setResolutionBusy] = React.useState(false);
   const changedRef = React.useRef(false);
+  const setRowBusy = (id: string, action: "merge" | "details" | null) => setBusyRowActions((current) => {
+    const next = { ...current };
+    if (action) next[id] = action; else delete next[id];
+    return next;
+  });
   const closeDialog = () => {
     if (busy || resolutionBusy) return;
     if (changedRef.current) onChanged();
@@ -106,6 +112,8 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
   };
 
   const inspectConflict = async (row: Row, hit: FeedProductLinkHit, forceDetails = false) => {
+    if (busyRowActions[row.id]) return;
+    const action = forceDetails ? "details" : "merge";
     const cached = conflictDetails[row.id];
     if (cached) {
       const exactDuplicate = isExactDuplicateCard(
@@ -116,34 +124,34 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
         setConflict({ ...cached, readOnly: row.state === "linked" });
         return;
       }
-      setBusy(true);
-      await linkOne(row, hit, cached.value.mscId, undefined, true);
-      setBusy(false);
+      setRowBusy(row.id, action);
+      try { await linkOne(row, hit, cached.value.mscId, undefined, true); }
+      finally { setRowBusy(row.id, null); }
       return;
     }
-    setBusy(true);
-    const result = await linkFeedSource(row.id, hit.id);
-    if (result.conflict) {
-      const details = { row, hit, value: result.conflict };
-      setConflictDetails((current) => ({ ...current, [row.id]: details }));
-      const exactDuplicate = isExactDuplicateCard(
-        { sku: result.conflict.target.sku, name: result.conflict.target.name, barcode: result.conflict.target.barcode },
-        { sku: result.conflict.sku, name: result.conflict.name, barcode: result.conflict.barcode },
-      );
-      if (exactDuplicate && result.conflict.merge.eligible && !forceDetails) {
-        const merged = await linkOne(row, hit, result.conflict.mscId, undefined, true);
-        if (merged === "linked") setConflict({ ...details, readOnly: true });
-        else if (merged === "error") toast.error("Kartlar birleştirilemedi; ayrıntıları kontrol edin.");
+    setRowBusy(row.id, action);
+    try {
+      const result = await linkFeedSource(row.id, hit.id);
+      if (result.conflict) {
+        const details = { row, hit, value: result.conflict };
+        setConflictDetails((current) => ({ ...current, [row.id]: details }));
+        const exactDuplicate = isExactDuplicateCard(
+          { sku: result.conflict.target.sku, name: result.conflict.target.name, barcode: result.conflict.target.barcode },
+          { sku: result.conflict.sku, name: result.conflict.name, barcode: result.conflict.barcode },
+        );
+        if (exactDuplicate && result.conflict.merge.eligible && !forceDetails) {
+          const merged = await linkOne(row, hit, result.conflict.mscId, undefined, true);
+          if (merged === "error") toast.error("Kartlar birleştirilemedi; ayrıntıları kontrol edin.");
+        } else {
+          setConflict(details);
+        }
+      } else if (!result.ok) {
+        patchRow(row.id, { state: "error", message: result.error ?? "Çakışma kontrolü başarısız." });
       } else {
-        setConflict(details);
+        changedRef.current = true;
+        patchRow(row.id, { state: "linked", message: "Kaynak bağlandı." });
       }
-    } else if (!result.ok) {
-      patchRow(row.id, { state: "error", message: result.error ?? "Çakışma kontrolü başarısız." });
-    } else {
-      changedRef.current = true;
-      patchRow(row.id, { state: "linked", message: "Kaynak bağlandı." });
-    }
-    setBusy(false);
+    } finally { setRowBusy(row.id, null); }
   };
 
   const resolveConflict = async (merge: boolean) => {
@@ -193,8 +201,8 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
             return <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 p-3">
               <div className="min-w-0"><p className="truncate font-medium">{row.name}</p><p className="text-xs text-muted-foreground">SKU {row.sku || "—"} · kaynak şu kartta bağlı: {hit.linkedMscName || hit.linkedMscId}</p><p className="truncate text-xs">{hit.supplierName || "Tedarikçi"} · {hit.feedName || "Feed"} · {hit.name}</p></div>
               <div className="flex items-center gap-2">
-                {row.state === "linked" ? <span className="text-xs text-emerald-700">✓ {row.message}</span> : <Button size="sm" variant="outline" disabled={busy} onClick={() => inspectConflict(row, hit)}><Link2 className="size-4" /> Birleştir ve bağla</Button>}
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => inspectConflict(row, hit, true)} title="Çakışma ayrıntılarını göster"><Eye className="size-4" /><span className="sr-only">Detay</span></Button>
+                {row.state === "linked" ? <span className="text-xs text-emerald-700">✓ {row.message}</span> : <Button size="sm" variant="outline" disabled={Boolean(busyRowActions[row.id])} onClick={() => inspectConflict(row, hit)}>{busyRowActions[row.id] === "merge" ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Birleştir ve bağla</Button>}
+                <Button size="sm" variant="ghost" disabled={Boolean(busyRowActions[row.id])} onClick={() => inspectConflict(row, hit, true)} title="Çakışma ayrıntılarını göster">{busyRowActions[row.id] === "details" ? <Loader2 className="size-4 animate-spin" /> : <Eye className="size-4" />}<span className="sr-only">Detay</span></Button>
               </div>
             </div>;
           })}
