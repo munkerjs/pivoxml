@@ -337,7 +337,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
-  // Fiyat aralığı slider'ı (Ürün Havuzu ile aynı desen): sınırlar facet'ten, boş = sınır.
+  // Satış fiyatı aralığı: sınırlar hesaplanan KDV dahil satış fiyatından gelir, boş = sınır.
   const pb = facets.priceBounds ?? { min: 0, max: 0 };
   const pLo = draft.priceMin.trim() === "" ? pb.min : Number(draft.priceMin);
   const pHi = draft.priceMax.trim() === "" ? pb.max : Number(draft.priceMax);
@@ -465,7 +465,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <Field label="Barkod (GTIN)"><Input value={draft.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
       </div>
       <Field label="MPN / Model No"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
-      <Field label="Liste Fiyatı Aralığı">
+      <Field label="Satış Fiyatı Aralığı">
         <div className="space-y-2">
           {pb.max > pb.min && (
             <>
@@ -587,7 +587,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       </div>
     )}
     {removeIds && <BulkRemoveDialog ids={removeIds} onClose={() => setRemoveIds(null)} onChanged={() => { setSelIds([]); setReloadKey(k => k + 1); }} />}
-    {supplierLinkOpen && <BulkSupplierLinkDialog ids={selIds} onClose={() => setSupplierLinkOpen(false)} onChanged={() => setReloadKey((key) => key + 1)} />}
+    {supplierLinkOpen && <BulkSupplierLinkDialog ids={selIds} onClose={() => setSupplierLinkOpen(false)} onChanged={() => { setSelIds([]); setReloadKey((key) => key + 1); }} />}
     <DataGrid<MscRow>
       columns={columns}
       fetcher={(q: DataGridQuery) => fetchMscPage(q, eff, shuffleSeed)}

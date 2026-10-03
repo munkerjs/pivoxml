@@ -7,12 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
 import type { FeedProductLinkHit, FeedSourceConflict } from "@velocity/db";
 import { getBulkSourceTargets, linkFeedSource, searchLinkableFeeds, searchReplacementFeeds, type BulkSourceTarget } from "./[id]/sourceActions";
-import { partitionSupplierLinkCandidates } from "@/lib/msc/supplierLinkCandidates";
+import { freezeBulkSupplierLinkSelection, partitionSupplierLinkCandidates } from "@/lib/msc/supplierLinkCandidates";
 
 type Row = BulkSourceTarget & { query: string; hits: FeedProductLinkHit[]; selectedId: string; state: "searching" | "ready" | "linked" | "error"; message?: string };
 type ConflictState = { row: Row; hit: FeedProductLinkHit; value: FeedSourceConflict };
 
 export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: string[]; onClose: () => void; onChanged: () => void }) {
+  // Grid'in yenilenmesi seçimi boşaltabilir; bu popup açıkken işlem kaynağı olarak başlangıç seçimini sabit tut.
+  const [targetIds] = React.useState(() => freezeBulkSupplierLinkSelection(ids));
   const [rows, setRows] = React.useState<Row[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
@@ -23,12 +25,18 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
   const [replacementId, setReplacementId] = React.useState("");
   const [searchingReplacement, setSearchingReplacement] = React.useState(false);
   const [resolutionBusy, setResolutionBusy] = React.useState(false);
+  const changedRef = React.useRef(false);
+  const closeDialog = () => {
+    if (busy || resolutionBusy) return;
+    if (changedRef.current) onChanged();
+    onClose();
+  };
 
   React.useEffect(() => {
     let alive = true;
     void (async () => {
       setLoading(true);
-      const result = await getBulkSourceTargets(ids);
+      const result = await getBulkSourceTargets(targetIds);
       if (!alive) return;
       if (!result.ok) { toast.error(result.error ?? "Ürünler alınamadı."); setRows([]); setLoading(false); return; }
       const targets = result.rows ?? [];
@@ -53,7 +61,7 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
       setLoading(false);
     })();
     return () => { alive = false; };
-  }, [ids]);
+  }, [targetIds]);
 
   const patchRow = (id: string, patch: Partial<Row>) => setRows((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row));
   const searchRow = async (row: Row, query: string) => {
@@ -75,6 +83,7 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
     const result = await linkFeedSource(row.id, hit.id, transferFromMscId, replacementFeedProductId, mergeDuplicate);
     if (result.conflict) { setConflict({ row, hit, value: result.conflict }); return "conflict" as const; }
     if (!result.ok) { patchRow(row.id, { state: "error", message: result.error ?? "Bağlama başarısız." }); return "error" as const; }
+    changedRef.current = true;
     patchRow(row.id, { state: "linked", message: result.mergedMscId ? "Manuel kart birleştirildi; yayınlar korundu." : "Kaynak bağlandı." });
     return "linked" as const;
   };
@@ -93,7 +102,6 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
     }
     setBusy(false);
     if (completed) toast.success(`${completed} doğrudan kaynak bağlama işlemi tamamlandı. Çakışmalı ürünleri ayrıca çözebilirsiniz.`);
-    onChanged();
   };
 
   const inspectConflict = async (row: Row, hit: FeedProductLinkHit) => {
@@ -107,7 +115,7 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
     setResolutionBusy(true);
     const result = await linkOne(conflict.row, conflict.hit, conflict.value.mscId, merge ? undefined : replacementId, merge);
     setResolutionBusy(false);
-    if (result === "linked") { setConflict(null); onChanged(); }
+    if (result === "linked") setConflict(null);
     else if (result === "error") toast.error("Kaynak bağlanamadı; ürünün durumunu yenileyip kontrol edin.");
   };
 
@@ -125,7 +133,7 @@ export function BulkSupplierLinkDialog({ ids, onClose, onChanged }: { ids: strin
   }, [conflict]);
 
   return <>
-    <Modal open onClose={() => !busy && !resolutionBusy && onClose()} title={`Toplu Tedarikçiye Bağla · ${ids.length} seçili ürün`} className="max-w-6xl">
+    <Modal open onClose={closeDialog} title={`Toplu Tedarikçiye Bağla · ${targetIds.length} seçili ürün`} className="max-w-6xl">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 p-3">
           <div className="text-sm"><p className="font-medium">Eşleşen kaynaklar SKU/barkodla hazırlandı</p><p className="text-muted-foreground">Boşta olan kaynakları topluca bağlayın; başka karta bağlı kaynaklarda kart birleştirme veya kaynak değiştirme adımını ürün bazında tamamlayın.</p></div>

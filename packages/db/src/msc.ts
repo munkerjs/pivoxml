@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, sql, type SQL } from "drizzle-orm";
-import { withTenant, getDb } from "./client";
+import { withTenant, getDb, type Database } from "./client";
 import * as schema from "./schema";
+import { mscSalePriceExpression, type MscPriceFilterRule } from "./msc-sale-price-filter";
 
 /**
  * Başarılı senkron sonrası: bu feed'in MSC'lerini kaynak feed ürününden günceller.
@@ -806,6 +807,23 @@ export interface MscFilters {
 }
 export interface MscFacets { brands: string[]; currencies: string[]; units: string[]; vats: string[]; suppliers: { id: string; name: string }[]; feeds: { id: string; name: string; supplierId: string }[]; channels: { id: string; name: string; type: string }[]; priceBounds: { min: number; max: number } }
 
+async function globalSalePriceRules(tx: Database): Promise<MscPriceFilterRule[]> {
+  const ruleTable = schema.pricingRules;
+  const rows = await tx.select().from(ruleTable)
+    .where(and(eq(ruleTable.isActive, true), sql`cardinality(${ruleTable.channelIds}) = 0`))
+    .orderBy(asc(ruleTable.priority), asc(ruleTable.createdAt));
+  if (!rows.length) return [];
+  const conditions = await tx.select().from(schema.pricingRuleConditions)
+    .where(inArray(schema.pricingRuleConditions.ruleId, rows.map((row) => row.id)));
+  const grouped = new Map<string, MscPriceFilterRule["conditions"]>();
+  for (const condition of conditions) {
+    const list = grouped.get(condition.ruleId) ?? [];
+    list.push({ field: condition.field, operator: condition.operator, value: condition.value });
+    grouped.set(condition.ruleId, list);
+  }
+  return rows.map((row) => ({ priority: row.priority, conditionLogic: row.conditionLogic, effectType: row.effectType, effectValue: row.effectValue, conditions: grouped.get(row.id) ?? [] }));
+}
+
 export interface SuspiciousMscCounts { noVat: number; noImages: number; noCategory: number; noBarcode: number }
 /** Şüpheli Ürünler raporu sekme sayaçları — çöptekiler hariç, tek sorgu. */
 export async function suspiciousMscCounts(tenantId: string): Promise<SuspiciousMscCounts> {
@@ -825,6 +843,7 @@ export async function suspiciousMscCounts(tenantId: string): Promise<SuspiciousM
 export async function getMscFacets(tenantId: string): Promise<MscFacets> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards, sup = schema.suppliers;
+    const salePrice = mscSalePriceExpression(c, await globalSalePriceRules(tx));
     // NOT: vatRate numeric — SQL'de `<> ''` yapılırsa '' numeric'e çevrilmeye çalışılıp hata verir.
     // Bu yüzden yalnız NULL'ları SQL'de eleyip boşları JS'te filtreliyoruz (metin + sayısal kolon için ortak).
     const distinct = async (col: typeof c.brand): Promise<string[]> => {
@@ -837,7 +856,7 @@ export async function getMscFacets(tenantId: string): Promise<MscFacets> {
       // Ürünü olan feed'ler (tedarikçiye göre filtrelemek için supplierId da gelir).
       tx.selectDistinct({ id: schema.supplierFeeds.id, name: schema.supplierFeeds.name, supplierId: schema.supplierFeeds.supplierId }).from(c).innerJoin(schema.supplierFeeds, eq(schema.supplierFeeds.id, c.feedId)).orderBy(asc(schema.supplierFeeds.name)),
       tx.select({ id: schema.channels.id, name: schema.channels.name, type: schema.channels.type }).from(schema.channels).where(eq(schema.channels.status, true)).orderBy(asc(schema.channels.name)),
-      tx.execute(sql`select coalesce(min(list_price),0) as lo, coalesce(max(list_price),0) as hi from master_stock_cards where deleted_at is null and list_price is not null`),
+      tx.execute(sql`select coalesce(min(${salePrice}),0) as lo, coalesce(max(${salePrice}),0) as hi from master_stock_cards where deleted_at is null`),
     ]);
     const bRows = (bounds as unknown as { rows?: unknown[] }).rows ?? (bounds as unknown as unknown[]);
     const b = (bRows as Record<string, unknown>[])[0] ?? {};
@@ -858,7 +877,7 @@ export interface MscPageQuery {
 }
 /** İşlem Bekleyenler/Yayınlanan liste WHERE koşulları — sayfalı liste + "tümünü seç" (id) sorgusu
  *  AYNI filtre mantığını paylaşsın diye TEK yer. ($c = master_stock_cards). */
-function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?: string): SQL[] {
+function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?: string, priceRules: MscPriceFilterRule[] = []): SQL[] {
   // "Satışta" = aktif bir kanalda yayında: site (woo_product_id dolu) VEYA pazaryeri/smartstore
   // (external_sku dolu + status=published — taslaklar sayılmaz). Korelasyon referansı açıkça
   // master_stock_cards.id (alt-sorguda niteliksiz "id" ambiguous olur).
@@ -880,8 +899,11 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.unit) conds.push(eq(c.unit, f.unit));
   if (f.vat) conds.push(eq(c.vatRate, f.vat));
   if (f.supplierId) conds.push(eq(c.supplierId, f.supplierId));
-  if (f.priceMin != null) conds.push(sql`${c.listPrice}::numeric >= ${f.priceMin}`);
-  if (f.priceMax != null) conds.push(sql`${c.listPrice}::numeric <= ${f.priceMax}`);
+  if (f.priceMin != null || f.priceMax != null) {
+    const salePrice = mscSalePriceExpression(c, priceRules);
+    if (f.priceMin != null) conds.push(sql`${salePrice} >= ${f.priceMin}`);
+    if (f.priceMax != null) conds.push(sql`${salePrice} <= ${f.priceMax}`);
+  }
   if (f.stockMin != null) conds.push(sql`${c.stock} >= ${f.stockMin}`);
   if (f.stockMax != null) conds.push(sql`${c.stock} <= ${f.stockMax}`);
   if (f.noImages) conds.push(sql`jsonb_array_length(${c.images}) = 0`);
@@ -930,7 +952,8 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
 export async function listAllMscIds(tenantId: string, filters?: MscFilters, search?: string, opts?: { excludeIds?: string[]; limit?: number }): Promise<string[]> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    const conds = mscWhereConds(c, filters ?? {}, search);
+    const needsSalePrice = filters?.priceMin != null || filters?.priceMax != null;
+    const conds = mscWhereConds(c, filters ?? {}, search, needsSalePrice ? await globalSalePriceRules(tx) : []);
     if (opts?.excludeIds?.length) conds.push(sql`${c.id} not in (${sql.join(opts.excludeIds.map((i) => sql`${i}::uuid`), sql`, `)})`);
     const rows = await tx.select({ id: c.id }).from(c).where(and(...conds)).limit(opts?.limit ?? 100_000);
     return rows.map((r) => r.id);
@@ -941,7 +964,8 @@ export async function listAllMscIds(tenantId: string, filters?: MscFilters, sear
 export async function countAllMscIds(tenantId: string, filters?: MscFilters, search?: string, excludeIds?: string[]): Promise<number> {
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
-    const conds = mscWhereConds(c, filters ?? {}, search);
+    const needsSalePrice = filters?.priceMin != null || filters?.priceMax != null;
+    const conds = mscWhereConds(c, filters ?? {}, search, needsSalePrice ? await globalSalePriceRules(tx) : []);
     if (excludeIds?.length) conds.push(sql`${c.id} not in (${sql.join(excludeIds.map((i) => sql`${i}::uuid`), sql`, `)})`);
     const [{ value }] = await tx.select({ value: count() }).from(c).where(and(...conds));
     return Number(value);
@@ -952,7 +976,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
   return withTenant(tenantId, async (tx) => {
     const c = schema.masterStockCards;
     const PUB_LIVE = sql`(mp.woo_product_id is not null or (mp.external_sku is not null and mp.status = 'published'))`;
-    const conds = mscWhereConds(c, q.filters ?? {}, q.search);
+    const needsSalePrice = q.filters?.priceMin != null || q.filters?.priceMax != null;
+    const conds = mscWhereConds(c, q.filters ?? {}, q.search, needsSalePrice ? await globalSalePriceRules(tx) : []);
     const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
     const SORT = { name: c.name, sku: c.sku, brand: c.brand, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt } as const;
