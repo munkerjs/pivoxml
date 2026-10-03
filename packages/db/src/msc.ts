@@ -1193,44 +1193,77 @@ export async function bulkSetMscFields(tenantId: string, mscIds: string[], updat
  *  Kullanıcının kâr marjı (marginValue/Type), adı, açıklamaları, görselleri korunur. */
 export interface FeedSourceConflict {
   mscId: string; name: string; sku: string | null; barcode: string | null; listPrice: string | null; stock: number;
-  publications: { channelName: string; status: string; live: boolean }[];
+  publications: { channelId: string; channelName: string; status: string; live: boolean }[];
+  target: { mscId: string; name: string; sku: string | null; barcode: string | null; listPrice: string | null; stock: number; manual: boolean; publications: { channelId: string; channelName: string; status: string; live: boolean }[] };
+  merge: { eligible: boolean; reason?: string; overlappingChannels: string[] };
 }
 
-export async function linkMscToFeedProduct(tenantId: string, mscId: string, feedProductId: string, transferFromMscId?: string, replacementFeedProductId?: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null; conflict?: FeedSourceConflict; previousOwnerId?: string | null }> {
+export async function linkMscToFeedProduct(tenantId: string, mscId: string, feedProductId: string, transferFromMscId?: string, replacementFeedProductId?: string, mergeDuplicate = false): Promise<{ ok: boolean; error?: string; listPrice?: string | null; conflict?: FeedSourceConflict; previousOwnerId?: string | null; mergedMscId?: string }> {
   try {
    return await withTenant(tenantId, async (tx) => {
     const fp = schema.feedProducts, sf = schema.supplierFeeds, sup = schema.suppliers, msc = schema.masterStockCards;
     // Aynı feed ürününü eşzamanlı iki işlem bağlamasın: önce kaynak satırını kilitle, sonra mevcut sahibi bul.
     const [p] = await tx.select().from(fp).where(eq(fp.id, feedProductId)).limit(1).for("update");
     if (!p) return { ok: false, error: "Feed ürünü bulunamadı." };
-    const [mcard] = await tx.select({ id: msc.id }).from(msc).where(eq(msc.id, mscId)).limit(1).for("update");
+    const [mcard] = await tx.select({ id: msc.id, name: msc.name, sku: msc.sku, barcode: msc.barcode, feedId: msc.feedId, supplierId: msc.supplierId, sourceFeedProductId: msc.sourceFeedProductId, listPrice: msc.listPrice, stock: msc.stock })
+      .from(msc).where(and(eq(msc.id, mscId), eq(msc.tenantId, tenantId))).limit(1).for("update");
     if (!mcard) return { ok: false, error: "Ürün bulunamadı." };
     let previousOwnerId: string | null = null;
     const [owner] = await tx.select({ id: msc.id, name: msc.name, sku: msc.sku, barcode: msc.barcode, listPrice: msc.listPrice, stock: msc.stock })
       .from(msc).where(and(eq(msc.tenantId, tenantId), eq(msc.sourceFeedProductId, feedProductId))).limit(1).for("update");
     if (owner && owner.id !== mscId) {
-      const pubs = await tx.select({ channelName: schema.channels.name, channelActive: schema.channels.status, status: schema.mscPublications.status,
+      const pubs = await tx.select({ channelId: schema.mscPublications.channelId, channelName: schema.channels.name, channelActive: schema.channels.status, status: schema.mscPublications.status,
         wooProductId: schema.mscPublications.wooProductId, externalSku: schema.mscPublications.externalSku })
         .from(schema.mscPublications).innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
         .where(eq(schema.mscPublications.mscId, owner.id));
+      const targetPubs = await tx.select({ channelId: schema.mscPublications.channelId, channelName: schema.channels.name, channelActive: schema.channels.status, status: schema.mscPublications.status,
+        wooProductId: schema.mscPublications.wooProductId, externalSku: schema.mscPublications.externalSku })
+        .from(schema.mscPublications).innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
+        .where(eq(schema.mscPublications.mscId, mscId));
+      const [shopSource] = await tx.select({ id: schema.supplierProducts.id }).from(schema.supplierProducts)
+        .where(and(eq(schema.supplierProducts.tenantId, tenantId), eq(schema.supplierProducts.mscId, mscId), eq(schema.supplierProducts.status, "linked"))).limit(1);
+      const [ownerShopSource] = await tx.select({ id: schema.supplierProducts.id }).from(schema.supplierProducts)
+        .where(and(eq(schema.supplierProducts.tenantId, tenantId), eq(schema.supplierProducts.mscId, owner.id), eq(schema.supplierProducts.status, "linked"))).limit(1);
+      const targetPubChannelIds = new Set(targetPubs.map((pub) => pub.channelId));
+      const overlappingChannels = pubs.filter((pub) => targetPubChannelIds.has(pub.channelId)).map((pub) => pub.channelName);
+      const sameProduct = Boolean(
+        (mcard.sku && owner.sku && mcard.sku.trim().toLocaleLowerCase() === owner.sku.trim().toLocaleLowerCase()) ||
+        (mcard.barcode && owner.barcode && mcard.barcode.trim() === owner.barcode.trim()),
+      );
+      const manualTarget = !mcard.feedId && !mcard.sourceFeedProductId && !mcard.supplierId && !shopSource;
+      const mergeReason = !manualTarget ? "Bu kart tamamen manuel değil; kaynak birleştirme akışı yalnız manuel yayınlanmış kartlar için kullanılabilir." :
+        ownerShopSource ? "Kaynağın mevcut kartında ayrıca bağlı bir dükkân tedarikçisi var; bu ilişkiyi kaybetmemek için otomatik birleştirme durduruldu." :
+        !sameProduct ? "SKU veya barkod aynı olmadığı için ürün kartlarının aynı ürüne ait olduğu doğrulanamıyor." :
+        !targetPubs.length ? "Manuel kartta aktarılacak bir yayın kaydı bulunamadı." :
+        overlappingChannels.length ? "İki kartta da yayın bulunan site(ler) var: " + [...new Set(overlappingChannels)].join(", ") + ". Çift yayını yanlışlıkla ezmemek için otomatik birleştirme durduruldu." : undefined;
       const conflict: FeedSourceConflict = {
         mscId: owner.id, name: owner.name, sku: owner.sku, barcode: owner.barcode, listPrice: owner.listPrice, stock: owner.stock,
         publications: pubs.map((pub) => ({ channelName: pub.channelName, status: pub.status,
-          live: pub.channelActive && (pub.wooProductId != null || (pub.externalSku != null && pub.status === "published")) })),
+          channelId: pub.channelId, live: pub.channelActive && (pub.wooProductId != null || (pub.externalSku != null && pub.status === "published")) })),
+        target: { mscId: mcard.id, name: mcard.name, sku: mcard.sku, barcode: mcard.barcode, listPrice: mcard.listPrice, stock: mcard.stock,
+          manual: manualTarget,
+          publications: targetPubs.map((pub) => ({ channelId: pub.channelId, channelName: pub.channelName, status: pub.status,
+            live: pub.channelActive && (pub.wooProductId != null || (pub.externalSku != null && pub.status === "published")) })) },
+        merge: { eligible: !mergeReason, reason: mergeReason, overlappingChannels: [...new Set(overlappingChannels)] },
       };
       if (transferFromMscId !== owner.id) return { ok: false, conflict };
-      if (!replacementFeedProductId) return { ok: false, error: "Eski ürün yetim kalmasın diye önce ona yeni bir tedarikçi kaynağı seçin." };
-      previousOwnerId = owner.id;
+      if (mergeDuplicate) {
+        if (mergeReason) return { ok: false, error: mergeReason };
+        previousOwnerId = owner.id;
+      } else {
+        if (!replacementFeedProductId) return { ok: false, error: "Eski ürün yetim kalmasın diye önce ona yeni bir tedarikçi kaynağı seçin." };
+        previousOwnerId = owner.id;
+      }
     } else if (transferFromMscId && transferFromMscId !== mscId) {
       return { ok: false, error: "Kaynağın mevcut sahibi değişmiş. Listeyi yenileyip yeniden deneyin." };
     }
-    const replacement = previousOwnerId ? await (async () => {
+    const replacement = previousOwnerId && !mergeDuplicate ? await (async () => {
       const [row] = await tx.select().from(fp).where(eq(fp.id, replacementFeedProductId!)).limit(1).for("update");
       if (!row || row.removedAt) return null;
       const [linked] = await tx.select({ id: msc.id }).from(msc).where(eq(msc.sourceFeedProductId, row.id)).limit(1);
       return linked ? null : row;
     })() : null;
-    if (previousOwnerId && !replacement) return { ok: false, error: "Seçilen yeni kaynak artık uygun değil (silinmiş veya başka ürüne bağlanmış). Başka bir kaynağı arayın." };
+    if (previousOwnerId && !mergeDuplicate && !replacement) return { ok: false, error: "Seçilen yeni kaynak artık uygun değil (silinmiş veya başka ürüne bağlanmış). Başka bir kaynağı arayın." };
     const sourceFields = async (source: typeof p) => {
       const [sourceFeed] = await tx.select({ supplierId: sf.supplierId, margin: sf.defaultProfitMargin, discountsEnabled: sf.discountsEnabled }).from(sf).where(eq(sf.id, source.feedId)).limit(1);
       const sourceSupplierId = sourceFeed?.supplierId ?? source.supplierId ?? null;
@@ -1258,13 +1291,19 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
     if ("error" in targetSource) return { ok: false, error: targetSource.error };
     const oldSource = replacement ? await sourceFields(replacement) : null;
     if (oldSource && "error" in oldSource) return { ok: false, error: oldSource.error };
-    if (previousOwnerId && oldSource && !("error" in oldSource)) {
+    if (previousOwnerId && mergeDuplicate) {
+      // Manuel kart hedefte kalır; çakışmayan site yayınları hedef karta taşınır.
+      // Eski kaynak kartı kaynak bağları temizlenerek geri alınabilir çöp kutusuna alınır.
+      await tx.update(schema.mscPublications).set({ mscId }).where(eq(schema.mscPublications.mscId, previousOwnerId));
+      await tx.update(msc).set({ feedId: null, supplierId: null, sourceFeedProductId: null, deletedAt: new Date(), deletedFromSite: false, updatedAt: new Date() })
+        .where(and(eq(msc.id, previousOwnerId), eq(msc.sourceFeedProductId, feedProductId)));
+    } else if (previousOwnerId && oldSource && !("error" in oldSource)) {
       await tx.update(msc).set(oldSource.fields).where(and(eq(msc.id, previousOwnerId), eq(msc.sourceFeedProductId, feedProductId)));
     }
     await tx.update(msc).set({
       ...targetSource.fields,
     }).where(eq(msc.id, mscId));
-    return { ok: true, listPrice: p.price, previousOwnerId };
+    return { ok: true, listPrice: p.price, previousOwnerId: mergeDuplicate ? null : previousOwnerId, mergedMscId: mergeDuplicate ? previousOwnerId ?? undefined : undefined };
    });
   } catch (e) {
     // En sık gerçek başarısızlık: bir feed ürünü aynı anda iki MSC'ye kaynak olamaz

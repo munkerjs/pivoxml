@@ -60,15 +60,15 @@ export async function searchReplacementFeeds(mscId: string, query: string): Prom
 }
 
 /** Seçilen feed ürününü bu MSC'ye kaynak olarak bağla + fiyatı feed'den tazele + yayınlı sitelere anında gönder. */
-export async function linkFeedSource(mscId: string, feedProductId: string, transferFromMscId?: string, replacementFeedProductId?: string): Promise<{ ok: boolean; error?: string; listPrice?: string | null; synced?: number; failed?: number; conflict?: FeedSourceConflict }> {
+export async function linkFeedSource(mscId: string, feedProductId: string, transferFromMscId?: string, replacementFeedProductId?: string, mergeDuplicate = false): Promise<{ ok: boolean; error?: string; listPrice?: string | null; synced?: number; failed?: number; conflict?: FeedSourceConflict; mergedMscId?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   try {
-    const r = await linkMscToFeedProduct(tid, mscId, feedProductId, transferFromMscId, replacementFeedProductId);
+    const r = await linkMscToFeedProduct(tid, mscId, feedProductId, transferFromMscId, replacementFeedProductId, mergeDuplicate);
     if (!r.ok) return r; // Çakışma varsa iki ürünün etkisi onay penceresinde özetlenir.
     // Fiyat feed'den tazelendi → yayınlı site/pazaryerlerine anında gönder (bundan sonraki güncellemeleri feed senkronu yapar).
     const syncs = await Promise.all([mscId, ...(r.previousOwnerId ? [r.previousOwnerId] : [])].map((id) => resyncPublishedFull(id).catch(() => ({ ok: false, updated: 0, failed: 0 }))));
-    return { ok: true, listPrice: r.listPrice, synced: syncs.reduce((sum, sync) => sum + sync.updated, 0), failed: syncs.reduce((sum, sync) => sum + sync.failed, 0) };
+    return { ok: true, listPrice: r.listPrice, synced: syncs.reduce((sum, sync) => sum + sync.updated, 0), failed: syncs.reduce((sum, sync) => sum + sync.failed, 0), mergedMscId: r.mergedMscId };
   } catch (e) {
     return { ok: false, error: (e as Error).message || "Bağlama başarısız." };
   }

@@ -56,6 +56,7 @@ function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void })
   const [replacementHits, setReplacementHits] = React.useState<FeedProductLinkHit[]>([]);
   const [replacementId, setReplacementId] = React.useState("");
   const [searchingReplacement, setSearchingReplacement] = React.useState(false);
+  const [showAlternativeSource, setShowAlternativeSource] = React.useState(false);
 
   const doSearch = React.useCallback(async (query: string) => {
     setSearching(true);
@@ -82,20 +83,25 @@ function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void })
     finally { setSearchingReplacement(false); }
   };
 
-  const link = async (h: FeedProductLinkHit, transferFromMscId?: string, replacementFeedProductId?: string) => {
+  const link = async (h: FeedProductLinkHit, transferFromMscId?: string, replacementFeedProductId?: string, mergeDuplicate = false) => {
     setLinkingId(h.id);
     try {
-      const r = await linkFeedSource(mscId, h.id, transferFromMscId, replacementFeedProductId);
+      const r = await linkFeedSource(mscId, h.id, transferFromMscId, replacementFeedProductId, mergeDuplicate);
       if (r.conflict) {
         setConflict({ hit: h, owner: r.conflict });
         const initialQuery = r.conflict.sku || r.conflict.barcode || "";
         setReplacementQuery(initialQuery);
-        await findReplacement(initialQuery);
+        setShowAlternativeSource(!r.conflict.merge.eligible);
+        setReplacementHits([]);
+        setReplacementId("");
+        if (!r.conflict.merge.eligible) await findReplacement(initialQuery);
         return;
       }
       if (!r.ok) { toast.error(r.error ?? "Bağlanamadı"); return; }
       const synced = r.synced ?? 0;
-      toast.success(`Kaynağa bağlandı · fiyat ${r.listPrice ?? "?"} tazelendi${synced ? ` · ${synced} yayın siteye gönderildi` : ""}${r.failed ? ` (${r.failed} hata)` : ""}.`);
+      toast.success(r.mergedMscId
+        ? `Manuel ürün birleştirildi · eski kart geri alınabilir çöp kutusuna taşındı${synced ? ` · ${synced} yayın güncellendi` : ""}${r.failed ? ` (${r.failed} hata)` : ""}.`
+        : `Kaynağa bağlandı · fiyat ${r.listPrice ?? "?"} tazelendi${synced ? ` · ${synced} yayın siteye gönderildi` : ""}${r.failed ? ` (${r.failed} hata)` : ""}.`);
       onLinked();
       router.refresh(); // fiyat/marj yeniden hesaplansın
       setConflict(null);
@@ -137,25 +143,35 @@ function LinkPanel({ mscId, onLinked }: { mscId: string; onLinked: () => void })
         </div>
       )}
 
-      <Modal open={!!conflict} onClose={() => linkingId === null && setConflict(null)} title="Tedarikçi kaynağı başka ürüne bağlı" className="max-w-xl">
+      <Modal open={!!conflict} onClose={() => linkingId === null && setConflict(null)} title="Ürün kaynağı ve yayınları" className="max-w-3xl">
         {conflict && <div className="space-y-4 text-sm">
           <div className="flex gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
-            <div><p className="font-semibold">Bu feed ürünü hâlihazırda başka bir ürün kartını güncelliyor.</p><p className="mt-1 text-muted-foreground">Eski kartı yetim bırakmamak için önce ona bağlanacak yeni, şu anda kullanılmayan bir tedarikçi kaynağı seçin. Aktarım ancak iki ürünün de yeni kaynağı hazır olduğunda yapılır.</p></div>
+            <div><p className="font-semibold">Bu tedarikçi kaynağı başka bir ürün kartına bağlı.</p><p className="mt-1 text-muted-foreground">Aşağıdaki yayınları ve kaynakları karşılaştırın. Aynı ürüne ait manuel ve tedarikçili kartlar güvenli biçimde birleştirilebilir; eski kayıt geri alınabilir çöp kutusunda kalır.</p></div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-md border p-3"><p className="mb-1 text-xs font-medium uppercase text-muted-foreground">Mevcut ürün</p><p className="font-semibold">{conflict.owner.name || "—"}</p><p className="text-muted-foreground">SKU: {conflict.owner.sku || "—"} · Fiyat: {conflict.owner.listPrice ?? "—"} · Stok: {conflict.owner.stock}</p><a className="mt-1 inline-block text-primary underline underline-offset-2" href={`/msc/${conflict.owner.mscId}`} target="_blank" rel="noreferrer">Ürün kartını aç</a>
-              {conflict.owner.publications.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Kanal kayıtları: {conflict.owner.publications.map((p) => `${p.channelName}${p.live ? " (yayında)" : ""}`).join(", ")}</p>}
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="rounded-md border p-3"><p className="mb-1 text-xs font-medium uppercase text-muted-foreground">Şu anki ürün · {conflict.owner.target.manual ? "Manuel" : "Kaynaklı"}</p><p className="font-semibold">{conflict.owner.target.name || "—"}</p><p className="text-muted-foreground">SKU: {conflict.owner.target.sku || "—"} · Barkod: {conflict.owner.target.barcode || "—"} · Fiyat: {conflict.owner.target.listPrice ?? "—"} · Stok: {conflict.owner.target.stock}</p><a className="mt-1 inline-block text-primary underline underline-offset-2" href={`/msc/${conflict.owner.target.mscId}`} target="_blank" rel="noreferrer">Ürün kartını aç</a>
+              <p className="mt-2 text-xs text-muted-foreground">Yayınları: {conflict.owner.target.publications.length ? conflict.owner.target.publications.map((p) => `${p.channelName}${p.live ? " (yayında)" : ""}`).join(", ") : "yok"}</p>
             </div>
-            <div className="rounded-md border p-3"><p className="mb-1 text-xs font-medium uppercase text-muted-foreground">Bu karta bağlanacak kaynak</p><p className="font-semibold">{conflict.hit.name}</p><p className="text-muted-foreground">SKU: {conflict.hit.sku || "—"} · Feed fiyatı: {conflict.hit.price ?? "—"} {conflict.hit.currency ?? ""}</p></div>
+            <div className="rounded-md border p-3"><p className="mb-1 text-xs font-medium uppercase text-muted-foreground">Kaynağın mevcut kartı</p><p className="font-semibold">{conflict.owner.name || "—"}</p><p className="text-muted-foreground">SKU: {conflict.owner.sku || "—"} · Barkod: {conflict.owner.barcode || "—"} · Fiyat: {conflict.owner.listPrice ?? "—"} · Stok: {conflict.owner.stock}</p><a className="mt-1 inline-block text-primary underline underline-offset-2" href={`/msc/${conflict.owner.mscId}`} target="_blank" rel="noreferrer">Ürün kartını aç</a>
+              <p className="mt-2 text-xs text-muted-foreground">Yayınları: {conflict.owner.publications.length ? conflict.owner.publications.map((p) => `${p.channelName}${p.live ? " (yayında)" : ""}`).join(", ") : "yok"}</p>
+            </div>
+            <div className="rounded-md border p-3"><p className="mb-1 text-xs font-medium uppercase text-muted-foreground">Seçilen tedarikçi kaynağı</p><p className="font-semibold">{conflict.hit.name}</p><p className="text-muted-foreground">Tedarikçi: {conflict.hit.supplierName || "—"} · Feed: {conflict.hit.feedName || "—"}</p><p className="text-muted-foreground">SKU: {conflict.hit.sku || "—"} · Fiyat: {conflict.hit.price ?? "—"} {conflict.hit.currency ?? ""}</p></div>
           </div>
-          <div className="space-y-2 rounded-md border p-3">
+          {conflict.owner.merge.eligible && <div className="rounded-md border border-emerald-500/40 bg-emerald-500/5 p-3">
+            <p className="font-semibold text-emerald-800">Önerilen: manuel kartı tedarikçi kartıyla birleştir</p>
+            <p className="mt-1 text-muted-foreground">SKU/barkod eşleşiyor ve yayınlı siteler farklı. Manuel ürün kartı ana kart olarak kalır; mevcut yayın kayıtları bu karta taşınır, tedarikçi fiyatı/stoku bağlanır. Eski kaynak kartı yayınları taşındıktan sonra geri alınabilir çöp kutusuna alınır. Site ürünleri silinmez.</p>
+            <Button className="mt-3" onClick={() => link(conflict.hit, conflict.owner.mscId, undefined, true)} disabled={linkingId !== null}>{linkingId ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Manuel kartı birleştir ve kaynağa bağla</Button>
+          </div>}
+          {!conflict.owner.merge.eligible && <p className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-amber-900">Otomatik birleştirme uygun değil: {conflict.owner.merge.reason}</p>}
+          {conflict.owner.merge.eligible && <Button type="button" variant="ghost" size="sm" onClick={() => setShowAlternativeSource((value) => !value)}>{showAlternativeSource ? "Alternatif kaynak seçimini gizle" : "Bu kartlar ayrı kalmalıysa alternatif kaynak seç"}</Button>}
+          {showAlternativeSource && <div className="space-y-2 rounded-md border p-3">
             <div><p className="font-medium">Eski ürün için yeni tedarikçi kaynağı</p><p className="text-xs text-muted-foreground">Bu seçim eski kartın fiyat ve stok güncellemelerini devralacağı kaynaktır. Başka bir ürüne bağlı kaynaklar listelenmez.</p></div>
             <div className="flex gap-2"><Input value={replacementQuery} onChange={(e) => setReplacementQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && findReplacement(replacementQuery)} placeholder="SKU / barkod / ürün adı" /><Button variant="outline" onClick={() => findReplacement(replacementQuery)} disabled={searchingReplacement}>{searchingReplacement ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />} Ara</Button></div>
             {replacementHits.length > 0 ? <div className="max-h-48 divide-y overflow-auto rounded border">{replacementHits.map((candidate) => <button type="button" key={candidate.id} onClick={() => setReplacementId(candidate.id)} className={`block w-full p-2 text-left text-sm hover:bg-muted ${replacementId === candidate.id ? "bg-primary/10 ring-1 ring-inset ring-primary" : ""}`}><span className="block truncate font-medium">{candidate.name}</span><span className="text-xs text-muted-foreground">{candidate.supplierName || "Tedarikçi yok"} · {candidate.feedName || "Feed"} · SKU {candidate.sku || "—"} · {candidate.price ?? "—"} {candidate.currency || ""}</span></button>)}</div> : <p className="text-xs text-muted-foreground">{searchingReplacement ? "Aranıyor…" : "Uygun kaynak bulunamadı. Eski ürün için kullanılmayan bir kaynağı arayın."}</p>}
-          </div>
-          <p className="text-muted-foreground">Onayda iki kaynak aynı işlemde değiştirilir; her iki ürün kartı da bağlı kalır ve yeni fiyat/stoklar varsa mevcut yayınlarına gönderilir. Mevcut yayınlar silinmez.</p>
-          <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setConflict(null)} disabled={linkingId !== null}>Vazgeç</Button><Button onClick={() => link(conflict.hit, conflict.owner.mscId, replacementId)} disabled={linkingId !== null || !replacementId}>{linkingId ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} İki kaynağı değiştir ve bağla</Button></div>
+          </div>}
+          {showAlternativeSource && <div className="flex justify-end"><Button onClick={() => link(conflict.hit, conflict.owner.mscId, replacementId)} disabled={linkingId !== null || !replacementId}>{linkingId ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />} Kaynakları değiştir</Button></div>}
+          <div className="flex justify-end"><Button variant="outline" onClick={() => setConflict(null)} disabled={linkingId !== null}>Vazgeç</Button></div>
         </div>}
       </Modal>
     </div>
