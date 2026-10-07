@@ -23,5 +23,5 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const { id, orderId } = await params;
   const channel = await getChannel(tid, id);
   if (!channel) notFound();
-  return <OrderDetail channelId={id} channelName={channel.name} orderId={Number(orderId)} />;
+  return <OrderDetail channelId={id} channelName={channel.name} storeUrl={channel.storeUrl} orderId={Number(orderId)} />;
 }

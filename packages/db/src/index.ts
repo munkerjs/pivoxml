@@ -97,7 +97,7 @@ export type { AuditRow, AuditChange, AuditEventInput, AuditPageQuery } from "./a
 export type { SubscriptionRow, CreateSubscriptionInput } from "./subscriptions";
 export { createOrder, getOrder, updateOrderStatus, listOrdersPage, listOrdersForTenant } from "./orders";
 export type { OrderRow, CreateOrderInput, OrdersPageQuery, TenantOrderRow } from "./orders";
-export { upsertOrders, listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, getOrdersByIds, setOrderPoolStatus, listChannelsForOrderSync, listOrderSyncChannels, orderProfitByChannel, orderProfitBySource, topProductsByProfit, listProductProfitPage, ORDER_DEAD_STATUSES } from "./order-pool";
+export { upsertOrders, listOrderPoolPage, orderAggregates, orderDailySeries, getOrderWithItems, getOrderFrozenItemCosts, getOrdersByIds, setOrderPoolStatus, listChannelsForOrderSync, listOrderSyncChannels, orderProfitByChannel, orderProfitBySource, topProductsByProfit, listProductProfitPage, ORDER_DEAD_STATUSES } from "./order-pool";
 export type { OrderSourceKind, OrderStatusKind, OrderItemInput, OrderUpsertInput, OrderPoolRow, OrderPoolItemRow, OrderPoolDetailRow, OrderPoolFilters, OrderDailyPoint, ProfitGroupRow, TopProductRow, ProductProfitRow, ProductProfitPage, InsertedOrder, UpsertOrdersResult } from "./order-pool";
 export { listOrderAutomations, getOrderAutomation, createOrderAutomation, updateOrderAutomation, setOrderAutomationEnabled, deleteOrderAutomation, listActiveAutomations, markAutomationFired } from "./order-automations";
 export type { OrderAutomationRow, AutomationInput, AutomationCondition, AutomationAction } from "./order-automations";

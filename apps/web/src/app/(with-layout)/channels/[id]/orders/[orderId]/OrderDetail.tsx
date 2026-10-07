@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, Send, RefreshCw } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, Send, RefreshCw, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -23,7 +23,7 @@ const STATUS: { v: string; l: string }[] = [
 ];
 const money = (v: string, cur: string) => `${v || "0"} ${cur}`;
 
-export function OrderDetail({ channelId, channelName, orderId }: { channelId: string; channelName: string; orderId: number }) {
+export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { channelId: string; channelName: string; storeUrl: string; orderId: number }) {
   const [order, setOrder] = React.useState<WooOrderDetail | null>(null);
   const [notes, setNotes] = React.useState<WooOrderNote[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -37,6 +37,8 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const [carriers, setCarriers] = React.useState<{ id: string; name: string; trackingUrlTemplate: string }[]>([]);
   const [costs, setCosts] = React.useState<Record<string, { costTry: number | null }>>({}); // havuz yedeği
   const [mscCost, setMscCost] = React.useState<{ byWoo: Record<number, number>; bySku: Record<string, number> }>({ byWoo: {}, bySku: {} });
+  // Sipariş anındaki birim tedarikçi maliyeti (sipariş havuzunda donmuş) — güncel kart maliyetinden önceliklidir.
+  const [frozen, setFrozen] = React.useState<{ recordedAt: string; items: { name: string; sku: string; unitCost: number | null }[] } | null>(null);
   const [mscIds, setMscIds] = React.useState<{ byWoo: Record<number, string>; bySku: Record<string, string> }>({ byWoo: {}, bySku: {} }); // ürün kartı detay linki
 
   const load = React.useCallback(async (initial = false) => {
@@ -56,11 +58,12 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
     const skus = [...new Set(items.map((li) => li.sku).filter(Boolean))];
     const pids = [...new Set(items.map((li) => li.productId).filter(Boolean))];
     if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {}); // yedek
+    if (items.length) fetchOrderFrozenCosts(channelId, orderId).then(setFrozen).catch(() => {});
     if (pids.length || skus.length) {
       fetchMscCostBasis(channelId, pids, skus).then(setMscCost).catch(() => {});
       fetchMscIdsForOrder(channelId, pids, skus).then(setMscIds).catch(() => {}); // ürün → detay linki
     }
-  }, [order, channelId]);
+  }, [order, channelId, orderId]);
 
   const mscIdFor = React.useCallback((productId: number, sku: string | null | undefined): string | undefined =>
     mscIds.byWoo[productId] ?? (sku ? mscIds.bySku[sku] : undefined), [mscIds]);
@@ -93,13 +96,31 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
   const o = order;
   // Ürün-bazlı kâr: satır satış (KDV hariç) − net maliyet × adet. Yalnız havuzda eşleşen + TRY siparişler.
   const isTRY = !o.currency || o.currency === "TRY";
+  // Donmuş maliyet eşleştirmesi: aynı SKU+ad birden fazla satırda olabilir → sırayla tüket.
+  const frozenByLine = new Map<number, number>();
+  if (frozen) {
+    const left = frozen.items.filter((f) => f.unitCost != null);
+    for (const li of o.lineItems) {
+      const i = left.findIndex((f) => f.sku === (li.sku ?? "") && f.name === li.name);
+      if (i >= 0) { frozenByLine.set(li.id, left[i].unitCost!); left.splice(i, 1); }
+    }
+  }
+  const unitCostOf = (li: (typeof o.lineItems)[number]): { unit: number; atOrder: boolean } | null => {
+    const f = frozenByLine.get(li.id);
+    if (f != null) return { unit: f, atOrder: true };
+    // Yedek: GÜNCEL maliyet — MSC (Woo id → SKU); yoksa havuz.
+    const c = mscCost.byWoo[li.productId] ?? (li.sku ? mscCost.bySku[li.sku] : undefined) ?? (li.sku ? costs[li.sku]?.costTry ?? undefined : undefined);
+    return c == null ? null : { unit: c, atOrder: false };
+  };
   const lineProfit = (li: (typeof o.lineItems)[number]): { cost: number; profit: number } | null => {
     if (!isTRY) return null;
-    // Öncelik: MSC (Woo id → SKU); yoksa havuz yedeği.
-    const c = mscCost.byWoo[li.productId] ?? (li.sku ? mscCost.bySku[li.sku] : undefined) ?? (li.sku ? costs[li.sku]?.costTry ?? undefined : undefined);
+    const c = unitCostOf(li);
     if (c == null) return null;
-    return { cost: c * li.quantity, profit: (parseFloat(li.total) || 0) - c * li.quantity };
+    return { cost: c.unit * li.quantity, profit: (parseFloat(li.total) || 0) - c.unit * li.quantity };
   };
+  // Woo satır "total" KDV hariç ve indirim sonrası tutardır → birim = total / adet.
+  const unitSale = (li: (typeof o.lineItems)[number]) => li.quantity > 0 ? (parseFloat(li.total) || 0) / li.quantity : 0;
+  const adminUrl = storeUrl ? `${storeUrl.replace(/\/+$/, "")}/wp-admin/post.php?post=${o.id}&action=edit` : null;
   const totalSale = o.lineItems.reduce((s, li) => s + (parseFloat(li.total) || 0), 0);
   const totalCost = o.lineItems.reduce((s, li) => s + (lineProfit(li)?.cost ?? 0), 0);
   const totalProfit = o.lineItems.reduce((s, li) => s + (lineProfit(li)?.profit ?? 0), 0);
@@ -118,6 +139,11 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
           <p className="text-sm text-muted-foreground">{channelName} · {o.date ? new Date(o.date).toLocaleString("tr-TR") : "—"}</p>
         </div>
         <div className="flex items-center gap-2">
+          {adminUrl && (
+            <Button asChild variant="outline" size="sm">
+              <a href={adminUrl} target="_blank" rel="noopener noreferrer" title="Siparişi WooCommerce yönetim panelinde yeni sekmede aç"><ExternalLink className="size-4" /> Sitede Aç</a>
+            </Button>
+          )}
           <Label className="text-sm">Durum</Label>
           <select className={sel + " w-40"} value={o.status} disabled={busy} onChange={(e) => { if (e.target.value === SHIPPED) setShip(true); else act(() => setOrderStatus(channelId, orderId, e.target.value), "Durum güncellendi"); }}>
             {STATUS.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}
@@ -134,11 +160,12 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
         </CardHeader>
         <CardContent className="p-0">
           <table className="w-full text-sm">
-            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2">Tutar</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
+            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2 text-right">Birim (KDV hariç)</th><th className="px-3 py-2 text-right">Tutar (KDV hariç)</th><th className="px-3 py-2 text-right" title="Tedarikçideki birim net maliyet (KDV hariç). Sipariş havuzuna düştüğü andaki değer; yoksa güncel kart maliyeti.">Birim Maliyet</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
             <tbody className="divide-y">
-              {o.lineItems.length === 0 && <tr><td colSpan={7} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
+              {o.lineItems.length === 0 && <tr><td colSpan={9} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
               {o.lineItems.map((li) => {
                 const p = lineProfit(li);
+                const uc = isTRY ? unitCostOf(li) : null;
                 return (
                 <tr key={li.id}>
                   <td className="max-w-[260px] truncate px-3 py-2 font-medium">
@@ -153,8 +180,12 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
                   <td className="px-3 py-2">
                     <QtyInput value={li.quantity} disabled={busy} onCommit={(q) => act(() => setOrderLineQty(channelId, orderId, li.id, q), "Adet güncellendi")} />
                   </td>
-                  <td className="px-3 py-2 tabular-nums">{money(li.total, o.currency)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground" title={p ? "Net maliyet × adet" : "Maliyet bulunamadı"}>{p ? tl(p.cost) : "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{money(unitSale(li).toFixed(2), o.currency)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{money(li.total, o.currency)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums" title={uc ? (uc.atOrder ? `Sipariş anındaki tedarikçi maliyeti (${frozen ? new Date(frozen.recordedAt).toLocaleString("tr-TR") : ""} kaydı)` : "Sipariş anı maliyeti kayıtlı değil — güncel kart maliyeti gösteriliyor") : "Maliyet bulunamadı"}>
+                    {uc ? <>{tl(uc.unit)}{!uc.atOrder && <span className="ml-1 text-[10px] text-amber-600">güncel</span>}</> : <span className="text-muted-foreground">—</span>}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums text-muted-foreground" title={p ? "Birim maliyet × adet" : "Maliyet bulunamadı"}>{p ? tl(p.cost) : "—"}</td>
                   <td className={`px-3 py-2 text-right tabular-nums font-medium ${p ? (p.profit < 0 ? "text-destructive" : "text-emerald-600") : ""}`}>{p ? `${p.profit > 0 ? "+" : ""}${tl(p.profit)}` : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => act(() => setOrderLineQty(channelId, orderId, li.id, 0), "Ürün çıkarıldı")}><Trash2 className="size-4 text-destructive" /></Button></td>
                 </tr>
@@ -165,7 +196,9 @@ export function OrderDetail({ channelId, channelName, orderId }: { channelId: st
               <tfoot className="border-t bg-muted/30 font-medium">
                 <tr>
                   <td className="px-3 py-2" colSpan={3}>Toplam</td>
-                  <td className="px-3 py-2 tabular-nums">{money(totalSale.toFixed(2), o.currency)}</td>
+                  <td className="px-3 py-2" />
+                  <td className="px-3 py-2 text-right tabular-nums">{money(totalSale.toFixed(2), o.currency)}</td>
+                  <td className="px-3 py-2" />
                   <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{anyProfit ? tl(totalCost) : "—"}</td>
                   <td className={`px-3 py-2 text-right tabular-nums ${anyProfit ? (totalProfit < 0 ? "text-destructive" : "text-emerald-600") : ""}`}>{anyProfit ? `${totalProfit > 0 ? "+" : ""}${tl(totalProfit)}` : "—"}</td>
                   <td className="px-3 py-2" />

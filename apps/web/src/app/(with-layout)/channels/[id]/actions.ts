@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, cleanupChannelDeletedPublications, countChannelPendingSync, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, cleanupChannelDeletedPublications, countChannelPendingSync, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, getOrderFrozenItemCosts, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
@@ -171,6 +171,17 @@ export async function fetchMscCostBasis(channelId: string, productIds: number[],
     for (const m of mscs) { if (m.sku) bySku[m.sku] = unitCost(m); }
     return { byWoo, bySku };
   } catch { return { byWoo: {}, bySku: {} }; }
+}
+
+/** Sipariş anındaki birim tedarikçi maliyetleri (sipariş havuzunda donmuş). Sipariş henüz havuza düşmediyse null. */
+export async function fetchOrderFrozenCosts(channelId: string, orderId: number): Promise<{ recordedAt: string; items: { name: string; sku: string; unitCost: number | null }[] } | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  try {
+    const r = await getOrderFrozenItemCosts(tid, channelId, String(orderId));
+    if (!r) return null;
+    return { recordedAt: r.syncedAt.toISOString(), items: r.items.map((i) => ({ name: i.productName ?? "", sku: i.sku ?? "", unitCost: i.unitCost == null ? null : Number(i.unitCost) })) };
+  } catch { return null; }
 }
 
 /** Sipariş kalemlerini ürün kartına (MSC) çözer → detay linki için. Woo ürün id (kanal yayını) → mscId, ayrıca SKU → mscId. */

@@ -60,6 +60,26 @@ export interface OrderPoolFilters {
 }
 const str = (n: number | null): string | null => (n == null ? null : String(n));
 
+type FrozenItem = { productName: string | null; sku: string | null; barcode: string | null; quantity: number; unitPrice: number | null; mscId: string | null; unitCost: number | null; lineProfit: number | null };
+/** Kalem maliyeti DONAR: senkron kalemleri silip yeniden yazar; daha önce maliyeti çözülmüş kalemin
+ *  birim maliyeti (sipariş anındaki tedarikçi maliyeti) korunur, güncel kart maliyetiyle EZİLMEZ.
+ *  Kâr, maliyetten doğrusal türediği için maliyet farkı kadar düzeltilir (adet/fiyat değişse de doğru kalır). */
+export function carryFrozenItemCosts<T extends FrozenItem>(previous: { productName: string | null; sku: string | null; barcode: string | null; quantity: number; unitPrice: string | null; mscId: string | null; unitCost: string | null; lineProfit: string | null }[], next: T[]): T[] {
+  const key = (x: { productName: string | null; sku: string | null; barcode: string | null }) => `${x.sku ?? ""}|${x.barcode ?? ""}|${x.productName ?? ""}`;
+  const pool = new Map<string, typeof previous>();
+  for (const p of previous) if (p.unitCost != null) pool.set(key(p), [...(pool.get(key(p)) ?? []), p]);
+  return next.map((it) => {
+    const old = pool.get(key(it))?.shift();
+    if (!old) return it;
+    const oldCost = Number(old.unitCost);
+    if (!Number.isFinite(oldCost)) return it;
+    let lineProfit: number | null;
+    if (it.unitCost != null && it.lineProfit != null) lineProfit = Math.round((it.lineProfit + (it.unitCost - oldCost) * it.quantity) * 100) / 100;
+    else lineProfit = old.lineProfit != null && old.quantity === it.quantity && Number(old.unitPrice) === it.unitPrice ? Number(old.lineProfit) : it.lineProfit;
+    return { ...it, unitCost: oldCost, mscId: it.mscId ?? old.mscId, lineProfit };
+  });
+}
+
 export interface InsertedOrder { id: string; source: OrderSourceKind; externalOrderNo: string; orderNumber: string | null; totalAmount: number | null; profitTotal: number | null; channelId: string | null }
 export interface UpsertOrdersResult { count: number; inserted: InsertedOrder[] }
 /** Senkron upsert: uniq (tenant,source,channel,externalOrderNo) anahtarıyla ekle/güncelle;
@@ -103,9 +123,12 @@ export async function upsertOrders(tenantId: string, rows: OrderUpsertInput[]): 
         },
       }).returning({ id: o.id, isNew: sql<boolean>`(xmax = 0)` });
       if (row.isNew) inserted.push({ id: row.id, source: r.source, externalOrderNo: r.externalOrderNo, orderNumber: r.orderNumber, totalAmount: r.totalAmount, profitTotal: r.profitTotal, channelId: r.channelId });
+      const previous = row.isNew ? [] : await tx.select({ productName: oi.productName, sku: oi.sku, barcode: oi.barcode, quantity: oi.quantity,
+        unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit }).from(oi).where(eq(oi.orderId, row.id));
+      const items = carryFrozenItemCosts(previous, r.items);
       await tx.delete(oi).where(eq(oi.orderId, row.id));
-      if (r.items.length) {
-        await tx.insert(oi).values(r.items.map((it) => ({
+      if (items.length) {
+        await tx.insert(oi).values(items.map((it) => ({
           tenantId, orderId: row.id, productName: it.productName, sku: it.sku, barcode: it.barcode,
           quantity: it.quantity, unitPrice: str(it.unitPrice), mscId: it.mscId,
           unitCost: str(it.unitCost), lineProfit: str(it.lineProfit),
@@ -437,6 +460,19 @@ export async function getOrderWithItems(tenantId: string, id: string): Promise<O
       mscName: m.name,
     }).from(oi).leftJoin(m, eq(m.id, oi.mscId)).where(eq(oi.orderId, id));
     return { ...(row as OrderPoolRow), shippingAddress: row.shippingAddress, note: row.note, items: items as OrderPoolItemRow[] };
+  });
+}
+
+/** Kanal + dış sipariş no ile havuzdaki DONMUŞ kalem maliyetleri (sipariş anındaki birim tedarikçi maliyeti). */
+export async function getOrderFrozenItemCosts(tenantId: string, channelId: string, externalOrderNo: string): Promise<{ syncedAt: Date; items: { productName: string | null; sku: string | null; quantity: number; unitCost: string | null }[] } | null> {
+  const o = schema.orders, oi = schema.orderItems;
+  return withTenant(tenantId, async (tx) => {
+    const [row] = await tx.select({ id: o.id, createdAt: o.createdAt }).from(o)
+      .where(and(eq(o.channelId, channelId), eq(o.externalOrderNo, externalOrderNo))).limit(1);
+    if (!row) return null;
+    const items = await tx.select({ productName: oi.productName, sku: oi.sku, quantity: oi.quantity, unitCost: oi.unitCost })
+      .from(oi).where(eq(oi.orderId, row.id));
+    return { syncedAt: row.createdAt, items };
   });
 }
 
