@@ -195,9 +195,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Tedarikçi kaynağı bağlama/birleştirme: `linkMscToFeedProduct` (msc.ts), `BulkSupplierLinkDialog`,
   `supplierRefreshFields.ts`. Birleştirmede MANUEL kart kalır, kaynak kart çöpe gider; yalnız `msc_publications` taşınır.
 
-- PivoSEO koruması (varsayılan KAPALI = pivoxml her şeyi yazar): kullanıcı Site > Ayarlar'dan kapatırsa ve sitede PivoSEO
-  Companion (`/wp-json/pivoseo/v1`) varsa MEVCUT ürünlerde yalnız fiyat/stok/ağırlık/ölçü yazılır (`lib/channels/pivoseo.ts`: `isPivoseoLocked` + `restrictForPivoseo`; publishOne/publishCore/seo-sync/inline edit).
-  Ayar: `settings.pivoseo.allowContent` (tanımsız/true = izinli, false = koruma). Woo ürününe YENİ yazma yolu eklersen bu kapıdan geçir.
+- PivoSEO koruması: sitede PivoSEO Companion (`/wp-json/pivoseo/v1`) varsa pivoxml MEVCUT ürünlerde yalnız Site > Ayarlar >
+  PivoSEO Companion'da işaretli alanları yazar (`settings.pivoseo.fields`; tanımsız = hepsi, varsayılan). `lib/channels/pivoseo.ts`
+  (`pivoseoAllowedFields` + `restrictForPivoseo`; publishOne/publishCore/seo-sync/inline edit), katalog `pivoseoFields.ts`.
+  Woo ürününe YENİ yazma yolu eklersen bu kapıdan geçir.
+- Devralma (Site > Devralma): "Devralınabilir" sayısı ile grid filtresi aynı SQL (`ADOPT_CANDIDATE`, channel-reconcile.ts).
 
 ## WordPress eklentisi sürümleme
 

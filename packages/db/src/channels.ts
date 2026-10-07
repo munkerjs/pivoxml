@@ -43,9 +43,9 @@ export interface ChannelSettings {
   /** Fiyat/stok senkron performans ayarları (Site>Ayarlar). batchSize: /products/batch başına ürün (Woo max 100).
    *  maxPerMin: dakikada gönderilecek EN FAZLA ürün (0/boş = sınırsız) — zorlanan siteyi korumak için throttle. */
   sync?: { batchSize?: number; maxPerMin?: number };
-  /** PivoSEO Companion: sitede kuruluysa ürün içeriği (ad/açıklama/meta/görsel…) PivoSEO'nundur; pivoxml mevcut
-   *  ürünlerde yalnız fiyat/stok/ağırlık/ölçü yazar — YALNIZ allowContent=false ise (varsayılan/tanımsız = her şeyi yazar). */
-  pivoseo?: { detected?: boolean; checkedAt?: string; allowContent?: boolean };
+  /** PivoSEO Companion: sitede kuruluysa pivoxml MEVCUT ürünlerde yalnız `fields` içindeki alanları yazar; seçilmeyenler
+   *  PivoSEO'ya kalır. fields tanımsız = tüm alanlar (varsayılan). allowContent=false = eski ayar (yalnız ticari alanlar). */
+  pivoseo?: { detected?: boolean; checkedAt?: string; allowContent?: boolean; fields?: string[] };
 }
 
 export interface ChannelRow {

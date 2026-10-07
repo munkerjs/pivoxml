@@ -4,7 +4,7 @@ import * as schema from "./schema";
 import { bulkCreateMscFromProducts } from "./msc";
 import type { MscRow } from "./msc";
 import { isMarketplaceType } from "./channels";
-import { RECONCILE_SUSPICIOUS_MARGIN, RECONCILE_NAME_SIM_MIN } from "./channel-reconcile";
+import { ADOPT_SUSP, ADOPT_NEEDS_REVIEW, ADOPT_ADOPTABLE, ADOPT_CANDIDATE } from "./channel-reconcile";
 
 /**
  * MAĞAZA DEVRALMA — FAZ 2 (BAĞLAMA). Siteye SIFIR yazım: yalnız bizim DB'de MSC + yayın bağı kurar.
@@ -34,11 +34,8 @@ type Row = { id: string; sku: string; wooId: number; wooPrice: string | null; ch
 const rowsOf = (r: unknown): Record<string, unknown>[] =>
   ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Record<string, unknown>[];
 
-const SUSP = sql`(margin_pct > ${RECONCILE_SUSPICIOUS_MARGIN} or coalesce(cost_try, 0) <= 0.01)`;
-// İnceleme gerektiren (otomatik devralınmaz): düşük isim benzerliği VEYA çoklu-kaynak SKU (çözülmemiş).
-const NEEDS_REVIEW = sql`(coalesce(name_sim, 1) < ${RECONCILE_NAME_SIM_MIN} or supplier_count > 1)`;
-// Reddedilmemiş + (kullanıcı doğruladı VEYA temiz otomatik).
-const ADOPTABLE = sql`match_status <> 'rejected' and (match_status = 'confirmed' or (not ${SUSP} and not ${NEEDS_REVIEW}))`;
+// Koşullar channel-reconcile'da tek yerde tanımlı (grid "Devralınabilir" filtresi ile sayı aynı kümeyi görsün).
+const SUSP = ADOPT_SUSP, NEEDS_REVIEW = ADOPT_NEEDS_REVIEW, ADOPTABLE = ADOPT_ADOPTABLE;
 
 // Drizzle sql şablonu JS dizisini tuple'a açar → any(array[...]) kurmak gerekir.
 const uuidArr = (v: string[]) => sql`array[${sql.join(v.map((x) => sql`${x}::uuid`), sql`, `)}]`;
@@ -380,7 +377,7 @@ export async function getAdoptStats(tenantId: string, channelId: string): Promis
     const r = rowsOf(await tx.execute(sql`
       select
         count(*) filter (where adopted_msc_id is not null)::int as adopted,
-        count(*) filter (where matched and adopted_msc_id is null and sku <> '' and ${ADOPTABLE})::int as candidates,
+        count(*) filter (where ${ADOPT_CANDIDATE})::int as candidates,
         count(*) filter (where matched and adopted_msc_id is null and sku <> '' and match_status = 'auto' and ${SUSP})::int as suspicious,
         count(*) filter (where matched and adopted_msc_id is null and sku <> '' and match_status = 'auto' and not ${SUSP} and ${NEEDS_REVIEW})::int as needs_review,
         count(*) filter (where match_status = 'rejected')::int as rejected

@@ -43,7 +43,8 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
 }
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { presetTrackingTemplate } from "@/lib/shipping-carriers/presets";
-import { isPivoseoLocked, forgetPivoseo } from "@/lib/channels/pivoseo";
+import { pivoseoAllowedFields, forgetPivoseo } from "@/lib/channels/pivoseo";
+import { PIVOSEO_ALL_FIELDS, PIVOSEO_SAFE_FIELDS } from "@/lib/channels/pivoseoFields";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
@@ -518,8 +519,9 @@ export async function updateSiteProduct(channelId: string, productId: number, pa
     }
     if (patch.name != null || patch.categoryIds != null) {
       const tid = await currentTenantId();
-      if (tid && await isPivoseoLocked(tid, channelId))
-        return { ok: false, error: "Bu sitede PivoSEO Companion kurulu; ürün adı/kategorisi PivoSEO'nun. Değiştirmek için Site > Ayarlar'dan içerik izni verin." };
+      const allowed = tid ? await pivoseoAllowedFields(tid, channelId) : null;
+      if (allowed && ((patch.name != null && !allowed.includes("name")) || (patch.categoryIds != null && !allowed.includes("category"))))
+        return { ok: false, error: "Bu sitede PivoSEO Companion kurulu ve ürün adı/kategorisi PivoSEO'ya bırakılmış. Site > Ayarlar > PivoSEO Companion'dan alan seçimini değiştirin." };
     }
     const body: Record<string, unknown> = {};
     if (patch.name != null) body.name = patch.name;
@@ -550,22 +552,26 @@ export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "
   return { ok: true };
 }
 
-/** Site detayı > Ayarlar: PivoSEO Companion durumu. refresh=true → siteyi şimdi yoklar. */
-export async function getSitePivoseoStatus(channelId: string, refresh = false): Promise<{ ok: boolean; detected?: boolean | null; checkedAt?: string | null; allowContent?: boolean; locked?: boolean; error?: string }> {
+/** Site detayı > Ayarlar: PivoSEO Companion durumu + pivoxml'in yazmaya devam edeceği alanlar. refresh=true → siteyi şimdi yoklar. */
+export async function getSitePivoseoStatus(channelId: string, refresh = false): Promise<{ ok: boolean; detected?: boolean | null; checkedAt?: string | null; fields?: string[]; restricted?: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
-  const locked = await isPivoseoLocked(tid, channelId, { refresh });
+  const allowed = await pivoseoAllowedFields(tid, channelId, { refresh });
   const p = (await getChannel(tid, channelId))?.settings?.pivoseo;
-  return { ok: true, detected: p?.detected ?? null, checkedAt: p?.checkedAt ?? null, allowContent: p?.allowContent !== false, locked };
+  // Gösterilecek seçim: kayıtlı liste; yoksa eski allowContent=false → ticari alanlar; yoksa hepsi (varsayılan).
+  const fields = Array.isArray(p?.fields) ? p.fields : p?.allowContent === false ? PIVOSEO_SAFE_FIELDS : PIVOSEO_ALL_FIELDS;
+  return { ok: true, detected: p?.detected ?? null, checkedAt: p?.checkedAt ?? null, fields, restricted: allowed != null };
 }
 
-/** PivoSEO kuruluyken de pivoxml ürün içeriğini (ad/açıklama/meta/görsel…) güncelleyebilsin mi? Varsayılan: evet. */
-export async function setSitePivoseoAllowContent(channelId: string, allow: boolean): Promise<{ ok: boolean; error?: string }> {
+/** PivoSEO kuruluyken pivoxml'in mevcut ürünlerde güncellemeye devam edeceği alanları kaydeder (seçilmeyenler PivoSEO'nun). */
+export async function setSitePivoseoFields(channelId: string, fields: string[]): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   const ch = await getChannel(tid, channelId);
   if (!ch) return { ok: false, error: "Kanal bulunamadı." };
-  await setChannelSettings(tid, channelId, { pivoseo: { allowContent: !!allow } });
+  const clean = PIVOSEO_ALL_FIELDS.filter((f) => Array.isArray(fields) && fields.includes(f));
+  // allowContent: eski tek-anahtar ayarı alan listesiyle değiştirildi → temizle (tanımsız).
+  await setChannelSettings(tid, channelId, { pivoseo: { fields: clean, allowContent: undefined } });
   forgetPivoseo(tid, channelId);
   return { ok: true };
 }

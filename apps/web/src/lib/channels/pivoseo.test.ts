@@ -4,56 +4,62 @@ const db = vi.hoisted(() => ({ getChannel: vi.fn(), getChannelCredentials: vi.fn
 const probe = vi.hoisted(() => vi.fn());
 vi.mock("@velocity/db", () => db);
 vi.mock("../woo/client", () => ({ probePivoseo: probe }));
-import { restrictForPivoseo, pivoseoLockedBySettings, isPivoseoLocked, forgetPivoseo } from "./pivoseo";
+import { restrictForPivoseo, pivoseoAllowedBySettings, pivoseoAllowedFields, forgetPivoseo } from "./pivoseo";
+import { PIVOSEO_ALL_FIELDS, PIVOSEO_SAFE_FIELDS } from "./pivoseoFields";
 
 describe("restrictForPivoseo", () => {
-  it("kilitsizken alanlara dokunmaz", () => {
-    expect(restrictForPivoseo(null, false)).toBeNull();
-    expect(restrictForPivoseo(["name", "price"], false)).toEqual(["name", "price"]);
+  it("kısıt yoksa alanlara dokunmaz", () => {
+    expect(restrictForPivoseo(null, null)).toBeNull();
+    expect(restrictForPivoseo(["name", "price"], null)).toEqual(["name", "price"]);
   });
-  it("kilitliyken null (hepsi) yalnız ticari alanlara iner", () => {
-    expect(restrictForPivoseo(null, true)).toEqual(["price", "stock", "dimensions", "weight"]);
+  it("null (hepsi) yalnız izinli alanlara iner", () => {
+    expect(restrictForPivoseo(null, ["price", "name"])).toEqual(["price", "name"]);
   });
-  it("kilitliyken içerik alanları düşer, seçilmemiş ticari alan eklenmez", () => {
-    expect(restrictForPivoseo(["name", "longDescription", "metaTitle", "images", "price"], true)).toEqual(["price"]);
-  });
-});
-
-describe("pivoseoLockedBySettings", () => {
-  it("varsayılan izinli; yalnız tespit + izin AÇIKÇA kapalı → kilitli", () => {
-    expect(pivoseoLockedBySettings({ pivoseo: { detected: true } })).toBe(false);
-    expect(pivoseoLockedBySettings({ pivoseo: { detected: true, allowContent: false } })).toBe(true);
-    expect(pivoseoLockedBySettings({ pivoseo: { detected: false, allowContent: false } })).toBe(false);
-    expect(pivoseoLockedBySettings({ pivoseo: { detected: true, allowContent: true } })).toBe(false);
-    expect(pivoseoLockedBySettings({ pivoseo: { detected: false } })).toBe(false);
-    expect(pivoseoLockedBySettings({})).toBe(false);
+  it("seçili yayın alanlarıyla izinli alanların kesişimi; izinli ama yayında seçilmemiş alan eklenmez", () => {
+    expect(restrictForPivoseo(["name", "longDescription", "price"], ["price", "stock", "longDescription"])).toEqual(["longDescription", "price"]);
   });
 });
 
-describe("isPivoseoLocked", () => {
+describe("pivoseoAllowedBySettings", () => {
+  it("PivoSEO yoksa ya da varsayılan (alan listesi yok) → kısıt yok", () => {
+    expect(pivoseoAllowedBySettings({})).toBeNull();
+    expect(pivoseoAllowedBySettings({ pivoseo: { detected: true } })).toBeNull();
+    expect(pivoseoAllowedBySettings({ pivoseo: { detected: false, fields: ["price"] } })).toBeNull();
+  });
+  it("seçili alanlar uygulanır; tüm alanlar seçiliyse kısıt yok", () => {
+    expect(pivoseoAllowedBySettings({ pivoseo: { detected: true, fields: ["price", "stock"] } })).toEqual(["price", "stock"]);
+    expect(pivoseoAllowedBySettings({ pivoseo: { detected: true, fields: [...PIVOSEO_ALL_FIELDS] } })).toBeNull();
+    expect(pivoseoAllowedBySettings({ pivoseo: { detected: true, fields: [] } })).toEqual([]);
+  });
+  it("eski allowContent=false ayarı → yalnız ticari alanlar", () => {
+    expect(pivoseoAllowedBySettings({ pivoseo: { detected: true, allowContent: false } })).toEqual(PIVOSEO_SAFE_FIELDS);
+  });
+});
+
+describe("pivoseoAllowedFields", () => {
   beforeEach(() => { vi.clearAllMocks(); forgetPivoseo("t", "c"); db.getChannelCredentials.mockResolvedValue({ storeUrl: "https://x.test" }); db.setChannelSettings.mockResolvedValue(undefined); });
   const channel = (pivoseo?: object) => ({ type: "woocommerce", settings: pivoseo ? { pivoseo } : {} });
 
-  it("hiç kontrol edilmemişse siteyi yoklar ve sonucu kaydeder", async () => {
-    db.getChannel.mockResolvedValue(channel({ allowContent: false }));
+  it("hiç kontrol edilmemişse siteyi yoklar, sonucu kaydeder ve seçimi uygular", async () => {
+    db.getChannel.mockResolvedValue(channel({ fields: ["price"] }));
     probe.mockResolvedValue(true);
-    expect(await isPivoseoLocked("t", "c")).toBe(true);
+    expect(await pivoseoAllowedFields("t", "c")).toEqual(["price"]);
     expect(db.setChannelSettings).toHaveBeenCalledWith("t", "c", { pivoseo: expect.objectContaining({ detected: true }) });
   });
-  it("taze sonuç varsa siteyi yoklamaz; izin verilmişse kilitsiz", async () => {
-    db.getChannel.mockResolvedValue(channel({ detected: true, allowContent: true, checkedAt: new Date().toISOString() }));
-    expect(await isPivoseoLocked("t", "c")).toBe(false);
+  it("taze sonuç varsa siteyi yoklamaz", async () => {
+    db.getChannel.mockResolvedValue(channel({ detected: true, fields: ["price"], checkedAt: new Date().toISOString() }));
+    expect(await pivoseoAllowedFields("t", "c")).toEqual(["price"]);
     expect(probe).not.toHaveBeenCalled();
   });
-  it("yoklama belirsizse eski tespit korunur (kilit düşmez)", async () => {
-    db.getChannel.mockResolvedValue(channel({ detected: true, allowContent: false, checkedAt: "2020-01-01T00:00:00Z" }));
+  it("yoklama belirsizse eski tespit korunur (kısıt düşmez)", async () => {
+    db.getChannel.mockResolvedValue(channel({ detected: true, fields: ["stock"], checkedAt: "2020-01-01T00:00:00Z" }));
     probe.mockResolvedValue(null);
-    expect(await isPivoseoLocked("t", "c")).toBe(true);
+    expect(await pivoseoAllowedFields("t", "c")).toEqual(["stock"]);
     expect(db.setChannelSettings).not.toHaveBeenCalled();
   });
-  it("WooCommerce olmayan kanal kilitlenmez", async () => {
-    db.getChannel.mockResolvedValue({ type: "smartstore", settings: {} });
-    expect(await isPivoseoLocked("t", "c")).toBe(false);
+  it("WooCommerce olmayan kanal kısıtlanmaz", async () => {
+    db.getChannel.mockResolvedValue({ type: "smartstore", settings: { pivoseo: { detected: true, fields: [] } } });
+    expect(await pivoseoAllowedFields("t", "c")).toBeNull();
     expect(probe).not.toHaveBeenCalled();
   });
 });

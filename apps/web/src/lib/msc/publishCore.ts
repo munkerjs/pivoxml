@@ -3,7 +3,7 @@ import { applyExcelOffer, excelOfferMeta, requireExcelOfferSupport } from "../ex
 import { describeSyncValues } from "../syncMonitor/changes";
 import type { MonitorRunItem } from "../syncMonitor/state";
 import { SyncObservation } from "../syncMonitor/telemetry";
-import { isPivoseoLocked, restrictForPivoseo } from "../channels/pivoseo";
+import { pivoseoAllowedFields, restrictForPivoseo } from "../channels/pivoseo";
 // MSC yayın/senkron ortak çekirdeği — OTURUMDAN BAĞIMSIZ (tid parametreyle gelir).
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
@@ -239,9 +239,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
     const excel = c.type === "woocommerce" ? applyExcelOffer(msc, await getExcelOfferForPublication(tid, mscId, pub.channelId), pub.manualStock ?? 0) : null;
     if (excel) msc = excel.msc;
-    // PivoSEO Companion kurulu sitede içerik alanları (ad/açıklama/meta/görsel) senkronla GİTMEZ (site izni yoksa).
-    const uf = c.type === "woocommerce" && pub.wooProductId && await isPivoseoLocked(tid, pub.channelId)
-      ? restrictForPivoseo(pub.updateFields, true) : pub.updateFields;
+    // PivoSEO Companion kurulu sitede yalnız site ayarında seçili alanlar senkronla gider (varsayılan: hepsi).
+    const pivoseoAllowed = c.type === "woocommerce" && pub.wooProductId ? await pivoseoAllowedFields(tid, pub.channelId) : null;
+    const uf = restrictForPivoseo(pub.updateFields, pivoseoAllowed);
     const wantPrice = !!excel?.managed || !Array.isArray(uf) || uf.includes("price");
     const wantStock = !!excel?.managed || !Array.isArray(uf) || uf.includes("stock");
     // Ek Nakliye Ücreti (SmartStore AdditionalShippingCharge) AYRI kapı: fiyattan bağımsız, YALNIZ açıkça

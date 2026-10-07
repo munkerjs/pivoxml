@@ -26,7 +26,7 @@ export interface ReconcileItemRow {
   nameSim: string | null; matchStatus: string; chosenFeedProductId: string | null;
 }
 export interface ReconcileQuery { pageIndex: number; pageSize: number; search?: string; sort?: { id: string; desc: boolean } }
-export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyNeedsReview?: boolean; onlyRejected?: boolean; channelId?: string }
+export interface ReconcileFilter { onlyMatched?: boolean; onlySiteOnly?: boolean; onlyLoss?: boolean; onlyLowMargin?: boolean; onlySuspicious?: boolean; onlyAdopted?: boolean; onlyNameMismatch?: boolean; onlyMultiSource?: boolean; onlyNeedsReview?: boolean; onlyRejected?: boolean; onlyAdoptable?: boolean; channelId?: string }
 
 /** Bir kanalın eski tarama satırlarını sil (yeni taramadan önce). */
 export async function clearReconcileItems(tenantId: string, channelId: string): Promise<void> {
@@ -190,6 +190,15 @@ const SORT_COL: Record<string, any> = {
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+// Devralma kümeleri (channel_reconcile_items kolonlarıyla, tek tablo). channel-adopt sayıları ve grid filtresi ORTAK kullanır.
+export const ADOPT_SUSP = sql`(margin_pct > ${RECONCILE_SUSPICIOUS_MARGIN} or coalesce(cost_try, 0) <= 0.01)`;
+// İnceleme gerektiren (otomatik devralınmaz): düşük isim benzerliği VEYA çoklu-kaynak SKU (çözülmemiş).
+export const ADOPT_NEEDS_REVIEW = sql`(coalesce(name_sim, 1) < ${RECONCILE_NAME_SIM_MIN} or supplier_count > 1)`;
+// Reddedilmemiş + (kullanıcı doğruladı VEYA temiz otomatik).
+export const ADOPT_ADOPTABLE = sql`match_status <> 'rejected' and (match_status = 'confirmed' or (not ${ADOPT_SUSP} and not ${ADOPT_NEEDS_REVIEW}))`;
+/** "Devralınabilir" = "Tümünü Devral"ın alacağı satırlar: eşleşmiş, devralınmamış, SKU'lu, güvenli. */
+export const ADOPT_CANDIDATE = sql`matched and adopted_msc_id is null and sku <> '' and ${ADOPT_ADOPTABLE}`;
+
 function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: ReconcileFilter) {
   const c = schema.channelReconcileItems;
   const conds = base ? [base] : [];
@@ -209,6 +218,7 @@ function buildWhere(base: ReturnType<typeof and>, search?: string, filter?: Reco
     and not (coalesce(${c.marginPct},0) > ${RECONCILE_SUSPICIOUS_MARGIN} or coalesce(${c.costTry},0) <= 0.01)
     and (coalesce(${c.nameSim}, 1) < ${RECONCILE_NAME_SIM_MIN} or ${c.supplierCount} > 1)`);
   if (filter?.onlyRejected) conds.push(eq(c.matchStatus, "rejected"));
+  if (filter?.onlyAdoptable) conds.push(ADOPT_CANDIDATE);
   return conds.length ? and(...conds) : undefined;
 }
 

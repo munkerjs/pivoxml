@@ -18,7 +18,7 @@ import { MatchResolveModal } from "./MatchResolveModal";
 
 const tl = (v: string | number | null | undefined) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 }); };
 const pct = (v: string | number | null) => { const n = v == null ? NaN : Number(v); return isNaN(n) ? "—" : `%${n.toFixed(1)}`; };
-type Filt = "all" | "matched" | "siteonly" | "needsreview" | "suspicious" | "lowmargin" | "loss" | "adopted";
+type Filt = "all" | "adoptable" | "matched" | "siteonly" | "needsreview" | "suspicious" | "lowmargin" | "loss" | "adopted";
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return <div className="rounded-lg border bg-card px-4 py-3"><div className="text-xs text-muted-foreground">{label}</div><div className={`text-2xl font-bold tabular-nums ${tone ?? ""}`}>{value}</div></div>;
@@ -31,6 +31,9 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const [fetched, setFetched] = React.useState(0);
   const [filt, setFilt] = React.useState<Filt>("all");
   const [reloadKey, setReloadKey] = React.useState(0);
+  const filterBarRef = React.useRef<HTMLDivElement>(null);
+  // Üstteki sayılara tıklayınca ilgili kümeyi aşağıdaki gridde aç ve oraya kaydır.
+  const showFilt = (f: Filt) => { setFilt(f); setReloadKey((k) => k + 1); filterBarRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const cancelRef = React.useRef(false);
   const [adopt, setAdopt] = React.useState<AdoptStats | null>(null);
   const [adopting, setAdopting] = React.useState(false);
@@ -132,7 +135,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
   const fetcher = React.useCallback((q: DataGridQuery) => fetchReconcileGrid(channelId, q, {
     onlyMatched: filt === "matched", onlySiteOnly: filt === "siteonly", onlyAdopted: filt === "adopted",
     onlyLowMargin: filt === "lowmargin", onlyLoss: filt === "loss",
-    onlyNeedsReview: filt === "needsreview", onlySuspicious: filt === "suspicious",
+    onlyNeedsReview: filt === "needsreview", onlySuspicious: filt === "suspicious", onlyAdoptable: filt === "adoptable",
   }), [channelId, filt]);
 
   const columns = React.useMemo<ColumnDef<ReconcileItemRow, unknown>[]>(() => [
@@ -166,7 +169,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
       : <span className="text-xs text-muted-foreground">—</span> },
   ], []);
 
-  const filters = (["all", "matched", "siteonly", "needsreview", "suspicious", "lowmargin", "loss", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", matched: "Eşleşen", siteonly: "Havuzda Yok", needsreview: "İnceleme Gerekli", suspicious: "Şüpheli", lowmargin: "Kârsız / Düşük", loss: "Zararına", adopted: "Devralınan" }[k] }));
+  const filters = (["all", "adoptable", "matched", "siteonly", "needsreview", "suspicious", "lowmargin", "loss", "adopted"] as Filt[]).map((k) => ({ k, label: { all: "Tümü", adoptable: "Devralınabilir", matched: "Eşleşen", siteonly: "Havuzda Yok", needsreview: "İnceleme Gerekli", suspicious: "Şüpheli", lowmargin: "Kârsız / Düşük", loss: "Zararına", adopted: "Devralınan" }[k] }));
   const brandOpts: SelectOption[] = (catalog?.brands ?? []).map((i) => ({ value: i.value, label: i.value }));
   const unitOpts: SelectOption[] = (catalog?.units ?? []).map((i) => ({ value: i.value, label: i.value }));
   const vatOpts: SelectOption[] = (catalog?.vats ?? []).map((i) => ({ value: i.value, label: `%${i.value}` }));
@@ -227,9 +230,9 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
                 <>
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
                     <span>Devralındı: <strong className="text-emerald-600">{adopt.adopted.toLocaleString("tr-TR")}</strong></span>
-                    <span>Devralınabilir: <strong>{adopt.candidates.toLocaleString("tr-TR")}</strong></span>
-                    {adopt.needsReview > 0 && <span className="text-amber-600" title="Düşük isim benzerliği veya birden çok tedarikçi — otomatik devralınmaz. Aşağıdaki 'İnceleme' filtresinden seçip 'Seçilenleri Devral' ile alabilirsin.">İnceleme gerekli: <strong>{adopt.needsReview.toLocaleString("tr-TR")}</strong></span>}
-                    {adopt.suspiciousExcluded > 0 && <span className="text-destructive" title="Şüpheli marj (>%500) veya maliyet ≈ 0 — otomatik devralınmaz; 'Şüpheli' filtresinden inceleyin.">Şüpheli: <strong>{adopt.suspiciousExcluded.toLocaleString("tr-TR")}</strong></span>}
+                    <button type="button" className="hover:underline" title="Devralınabilir ürünleri aşağıda listele" onClick={() => showFilt("adoptable")}>Devralınabilir: <strong>{adopt.candidates.toLocaleString("tr-TR")}</strong></button>
+                    {adopt.needsReview > 0 && <button type="button" className="text-amber-600 hover:underline" title="Düşük isim benzerliği veya birden çok tedarikçi — otomatik devralınmaz. Tıkla, aşağıda listelensin; seçip 'Seçilenleri Devral' ile alabilirsin." onClick={() => showFilt("needsreview")}>İnceleme gerekli: <strong>{adopt.needsReview.toLocaleString("tr-TR")}</strong></button>}
+                    {adopt.suspiciousExcluded > 0 && <button type="button" className="text-destructive hover:underline" title="Şüpheli marj (>%500) veya maliyet ≈ 0 — otomatik devralınmaz. Tıkla, aşağıda listelensin." onClick={() => showFilt("suspicious")}>Şüpheli: <strong>{adopt.suspiciousExcluded.toLocaleString("tr-TR")}</strong></button>}
                     {adopt.rejected > 0 && <span className="text-muted-foreground">Reddedilen: <strong>{adopt.rejected.toLocaleString("tr-TR")}</strong></span>}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">&quot;Devralınabilir&quot; yalnız güvenli otomatik eşleşmeleri sayar. Riskli eşleşmeler (inceleme/şüpheli) elle seçilip devralınır. Havuzda karşılığı olmayan ürünler ise aşağıdaki <strong>Havuzda Yok</strong> filtresinden &quot;Manuel&apos;e Al&quot; ile alınır.</p>
@@ -265,7 +268,7 @@ export function ReconcileTab({ channelId }: { channelId: string }) {
 
       {showGrid && (
         <>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div ref={filterBarRef} className="flex flex-wrap items-center gap-1.5 scroll-mt-4">
             {filters.map((f) => <Button key={f.k} size="sm" variant={filt === f.k ? "secondary" : "ghost"} onClick={() => { setFilt(f.k); setReloadKey((k) => k + 1); }}>{f.label}</Button>)}
           </div>
           {filt === "siteonly" && (
