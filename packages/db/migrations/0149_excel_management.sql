@@ -24,7 +24,10 @@ DO $$ DECLARE t text; BEGIN
  EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY',t);
  EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I',t);
  EXECUTE format('CREATE POLICY tenant_isolation ON %I USING (tenant_id = NULLIF(current_setting(''app.current_tenant_id'', true), '''')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting(''app.current_tenant_id'', true), '''')::uuid)',t);
- EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO velocity_app',t);
+ -- Rol, temiz kurulumda rls/0000_rls.sql ile migration'lardan SONRA oluşur → koşullu (diğer migration'larla aynı).
+ IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='velocity_app') THEN
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO velocity_app',t);
+ END IF;
  END LOOP;
 END $$;
 

@@ -1332,6 +1332,14 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
     await tx.update(msc).set({
       ...targetSource.fields,
     }).where(eq(msc.id, mscId));
+    // Fiyat/stok değişti → yayınları AYNI transaction'da senkron kuyruğuna işaretle. Çağıran anında resync dener;
+    // bağlantı commit ile resync arasında koparsa drain cron'u yine gönderir (site eski fiyatta kalmaz).
+    const touched = [mscId, ...(previousOwnerId && !mergeDuplicate && oldSource ? [previousOwnerId] : [])];
+    await tx.execute(sql`
+      update msc_publications p set pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now()
+      where p.msc_id = any(${`{${touched.join(",")}}`}::uuid[]) and p.status <> 'removed'
+        and (p.woo_product_id is not null or coalesce(p.external_sku, '') <> '')
+    `);
     return { ok: true, listPrice: p.price, previousOwnerId: mergeDuplicate ? null : previousOwnerId, mergedMscId: mergeDuplicate ? previousOwnerId ?? undefined : undefined };
    });
   } catch (e) {

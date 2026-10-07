@@ -199,9 +199,23 @@ async function sendMessage(
       const result = await answerAssistant({
         cfg,
         attachments: [
+          // Önceki turların METİN ekleri takip soruları için korunur (sohbet başına 40k karakterle sınırlı).
+          // GÖRSELLER (base64, sohbet başına 6 MB'a kadar) yalnız ilk paylaşıldığı turda gönderilir;
+          // her yeni turun 3 çağrısında tekrar göndermek maliyeti katlıyordu. Yorumu önceki yanıtta durur.
           ...(raw?.turns
             .filter(t => t.id !== turn.turnId)
-            .flatMap(t => t.context?.attachments ?? []) ?? []),
+            .flatMap(t => t.context?.attachments ?? [])
+            .map(a =>
+              a.base64
+                ? {
+                    ...a,
+                    base64: undefined,
+                    text:
+                      a.text ||
+                      "(Önceki mesajda paylaşılan görsel; içeriği önceki yanıtta yorumlandı. Yeniden incelenmesi gerekiyorsa kullanıcıdan tekrar eklemesini iste.)",
+                  }
+                : a
+            ) ?? []),
           ...attachments,
         ],
         question: input.message.trim(),

@@ -1,6 +1,6 @@
 "use server";
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getChannel, setChannelSettings } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
@@ -8,7 +8,9 @@ import { revalidatePath } from "next/cache";
 import { normalizeChannelLogo } from "@/lib/channels/logo";
 export async function saveChannelLogo(channelId: string, form: FormData) {
   const tid = await currentTenantId();
-  if (!tid || !(await getChannel(tid, channelId))) return { ok: false as const, error: "Site bulunamadı veya yetkiniz yok." };
+  const channel = tid ? await getChannel(tid, channelId) : null;
+  if (!tid || !channel) return { ok: false as const, error: "Site bulunamadı veya yetkiniz yok." };
+  const oldLogo = (channel.settings as { panelIdentity?: { logoUrl?: string | null } } | null)?.panelIdentity?.logoUrl ?? null;
   try {
     let logoUrl: string | null = null;
     if (form.get("remove") !== "yes") {
@@ -23,6 +25,10 @@ export async function saveChannelLogo(channelId: string, form: FormData) {
       logoUrl = `/uploads/${name}`;
     }
     await setChannelSettings(tid, channelId, { panelIdentity: { logoUrl } });
+    // Eski logo dosyasını temizle (yalnız bizim ürettiğimiz isim deseni; path traversal'a kapalı).
+    const oldName = oldLogo?.match(/^\/uploads\/(channel-logo-[0-9a-f-]{36}\.png)$/)?.[1];
+    if (oldName && oldLogo !== logoUrl)
+      await unlink(path.join(process.cwd(), "public", "uploads", oldName)).catch(() => {});
     revalidatePath(`/channels/${channelId}`);
     revalidatePath("/channels/orders");
     return { ok: true as const, logoUrl };

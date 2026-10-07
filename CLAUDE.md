@@ -87,10 +87,10 @@ pnpm install
 
 - **Tip kontrolü** (en sık kullanılan doğrulama):
   ```bash
-  pnpm --filter @velocity/web exec tsc --noEmit   # BASELINE = 31 hata
-  pnpm --filter @velocity/db  exec tsc --noEmit   # BASELINE = 7 hata
+  pnpm --filter @velocity/web exec tsc --noEmit   # BASELINE = 27 hata (2026-10-04)
+  pnpm --filter @velocity/db  exec tsc --noEmit   # BASELINE = 5 hata (2026-10-04)
   ```
-  **ÖNEMLİ**: Bu iki paketin BİLİNEN baseline hata sayıları vardır (web **31**, db **7**). Değişikliğinden sonra
+  **ÖNEMLİ**: Bu iki paketin BİLİNEN baseline hata sayıları vardır (web **27**, db **5**). Değişikliğinden sonra
   sayının ARTMADIĞINI doğrula (`... 2>&1 | grep -c "error TS"`). Sıfır değil, baseline hedeflenir. (Baseline değerleri
   zamanla değişebilir; ölç ve teyit et.)
 - **Test**: `pnpm test` (turbo) veya nokta atışı: `pnpm --filter @velocity/web exec vitest run <path>`.
@@ -129,10 +129,12 @@ Deploy worker'ı yeniden başlatır (`maxStalledCount: 0` → **çalışan işle
 **Her deploy'dan ÖNCE aktif işleri kontrol et** ve sıfır olduğundan emin ol:
 
 ```bash
-# prod Redis (host/erişim sahibinden alınır; aşağı bak)
-for q in bull:feed-runs:active bull:manual-sync-runs:active bull:bulk-publish-runs:active; do
-  printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "$q"; done
+# prod Redis (host/erişim sahibinden alınır; aşağı bak). TÜM BullMQ kuyrukları:
+for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-assistant-runs \
+         blog-generate scrape-runs ai-visibility-runs; do
+  printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "bull:$q:active"; done
 ```
+Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).
 
 Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarırken de push etme.
 
@@ -175,6 +177,30 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Dışa Aktar (XML): `src/app/(with-layout)/tools/export/*` + `src/lib/exportFeeds/*` + `export-feeds.ts` (db).
 - Kanal/site detayı: `src/app/(with-layout)/channels/[id]/*` (REST API yük paneli, senkron sırası, taksonomi, blog…).
 - Worker cron'ları: `apps/web/worker/index.ts` (feed zamanlama, site-drain her 5 dk, abonelik mailleri, AI görünürlük…).
+- Feed "fiyatlar KDV dahil": `supplier_feeds.prices_include_vat` → `parseFeedPrice`/`applyFinance` (feeds-pipeline).
+- Toplu SEO Editörü: `/marketing/seo-editor` + `src/lib/seo/*` + `seo_plans/items/calls/templates`; onaylı plan
+  donar, worker `seo-content-runs` kuyruğu, bütçe+kota rezervasyonu (advisory lock).
+- "Fiyat Sorunuz" (stok ≤0): `master_stock_cards.ask_price_when_out_of_stock` → Woo meta `_vst_ask_price_*` (eklenti ≥0.53).
+- Fiyat kuralı site ayırma/toplu düzenleme: `pricing-rule-site-split.ts` (optimistic `expectedUpdatedAt`).
+- Bağlantısız site ürünleri (bağla/doğrulamalı sil): site detayı `?tab=orphans`, `lib/msc/orphanSiteOps.ts`.
+  `unpublishFromChannel` artık silme sonrası yeniden okuyup doğruluyor; doğrulanamazsa bağı korur.
+- Manuel stok defteri (siparişle düşüm): `manual-stock.ts`, `order_manual_stock_ledger`, `/reports/manual-stock`.
+- Senkron takip paneli: `/dashboard/synchronization` (`sync-monitor.ts`, Redis canlı veri 24s).
+- Pivo Asistan (salt-okunur, tenant AI anahtarı): `/dashboard/assistant`, `lib/assistant/*`, `assistant-tools.ts`.
+  Pazarlama/Growth asistanı: `/dashboard/assistant/marketing`, `lib/growth/*`, `growth.ts` (eklenti `/growth/*` REST,
+  WP Application Password; yayın yalnız kullanıcı onayıyla). AI kotası (`maxAiRequestsPerMonth`) SEO+asistan ortak.
+- Excel teklif yönetimi: `/msc/excel`, `lib/excelManagement/*`, `excel-management.ts`; MSC'ye YAZMAZ, yayında katman
+  (`applyExcelOffer`), kota/güvenlik stoğu, eklenti `excel_offers_v1`.
+- Site-bazlı toplu kaldırma: `/msc` → `BulkRemoveDialog` (tarayıcı döngüsü, 5'erli parti).
+- Tedarikçi kaynağı bağlama/birleştirme: `linkMscToFeedProduct` (msc.ts), `BulkSupplierLinkDialog`,
+  `supplierRefreshFields.ts`. Birleştirmede MANUEL kart kalır, kaynak kart çöpe gider; yalnız `msc_publications` taşınır.
+
+## WordPress eklentisi sürümleme
+
+Sürüm 3 yerde birlikte artırılır: `wordpress/velocity-storefront/velocity-storefront.php` (`Version:`), `readme.txt`
+(`Stable tag`), `apps/web/src/lib/storefront/theme.ts` (`VELOCITY_PLUGIN_VERSION`). `bash wordpress/velocity-storefront/build.sh`
+zip'i `apps/web/public/wp/` altına yazar (commit'lenir; tek zip kalır). Panel deploy'u müşteri sitesindeki eklentiyi
+güncellemez. Eklenti özellik desteği `/velocity/v1/status` bayraklarıyla (ör. `growth_api_v1`, `excel_offers_v1`) okunur.
 
 ## Çalışma tarzı (bu projede beklenen)
 

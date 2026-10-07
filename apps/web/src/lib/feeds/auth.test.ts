@@ -5,9 +5,10 @@ import { buildFeedFetchHeaders } from "./auth";
 const decode = (h: string) => Buffer.from(h.replace(/^Basic /, ""), "base64").toString("utf8");
 
 describe("buildFeedFetchHeaders", () => {
-  test("kimlik yoksa boş başlık", () => {
-    expect(buildFeedFetchHeaders({})).toEqual({});
-    expect(buildFeedFetchHeaders({ authUsername: null, userAgent: null, authHeaders: null })).toEqual({});
+  test("kimlik yoksa yalnız önbellek-kapatma başlıkları (her okumada taze XML)", () => {
+    const fresh = { "Cache-Control": "no-cache, no-store, max-age=0", Pragma: "no-cache" };
+    expect(buildFeedFetchHeaders({})).toEqual(fresh);
+    expect(buildFeedFetchHeaders({ authUsername: null, userAgent: null, authHeaders: null })).toEqual(fresh);
   });
 
   test("Basic auth — kullanıcı + parola", () => {

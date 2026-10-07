@@ -16,6 +16,7 @@ import {
   storeExcelPreviewDb,
   approveExcelImportDb,
   endExcelOfferDb,
+  restartExcelOfferDb,
   updateExcelOfferPricingDb,
   listActivePricingRules,
   createExcelDraftDb,
@@ -482,6 +483,11 @@ export async function approveExcelImport(
 export async function endExcelOffer(id: string) {
   const tid = await context();
   await endExcelOfferDb(tid, uuid(id));
+  revalidatePath("/msc/excel");
+}
+export async function restartExcelOffer(id: string, quota: number) {
+  const tid = await context();
+  await restartExcelOfferDb(tid, uuid(id), Math.trunc(Number(quota)));
   revalidatePath("/msc/excel");
 }
 export async function updateExcelOfferPricing(

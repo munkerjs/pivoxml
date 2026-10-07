@@ -98,7 +98,7 @@ describe('growth Postgres isolation, budget and CAS',()=>{
   expect(Number((await readGrowthSite(ta,c)).budget.reserved)).toBe(.7);
  });
  it('tenant-wide quota serializes different sites and telemetry does not double count growth',async()=>{
-  await admin!`update tenants set limit_overrides=${JSON.stringify({maxAiRequestsPerMonth:1})} where id=${tb}`;
+  await admin!`update tenants set limit_overrides=${admin!.json({maxAiRequestsPerMonth:1})} where id=${tb}`;
   const ca=await site(tb),cb=await site(tb),a=await rawRun(ca,tb),b=await rawRun(cb,tb);
   const results=await Promise.allSettled([reserveGrowthBudget(tb,ca,a.id,a.leaseId,.1),reserveGrowthBudget(tb,cb,b.id,b.leaseId,.1)]);
   expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);
@@ -128,7 +128,7 @@ describe('growth Postgres isolation, budget and CAS',()=>{
 it('chat growth tool returns bounded owned snapshots without raw contacts or payloads',async()=>{
  const c=await site(),foreign=await site(tb),r=await rawRun(c),other=await rawRun(foreign,tb);
  const snapshot={signals:[{email:'PRIVATE-CONTACT'}],totals:{from:'2026-09-01',to:'2026-09-30',currency:'TRY',products:{views:42,orders:2},orders:[{email:'PRIVATE-ORDER'}]},allProducts:[{secret:'PRIVATE-PAYLOAD'}]};
- await admin!`update growth_runs set status='completed',report=${'Rapor'.repeat(500)},snapshot=${JSON.stringify(snapshot)}::jsonb where id=${r.id}`;
+ await admin!`update growth_runs set status='completed',report=${'Rapor'.repeat(500)},snapshot=${admin!.json(snapshot)} where id=${r.id}`;
  await admin!`update growth_runs set status='completed',report='FOREIGN-GROWTH' where id=${other.id}`;
  await admin!`insert into growth_proposals(tenant_id,channel_id,run_id,title,rationale,placement_advice,status,spec,stats,result) values(${ta},${c},${r.id},'Seçki','Neden','Yer','active','{"kind":"banner","secret":"PRIVATE-SPEC"}'::jsonb,'{"views":5,"clicks":1,"contact":"PRIVATE-STATS"}'::jsonb,'{"secret":"PRIVATE-RESULT"}'::jsonb)`;
  const result=await executeAssistantQuery(ta,{tool:'growth_status',siteId:c,limit:1}),data=result.data as any;

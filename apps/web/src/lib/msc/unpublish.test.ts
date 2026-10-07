@@ -19,6 +19,7 @@ vi.mock("@/lib/msc/seoMeta", () => ({}));
 vi.mock("@/lib/msc/customFieldMeta", () => ({}));
 vi.mock("@/lib/msc/publishCore", () => ({}));
 vi.mock("@/lib/marketplace/registry", () => ({ isMarketplace: () => false }));
+vi.mock("@/lib/msc/supplierRefreshFields", () => import("./supplierRefreshFields"));
 vi.mock("@/lib/msc/publishOne", () => ({ errMsg: async (r: Response) => `HTTP ${r.status}` }));
 import { unpublishFromChannel, bulkUnpublishFromChannel } from "../../app/(with-layout)/msc/[id]/publishActions";
 

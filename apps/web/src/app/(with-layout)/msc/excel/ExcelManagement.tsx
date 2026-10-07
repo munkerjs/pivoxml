@@ -19,6 +19,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
+import Swal from "sweetalert2";
 import {
   getExcelDashboard,
   getExcelImportReport,
@@ -29,6 +30,7 @@ import {
   approveExcelImport,
   createExcelDraft,
   endExcelOffer,
+  restartExcelOffer,
   updateExcelOfferPricing,
   findExcelProducts,
 } from "./actions";
@@ -547,7 +549,35 @@ export default function ExcelManagement({
                   setPricingIds([o.id]);
                 },
               },
-              {
+              ...(["ended", "exhausted"].includes(o.state)
+                ? [
+                    {
+                      label: "Yeniden başlat (yeni kota)",
+                      onClick: async () => {
+                        const res = await Swal.fire({
+                          title: "Teklifi yeniden başlat",
+                          text: "Yeni satış kotasını girin. Teklif, son onaydan daha yeni tarihli stok dosyası onaylanana kadar stok 0 ile teyit bekler.",
+                          input: "number",
+                          inputValue: String(o.quota || 10),
+                          inputAttributes: { min: "1", step: "1" },
+                          showCancelButton: true,
+                          confirmButtonText: "Yeniden başlat",
+                          cancelButtonText: "Vazgeç",
+                          confirmButtonColor: "#0f172a",
+                          reverseButtons: true,
+                          inputValidator: v => (!/^[1-9]\d*$/.test(String(v ?? "").trim()) ? "1 veya üzeri tam sayı girin." : undefined),
+                        });
+                        if (!res.isConfirmed) return;
+                        await run(async () => {
+                          await restartExcelOffer(o.id, Number(res.value));
+                          await refresh();
+                          toast.success("Teklif yeniden başlatıldı — güncel dosyayı yükleyip onaylayın");
+                        });
+                      },
+                    },
+                  ]
+                : []),
+              ...(["ended", "exhausted"].includes(o.state) ? [] : [{
                 label: "Teklifi sonlandır",
                 danger: true,
                 onClick: async () => {
@@ -565,7 +595,7 @@ export default function ExcelManagement({
                       toast.success("Teklif sonlandırıldı");
                     });
                 },
-              },
+              }]),
             ]}
           />
         </TabsContent>

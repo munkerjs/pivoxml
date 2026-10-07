@@ -51,7 +51,8 @@ beforeAll(async () => {
   admin = postgres(process.env.DATABASE_URL, { onnotice: () => {} });
   await admin.unsafe(`create table tenants(id uuid primary key,limit_overrides jsonb); create table users(id uuid primary key); create role velocity_app nologin;
     create table ai_usage_logs(id uuid primary key default gen_random_uuid(),tenant_id uuid,feature text,status text,created_at timestamptz default now());
-    grant select on tenants,ai_usage_logs to velocity_app;`);
+    create table growth_runs(id uuid primary key default gen_random_uuid(),tenant_id uuid,reserved_usd numeric default 0,created_at timestamptz default now());
+    grant select on tenants,ai_usage_logs,growth_runs to velocity_app;`);
   for (const migration of [
     "0143_seo_plans",
     "0145_seo_plan_management",

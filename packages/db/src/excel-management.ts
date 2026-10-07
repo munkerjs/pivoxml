@@ -635,6 +635,61 @@ export async function endExcelOfferDb(tid: string, id: string) {
     await pending(tx, offer.mscId, offer.channelId);
   });
 }
+/**
+ * Kotası biten / sonlandırılan teklifi YENİ kota ile yeniden başlatır. Eski dönemin satışları sayılmaz
+ * (consumed=0, startedAt=now → eski siparişler pencere dışı; ledger tekrarı zaten önler). Teklif
+ * stok 0 olan "teyit bekliyor" durumuna geçer (expiresAt=now) — aktifleşmesi için son onaydan DAHA YENİ
+ * tarihli bir dosya onaylanmalı (spec: geriye tarihli dosya kotayı açamaz). Yeni revizyon eklentide
+ * kapanmış teklifin açılmasına izin verir.
+ */
+export async function restartExcelOfferDb(tid: string, id: string, quota: number) {
+  if (!Number.isSafeInteger(quota) || quota < 1 || quota > 1_000_000)
+    throw new Error("Kota 1 ile 1.000.000 arasında tam sayı olmalı.");
+  return withTenant(tid, async (tx) => {
+    const [initial] = await tx
+      .select()
+      .from(s.excelOffers)
+      .where(eq(s.excelOffers.id, id));
+    if (!initial) throw new Error("Teklif bulunamadı.");
+    await lockExcelProducts(tx, [initial.mscId]);
+    const [offer] = await tx
+      .select()
+      .from(s.excelOffers)
+      .where(eq(s.excelOffers.id, id))
+      .for("update");
+    if (!offer) throw new Error("Teklif bulunamadı.");
+    if (!["ended", "exhausted"].includes(offer.state))
+      throw new Error("Yalnız kotası dolmuş veya sonlandırılmış teklif yeniden başlatılabilir.");
+    const conflicts = await tx
+      .select({ id: s.excelOffers.id })
+      .from(s.excelOffers)
+      .where(
+        and(
+          eq(s.excelOffers.mscId, offer.mscId),
+          inArray(s.excelOffers.state, liveStates),
+          sql`${s.excelOffers.id} <> ${offer.id}`,
+        ),
+      );
+    if (conflicts.length)
+      throw new Error("Bu ürünün başka bir canlı Excel teklifi var. Önce onu sonlandırın.");
+    const now = new Date();
+    await tx
+      .update(s.excelOffers)
+      .set({
+        state: "confirmation",
+        reason: "Yeniden başlatıldı — güncel tarihli stok dosyası onayı bekleniyor.",
+        quota,
+        consumed: 0,
+        baselineConsumed: 0,
+        startedAt: now,
+        endedAt: null,
+        expiresAt: now,
+        updatedAt: nextOfferRevision,
+      })
+      .where(eq(s.excelOffers.id, offer.id));
+    await pending(tx, offer.mscId, offer.channelId);
+  });
+}
 export async function updateExcelOfferPricingDb(
   tid: string,
   ids: string[],

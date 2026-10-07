@@ -46,16 +46,16 @@ describe("evaluateOperator — sayısal operatörler (TR/EN biçim)", () => {
     expect(evaluateOperator("1.234,56", "gt", "1000")).toBe(true);  // TR: nokta binlik, virgül ondalık
     expect(evaluateOperator("1,299.00", "gt", "1000")).toBe(true);  // EN: virgül binlik, nokta ondalık
     expect(evaluateOperator("12.345,00", "gt", "10000")).toBe(true);
-    // NOT: tek ayırıcılı "2.500" belirsizdir → makine verisi varsayımı ondalık (2.5). Bu yüzden < 1000.
-    expect(evaluateOperator("2.500", "gt", "1000")).toBe(false);
+    // Kurallar feed ayrıştırıcısını (numStrOrNull, money) kullanır: nokta + 3 hane = binlik → 2500.
+    expect(evaluateOperator("2.500", "gt", "1000")).toBe(true);
   });
   test("para birimi/harf içeren değer", () => {
     expect(evaluateOperator("199,90 TL", "gte", "199")).toBe(true);
     expect(evaluateOperator("$49.99", "lt", "50")).toBe(true);
   });
-  test("sayısal olmayan → 0", () => {
+  test("sayısal olmayan/boş değer 0 sayılmaz → sayısal koşul eşleşmez", () => {
     expect(evaluateOperator("abc", "gt", "5")).toBe(false);
-    expect(evaluateOperator("", "lte", "0")).toBe(true); // 0 <= 0
+    expect(evaluateOperator("", "lte", "0")).toBe(false); // eksik stok "0 ≤ 0" gibi yanlış pozitif üretmesin
   });
 });
 

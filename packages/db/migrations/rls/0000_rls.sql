@@ -45,7 +45,9 @@ BEGIN
     -- 2026-08: marka-bazlı Yetkili Satıcı beyanı
     'brand_authorizations',
     -- 2026-08: AI ürün analizi (çalıştırma + ürün-başı verdict)
-    'product_analysis_runs','product_analysis_items'
+    'product_analysis_runs','product_analysis_items',
+    -- 2026-09: Excel teklif yönetimi (0149 yalnız ENABLE ediyordu; FORCE + tek-yer yönetimi)
+    'excel_profiles','excel_imports','excel_offers','excel_matches','excel_order_ledger'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
