@@ -195,6 +195,10 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Tedarikçi kaynağı bağlama/birleştirme: `linkMscToFeedProduct` (msc.ts), `BulkSupplierLinkDialog`,
   `supplierRefreshFields.ts`. Birleştirmede MANUEL kart kalır, kaynak kart çöpe gider; yalnız `msc_publications` taşınır.
 
+- PivoSEO koruması (varsayılan KAPALI = pivoxml her şeyi yazar): kullanıcı Site > Ayarlar'dan kapatırsa ve sitede PivoSEO
+  Companion (`/wp-json/pivoseo/v1`) varsa MEVCUT ürünlerde yalnız fiyat/stok/ağırlık/ölçü yazılır (`lib/channels/pivoseo.ts`: `isPivoseoLocked` + `restrictForPivoseo`; publishOne/publishCore/seo-sync/inline edit).
+  Ayar: `settings.pivoseo.allowContent` (tanımsız/true = izinli, false = koruma). Woo ürününe YENİ yazma yolu eklersen bu kapıdan geçir.
+
 ## WordPress eklentisi sürümleme
 
 Sürüm 3 yerde birlikte artırılır: `wordpress/velocity-storefront/velocity-storefront.php` (`Version:`), `readme.txt`

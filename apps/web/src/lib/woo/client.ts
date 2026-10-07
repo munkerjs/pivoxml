@@ -132,6 +132,24 @@ export async function getVstStatus(cred: ChannelCredentials): Promise<VstStatus>
   }
 }
 
+/** PivoSEO Companion eklentisi kurulu mu? Yetkisiz GET: eklenti yoksa WP "rest_no_route" (404) döner; varsa
+ *  izin kontrolüne takılır (401/403) ya da 200 verir. true/false kesin; null = belirsiz (ağ/5xx) → çağıran eskisini korur. */
+export async function probePivoseo(cred: ChannelCredentials): Promise<boolean | null> {
+  if (!cred.storeUrl || !/^https?:\/\//i.test(cred.storeUrl)) return null;
+  const path = "/pivoseo/v1/capabilities";
+  try {
+    const res = await tracedFetch(cred.storeUrl, "wp", cred.storeUrl.replace(/\/+$/, "") + "/wp-json" + path, { signal: AbortSignal.timeout(10_000) }, path);
+    if (res.status === 404) {
+      const j = (await res.json().catch(() => null)) as { code?: string } | null;
+      return j?.code === "rest_no_route" ? false : null; // 404 HTML (WAF/yanlış URL) belirsizdir
+    }
+    if (res.ok || res.status === 401 || res.status === 403) return true;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export interface WooTestResult { ok: boolean; error?: string; productCount?: number }
 
 /** Bağlantıyı doğrular: /products?per_page=1 çeker. */

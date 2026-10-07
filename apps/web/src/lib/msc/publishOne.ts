@@ -14,6 +14,7 @@ import {
 import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
 import { requireAskPriceSupport } from "./askPrice";
 import { channelSeoPlugin } from "../channels/seoPlugin";
+import { isPivoseoLocked, restrictForPivoseo } from "../channels/pivoseo";
 import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
 import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage } from "./publishCore";
@@ -92,6 +93,10 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   const totalStock = channelStock(msc, excel.manualStock);
 
   const existingId = pub?.wooProductId ?? null;
+  // PivoSEO Companion kurulu sitede MEVCUT ürünün içeriği PivoSEO'nundur → yalnız fiyat/stok/ağırlık/ölçü
+  // (site ayarından izin verilmedikçe). Kayıtlı yayın ayarı DEĞİŞMEZ; yalnız bu gönderim kısıtlanır.
+  const pivoseoLocked = !!existingId && await isPivoseoLocked(tid, channelId);
+  if (pivoseoLocked) s = { ...s, updateFields: restrictForPivoseo(s.updateFields, true) };
   // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
   const fieldWanted = fieldGate(s.updateFields, !!existingId);
   const want = (field: string) => !s.transientUpdateFields && excel.managed && (field === "price" || field === "stock") || fieldWanted(field);
@@ -194,7 +199,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
       focusKeyword: msc.metaKeywords?.[0] ?? null,
     }));
   }
-  if (!s.transientUpdateFields || s.updateFields?.includes("customValues")) {
+  if (!pivoseoLocked && (!s.transientUpdateFields || s.updateFields?.includes("customValues"))) {
     const acfDefs = (await listCustomFields(tid)).filter((d) => d.channelIds.includes(channelId));
     metaData.push(...customFieldMeta(acfDefs, (msc.customValues ?? {}) as Record<string, string>));
   }

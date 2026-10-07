@@ -7,6 +7,7 @@ import {
 import type { SeoContent, SeoTargetSnapshot } from "@velocity/db";
 import { wooRequest } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
+import { isPivoseoLocked } from "../channels/pivoseo";
 import { wooSeoMeta } from "../msc/seoMeta";
 
 export class SeoSyncError extends Error {
@@ -124,6 +125,10 @@ export async function syncSeoTarget(
     throw new SeoSyncError("Plan onayından sonra site adresi değişmiş.");
   const channel = await getChannel(tenantId, target.channelId);
   if (!channel?.status) throw new SeoSyncError("Kanal artık aktif değil.");
+  if (await isPivoseoLocked(tenantId, target.channelId))
+    throw new SeoSyncError(
+      "Bu sitede PivoSEO Companion kurulu; ürün içeriğini PivoSEO yönetiyor. Yazmak için Site > Ayarlar'dan pivoxml'e içerik izni verin."
+    );
   const plugin = channelSeoPlugin({ settings: channel?.settings ?? {} }),
     frozenSeo = target.settings.seo as { plugin?: string } | undefined;
   if (

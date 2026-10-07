@@ -43,6 +43,7 @@ export async function getForceSyncProgress(channelId: string): Promise<ForceSync
 }
 import { computeMscPricing, type MarginType } from "@/lib/msc/pricing";
 import { presetTrackingTemplate } from "@/lib/shipping-carriers/presets";
+import { isPivoseoLocked, forgetPivoseo } from "@/lib/channels/pivoseo";
 import { wooRequest, vstRequest, getVstStatus, type VstStatus } from "@/lib/woo/client";
 import { resolveKitColors, type BrandKit } from "@/lib/brandKits";
 import { DEFAULT_BUNDLE_STYLE, type BundleStyle, DEFAULT_AUTH_SELLER_STYLE, type AuthSellerStyle, DEFAULT_WHATSAPP, type WhatsappCfg } from "@/lib/storefront/types";
@@ -515,6 +516,11 @@ export async function updateSiteProduct(channelId: string, productId: number, pa
       if (!res.ok && res.status !== 204) return { ok: false, error: await smartErr(res) };
       return { ok: true };
     }
+    if (patch.name != null || patch.categoryIds != null) {
+      const tid = await currentTenantId();
+      if (tid && await isPivoseoLocked(tid, channelId))
+        return { ok: false, error: "Bu sitede PivoSEO Companion kurulu; ürün adı/kategorisi PivoSEO'nun. Değiştirmek için Site > Ayarlar'dan içerik izni verin." };
+    }
     const body: Record<string, unknown> = {};
     if (patch.name != null) body.name = patch.name;
     if (patch.regular_price != null) body.regular_price = patch.regular_price;
@@ -541,6 +547,26 @@ export async function setSiteSeoPlugin(channelId: string, plugin: "rankmath" | "
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };
   await setChannelSettings(tid, channelId, { seo: { plugin } });
+  return { ok: true };
+}
+
+/** Site detayı > Ayarlar: PivoSEO Companion durumu. refresh=true → siteyi şimdi yoklar. */
+export async function getSitePivoseoStatus(channelId: string, refresh = false): Promise<{ ok: boolean; detected?: boolean | null; checkedAt?: string | null; allowContent?: boolean; locked?: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const locked = await isPivoseoLocked(tid, channelId, { refresh });
+  const p = (await getChannel(tid, channelId))?.settings?.pivoseo;
+  return { ok: true, detected: p?.detected ?? null, checkedAt: p?.checkedAt ?? null, allowContent: p?.allowContent !== false, locked };
+}
+
+/** PivoSEO kuruluyken de pivoxml ürün içeriğini (ad/açıklama/meta/görsel…) güncelleyebilsin mi? Varsayılan: evet. */
+export async function setSitePivoseoAllowContent(channelId: string, allow: boolean): Promise<{ ok: boolean; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const ch = await getChannel(tid, channelId);
+  if (!ch) return { ok: false, error: "Kanal bulunamadı." };
+  await setChannelSettings(tid, channelId, { pivoseo: { allowContent: !!allow } });
+  forgetPivoseo(tid, channelId);
   return { ok: true };
 }
 

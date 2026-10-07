@@ -43,6 +43,9 @@ export interface ChannelSettings {
   /** Fiyat/stok senkron performans ayarları (Site>Ayarlar). batchSize: /products/batch başına ürün (Woo max 100).
    *  maxPerMin: dakikada gönderilecek EN FAZLA ürün (0/boş = sınırsız) — zorlanan siteyi korumak için throttle. */
   sync?: { batchSize?: number; maxPerMin?: number };
+  /** PivoSEO Companion: sitede kuruluysa ürün içeriği (ad/açıklama/meta/görsel…) PivoSEO'nundur; pivoxml mevcut
+   *  ürünlerde yalnız fiyat/stok/ağırlık/ölçü yazar — YALNIZ allowContent=false ise (varsayılan/tanımsız = her şeyi yazar). */
+  pivoseo?: { detected?: boolean; checkedAt?: string; allowContent?: boolean };
 }
 
 export interface ChannelRow {
@@ -239,7 +242,8 @@ export async function setChannelConnected(tenantId: string, id: string): Promise
 /** Kanal ayarlarını (settings jsonb) üst-anahtar bazında birleştirerek yazar (diğer anahtarları korur). */
 export async function setChannelSettings(tenantId: string, id: string, patch: ChannelSettings): Promise<void> {
   return withTenant(tenantId, async (tx) => {
-    const [row] = await tx.select({ settings: schema.channels.settings }).from(schema.channels).where(eq(schema.channels.id, id)).limit(1);
+    // FOR UPDATE: worker (ör. PivoSEO tespiti) ile kullanıcı kaydı aynı anda yazarsa biri diğerini ezmesin.
+    const [row] = await tx.select({ settings: schema.channels.settings }).from(schema.channels).where(eq(schema.channels.id, id)).limit(1).for("update");
     const cur = (row?.settings ?? {}) as ChannelSettings;
     const merged: ChannelSettings = { ...cur, ...patch };
     // İç içe her anahtar için ayrı derin-birleştirme gerekir; yeni bölüm (ör. seo/acf) eklerken
@@ -252,6 +256,7 @@ export async function setChannelSettings(tenantId: string, id: string, patch: Ch
     if (patch.velocityPlugin) merged.velocityPlugin = { ...cur.velocityPlugin, ...patch.velocityPlugin };
     if (patch.brandKit) merged.brandKit = { ...cur.brandKit, ...patch.brandKit };
     if (patch.sync) merged.sync = { ...cur.sync, ...patch.sync };
+    if (patch.pivoseo) merged.pivoseo = { ...cur.pivoseo, ...patch.pivoseo };
     await tx.update(schema.channels).set({ settings: merged, updatedAt: new Date() }).where(eq(schema.channels.id, id));
   });
 }

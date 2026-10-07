@@ -34,6 +34,7 @@ import { listWooCategories, type WooCat } from "./taxonomyActions";
 import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { WooWebhookCard } from "./WooWebhookCard";
+import { PivoseoCard } from "./PivoseoCard";
 
 /** "Fiyatlarım ne zaman canlı olacak" görünürlüğü: bu kanalda senkron bekleyen ürün sayısı + kaba ETA.
  *  Arka plan drain 5 dk'da ≤400 iş çeker; anında için "Tüm Yayınları Yeniden Gönder" / feed resync kullanılır.
@@ -486,6 +487,7 @@ function SettingsTab({ channel }: { channel: ChannelRow }) {
             <Button type="button" onClick={saveSync} disabled={savingSync} className="mt-3">{savingSync ? "Kaydediliyor…" : "Kaydet"}</Button>
           </div>
         )}
+        {channel.type === "woocommerce" && <PivoseoCard channelId={channel.id} />}
       </CardContent>
     </Card>
   );
