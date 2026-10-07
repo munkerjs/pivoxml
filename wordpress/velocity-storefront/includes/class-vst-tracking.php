@@ -364,7 +364,7 @@ class VST_Tracking {
 			return '';
 		}
 		$carrier = trim( (string) $order->get_meta( VST_Order_Statuses::META_TRACKING_CARRIER ) );
-		$url     = trim( (string) $order->get_meta( VST_Order_Statuses::META_TRACKING_URL ) );
+		$url     = VST_Order_Statuses::resolve_tracking_url( $order );
 
 		$html  = '<div class="vst-track-shipment">';
 		$html .= '<div class="vst-track-shipment-row">';

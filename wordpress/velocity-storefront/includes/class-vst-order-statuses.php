@@ -24,6 +24,9 @@ class VST_Order_Statuses {
 	const META_TRACKING_NO      = '_vst_tracking_number';
 	const META_TRACKING_CARRIER = '_vst_tracking_carrier';
 	const META_TRACKING_URL     = '_vst_tracking_url';
+	/** Sitede yerel düzenlenen kargo takip-URL şablonları (ad => şablon). Panel push'unu (vst_settings.carriers) EZER, onun tarafından ezilmez. */
+	const OPTION_CARRIER_TPL    = 'vst_carrier_templates';
+	const CARRIERS_SLUG         = 'velocity-carriers';
 
 	/**
 	 * Yerleşik statüler (anahtar => etiket). Anahtar 'wc-' ile prefixlidir (WooCommerce kuralı).
@@ -80,6 +83,10 @@ class VST_Order_Statuses {
 		// Sipariş EN ALTINDA "Sipariş Güncellenme Geçmişi" (müşteri notları); WC'nin üstteki varsayılanı CSS ile gizlenir.
 		add_action( 'woocommerce_order_details_after_order_table', array( $this, 'order_updates_history' ) );
 		add_action( 'woocommerce_email_after_order_table', array( $this, 'email_tracking_display' ), 10, 4 );
+
+		// WP-admin > Velocity > Kargo Firmaları: takip-URL şablonlarını sitede düzenleme ekranı.
+		add_action( 'admin_menu', array( $this, 'carriers_menu' ), 20 );
+		add_action( 'admin_post_vst_carriers_save', array( $this, 'carriers_save' ) );
 	}
 
 	/** Statüleri WordPress'e kaydet (klasik post-status yolu için). */
@@ -148,7 +155,7 @@ class VST_Order_Statuses {
 	 *
 	 * @return array<string,string> ad => şablon ({tracking} yer tutuculu).
 	 */
-	private function carriers_map() {
+	private static function pushed_carriers_map() {
 		$s   = get_option( 'vst_settings', array() );
 		$raw = ( is_array( $s ) && ! empty( $s['carriers'] ) && is_array( $s['carriers'] ) ) ? $s['carriers'] : array();
 		$out = array();
@@ -168,24 +175,81 @@ class VST_Order_Statuses {
 		return $out;
 	}
 
-	/** Kargo firma adları (selectbox): pivoxml'den geldiyse onlar, yoksa yaygın TR firmalar. */
-	private function carrier_names() {
-		$map = $this->carriers_map();
-		if ( ! empty( $map ) ) {
-			return array_keys( $map );
+	/** Sitede yerel düzenlenmiş şablonlar (ad => şablon). */
+	private static function local_templates() {
+		$raw = get_option( self::OPTION_CARRIER_TPL, array() );
+		$out = array();
+		if ( is_array( $raw ) ) {
+			foreach ( $raw as $name => $tpl ) {
+				$name = trim( (string) $name );
+				if ( '' !== $name ) {
+					$out[ $name ] = trim( (string) $tpl );
+				}
+			}
 		}
+		return $out;
+	}
+
+	/** Yerel şablon yoksa listelenecek yaygın TR firmalar (şablonsuz). */
+	private static function default_carrier_names() {
 		return array( 'Aras Kargo', 'Yurtiçi Kargo', 'MNG Kargo', 'PTT Kargo', 'Sürat Kargo', 'UPS Kargo', 'HepsiJET', 'Trendyol Express', 'Kolay Gelsin', 'Sendeo', 'Ceva Kargo', 'DHL' );
 	}
 
+	/**
+	 * Geçerli firma => şablon haritası: panelden gelenler (yoksa yaygın TR listesi) + yerel düzenlemeler.
+	 * Yerel şablon dolu ise panelinkini ezer; yerel-yalnız firmalar da listeye eklenir.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function carriers_map() {
+		$out = self::pushed_carriers_map();
+		if ( empty( $out ) ) {
+			$out = array_fill_keys( self::default_carrier_names(), '' );
+		}
+		foreach ( self::local_templates() as $name => $tpl ) {
+			if ( '' !== $tpl || ! isset( $out[ $name ] ) ) {
+				$out[ $name ] = $tpl;
+			}
+		}
+		return $out;
+	}
+
+	/** Kargo firma adları (selectbox). */
+	private function carrier_names() {
+		return array_keys( self::carriers_map() );
+	}
+
 	/** Bir kargo firmasının takip-URL şablonu (yoksa ''). */
-	private function carrier_template( $name ) {
-		$map = $this->carriers_map();
-		return isset( $map[ $name ] ) ? $map[ $name ] : '';
+	private static function carrier_template( $name ) {
+		$map = self::carriers_map();
+		if ( isset( $map[ $name ] ) ) {
+			return $map[ $name ];
+		}
+		// Siparişe yazılan ad büyük/küçük harf farklı olabilir ("Hepsijet" / "HepsiJET").
+		$needle = function_exists( 'mb_strtolower' ) ? mb_strtolower( $name, 'UTF-8' ) : strtolower( $name );
+		foreach ( $map as $n => $tpl ) {
+			if ( ( function_exists( 'mb_strtolower' ) ? mb_strtolower( $n, 'UTF-8' ) : strtolower( $n ) ) === $needle ) {
+				return $tpl;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Siparişin gösterilecek takip URL'i: firma şablonu varsa GÜNCEL şablondan türetilir (şablon düzeltilince
+	 * eski siparişlerin linki de düzelir); yoksa siparişe kayıtlı URL.
+	 */
+	public static function resolve_tracking_url( $order ) {
+		if ( ! $order instanceof WC_Order ) {
+			return '';
+		}
+		$derived = self::build_tracking_url( (string) $order->get_meta( self::META_TRACKING_CARRIER ), (string) $order->get_meta( self::META_TRACKING_NO ) );
+		return '' !== $derived ? $derived : trim( (string) $order->get_meta( self::META_TRACKING_URL ) );
 	}
 
 	/** Takip no + şablondan takip URL'i üret ({tracking} yer tutucu; yoksa sona ekle). Şablon/no boş ya da http değilse ''. */
-	private function build_tracking_url( $carrier, $number ) {
-		$tpl = trim( (string) $this->carrier_template( $carrier ) );
+	private static function build_tracking_url( $carrier, $number ) {
+		$tpl = trim( (string) self::carrier_template( trim( (string) $carrier ) ) );
 		$num = trim( (string) $number );
 		if ( '' === $tpl || '' === $num || 0 !== stripos( $tpl, 'http' ) ) {
 			return '';
@@ -256,7 +320,7 @@ class VST_Order_Statuses {
 		$order->update_meta_data( self::META_TRACKING_CARRIER, $carrier );
 		// Takip URL: ÖNCELİK firma şablonundan türetilen (otomatik); yoksa formdaki değer (elle/fallback);
 		// takip no boşsa temizle. Şablon varsa elle girileni EZER (istek: "şablondan gelen URL'i bas").
-		$derived = $this->build_tracking_url( $carrier, $number );
+		$derived = self::build_tracking_url( $carrier, $number );
 		if ( '' !== $derived ) {
 			$order->update_meta_data( self::META_TRACKING_URL, esc_url_raw( $derived ) );
 		} elseif ( isset( $_POST['vst_tracking_url'] ) ) {
@@ -277,7 +341,7 @@ class VST_Order_Statuses {
 			return;
 		}
 		$carrier = trim( (string) $order->get_meta( self::META_TRACKING_CARRIER ) );
-		$url     = trim( (string) $order->get_meta( self::META_TRACKING_URL ) );
+		$url     = self::resolve_tracking_url( $order );
 
 		static $css_done = false;
 		if ( ! $css_done ) {
@@ -367,7 +431,7 @@ class VST_Order_Statuses {
 			return;
 		}
 		$carrier = $order->get_meta( self::META_TRACKING_CARRIER );
-		$url     = $order->get_meta( self::META_TRACKING_URL );
+		$url     = self::resolve_tracking_url( $order );
 		$line    = trim( ( $carrier ? $carrier . ': ' : '' ) . $no . ( $url ? ' — ' . $url : '' ) );
 
 		if ( $plain_text ) {
@@ -375,5 +439,169 @@ class VST_Order_Statuses {
 		} else {
 			echo '<h2>' . esc_html__( 'Kargo Takip', 'velocity-storefront' ) . '</h2><p>' . esc_html( $line ) . '</p>';
 		}
+	}
+
+	/* ───────────────────────── WP-admin: Kargo Firmaları ekranı ───────────────────────── */
+
+	public function carriers_menu() {
+		add_submenu_page( 'velocity', __( 'Kargo Firmaları', 'velocity-storefront' ), __( 'Kargo Firmaları', 'velocity-storefront' ), 'manage_woocommerce', self::CARRIERS_SLUG, array( $this, 'carriers_render' ) );
+	}
+
+	/** Şablon geçerli mi: boş (panel/varsayılan kullanılır) ya da http(s) ile başlayan, makul uzunlukta URL. */
+	private static function valid_template( $tpl ) {
+		return '' === $tpl || ( strlen( $tpl ) <= 500 && preg_match( '#^https?://#i', $tpl ) );
+	}
+
+	public function carriers_render() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Bu sayfaya erişim yetkiniz yok.', 'velocity-storefront' ) );
+		}
+		$pushed = self::pushed_carriers_map();
+		$local  = self::local_templates();
+		$names  = array_keys( self::carriers_map() );
+		$notice = isset( $_GET['vst_msg'] ) ? sanitize_text_field( wp_unslash( $_GET['vst_msg'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+		?>
+		<div class="wrap">
+			<h1><?php esc_html_e( 'Kargo Firmaları', 'velocity-storefront' ); ?></h1>
+			<?php if ( '' !== $notice ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php echo esc_html( $notice ); ?></p></div>
+			<?php endif; ?>
+			<p style="max-width:820px"><?php echo wp_kses_post( __( 'Müşterinin “Kargonu Takip Et” butonu bu şablonlardan oluşur. Şablonda takip numarasının geleceği yere <code>{tracking}</code> yazın (ör. <code>https://kargo.com/takip?no={tracking}</code>). Yer tutucu yoksa numara sona eklenir. Buradaki değer panelden gelen şablonun önüne geçer; boş bırakırsanız panelin şablonu kullanılır. Şablon değişince mevcut siparişlerin takip linkleri de güncel şablondan gösterilir.', 'velocity-storefront' ) ); ?></p>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="vst_carriers_save">
+				<?php wp_nonce_field( 'vst_carriers_save', 'vst_nonce' ); ?>
+				<table class="widefat striped" style="max-width:1100px">
+					<thead><tr>
+						<th style="width:200px"><?php esc_html_e( 'Kargo Firması', 'velocity-storefront' ); ?></th>
+						<th><?php esc_html_e( 'Takip URL şablonu', 'velocity-storefront' ); ?></th>
+						<th style="width:130px"><?php esc_html_e( 'Kaynak', 'velocity-storefront' ); ?></th>
+						<th style="width:80px"><?php esc_html_e( 'Kaldır', 'velocity-storefront' ); ?></th>
+					</tr></thead>
+					<tbody>
+					<?php foreach ( $names as $i => $name ) :
+						$panel_tpl = isset( $pushed[ $name ] ) ? $pushed[ $name ] : '';
+						$local_tpl = isset( $local[ $name ] ) ? $local[ $name ] : '';
+						$local_only = ! isset( $pushed[ $name ] ) && ! in_array( $name, self::default_carrier_names(), true );
+						if ( '' !== $local_tpl ) {
+							$source = __( 'Sitede düzenlendi', 'velocity-storefront' );
+						} elseif ( isset( $pushed[ $name ] ) ) {
+							$source = __( 'Panelden', 'velocity-storefront' );
+						} else {
+							$source = __( 'Varsayılan liste', 'velocity-storefront' );
+						}
+						?>
+						<tr>
+							<td><strong><?php echo esc_html( $name ); ?></strong><input type="hidden" name="vst_carrier[<?php echo (int) $i; ?>][name]" value="<?php echo esc_attr( $name ); ?>"></td>
+							<td>
+								<input type="url" class="large-text code" name="vst_carrier[<?php echo (int) $i; ?>][template]" value="<?php echo esc_attr( $local_tpl ); ?>" placeholder="<?php echo esc_attr( '' !== $panel_tpl ? $panel_tpl : 'https://…{tracking}' ); ?>">
+								<?php if ( '' !== $panel_tpl && '' !== $local_tpl ) : ?>
+									<p class="description"><?php esc_html_e( 'Panel şablonu:', 'velocity-storefront' ); ?> <code><?php echo esc_html( $panel_tpl ); ?></code></p>
+								<?php endif; ?>
+							</td>
+							<td><?php echo esc_html( $source ); ?></td>
+							<td><?php if ( $local_only ) : ?><label><input type="checkbox" name="vst_carrier[<?php echo (int) $i; ?>][remove]" value="1"> <?php esc_html_e( 'Sil', 'velocity-storefront' ); ?></label><?php else : ?>—<?php endif; ?></td>
+						</tr>
+					<?php endforeach; ?>
+						<tr>
+							<td><input type="text" class="regular-text" name="vst_new_name" maxlength="80" placeholder="<?php esc_attr_e( 'Yeni firma adı', 'velocity-storefront' ); ?>"></td>
+							<td><input type="url" class="large-text code" name="vst_new_template" placeholder="https://…{tracking}"></td>
+							<td colspan="2"><?php esc_html_e( 'Yeni firma ekle', 'velocity-storefront' ); ?></td>
+						</tr>
+					</tbody>
+				</table>
+				<p><label><input type="checkbox" name="vst_rewrite_orders" value="1" checked> <?php esc_html_e( 'Kaydedince mevcut siparişlerdeki kayıtlı takip linklerini de güncel şablonlarla yeniden yaz', 'velocity-storefront' ); ?></label></p>
+				<?php submit_button( __( 'Kaydet', 'velocity-storefront' ) ); ?>
+			</form>
+		</div>
+		<?php
+	}
+
+	public function carriers_save() {
+		if ( ! current_user_can( 'manage_woocommerce' ) ) {
+			wp_die( esc_html__( 'Bu işlem için yetkiniz yok.', 'velocity-storefront' ), 403 );
+		}
+		check_admin_referer( 'vst_carriers_save', 'vst_nonce' );
+		$rows    = isset( $_POST['vst_carrier'] ) && is_array( $_POST['vst_carrier'] ) ? wp_unslash( $_POST['vst_carrier'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$local   = array();
+		$invalid = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$name = isset( $row['name'] ) ? sanitize_text_field( (string) $row['name'] ) : '';
+			$tpl  = isset( $row['template'] ) ? trim( (string) $row['template'] ) : '';
+			if ( '' === $name || ! empty( $row['remove'] ) ) {
+				continue;
+			}
+			if ( ! self::valid_template( $tpl ) ) {
+				$invalid[] = $name;
+				continue;
+			}
+			$local[ $name ] = '' === $tpl ? '' : esc_url_raw( $tpl );
+		}
+		$new_name = isset( $_POST['vst_new_name'] ) ? substr( sanitize_text_field( wp_unslash( $_POST['vst_new_name'] ) ), 0, 80 ) : '';
+		$new_tpl  = isset( $_POST['vst_new_template'] ) ? trim( (string) wp_unslash( $_POST['vst_new_template'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		if ( '' !== $new_name ) {
+			if ( self::valid_template( $new_tpl ) ) {
+				$local[ $new_name ] = '' === $new_tpl ? '' : esc_url_raw( $new_tpl );
+			} else {
+				$invalid[] = $new_name;
+			}
+		}
+		// Boş şablonlu panel/varsayılan firmalar yerel kayıt gerektirmez; yalnız yerel-yalnız (eklenen) firmalar boş da olsa saklanır.
+		$known = array_merge( array_keys( self::pushed_carriers_map() ), self::default_carrier_names() );
+		foreach ( $local as $name => $tpl ) {
+			if ( '' === $tpl && in_array( $name, $known, true ) ) {
+				unset( $local[ $name ] );
+			}
+		}
+		update_option( self::OPTION_CARRIER_TPL, $local, false );
+
+		$msg = __( 'Kargo firmaları kaydedildi.', 'velocity-storefront' );
+		if ( ! empty( $_POST['vst_rewrite_orders'] ) ) {
+			/* translators: %d: güncellenen sipariş sayısı */
+			$msg .= ' ' . sprintf( __( '%d siparişin takip linki güncellendi.', 'velocity-storefront' ), $this->rewrite_order_tracking_urls() );
+		}
+		if ( $invalid ) {
+			/* translators: %s: firma adları */
+			$msg .= ' ' . sprintf( __( 'Geçersiz şablon (http/https ile başlamalı), kaydedilmedi: %s', 'velocity-storefront' ), implode( ', ', $invalid ) );
+		}
+		wp_safe_redirect( add_query_arg( array( 'page' => self::CARRIERS_SLUG, 'vst_msg' => rawurlencode( $msg ) ), admin_url( 'admin.php' ) ) );
+		exit;
+	}
+
+	/** Takip no'lu siparişlerin kayıtlı URL'ini güncel şablondan yeniden yazar (şablonu olmayan firmaya dokunmaz). En fazla 5000 sipariş. */
+	private function rewrite_order_tracking_urls() {
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return 0;
+		}
+		$updated = 0;
+		for ( $page = 1; $page <= 50; $page++ ) {
+			$orders = wc_get_orders(
+				array(
+					'limit'      => 100,
+					'paged'      => $page,
+					'orderby'    => 'date',
+					'order'      => 'DESC',
+					'type'       => 'shop_order',
+					'meta_query' => array( array( 'key' => self::META_TRACKING_NO, 'compare' => 'EXISTS' ) ), // phpcs:ignore WordPress.DB.SlowDBQuery
+				)
+			);
+			if ( empty( $orders ) ) {
+				break;
+			}
+			foreach ( $orders as $order ) {
+				$url = self::build_tracking_url( (string) $order->get_meta( self::META_TRACKING_CARRIER ), (string) $order->get_meta( self::META_TRACKING_NO ) );
+				if ( '' !== $url && $url !== (string) $order->get_meta( self::META_TRACKING_URL ) ) {
+					$order->update_meta_data( self::META_TRACKING_URL, esc_url_raw( $url ) );
+					$order->save_meta_data();
+					$updated++;
+				}
+			}
+			if ( count( $orders ) < 100 ) {
+				break;
+			}
+		}
+		return $updated;
 	}
 }

@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.60.0
+Stable tag: 0.61.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
@@ -27,6 +27,9 @@ YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme
 (adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
+
+= 0.61.0 =
+* WP Yönetim > Velocity > Kargo Firmaları: kargo takip-URL şablonları sitede düzenlenebilir, yeni firma eklenebilir; yerel şablon panelden gelenin önüne geçer. Takip linki gösterimde güncel şablondan üretilir (eski siparişler de düzelir); isteğe bağlı kayıtlı linkleri toplu yeniden yazma.
 
 = 0.60.0 =
 * Checkout fatura ve teslimat ilçeleri standart WooCommerce city alanlarına yazılır; sipariş yönetim ekranında il seçimine bağlı ilçe listeleri açılır.
