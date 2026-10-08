@@ -131,7 +131,7 @@ Deploy worker'ı yeniden başlatır (`maxStalledCount: 0` → **çalışan işle
 ```bash
 # prod Redis (host/erişim sahibinden alınır; aşağı bak). TÜM BullMQ kuyrukları:
 for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-assistant-runs \
-         blog-generate scrape-runs ai-visibility-runs; do
+         blog-generate scrape-runs ai-visibility-runs desi-analysis-runs; do
   printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "bull:$q:active"; done
 ```
 Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).
@@ -192,6 +192,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
   Asistan araçları: çoklu terim (searchAny/excludeAny), son gönderilen satış fiyatı, ağırlık (+orWeightAtLeast VEYA),
   `export_products` → imzalı `/api/assistant/export/<token>` Excel (oturum+tenant kontrollü, 20k satır, veri indirmede tazelenir).
   Planlayıcı 3 tur × 4 sorgu; tahmin sorularında önce catalog_insights(category, limit 100) → export_products.
+- Desi Analizi: `/msc/desi`, `lib/desiAnalysis/*` (calc saf+testli, estimate kural+AI, run worker, queue
+  `desi-analysis-runs`), `desi-analysis.ts` (db, migration 0151). Tahminler `msc_desi_estimates`'te (karta YAZMAZ);
+  satırlar `desi_analysis_rows`. "Kargo farkını fiyata ekle" = kart `extra_shipping` + pending sync.
 - Excel teklif yönetimi: `/msc/excel`, `lib/excelManagement/*`, `excel-management.ts`; MSC'ye YAZMAZ, yayında katman
   (`applyExcelOffer`), kota/güvenlik stoğu, eklenti `excel_offers_v1`.
 - Site-bazlı toplu kaldırma: `/msc` → `BulkRemoveDialog` (tarayıcı döngüsü, 5'erli parti).

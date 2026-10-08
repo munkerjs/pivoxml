@@ -211,3 +211,4 @@ export * from "./excel-management";
 export { listSelectedWooPublications } from "./msc-publications";
 
 export * from "./growth";
+export * from "./desi-analysis";

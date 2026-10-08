@@ -33,3 +33,4 @@ export * from "./assistant";
 export * from "./excel-management";
 
 export * from "./growth";
+export * from "./desi-analysis";
