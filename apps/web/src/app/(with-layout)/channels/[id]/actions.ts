@@ -186,6 +186,30 @@ export async function fetchOrderFrozenCosts(channelId: string, orderId: number):
   } catch { return null; }
 }
 
+/** Sipariş kalemlerindeki ürünler sitede hâlâ duruyor mu? Woo'ya tek istekle sorar (status=any).
+ *  removed = ürün silinmiş / çöpte / id yok; unpublished = taslak/özel/beklemede. Yayındakiler dönmez. Hata → {} (etiket gösterilmez). */
+export async function fetchOrderProductSiteState(channelId: string, productIds: number[]): Promise<Record<number, "removed" | "unpublished">> {
+  const c = await cred(channelId);
+  if (!c || c.type !== "woocommerce") return {};
+  const ids = [...new Set(productIds.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, 100);
+  const out: Record<number, "removed" | "unpublished"> = {};
+  if (productIds.some((id) => !id)) out[0] = "removed"; // Woo kalemde ürün id'si yoksa ürün silinmiştir
+  if (!ids.length) return out;
+  try {
+    const res = await wooRequest(c, `/products?include=${ids.join(",")}&status=any&per_page=100&_fields=id,status`);
+    if (!res.ok) return {};
+    const rows = (await res.json().catch(() => null)) as { id?: number; status?: string }[] | null;
+    if (!Array.isArray(rows)) return {};
+    const byId = new Map(rows.map((r) => [Number(r.id), String(r.status ?? "")]));
+    for (const id of ids) {
+      const st = byId.get(id);
+      if (st === undefined || st === "trash") out[id] = "removed";
+      else if (st !== "publish") out[id] = "unpublished";
+    }
+    return out;
+  } catch { return {}; }
+}
+
 /** Sipariş kalemlerini ürün kartına (MSC) çözer → detay linki için. Woo ürün id (kanal yayını) → mscId, ayrıca SKU → mscId. */
 export async function fetchMscIdsForOrder(channelId: string, productIds: number[], skus: string[]): Promise<{ byWoo: Record<number, string>; bySku: Record<string, string> }> {
   const tid = await currentTenantId();

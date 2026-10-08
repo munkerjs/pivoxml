@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -39,6 +39,8 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   const [mscCost, setMscCost] = React.useState<{ byWoo: Record<number, number>; bySku: Record<string, number> }>({ byWoo: {}, bySku: {} });
   // Sipariş anındaki birim tedarikçi maliyeti (sipariş havuzunda donmuş) — güncel kart maliyetinden önceliklidir.
   const [frozen, setFrozen] = React.useState<{ recordedAt: string; items: { name: string; sku: string; unitCost: number | null }[] } | null>(null);
+  // Kalemdeki ürün sitede hâlâ var mı (siteden kaldırılmış / yayında değil etiketi).
+  const [siteState, setSiteState] = React.useState<Record<number, "removed" | "unpublished">>({});
   const [mscIds, setMscIds] = React.useState<{ byWoo: Record<number, string>; bySku: Record<string, string> }>({ byWoo: {}, bySku: {} }); // ürün kartı detay linki
 
   const load = React.useCallback(async (initial = false) => {
@@ -59,6 +61,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
     const pids = [...new Set(items.map((li) => li.productId).filter(Boolean))];
     if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {}); // yedek
     if (items.length) fetchOrderFrozenCosts(channelId, orderId).then(setFrozen).catch(() => {});
+    if (items.length) fetchOrderProductSiteState(channelId, items.map((li) => li.productId)).then(setSiteState).catch(() => {});
     if (pids.length || skus.length) {
       fetchMscCostBasis(channelId, pids, skus).then(setMscCost).catch(() => {});
       fetchMscIdsForOrder(channelId, pids, skus).then(setMscIds).catch(() => {}); // ürün → detay linki
@@ -168,13 +171,17 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
                 const uc = isTRY ? unitCostOf(li) : null;
                 return (
                 <tr key={li.id}>
-                  <td className="max-w-[260px] truncate px-3 py-2 font-medium">
-                    {(() => {
-                      const mid = mscIdFor(li.productId, li.sku);
-                      return mid
-                        ? <a href={`/msc/${mid}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" title="Ürün kartını yeni sekmede aç">{li.name}</a>
-                        : li.name;
-                    })()}
+                  <td className="max-w-[260px] px-3 py-2 font-medium">
+                    <div className="truncate">
+                      {(() => {
+                        const mid = mscIdFor(li.productId, li.sku);
+                        return mid
+                          ? <a href={`/msc/${mid}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" title="Ürün kartını yeni sekmede aç">{li.name}</a>
+                          : li.name;
+                      })()}
+                    </div>
+                    {siteState[li.productId] === "removed" && <Badge variant="destructive" className="mt-1 text-[10px] font-medium" title="Bu ürün artık sitede yok (silinmiş ya da çöpte)">Siteden Kaldırıldı</Badge>}
+                    {siteState[li.productId] === "unpublished" && <Badge variant="secondary" className="mt-1 text-[10px] font-medium" title="Ürün sitede duruyor ama yayında değil (taslak/özel)">Yayında Değil</Badge>}
                   </td>
                   <td className="px-3 py-2 font-mono text-xs">{li.sku || "—"}</td>
                   <td className="px-3 py-2">
