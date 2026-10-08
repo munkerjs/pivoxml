@@ -20,7 +20,9 @@ export function SupplierForm({ supplier }: { supplier?: SupplierRow }) {
   const s = supplier;
 
   return (
-    <form action={async (fd) => { setSaving(true); const r = await saveSupplier(fd); if (r && !r.ok) { toast.error(r.error); setSaving(false); } }} className="space-y-6">
+    // onSubmit (form action DEĞİL): React 19 `action` formu kayıttan sonra sıfırlar → kontrollü <select>'ler DOM'da ilk
+    // seçeneğe döner ve sonraki kayıt yanlış değeri gönderir (RuleForm "Ürünü Atla" hatasıyla aynı kök neden).
+    <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); setSaving(true); const r = await saveSupplier(fd); if (r && !r.ok) { toast.error(r.error); setSaving(false); } }} className="space-y-6">
       {s && <input type="hidden" name="id" value={s.id} />}
       <Tabs defaultValue="general">
         <TabsList className="flex-wrap">

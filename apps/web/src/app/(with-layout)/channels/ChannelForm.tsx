@@ -49,7 +49,9 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
   const secretPh = editing ? "Değiştirmek için yeni girin (boş = mevcut korunur)" : "";
 
   return (
-    <form action={async (fd) => { setSaving(true); const res = await saveChannel(fd); setSaving(false); if (res.ok) { toast.success(editing ? "Site güncellendi" : "Site eklendi"); onDone?.(); } else toast.error(res.error ?? "Kaydedilemedi"); }} className="space-y-4">
+    // onSubmit (form action DEĞİL): React 19 `action` formu kayıttan sonra sıfırlar → kontrollü <select>'ler DOM'da ilk
+    // seçeneğe döner ve sonraki kayıt yanlış değeri gönderir (RuleForm "Ürünü Atla" hatasıyla aynı kök neden).
+    <form onSubmit={async (e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); setSaving(true); const res = await saveChannel(fd); setSaving(false); if (res.ok) { toast.success(editing ? "Site güncellendi" : "Site eklendi"); onDone?.(); } else toast.error(res.error ?? "Kaydedilemedi"); }} className="space-y-4">
       {editing && <input type="hidden" name="id" value={channel.id} />}
       <input type="hidden" name="type" value={f.type} />
       {hint}

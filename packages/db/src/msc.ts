@@ -1352,3 +1352,14 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
     return { ok: false, error: err.message ?? "Bağlama başarısız." };
   }
 }
+
+/** Fiyat senkronu için: verilen kartlardan etkin + kademeli adet paketi olanlar (paket fiyatları da gönderilmeli). */
+export async function listMscIdsWithActiveBundle(tenantId: string, mscIds: string[]): Promise<Set<string>> {
+  if (!mscIds.length) return new Set();
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards;
+    const rows = await tx.select({ id: m.id }).from(m).where(and(inArray(m.id, mscIds),
+      sql`${m.bundle} is not null and coalesce((${m.bundle}->>'enabled')::boolean, false) and jsonb_typeof(${m.bundle}->'tiers') = 'array' and jsonb_array_length(${m.bundle}->'tiers') > 0`));
+    return new Set(rows.map((r) => r.id));
+  });
+}

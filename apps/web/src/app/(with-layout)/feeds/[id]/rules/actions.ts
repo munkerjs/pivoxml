@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import {
   createRule, updateRule, deleteRules as dbDeleteRules,
   createCondition, deleteConditions as dbDeleteConds,
-  getRulesWithConditions, listMappings, ruleMatches, getFeedSampleCache, evaluateRuleCondition,
+  getRulesWithConditions, listMappings, ruleMatches, getFeedSampleCache, evaluateRuleCondition, mapProduct, applyRuleAction, PRODUCT_FIELDS,
   type RuleConditionEvaluation, type FeedSampleCache,
   type ActionType, type ConditionLogic, type OperatorKey,
 } from "@velocity/db";
@@ -73,7 +73,9 @@ export interface AbResult {
   included?: boolean;
   cachedAt?: string | null;
   stale?: boolean;
-  results?: { name: string; matched: boolean; actionType: string; conditions: RuleConditionEvaluation[] }[];
+  results?: { name: string; matched: boolean; actionType: string; conditions: RuleConditionEvaluation[];
+    /** Kural uygulanınca değişen eşlenmiş alan (ör. Fiyat 1,94 → 2,94). Gerçek içe aktarmayla aynı sıra/hesap. */
+    effect?: { field: string; label: string; from: string; to: string } | null }[];
   error?: string;
 }
 const NO_CACHE = "Kayıtlı örnek önbellek bulunamadı. Çevrimdışı test yapılamıyor; tedarikçiye istek gönderilmedi.";
@@ -118,12 +120,24 @@ export async function abTestRules(feedId: string, matchValue: string, sampleInde
   if (!product) return { ...info, found: false, error: "Bu ürün kayıtlı örnek önbellekte bulunamadı." };
   const selected = product;
   const rules = (await getRulesWithConditions(tid, feedId)).filter((r) => r.isActive);
-  const results = rules.map((r) => ({
-    name: r.name,
-    matched: ruleMatches(r.conditions, r.conditionLogic, (path) => getVal(selected, path)),
-    actionType: r.actionType,
-    conditions: r.conditions.map((c) => evaluateRuleCondition(c, (path) => getVal(selected, path))),
-  }));
+  // İçe aktarmadaki gibi: ürün önce alan eşlemesiyle eşlenir, eşleşen kurallar öncelik sırasıyla uygulanır.
+  let mapped = mapProduct(selected.fields, await listMappings(tid, feedId)).product;
+  let stopped = false;
+  const label = (k: string) => PRODUCT_FIELDS.find((f) => f.key === k)?.label ?? k;
+  const results = rules.map((r) => {
+    const matched = ruleMatches(r.conditions, r.conditionLogic, (path) => getVal(selected, path));
+    let effect: { field: string; label: string; from: string; to: string } | null = null;
+    if (matched && !stopped) {
+      const field = r.actionConfig?.field ?? "";
+      const res = applyRuleAction(mapped, r.actionType, r.actionConfig);
+      if (res.skip) stopped = true;
+      else {
+        if (field && (mapped[field] ?? "") !== (res.product[field] ?? "")) effect = { field, label: label(field), from: mapped[field] ?? "", to: res.product[field] ?? "" };
+        mapped = res.product;
+      }
+    }
+    return { name: r.name, matched, actionType: r.actionType, conditions: r.conditions.map((c) => evaluateRuleCondition(c, (path) => getVal(selected, path))), effect };
+  });
   const included = !results.some((r) => r.actionType === "skip" && r.matched);
   return { ...info, found: true, included, results };
 }

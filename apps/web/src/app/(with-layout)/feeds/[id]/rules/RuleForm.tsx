@@ -22,7 +22,15 @@ export function RuleForm({ feedId, rule, actionTypes, logics, targetFields, onDo
   const [actionType, setActionType] = useState<string>(rule?.actionType ?? "skip");
   const needsTarget = actionType !== "skip";
   return (
-    <form action={async (fd) => { setSaving(true); await saveRule(feedId, fd); setSaving(false); onDone?.(); }} className="space-y-4">
+    // onSubmit (form action DEĞİL): React 19 `action` ile gönderilen formu kayıttan sonra SIFIRLAR → kontrollü
+    // "Aksiyon Tipi" seçimi DOM'da ilk seçeneğe ("Ürünü Atla") döner; sonraki "Güncelle" kuralı atla olarak kaydederdi.
+    <form onSubmit={async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget);
+      setSaving(true);
+      try { await saveRule(feedId, fd); } finally { setSaving(false); }
+      onDone?.();
+    }} className="space-y-4">
       {rule && <input type="hidden" name="id" value={rule.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label className="flex items-center">Kural Adı<InfoTip text="Bu kuralı tanımak için verdiğiniz isim." /></Label><Input name="name" defaultValue={rule?.name} required /></div>

@@ -1,9 +1,10 @@
-import { getExcelOfferForPublication } from "@velocity/db";
+import { getExcelOfferForPublication, getMscBundle, listMscIdsWithActiveBundle } from "@velocity/db";
 import { applyExcelOffer, excelOfferMeta, requireExcelOfferSupport } from "../excelManagement/runtime";
 import { describeSyncValues } from "../syncMonitor/changes";
 import type { MonitorRunItem } from "../syncMonitor/state";
 import { SyncObservation } from "../syncMonitor/telemetry";
 import { pivoseoAllowedFields, restrictForPivoseo } from "../channels/pivoseo";
+import { pushBundlePrices } from "./bundleSync";
 // MSC yayın/senkron ortak çekirdeği — OTURUMDAN BAĞIMSIZ (tid parametreyle gelir).
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
@@ -458,6 +459,13 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
             if (contentPending) {
               await writeLog([{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "publish", source, note: `İçerik senkronu: ${contentFields.join(", ")}` }]).catch(() => {});
             }
+            // Adet paketi: birim fiyat değiştiyse (ya da elle zorlanan senkronda) paket fiyatlarını da yeniden çöz + gönder.
+            const bundle = wantPrice && (changed || force) ? await getMscBundle(tid, mscId).catch(() => null) : null;
+            if (bundle && pub.wooProductId) {
+              const bundleRes = await pushBundlePrices(c, pub.wooProductId, bundle, channelUnitIncPrice(msc, rules, pub.channelId, c.pricesTaxInclusive), msc.orderIncrement ?? 1);
+              if (bundleRes === "failed")
+                await writeLog([{ channelId: pub.channelId, mscId, sku: msc.sku ?? String(pub.wooProductId), action: "error", source, note: "Fiyat gönderildi ama adet paketi fiyatları güncellenemedi" }]).catch(() => {});
+            }
             // Gerçekten değişti → sitenin tam-sayfa cache'ini temizle (WC REST güncellemesi cache eklentisini
             // tetiklemiyor → tekil fiyat/stok sayfada bayat kalıyordu). Eklenti yoksa 404 → sessiz atla.
             if (changed || contentPending) {
@@ -587,7 +595,7 @@ type PubClass =
 
 /** Bir Woo yayınını sınıfla: batch'lenebilir fiyat/stok mı, atla mı (dedup/pasif), yoksa per-ürün yola mı düşsün.
  *  Fiyat/stok gövde mantığı syncPublishedPricesFor'un Woo dalıyla BİREBİR aynı tutulmalıdır. */
-function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials | null, rules: ReturnType<typeof toPrRules>, force: boolean): PubClass {
+function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials | null, rules: ReturnType<typeof toPrRules>, force: boolean, hasBundle = false): PubClass {
   if (!c || c.type !== "woocommerce" || !pub.wooProductId) return { kind: "fallback" }; // Woo değil / kimlik yok / ürün bağsız → eski yol
   if (!c.status) return { kind: "skip", note: "Site pasif olduğu için gönderilmedi.", clearPend: { pubId: pub.id, pend: pub.pendingAt ?? null } }; // pasif kanal → gönderme + işareti temizle
   if (pub.status === "removed") return { kind: "skip" }; // kaldırılan ürün → dokunma
@@ -615,6 +623,8 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
   const changed = (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
   if (!force && !changed) return { kind: "skip", note: "Fiyat ve stok önceki gönderimle aynı; yeniden gönderilmedi.", clearPend: { pubId: pub.id, pend } }; // değer zaten doğru → istek atma (dedup)
+  // Adet paketli üründe fiyat değişince paket fiyatları da gönderilmeli → per-ürün yola düş (batch paketi göndermez).
+  if (wantPrice && hasBundle) return { kind: "fallback" };
   return { kind: "batch", item: { mscId: msc.id, channelId: pub.channelId, pubId: pub.id, wooProductId: pub.wooProductId, body, pend, wooPriceToSync, wooQty, wantStock, changed, observationValues: describeSyncValues(pub, wooPriceToSync, wantStock ? wooQty : null, body), sku: msc.sku ?? null, name: msc.name ?? null } };
 }
 
@@ -713,6 +723,7 @@ export async function syncManyPublished(
       snapshots.push({ msc, pubs });
     }
     const rules = toPrRules(await listActivePricingRules(tid));
+    const bundled = await listMscIdsWithActiveBundle(tid, snapshots.map((x) => x.msc.id)).catch(() => new Set<string>());
     for (const { msc, pubs } of snapshots) {
       const mscId = msc.id;
       lastName = msc.name ?? null;
@@ -724,7 +735,7 @@ export async function syncManyPublished(
         const credentials = await getCred(pub.channelId);
         // Excel teklifleri capability, revision ve checkout metası için tekil güvenli yoldan geçer.
         const offer = credentials?.type === "woocommerce" ? await getExcelOfferForPublication(tid, mscId, pub.channelId) : null;
-        const cls = offer ? { kind: "fallback" as const } : classifyWooPub(msc, pub, credentials, rules, force);
+        const cls = offer ? { kind: "fallback" as const } : classifyWooPub(msc, pub, credentials, rules, force, bundled.has(msc.id));
         if (cls.kind === "fallback") { allHandled = false; break; }
         if (cls.kind === "batch") built.push(cls.item);
         else { if (pub.status !== "removed") skippedChannels.push({ channel: pub.channelId, note: cls.note }); if (cls.clearPend) skips.push(cls.clearPend); }

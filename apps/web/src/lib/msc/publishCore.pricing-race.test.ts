@@ -15,6 +15,8 @@ const fake = vi.hoisted(() => ({
 }));
 vi.mock("@velocity/db", () => ({
   getSyncMonitorTargets: async () => [],
+  listMscIdsWithActiveBundle: async () => new Set<string>(),
+  getMscBundle: async () => null,
   getExcelOfferForPublication: fake.offer,
   getMasterStockCard: async () => ({
     id: "msc",

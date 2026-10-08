@@ -37,7 +37,9 @@ export function MappingForm({ feedId, targetFields, requiredKeys = [], strategie
   const onPickMany = (picked: string[], sep: string) => { setSeparator(sep); setSource(picked.join(sep)); };
 
   return (
-    <form action={async (fd) => { setSaving(true); await saveMapping(feedId, fd); setSaving(false); if (!editing) { setSource(""); setSeparator(","); setCombineMode("join"); } onDone?.(); }} className="space-y-4">
+    // onSubmit (form action DEĞİL): React 19 `action` formu kayıttan sonra sıfırlar → kontrollü <select>'ler DOM'da ilk
+    // seçeneğe döner ve sonraki kayıt yanlış değeri gönderir (RuleForm "Ürünü Atla" hatasıyla aynı kök neden).
+    <form onSubmit={async (e) => { e.preventDefault(); const form = e.currentTarget; const fd = new FormData(form); setSaving(true); await saveMapping(feedId, fd); setSaving(false); if (!editing) { form.reset(); setSource(""); setSeparator(","); setCombineMode("join"); } onDone?.(); }} className="space-y-4">
       {editing && <input type="hidden" name="id" value={mapping.id} />}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">

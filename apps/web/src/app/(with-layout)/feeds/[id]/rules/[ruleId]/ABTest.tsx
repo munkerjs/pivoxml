@@ -61,7 +61,7 @@ export function ABTest({ feedId }: { feedId: string }) {
       ) : (
         <div className="space-y-2 rounded-md border p-3">
           <div className="flex items-center gap-2 font-medium">
-            {res.included ? <><CheckCircle2 className="size-5 text-emerald-600" /> Örnek ürün <span className="text-emerald-600">atlama kurallarını geçer</span></> : <><XCircle className="size-5 text-destructive" /> Örnek ürün <span className="text-destructive">atlanır</span> (bir atlama kuralına takıldı)</>}
+            {res.included ? <><CheckCircle2 className="size-5 text-emerald-600" /> Ürün <span className="text-emerald-600">içe alınır</span> <span className="text-sm font-normal text-muted-foreground">(atlanmaz; eşleşen kurallar aşağıdaki gibi uygulanır)</span></> : <><XCircle className="size-5 text-destructive" /> Ürün <span className="text-destructive">atlanır</span> (bir atlama kuralına takıldı)</>}
           </div>
           {res.results && res.results.length > 0 ? (
             <ul className="space-y-1 text-sm">
@@ -71,6 +71,8 @@ export function ABTest({ feedId }: { feedId: string }) {
                     <span>{r.name} <span className="text-muted-foreground">({r.actionType})</span></span>
                     {r.matched ? <Badge variant={r.actionType === "skip" ? "destructive" : "success"}>Uydu</Badge> : <Badge variant="secondary">Uymadı</Badge>}
                   </div>
+                  {r.effect && <p className="rounded bg-emerald-500/10 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">Sonuç: {r.effect.label}: {r.effect.from || "(boş)"} → {r.effect.to}</p>}
+                  {r.matched && r.actionType !== "skip" && !r.effect && <p className="text-xs text-muted-foreground">Kural uydu ama hedef alanda değişiklik olmadı (aksiyon değeri/hedef alanı kontrol edin).</p>}
                   {r.conditions.map((condition, index) => <div key={index} className="rounded bg-muted/40 p-2 text-xs">
                     <p className="break-all">{condition.sourcePath} {condition.operator} {condition.compareValue} — {condition.matched ? "Uydu" : "Uymadı"}</p>
                     <p className="break-all text-muted-foreground">{condition.components.map((component) => `${component.path}: ${component.value || "(boş / eksik)"}`).join(" + ")} → Değer / toplam: {condition.error ? "hesaplanamadı" : condition.value || "(boş)"}</p>
