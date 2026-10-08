@@ -1,5 +1,5 @@
 "use server";
-import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, cleanupChannelDeletedPublications, countChannelPendingSync, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, getOrderFrozenItemCosts, type ChannelCredentials, type MscRow } from "@velocity/db";
+import { getChannelCredentials, getChannel, listChannelPublishedProductIds, listChannelPublishedMscIds, setChannelSettings, listMscMarginsForChannel, listChannelWooToMsc, getChannelProductLabels, cleanupChannelDeletedPublications, countChannelPendingSync, listMscsByIdsOrSkus, reconcileFeedMatch, listShippingCarriers, getOrderFrozenItemCosts, findMscsByExactNames, type ChannelCredentials, type MscRow } from "@velocity/db";
 import { randomBytes } from "node:crypto";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
@@ -176,13 +176,13 @@ export async function fetchMscCostBasis(channelId: string, productIds: number[],
 }
 
 /** Sipariş anındaki birim tedarikçi maliyetleri (sipariş havuzunda donmuş). Sipariş henüz havuza düşmediyse null. */
-export async function fetchOrderFrozenCosts(channelId: string, orderId: number): Promise<{ recordedAt: string; items: { name: string; sku: string; unitCost: number | null }[] } | null> {
+export async function fetchOrderFrozenCosts(channelId: string, orderId: number): Promise<{ recordedAt: string; items: { name: string; sku: string; unitCost: number | null; mscId: string | null; mscSku: string | null; mscName: string | null; mscImage: string | null }[] } | null> {
   const tid = await currentTenantId();
   if (!tid) return null;
   try {
     const r = await getOrderFrozenItemCosts(tid, channelId, String(orderId));
     if (!r) return null;
-    return { recordedAt: r.syncedAt.toISOString(), items: r.items.map((i) => ({ name: i.productName ?? "", sku: i.sku ?? "", unitCost: i.unitCost == null ? null : Number(i.unitCost) })) };
+    return { recordedAt: r.syncedAt.toISOString(), items: r.items.map((i) => ({ name: i.productName ?? "", sku: i.sku ?? "", unitCost: i.unitCost == null ? null : Number(i.unitCost), mscId: i.mscId ?? null, mscSku: i.mscSku ?? null, mscName: i.mscName ?? null, mscImage: i.mscImage ?? null })) };
   } catch { return null; }
 }
 
@@ -208,6 +208,13 @@ export async function fetchOrderProductSiteState(channelId: string, productIds: 
     }
     return out;
   } catch { return {}; }
+}
+
+/** Sipariş kalemi yedeği: kart bağı yoksa ürün adıyla birebir eşleşen kart (anahtar = küçük harf ad). */
+export async function fetchMscByOrderNames(names: string[]): Promise<Record<string, { id: string; sku: string | null; image: string | null }>> {
+  const tid = await currentTenantId();
+  if (!tid) return {};
+  try { return await findMscsByExactNames(tid, names); } catch { return {}; }
 }
 
 /** Sipariş detayı "Alanları düzenle": ürün kartlarının mevcut Ekstra Kâr tipi/değeri (modalda ön-doldurma). */

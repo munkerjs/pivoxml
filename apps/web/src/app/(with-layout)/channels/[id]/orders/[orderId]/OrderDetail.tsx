@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, fetchMscMarginInfo, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, fetchMscMarginInfo, fetchMscByOrderNames, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -42,7 +42,10 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   const [costs, setCosts] = React.useState<Record<string, { costTry: number | null }>>({}); // havuz yedeği
   const [mscCost, setMscCost] = React.useState<{ byWoo: Record<number, number>; bySku: Record<string, number> }>({ byWoo: {}, bySku: {} });
   // Sipariş anındaki birim tedarikçi maliyeti (sipariş havuzunda donmuş) — güncel kart maliyetinden önceliklidir.
-  const [frozen, setFrozen] = React.useState<{ recordedAt: string; items: { name: string; sku: string; unitCost: number | null }[] } | null>(null);
+  type FrozenItem = { name: string; sku: string; unitCost: number | null; mscId: string | null; mscSku: string | null; mscName: string | null; mscImage: string | null };
+  const [frozen, setFrozen] = React.useState<{ recordedAt: string; items: FrozenItem[] } | null>(null);
+  // Kart bağı olmayan (ör. senkrondan önce siteden silinmiş) kalemler için ürün adıyla birebir eşleşen kart.
+  const [byName, setByName] = React.useState<Record<string, { id: string; sku: string | null; image: string | null }>>({});
   // Kalemdeki ürün sitede hâlâ var mı (siteden kaldırılmış / yayında değil etiketi).
   // "⋯" menüsü: ürün bazlı alan düzenleme (toplu alan düzenle ile aynı) + yayından kaldırma.
   const [editTarget, setEditTarget] = React.useState<{ mscId: string; name: string; marginType: string; marginValue: string | null } | null>(null);
@@ -67,6 +70,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
     const pids = [...new Set(items.map((li) => li.productId).filter(Boolean))];
     if (skus.length) fetchPoolCosts(skus).then(setCosts).catch(() => {}); // yedek
     if (items.length) fetchOrderFrozenCosts(channelId, orderId).then(setFrozen).catch(() => {});
+    if (items.length) fetchMscByOrderNames(items.map((li) => li.name)).then(setByName).catch(() => {});
     if (items.length) fetchOrderProductSiteState(channelId, items.map((li) => li.productId)).then(setSiteState).catch(() => {});
     if (pids.length || skus.length) {
       fetchMscCostBasis(channelId, pids, skus).then(setMscCost).catch(() => {});
@@ -127,14 +131,28 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   // Ürün-bazlı kâr: satır satış (KDV hariç) − net maliyet × adet. Yalnız havuzda eşleşen + TRY siparişler.
   const isTRY = !o.currency || o.currency === "TRY";
   // Donmuş maliyet eşleştirmesi: aynı SKU+ad birden fazla satırda olabilir → sırayla tüket.
-  const frozenByLine = new Map<number, number>();
+  // Havuz kalemi ↔ Woo satırı: SKU ile (sırayla); SKU'suz satır (silinmiş ürün) sıradaki SKU'suz havuz kalemiyle.
+  // Havuzdaki Woo kalemlerinde ürün adı tutulmaz → ad ile eşleştirilmez.
+  const poolByLine = new Map<number, FrozenItem>();
   if (frozen) {
-    const left = frozen.items.filter((f) => f.unitCost != null);
+    const left = [...frozen.items];
     for (const li of o.lineItems) {
-      const i = left.findIndex((f) => f.sku === (li.sku ?? "") && f.name === li.name);
-      if (i >= 0) { frozenByLine.set(li.id, left[i].unitCost!); left.splice(i, 1); }
+      const i = left.findIndex((f) => f.sku === (li.sku ?? ""));
+      if (i >= 0) { poolByLine.set(li.id, left[i]); left.splice(i, 1); }
     }
   }
+  const frozenByLine = new Map<number, number>();
+  for (const [id, f] of poolByLine) if (f.unitCost != null) frozenByLine.set(id, f.unitCost);
+  // Ürün kartı / görsel / SKU: canlı Woo bağı → havuzda donmuş kart bağı → birebir ad eşleşmesi.
+  const cardFor = (li: (typeof o.lineItems)[number]) => {
+    const pool = poolByLine.get(li.id);
+    const named = byName[li.name.trim().toLowerCase()];
+    return {
+      mscId: mscIdFor(li.productId, li.sku) ?? pool?.mscId ?? named?.id ?? undefined,
+      image: li.image || pool?.mscImage || named?.image || null,
+      sku: li.sku || pool?.mscSku || named?.sku || "",
+    };
+  };
   const unitCostOf = (li: (typeof o.lineItems)[number]): { unit: number; atOrder: boolean } | null => {
     const f = frozenByLine.get(li.id);
     if (f != null) return { unit: f, atOrder: true };
@@ -157,7 +175,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   const anyProfit = o.lineItems.some((li) => lineProfit(li) != null);
   const tl = (n: number) => `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
-    <div className="mx-auto max-w-[1074px] space-y-4">
+    <div className="mx-auto max-w-[1320px] space-y-4">
       <div className="flex items-center justify-between gap-3">
         <Back channelId={channelId} />
         <Button variant="outline" size="sm" disabled={busy} onClick={refresh}>{busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
@@ -190,32 +208,35 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
         </CardHeader>
         <CardContent className="p-0">
           <table className="w-full text-sm">
-            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="w-14 px-3 py-2">Görsel</th><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2 text-right">Birim (KDV hariç)</th><th className="px-3 py-2 text-right">Tutar (KDV hariç)</th><th className="px-3 py-2 text-right" title="Tedarikçideki birim net maliyet (KDV hariç). Sipariş havuzuna düştüğü andaki değer; yoksa güncel kart maliyeti.">Birim Maliyet</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
+            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground [&_th]:whitespace-nowrap"><tr><th className="w-14 px-3 py-2">Görsel</th><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2 text-right">Birim (KDV hariç)</th><th className="px-3 py-2 text-right">Tutar (KDV hariç)</th><th className="px-3 py-2 text-right" title="Tedarikçideki birim net maliyet (KDV hariç). Sipariş havuzuna düştüğü andaki değer; yoksa güncel kart maliyeti.">Birim Maliyet</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
             <tbody className="divide-y">
               {o.lineItems.length === 0 && <tr><td colSpan={10} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
               {o.lineItems.map((li) => {
                 const p = lineProfit(li);
                 const uc = isTRY ? unitCostOf(li) : null;
+                const card = cardFor(li);
                 return (
                 <tr key={li.id}>
                   <td className="px-3 py-2">
-                    {li.image
-                      ? <img src={li.image} alt="" loading="lazy" className="size-10 rounded border bg-white object-contain" />
-                      : <span className="flex size-10 items-center justify-center rounded border bg-muted text-muted-foreground"><ImageOff className="size-4" /></span>}
+                    {(() => {
+                      const img = card.image
+                        ? <img src={card.image} alt="" loading="lazy" className="size-10 rounded border bg-white object-contain" />
+                        : <span className="flex size-10 items-center justify-center rounded border bg-muted text-muted-foreground"><ImageOff className="size-4" /></span>;
+                      return card.mscId ? <a href={`/msc/${card.mscId}`} target="_blank" rel="noopener noreferrer" title="Ürün kartını yeni sekmede aç">{img}</a> : img;
+                    })()}
                   </td>
-                  <td className="max-w-[260px] px-3 py-2 font-medium">
+                  <td className="max-w-[320px] px-3 py-2 font-medium">
                     <div className="truncate">
-                      {(() => {
-                        const mid = mscIdFor(li.productId, li.sku);
-                        return mid
-                          ? <a href={`/msc/${mid}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" title="Ürün kartını yeni sekmede aç">{li.name}</a>
-                          : li.name;
-                      })()}
+                      {card.mscId
+                        ? <a href={`/msc/${card.mscId}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" title="Ürün kartını yeni sekmede aç">{li.name}</a>
+                        : li.name}
                     </div>
                     {siteState[li.productId] === "removed" && <Badge variant="destructive" className="mt-1 text-[10px] font-medium" title="Bu ürün artık sitede yok (silinmiş ya da çöpte)">Siteden Kaldırıldı</Badge>}
                     {siteState[li.productId] === "unpublished" && <Badge variant="secondary" className="mt-1 text-[10px] font-medium" title="Ürün sitede duruyor ama yayında değil (taslak/özel)">Yayında Değil</Badge>}
                   </td>
-                  <td className="px-3 py-2 font-mono text-xs">{li.sku || "—"}</td>
+                  <td className="whitespace-nowrap px-3 py-2 font-mono text-xs" title={li.sku ? undefined : card.sku ? "Sitede SKU yok — pivoxml ürün kartındaki SKU" : undefined}>
+                    {li.sku || (card.sku ? <span className="text-muted-foreground">{card.sku}</span> : "—")}
+                  </td>
                   <td className="px-3 py-2">
                     <QtyInput value={li.quantity} disabled={busy} onCommit={(q) => act(() => setOrderLineQty(channelId, orderId, li.id, q), "Adet güncellendi")} />
                   </td>
@@ -228,7 +249,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
                   <td className={`px-3 py-2 text-right tabular-nums font-medium ${p ? (p.profit < 0 ? "text-destructive" : "text-emerald-600") : ""}`}>{p ? `${p.profit > 0 ? "+" : ""}${tl(p.profit)}` : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 text-right">
                     {(() => {
-                      const mid = mscIdFor(li.productId, li.sku);
+                      const mid = card.mscId;
                       return (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -236,7 +257,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-56">
                             {mid ? <>
-                              <DropdownMenuItem onSelect={() => openEdit(mid, li.name)}><Pencil /> Alanları düzenle (kâr, stok…)</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => openEdit(mid, li.name)}><Pencil /> Ürün İşlemleri</DropdownMenuItem>
                               <DropdownMenuItem asChild><a href={`/msc/${mid}`} target="_blank" rel="noopener noreferrer"><ExternalLink /> Ürün kartını aç</a></DropdownMenuItem>
                               <DropdownMenuItem variant="destructive" disabled={siteState[li.productId] === "removed"} onSelect={() => unpublish(mid, li.name)}><PackageX /> Siteden yayından kaldır</DropdownMenuItem>
                             </> : <DropdownMenuItem disabled>Ürün kartı bulunamadı</DropdownMenuItem>}
@@ -272,7 +293,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
         open={!!editTarget}
         onClose={() => setEditTarget(null)}
         mscIds={editTarget ? [editTarget.mscId] : []}
-        title={editTarget ? `Ürünü Düzenle — ${editTarget.name}` : "Ürünü Düzenle"}
+        title={editTarget ? `Ürün İşlemleri — ${editTarget.name}` : "Ürün İşlemleri"}
         initial={editTarget ? [{ field: "marginValue", value: editTarget.marginValue ?? "" }] : undefined}
         intro={editTarget && (
           <p className="rounded-md bg-muted/50 px-3 py-2 text-xs">

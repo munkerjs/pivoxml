@@ -468,14 +468,17 @@ export async function getOrderWithItems(tenantId: string, id: string): Promise<O
 }
 
 /** Kanal + dış sipariş no ile havuzdaki DONMUŞ kalem maliyetleri (sipariş anındaki birim tedarikçi maliyeti). */
-export async function getOrderFrozenItemCosts(tenantId: string, channelId: string, externalOrderNo: string): Promise<{ syncedAt: Date; items: { productName: string | null; sku: string | null; quantity: number; unitCost: string | null }[] } | null> {
-  const o = schema.orders, oi = schema.orderItems;
+export async function getOrderFrozenItemCosts(tenantId: string, channelId: string, externalOrderNo: string): Promise<{ syncedAt: Date; items: { productName: string | null; sku: string | null; quantity: number; unitCost: string | null; mscId: string | null; mscSku: string | null; mscName: string | null; mscImage: string | null }[] } | null> {
+  const o = schema.orders, oi = schema.orderItems, m = schema.masterStockCards;
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.select({ id: o.id, createdAt: o.createdAt }).from(o)
       .where(and(eq(o.channelId, channelId), eq(o.externalOrderNo, externalOrderNo))).limit(1);
     if (!row) return null;
-    const items = await tx.select({ productName: oi.productName, sku: oi.sku, quantity: oi.quantity, unitCost: oi.unitCost })
-      .from(oi).where(eq(oi.orderId, row.id));
+    // Ürün kartı (msc) bağı senkronda donar → ürün siteden silinse de kart/görsel/SKU gösterilebilir.
+    // ctid sırası = tek insert'teki kalem sırası (Woo line_items sırası); SKU'suz kalemler sırayla eşleşir.
+    const items = await tx.select({ productName: oi.productName, sku: oi.sku, quantity: oi.quantity, unitCost: oi.unitCost,
+      mscId: oi.mscId, mscSku: m.sku, mscName: m.name, mscImage: sql<string | null>`${m.images}->>0` })
+      .from(oi).leftJoin(m, eq(m.id, oi.mscId)).where(eq(oi.orderId, row.id)).orderBy(sql`${oi}.ctid`);
     return { syncedAt: row.createdAt, items };
   });
 }
@@ -513,4 +516,20 @@ export async function listOrderSyncChannels(tenantId: string): Promise<{ id: str
   return withTenant(tenantId, (tx) =>
     tx.select({ id: ch.id, type: sql<string>`${ch.type}::text`, name: ch.name })
       .from(ch).where(and(eq(ch.status, true), sql`${ch.type} <> 'smartstore'`)));
+}
+
+/** Sipariş kalemi yedek eşleşmesi: ürün sitede silinmiş ve havuzda kart bağı da yoksa, Woo'nun sakladığı
+ *  ürün ADIYLA birebir (büyük/küçük harf duyarsız) eşleşen kart. Aynı adda birden çok kart varsa en son güncellenen. */
+export async function findMscsByExactNames(tenantId: string, names: string[]): Promise<Record<string, { id: string; sku: string | null; image: string | null }>> {
+  const list = [...new Set(names.map((n) => n.trim()).filter((n) => n.length >= 3))].slice(0, 100);
+  if (!list.length) return {};
+  const m = schema.masterStockCards;
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({ id: m.id, name: m.name, sku: m.sku, image: sql<string | null>`${m.images}->>0` }).from(m)
+      .where(and(sql`${m.deletedAt} is null`, sql`lower(${m.name}) in (${sql.join(list.map((n) => sql`${n.toLowerCase()}`), sql`, `)})`))
+      .orderBy(desc(m.updatedAt)).limit(500);
+    const out: Record<string, { id: string; sku: string | null; image: string | null }> = {};
+    for (const r of rows) { const k = (r.name ?? "").toLowerCase(); if (!out[k]) out[k] = { id: r.id, sku: r.sku, image: r.image }; }
+    return out;
+  });
 }
