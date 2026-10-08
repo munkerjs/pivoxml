@@ -3,9 +3,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BulkRemoveDialog } from "./BulkRemoveDialog";
 import { BulkSupplierLinkDialog } from "./BulkSupplierLinkDialog";
+import { MscFieldEditModal } from "./MscFieldEditModal";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { MscRow, MscFilters, MscFacets, MscBulkField, MscBulkFieldUpdate } from "@velocity/db";
+import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
 import { toast } from "sonner";
 import { DataGrid, type DataGridQuery, type RowAction } from "@/components/Common/DataGrid";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X, Link2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, bulkUpdateMscFields, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
 
 /** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için.
@@ -35,23 +36,6 @@ function catLabel(c: WooCat, byId: Map<number, WooCat>): string {
   return parts.join(" › ");
 }
 
-/** Toplu alan düzenleme seçenekleri (Yayınlanan Ürünler). */
-const BULK_FIELDS: { value: MscBulkField; label: string; type: "text" | "number" }[] = [
-  { value: "brand", label: "Marka", type: "text" },
-  { value: "category", label: "Kategori", type: "text" },
-  { value: "modelNo", label: "Model No", type: "text" },
-  { value: "unit", label: "Stok Birimi", type: "text" },
-  { value: "vatRate", label: "KDV Oranı (%)", type: "number" },
-  { value: "stock", label: "Stok (Satış Adedi)", type: "number" },
-  { value: "orderIncrement", label: "Adet Artış Miktarı", type: "number" },
-  { value: "minStock", label: "Min Stok", type: "number" },
-  { value: "maxStock", label: "Max Stok", type: "number" },
-  { value: "marginValue", label: "Ekstra Kâr Değeri", type: "number" },
-];
-type BulkFieldRow = { field: MscBulkField; value: string; lock: boolean; unitManual?: boolean };
-/** "Stok Birimi" için hazır seçenekler + son sırada "Manuel Ekle" (serbest metin). */
-const UNIT_PRESETS = ["Adet", "Kutu", "Koli", "Palet"];
-const UNIT_MANUAL = "__manual__";
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
@@ -200,39 +184,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     const byId = new Map(siteCats.map((c) => [c.id, c]));
     return siteCats.map((c) => { const lbl = catLabel(c, byId); return { value: String(c.id), label: lbl, search: lbl }; });
   }, [siteCats]);
-  // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler)
+  // Toplu (çoklu-)alan düzenleme (Yayınlanan Ürünler) → ortak MscFieldEditModal.
   const [bulkFieldOpen, setBulkFieldOpen] = useState(false);
-  const [bulkRows, setBulkRows] = useState<BulkFieldRow[]>([{ field: "brand", value: "", lock: false }]);
-  const bulkUsedFields = new Set(bulkRows.map((r) => r.field));
-  const openBulkFields = () => { setBulkRows([{ field: "brand", value: "", lock: false }]); setBulkFieldOpen(true); };
-  const updateBulkRow = (idx: number, patch: Partial<BulkFieldRow>) => setBulkRows((rows) => rows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
-  const removeBulkRow = (idx: number) => setBulkRows((rows) => (rows.length <= 1 ? rows : rows.filter((_, i) => i !== idx)));
-  const addBulkRow = () => setBulkRows((rows) => {
-    const used = new Set(rows.map((r) => r.field));
-    const next = BULK_FIELDS.find((f) => !used.has(f.value));
-    return next ? [...rows, { field: next.value, value: "", lock: false }] : rows;
-  });
-  const runBulkFieldUpdate = async () => {
-    // Yalnız geçerli alanı olan satırlar (alan boşsa yok say — sayaç/özet doğru olsun).
-    const validRows = bulkRows.filter((r) => BULK_FIELDS.some((f) => f.value === r.field));
-    if (!validRows.length) { toast.error("Geçerli bir alan seçin."); return; }
-    const updates: MscBulkFieldUpdate[] = validRows.map((r) => ({ field: r.field, value: r.value, lock: r.lock }));
-    const summary = validRows
-      .map((r) => `${BULK_FIELDS.find((f) => f.value === r.field)?.label}: ${r.value.trim() === "" ? "temizle" : `"${r.value}"`}${r.lock ? " 🔒" : ""}`)
-      .join(" · ");
-    if (!(await confirmDialog({
-      title: "Toplu Alan Düzenle",
-      text: `Seçili ${selIds.length} ürüne şu değişiklikler uygulanacak — ${summary}. (🔒 = feed senkronu bu alanı ezmez.) Devam edilsin mi?`,
-      confirmText: "Evet, uygula",
-    }))) return;
-    setBulkBusy(true);
-    try {
-      const r = await bulkUpdateMscFields(selIds, updates);
-      if (r.ok) { toast.success(`${r.updated ?? 0} ürün güncellendi (${validRows.length} alan)`); setBulkFieldOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
-      else toast.error(r.error ?? "Güncellenemedi");
-    } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
-    finally { setBulkBusy(false); }
-  };
+  const openBulkFields = () => setBulkFieldOpen(true);
   // Toplu yayın YALNIZ WooCommerce siteleri için — SmartStore hedef listesinde gösterilmez (SEO/URL hassas + SKU
   // eşleşmeli katalog → toplu oluşturma uymuyor; SmartStore yayını ürün detayından yapılır).
   const openBulkPublish = () => { setPubOpen(true); listPublishTargets().then((t) => setTargets(t.filter((x) => x.type !== "smartstore"))).catch(() => {}); };
@@ -671,47 +625,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         </div>
       </div>
     </Modal>
-    <Modal open={bulkFieldOpen} onClose={() => !bulkBusy && setBulkFieldOpen(false)} title={`Toplu Alan Düzenle (${selIds.length} ürün)`} className="max-w-xl">
-      <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">Bir veya birden çok alanı aynı anda güncelleyin. Değeri boş bırakırsanız o alan <strong>temizlenir</strong>. Kilit açıksa feed senkronu o alanı ezmez.</p>
-        <div className="space-y-2">
-          {bulkRows.map((r, idx) => {
-            const meta = BULK_FIELDS.find((f) => f.value === r.field);
-            return (
-              <div key={idx} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 sm:flex-nowrap">
-                <div className="w-full shrink-0 sm:w-44">
-                  <SearchSelect value={r.field} onChange={(v) => { if (v) updateBulkRow(idx, { field: v as MscBulkField, value: "", unitManual: false }); }} options={BULK_FIELDS.filter((f) => f.value === r.field || !bulkUsedFields.has(f.value)).map((f) => ({ value: f.value, label: f.label }))} />
-                </div>
-                {r.field === "unit" ? (
-                  r.unitManual ? (
-                    <div className="flex min-w-[120px] flex-1 items-center gap-1.5">
-                      <Input className="flex-1" value={r.value} onChange={(e) => updateBulkRow(idx, { value: e.target.value })} placeholder="Birim yaz (ör. Çift, Metre)" autoFocus />
-                      <Button type="button" variant="ghost" size="sm" className="shrink-0 whitespace-nowrap px-2 text-xs" onClick={() => updateBulkRow(idx, { unitManual: false, value: "" })}>Listeden seç</Button>
-                    </div>
-                  ) : (
-                    <div className="min-w-[120px] flex-1">
-                      <SearchSelect value={r.value} allLabel="— Birim seç —" onChange={(v) => { if (v === UNIT_MANUAL) updateBulkRow(idx, { unitManual: true, value: "" }); else if (v) updateBulkRow(idx, { value: v }); }} options={[...UNIT_PRESETS.map((u) => ({ value: u, label: u })), { value: UNIT_MANUAL, label: "Manuel Ekle…" }]} />
-                    </div>
-                  )
-                ) : (
-                  <Input className="min-w-[120px] flex-1" type={meta?.type === "number" ? "number" : "text"} value={r.value} onChange={(e) => updateBulkRow(idx, { value: e.target.value })} placeholder={meta?.type === "number" ? "0 · boş=temizle" : "Değer · boş=temizle"} />
-                )}
-                <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs" title="Feed senkronu bu alanı ezmesin">
-                  <Switch checked={r.lock} onCheckedChange={(c) => updateBulkRow(idx, { lock: c })} /> Kilitle
-                </label>
-                <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" disabled={bulkRows.length <= 1} onClick={() => removeBulkRow(idx)} title="Alanı kaldır"><X className="size-4" /></Button>
-              </div>
-            );
-          })}
-        </div>
-        {bulkRows.some((row) => row.field === "marginValue") && <p className="text-xs text-muted-foreground">Ekstra Kâr Değeri, ürün detayındaki aynı alanı günceller. Her ürünün mevcut Ekstra Kâr Tipi korunur; değer bu tipe göre yüzde (%), sabit tutar veya çarpan (×) olarak uygulanır.</p>}
-        <Button variant="outline" size="sm" onClick={addBulkRow} disabled={bulkRows.length >= BULK_FIELDS.length}><Plus className="size-4" /> Alan Ekle</Button>
-        <div className="flex justify-end gap-2 border-t pt-4">
-          <Button variant="outline" onClick={() => setBulkFieldOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
-          <Button onClick={runBulkFieldUpdate} disabled={bulkBusy}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Uygula ({bulkRows.length} alan)</Button>
-        </div>
-      </div>
-    </Modal>
+    <MscFieldEditModal open={bulkFieldOpen} onClose={() => setBulkFieldOpen(false)} mscIds={selIds} title={`Toplu Alan Düzenle (${selIds.length} ürün)`}
+      onDone={() => { setSelIds([]); setReloadKey((k) => k + 1); }} />
     <Modal open={!!marginEdit} onClose={() => setMarginEdit(null)} title="Hızlı Kâr Marjı" className="max-w-md">
       {marginEdit && <MarginEditModal msc={marginEdit} rules={rules} onClose={() => setMarginEdit(null)} onSaved={() => { setMarginEdit(null); setReloadKey((k) => k + 1); }} />}
     </Modal>

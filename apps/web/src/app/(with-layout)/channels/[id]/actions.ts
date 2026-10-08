@@ -210,6 +210,16 @@ export async function fetchOrderProductSiteState(channelId: string, productIds: 
   } catch { return {}; }
 }
 
+/** Sipariş detayı "Alanları düzenle": ürün kartlarının mevcut Ekstra Kâr tipi/değeri (modalda ön-doldurma). */
+export async function fetchMscMarginInfo(mscIds: string[]): Promise<Record<string, { marginType: string; marginValue: string | null; name: string }>> {
+  const tid = await currentTenantId();
+  if (!tid || !mscIds.length) return {};
+  try {
+    const rows = await listMscsByIdsOrSkus(tid, mscIds.slice(0, 100), []);
+    return Object.fromEntries(rows.map((m) => [m.id, { marginType: String(m.marginType ?? "percent"), marginValue: m.marginValue ?? null, name: m.name }]));
+  } catch { return {}; }
+}
+
 /** Sipariş kalemlerini ürün kartına (MSC) çözer → detay linki için. Woo ürün id (kanal yayını) → mscId, ayrıca SKU → mscId. */
 export async function fetchMscIdsForOrder(channelId: string, productIds: number[], skus: string[]): Promise<{ byWoo: Record<number, string>; bySku: Record<string, string> }> {
   const tid = await currentTenantId();

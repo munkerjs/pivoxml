@@ -1,5 +1,5 @@
 "use server";
-import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards } from "@velocity/db";
+import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
@@ -63,6 +63,8 @@ export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?
   catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+const SITE_SYNC_FIELDS = new Set<string>(["marginValue", "vatRate", "stock", "orderIncrement"]);
+
 /** Toplu alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş = temizle). lock = senkron ezmesin.
  *  Her ürün için Değişiklik Geçmişi'ne (audit) tek tek yansıtılır — tıpkı manuel düzenleme gibi. */
 export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFieldUpdate[]): Promise<{ ok: boolean; updated?: number; error?: string }> {
@@ -73,6 +75,9 @@ export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFiel
   try {
     const befores = await listMscsByIdsOrSkus(tid, mscIds, []); // audit diff'i için eski hal
     const r = await bulkSetMscFields(tid, mscIds, updates);
+    // Fiyatı/stoğu/sepet adımını etkileyen alanlar → yayınları senkron kuyruğuna işaretle (drain ≤5 dk'da siteye
+    // gönderir). Eskiden işaretlenmiyordu: kart değişir, site eski fiyatta kalırdı.
+    if (updates.some((u) => SITE_SYNC_FIELDS.has(u.field))) await markPublicationsPendingSync(tid, mscIds).catch(() => 0);
     // Değişiklik Geçmişi (best-effort — güncellemeyi bloklamaz): her ürün için gerçek değişen alanları logla.
     try {
       const { values, lockFields } = normalizeMscBulkUpdates(updates);

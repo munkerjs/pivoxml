@@ -2,7 +2,11 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, Send, RefreshCw, ExternalLink } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, Send, RefreshCw, ExternalLink, MoreHorizontal, Pencil, PackageX, ImageOff } from "lucide-react";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { confirmDialog } from "@/lib/confirm";
+import { MscFieldEditModal } from "../../../../msc/MscFieldEditModal";
+import { unpublishFromChannel, syncPublishedPrices } from "../../../../msc/[id]/publishActions";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
 import {
   getOrder, getOrderNotes, setOrderStatus, setOrderShipped, addOrderProduct, setOrderLineQty, addOrderFee, removeOrderFee,
-  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
+  addOrderNote, fetchSiteProducts, fetchPoolCosts, fetchMscCostBasis, fetchMscIdsForOrder, fetchOrderFrozenCosts, fetchOrderProductSiteState, fetchMscMarginInfo, listOrderCarriersAction, type WooOrderDetail, type WooOrderNote, type WooProduct, type WooAddress,
 } from "../../actions";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -40,6 +44,8 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   // Sipariş anındaki birim tedarikçi maliyeti (sipariş havuzunda donmuş) — güncel kart maliyetinden önceliklidir.
   const [frozen, setFrozen] = React.useState<{ recordedAt: string; items: { name: string; sku: string; unitCost: number | null }[] } | null>(null);
   // Kalemdeki ürün sitede hâlâ var mı (siteden kaldırılmış / yayında değil etiketi).
+  // "⋯" menüsü: ürün bazlı alan düzenleme (toplu alan düzenle ile aynı) + yayından kaldırma.
+  const [editTarget, setEditTarget] = React.useState<{ mscId: string; name: string; marginType: string; marginValue: string | null } | null>(null);
   const [siteState, setSiteState] = React.useState<Record<number, "removed" | "unpublished">>({});
   const [mscIds, setMscIds] = React.useState<{ byWoo: Record<number, string>; bySku: Record<string, string> }>({ byWoo: {}, bySku: {} }); // ürün kartı detay linki
 
@@ -88,6 +94,27 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
 
   const refresh = async () => { setBusy(true); try { await load(); } finally { setBusy(false); } };
 
+  const openEdit = async (mscId: string, name: string) => {
+    const info = (await fetchMscMarginInfo([mscId]).catch(() => ({})))[mscId as never] as { marginType: string; marginValue: string | null } | undefined;
+    setEditTarget({ mscId, name, marginType: info?.marginType ?? "percent", marginValue: info?.marginValue ?? null });
+  };
+  const unpublish = async (mscId: string, name: string) => {
+    if (!(await confirmDialog({
+      title: "Siteden yayından kaldır",
+      text: `"${name}" bu siteden (${channelName}) KALICI olarak silinecek ve yayın bağlantısı kaldırılacak. Sipariş kaydı etkilenmez; ürün kartı pivoxml'de kalır. Devam edilsin mi?`,
+      confirmText: "Evet, siteden kaldır",
+    }))) return;
+    setBusy(true);
+    try {
+      const r = await unpublishFromChannel(mscId, channelId);
+      if (r.ok) {
+        toast.success("Ürün siteden kaldırıldı");
+        const items = order?.lineItems ?? [];
+        fetchOrderProductSiteState(channelId, items.map((li) => li.productId)).then(setSiteState).catch(() => {});
+      } else toast.error(r.error ?? "Kaldırılamadı");
+    } finally { setBusy(false); }
+  };
+
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
   if (err || !order) return (
     <div className="mx-auto max-w-3xl">
@@ -130,7 +157,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   const anyProfit = o.lineItems.some((li) => lineProfit(li) != null);
   const tl = (n: number) => `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="mx-auto max-w-[1074px] space-y-4">
       <div className="flex items-center justify-between gap-3">
         <Back channelId={channelId} />
         <Button variant="outline" size="sm" disabled={busy} onClick={refresh}>{busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
@@ -163,14 +190,19 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
         </CardHeader>
         <CardContent className="p-0">
           <table className="w-full text-sm">
-            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2 text-right">Birim (KDV hariç)</th><th className="px-3 py-2 text-right">Tutar (KDV hariç)</th><th className="px-3 py-2 text-right" title="Tedarikçideki birim net maliyet (KDV hariç). Sipariş havuzuna düştüğü andaki değer; yoksa güncel kart maliyeti.">Birim Maliyet</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
+            <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground"><tr><th className="w-14 px-3 py-2">Görsel</th><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2 text-right">Birim (KDV hariç)</th><th className="px-3 py-2 text-right">Tutar (KDV hariç)</th><th className="px-3 py-2 text-right" title="Tedarikçideki birim net maliyet (KDV hariç). Sipariş havuzuna düştüğü andaki değer; yoksa güncel kart maliyeti.">Birim Maliyet</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
             <tbody className="divide-y">
-              {o.lineItems.length === 0 && <tr><td colSpan={9} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
+              {o.lineItems.length === 0 && <tr><td colSpan={10} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
               {o.lineItems.map((li) => {
                 const p = lineProfit(li);
                 const uc = isTRY ? unitCostOf(li) : null;
                 return (
                 <tr key={li.id}>
+                  <td className="px-3 py-2">
+                    {li.image
+                      ? <img src={li.image} alt="" loading="lazy" className="size-10 rounded border bg-white object-contain" />
+                      : <span className="flex size-10 items-center justify-center rounded border bg-muted text-muted-foreground"><ImageOff className="size-4" /></span>}
+                  </td>
                   <td className="max-w-[260px] px-3 py-2 font-medium">
                     <div className="truncate">
                       {(() => {
@@ -194,7 +226,27 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-muted-foreground" title={p ? "Birim maliyet × adet" : "Maliyet bulunamadı"}>{p ? tl(p.cost) : "—"}</td>
                   <td className={`px-3 py-2 text-right tabular-nums font-medium ${p ? (p.profit < 0 ? "text-destructive" : "text-emerald-600") : ""}`}>{p ? `${p.profit > 0 ? "+" : ""}${tl(p.profit)}` : <span className="text-muted-foreground">—</span>}</td>
-                  <td className="px-3 py-2 text-right"><Button variant="ghost" size="sm" disabled={busy} onClick={() => act(() => setOrderLineQty(channelId, orderId, li.id, 0), "Ürün çıkarıldı")}><Trash2 className="size-4 text-destructive" /></Button></td>
+                  <td className="px-3 py-2 text-right">
+                    {(() => {
+                      const mid = mscIdFor(li.productId, li.sku);
+                      return (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" disabled={busy} aria-label="İşlemler"><MoreHorizontal className="size-4" /></Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-56">
+                            {mid ? <>
+                              <DropdownMenuItem onSelect={() => openEdit(mid, li.name)}><Pencil /> Alanları düzenle (kâr, stok…)</DropdownMenuItem>
+                              <DropdownMenuItem asChild><a href={`/msc/${mid}`} target="_blank" rel="noopener noreferrer"><ExternalLink /> Ürün kartını aç</a></DropdownMenuItem>
+                              <DropdownMenuItem variant="destructive" disabled={siteState[li.productId] === "removed"} onSelect={() => unpublish(mid, li.name)}><PackageX /> Siteden yayından kaldır</DropdownMenuItem>
+                            </> : <DropdownMenuItem disabled>Ürün kartı bulunamadı</DropdownMenuItem>}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onSelect={() => act(() => setOrderLineQty(channelId, orderId, li.id, 0), "Ürün siparişten çıkarıldı")}><Trash2 /> Siparişten çıkar</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      );
+                    })()}
+                  </td>
                 </tr>
                 );
               })}
@@ -202,7 +254,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
             {o.lineItems.length > 0 && (
               <tfoot className="border-t bg-muted/30 font-medium">
                 <tr>
-                  <td className="px-3 py-2" colSpan={3}>Toplam</td>
+                  <td className="px-3 py-2" colSpan={4}>Toplam</td>
                   <td className="px-3 py-2" />
                   <td className="px-3 py-2 text-right tabular-nums">{money(totalSale.toFixed(2), o.currency)}</td>
                   <td className="px-3 py-2" />
@@ -215,6 +267,27 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
           </table>
         </CardContent>
       </Card>
+
+      <MscFieldEditModal
+        open={!!editTarget}
+        onClose={() => setEditTarget(null)}
+        mscIds={editTarget ? [editTarget.mscId] : []}
+        title={editTarget ? `Ürünü Düzenle — ${editTarget.name}` : "Ürünü Düzenle"}
+        initial={editTarget ? [{ field: "marginValue", value: editTarget.marginValue ?? "" }] : undefined}
+        intro={editTarget && (
+          <p className="rounded-md bg-muted/50 px-3 py-2 text-xs">
+            Mevcut Ekstra Kâr: <strong>{editTarget.marginValue == null || editTarget.marginValue === "" ? "—" : editTarget.marginType === "fixed" ? `₺${editTarget.marginValue}` : editTarget.marginType === "multiplier" ? `×${editTarget.marginValue}` : `%${editTarget.marginValue}`}</strong>.
+            Değişiklik ürün kartına yazılır ve yayında olduğu tüm sitelere fiyat/stok olarak gönderilir; bu siparişin kâr hesabı değişmez.
+          </p>
+        )}
+        onDone={async () => {
+          const id = editTarget?.mscId;
+          if (!id) return;
+          const r = await syncPublishedPrices(id).catch(() => null);
+          if (r?.ok) toast.success(r.updated ? `Sitelere gönderildi (${r.updated})` : "Sitelerdeki değer zaten güncel");
+          else toast.info("Değişiklik kaydedildi; siteye birkaç dakika içinde gönderilecek");
+        }}
+      />
 
       {/* Ücretler / Maliyet */}
       <Card>
