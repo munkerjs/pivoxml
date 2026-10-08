@@ -22,7 +22,10 @@ const tools = [
   "sync_status",
   "catalog_insights",
   "growth_status",
+  "export_products",
 ];
+/** Excel dışa aktarımında en fazla satır. */
+export const ASSISTANT_EXPORT_MAX = 20000;
 const allowed = new Set([
   "tool",
   "search",
@@ -40,6 +43,13 @@ const allowed = new Set([
   "missingMeta",
   "missingDescription",
   "publicationStatus",
+  "searchAny",
+  "excludeAny",
+  "salePriceBelow",
+  "salePriceAtLeast",
+  "weightAtLeast",
+  "weightBelow",
+  "orWeightAtLeast",
   "limit",
 ]);
 export function validateAssistantQuery(input: unknown): AssistantQuery {
@@ -65,11 +75,29 @@ export function validateAssistantQuery(input: unknown): AssistantQuery {
         (q[key] as string).length > 200)
     )
       throw new Error("Arama 1–200 karakter olmalıdır");
+  // Kategori/marka keşfi için grup listesi 100'e kadar; diğer araçlarda örnek satır en fazla 30.
+  const maxLimit = q.tool === "catalog_insights" ? 100 : 30;
   if (
     q.limit !== undefined &&
-    (!Number.isInteger(q.limit) || Number(q.limit) < 1 || Number(q.limit) > 30)
+    (!Number.isInteger(q.limit) || Number(q.limit) < 1 || Number(q.limit) > maxLimit)
   )
-    throw new Error("En fazla 30 kayıt istenebilir");
+    throw new Error(`En fazla ${maxLimit} kayıt istenebilir`);
+  for (const key of ["searchAny", "excludeAny"]) {
+    const v = q[key];
+    if (
+      v !== undefined &&
+      (!Array.isArray(v) ||
+        v.length < 1 ||
+        v.length > 40 ||
+        v.some((t) => typeof t !== "string" || t.trim().length < 2 || t.length > 80))
+    )
+      throw new Error("Terim listesi 1–40 adet, her biri 2–80 karakter olmalıdır");
+  }
+  for (const key of ["salePriceBelow", "salePriceAtLeast", "weightAtLeast", "weightBelow", "orWeightAtLeast"]) {
+    const v = q[key];
+    if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 10_000_000))
+      throw new Error("Geçersiz fiyat/ağırlık eşiği");
+  }
   if (
     q.stockBelow !== undefined &&
     (typeof q.stockBelow !== "number" ||
@@ -140,6 +168,7 @@ export function validateAssistantQuery(input: unknown): AssistantQuery {
     product_detail: productFilters,
     sync_status: productFilters,
     catalog_insights: [...productFilters, "groupBy"],
+    export_products: [...productFilters, "sort"],
   };
   if (
     Object.keys(q).some(
@@ -151,9 +180,12 @@ export function validateAssistantQuery(input: unknown): AssistantQuery {
 }
 const like = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 const priceSemantics =
-  "list_price tedarikçi liste maliyetidir; nihai kanal satış fiyatı hesaplanmamıştır. last_synced_price/stock son gönderim kaydıdır; canlı site doğrulaması değildir.";
+  "list_price tedarikçi liste maliyetidir. sale_price ürünün yayında olduğu sitelere SON GÖNDERİLEN satış fiyatlarının en düşüğüdür (site KDV ayarına göre; siteId varsa yalnız o site) — canlı site doğrulaması değildir; yayında değilse null. salePriceBelow/salePriceAtLeast bu değere göre süzer. weight kart ağırlığıdır (kg; boşsa null); ölçü (en/boy/yükseklik) çoğu üründe boştur, desi ancak ağırlık ve ürün türünden TAHMİN edilebilir. last_synced_price/stock son gönderim kaydıdır.";
+/** Ürünün yayında olduğu sitelere son gönderilen en düşük satış fiyatı (siteId varsa yalnız o site). */
+const salePriceExpr = (tenantId: string, siteId?: string) =>
+  sql`(select min(sp.last_synced_price) from msc_publications sp where sp.msc_id=m.id and sp.tenant_id=${tenantId}::uuid and sp.status='published' ${siteId ? sql`and sp.channel_id=${siteId}::uuid` : sql``})`;
 const filterSemantics =
-  "published: en az bir yayımlanmış kayıt; pending: yayımlanmış ve pending_at dolu; removed: en az bir kaldırılmış kayıt; unpublished: yayımlanmış kaydı olmayan ürün (siteId varsa yalnız o site). search/brand/category büyük-küçük harften bağımsız alt metin eşleşmesi; NULL metin eşleşmez. createdAfter/createdBefore Türkiye takvim günleridir ve sınır günler dahildir. stockAtLeast büyük veya eşittir; missingMeta başlık veya meta açıklamadan en az biri boş/NULL demektir. Stok ana kartın temel stoğudur, site manuel stok ekleri/kanal limitleri dahil değildir. stockBelow kesin küçüktür; missingDescription yalnız uzun açıklamanın boş/NULL durumudur. total tüm eşleşmelerin kesin sayısı, rows sınırlı örnektir.";
+  "published: en az bir yayımlanmış kayıt; pending: yayımlanmış ve pending_at dolu; removed: en az bir kaldırılmış kayıt; unpublished: yayımlanmış kaydı olmayan ürün (siteId varsa yalnız o site). search/brand/category büyük-küçük harften bağımsız alt metin eşleşmesi; NULL metin eşleşmez. createdAfter/createdBefore Türkiye takvim günleridir ve sınır günler dahildir. stockAtLeast büyük veya eşittir; missingMeta başlık veya meta açıklamadan en az biri boş/NULL demektir. Stok ana kartın temel stoğudur, site manuel stok ekleri/kanal limitleri dahil değildir. stockBelow kesin küçüktür; missingDescription yalnız uzun açıklamanın boş/NULL durumudur. total tüm eşleşmelerin kesin sayısı, rows sınırlı örnektir. searchAny: ad/kategori/marka terimlerden EN AZ BİRİNİ içerir; excludeAny: hiçbirini içermez (alt metin eşleşmesi — kısa/genel terimler istenmeyen ürünleri de yakalar). orWeightAtLeast searchAny ile VEYA bağlanır (terim eşleşen YA DA ağırlığı ≥ değer); excludeAny yine uygulanır.";
 const syncSemantics =
   "stock kartın temel stoğudur; manual_stock kanal için ek manuel stoktur, kanal stok tavanı ayrıca uygulanabilir. pending_at veritabanında bekleyen değişiklik işaretidir; kuyruktaki aktif iş sayısı veya canlı site durumu değildir. sync_attempts ardışık başarısız denemelerdir.";
 /** Serbest log mesajı yerine yalnız bilinen hata kodunu aktarır: URL, yanıt gövdesi ve sırlar çıkmaz. */
@@ -177,6 +209,77 @@ function safeNote(note: unknown): string | null {
   return known
     ? known[0]
     : "Ayrıntılı mesaj güvenlik nedeniyle gizlendi; kayıt panelden incelenebilir.";
+}
+
+/** Ürün araçlarının ortak kapsamı (filtreler → WHERE). Excel dışa aktarımı da aynı kapsamı kullanır. */
+function productScope(tenantId: string, q: AssistantQuery) {
+  const productWhere = [
+    sql`m.tenant_id = ${tenantId}::uuid`,
+    sql`m.deleted_at is null`,
+  ];
+  if (q.productId) productWhere.push(sql`m.id = ${q.productId}::uuid`);
+  if (q.feedId) productWhere.push(sql`m.feed_id = ${q.feedId}::uuid`);
+  if (q.search)
+    productWhere.push(
+      sql`(m.name ilike ${like(q.search)} or m.sku ilike ${like(q.search)} or m.brand ilike ${like(q.search)} or m.category ilike ${like(q.search)})`,
+    );
+  if (q.brand) productWhere.push(sql`m.brand ilike ${like(q.brand)}`);
+  if (q.category)
+    productWhere.push(sql`m.category ilike ${like(q.category)}`);
+  if (q.stockBelow !== undefined)
+    productWhere.push(sql`m.stock < ${q.stockBelow}`);
+  if (q.stockAtLeast !== undefined)
+    productWhere.push(sql`m.stock >= ${q.stockAtLeast}`);
+  if (q.createdAfter)
+    productWhere.push(
+      sql`m.created_at >= (${q.createdAfter}::date::timestamp at time zone 'Europe/Istanbul')`,
+    );
+  if (q.createdBefore)
+    productWhere.push(
+      sql`m.created_at < ((${q.createdBefore}::date + 1)::timestamp at time zone 'Europe/Istanbul')`,
+    );
+  const missingMeta = sql`(btrim(coalesce(m.meta_title,'')) = '' or btrim(coalesce(m.meta_description,'')) = '')`;
+  if (q.missingMeta !== undefined)
+    productWhere.push(q.missingMeta ? missingMeta : sql`not ${missingMeta}`);
+  if (q.missingDescription !== undefined)
+    productWhere.push(
+      q.missingDescription
+        ? sql`btrim(coalesce(m.long_description,'')) = ''`
+        : sql`btrim(coalesce(m.long_description,'')) <> ''`,
+    );
+  const pubWhere = [sql`p.tenant_id = ${tenantId}::uuid`];
+  if (q.siteId) pubWhere.push(sql`p.channel_id = ${q.siteId}::uuid`);
+  if (q.publicationStatus === "pending")
+    pubWhere.push(sql`p.pending_at is not null and p.status = 'published'`);
+  else if (q.publicationStatus && q.publicationStatus !== "unpublished")
+    pubWhere.push(sql`p.status = ${q.publicationStatus}`);
+  if (q.publicationStatus === "unpublished")
+    productWhere.push(
+      sql`not exists(select 1 from msc_publications p where p.msc_id=m.id and p.status='published' and ${sql.join(pubWhere, sql` and `)})`,
+    );
+  else if (q.siteId || q.publicationStatus)
+    productWhere.push(
+      sql`exists(select 1 from msc_publications p where p.msc_id=m.id and ${sql.join(pubWhere, sql` and `)})`,
+    );
+  // Çoklu terim: ad/kategori/marka en az birini içersin (searchAny) / hiçbirini içermesin (excludeAny).
+  const anyOf = (terms: string[]) =>
+    sql.join(terms.map((t) => { const v = like(t.trim()); return sql`coalesce(m.name,'') ilike ${v} or coalesce(m.category,'') ilike ${v} or coalesce(m.brand,'') ilike ${v}`; }), sql` or `);
+  if (q.searchAny?.length)
+    productWhere.push(q.orWeightAtLeast !== undefined
+      ? sql`((${anyOf(q.searchAny)}) or m.weight >= ${q.orWeightAtLeast})`
+      : sql`(${anyOf(q.searchAny)})`);
+  else if (q.orWeightAtLeast !== undefined) productWhere.push(sql`m.weight >= ${q.orWeightAtLeast}`);
+  if (q.excludeAny?.length) productWhere.push(sql`not (${anyOf(q.excludeAny)})`);
+  // Satış fiyatı = yayında olduğu sitelere SON GÖNDERİLEN fiyat (siteId varsa yalnız o site).
+  if (q.salePriceBelow !== undefined || q.salePriceAtLeast !== undefined)
+    productWhere.push(sql`exists(select 1 from msc_publications sp where sp.msc_id=m.id and sp.tenant_id=${tenantId}::uuid and sp.status='published' and sp.last_synced_price is not null
+      ${q.siteId ? sql`and sp.channel_id=${q.siteId}::uuid` : sql``}
+      ${q.salePriceBelow !== undefined ? sql`and sp.last_synced_price < ${q.salePriceBelow}` : sql``}
+      ${q.salePriceAtLeast !== undefined ? sql`and sp.last_synced_price >= ${q.salePriceAtLeast}` : sql``})`);
+  if (q.weightAtLeast !== undefined) productWhere.push(sql`m.weight >= ${q.weightAtLeast}`);
+  if (q.weightBelow !== undefined) productWhere.push(sql`m.weight < ${q.weightBelow}`);
+  const mw = sql.join(productWhere, sql` and `);
+  return { mw, pubWhere, missingMeta };
 }
 
 export async function executeAssistantQuery(
@@ -219,56 +322,8 @@ export async function executeAssistantQuery(
         )[0].total,
       );
     let data: unknown;
-    const productWhere = [
-      sql`m.tenant_id = ${tenantId}::uuid`,
-      sql`m.deleted_at is null`,
-    ];
-    if (q.productId) productWhere.push(sql`m.id = ${q.productId}::uuid`);
-    if (q.feedId) productWhere.push(sql`m.feed_id = ${q.feedId}::uuid`);
-    if (q.search)
-      productWhere.push(
-        sql`(m.name ilike ${like(q.search)} or m.sku ilike ${like(q.search)} or m.brand ilike ${like(q.search)} or m.category ilike ${like(q.search)})`,
-      );
-    if (q.brand) productWhere.push(sql`m.brand ilike ${like(q.brand)}`);
-    if (q.category)
-      productWhere.push(sql`m.category ilike ${like(q.category)}`);
-    if (q.stockBelow !== undefined)
-      productWhere.push(sql`m.stock < ${q.stockBelow}`);
-    if (q.stockAtLeast !== undefined)
-      productWhere.push(sql`m.stock >= ${q.stockAtLeast}`);
-    if (q.createdAfter)
-      productWhere.push(
-        sql`m.created_at >= (${q.createdAfter}::date::timestamp at time zone 'Europe/Istanbul')`,
-      );
-    if (q.createdBefore)
-      productWhere.push(
-        sql`m.created_at < ((${q.createdBefore}::date + 1)::timestamp at time zone 'Europe/Istanbul')`,
-      );
-    const missingMeta = sql`(btrim(coalesce(m.meta_title,'')) = '' or btrim(coalesce(m.meta_description,'')) = '')`;
-    if (q.missingMeta !== undefined)
-      productWhere.push(q.missingMeta ? missingMeta : sql`not ${missingMeta}`);
-    if (q.missingDescription !== undefined)
-      productWhere.push(
-        q.missingDescription
-          ? sql`btrim(coalesce(m.long_description,'')) = ''`
-          : sql`btrim(coalesce(m.long_description,'')) <> ''`,
-      );
-    const pubWhere = [sql`p.tenant_id = ${tenantId}::uuid`];
-    if (q.siteId) pubWhere.push(sql`p.channel_id = ${q.siteId}::uuid`);
-    if (q.publicationStatus === "pending")
-      pubWhere.push(sql`p.pending_at is not null and p.status = 'published'`);
-    else if (q.publicationStatus && q.publicationStatus !== "unpublished")
-      pubWhere.push(sql`p.status = ${q.publicationStatus}`);
-    if (q.publicationStatus === "unpublished")
-      productWhere.push(
-        sql`not exists(select 1 from msc_publications p where p.msc_id=m.id and p.status='published' and ${sql.join(pubWhere, sql` and `)})`,
-      );
-    else if (q.siteId || q.publicationStatus)
-      productWhere.push(
-        sql`exists(select 1 from msc_publications p where p.msc_id=m.id and ${sql.join(pubWhere, sql` and `)})`,
-      );
-    const mw = sql.join(productWhere, sql` and `);
-    const projection = sql`m.id, left(m.name,300) as name, left(m.sku,200) as sku, left(m.brand,200) as brand, left(m.category,300) as category, m.stock, m.list_price, m.cost_currency, m.sale_currency, m.feed_id, m.source_feed_product_id, m.created_at, m.updated_at`;
+    const { mw, pubWhere, missingMeta } = productScope(tenantId, q);
+    const projection = sql`m.id, left(m.name,300) as name, left(m.sku,200) as sku, left(m.brand,200) as brand, left(m.category,300) as category, m.stock, m.list_price, m.cost_currency, m.sale_currency, m.weight, ${salePriceExpr(tenantId, q.siteId)} as sale_price, m.feed_id, m.source_feed_product_id, m.created_at, m.updated_at`;
     const ordering =
       q.sort === "newest"
         ? sql`m.created_at desc,m.id`
@@ -325,6 +380,20 @@ export async function executeAssistantQuery(
           filterSemantics,
         };
       }
+    } else if (q.tool === "export_products") {
+      const total = await count(sql`master_stock_cards m`, mw);
+      const sample = await read(
+        sql`select ${projection} from master_stock_cards m where ${mw} order by ${ordering} limit ${Math.min(limit, 10)}`,
+      );
+      source("Ürünler", "msc");
+      data = {
+        total,
+        sample,
+        exportable: Math.min(total, ASSISTANT_EXPORT_MAX),
+        exportSemantics: `Eşleşen ürünlerin TAMAMI (en fazla ${ASSISTANT_EXPORT_MAX}) Excel olarak indirilebilir; indirme bağlantısı arayüzde ayrıca gösterilir, URL yazma. sample yalnız ilk ${Math.min(limit, 10)} örnektir; toplam için total kullan.`,
+        priceSemantics,
+        filterSemantics,
+      };
     } else if (q.tool === "catalog_insights") {
       const published = sql`exists(select 1 from msc_publications p where p.tenant_id=${tenantId}::uuid and p.msc_id=m.id and p.status='published' ${q.siteId ? sql`and p.channel_id=${q.siteId}::uuid` : sql``})`;
       const groupColumn =
@@ -455,5 +524,24 @@ export async function executeAssistantQuery(
         new Map(sources.map((s) => [s.href, s])).values(),
       ).slice(0, 40),
     };
+  });
+}
+
+/** Asistan Excel dışa aktarımı: aynı ürün kapsamıyla EN FAZLA ASSISTANT_EXPORT_MAX satır (salt okunur). */
+export async function exportAssistantProducts(tenantId: string, input: AssistantQuery): Promise<Record<string, unknown>[]> {
+  const q = validateAssistantQuery({ ...input, tool: "export_products", limit: undefined });
+  if (!uuid.test(tenantId)) throw new Error("Geçersiz tenant");
+  return withTenant(tenantId, async (tx) => {
+    await tx.execute(sql`set transaction read only`);
+    await tx.execute(sql`set local statement_timeout = '30s'`);
+    const { mw } = productScope(tenantId, q);
+    const ordering = q.sort === "newest" ? sql`m.created_at desc,m.id` : q.sort === "stock_asc" ? sql`m.stock asc,m.id` : q.sort === "stock_desc" ? sql`m.stock desc,m.id` : sql`m.category nulls last,m.name,m.id`;
+    const rows = await tx.execute(sql`select m.id, left(m.name,300) as name, left(m.sku,200) as sku, left(m.barcode,200) as barcode, left(m.brand,200) as brand,
+      left(m.category,300) as category, m.stock, m.weight, m.en, m.boy, m.yukseklik, m.list_price, m.margin_type, m.margin_value,
+      ${salePriceExpr(tenantId, q.siteId)} as sale_price,
+      (select string_agg(distinct left(c.name,80), ', ') from msc_publications sp join channels c on c.id=sp.channel_id and c.tenant_id=sp.tenant_id
+        where sp.msc_id=m.id and sp.tenant_id=${tenantId}::uuid and sp.status='published' ${q.siteId ? sql`and sp.channel_id=${q.siteId}::uuid` : sql``}) as sites
+      from master_stock_cards m where ${mw} order by ${ordering} limit ${ASSISTANT_EXPORT_MAX}`);
+    return Array.from(rows) as Record<string, unknown>[];
   });
 }

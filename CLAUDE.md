@@ -189,6 +189,9 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Pivo Asistan (salt-okunur, tenant AI anahtarı): `/dashboard/assistant`, `lib/assistant/*`, `assistant-tools.ts`.
   Pazarlama/Growth asistanı: `/dashboard/assistant/marketing`, `lib/growth/*`, `growth.ts` (eklenti `/growth/*` REST,
   WP Application Password; yayın yalnız kullanıcı onayıyla). AI kotası (`maxAiRequestsPerMonth`) SEO+asistan ortak.
+  Asistan araçları: çoklu terim (searchAny/excludeAny), son gönderilen satış fiyatı, ağırlık (+orWeightAtLeast VEYA),
+  `export_products` → imzalı `/api/assistant/export/<token>` Excel (oturum+tenant kontrollü, 20k satır, veri indirmede tazelenir).
+  Planlayıcı 3 tur × 4 sorgu; tahmin sorularında önce catalog_insights(category, limit 100) → export_products.
 - Excel teklif yönetimi: `/msc/excel`, `lib/excelManagement/*`, `excel-management.ts`; MSC'ye YAZMAZ, yayında katman
   (`applyExcelOffer`), kota/güvenlik stoğu, eklenti `excel_offers_v1`.
 - Site-bazlı toplu kaldırma: `/msc` → `BulkRemoveDialog` (tarayıcı döngüsü, 5'erli parti).

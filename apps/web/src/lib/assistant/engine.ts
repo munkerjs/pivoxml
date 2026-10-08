@@ -8,6 +8,7 @@ import {
   type AssistantAttachment,
 } from "@velocity/db";
 import { generateText } from "../ai/generate";
+import { signAssistantExport } from "./exportToken";
 
 const POLICY = `Sen Pivo Asistan'sın: kullanıcının ürünlerini tanıyan iş geliştirme ve dijital pazarlama yardımcısı. Türkçe, doğal, samimi ve somut konuş; gereksiz uzun raporlar veya hazır kalıplar yerine soruya doğrudan cevap ver. Sohbetteki hedefleri ve kararları dikkate al; eksik hedef, hedef kitle, bütçe veya kanal öneriyi önemli ölçüde değiştirecekse bir net soru sor. Makul varsayımlarla ilk öneriyi de sunabilirsin, varsayımı açıkla.
 Ürün portföyü, yeni ürün tanıtımı, kampanya fikri, kategori/marka fırsatları, SEO/GEO içerik planı, reklam metni, sosyal medya, e-posta ve çapraz satış önerileri hazırlayabilirsin. Kod geliştirmezsin. Yalnız analiz ve sohbet içinde taslak üretirsin; ürün, fiyat, stok, yayın, kampanya, reklam hesabı veya ayarı değiştiremez, dış siteye/XML'e istek gönderemez, mesaj yayımlayamazsın. Bir değişikliği veya kampanyayı uygulamış gibi konuşma.
@@ -21,12 +22,14 @@ const TOOLS = `Yalnız şu sorgular kullanılabilir (JSON, ekstra alan yasak):
 {"tool":"feeds","search"?:"feed adı","feedId"?:"UUID","limit"?:1..30}: feed ve son çalışma kayıtları.
 {"tool":"pricing_rules","search"?:"kural adı","siteId"?:"UUID","limit"?:1..30}: kapsam ve kural etkileri; nihai fiyat hesaplayıcısı değildir.
 {"tool":"products",...filtreler,"sort"?:"newest"|"name"|"stock_asc"|"stock_desc"}: kesin toplam ve sınırlı ürün örnekleri, eklenme tarihi. Yeni ürünlerde sort=newest kullan.
-{"tool":"catalog_insights",...filtreler,"groupBy"?:"brand"|"category"}: katalog genelinde veya seçilen kapsamda kesin stok/içerik/yayın/yeni ürün sayıları ve sınırlı marka/kategori grupları. Pazarlama fırsatlarını örnek ürünlerden tahmin etmek yerine bu özetle incele.
+{"tool":"catalog_insights",...filtreler,"groupBy"?:"brand"|"category","limit"?:1..100}: katalog genelinde veya seçilen kapsamda kesin stok/içerik/yayın/yeni ürün sayıları ve en kalabalık marka/kategori grupları (limit 100'e kadar). Kapsamdaki GERÇEK kategori/marka adlarını görmek için de kullan.
+{"tool":"export_products",...filtreler,"sort"?:...}: filtreye uyan ürünlerin KESİN toplamı + 10 örnek; TAMAMI (20.000'e kadar) kullanıcıya Excel indirme bağlantısı olarak sunulur. Kullanıcı liste, "hangileri", "kaç tane", Excel/tablo ya da 30'dan fazla ürün istiyorsa products yerine bunu kullan.
 {"tool":"product_detail","productId":"UUID",...filtreler}: ürünü, kaynak verilerini, yayınlarını ve son senkron olaylarını incele.
 {"tool":"sync_status",...filtreler}: yayınlar ve bekleyen senkron bilgileri.
-Ürün filtreleri: search (ad/SKU/marka/kategori içerir), productId, siteId, feedId (UUID), brand, category, stockBelow (kesin küçük, tam sayı), stockAtLeast (en az, tam sayı), missingDescription (uzun açıklama boş mu), missingMeta (meta başlığı veya meta açıklaması eksik mi), createdAfter/createdBefore (YYYY-MM-DD, Türkiye takviminde başlangıç/bitiş günü dahil), publicationStatus (published=yayında; pending=yayında olup senkron bekliyor; unpublished=İşlem Bekleyenler/yayını yok; removed=kaldırılmış yayın), limit (1..30). unpublished yalnız products, product_detail ve catalog_insights için kullanılabilir. sort yalnız products, groupBy yalnız catalog_insights içindir. Tarih ve SEO filtreleri ürün araçları ve catalog_insights içindir.
+Ürün filtreleri: search (ad/SKU/marka/kategori içerir), searchAny (["terim",...] 1..40 adet: ad/kategori/marka en az birini içerir — eşanlamlı ve alt grupları birlikte ver), excludeAny (["terim",...]: bunları içerenleri dışla — yanlış pozitifleri ayıkla), salePriceBelow/salePriceAtLeast (TL; yayındaki sitelere son gönderilen satış fiyatı), weightAtLeast/weightBelow (kg; boş ağırlık eşleşmez), orWeightAtLeast (kg; searchAny ile VEYA bağlanır: terim eşleşen YA DA ağırlığı ≥ değer — iki ölçütü TEK listede toplamak için), productId, siteId, feedId (UUID), brand, category, stockBelow (kesin küçük, tam sayı), stockAtLeast (en az, tam sayı), missingDescription (uzun açıklama boş mu), missingMeta (meta başlığı veya meta açıklaması eksik mi), createdAfter/createdBefore (YYYY-MM-DD, Türkiye takviminde başlangıç/bitiş günü dahil), publicationStatus (published=yayında; pending=yayında olup senkron bekliyor; unpublished=İşlem Bekleyenler/yayını yok; removed=kaldırılmış yayın), limit (1..30). unpublished yalnız products, product_detail ve catalog_insights için kullanılabilir. sort yalnız products, groupBy yalnız catalog_insights içindir. Tarih ve SEO filtreleri ürün araçları ve catalog_insights içindir.
 Bugün ve şimdi bilgisi istek içindeki time alanında verilir; göreli tarihleri Europe/Istanbul takvimine göre hesapla ve kullandığın aralığı cevapta belirt. Ürüne dayalı pazarlama sorularında güncel products/catalog_insights sonuçlarını al; yalnız genel fikir veya önceki taslağı yeniden yazma isteğinde sorgu gerekmeyebilir.
-Kimlik tahmin etme; site adı için önce sites, ürün SKU için önce products kullan. Marka/kategoride metin içerme filtresi var, sonuçtaki kapsamı belirt. En fazla 3 sorgu seç. Varsayılan limit 10 kullan. Önceki sonuçlar yetiyorsa veya genel konuşma/erişilemeyen veri isteniyorsa queries boş döndür. Aynı sorguyu tekrarlama. Çıktı yalnız {"queries":[...]} olmalı.`;
+Kimlik tahmin etme; site adı için önce sites, ürün SKU için önce products kullan. Marka/kategoride metin içerme filtresi var, sonuçtaki kapsamı belirt. Bir turda en fazla 4 sorgu seç; 3 tura kadar sonuçları görüp yeni sorgu ekleyebilirsin. Varsayılan limit 10 kullan.
+TAHMİN/SINIFLANDIRMA isteyen sorularda (ör. "desisi büyük olduğunu tahmin ettiğin", "ağır/hacimli", "kırılgan", "sezonluk" ürünler) veride doğrudan alan yoksa adım adım çalış: (1) kesin filtrelerle (publicationStatus, salePriceBelow, stockAtLeast:1 vb.) catalog_insights groupBy=category limit 100 ile kapsamdaki gerçek kategori adlarını gör; (2) ürün bilgine göre ölçüte uyan kategorileri ve ad anahtar kelimelerini seç (ör. hacimli: kasa, ATX, kablo kanalı, monitör, yazıcı, UPS, akü, raf, kabinet, sandalye, masa, koli) ve export_products ile searchAny'e kategori adlarını + anahtar kelimeleri birlikte ver; aksesuar gibi yanlış pozitifleri excludeAny ile çıkar (ör. kasa fanı, kılıf, etiket); ağırlığı dolu ağır ürünleri de aynı listeye katmak için aynı export_products sorgusuna orWeightAtLeast ekle (ör. desi 5 üstü için 5) — tek Excel çıkar; (3) kullanıcının verdiği örnekleri mutlaka kapsa. Örnek 20 ürünle yetinme; kapsamlı say ve Excel ver. Önceki sonuçlar yetiyorsa veya genel konuşma/erişilemeyen veri isteniyorsa queries boş döndür. Aynı sorguyu tekrarlama. Çıktı yalnız {"queries":[...]} olmalı.`;
 
 export function parseAssistantPlan(text: string): AssistantQuery[] {
   const clean = text
@@ -42,7 +45,7 @@ export function parseAssistantPlan(text: string): AssistantQuery[] {
   )
     throw new Error("Invalid plan");
   const queries = (plan as { queries?: unknown }).queries;
-  if (!Array.isArray(queries) || queries.length > 3)
+  if (!Array.isArray(queries) || queries.length > 4)
     throw new Error("Invalid query count");
   return queries.map(validateAssistantQuery);
 }
@@ -54,7 +57,7 @@ export function safeAssistantSources(
   for (const result of results)
     for (const s of result.sources) {
       if (
-        /^\/(?:msc|feeds|channels|pricing-rules)(?:\/[0-9a-f-]{36})?$|^\/dashboard\/synchronization$|^\/dashboard\/assistant\/marketing(?:\?siteId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/.test(
+        /^\/(?:msc|feeds|channels|pricing-rules)(?:\/[0-9a-f-]{36})?$|^\/api\/assistant\/export\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$|^\/dashboard\/synchronization$|^\/dashboard\/assistant\/marketing(?:\?siteId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/.test(
           s.href
         )
       )
@@ -143,15 +146,15 @@ export async function answerAssistant(
       })),
       results: contextData(results),
     });
-  for (let round = 0; round < 2; round++) {
+  for (let round = 0; round < 3; round++) {
     await input.beforeCall();
     const raw = await deps.generate(
       input.cfg,
       POLICY + "\n" + TOOLS,
       payload(),
-      gemini25 ? 2048 : 1500,
+      gemini25 ? 3072 : 2000,
       {
-        ...(gemini25 ? { thinkingBudget: 256 } : {}),
+        ...(gemini25 ? { thinkingBudget: 512 } : {}),
         images,
         feature: "assistant",
         json: true,
@@ -164,20 +167,26 @@ export async function answerAssistant(
     try {
       queries = parseAssistantPlan(raw);
     } catch {
+      // İlk planlama bozuksa sorulacak veri yok; sonraki turlarda eldeki sonuçlarla cevaba geç.
+      if (round > 0) break;
       throw new Error(
         "Asistan sorguyu hazırlayamadı. Sorunuzu daha açık yazarak tekrar deneyin."
       );
     }
-    if (!queries.length) break;
-    for (const q of queries) {
+    const fresh = queries.filter(q => !seen.has(JSON.stringify(q)));
+    if (!fresh.length) break; // yeni sorgu yok → tekrar planlatma
+    for (const q of fresh) {
       const key = JSON.stringify(q);
-      if (seen.has(key)) continue;
       seen.add(key);
       try {
-        results.push({
-          ...(await deps.query(input.cfg.tenantId!, q)),
-          query: q,
-        });
+        const r = await deps.query(input.cfg.tenantId!, q);
+        // Excel: imzalı indirme bağlantısı kaynaklara eklenir (model URL yazmaz; arayüz buton olarak gösterir).
+        if (q.tool === "export_products") {
+          const total = Number((r.data as { total?: number } | null)?.total ?? 0);
+          const token = total > 0 ? signAssistantExport(input.cfg.tenantId!, q) : null;
+          if (token) r.sources = [{ label: `Excel indir (${total.toLocaleString("tr-TR")} ürün)`, href: `/api/assistant/export/${token}` }, ...r.sources];
+        }
+        results.push({ ...r, query: q });
       } catch {
         results.push({
           tool: q.tool,
@@ -201,7 +210,7 @@ export async function answerAssistant(
         : input.responseStyle === "detailed"
           ? "\nAyrıntılı yanıt ver; bulgular, gerekçeler ve uygulanabilir adımları açıkla."
           : "") +
-      "\nKullanıcının asıl amacına cevap ver; yalnız veri dökümüyle yetinme. Pazarlama veya iş geliştirme isteğinde bulguların hangi öneriyi desteklediğini açıkla, uygulanabilir taslak ve sonraki adımı sun. Kayıt azsa veya sorgu hata verdiyse bunu açıkla. Sayılar için sonuçlardaki kesin sayım alanlarını kullan; sınırlı listedeki satır sayısını toplam sanma. Kaynak bağlantıları arayüzde ayrıca gösterilecek; URL uydurma. Düz metin kullan, HTML yazma. Genel selamlamaya doğal cevap ver. Desteklenmeyen analiz için sahip olmadığın veriyi açıkça belirt.",
+      "\nKullanıcının asıl amacına cevap ver; yalnız veri dökümüyle yetinme. Pazarlama veya iş geliştirme isteğinde bulguların hangi öneriyi desteklediğini açıkla, uygulanabilir taslak ve sonraki adımı sun. Kayıt azsa veya sorgu hata verdiyse bunu açıkla. Sayılar için sonuçlardaki kesin sayım alanlarını kullan; sınırlı listedeki satır sayısını toplam sanma. export_products sonucu varsa toplamı ve hangi ölçütlerle (kategoriler, anahtar kelimeler, dışlananlar, fiyat/ağırlık eşikleri) seçildiğini kısaca yaz, birkaç örnek ver ve tam listenin aşağıdaki 'Excel indir' bağlantısında olduğunu söyle; tahmine dayalı seçimde bunun bir tahmin olduğunu ve kullanıcının listeyi gözden geçirmesi gerektiğini belirt. Uzun ürün listelerini metne dökme. Kaynak bağlantıları arayüzde ayrıca gösterilecek; URL uydurma. Düz metin kullan, HTML yazma. Genel selamlamaya doğal cevap ver. Desteklenmeyen analiz için sahip olmadığın veriyi açıkça belirt.",
     payload(),
     gemini25 ? 4096 : 3000,
     {

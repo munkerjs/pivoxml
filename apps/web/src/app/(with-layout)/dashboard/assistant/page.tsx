@@ -28,10 +28,11 @@ export default async function AssistantPage() {
   ]);
   const models = availableAssistantModels(catalog, settings);
   return (
-    <div className="min-w-0 space-y-4">
-      <PageHeader title="Pivo Asistan" parent="Kontrol Paneli" />
-      <div className="flex justify-end">
-        <Button asChild variant="outline">
+    <div className="min-w-0 space-y-3">
+      {/* Pazarlama Asistanı başlığın yanında: ayrı satır sohbet alanını aşağı itiyordu. */}
+      <div className="flex flex-wrap items-start gap-3 [&>div]:mb-0">
+        <PageHeader title="Pivo Asistan" parent="Kontrol Paneli" />
+        <Button asChild variant="outline" size="sm" className="mt-0.5">
           <Link href="/dashboard/assistant/marketing">Pazarlama Asistanı</Link>
         </Button>
       </div>

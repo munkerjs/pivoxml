@@ -30,7 +30,7 @@ it("rejects raw SQL, arbitrary tools, cross-tenant filters and oversized plans",
   for (const plan of [
     { queries: [{ tool: "sql", query: "select * from users" }] },
     { queries: [{ tool: "products", tenantId: "other" }] },
-    { queries: Array(4).fill({ tool: "overview" }) },
+    { queries: Array(5).fill({ tool: "overview" }) },
   ])
     expect(() => parseAssistantPlan(JSON.stringify(plan))).toThrow();
   expect(
@@ -258,8 +258,8 @@ it("uses bounded thinking for Gemini 2.5 Pro in planning and answer phases", asy
     },
     { generate, query: vi.fn() }
   );
-  expect(generate.mock.calls[0][3]).toBe(2048);
-  expect(generate.mock.calls[0][4].thinkingBudget).toBe(256);
+  expect(generate.mock.calls[0][3]).toBe(3072);
+  expect(generate.mock.calls[0][4].thinkingBudget).toBe(512);
   expect(generate.mock.calls[1][3]).toBe(4096);
   expect(generate.mock.calls[1][4].thinkingBudget).toBe(1024);
 });

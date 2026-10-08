@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Download,
   Paperclip,
   X,
   FileText,
@@ -61,7 +62,7 @@ function Message({ message }: { message: AssistantMessage }) {
       className={`min-w-0 ${assistant ? "mr-auto w-full" : "ml-auto max-w-[90%] sm:max-w-[80%]"}`}
     >
       {assistant && (
-        <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+        <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
           <span className="flex size-7 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Sparkles className="size-3.5" />
           </span>
@@ -70,10 +71,10 @@ function Message({ message }: { message: AssistantMessage }) {
       )}
       <div
         className={
-          assistant ? "sm:pl-9" : "rounded-3xl rounded-br-md bg-muted px-5 py-3"
+          assistant ? "sm:pl-9" : "rounded-2xl rounded-br-md bg-muted px-4 py-2.5"
         }
       >
-        <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">
+        <p className="whitespace-pre-wrap break-words text-sm leading-6 [overflow-wrap:anywhere]">
           {message.content}
         </p>
         {!!message.attachments?.length && (
@@ -93,9 +94,22 @@ function Message({ message }: { message: AssistantMessage }) {
           </div>
         )}
         {assistant && !!message.sources.length && (
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap gap-2">
             {message.sources
-              .filter(source => internalHref(source.href))
+              .filter(source => internalHref(source.href) && source.href.startsWith("/api/assistant/export/"))
+              .map((source, index) => (
+                <a
+                  key={`dl-${index}`}
+                  href={source.href}
+                  download
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  <Download className="size-3.5 shrink-0" />
+                  {source.label}
+                </a>
+              ))}
+            {message.sources
+              .filter(source => internalHref(source.href) && !source.href.startsWith("/api/assistant/export/"))
               .map((source, index) => (
                 <Link
                   key={`${source.href}-${index}`}
@@ -387,7 +401,7 @@ export default function AssistantChat({
           </Link>
         </Card>
       )}
-      <div className="relative grid h-[calc(100dvh-190px)] min-h-[560px] max-h-[960px] min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm md:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="relative grid h-[calc(100dvh-150px)] min-h-[520px] max-h-[960px] min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm md:grid-cols-[240px_minmax(0,1fr)]">
         <aside
           id="assistant-history"
           className={`${historyOpen ? "absolute inset-y-0 left-0 z-20 flex w-[min(280px,85%)] shadow-xl" : "hidden"} min-h-0 flex-col gap-4 border-r bg-card p-3 md:static md:flex md:w-auto md:bg-muted/30 md:shadow-none`}
@@ -476,7 +490,7 @@ export default function AssistantChat({
           className="flex min-h-0 min-w-0 flex-col"
           aria-label="Pivo Asistan sohbeti"
         >
-          <header className="flex min-w-0 shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <header className="flex min-w-0 shrink-0 items-center justify-between gap-3 border-b px-4 py-2 sm:px-5">
             <div className="flex min-w-0 items-center gap-2">
               <Button
                 variant="ghost"
@@ -520,7 +534,7 @@ export default function AssistantChat({
             </details>
           </header>
           <div
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5"
             aria-busy={loading || sending}
           >
             <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col">
@@ -571,14 +585,14 @@ export default function AssistantChat({
                       </div>
                     </div>
                   )}
-                  <div className="space-y-8">
+                  <div className="space-y-5">
                     {thread?.messages.map(message => (
                       <Message key={message.id} message={message} />
                     ))}
                     {sending && (
                       <>
-                        <article className="ml-auto max-w-[90%] rounded-3xl rounded-br-md bg-muted px-5 py-3 sm:max-w-[80%]">
-                          <p className="whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]">
+                        <article className="ml-auto max-w-[90%] rounded-2xl rounded-br-md bg-muted px-4 py-2.5 sm:max-w-[80%]">
+                          <p className="whitespace-pre-wrap break-words text-sm leading-6 [overflow-wrap:anywhere]">
                             {draft.trim() || "Eklediğim dosyaları incele."}
                           </p>
                         </article>
@@ -600,7 +614,7 @@ export default function AssistantChat({
               <div ref={endRef} />
             </div>
           </div>
-          <div className="shrink-0 px-3 pb-3 pt-2 sm:px-6 sm:pb-4">
+          <div className="shrink-0 px-3 pb-3 pt-2 sm:px-5">
             <div className="mx-auto w-full max-w-3xl">
               {error && (
                 <div
@@ -621,7 +635,7 @@ export default function AssistantChat({
                 </div>
               )}
               <form
-                className="rounded-3xl border bg-background p-3 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/20"
+                className="rounded-2xl border bg-background p-2.5 shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring/20"
                 onSubmit={event => {
                   event.preventDefault();
                   void send();
