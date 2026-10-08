@@ -33,6 +33,7 @@ import type {
 } from "./seo-types";
 export { validateSeoFilter } from "./seo-filter";
 const fields: Record<SeoField, string> = {
+  name: "name",
   shortDescription: "short_description",
   longDescription: "long_description",
   metaTitle: "meta_title",

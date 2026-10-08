@@ -23,6 +23,8 @@ export function seoWooPatch(
   plugin: "rankmath" | "seopress" | null
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
+  // Ürün adı: Woo'da ad değişince ürün linki (slug) DEĞİŞMEZ; yalnız başlık güncellenir.
+  if (content.name != null) patch.name = content.name;
   if (content.shortDescription != null)
     patch.short_description = content.shortDescription;
   if (content.longDescription != null)
@@ -44,8 +46,13 @@ export function seoWooPatch(
   }
   return patch;
 }
+// WordPress başlık/açıklamada &, tırnak, tire gibi karakterleri HTML varlığı olarak döndürebilir → iki taraf
+// da çözülerek karşılaştırılır (aksi halde doğru yazılmış ad "uygulanmadı" sayılırdı).
+const decodeEntities = (s: string) =>
+  s.replace(/&(amp|quot|#0?39|apos|lt|gt|#8211|#8212|#8216|#8217|#8220|#8221|nbsp);/g, (_, e: string) =>
+    ({ amp: "&", quot: '"', "#039": "'", "#39": "'", apos: "'", lt: "<", gt: ">", "#8211": "–", "#8212": "—", "#8216": "‘", "#8217": "’", "#8220": "“", "#8221": "”", nbsp: " " })[e] ?? _);
 const normalized = (v: unknown) =>
-  String(v ?? "")
+  decodeEntities(String(v ?? ""))
     .trim()
     .replace(/\r\n/g, "\n")
     .replace(/>\s+</g, "><");

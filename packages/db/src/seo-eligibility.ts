@@ -7,6 +7,7 @@ import type {
 
 /** Saf sözleşme: önizleme, onay ve worker aynı gerçek alan kümesini kullanır. */
 export const SEO_FIELDS: SeoField[] = [
+  "name",
   "shortDescription",
   "longDescription",
   "metaTitle",

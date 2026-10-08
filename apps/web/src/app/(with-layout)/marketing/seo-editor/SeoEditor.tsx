@@ -54,6 +54,7 @@ const steps = [
   { id: "summary", label: "Özet ve onay", icon: CheckCircle2 },
 ];
 const fields: [SeoField, string][] = [
+  ["name", "Ürün adı (başlık)"],
   ["shortDescription", "Kısa açıklama"],
   ["longDescription", "Uzun açıklama"],
   ["metaTitle", "Meta başlık"],
@@ -914,7 +915,7 @@ export default function SeoEditor({
                         checked={!!config.fields[field]}
                         onChange={e => {
                           const next = { ...config.fields };
-                          if (e.target.checked) next[field] = "fill_empty";
+                          if (e.target.checked) next[field] = field === "name" ? "improve" : "fill_empty";
                           else delete next[field];
                           change({ fields: next });
                         }}
@@ -925,7 +926,7 @@ export default function SeoEditor({
                       className={input}
                       aria-label={`${label} modu`}
                       disabled={!config.fields[field]}
-                      value={config.fields[field] ?? "fill_empty"}
+                      value={config.fields[field] ?? (field === "name" ? "improve" : "fill_empty")}
                       onChange={e =>
                         change({
                           fields: {
@@ -935,12 +936,20 @@ export default function SeoEditor({
                         })
                       }
                     >
-                      {modes.map(([k, l]) => (
+                      {modes.filter(([k]) => field !== "name" || k !== "fill_empty").map(([k, l]) => (
                         <option key={k} value={k}>
                           {l}
                         </option>
                       ))}
                     </select>
+                    {field === "name" && (
+                      <p className="text-xs leading-5 text-muted-foreground">
+                        Google&apos;da aranacak biçimde: marka + ürün türü + model + temel özellik. Yeni ad ürün kartına
+                        yazılınca o üründe ad <strong>kilitlenir</strong>; tedarikçi feed&apos;i adı artık geri yazmaz.
+                        WooCommerce&apos;te ürün linki değişmez. Siteye gitmesi için yayında &quot;Ürün adı&quot;
+                        güncellenecek alanlar arasında olmalı.
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>

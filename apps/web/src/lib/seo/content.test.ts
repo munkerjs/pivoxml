@@ -93,3 +93,12 @@ it("blank legacy plans use the same default instructions as new plans", async ()
     DEFAULT_SEO_PROMPT
   );
 });
+it("ürün adı: yalnız seçilince üretilir, düz metin ve makul uzunlukta olmalı", () => {
+  const cfg = { ...config, fields: { name: "improve" as const } } as SeoPlanConfig;
+  expect(selectedSeoFields(product, cfg)).toEqual(["name"]);
+  expect(buildSeoPrompt(product, cfg).system).toContain("Google'da aranacak");
+  expect(validateSeoContent('{"conflicts":[],"content":{"name":"  Kraf   A4 Fotokopi Kağıdı 80 g 500 Yaprak  "}}', product, cfg))
+    .toEqual({ name: "Kraf A4 Fotokopi Kağıdı 80 g 500 Yaprak" });
+  for (const bad of ["Kısa", "<b>Kraf A4 Fotokopi Kağıdı</b>", "Kraf A4 Kağıt https://x.com/kraf", "x".repeat(151)])
+    expect(() => validateSeoContent(JSON.stringify({ conflicts: [], content: { name: bad } }), product, cfg)).toThrow();
+});

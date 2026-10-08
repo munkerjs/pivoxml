@@ -28,3 +28,9 @@ it("unsupported SEO plugin fails instead of pretending metadata was applied", ()
     description: "x",
   });
 });
+it("ürün adı seçildiyse Woo'ya name olarak gider; HTML varlıklarıyla dönen ad doğrulanır", () => {
+  const patch = seoWooPatch({ name: "Faber-Castell Kurşun Kalem & Silgi Seti – 12'li" }, null);
+  expect(patch).toEqual({ name: "Faber-Castell Kurşun Kalem & Silgi Seti – 12'li" });
+  expect(seoWooMatches({ name: "Faber-Castell Kurşun Kalem &amp; Silgi Seti &#8211; 12&#039;li" }, patch)).toBe(true);
+  expect(seoWooMatches({ name: "Eski Ad" }, patch)).toBe(false);
+});

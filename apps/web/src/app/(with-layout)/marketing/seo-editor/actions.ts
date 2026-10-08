@@ -161,13 +161,16 @@ async function configuration(
     Object.entries(input.fields).some(
       ([f, m]) =>
         ![
+          "name",
           "shortDescription",
           "longDescription",
           "metaTitle",
           "metaDescription",
           "metaKeywords",
         ].includes(f) ||
-        !["fill_empty", "improve", "rewrite"].includes(String(m))
+        !["fill_empty", "improve", "rewrite"].includes(String(m)) ||
+        // Ürün adı hiçbir zaman boş olmadığından "boşları doldur" anlamsız: yalnız iyileştir/yeniden yaz.
+        (f === "name" && m === "fill_empty")
     )
   )
     throw new Error("Alan ve içerik modu seçimi geçersiz.");

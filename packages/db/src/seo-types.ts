@@ -1,5 +1,6 @@
 /** SEO sözleşmeleri: istemciler yalnız `import type` kullanmalıdır. */
 export type SeoField =
+  | "name"
   | "shortDescription"
   | "longDescription"
   | "metaTitle"
