@@ -21,7 +21,7 @@ export default async function AllOrdersPage() {
   // Havuz tüm aktif kanalları (SmartStore hariç) kapsar; site/pazaryeri tek listede.
   const channels = [...rows, ...mps]
     .filter((c) => c.status && c.type !== "smartstore" && (c.type !== "woocommerce" || channelOrdersEnabled(c)))
-    .map((c) => ({ id: c.id, name: c.name, type: c.type, logoUrl: c.settings?.panelIdentity?.logoUrl }));
+    .map((c) => ({ id: c.id, name: c.name, type: c.type, logoUrl: c.settings?.panelIdentity?.logoUrl, storeUrl: c.storeUrl }));
   const portal = await getTenantPortalAccess(tid).catch(() => ({ enabled: false }));
 
   return (

@@ -48,7 +48,9 @@ export interface OrderPoolItemRow {
   quantity: number; unitPrice: string | null; mscId: string | null; unitCost: string | null; lineProfit: string | null;
   mscName: string | null; // eşleşen ürün kartı adı (productName boşsa gösterim + detay linki için)
 }
-export interface OrderPoolDetailRow extends OrderPoolRow { shippingAddress: string | null; note: string | null; items: OrderPoolItemRow[] }
+export interface OrderPoolDetailRow extends OrderPoolRow { shippingAddress: string | null; note: string | null; items: OrderPoolItemRow[];
+  /** Woo siparişinin ham kalemleri (ürün id + SKU) — "Siteden Kaldırıldı" kontrolü için. Woo dışı → []. */
+  sourceLines: { productId: number; sku: string }[] }
 
 export interface OrderPoolFilters {
   source?: OrderSourceKind; normalizedStatus?: OrderStatusKind; channelId?: string;
@@ -452,6 +454,8 @@ export async function getOrderWithItems(tenantId: string, id: string): Promise<O
   return withTenant(tenantId, async (tx) => {
     const [row] = await tx.select({
       ...LIST_COLS, shippingAddress: o.shippingAddress, note: o.note,
+      sourceLines: sql<{ productId: number; sku: string }[]>`(select coalesce(jsonb_agg(jsonb_build_object('productId', coalesce((li->>'productId')::bigint, 0), 'sku', coalesce(li->>'sku', ''))), '[]'::jsonb)
+        from jsonb_array_elements(case when ${o.source} = 'woocommerce' and jsonb_typeof(${o.raw}->'items') = 'array' then ${o.raw}->'items' else '[]'::jsonb end) li)`,
     }).from(o).where(eq(o.id, id)).limit(1);
     if (!row) return null;
     const items = await tx.select({
@@ -459,7 +463,7 @@ export async function getOrderWithItems(tenantId: string, id: string): Promise<O
       quantity: oi.quantity, unitPrice: oi.unitPrice, mscId: oi.mscId, unitCost: oi.unitCost, lineProfit: oi.lineProfit,
       mscName: m.name,
     }).from(oi).leftJoin(m, eq(m.id, oi.mscId)).where(eq(oi.orderId, id));
-    return { ...(row as OrderPoolRow), shippingAddress: row.shippingAddress, note: row.note, items: items as OrderPoolItemRow[] };
+    return { ...(row as OrderPoolRow), shippingAddress: row.shippingAddress, note: row.note, items: items as OrderPoolItemRow[], sourceLines: Array.isArray(row.sourceLines) ? row.sourceLines : [] };
   });
 }
 

@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChannelIdentity } from "@/components/channels/ChannelIdentity";
 import { toast } from "sonner";
-import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search } from "lucide-react";
+import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import { Modal } from "@/components/ui/Modal";
 import type { OrderPoolRow, OrderPoolDetailRow, OrderSourceKind, OrderStatusKind, OrderDailyPoint } from "@velocity/db";
 import { confirmDialog } from "@/lib/confirm";
 import { SendToShopModal, type SendOrderInfo } from "./SendToShopModal";
+import { fetchOrderProductSiteState } from "../[id]/actions";
 import { listOrdersAction, orderStatsAction, orderDailyAction, getOrderAction, syncOrdersNowAction, setWooOrdersStatusAction, mpSettableStatusesAction, setMpOrderStatusAction, listShippingCarriersAction, shipOrderAction, listOrderShipmentsAction, type OrderGridFilters } from "./orderPoolActions";
 
 // Havuzdan yönetilebilen Woo hedef durumları (Faz 2). Pazaryeri yönetimi henüz panelinden.
@@ -25,7 +26,7 @@ const WOO_STATUS_OPTIONS: { v: string; label: string }[] = [
   { v: "cancelled", label: "İptal" }, { v: "refunded", label: "İade" },
 ];
 
-interface Channel { id: string; name: string; type: string; logoUrl?: string | null }
+interface Channel { id: string; name: string; type: string; logoUrl?: string | null; storeUrl?: string }
 
 const SRC: Record<string, string> = { woocommerce: "WooCommerce", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", smartstore: "SmartStore", shop: "Dükkan" };
 const isMp = (s: string) => s === "trendyol" || s === "hepsiburada" || s === "n11";
@@ -481,6 +482,30 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
   const [shipDesi, setShipDesi] = React.useState("");
   const [shipments, setShipments] = React.useState<{ id: string; trackingNo: string | null; providerType: string }[]>([]);
   const [shipping, setShipping] = React.useState(false);
+  // Woo siparişi: kalemdeki ürün sitede hâlâ var mı ("Siteden Kaldırıldı" / "Yayında Değil" etiketi).
+  const [siteState, setSiteState] = React.useState<Record<number, "removed" | "unpublished">>({});
+  React.useEffect(() => {
+    setSiteState({});
+    if (!detail || detail.source !== "woocommerce" || !detail.channelId || !detail.sourceLines?.length) return;
+    fetchOrderProductSiteState(detail.channelId, detail.sourceLines.map((l) => l.productId)).then(setSiteState).catch(() => {});
+  }, [detail]);
+  // Havuz kalemi ↔ ham Woo kalemi: SKU ile sırayla eşleşir (aynı SKU birden çok satırda olabilir).
+  const lineStateFor = React.useMemo(() => {
+    const left = [...(detail?.sourceLines ?? [])];
+    const out = new Map<string, "removed" | "unpublished">();
+    for (const it of detail?.items ?? []) {
+      const sku = it.sku ?? "";
+      // SKU'lu kalem SKU ile; SKU'suz kalem (silinmiş ürün → Woo id 0, SKU boş) sıradaki SKU'suz ham kalemle eşleşir.
+      const i = left.findIndex((l) => l.sku === sku);
+      if (i < 0) continue;
+      const st = siteState[left[i].productId];
+      if (st) out.set(it.id, st);
+      left.splice(i, 1);
+    }
+    return out;
+  }, [detail, siteState]);
+  const channel = detail?.channelId ? chMap.get(detail.channelId) : undefined;
+  const adminUrl = detail?.source === "woocommerce" && channel?.storeUrl ? `${channel.storeUrl.replace(/\/+$/, "")}/wp-admin/post.php?post=${encodeURIComponent(detail.externalOrderNo)}&action=edit` : null;
   React.useEffect(() => {
     setMpStatuses([]); setMpTarget(""); setCarrierId(""); setShipDesi(""); setShipments([]);
     if (detail && isMp(detail.source)) mpSettableStatusesAction(detail.source).then(setMpStatuses).catch(() => {});
@@ -516,6 +541,13 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
         <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
       ) : (
         <div className="space-y-4">
+          {adminUrl && (
+            <div className="flex justify-end">
+              <Button asChild variant="outline" size="sm">
+                <a href={adminUrl} target="_blank" rel="noopener noreferrer" title="Siparişi WooCommerce yönetim panelinde yeni sekmede aç"><ExternalLink className="size-4" /> Sitede Aç</a>
+              </Button>
+            </div>
+          )}
           {isMpOrder && mpStatuses.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-sm">
               <span className="font-medium">Durumu {SRC[detail.source]}&apos;da güncelle:</span>
@@ -585,6 +617,8 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
                       {it.mscId
                         ? <a href={`/msc/${it.mscId}`} target="_blank" rel="noopener noreferrer" className="font-medium text-primary hover:underline">{it.productName || it.mscName || it.sku || it.barcode || "—"}</a>
                         : <span>{it.productName || it.mscName || it.sku || it.barcode || "—"}</span>}
+                      {lineStateFor.get(it.id) === "removed" && <div><Badge variant="destructive" className="mt-1 text-[10px] font-medium" title="Bu ürün artık sitede yok (silinmiş ya da çöpte)">Siteden Kaldırıldı</Badge></div>}
+                      {lineStateFor.get(it.id) === "unpublished" && <div><Badge variant="secondary" className="mt-1 text-[10px] font-medium" title="Ürün sitede duruyor ama yayında değil (taslak/özel)">Yayında Değil</Badge></div>}
                     </td>
                     <td className="px-3 py-1.5 text-xs text-muted-foreground">{it.sku || it.barcode || "—"}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{it.quantity}</td>
