@@ -3,7 +3,7 @@ import { applyExcelOffer, excelOfferMeta, requireExcelOfferSupport } from "../ex
 import { describeSyncValues } from "../syncMonitor/changes";
 import type { MonitorRunItem } from "../syncMonitor/state";
 import { SyncObservation } from "../syncMonitor/telemetry";
-import { pivoseoAllowedFields, restrictForPivoseo } from "../channels/pivoseo";
+import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META, type ContentPolicy } from "../channels/pivoseo";
 import { pushBundlePrices } from "./bundleSync";
 // MSC yayın/senkron ortak çekirdeği — OTURUMDAN BAĞIMSIZ (tid parametreyle gelir).
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
@@ -240,9 +240,11 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // Sadece "fiyat"/"stok" seçili alanlar senkronda gönderilir (null = ikisi de).
     const excel = c.type === "woocommerce" ? applyExcelOffer(msc, await getExcelOfferForPublication(tid, mscId, pub.channelId), pub.manualStock ?? 0) : null;
     if (excel) msc = excel.msc;
-    // PivoSEO Companion kurulu sitede yalnız site ayarında seçili alanlar senkronla gider (varsayılan: hepsi).
-    const pivoseoAllowed = c.type === "woocommerce" && pub.wooProductId ? await pivoseoAllowedFields(tid, pub.channelId) : null;
-    const uf = restrictForPivoseo(pub.updateFields, pivoseoAllowed);
+    // İçerik sahibi (ürün ayarı > site ayarı; varsayılan pivoxml): izinli alanlar senkronla gider; PivoSEO kurulu
+    // sitede sahiplik değiştiyse (pending 'contentOwner') ya da içerik giderse ürüne _pivoseo_skip işareti yazılır.
+    const contentPolicy: ContentPolicy = c.type === "woocommerce" && pub.wooProductId ? await contentPolicyFor(tid, pub.channelId, msc.contentOwner) : { allowed: null, skipFlag: null };
+    const ownerPending = (pub.pendingFields ?? []).includes("contentOwner");
+    const uf = restrictForPivoseo(pub.updateFields, contentPolicy.allowed);
     const wantPrice = !!excel?.managed || !Array.isArray(uf) || uf.includes("price");
     const wantStock = !!excel?.managed || !Array.isArray(uf) || uf.includes("stock");
     // Ek Nakliye Ücreti (SmartStore AdditionalShippingCharge) AYRI kapı: fiyattan bağımsız, YALNIZ açıkça
@@ -255,7 +257,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // eski davranış (yalnız fiyat/stok/ek-kargo yoksa çık); wooContentPending yalnız Woo'da true olur.
     const wooContentPending = c.type !== "smartstore" && !isMarketplace(c.type)
       && (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
-    if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending && !(c.type === "woocommerce" && (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock"))) { await clearDead(); continue; }
+    if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending && !(c.type === "woocommerce" && ((pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (ownerPending && contentPolicy.skipFlag !== null)))) { await clearDead(); continue; }
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) { await clearDead(); continue; }
@@ -390,7 +392,8 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       md.push({ key: "_vst_min_qty", value: minInc });
       body.meta_data = md;
     }
-    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel?.offer ?? null, wooQty)];
+    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel?.offer ?? null, wooQty),
+      ...(contentPolicy.skipFlag !== null && (ownerPending || contentPending) ? [{ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag }] : [])];
     if (excel?.managed) body.backorders = "no";
     try {
       if (excel?.managed && wooQty > 0) await requireExcelOfferSupport(c);
@@ -603,7 +606,7 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const wantPrice = !Array.isArray(uf) || uf.includes("price");
   const wantStock = !Array.isArray(uf) || uf.includes("stock");
   const contentPending = (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
-  if (contentPending || msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock")) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
+  if (contentPending || msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("contentOwner")) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
   const pend = pub.pendingAt ?? null;
   if (!wantPrice && !wantStock) return { kind: "skip", note: "Fiyat ve stok gönderimi kapalı.", clearPend: { pubId: pub.id, pend } };
   const wooExVat = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);

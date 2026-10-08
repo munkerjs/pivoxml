@@ -60,7 +60,7 @@ export function PivoseoCard({ channelId }: { channelId: string }) {
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         Sitede PivoSEO Companion kuruluysa pivoxml, sitedeki <strong>mevcut ürünlerde</strong> yalnız aşağıda işaretli alanları günceller;
-        işareti kaldırdığınız alanlar PivoSEO&apos;ya bırakılır. Varsayılan olarak hepsi işaretlidir. Yeni ürün yayınlamak etkilenmez.
+        işareti kaldırdığınız alanlar PivoSEO&apos;ya bırakılır. Varsayılan olarak hepsi işaretlidir (pivoxml her şeyi yönetir). Ürün kartındaki &quot;İçerik sahibi&quot; ayarı bu site ayarının önüne geçer. pivoxml&apos;in tam yönettiği ürünlere PivoSEO&apos;nun tanıdığı bir işaret yazılır.
       </p>
       {st?.checkedAt && <p className="mt-1 text-[11px] text-muted-foreground">Son kontrol: {new Date(st.checkedAt).toLocaleString("tr-TR")}</p>}
 

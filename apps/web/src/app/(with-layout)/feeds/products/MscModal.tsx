@@ -33,6 +33,8 @@ export interface F {
   listPrice: string; costCurrency: string; fxRate: string; d1: string; d2: string; d3: string; d4: string; d5: string;
   marginValue: string; marginType: MscMarginType; vatRate: string; saleCurrency: string;
   askPriceWhenOutOfStock: boolean;
+  /** İçerik sahibi: "" = site ayarı, pivoxml, pivoseo (yalnız düzenleme formu kullanır). */
+  contentOwner?: "" | "pivoxml" | "pivoseo";
   stock: string; minStock: string; maxStock: string; orderIncrement: string; unit: string;
   weight: string; en: string; boy: string; yukseklik: string; extraShipping: string; deliveryDays: string;
   metaTitle: string; metaDescription: string; sefUrl: string;

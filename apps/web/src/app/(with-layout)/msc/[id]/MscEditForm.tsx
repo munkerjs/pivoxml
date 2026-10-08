@@ -48,6 +48,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     d1: msc.discount1 ?? "", d2: msc.discount2 ?? "", d3: msc.discount3 ?? "", d4: msc.discount4 ?? "", d5: msc.discount5 ?? "",
     marginValue: msc.marginValue ?? "", marginType: msc.marginType, vatRate: msc.vatRate ?? "", saleCurrency: msc.saleCurrency ?? "TRY",
     askPriceWhenOutOfStock: msc.askPriceWhenOutOfStock ?? false,
+    contentOwner: msc.contentOwner ?? "",
     stock: String(msc.stock ?? 0), minStock: msc.minStock != null ? String(msc.minStock) : "", maxStock: msc.maxStock != null ? String(msc.maxStock) : "",
     orderIncrement: String(msc.orderIncrement ?? 1), unit: msc.unit ?? "",
     weight: msc.weight ?? "", en: msc.en ?? "", boy: msc.boy ?? "", yukseklik: msc.yukseklik ?? "", extraShipping: msc.extraShipping ?? "", deliveryDays: msc.deliveryDays != null ? String(msc.deliveryDays) : "",
@@ -296,6 +297,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       discount1: num(f.d1), discount2: num(f.d2), discount3: num(f.d3), discount4: num(f.d4), discount5: num(f.d5),
       supplierMargin: num(supplierMargin), marginValue: num(f.marginValue), marginType: f.marginType, vatRate: num(f.vatRate), saleCurrency: f.saleCurrency,
       askPriceWhenOutOfStock: f.askPriceWhenOutOfStock,
+      contentOwner: f.contentOwner ? f.contentOwner : null,
       stock: (parseInt(f.stock) || 0) === (msc.stock ?? 0) ? undefined : parseInt(f.stock) || 0, minStock: f.minStock ? parseInt(f.minStock) : null, maxStock: f.maxStock ? parseInt(f.maxStock) : null,
       orderIncrement: parseInt(f.orderIncrement) || 1, unit: num(f.unit),
       weight: num(f.weight), en: num(f.en), boy: num(f.boy), yukseklik: num(f.yukseklik), extraShipping: num(f.extraShipping),
@@ -506,6 +508,16 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </TabsContent>
 
           <TabsContent value="seo" className="space-y-4 pt-4">
+            <div className="rounded-lg border p-3">
+              <Field label="İçerik sahibi (ad, açıklama, meta)">
+                <select className={sel} value={f.contentOwner ?? ""} onChange={(e) => set("contentOwner", e.target.value as "" | "pivoxml" | "pivoseo")}>
+                  <option value="">Site ayarı (varsayılan: pivoxml yönetir)</option>
+                  <option value="pivoxml">pivoxml yönetsin — PivoSEO bu ürünü atlar</option>
+                  <option value="pivoseo">PivoSEO yönetsin — pivoxml yalnız fiyat/stok/ağırlık/ölçü yazar</option>
+                </select>
+              </Field>
+              <p className="mt-1.5 text-xs text-muted-foreground">Tüm sitelerde geçerli ve site ayarının önüne geçer. Yalnız PivoSEO Companion kurulu sitelerde etkili olur; oralarda ürüne PivoSEO&apos;nun tanıdığı bir işaret yazılır.</p>
+            </div>
             <SeoScore seo={seo} />
             <GooglePreview title={f.metaTitle || f.name} sef={f.sefUrl} desc={f.metaDescription} />
             <Field label="Meta Title"><Input value={f.metaTitle} onChange={(e) => set("metaTitle", e.target.value)} /></Field>

@@ -12,7 +12,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { bulkUpdateMscFields } from "./actions";
 
 /** Alan düzenleme seçenekleri (Yayınlanan Ürünler toplu düzenleme + sipariş detayı ürün bazlı düzenleme). */
-export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; type: "text" | "number" }[] = [
+export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; type: "text" | "number" | "owner" }[] = [
   { value: "brand", label: "Marka", type: "text" },
   { value: "category", label: "Kategori", type: "text" },
   { value: "modelNo", label: "Model No", type: "text" },
@@ -23,6 +23,12 @@ export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; type: "text"
   { value: "minStock", label: "Min Stok", type: "number" },
   { value: "maxStock", label: "Max Stok", type: "number" },
   { value: "marginValue", label: "Ekstra Kâr Değeri", type: "number" },
+  { value: "contentOwner", label: "İçerik Sahibi (PivoSEO)", type: "owner" },
+];
+const OWNER_OPTIONS = [
+  { value: "site", label: "Site ayarı (varsayılan)" },
+  { value: "pivoxml", label: "pivoxml yönetsin" },
+  { value: "pivoseo", label: "PivoSEO yönetsin" },
 ];
 type FieldRow = { field: MscBulkField; value: string; lock: boolean; unitManual?: boolean };
 /** "Stok Birimi" için hazır seçenekler + son sırada "Manuel Ekle" (serbest metin). */
@@ -65,7 +71,7 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
     if (!valid.length) { toast.error("Geçerli bir alan seçin."); return; }
     const updates: MscBulkFieldUpdate[] = valid.map((r) => ({ field: r.field, value: r.value, lock: r.lock }));
     const summary = valid
-      .map((r) => `${MSC_EDIT_FIELDS.find((f) => f.value === r.field)?.label}: ${r.value.trim() === "" ? "temizle" : `"${r.value}"`}${r.lock ? " 🔒" : ""}`)
+      .map((r) => `${MSC_EDIT_FIELDS.find((f) => f.value === r.field)?.label}: ${r.field === "contentOwner" ? (OWNER_OPTIONS.find((o) => o.value === (r.value || "site"))?.label ?? r.value) : r.value.trim() === "" ? "temizle" : `"${r.value}"`}${r.lock ? " 🔒" : ""}`)
       .join(" · ");
     if (!(await confirmDialog({
       title: title ?? "Alan Düzenle",
@@ -94,7 +100,11 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
                 <div className="w-full shrink-0 sm:w-44">
                   <SearchSelect value={r.field} onChange={(v) => { if (v) updateRow(idx, { field: v as MscBulkField, value: "", unitManual: false }); }} options={MSC_EDIT_FIELDS.filter((f) => f.value === r.field || !used.has(f.value)).map((f) => ({ value: f.value, label: f.label }))} />
                 </div>
-                {r.field === "unit" ? (
+                {r.field === "contentOwner" ? (
+                  <div className="min-w-[120px] flex-1">
+                    <SearchSelect value={r.value || "site"} onChange={(v) => updateRow(idx, { value: v && v !== "site" ? v : "" })} options={OWNER_OPTIONS} />
+                  </div>
+                ) : r.field === "unit" ? (
                   r.unitManual ? (
                     <div className="flex min-w-[120px] flex-1 items-center gap-1.5">
                       <Input className="flex-1" value={r.value} onChange={(e) => updateRow(idx, { value: e.target.value })} placeholder="Birim yaz (ör. Çift, Metre)" autoFocus />
@@ -108,14 +118,17 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
                 ) : (
                   <Input className="min-w-[120px] flex-1" type={meta?.type === "number" ? "number" : "text"} value={r.value} onChange={(e) => updateRow(idx, { value: e.target.value })} placeholder={meta?.type === "number" ? "0 · boş=temizle" : "Değer · boş=temizle"} />
                 )}
-                <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs" title="Feed senkronu bu alanı ezmesin">
-                  <Switch checked={r.lock} onCheckedChange={(c) => updateRow(idx, { lock: c })} /> Kilitle
-                </label>
+                {r.field !== "contentOwner" && (
+                  <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs" title="Feed senkronu bu alanı ezmesin">
+                    <Switch checked={r.lock} onCheckedChange={(c) => updateRow(idx, { lock: c })} /> Kilitle
+                  </label>
+                )}
                 <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" disabled={rows.length <= 1} onClick={() => removeRow(idx)} title="Alanı kaldır"><X className="size-4" /></Button>
               </div>
             );
           })}
         </div>
+        {rows.some((row) => row.field === "contentOwner") && <p className="text-xs text-muted-foreground">İçerik sahibi tüm sitelerde geçerlidir ve site ayarının önüne geçer. PivoSEO kurulu sitelerde ürüne PivoSEO&apos;nun tanıdığı işaret birkaç dakika içinde yazılır.</p>}
         {rows.some((row) => row.field === "marginValue") && <p className="text-xs text-muted-foreground">Ekstra Kâr Değeri, ürün detayındaki aynı alanı günceller. Her ürünün mevcut Ekstra Kâr Tipi korunur; değer bu tipe göre yüzde (%), sabit tutar veya çarpan (×) olarak uygulanır.</p>}
         <Button variant="outline" size="sm" onClick={addRow} disabled={rows.length >= MSC_EDIT_FIELDS.length}><Plus className="size-4" /> Alan Ekle</Button>
         <div className="flex justify-end gap-2 border-t pt-4">

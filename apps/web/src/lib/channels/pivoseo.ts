@@ -25,16 +25,44 @@ export function restrictForPivoseo<T extends string[] | null | undefined>(update
   return base.filter((f) => allowed.includes(f));
 }
 
-const memo = new Map<string, { allowed: string[] | null; at: number }>();
+export interface PivoseoSitePolicy { detected: boolean; siteAllowed: string[] | null }
+export type ContentOwner = "pivoxml" | "pivoseo" | null | undefined;
+export interface ContentPolicy {
+  /** Mevcut üründe pivoxml'in yazabileceği alanlar; null = kısıt yok. */
+  allowed: string[] | null;
+  /** PivoSEO kurulu sitede ürüne yazılacak _pivoseo_skip: "1" = pivoxml yönetir (PivoSEO atlar), "" = PivoSEO yönetebilir,
+   *  null = PivoSEO yok (işaret yazılmaz). */
+  skipFlag: "1" | "" | null;
+}
+/** Saf karar: ürün ayarı site ayarını ezer. Varsayılan (ikisi de boş) = pivoxml her şeyi yönetir. */
+export function effectiveContentPolicy(site: PivoseoSitePolicy, owner: ContentOwner): ContentPolicy {
+  if (!site.detected) return { allowed: null, skipFlag: null };
+  if (owner === "pivoseo") return { allowed: [...PIVOSEO_SAFE_FIELDS], skipFlag: "" };
+  if (owner === "pivoxml") return { allowed: null, skipFlag: "1" };
+  return { allowed: site.siteAllowed, skipFlag: site.siteAllowed == null ? "1" : "" };
+}
+export const PIVOSEO_SKIP_META = "_pivoseo_skip";
 
-/** Bu sitede PivoSEO varken pivoxml'in yazabileceği alanlar (null = kısıt yok). Gerekirse siteyi yoklar (6 saatte bir)
- *  ve sonucu kanal ayarına yazar. Yoklama belirsizse (ağ/5xx) eski sonuç korunur. */
+const memo = new Map<string, { site: PivoseoSitePolicy; at: number }>();
+
+/** Ürün ayarıyla birleşmiş içerik politikası (yazılabilir alanlar + PivoSEO işareti). */
+export async function contentPolicyFor(tid: string, channelId: string, owner: ContentOwner): Promise<ContentPolicy> {
+  return effectiveContentPolicy(await pivoseoSitePolicy(tid, channelId), owner);
+}
+
+/** Yalnız site ayarına göre yazılabilir alanlar (ürün bilinmeyen yerler: site ürün listesi düzenleme vb.). */
 export async function pivoseoAllowedFields(tid: string, channelId: string, opts: { refresh?: boolean } = {}): Promise<string[] | null> {
+  return (await pivoseoSitePolicy(tid, channelId, opts)).siteAllowed;
+}
+
+/** Sitede PivoSEO var mı + site ayarındaki alanlar. Gerekirse siteyi yoklar (6 saatte bir) ve sonucu kanal ayarına
+ *  yazar. Yoklama belirsizse (ağ/5xx) eski sonuç korunur. */
+export async function pivoseoSitePolicy(tid: string, channelId: string, opts: { refresh?: boolean } = {}): Promise<PivoseoSitePolicy> {
   const key = `${tid}:${channelId}`;
   const hit = memo.get(key);
-  if (!opts.refresh && hit && Date.now() - hit.at < MEMO_MS) return hit.allowed;
+  if (!opts.refresh && hit && Date.now() - hit.at < MEMO_MS) return hit.site;
   const ch = await getChannel(tid, channelId);
-  if (!ch || ch.type !== "woocommerce") { memo.set(key, { allowed: null, at: Date.now() }); return null; }
+  if (!ch || ch.type !== "woocommerce") { const site = { detected: false, siteAllowed: null }; memo.set(key, { site, at: Date.now() }); return site; }
   let settings = ch.settings ?? {};
   const checkedAt = settings.pivoseo?.checkedAt ? Date.parse(settings.pivoseo.checkedAt) : 0;
   if (opts.refresh || !checkedAt || Date.now() - checkedAt > RECHECK_MS) {
@@ -46,9 +74,9 @@ export async function pivoseoAllowedFields(tid: string, channelId: string, opts:
       settings = { ...settings, pivoseo: { ...settings.pivoseo, ...patch.pivoseo } };
     }
   }
-  const allowed = pivoseoAllowedBySettings(settings);
-  memo.set(key, { allowed, at: Date.now() });
-  return allowed;
+  const site = { detected: !!settings.pivoseo?.detected, siteAllowed: pivoseoAllowedBySettings(settings) };
+  memo.set(key, { site, at: Date.now() });
+  return site;
 }
 
 /** Ayar değişince (alan seçimi, yeniden tara) süreç-içi önbelleği düşür. */

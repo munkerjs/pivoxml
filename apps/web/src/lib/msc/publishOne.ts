@@ -14,7 +14,7 @@ import {
 import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
 import { requireAskPriceSupport } from "./askPrice";
 import { channelSeoPlugin } from "../channels/seoPlugin";
-import { pivoseoAllowedFields, restrictForPivoseo } from "../channels/pivoseo";
+import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META } from "../channels/pivoseo";
 import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
 import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage } from "./publishCore";
@@ -93,9 +93,10 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   const totalStock = channelStock(msc, excel.manualStock);
 
   const existingId = pub?.wooProductId ?? null;
-  // PivoSEO Companion kurulu sitede MEVCUT üründe yalnız site ayarında seçili alanlar yazılır (varsayılan: hepsi).
-  // Kayıtlı yayın ayarı DEĞİŞMEZ; yalnız bu gönderim kısıtlanır.
-  const pivoseoAllowed = existingId ? await pivoseoAllowedFields(tid, channelId) : null;
+  // İçerik sahibi: ürün ayarı (contentOwner) site ayarını ezer; varsayılan pivoxml her şeyi yazar. PivoSEO kurulu
+  // sitede MEVCUT üründe yalnız izinli alanlar yazılır + ürüne _pivoseo_skip işareti gider. Kayıtlı yayın ayarı DEĞİŞMEZ.
+  const contentPolicy = await contentPolicyFor(tid, channelId, msc.contentOwner);
+  const pivoseoAllowed = existingId ? contentPolicy.allowed : null;
   if (pivoseoAllowed) s = { ...s, updateFields: restrictForPivoseo(s.updateFields, pivoseoAllowed) };
   // Güncellemede yalnız seçili alanlar gönderilir (null = hepsi); oluşturmada tümü.
   const fieldWanted = fieldGate(s.updateFields, !!existingId);
@@ -214,6 +215,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
     const orderInc = msc.orderIncrement ?? 1;
     if (orderInc > 1 || excel.managed) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
   }
+  if (contentPolicy.skipFlag !== null) metaData.push({ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag });
   if (metaData.length) body.meta_data = metaData;
 
   try {

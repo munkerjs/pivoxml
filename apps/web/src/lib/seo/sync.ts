@@ -7,7 +7,7 @@ import {
 import type { SeoContent, SeoTargetSnapshot } from "@velocity/db";
 import { wooRequest } from "../woo/client";
 import { channelSeoPlugin } from "../channels/seoPlugin";
-import { pivoseoAllowedFields } from "../channels/pivoseo";
+import { contentPolicyFor, PIVOSEO_SKIP_META } from "../channels/pivoseo";
 import { wooSeoMeta } from "../msc/seoMeta";
 
 export class SeoSyncError extends Error {
@@ -132,7 +132,9 @@ export async function syncSeoTarget(
     throw new SeoSyncError("Plan onayından sonra site adresi değişmiş.");
   const channel = await getChannel(tenantId, target.channelId);
   if (!channel?.status) throw new SeoSyncError("Kanal artık aktif değil.");
-  const pivoseoAllowed = await pivoseoAllowedFields(tenantId, target.channelId);
+  // Ürün ayarı (contentOwner) site ayarını ezer; PivoSEO'ya bırakılmış alanlar yazılmaz.
+  const contentPolicy = await contentPolicyFor(tenantId, target.channelId, current.contentOwner);
+  const pivoseoAllowed = contentPolicy.allowed;
   if (
     pivoseoAllowed &&
     Object.keys(content).some(f =>
@@ -153,6 +155,9 @@ export async function syncSeoTarget(
     throw new SeoSyncError("Plan onayından sonra SEO eklenti ayarı değişmiş.");
   const patch = seoWooPatch(content, plugin),
     path = `/products/${target.wooProductId}`;
+  // pivoxml yönetiyorsa PivoSEO bu ürünü atlasın (yalnız "1"; boş değeri Woo silebilir → doğrulama yanılmasın).
+  if (contentPolicy.skipFlag === "1")
+    patch.meta_data = [...((patch.meta_data as { key: string; value: string }[] | undefined) ?? []), { key: PIVOSEO_SKIP_META, value: "1" }];
   const before = await wooRequest(c, path, {
     cache: "no-store",
     signal: AbortSignal.timeout(45000),

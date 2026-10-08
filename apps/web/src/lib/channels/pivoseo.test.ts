@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({ getChannel: vi.fn(), getChannelCredentials: vi.fn
 const probe = vi.hoisted(() => vi.fn());
 vi.mock("@velocity/db", () => db);
 vi.mock("../woo/client", () => ({ probePivoseo: probe }));
-import { restrictForPivoseo, pivoseoAllowedBySettings, pivoseoAllowedFields, forgetPivoseo } from "./pivoseo";
+import { restrictForPivoseo, pivoseoAllowedBySettings, pivoseoAllowedFields, forgetPivoseo, effectiveContentPolicy } from "./pivoseo";
 import { PIVOSEO_ALL_FIELDS, PIVOSEO_SAFE_FIELDS } from "./pivoseoFields";
 
 describe("restrictForPivoseo", () => {
@@ -61,5 +61,24 @@ describe("pivoseoAllowedFields", () => {
     db.getChannel.mockResolvedValue({ type: "smartstore", settings: { pivoseo: { detected: true, fields: [] } } });
     expect(await pivoseoAllowedFields("t", "c")).toBeNull();
     expect(probe).not.toHaveBeenCalled();
+  });
+});
+
+describe("effectiveContentPolicy — ürün ayarı site ayarını ezer", () => {
+  const site = (siteAllowed: string[] | null, detected = true) => ({ detected, siteAllowed });
+  it("PivoSEO yoksa kısıt da işaret de yok", () => {
+    expect(effectiveContentPolicy(site(null, false), "pivoseo")).toEqual({ allowed: null, skipFlag: null });
+  });
+  it("varsayılan: pivoxml her şeyi yazar, PivoSEO atlasın", () => {
+    expect(effectiveContentPolicy(site(null), null)).toEqual({ allowed: null, skipFlag: "1" });
+  });
+  it("site PivoSEO'ya alan bırakmışsa ürün varsayılanı site ayarını izler", () => {
+    expect(effectiveContentPolicy(site(["price", "stock"]), undefined)).toEqual({ allowed: ["price", "stock"], skipFlag: "" });
+  });
+  it("ürün 'pivoxml' → site kısıtına rağmen her şey + işaret", () => {
+    expect(effectiveContentPolicy(site(["price"]), "pivoxml")).toEqual({ allowed: null, skipFlag: "1" });
+  });
+  it("ürün 'pivoseo' → site serbest olsa da yalnız ticari alanlar, işaret kaldırılır", () => {
+    expect(effectiveContentPolicy(site(null), "pivoseo")).toEqual({ allowed: PIVOSEO_SAFE_FIELDS, skipFlag: "" });
   });
 });

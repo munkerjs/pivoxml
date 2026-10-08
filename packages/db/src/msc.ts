@@ -419,6 +419,8 @@ export interface MscInput {
   discount1?: string | null; discount2?: string | null; discount3?: string | null; discount4?: string | null; discount5?: string | null;
   supplierMargin?: string | null; marginValue?: string | null; marginType?: MscMarginType; vatRate?: string | null; saleCurrency?: string;
   askPriceWhenOutOfStock?: boolean;
+  /** İçerik sahibi: null = site ayarı (varsayılan pivoxml), 'pivoxml' | 'pivoseo'. */
+  contentOwner?: "pivoxml" | "pivoseo" | null;
   stock?: number; minStock?: number | null; maxStock?: number | null; orderIncrement?: number; unit?: string | null;
   weight?: string | null; en?: string | null; boy?: string | null; yukseklik?: string | null; extraShipping?: string | null;
   deliveryDays?: number | null;
@@ -443,7 +445,7 @@ const ASSIGNABLE = [
   "shortDescription", "longDescription", "published",
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
-  "askPriceWhenOutOfStock", "stock", "minStock", "maxStock", "orderIncrement", "unit",
+  "askPriceWhenOutOfStock", "contentOwner", "stock", "minStock", "maxStock", "orderIncrement", "unit",
   "weight", "en", "boy", "yukseklik", "extraShipping", "deliveryDays", "images",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields", "customValues",
 ] as const;
@@ -451,6 +453,7 @@ const ASSIGNABLE = [
 export async function createMasterStockCard(tenantId: string, input: MscInput): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
     if (input.askPriceWhenOutOfStock !== undefined && typeof input.askPriceWhenOutOfStock !== "boolean") throw new Error("Geçersiz fiyat görünürlüğü ayarı.");
+    if (input.contentOwner !== undefined && input.contentOwner !== null && input.contentOwner !== "pivoxml" && input.contentOwner !== "pivoseo") throw new Error("Geçersiz içerik sahibi.");
     const set: Record<string, unknown> = { tenantId };
     for (const k of ASSIGNABLE) if (input[k] !== undefined) set[k] = input[k];
     const [row] = await tx.insert(schema.masterStockCards).values(set as typeof schema.masterStockCards.$inferInsert)
@@ -636,8 +639,8 @@ export async function updateMasterStockCard(tenantId: string, id: string, patch:
     for (const k of ASSIGNABLE) if (patch[k] !== undefined) set[k] = patch[k];
     if (patch.askPriceWhenOutOfStock !== undefined && typeof patch.askPriceWhenOutOfStock !== "boolean") throw new Error("Geçersiz fiyat görünürlüğü ayarı.");
     // Satır kilidi, eşzamanlı kayıtların eski bayrağa bakıp bir değişimi kaçırmasını önler.
-    const [previous] = patch.askPriceWhenOutOfStock === undefined && expectedStock === undefined ? [] : await tx
-      .select({ askPriceWhenOutOfStock: schema.masterStockCards.askPriceWhenOutOfStock, stock: schema.masterStockCards.stock })
+    const [previous] = patch.askPriceWhenOutOfStock === undefined && patch.contentOwner === undefined && expectedStock === undefined ? [] : await tx
+      .select({ askPriceWhenOutOfStock: schema.masterStockCards.askPriceWhenOutOfStock, stock: schema.masterStockCards.stock, contentOwner: schema.masterStockCards.contentOwner })
       .from(schema.masterStockCards).where(eq(schema.masterStockCards.id, id)).for("update");
     if (patch.stock !== undefined && expectedStock !== undefined && (!previous || (previous.stock ?? 0) !== expectedStock)) {
       throw new Error("Stok siz düzenlerken değişti. Sayfayı yenileyip güncel stok üzerinden tekrar kaydedin.");
@@ -650,7 +653,19 @@ export async function updateMasterStockCard(tenantId: string, id: string, patch:
         pending_fields = CASE WHEN pending_fields ? 'askPriceWhenOutOfStock' THEN pending_fields ELSE COALESCE(pending_fields, '[]'::jsonb) || '["askPriceWhenOutOfStock"]'::jsonb END
         WHERE msc_id = ${id} AND status = 'published' AND woo_product_id IS NOT NULL`);
     }
+    if (previous && patch.contentOwner !== undefined && (patch.contentOwner ?? null) !== (previous.contentOwner ?? null))
+      await markContentOwnerPending(tx, [id]);
   });
+}
+
+/** İçerik sahibi değişti → yayınlar senkron kuyruğuna 'contentOwner' alanıyla girer; per-ürün senkron sitedeki
+ *  _pivoseo_skip işaretini yeni sahibe göre yazar/kaldırır (PivoSEO kurulu sitelerde). */
+async function markContentOwnerPending(tx: Parameters<Parameters<typeof withTenant>[1]>[0], ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  await tx.execute(sql`UPDATE msc_publications SET pending_at = ${new Date().toISOString()}::timestamptz, sync_attempts = 0,
+    last_sync_attempt_at = null, updated_at = now(),
+    pending_fields = CASE WHEN pending_fields ? 'contentOwner' THEN pending_fields ELSE COALESCE(pending_fields, '[]'::jsonb) || '["contentOwner"]'::jsonb END
+    WHERE msc_id IN (${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)}) AND status = 'published' AND woo_product_id IS NOT NULL`);
 }
 
 /** Bu kaynak feed ürününden zaten MSC üretilmiş mi? (1:1 kontrol) */
@@ -1154,9 +1169,9 @@ export async function setMscBundle(tenantId: string, mscId: string, bundle: MscB
 
 /** Toplu alan düzenleme: seçili MSC'lere tek bir alanı ata (boş = temizle). Opsiyonel kilitle
  *  (senkron o alanı ezmesin). field yalnız izinli sütunlardan olabilir. */
-export type MscBulkField = "brand" | "category" | "modelNo" | "unit" | "vatRate" | "orderIncrement" | "stock" | "minStock" | "maxStock" | "supplierMargin" | "marginValue";
-const MSC_BULK_FIELD_TYPE: Record<MscBulkField, "text" | "int" | "numeric"> = {
-  brand: "text", category: "text", modelNo: "text", unit: "text",
+export type MscBulkField = "brand" | "category" | "modelNo" | "unit" | "vatRate" | "orderIncrement" | "stock" | "minStock" | "maxStock" | "supplierMargin" | "marginValue" | "contentOwner";
+const MSC_BULK_FIELD_TYPE: Record<MscBulkField, "text" | "int" | "numeric" | "owner"> = {
+  brand: "text", category: "text", modelNo: "text", unit: "text", contentOwner: "owner",
   vatRate: "numeric", supplierMargin: "numeric", marginValue: "numeric",
   orderIncrement: "int", stock: "int", minStock: "int", maxStock: "int",
 };
@@ -1171,6 +1186,7 @@ const MSC_BULK_NUM_MAX: Partial<Record<MscBulkField, number>> = { vatRate: 9999.
 function coerceMscBulkValue(field: MscBulkField, value: string): string | number | null {
   const type = MSC_BULK_FIELD_TYPE[field];
   const raw = (value ?? "").trim();
+  if (type === "owner") return raw === "pivoxml" || raw === "pivoseo" ? raw : null; // boş/başka = site ayarı
   if (type === "int") {
     const floor = MSC_BULK_INT_FLOOR[field] ?? 0; // negatif adet anlamsız → taban 0
     const n = Math.trunc(Number(raw));
@@ -1213,6 +1229,7 @@ export async function bulkSetMscFields(tenantId: string, mscIds: string[], updat
       patch.lockedFields = sql`(select coalesce(jsonb_agg(distinct e), '[]'::jsonb) from jsonb_array_elements(coalesce(${msc.lockedFields}, '[]'::jsonb) || ${JSON.stringify(lockFields)}::jsonb) as e)`;
     }
     await tx.update(msc).set(patch as Partial<typeof msc.$inferInsert>).where(inArray(msc.id, mscIds));
+    if ("contentOwner" in values) await markContentOwnerPending(tx, mscIds);
     return { updated: mscIds.length };
   });
 }
