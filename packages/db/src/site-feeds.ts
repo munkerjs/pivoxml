@@ -60,9 +60,12 @@ export async function markSiteFeedGenerated(tenantId: string, channelId: string,
   await withTenant(tenantId, (tx) => tx.update(t()).set({ generatedAt: at, updatedAt: new Date() }).where(eq(t().channelId, channelId)));
 }
 /** Worker cron: açık feedler + zamanlama alanları (tenant-dışı). */
-export async function listEnabledSiteFeeds(): Promise<{ tenantId: string; channelId: string; fullSyncedAt: Date | null; incrementalSyncedAt: Date | null; dirtyAt: Date | null; generatedAt: Date | null }[]> {
-  return getDb().select({ tenantId: t().tenantId, channelId: t().channelId, fullSyncedAt: t().fullSyncedAt, incrementalSyncedAt: t().incrementalSyncedAt, dirtyAt: t().dirtyAt, generatedAt: t().generatedAt })
+/** refreshMinutes = sitenin açık feedlerinden EN SIK okuma aralığı (ayna ortak; boş = varsayılan). */
+export async function listEnabledSiteFeeds(): Promise<{ tenantId: string; channelId: string; fullSyncedAt: Date | null; incrementalSyncedAt: Date | null; dirtyAt: Date | null; generatedAt: Date | null; refreshMinutes: number | null }[]> {
+  const rows = await getDb().select({ tenantId: t().tenantId, channelId: t().channelId, fullSyncedAt: t().fullSyncedAt, incrementalSyncedAt: t().incrementalSyncedAt, dirtyAt: t().dirtyAt, generatedAt: t().generatedAt,
+    refreshMinutes: sql<number | null>`(select min(case when pf.settings->>'refreshMinutes' ~ '^[0-9]{1,5}$' then (pf.settings->>'refreshMinutes')::int end) from platform_feeds pf where pf.channel_id = ${t().channelId} and pf.enabled)` })
     .from(t()).where(eq(t().enabled, true));
+  return rows.map((r) => ({ ...r, refreshMinutes: r.refreshMinutes == null ? null : Number(r.refreshMinutes) }));
 }
 
 export interface SiteProductInput {

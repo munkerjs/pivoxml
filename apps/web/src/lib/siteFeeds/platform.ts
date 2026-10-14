@@ -111,7 +111,13 @@ export interface FeedSettings {
   linkQuery?: string;
   /** En fazla ürün (boş = sınırsız). */
   maxItems?: number | null;
+  /** Siteden değişenleri okuma aralığı (dk). Boş = 120. Site aynası ortaktır → sitenin feedlerinden en sık olanı geçerli. */
+  refreshMinutes?: number | null;
 }
+export const REFRESH_OPTIONS: readonly { v: number; label: string }[] = [
+  { v: 15, label: "15 dakikada bir" }, { v: 30, label: "30 dakikada bir" }, { v: 60, label: "Saatte bir" },
+  { v: 120, label: "2 saatte bir (varsayılan)" }, { v: 360, label: "6 saatte bir" }, { v: 720, label: "12 saatte bir" }, { v: 1440, label: "Günde bir" },
+];
 export const DEFAULT_FILTERS: FeedFilters = { requireImage: true, source: "all", productType: "all", logic: "and", conditions: [] };
 
 // ── Değerlendirme ────────────────────────────────────────────────────────────
@@ -277,5 +283,6 @@ export function sanitizeSettings(v: Partial<FeedSettings> | null | undefined): F
     priceRounding: s.priceRounding === "integer" || s.priceRounding === "x90" ? s.priceRounding : "none",
     titleTemplate: String(s.titleTemplate ?? "").trim().slice(0, 300), descriptionSource: s.descriptionSource === "short" ? "short" : "long",
     linkQuery: String(s.linkQuery ?? "").trim().replace(/^[?&]+/, "").slice(0, 500), maxItems: (() => { const n = pos(s.maxItems); return n ? Math.floor(n) : null; })(),
+    refreshMinutes: REFRESH_OPTIONS.some((o) => o.v === Number(s.refreshMinutes)) ? Number(s.refreshMinutes) : null,
   };
 }

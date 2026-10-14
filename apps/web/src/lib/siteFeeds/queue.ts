@@ -25,12 +25,14 @@ export async function enqueueSiteFeed(tenantId: string, channelId: string, mode:
 const H = 60 * 60_000;
 /** İstanbul saati (0-23). */
 const istanbulHour = (d = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hourCycle: "h23" }).format(d));
-/** Saf karar: bu feed için şimdi hangi iş(ler) gerekli? */
-export function dueSiteFeedModes(f: { fullSyncedAt: Date | null; incrementalSyncedAt: Date | null; dirtyAt: Date | null; generatedAt: Date | null }, now = new Date()): SiteFeedMode[] {
+export const DEFAULT_REFRESH_MINUTES = 120;
+/** Saf karar: bu feed için şimdi hangi iş(ler) gerekli? refreshMinutes = siteden değişenleri okuma aralığı (en az 15 dk). */
+export function dueSiteFeedModes(f: { fullSyncedAt: Date | null; incrementalSyncedAt: Date | null; dirtyAt: Date | null; generatedAt: Date | null; refreshMinutes?: number | null }, now = new Date()): SiteFeedMode[] {
+  const every = Math.max(15, f.refreshMinutes ?? DEFAULT_REFRESH_MINUTES) * 60_000;
   const age = (d: Date | null) => (d ? now.getTime() - d.getTime() : Infinity);
   const modes: SiteFeedMode[] = [];
   if (!f.fullSyncedAt || age(f.fullSyncedAt) > 30 * H || (age(f.fullSyncedAt) > 20 * H && istanbulHour(now) >= 2 && istanbulHour(now) < 5)) modes.push("full");
-  else if (age(f.incrementalSyncedAt) > 2 * H) modes.push("incremental");
+  else if (age(f.incrementalSyncedAt) >= every - 30_000) modes.push("incremental"); // zamanlayıcı dakikalık → 30 sn tolerans
   if (f.dirtyAt && (!f.generatedAt || f.dirtyAt > f.generatedAt) && age(f.dirtyAt) >= 60_000) modes.push("generate");
   return modes;
 }

@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
 import { copyToClipboard } from "@/lib/clipboard";
 import {
-  FEED_ACTIONS, FEED_FIELDS, FEED_OPERATORS, FEED_SET_TARGETS, FILTER_REASONS, platformFile, platformLabel,
+  FEED_ACTIONS, FEED_FIELDS, FEED_OPERATORS, FEED_SET_TARGETS, FILTER_REASONS, REFRESH_OPTIONS, platformFile, platformLabel,
   type FeedCondition, type FeedFilters, type FeedRule, type FeedSettings,
 } from "@/lib/siteFeeds/platform";
 import {
@@ -141,7 +141,7 @@ export function FeedEditor({ feed, mirror }: { feed: FeedProp; mirror: MirrorPro
         </div>
         <p className="text-[11px] text-muted-foreground">
           {mirror.webhooksAt ? `Anlık güncelleme açık (webhook: ${when(mirror.webhooksAt)}). ` : "Anlık güncelleme için webhook kurun: sitede doğrudan yapılan ürün ekleme/silme/fiyat/stok değişiklikleri 1-2 dk içinde feed'e yansır. "}
-          pivoxml'in kendi fiyat/stok güncellemeleri her durumda anında yansır; ayrıca 2 saatte bir değişenler, her gece tüm katalog kontrol edilir.
+          pivoxml'in kendi fiyat/stok güncellemeleri her durumda anında yansır; ayrıca site {(REFRESH_OPTIONS.find((o) => o.v === (feed.settings.refreshMinutes ?? 120))?.label ?? "2 saatte bir").replace(" (varsayılan)", "").toLocaleLowerCase("tr-TR")} değişenler için taranır (Feed Ayarları &gt; Güncelleme zamanlaması), her gece tüm katalog kontrol edilir.
         </p>
       </CardContent></Card>
 
@@ -423,6 +423,12 @@ function SettingsPanel({ s, up, isGoogle }: { s: FeedSettings; up: (p: Partial<F
           <NumField label="Varsayılan teslim süresi (gün)" value={s.defaultDeliveryDays} onChange={(v) => up({ defaultDeliveryDays: v })} tip="Üründe teslim süresi tanımlı değilse." />
           <NumField label="Bilinmeyen stok adedi" value={s.unknownStockQty} onChange={(v) => up({ unknownStockQty: v })} placeholder="10" tip="Stok yönetimi kapalı ama 'stokta' olan ürünlerde yazılacak adet." />
         </div>
+      </Section>
+      <Section title="Güncelleme zamanlaması" hint="Feed değişikliğe göre kendiliğinden yenilenir: pivoxml'in fiyat/stok güncellemeleri ve (webhook kuruluysa) sitede yapılan değişiklikler 1-2 dk içinde yansır. Aşağıdaki aralık, bunlara EK olarak sitenin değişen ürünler için ne sıklıkla taranacağını belirler; her gece de tüm katalog okunur.">
+        <label className="block space-y-1 text-xs"><span className="flex items-center text-muted-foreground">Siteden değişenleri oku<InfoTip text="Ürün listesi site başına ortaktır: aynı sitedeki feedlerden en sık olanı geçerli olur. Kısa aralık sitenize (REST API) biraz daha yük bindirir; webhook kuruluysa 1-2 saat genelde yeterlidir." /></span>
+          <select className={sel} value={s.refreshMinutes ?? 120} onChange={(e) => up({ refreshMinutes: Number(e.target.value) })}>
+            {REFRESH_OPTIONS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
+          </select></label>
       </Section>
       <Section title="Bağlantı ve sınır">
         {txt("Ürün bağlantısına eklenecek parametre", "linkQuery", "ör. utm_source=google&utm_medium=cpc", "Kampanya takibi için ürün linklerinin sonuna eklenir.")}
