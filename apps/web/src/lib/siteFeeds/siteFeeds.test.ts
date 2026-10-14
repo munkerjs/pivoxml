@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { buildCategoryPaths, wooToRow, validGtin, type WooJson } from "./mapWoo";
-import { buildFeeds, payloadOf } from "./build";
+import { buildPlatformFeed, payloadOf, type PlatformFeedSpec } from "./build";
+import { sanitizeFilters, sanitizeRules, sanitizeSettings, filterReason, matches, roundPrice, type FeedFilters, type FeedRule, type FeedSettings } from "./platform";
 import { xmlText, stripHtml } from "./xml";
 import type { SiteFeedConfig } from "./types";
 
 const cats = buildCategoryPaths([{ id: 1, name: "Tüketim", parent: 0 }, { id: 2, name: "Toner &amp; Kartuş", parent: 1 }]);
-const cfg: SiteFeedConfig = { siteName: "Lider Kırtasiye", siteUrl: "https://lider.test/", pricesTaxInclusive: true, taxRates: { "": 20 }, brandFallback: "", googleCategory: "356", akakceFreeMin: 2000, akakceFlatCost: 115, currency: "TRY" };
+const cfg: SiteFeedConfig = { siteName: "Lider Kırtasiye", siteUrl: "https://lider.test/", pricesTaxInclusive: true, taxRates: { "": 20 }, siteFreeShippingMin: 0, currency: "TRY" };
+const spec = (platform: "google" | "meta" | "akakce", o: { settings?: FeedSettings; filters?: FeedFilters; rules?: Partial<FeedRule>[] } = {}): PlatformFeedSpec =>
+  ({ platform, settings: sanitizeSettings(o.settings), filters: sanitizeFilters(o.filters), rules: sanitizeRules(o.rules ?? []) });
+const G = spec("google", { settings: { googleCategory: "356" } });
+const A = spec("akakce", { settings: { shippingFreeMin: 2000, shippingCost: 115 } });
 const simple: WooJson = {
   id: 61743, type: "simple", status: "publish", catalog_visibility: "visible", purchasable: true, sku: "11995", global_unique_id: "8680272119956",
   name: "HP 106A Muadil Toner", description: "<p>Açıklama &nbsp;<b>kalın</b> [shortcode x=1]</p>", permalink: "https://lider.test/urun/hp-106a/",
@@ -32,49 +37,124 @@ describe("Woo → ayna satırı", () => {
 describe("feed üretimi (eklentiyle aynı kurallar)", () => {
   const row = wooToRow(simple, cats);
   it("g:id = SKU, KDV dahil fiyat, indirim, stok, marka, gtin", () => {
-    const d = payloadOf(row, null, cfg);
-    expect(d).toMatchObject({ id: "11995", price: "390.52", salePrice: "350.00", availability: "in_stock", brand: "Printpen", gtin: "8680272119956", quantity: 7, deliveryDays: 3 });
+    expect(payloadOf(row, null, cfg)).toMatchObject({ id: "11995", regular: 390.52, sale: 350, availability: "in_stock", brand: "Printpen", gtin: "8680272119956", quantity: 7, deliveryDays: 3 });
+    const x = buildPlatformFeed([row], cfg, G).xml;
+    expect(x).toContain("<g:price>390.52 TRY</g:price>");
+    expect(x).toContain("<g:sale_price>350.00 TRY</g:sale_price>");
+    expect(x).toContain("<g:google_product_category>356</g:google_product_category>");
   });
   it("fiyatlar KDV hariç girilmişse vergi sınıfının oranı eklenir", () => {
-    expect(payloadOf(row, null, { ...cfg, pricesTaxInclusive: false })).toMatchObject({ price: "468.62", salePrice: "420.00" });
+    const x = buildPlatformFeed([row], { ...cfg, pricesTaxInclusive: false }, G).xml;
+    expect(x).toContain("<g:price>468.62 TRY</g:price>");
+    expect(x).toContain("<g:sale_price>420.00 TRY</g:sale_price>");
   });
-  it("atlama nedenleri: fiyat/görsel yok, gizli, satın alınamaz, yayında değil", () => {
+  it("atlama nedenleri: fiyat yok, gizli, satın alınamaz, yayında değil; görselsiz Google'da atlanır", () => {
     expect(payloadOf({ ...row, regularPrice: null, salePrice: null }, null, cfg)).toBe("no_price");
-    expect(payloadOf({ ...row, image: null }, null, cfg)).toBe("no_image");
     expect(payloadOf({ ...row, visible: false }, null, cfg)).toBe("hidden");
     expect(payloadOf({ ...row, purchasable: false }, null, cfg)).toBe("not_purchasable");
     expect(payloadOf({ ...row, status: "draft" }, null, cfg)).toBe("not_published");
+    expect(buildPlatformFeed([{ ...row, image: null, gallery: [] }], cfg, G).skipped).toEqual({ no_image: 1 });
+    // Akakçe'de "yalnız görseli olanlar" kapatılırsa görselsiz de girer.
+    expect(buildPlatformFeed([{ ...row, image: null, gallery: [] }], cfg, spec("akakce", { filters: { requireImage: false } })).items).toBe(1);
   });
   it("varyasyonlar ayrı item + item_group_id; ana ürün çıkmaz; marka/görsel/kategori üst üründen; GTIN miras alınmaz", () => {
     const parent = wooToRow({ ...simple, id: 500, type: "variable", sku: "TS", global_unique_id: "8680272119956" }, cats);
     const v = wooToRow({ id: 501, parent_id: 500, status: "publish", purchasable: true, sku: "TS-K", image: null, regular_price: "100", stock_status: "outofstock", attributes: [{ name: "Renk", option: "Kırmızı" }] }, cats, "variation");
-    const out = buildFeeds([parent, v], cfg);
+    const out = buildPlatformFeed([parent, v], cfg, G);
     expect(out.items).toBe(1);
-    expect(out.google).toContain("<g:id>TS-K</g:id>");
-    expect(out.google).toContain("<g:title>HP 106A Muadil Toner - Kırmızı</g:title>");
-    expect(out.google).toContain("<g:item_group_id>500</g:item_group_id>");
-    expect(out.google).toContain("<g:image_link>https://lider.test/a.jpg</g:image_link>");
-    expect(out.google).toContain("<g:availability>out_of_stock</g:availability>");
-    expect(out.google).not.toContain("<g:gtin>");
-    expect(out.google).toContain("<g:identifier_exists>no</g:identifier_exists>");
+    expect(out.xml).toContain("<g:id>TS-K</g:id>");
+    expect(out.xml).toContain("<g:title>HP 106A Muadil Toner - Kırmızı</g:title>");
+    expect(out.xml).toContain("<g:item_group_id>500</g:item_group_id>");
+    expect(out.xml).toContain("<g:image_link>https://lider.test/a.jpg</g:image_link>");
+    expect(out.xml).toContain("<g:availability>out_of_stock</g:availability>");
+    expect(out.xml).not.toContain("<g:gtin>");
+    expect(out.xml).toContain("<g:identifier_exists>no</g:identifier_exists>");
   });
   it("marka yoksa pivoxml kartı, o da yoksa ayar, o da yoksa site adı", () => {
     const r = { ...row, brand: null };
-    expect((payloadOf(r, null, cfg, new Map([[61743, { brand: "PRINTPEN", gtin: null }]])) as { brand: string }).brand).toBe("PRINTPEN");
-    expect((payloadOf(r, null, { ...cfg, brandFallback: "Lider" }) as { brand: string }).brand).toBe("Lider");
-    expect((payloadOf(r, null, cfg) as { brand: string }).brand).toBe("Lider Kırtasiye");
+    expect(buildPlatformFeed([r], cfg, G, new Map([[61743, { brand: "PRINTPEN", gtin: null }]])).xml).toContain("<g:brand>PRINTPEN</g:brand>");
+    expect(buildPlatformFeed([r], cfg, spec("google", { settings: { brandFallback: "Lider" } })).xml).toContain("<g:brand>Lider</g:brand>");
+    expect(buildPlatformFeed([r], cfg, G).xml).toContain("<g:brand>Lider Kırtasiye</g:brand>");
   });
   it("Akakçe: eşik altı kargo ücreti, CDATA açıklama, kategori; XML kaçışlama", () => {
-    const out = buildFeeds([row], cfg);
-    expect(out.akakce).toContain("<shipPrice>115.00</shipPrice>");
-    expect(out.akakce).toContain("<productCategory>Toner &amp; Kartuş</productCategory>");
-    expect(out.akakce).toContain("<description><![CDATA[Açıklama kalın]]></description>");
-    expect(buildFeeds([{ ...row, regularPrice: 2500 }], cfg).akakce).toContain("<shipPrice>0.00</shipPrice>");
-    expect(out.google).toContain("<g:product_type>Tüketim &gt; Toner &amp; Kartuş</g:product_type>");
+    const out = buildPlatformFeed([row], cfg, A).xml;
+    expect(out).toContain("<shipPrice>115.00</shipPrice>");
+    expect(out).toContain("<price>350.00</price>");
+    expect(out).toContain("<productCategory>Toner &amp; Kartuş</productCategory>");
+    expect(out).toContain("<description><![CDATA[Açıklama kalın]]></description>");
+    expect(buildPlatformFeed([{ ...row, regularPrice: 2500, onSale: false }], cfg, A).xml).toContain("<shipPrice>0.00</shipPrice>");
+    expect(buildPlatformFeed([row], cfg, G).xml).toContain("<g:product_type>Tüketim &gt; Toner &amp; Kartuş</g:product_type>");
     expect(xmlText("A & B <c> 'd' \u0001")).toBe("A &amp; B &lt;c&gt; &apos;d&apos; ");
-    // Woo adı "&amp;" ile gelse de Akakçe CDATA'da düz "&" olur.
-    const amp = buildFeeds([wooToRow({ ...simple, name: "Fine&amp;Brush", description: "" }, cats)], cfg).akakce;
+    const amp = buildPlatformFeed([wooToRow({ ...simple, name: "Fine&amp;Brush", description: "" }, cats)], cfg, A).xml;
     expect(amp).toContain("<description><![CDATA[Fine&Brush]]></description>");
     expect(stripHtml("<style>x</style><p>a&nbsp;b</p>")).toBe("a b");
+  });
+});
+
+describe("platform feed filtreleri", () => {
+  const row = wooToRow(simple, cats); // stok 7, fiyat 350 (indirimli), marka Printpen, 2 görsel, GTIN var
+  const run = (filters: FeedFilters, rows = [row]) => buildPlatformFeed(rows, cfg, spec("google", { filters }));
+  it("stok: en az N (stoğu 5'in üstündekiler), yalnız stoktakiler", () => {
+    expect(run({ minStock: 5 }).items).toBe(1);
+    expect(run({ minStock: 8 }).skipped).toEqual({ f_stock: 1 });
+    expect(run({ onlyInStock: true }, [{ ...row, stockStatus: "outofstock", stockQuantity: 0 }]).skipped).toEqual({ f_stock: 1 });
+    expect(run({}, [{ ...row, stockStatus: "outofstock", stockQuantity: 0 }]).items).toBe(1); // varsayılan: stok dışı da gider (out_of_stock)
+  });
+  it("görsel sayısı, barkod, fiyat aralığı, indirim", () => {
+    expect(run({ minImages: 3 }).skipped).toEqual({ f_images: 1 });
+    expect(run({ requireGtin: true }, [{ ...row, gtin: null }]).skipped).toEqual({ f_gtin: 1 });
+    expect(run({ priceMin: 360 }).skipped).toEqual({ f_price: 1 }); // indirimli fiyat 350
+    expect(run({ priceMax: 400, onlyOnSale: true }).items).toBe(1);
+  });
+  it("kategori (üst kategori alt kategorileri kapsar), marka, SKU listeleri, kaynak", () => {
+    expect(run({ categoriesInclude: ["Tüketim"] }).items).toBe(1);
+    expect(run({ categoriesExclude: ["tüketim > toner & kartuş"] }).skipped).toEqual({ f_category: 1 });
+    expect(run({ brandsInclude: ["printpen"] }).items).toBe(1);
+    expect(run({ brandsExclude: ["Printpen"] }).skipped).toEqual({ f_brand_list: 1 });
+    expect(run({ skuExclude: ["11995"] }).skipped).toEqual({ f_sku: 1 });
+    expect(run({ source: "pivoxml" }).skipped).toEqual({ f_source: 1 });
+    expect(buildPlatformFeed([row], cfg, spec("google", { filters: { source: "pivoxml" } }), new Map([[61743, { brand: null, gtin: null }]])).items).toBe(1);
+  });
+  it("özel koşullar: ve/veya, sayısal karşılaştırma, kategori çok-değerli", () => {
+    expect(run({ conditions: [{ field: "title", operator: "contains", value: "toner" }, { field: "stock", operator: "gt", value: "5" }] }).items).toBe(1);
+    expect(run({ conditions: [{ field: "title", operator: "contains", value: "kalem" }, { field: "stock", operator: "gt", value: "5" }] }).items).toBe(0);
+    expect(run({ logic: "or", conditions: [{ field: "title", operator: "contains", value: "kalem" }, { field: "category", operator: "contains", value: "kartuş" }] }).items).toBe(1);
+    expect(run({ conditions: [{ field: "discount_percent", operator: "gte", value: "10" }] }).items).toBe(1); // 390.52→350 ≈ %10.4
+  });
+});
+
+describe("platform feed kuralları + ayarlar", () => {
+  const row = wooToRow(simple, cats);
+  const run = (rules: Partial<FeedRule>[], settings: FeedSettings = {}, platform: "google" | "akakce" = "google") => buildPlatformFeed([row], cfg, spec(platform, { rules, settings }));
+  it("koşullu atla; pasif kural uygulanmaz; sıra önemli", () => {
+    expect(run([{ name: "x", conditions: [{ field: "brand", operator: "eq", value: "printpen" }], action: { type: "skip" } }]).skipped).toEqual({ rule_skip: 1 });
+    expect(run([{ name: "x", enabled: false, conditions: [], action: { type: "skip" } }]).items).toBe(1);
+    const x = run([{ action: { type: "set_field", target: "title", value: "{marka} {ad}" } }, { action: { type: "suffix_title", value: "- {sku}" } }]).xml;
+    expect(x).toContain("<g:title>Printpen HP 106A Muadil Toner - 11995</g:title>");
+  });
+  it("fiyat %/tutar, yuvarlama, genel % ayar", () => {
+    expect(run([{ action: { type: "price_percent", value: "10" } }]).xml).toContain("<g:price>429.57 TRY</g:price>");
+    expect(run([{ action: { type: "price_amount", value: "-50" } }]).xml).toContain("<g:sale_price>300.00 TRY</g:sale_price>");
+    expect(run([], { priceAdjustPercent: 10, priceRounding: "integer" }).xml).toContain("<g:price>430.00 TRY</g:price>");
+    expect(roundPrice(123.45, "x90")).toBe(123.9);
+    expect(roundPrice(123.95, "x90")).toBe(124.9);
+    expect(roundPrice(123.9, "x90")).toBe(123.9);
+  });
+  it("özel etiket, google kategorisi, kargo, stok sınırı, utm, ürün sınırı", () => {
+    const x = run([{ action: { type: "set_field", target: "custom_label_0", value: "toner" } }, { action: { type: "set_field", target: "google_category", value: "5555" } }], { shippingCost: 49.9, shippingFreeMin: 1000, linkQuery: "utm_source=google" }).xml;
+    expect(x).toContain("<g:custom_label_0>toner</g:custom_label_0>");
+    expect(x).toContain("<g:google_product_category>5555</g:google_product_category>");
+    expect(x).toContain("<g:price>49.90 TRY</g:price>\n\t\t</g:shipping>");
+    expect(x).toContain("<g:link>https://lider.test/urun/hp-106a/?utm_source=google</g:link>");
+    expect(run([{ action: { type: "cap_stock", value: "3" } }], {}, "akakce").xml).toContain("<quantity>3</quantity>");
+    expect(buildPlatformFeed([row, { ...row, wooId: 2, sku: "2" }], cfg, spec("google", { settings: { maxItems: 1 } })).skipped).toEqual({ max_items: 1 });
+  });
+  it("önizleme kararları + geçersiz girdinin temizlenmesi", () => {
+    const out = buildPlatformFeed([row, { ...row, wooId: 9, sku: "9", stockQuantity: 1 }], cfg, spec("google", { filters: { minStock: 5 } }), undefined, true);
+    expect(out.decisions?.map((d) => [d.id, d.included, d.reason])).toEqual([["11995", true, undefined], ["9", false, "f_stock"]]);
+    expect(sanitizeRules([{ action: { type: "hack" } }, { action: { type: "skip" }, conditions: [{ field: "x", operator: "eq", value: 1 }] }])).toEqual([{ id: "r0", name: "Kural 1", enabled: true, logic: "and", conditions: [], action: { type: "skip", value: "" } }]);
+    expect(sanitizeFilters({ minStock: "5" as unknown as number }).minStock).toBe(5);
+    expect(matches({ title: "a" } as never, [])).toBe(true);
+    expect(filterReason({ imageCount: 0 } as never, {})).toBe("no_image");
   });
 });

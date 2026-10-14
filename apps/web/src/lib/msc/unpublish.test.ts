@@ -21,6 +21,7 @@ vi.mock("@/lib/msc/publishCore", () => ({}));
 vi.mock("@/lib/marketplace/registry", () => ({ isMarketplace: () => false }));
 vi.mock("@/lib/msc/supplierRefreshFields", () => import("./supplierRefreshFields"));
 vi.mock("@/lib/msc/publishOne", () => ({ errMsg: async (r: Response) => `HTTP ${r.status}` }));
+vi.mock("@/lib/siteFeeds/notify", () => ({ noteProductsDeleted: async () => {}, noteProductsChanged: async () => {}, notePriceStock: async () => {} }));
 import { unpublishFromChannel, bulkUnpublishFromChannel } from "../../app/(with-layout)/msc/[id]/publishActions";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });

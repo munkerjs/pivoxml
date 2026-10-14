@@ -1,15 +1,22 @@
-// Ayna satırlarından Google Merchant (RSS 2.0 + g:) ve Akakçe XML üretimi (saf). Çıktı eklentideki
-// VST_Merchant ile alan alan aynıdır; kimlik (g:id = SKU, yoksa Woo id) korunur → Merchant geçmişi bozulmaz.
+// Ayna satırlarından platform feed'i üretimi (saf): Google Merchant / Meta (RSS 2.0 + g:) ve Akakçe XML.
+// Her feed'in kendi filtreleri + kuralları + ayarları uygulanır. Kimlik (g:id = SKU, yoksa Woo id) eklentideki
+// VST_Merchant ile aynıdır → Merchant geçmişi bozulmaz.
 import { clamp, money, xmlText } from "./xml";
 import type { Enrichment, SiteFeedConfig, SiteProductRow } from "./types";
 import { validGtin } from "./mapWoo";
+import {
+  filterReason, fillTemplate, matches, roundPrice,
+  type EvalItem, type FeedFilters, type FeedPlatform, type FeedRule, type FeedSettings,
+} from "./platform";
 
 const MAX_TITLE = 150, MAX_EXTRA_IMAGES = 10;
-export type SkipReason = "not_published" | "not_purchasable" | "hidden" | "no_price" | "no_image";
+export type SkipReason = "not_published" | "not_purchasable" | "hidden" | "no_price";
+/** Sitedeki ham ürün verisi (KDV dahil sayısal fiyatlar). Feed ayarları/kuralları bunun üzerine uygulanır. */
 export interface Payload {
-  id: string; title: string; description: string; link: string; image: string; gallery: string[];
-  availability: string; price: string; salePrice: string; brand: string; gtin: string; mpn: string; condition: string;
-  itemGroupId: string; productType: string[]; category: string; quantity: number; deliveryDays: number;
+  id: string; wooId: number; name: string; description: string; shortDescription: string; link: string; image: string; gallery: string[];
+  availability: string; regular: number; sale: number | null; brand: string; gtin: string; mpn: string; condition: string;
+  itemGroupId: string; productType: string[]; category: string; quantity: number | null; deliveryDays: number | null;
+  type: "simple" | "variation";
 }
 
 const taxed = (amount: number, row: SiteProductRow, parent: SiteProductRow | null, cfg: SiteFeedConfig) => {
@@ -19,78 +26,178 @@ const taxed = (amount: number, row: SiteProductRow, parent: SiteProductRow | nul
   return amount * (1 + rate / 100);
 };
 
-/** Tek ürün/varyasyonun ortak verisi; uygun değilse atlama nedeni. */
+/** Tek ürün/varyasyonun ham verisi; feed'e hiç giremiyorsa (yayında değil vb.) atlama nedeni. */
 export function payloadOf(row: SiteProductRow, parent: SiteProductRow | null, cfg: SiteFeedConfig, enrich?: Enrichment): Payload | SkipReason {
   if (row.status !== "publish" && (parent?.status ?? row.status) !== "publish") return "not_published";
   if (!row.purchasable) return "not_purchasable";
   if (!(parent ?? row).visible) return "hidden";
-  const title = clamp(parent ? `${parent.name}${row.variantSuffix ? ` - ${row.variantSuffix}` : ""}` : row.name, MAX_TITLE);
-  const description = clamp(row.description || parent?.description || row.shortDescription || parent?.shortDescription || title, 5000);
-  const image = row.image || parent?.image || "";
-  const gallery = (parent ?? row).gallery.filter((g) => g && g !== image).slice(0, MAX_EXTRA_IMAGES);
+  const name = parent ? `${parent.name}${row.variantSuffix ? ` - ${row.variantSuffix}` : ""}` : row.name;
   const base = row.regularPrice ?? row.salePrice;
   if (base == null) return "no_price";
-  if (!image) return "no_image";
-  const price = money(taxed(base, row, parent, cfg));
-  const salePrice = row.onSale && row.salePrice != null && row.salePrice < base ? money(taxed(row.salePrice, row, parent, cfg)) : "";
+  const image = row.image || parent?.image || "";
+  const gallery = (parent ?? row).gallery.filter((g) => g && g !== image).slice(0, MAX_EXTRA_IMAGES);
+  const regular = taxed(base, row, parent, cfg);
+  const sale = row.onSale && row.salePrice != null && row.salePrice < base ? taxed(row.salePrice, row, parent, cfg) : null;
   const availability = row.preorder ? "preorder" : row.stockStatus === "onbackorder" ? "backorder" : row.stockStatus === "instock" ? "in_stock" : "out_of_stock";
   const e = enrich?.get(row.wooId) ?? (parent ? enrich?.get(parent.wooId) : undefined);
-  const brand = (parent ?? row).brand || row.brand || e?.brand || cfg.brandFallback || cfg.siteName;
   // GTIN varyasyona özeldir (parent'tan miras alınmaz → "duplicate GTIN" reddi olmasın).
   const gtin = row.gtin || validGtin(enrich?.get(row.wooId)?.gtin) || "";
-  const mpn = row.mpn || parent?.mpn || "";
-  const condition = ["new", "refurbished", "used"].includes(row.condition ?? "") ? row.condition! : "new";
-  const qty = row.stockQuantity ?? (row.stockStatus === "instock" ? 10 : 0);
   return {
-    id: row.sku || String(row.wooId), title, description, link: row.link || parent?.link || "", image, gallery,
-    availability, price, salePrice, brand, gtin, mpn, condition,
+    id: row.sku || String(row.wooId), wooId: row.wooId, name,
+    description: row.description || parent?.description || "", shortDescription: row.shortDescription || parent?.shortDescription || "",
+    link: row.link || parent?.link || "", image, gallery, availability, regular, sale,
+    brand: (parent ?? row).brand || row.brand || e?.brand || "", gtin, mpn: row.mpn || parent?.mpn || "",
+    condition: ["new", "refurbished", "used"].includes(row.condition ?? "") ? row.condition! : "new",
     itemGroupId: parent ? String(parent.wooId) : "", productType: (parent ?? row).categoryPaths.slice(0, 5),
-    category: (parent ?? row).firstCategory || "Genel", quantity: Math.max(0, qty), deliveryDays: Math.max(0, row.deliveryDays ?? 0),
+    category: (parent ?? row).firstCategory || "", quantity: row.stockQuantity, deliveryDays: row.deliveryDays,
+    type: parent ? "variation" : "simple",
   };
 }
 
+/** Feed'e yazılacak son hâl (ayarlar + kurallar uygulanmış). */
+export interface FeedItem {
+  id: string; title: string; description: string; link: string; image: string; gallery: string[];
+  availability: string; price: number; salePrice: number | null; brand: string; gtin: string; mpn: string; condition: string;
+  itemGroupId: string; productType: string[]; category: string; googleCategory: string; quantity: number; deliveryDays: number;
+  shippingCost: number | null; customLabels: string[];
+}
+export interface PlatformFeedSpec { platform: FeedPlatform; settings: FeedSettings; filters: FeedFilters; rules: FeedRule[] }
+
+const withQuery = (url: string, q: string) => (!q || !url ? url : url + (url.includes("?") ? "&" : "?") + q);
+function evalItemOf(p: Payload, it: FeedItem, isManaged: boolean): EvalItem {
+  return {
+    title: it.title, sku: p.id === String(p.wooId) ? "" : p.id, gtin: it.gtin, mpn: it.mpn, brand: it.brand, categories: it.productType,
+    price: it.salePrice ?? it.price, regularPrice: it.price, stock: it.quantity, stockKnown: p.quantity != null, availability: it.availability,
+    onSale: it.salePrice != null, imageCount: (it.image ? 1 : 0) + it.gallery.length, description: it.description, type: p.type,
+    source: isManaged ? "pivoxml" : "site", deliveryDays: it.deliveryDays, wooId: p.wooId,
+  };
+}
+/** Kural eylemi uygular; "skip" ise false döner. */
+function applyRule(it: FeedItem, r: FeedRule, ev: EvalItem, baseName: string): boolean {
+  const v = r.action.value ?? "";
+  const n = Number(String(v).replace(",", "."));
+  switch (r.action.type) {
+    case "skip": return false;
+    case "prefix_title": it.title = `${fillTemplate(v, ev, baseName)} ${it.title}`.trim(); break;
+    case "suffix_title": it.title = `${it.title} ${fillTemplate(v, ev, baseName)}`.trim(); break;
+    case "replace_title": { const [from, to = ""] = v.split("=>"); if (from) it.title = it.title.split(from).join(to).replace(/\s+/g, " ").trim(); break; }
+    case "price_percent": if (Number.isFinite(n)) { it.price *= 1 + n / 100; if (it.salePrice != null) it.salePrice *= 1 + n / 100; } break;
+    case "price_amount": if (Number.isFinite(n)) { it.price = Math.max(0, it.price + n); if (it.salePrice != null) it.salePrice = Math.max(0, it.salePrice + n); } break;
+    case "set_stock": if (Number.isFinite(n)) { it.quantity = Math.max(0, Math.floor(n)); } break;
+    case "cap_stock": if (Number.isFinite(n)) { it.quantity = Math.min(it.quantity, Math.max(0, Math.floor(n))); } break;
+    case "set_field": {
+      const val = fillTemplate(v, ev, baseName);
+      switch (r.action.target) {
+        case "title": it.title = val; break; case "description": it.description = val; break; case "brand": it.brand = val; break;
+        case "gtin": it.gtin = validGtin(val) ?? ""; break; case "mpn": it.mpn = val; break;
+        case "condition": if (["new", "refurbished", "used"].includes(val)) it.condition = val; break;
+        case "availability": if (["in_stock", "out_of_stock", "backorder", "preorder"].includes(val)) it.availability = val; break;
+        case "google_category": it.googleCategory = val; break; case "product_type": it.productType = val ? [val] : []; break;
+        case "category": it.category = val; break;
+        case "delivery_days": if (Number.isFinite(Number(val))) it.deliveryDays = Math.max(0, Math.floor(Number(val))); break;
+        case "shipping_cost": if (val === "") it.shippingCost = null; else if (Number.isFinite(Number(val.replace(",", ".")))) it.shippingCost = Math.max(0, Number(val.replace(",", "."))); break;
+        default: { const m = /^custom_label_([0-4])$/.exec(r.action.target ?? ""); if (m) it.customLabels[Number(m[1])] = val; }
+      }
+      break;
+    }
+  }
+  return true;
+}
+
+export interface Decision { wooId: number; id: string; title: string; price: number; quantity: number; brand: string; included: boolean; reason?: string }
+/** Tek ürün için feed kararı: ya FeedItem ya da atlama nedeni (önizleme ve üretim aynı yolu kullanır). */
+export function decide(p: Payload, spec: PlatformFeedSpec, cfg: SiteFeedConfig, managed: Set<number>): FeedItem | string {
+  const s = spec.settings;
+  const regular = p.regular, sale = p.sale;
+  const qty = p.quantity != null ? Math.max(0, p.quantity) : p.availability === "in_stock" ? (s.unknownStockQty ?? 10) : 0;
+  const it: FeedItem = {
+    id: p.id, title: p.name, description: s.descriptionSource === "short" ? (p.shortDescription || p.description) : (p.description || p.shortDescription),
+    link: withQuery(p.link, s.linkQuery ?? ""), image: p.image, gallery: p.gallery, availability: p.availability,
+    price: regular, salePrice: sale, brand: p.brand, gtin: p.gtin, mpn: p.mpn, condition: p.condition, itemGroupId: p.itemGroupId,
+    productType: p.productType, category: p.category || "Genel", googleCategory: s.googleCategory ?? "", quantity: qty,
+    deliveryDays: p.deliveryDays ?? s.defaultDeliveryDays ?? 0, shippingCost: null, customLabels: ["", "", "", "", ""],
+  };
+  const ev = evalItemOf(p, it, managed.has(p.wooId));
+  const why = filterReason(ev, spec.filters);
+  if (why) return why;
+  if (s.titleTemplate) it.title = fillTemplate(s.titleTemplate, ev, p.name) || p.name;
+  const adj = s.priceAdjustPercent ?? 0;
+  if (adj) { it.price *= 1 + adj / 100; if (it.salePrice != null) it.salePrice *= 1 + adj / 100; }
+  for (const r of spec.rules) {
+    if (!r.enabled) continue;
+    const cur = evalItemOf(p, it, managed.has(p.wooId));
+    if (!matches(cur, r.conditions, r.logic)) continue;
+    if (!applyRule(it, r, cur, p.name)) return "rule_skip";
+  }
+  if (!it.brand) it.brand = s.brandFallback || cfg.siteName;
+  if ((spec.platform === "google" || spec.platform === "meta") && !it.image) return "no_image"; // platform şartı
+  it.title = clamp(it.title, spec.platform === "akakce" ? 200 : MAX_TITLE);
+  it.description = clamp(it.description || it.title, 5000);
+  it.price = roundPrice(it.price, s.priceRounding);
+  if (it.salePrice != null) { it.salePrice = roundPrice(it.salePrice, s.priceRounding); if (it.salePrice >= it.price) it.salePrice = null; }
+  return it;
+}
+
+function shippingOf(it: FeedItem, s: FeedSettings, cfg: SiteFeedConfig): number | null {
+  if (it.shippingCost != null) return it.shippingCost;
+  const freeMin = s.shippingFreeMin ?? cfg.siteFreeShippingMin;
+  const flat = s.shippingCost;
+  if (flat == null && !freeMin) return null;
+  return freeMin > 0 && (it.salePrice ?? it.price) >= freeMin ? 0 : flat ?? 0;
+}
 const tag = (name: string, v: string) => (v === "" ? "" : `\t\t<${name}>${xmlText(v)}</${name}>\n`);
-export function googleItem(d: Payload, cfg: SiteFeedConfig): string {
+export function googleItem(d: FeedItem, s: FeedSettings, cfg: SiteFeedConfig): string {
   let x = "\t<item>\n" + tag("g:id", d.id) + tag("g:title", d.title) + tag("g:description", d.description) + tag("g:link", d.link) + tag("g:image_link", d.image);
   for (const g of d.gallery) x += tag("g:additional_image_link", g);
-  x += tag("g:availability", d.availability) + tag("g:price", `${d.price} ${cfg.currency}`);
-  if (d.salePrice) x += tag("g:sale_price", `${d.salePrice} ${cfg.currency}`);
+  x += tag("g:availability", d.availability) + tag("g:price", `${money(d.price)} ${cfg.currency}`);
+  if (d.salePrice != null) x += tag("g:sale_price", `${money(d.salePrice)} ${cfg.currency}`);
   x += tag("g:condition", d.condition) + tag("g:brand", d.brand) + tag("g:gtin", d.gtin) + tag("g:mpn", d.mpn);
   if (!d.gtin && (!d.mpn || !d.brand)) x += tag("g:identifier_exists", "no");
   x += tag("g:item_group_id", d.itemGroupId);
   for (const p of d.productType) x += tag("g:product_type", p);
-  x += tag("g:google_product_category", cfg.googleCategory);
+  x += tag("g:google_product_category", d.googleCategory);
+  const ship = shippingOf(d, s, cfg);
+  if (ship != null) x += `\t\t<g:shipping>\n\t\t\t<g:country>TR</g:country>\n\t\t\t<g:price>${money(ship)} ${xmlText(cfg.currency)}</g:price>\n\t\t</g:shipping>\n`;
+  d.customLabels.forEach((l, i) => { x += tag(`g:custom_label_${i}`, l); });
   return x + "\t</item>\n";
 }
-export function akakceItem(d: Payload, cfg: SiteFeedConfig): string {
-  const ship = cfg.akakceFreeMin > 0 && Number(d.price) >= cfg.akakceFreeMin ? 0 : cfg.akakceFlatCost;
+export function akakceItem(d: FeedItem, s: FeedSettings, cfg: SiteFeedConfig): string {
+  const ship = shippingOf(d, s, cfg) ?? 0;
   const desc = d.description.replace(/]]>/g, "]]]]><![CDATA[>");
   return "\t<product>\n"
-    + `\t\t<sku>${xmlText(d.id)}</sku>\n\t\t<name>${xmlText(clamp(d.title, 200))}</name>\n\t\t<url>${xmlText(d.link)}</url>\n\t\t<imgUrl>${xmlText(d.image)}</imgUrl>\n`
-    + `\t\t<description><![CDATA[${desc}]]></description>\n\t\t<price>${xmlText(d.price)}</price>\n\t\t<shipPrice>${money(ship)}</shipPrice>\n`
-    + `\t\t<dayOfDelivery>${d.deliveryDays}</dayOfDelivery>\n\t\t<expressDeliveryTime>12</expressDeliveryTime>\n\t\t<quantity>${d.quantity}</quantity>\n`
+    + `\t\t<sku>${xmlText(d.id)}</sku>\n\t\t<name>${xmlText(d.title)}</name>\n\t\t<url>${xmlText(d.link)}</url>\n\t\t<imgUrl>${xmlText(d.image)}</imgUrl>\n`
+    + `\t\t<description><![CDATA[${desc}]]></description>\n\t\t<price>${money(d.salePrice ?? d.price)}</price>\n\t\t<shipPrice>${money(ship)}</shipPrice>\n`
+    + `\t\t<dayOfDelivery>${d.deliveryDays}</dayOfDelivery>\n\t\t<expressDeliveryTime>12</expressDeliveryTime>\n\t\t<quantity>${d.availability === "out_of_stock" ? 0 : d.quantity}</quantity>\n`
     + `\t\t<productBrand>${xmlText(d.brand)}</productBrand>\n\t\t<productCategory>${xmlText(d.category)}</productCategory>\n\t</product>\n`;
 }
 
-export interface FeedBuild { google: string; akakce: string; items: number; skipped: Partial<Record<SkipReason, number>> }
-/** Tüm satırlardan iki feed'i üretir. Varyasyonlu ana ürün kendisi çıkmaz; varyasyonları ayrı item olur. */
-export function buildFeeds(rows: SiteProductRow[], cfg: SiteFeedConfig, enrich?: Enrichment): FeedBuild {
+export interface FeedBuild { xml: string; items: number; skipped: Record<string, number>; decisions?: Decision[] }
+/** Ayna satırlarından tek platform feed'i. Varyasyonlu ana ürün kendisi çıkmaz; varyasyonları ayrı item olur.
+ *  explain=true → her ürün için karar (önizleme). */
+export function buildPlatformFeed(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: PlatformFeedSpec, enrich?: Enrichment, explain = false): FeedBuild {
   const parents = new Map(rows.filter((r) => r.kind === "variable").map((r) => [r.wooId, r]));
-  const g: string[] = [], a: string[] = [];
-  const skipped: FeedBuild["skipped"] = {};
+  const managed = new Set(enrich ? [...enrich.keys()] : []);
+  const out: string[] = [], skipped: Record<string, number> = {}, decisions: Decision[] = [];
+  const max = spec.settings.maxItems ?? Infinity;
   let items = 0;
   for (const r of rows) {
     if (r.kind === "variable") continue;
     const parent = r.kind === "variation" ? parents.get(r.parentId ?? -1) ?? null : null;
     if (r.kind === "variation" && !parent) continue; // üst ürün sitede yok/yayında değil
-    const d = payloadOf(r, parent, cfg, enrich);
-    if (typeof d === "string") { skipped[d] = (skipped[d] ?? 0) + 1; continue; }
-    g.push(googleItem(d, cfg)); a.push(akakceItem(d, cfg)); items++;
+    const p = payloadOf(r, parent, cfg, enrich);
+    let d: FeedItem | string = typeof p === "string" ? p : decide(p, spec, cfg, managed);
+    if (typeof d !== "string" && items >= max) d = "max_items";
+    if (typeof d === "string") {
+      skipped[d] = (skipped[d] ?? 0) + 1;
+      if (explain) decisions.push({ wooId: r.wooId, id: r.sku || String(r.wooId), title: parent ? `${parent.name} - ${r.variantSuffix ?? ""}` : r.name, price: r.salePrice ?? r.regularPrice ?? 0, quantity: r.stockQuantity ?? 0, brand: (parent ?? r).brand ?? "", included: false, reason: d });
+      continue;
+    }
+    out.push(spec.platform === "akakce" ? akakceItem(d, spec.settings, cfg) : googleItem(d, spec.settings, cfg));
+    items++;
+    if (explain) decisions.push({ wooId: r.wooId, id: d.id, title: d.title, price: d.salePrice ?? d.price, quantity: d.quantity, brand: d.brand, included: true });
   }
-  const head = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n<channel>\n\t<title>${xmlText(cfg.siteName)}</title>\n\t<link>${xmlText(cfg.siteUrl)}</link>\n\t<description>${xmlText(cfg.siteName)}</description>\n`;
-  return {
-    google: head + g.join("") + "</channel>\n</rss>\n",
-    akakce: `<?xml version="1.0" encoding="UTF-8"?>\n<products>\n` + a.join("") + "</products>\n",
-    items, skipped,
-  };
+  const xml = spec.platform === "akakce"
+    ? `<?xml version="1.0" encoding="UTF-8"?>\n<products>\n` + out.join("") + "</products>\n"
+    : `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n<channel>\n\t<title>${xmlText(cfg.siteName)}</title>\n\t<link>${xmlText(cfg.siteUrl)}</link>\n\t<description>${xmlText(cfg.siteName)}</description>\n` + out.join("") + "</channel>\n</rss>\n";
+  return { xml, items, skipped, ...(explain ? { decisions } : {}) };
 }

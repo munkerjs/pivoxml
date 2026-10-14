@@ -2,13 +2,14 @@
 // hostingte uzun süren tek bir istek yoktur. Göreli import (worker-safe).
 import { gzipSync } from "node:zlib";
 import {
-  getChannel, getChannelCredentials, ensureSiteFeed, setSiteFeedSync, markSiteFeedDirty, saveSiteFeedOutput,
-  upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment, deleteSiteProducts,
+  getChannel, getChannelCredentials, ensureSiteFeed, setSiteFeedSync, markSiteFeedDirty, markSiteFeedGenerated,
+  listPlatformFeedsForBuild, savePlatformFeedOutput, upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment, deleteSiteProducts,
   type ChannelCredentials,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
 import { buildCategoryPaths, wooToRow, validGtin, type CategoryPaths, type WooJson } from "./mapWoo";
-import { buildFeeds } from "./build";
+import { buildPlatformFeed, type FeedBuild } from "./build";
+import { sanitizeFilters, sanitizeRules, sanitizeSettings, type FeedPlatform } from "./platform";
 import type { SiteProductRow } from "./types";
 import { connection } from "../feeds/queue";
 import { refreshKey } from "./notify";
@@ -142,22 +143,36 @@ export async function refreshProducts(tid: string, channelId: string): Promise<{
   }
 }
 
-/** Aynadan Google + Akakçe XML üretir, gzip'leyip saklar. */
-export async function regenerateSiteFeed(tid: string, channelId: string): Promise<{ items: number; skipped: Record<string, number> }> {
+/** Feed üretim bağlamı: ayna + pivoxml tamamlama + site ayarları (önizleme de kullanır). */
+export async function loadFeedContext(tid: string, channelId: string) {
   const { ch } = await context(tid, channelId);
   const feed = await ensureSiteFeed(tid, channelId);
-  const generatedAt = new Date();
   const rows = (await listSiteProducts(tid, channelId)) as SiteProductRow[];
   const enrich = new Map((await listSiteFeedEnrichment(tid, channelId)).map((e) => [e.wooId, { brand: e.brand, gtin: validGtin(e.barcode) }]));
-  const s = feed.settings;
   const threshold = Number(ch.settings?.freeShipping?.threshold ?? 0);
-  const out = buildFeeds(rows, {
-    siteName: ch.name, siteUrl: ch.storeUrl, pricesTaxInclusive: ch.pricesTaxInclusive, taxRates: s.taxRates ?? {},
-    brandFallback: s.brandFallback ?? "", googleCategory: s.googleCategory ?? "",
-    akakceFreeMin: s.akakceFreeMin ?? (threshold > 0 ? threshold : 0), akakceFlatCost: s.akakceFlatCost ?? 0, currency: "TRY",
-  }, enrich);
-  const googleGz = gzipSync(Buffer.from(out.google, "utf8"), { level: 9 });
-  const akakceGz = gzipSync(Buffer.from(out.akakce, "utf8"), { level: 9 });
-  await saveSiteFeedOutput(tid, channelId, { googleGz, akakceGz, generatedAt, stats: { products: rows.length, items: out.items, skipped: out.skipped, googleBytes: Buffer.byteLength(out.google), akakceBytes: Buffer.byteLength(out.akakce) } });
-  return { items: out.items, skipped: out.skipped as Record<string, number> };
+  const cfg = { siteName: ch.name, siteUrl: ch.storeUrl, pricesTaxInclusive: ch.pricesTaxInclusive, taxRates: feed.settings.taxRates ?? {}, siteFreeShippingMin: threshold > 0 ? threshold : 0, currency: "TRY" };
+  return { rows, enrich, cfg };
+}
+/** Feed tanımı (DB jsonb) → doğrulanmış özellik. */
+export const specOf = (f: { platform: string; settings: unknown; filters: unknown; rules: unknown }) => ({
+  platform: (["google", "meta", "akakce"].includes(f.platform) ? f.platform : "google") as FeedPlatform,
+  settings: sanitizeSettings(f.settings as object), filters: sanitizeFilters(f.filters as object), rules: sanitizeRules(f.rules),
+});
+/** Kanalın tüm açık platform feedlerini aynadan üretir (ayna bir kez okunur), gzip'leyip saklar. */
+export async function regenerateSiteFeed(tid: string, channelId: string): Promise<{ feeds: number; items: number }> {
+  const generatedAt = new Date();
+  const feeds = await listPlatformFeedsForBuild(tid, channelId);
+  if (!feeds.length) { await markSiteFeedGenerated(tid, channelId, generatedAt); return { feeds: 0, items: 0 }; }
+  const { rows, enrich, cfg } = await loadFeedContext(tid, channelId);
+  let items = 0;
+  for (const f of feeds) {
+    let out: FeedBuild;
+    try { out = buildPlatformFeed(rows, cfg, specOf(f), enrich); }
+    catch (e) { await savePlatformFeedOutput(tid, f.id, { gz: null, stats: {}, generatedAt, error: ((e as Error).message || "Üretim hatası").slice(0, 300) }); continue; }
+    const gz = gzipSync(Buffer.from(out.xml, "utf8"), { level: 9 });
+    await savePlatformFeedOutput(tid, f.id, { gz, generatedAt, error: null, stats: { products: rows.length, items: out.items, skipped: out.skipped, bytes: Buffer.byteLength(out.xml) } });
+    items += out.items;
+  }
+  await markSiteFeedGenerated(tid, channelId, generatedAt);
+  return { feeds: feeds.length, items };
 }

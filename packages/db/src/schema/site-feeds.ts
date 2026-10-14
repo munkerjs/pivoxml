@@ -32,12 +32,28 @@ export const siteFeeds = pgTable("site_feeds", {
   channelId: uuid("channel_id").primaryKey().references(() => channels.id, { onDelete: "cascade" }),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   enabled: boolean("enabled").notNull().default(false),
-  token: text("token").notNull().unique(),
   settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
   fullSyncedAt: timestamp("full_synced_at", { withTimezone: true }), incrementalSyncedAt: timestamp("incremental_synced_at", { withTimezone: true }),
   syncError: text("sync_error"),
   dirtyAt: timestamp("dirty_at", { withTimezone: true }), generatedAt: timestamp("generated_at", { withTimezone: true }),
-  googleGz: bytea("google_gz"), akakceGz: bytea("akakce_gz"),
   stats: jsonb("stats").$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("site_feeds_tenant_idx").on(t.tenantId) }));
+
+/** Platform feed'i (Araçlar > Platform Feedleri): site aynasından kendi filtre/kural/ayarıyla üretilen XML. */
+export const platformFeeds = pgTable("platform_feeds", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  channelId: uuid("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  platform: text("platform").notNull(),
+  token: text("token").notNull().unique(),
+  enabled: boolean("enabled").notNull().default(true),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+  filters: jsonb("filters").$type<Record<string, unknown>>().notNull().default({}),
+  rules: jsonb("rules").$type<unknown[]>().notNull().default([]),
+  outputGz: bytea("output_gz"), generatedAt: timestamp("generated_at", { withTimezone: true }), error: text("error"),
+  stats: jsonb("stats").$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ tenantIdx: index("platform_feeds_tenant_idx").on(t.tenantId), channelIdx: index("platform_feeds_channel_idx").on(t.channelId) }));

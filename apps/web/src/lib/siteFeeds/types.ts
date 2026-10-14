@@ -16,8 +16,8 @@ export interface SiteFeedConfig {
   pricesTaxInclusive: boolean;
   /** Woo vergi sınıfı → oran (%); "" = standart. Fiyatlar KDV hariç girilmişse feed'e KDV eklenir. */
   taxRates: Record<string, number>;
-  brandFallback: string; googleCategory: string;
-  akakceFreeMin: number; akakceFlatCost: number;
+  /** Sitenin ücretsiz kargo eşiği (feed ayarında eşik yoksa kullanılır; 0 = yok). */
+  siteFreeShippingMin: number;
   currency: string;
 }
 /** pivoxml kartından tamamlama (site boşsa): woo id → marka/GTIN. */

@@ -1,6 +1,6 @@
 "use server";
 import { randomBytes } from "node:crypto";
-import { ensureSiteFeed, updateSiteFeed, getChannel, getChannelCredentials, setChannelSettings, type SiteFeedSettings } from "@velocity/db";
+import { ensureSiteFeed, updateSiteFeed, listPlatformFeeds, getChannel, getChannelCredentials, setChannelSettings, type SiteFeedSettings } from "@velocity/db";
 import { wooRequest } from "@/lib/woo/client";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueSiteFeed, type SiteFeedMode } from "@/lib/siteFeeds/queue";
@@ -10,48 +10,25 @@ async function tid(): Promise<string> {
   if (!t) throw new Error("Oturum yok.");
   return t;
 }
-const base = () => (process.env.APP_URL || process.env.PUBLIC_APP_URL || "").replace(/\/+$/, "");
-
 export interface SiteFeedView {
-  enabled: boolean; settings: SiteFeedSettings; googleUrl: string; akakceUrl: string;
-  fullSyncedAt: string | null; incrementalSyncedAt: string | null; generatedAt: string | null; syncError: string | null;
-  productCount: number; stats: { items?: number; skipped?: Record<string, number>; googleBytes?: number; akakceBytes?: number };
-  siteThreshold: number;
+  enabled: boolean; webhooksAt: string | null;
+  fullSyncedAt: string | null; incrementalSyncedAt: string | null; generatedAt: string | null; syncError: string | null; productCount: number;
+  feeds: { id: string; name: string; platform: string; enabled: boolean; items: number; generatedAt: string | null; error: string | null }[];
 }
+/** Site > XML Feedleri: ayna durumu + bu sitenin platform feedleri (yönetim Araçlar > Platform Feedleri'nde). */
 export async function getSiteFeedAction(channelId: string): Promise<SiteFeedView> {
   const t = await tid();
-  const [f, ch] = await Promise.all([ensureSiteFeed(t, channelId), getChannel(t, channelId)]);
-  const root = `${base()}/api/feeds/${f.token}`;
+  const [f, feeds] = await Promise.all([ensureSiteFeed(t, channelId), listPlatformFeeds(t, channelId)]);
   return {
-    enabled: f.enabled, settings: f.settings, googleUrl: `${root}/google.xml`, akakceUrl: `${root}/akakce.xml`,
+    enabled: f.enabled, webhooksAt: f.settings.webhooksAt ?? null,
     fullSyncedAt: f.fullSyncedAt?.toISOString() ?? null, incrementalSyncedAt: f.incrementalSyncedAt?.toISOString() ?? null,
     generatedAt: f.generatedAt?.toISOString() ?? null, syncError: f.syncError, productCount: f.productCount,
-    stats: f.stats as SiteFeedView["stats"], siteThreshold: Number(ch?.settings?.freeShipping?.threshold ?? 0),
+    feeds: feeds.map((x) => ({ id: x.id, name: x.name, platform: x.platform, enabled: x.enabled, items: Number((x.stats as { items?: number }).items ?? 0), generatedAt: x.generatedAt?.toISOString() ?? null, error: x.error })),
   };
-}
-export async function setSiteFeedEnabledAction(channelId: string, enabled: boolean): Promise<{ ok: boolean }> {
-  const t = await tid();
-  await ensureSiteFeed(t, channelId);
-  await updateSiteFeed(t, channelId, { enabled });
-  if (enabled) await enqueueSiteFeed(t, channelId, "full"); // açılınca hemen ilk tam senkron + üretim
-  return { ok: true };
-}
-export async function saveSiteFeedSettingsAction(channelId: string, s: SiteFeedSettings): Promise<{ ok: boolean; error?: string }> {
-  const t = await tid();
-  const n = (v: unknown) => (v === "" || v == null ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
-  await updateSiteFeed(t, channelId, { settings: {
-    brandFallback: String(s.brandFallback ?? "").trim().slice(0, 120), googleCategory: String(s.googleCategory ?? "").trim().slice(0, 300),
-    akakceFreeMin: n(s.akakceFreeMin), akakceFlatCost: n(s.akakceFlatCost),
-  } });
-  return { ok: true };
 }
 export async function runSiteFeedAction(channelId: string, mode: SiteFeedMode): Promise<{ ok: boolean; queued: boolean }> {
   const t = await tid();
   return { ok: true, queued: await enqueueSiteFeed(t, channelId, mode) };
-}
-export async function regenerateSiteFeedTokenAction(channelId: string): Promise<{ ok: boolean }> {
-  await updateSiteFeed(await tid(), channelId, { regenerateToken: true });
-  return { ok: true };
 }
 
 const FEED_TOPICS = ["product.created", "product.updated", "product.deleted", "product.restored", "order.created"];
@@ -82,6 +59,7 @@ export async function registerFeedWebhooksAction(channelId: string): Promise<{ o
         created++;
       }
     }
+    await ensureSiteFeed(t, channelId);
     await updateSiteFeed(t, channelId, { settings: { webhooksAt: new Date().toISOString() } as SiteFeedSettings });
     return { ok: true, created, updated };
   } catch (e) {

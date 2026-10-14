@@ -1,16 +1,14 @@
-// Site XML feedleri: /api/feeds/<token>/google.xml | akakce.xml — oturumsuz (token gizli), pivoxml'de üretilmiş
+// Platform feedleri: /api/feeds/<token>/<platform>.xml — oturumsuz (token gizli), pivoxml'de üretilmiş
 // gzip'li son çıktı servis edilir (her istekte üretim YOK). İstemci gzip kabul ediyorsa sıkıştırılmış gönderilir.
 import { gunzipSync } from "node:zlib";
-import { getSiteFeedFile } from "@velocity/db";
+import { getPlatformFeedFile } from "@velocity/db";
 
 export const dynamic = "force-dynamic";
-const FILES: Record<string, "google" | "akakce"> = { "google.xml": "google", "akakce.xml": "akakce" };
 
 export async function GET(req: Request, { params }: { params: Promise<{ token: string; file: string }> }): Promise<Response> {
   const { token, file } = await params;
-  const which = FILES[file];
-  if (!which) return new Response("Not found", { status: 404 });
-  const f = await getSiteFeedFile(token, which).catch(() => null);
+  if (!/^[a-z0-9_-]{1,40}\.xml$/i.test(file)) return new Response("Not found", { status: 404 });
+  const f = await getPlatformFeedFile(token).catch(() => null);
   if (!f) return new Response("Not found", { status: 404 });
   const headers: Record<string, string> = {
     "content-type": "application/xml; charset=utf-8",
