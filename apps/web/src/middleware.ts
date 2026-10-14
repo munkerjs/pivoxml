@@ -26,6 +26,8 @@ const PUBLIC_PREFIXES = [
   "/api/export",
   // Sipariş webhook'ları: WooCommerce sunucudan sunucuya POST eder (oturumsuz, HMAC ile doğrulanır).
   "/api/webhooks",
+  // Site XML feedleri (Google Merchant / Akakçe): token'lı, oturumsuz çekilir.
+  "/api/feeds",
 ];
 
 export default auth((req) => {

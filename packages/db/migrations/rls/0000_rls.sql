@@ -49,7 +49,9 @@ BEGIN
     -- 2026-09: Excel teklif yönetimi (0149 yalnız ENABLE ediyordu; FORCE + tek-yer yönetimi)
     'excel_profiles','excel_imports','excel_offers','excel_matches','excel_order_ledger',
     -- 2026-10: Desi Analizi
-    'msc_desi_estimates','desi_analysis_rows','desi_analysis_settings'
+    'msc_desi_estimates','desi_analysis_rows','desi_analysis_settings',
+    -- 2026-10: Site XML feedleri
+    'site_products','site_feeds'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);

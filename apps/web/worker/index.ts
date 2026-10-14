@@ -23,6 +23,8 @@ import { SEO_QUEUE, scheduleSeoPlans, type SeoJob } from "../src/lib/seo/queue";
 import { runSeoItem } from "../src/lib/seo/engine";
 import { DESI_QUEUE, type DesiJob } from "../src/lib/desiAnalysis/queue";
 import { runDesiAnalysis } from "../src/lib/desiAnalysis/run";
+import { SITE_FEED_QUEUE, scheduleSiteFeeds, type SiteFeedJob } from "../src/lib/siteFeeds/queue";
+import { runSiteFeedJob } from "../src/lib/siteFeeds/run";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
 
 import {GROWTH_QUEUE,scheduleGrowth,type GrowthJob} from "../src/lib/growth/queue";
@@ -53,6 +55,18 @@ const desiWorker = new Worker<DesiJob>(DESI_QUEUE, async job => {
   await runDesiAnalysis(job.data.tenantId, job.data.useAi);
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 2, lockDuration: 600_000, maxStalledCount: 0 });
 desiWorker.on("error", error => console.error("[desi-worker]", error.message));
+// Site XML feedleri (Google/Akakçe): senkron + üretim. Kanal+mod başına tek iş; dakikada bir zamanlayıcı.
+const siteFeedWorker = new Worker<SiteFeedJob>(SITE_FEED_QUEUE, async job => {
+  await runSiteFeedJob(job.data);
+}, { connection: connection as unknown as ConnectionOptions, concurrency: 2, lockDuration: 600_000, maxStalledCount: 1 });
+siteFeedWorker.on("error", error => console.error("[site-feed-worker]", error.message));
+let siteFeedScheduling = false;
+setInterval(async () => {
+  if (siteFeedScheduling) return;
+  siteFeedScheduling = true;
+  try { await scheduleSiteFeeds(); } catch (e) { console.error("[site-feed-schedule]", (e as Error).message); }
+  finally { siteFeedScheduling = false; }
+}, 60_000);
 let seoScheduling = false;
 setInterval(async () => {
   if (seoScheduling) return;

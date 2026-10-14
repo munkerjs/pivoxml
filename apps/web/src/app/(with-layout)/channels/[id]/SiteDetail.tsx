@@ -35,6 +35,7 @@ import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { WooWebhookCard } from "./WooWebhookCard";
 import { PivoseoCard } from "./PivoseoCard";
+import { FeedsTab } from "./FeedsTab";
 
 /** "Fiyatlarım ne zaman canlı olacak" görünürlüğü: bu kanalda senkron bekleyen ürün sayısı + kaba ETA.
  *  Arka plan drain 5 dk'da ≤400 iş çeker; anında için "Tüm Yayınları Yeniden Gönder" / feed resync kullanılır.
@@ -179,6 +180,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
             <TabsTrigger value="orphans">Bağlantısız Ürünler</TabsTrigger>
             <TabsTrigger value="design">Tasarım</TabsTrigger>
             <TabsTrigger value="apiload">REST API</TabsTrigger>
+            <TabsTrigger value="feeds">XML Feedleri</TabsTrigger>
           </>}
           <TabsTrigger value="settings">Ayarlar</TabsTrigger>
           <TabsTrigger value="permissions">İzinler</TabsTrigger>
@@ -217,6 +219,7 @@ export function SiteDetail({ channel }: { channel: ChannelRow }) {
           <TabsContent value="orphans" className="min-w-0 pt-4"><OrphanProductsTab channelId={channel.id} onOpenScan={() => setTab("reconcile")} onBusyChange={setOrphanBusy} /></TabsContent>
           <TabsContent value="design" className="pt-4"><DesignTab channelId={channel.id} /></TabsContent>
           <TabsContent value="apiload" className="pt-4"><WooApiUsagePanel channelId={channel.id} active={tab === "apiload"} /></TabsContent>
+          <TabsContent value="feeds" className="pt-4">{tab === "feeds" && <FeedsTab channelId={channel.id} />}</TabsContent>
         </>}
         <TabsContent value="settings" className="pt-4"><SettingsTab channel={channel} /></TabsContent>
         <TabsContent value="permissions" className="pt-4"><PermissionsTab channel={channel} /></TabsContent>

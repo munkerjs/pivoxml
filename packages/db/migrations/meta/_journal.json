@@ -1072,6 +1072,13 @@
 			"when": 1790860000000,
 			"tag": "0152_msc_content_owner",
 			"breakpoints": true
+		},
+		{
+			"idx": 153,
+			"version": "7",
+			"when": 1790870000000,
+			"tag": "0153_site_feeds",
+			"breakpoints": true
 		}
 	]
 }

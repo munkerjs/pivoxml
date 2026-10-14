@@ -135,6 +135,7 @@ for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-as
   printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "bull:$q:active"; done
 ```
 Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).
+İstisna: `site-feed-runs` (XML feed senkron/üretim) tekrar-güvenlidir (maxStalledCount 1, idempotent) → deploy'u bekletmez.
 
 Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarırken de push etme.
 
@@ -195,6 +196,10 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Desi Analizi: `/msc/desi`, `lib/desiAnalysis/*` (calc saf+testli, estimate kural+AI, run worker, queue
   `desi-analysis-runs`), `desi-analysis.ts` (db, migration 0151). Tahminler `msc_desi_estimates`'te (karta YAZMAZ);
   satırlar `desi_analysis_rows`. "Kargo farkını fiyata ekle" = kart `extra_shipping` + pending sync.
+- Site XML feedleri (Google Merchant + Akakçe): site detayı `?tab=feeds`, `lib/siteFeeds/*` (mapWoo/build saf+testli,
+  sync = Woo REST aynası, queue `site-feed-runs` + dakikalık zamanlayıcı), `site-feeds.ts` (db, migration 0153: `site_products`
+  ayna + `site_feeds` gzip çıktı). Public: `/api/feeds/<token>/google.xml|akakce.xml`. WP eklentisinden BAĞIMSIZ.
+  Woo `X-WP-TotalPages` bazı hostlarda 0 döner → sayfalama "dolu sayfa" ile.
 - Excel teklif yönetimi: `/msc/excel`, `lib/excelManagement/*`, `excel-management.ts`; MSC'ye YAZMAZ, yayında katman
   (`applyExcelOffer`), kota/güvenlik stoğu, eklenti `excel_offers_v1`.
 - Site-bazlı toplu kaldırma: `/msc` → `BulkRemoveDialog` (tarayıcı döngüsü, 5'erli parti).
