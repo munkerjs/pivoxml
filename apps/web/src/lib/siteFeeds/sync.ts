@@ -1,14 +1,15 @@
 // Site aynası senkronu + feed üretimi (worker). Siteye küçük sayfalarla (100) ve host-throttle altında gider;
 // hostingte uzun süren tek bir istek yoktur. Göreli import (worker-safe).
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import {
   getChannel, getChannelCredentials, ensureSiteFeed, setSiteFeedSync, markSiteFeedDirty, markSiteFeedGenerated,
-  listPlatformFeedsForBuild, savePlatformFeedOutput, upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment, deleteSiteProducts,
+  listPlatformFeedsForBuild, savePlatformFeedOutput, getPlatformFeedSnapshot, insertPlatformFeedChanges, upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment, deleteSiteProducts,
   type ChannelCredentials,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
 import { buildCategoryPaths, wooToRow, validGtin, type CategoryPaths, type WooJson } from "./mapWoo";
 import { buildPlatformFeed, type FeedBuild } from "./build";
+import { diffSnapshots, type Snapshot } from "./changes";
 import { sanitizeFilters, sanitizeRules, sanitizeSettings, type FeedPlatform } from "./platform";
 import type { SiteProductRow } from "./types";
 import { connection } from "../feeds/queue";
@@ -170,7 +171,19 @@ export async function regenerateSiteFeed(tid: string, channelId: string): Promis
     try { out = buildPlatformFeed(rows, cfg, specOf(f), enrich); }
     catch (e) { await savePlatformFeedOutput(tid, f.id, { gz: null, stats: {}, generatedAt, error: ((e as Error).message || "Üretim hatası").slice(0, 300) }); continue; }
     const gz = gzipSync(Buffer.from(out.xml, "utf8"), { level: 9 });
-    await savePlatformFeedOutput(tid, f.id, { gz, generatedAt, error: null, stats: { products: rows.length, items: out.items, skipped: out.skipped, bytes: Buffer.byteLength(out.xml) } });
+    // Değişiklik günlüğü: önceki üretimin özetiyle fark (ilk üretimde özet yok → günlük yazılmaz). Hata üretimi bozmaz.
+    let changes = 0;
+    try {
+      const prevBuf = await getPlatformFeedSnapshot(tid, f.id);
+      if (prevBuf) {
+        const prev = JSON.parse(gunzipSync(prevBuf).toString("utf8")) as Snapshot;
+        const diff = diffSnapshots(prev, out.snapshot, out.skipReasons);
+        if (diff.length) await insertPlatformFeedChanges(tid, f.id, diff, generatedAt);
+        changes = diff.length;
+      }
+    } catch (e) { console.error("[site-feed-changes]", f.id, (e as Error).message); }
+    const snapshotGz = gzipSync(Buffer.from(JSON.stringify(out.snapshot), "utf8"));
+    await savePlatformFeedOutput(tid, f.id, { gz, snapshotGz, generatedAt, error: null, stats: { products: rows.length, items: out.items, skipped: out.skipped, bytes: Buffer.byteLength(out.xml), changes } });
     items += out.items;
   }
   await markSiteFeedGenerated(tid, channelId, generatedAt);

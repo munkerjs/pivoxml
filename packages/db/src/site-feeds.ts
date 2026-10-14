@@ -202,8 +202,82 @@ export async function listPlatformFeedsForBuild(tenantId: string, channelId: str
   return withTenant(tenantId, (tx) => tx.select({ id: pf().id, platform: pf().platform, settings: pf().settings, filters: pf().filters, rules: pf().rules })
     .from(pf()).where(and(eq(pf().channelId, channelId), eq(pf().enabled, true))));
 }
-export async function savePlatformFeedOutput(tenantId: string, id: string, o: { gz: Buffer | null; stats: Record<string, unknown>; generatedAt: Date; error: string | null }): Promise<void> {
-  await withTenant(tenantId, (tx) => tx.update(pf()).set({ ...(o.gz ? { outputGz: o.gz } : {}), stats: o.stats, generatedAt: o.generatedAt, error: o.error }).where(eq(pf().id, id)));
+export async function savePlatformFeedOutput(tenantId: string, id: string, o: { gz: Buffer | null; snapshotGz?: Buffer | null; stats: Record<string, unknown>; generatedAt: Date; error: string | null }): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.update(pf()).set({ ...(o.gz ? { outputGz: o.gz } : {}), ...(o.snapshotGz ? { snapshotGz: o.snapshotGz } : {}), stats: o.stats, generatedAt: o.generatedAt, error: o.error }).where(eq(pf().id, id)));
+}
+/** Son üretimin özeti (değişiklik günlüğü farkı için). */
+export async function getPlatformFeedSnapshot(tenantId: string, id: string): Promise<Buffer | null> {
+  return withTenant(tenantId, async (tx) => (await tx.select({ s: pf().snapshotGz }).from(pf()).where(eq(pf().id, id)).limit(1))[0]?.s ?? null);
+}
+
+// ── Değişiklik günlüğü ──
+const pc = () => schema.platformFeedChanges;
+export interface FeedChangeInput {
+  itemId: string; wooId: number | null; title: string; kinds: string[];
+  oldPrice: number | null; newPrice: number | null; oldQty: number | null; newQty: number | null; oldAvail: string | null; newAvail: string | null; reason: string | null;
+}
+/** Üretim farkını yazar (1000'erli) + 90 günden eski kayıtları temizler. */
+export async function insertPlatformFeedChanges(tenantId: string, feedId: string, rows: FeedChangeInput[], at: Date): Promise<void> {
+  const money = (v: number | null) => (v == null ? null : v.toFixed(2));
+  await withTenant(tenantId, async (tx) => {
+    for (let i = 0; i < rows.length; i += 1000) {
+      await tx.insert(pc()).values(rows.slice(i, i + 1000).map((r) => ({ tenantId, feedId, itemId: r.itemId.slice(0, 200), wooId: r.wooId, title: r.title.slice(0, 300), kinds: r.kinds,
+        oldPrice: money(r.oldPrice), newPrice: money(r.newPrice), oldQty: r.oldQty, newQty: r.newQty, oldAvail: r.oldAvail, newAvail: r.newAvail, reason: r.reason, createdAt: at })));
+    }
+    await tx.delete(pc()).where(and(eq(pc().feedId, feedId), lt(pc().createdAt, new Date(Date.now() - 90 * 86_400_000))));
+  });
+}
+export type FeedChangeKind = "added" | "removed" | "price" | "price_up" | "price_down" | "stock" | "stock_out" | "availability";
+export interface FeedChangeRow {
+  id: string; itemId: string; wooId: number | null; title: string; kinds: string[];
+  oldPrice: number | null; newPrice: number | null; oldQty: number | null; newQty: number | null; oldAvail: string | null; newAvail: string | null; reason: string | null; createdAt: string;
+}
+function changeConds(feedId: string, q: { kind?: string; search?: string; since?: Date | null }) {
+  const c = [eq(pc().feedId, feedId)];
+  if (q.since) c.push(sql`${pc().createdAt} >= ${q.since.toISOString()}`);
+  const k = q.kind;
+  if (k === "added" || k === "removed" || k === "price" || k === "stock" || k === "availability") c.push(sql`${k} = any(${pc().kinds})`);
+  else if (k === "price_up") c.push(sql`'price' = any(${pc().kinds}) and ${pc().newPrice} > ${pc().oldPrice}`);
+  else if (k === "price_down") c.push(sql`'price' = any(${pc().kinds}) and ${pc().newPrice} < ${pc().oldPrice}`);
+  else if (k === "stock_out") c.push(sql`(('stock' = any(${pc().kinds}) and ${pc().newQty} = 0) or ${pc().newAvail} = 'out_of_stock' and ${pc().oldAvail} is distinct from 'out_of_stock')`);
+  const s = q.search?.trim();
+  if (s) c.push(sql`(${pc().itemId} ilike ${"%" + s + "%"} or ${pc().title} ilike ${"%" + s + "%"} or ${pc().wooId}::text = ${s})`);
+  return and(...c)!;
+}
+export async function listPlatformFeedChanges(tenantId: string, feedId: string, q: { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; kind?: string; search?: string; since?: Date | null }): Promise<{ rows: FeedChangeRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const where = changeConds(feedId, q);
+    const dir = q.sort?.desc === false ? sql`asc` : sql`desc`;
+    const order = q.sort?.id === "itemId" ? sql`${pc().itemId} ${dir}` : q.sort?.id === "title" ? sql`${pc().title} ${dir}`
+      : q.sort?.id === "price" ? sql`(${pc().newPrice} - ${pc().oldPrice}) ${dir} nulls last` : q.sort?.id === "qty" ? sql`(${pc().newQty} - ${pc().oldQty}) ${dir} nulls last`
+      : sql`${pc().createdAt} ${dir}`;
+    const [rows, [{ n }]] = await Promise.all([
+      tx.select().from(pc()).where(where).orderBy(order, pc().itemId).limit(Math.min(200, q.pageSize)).offset(q.pageIndex * q.pageSize),
+      tx.select({ n: sql<number>`count(*)::int` }).from(pc()).where(where),
+    ]);
+    return { total: Number(n), rows: rows.map((r) => ({ id: r.id, itemId: r.itemId, wooId: r.wooId, title: r.title, kinds: r.kinds,
+      oldPrice: r.oldPrice == null ? null : Number(r.oldPrice), newPrice: r.newPrice == null ? null : Number(r.newPrice), oldQty: r.oldQty, newQty: r.newQty,
+      oldAvail: r.oldAvail, newAvail: r.newAvail, reason: r.reason, createdAt: r.createdAt.toISOString() })) };
+  });
+}
+/** Özet sayılar (seçili zaman aralığında). */
+export async function summarizePlatformFeedChanges(tenantId: string, feedId: string, since: Date | null): Promise<Record<FeedChangeKind, number> & { runs: number; last: string | null }> {
+  return withTenant(tenantId, async (tx) => {
+    const w = changeConds(feedId, { since });
+    const [r] = await tx.select({
+      added: sql<number>`count(*) filter (where 'added' = any(${pc().kinds}))::int`,
+      removed: sql<number>`count(*) filter (where 'removed' = any(${pc().kinds}))::int`,
+      price: sql<number>`count(*) filter (where 'price' = any(${pc().kinds}))::int`,
+      price_up: sql<number>`count(*) filter (where 'price' = any(${pc().kinds}) and ${pc().newPrice} > ${pc().oldPrice})::int`,
+      price_down: sql<number>`count(*) filter (where 'price' = any(${pc().kinds}) and ${pc().newPrice} < ${pc().oldPrice})::int`,
+      stock: sql<number>`count(*) filter (where 'stock' = any(${pc().kinds}))::int`,
+      stock_out: sql<number>`count(*) filter (where ('stock' = any(${pc().kinds}) and ${pc().newQty} = 0) or ${pc().newAvail} = 'out_of_stock' and ${pc().oldAvail} is distinct from 'out_of_stock')::int`,
+      availability: sql<number>`count(*) filter (where 'availability' = any(${pc().kinds}))::int`,
+      runs: sql<number>`count(distinct ${pc().createdAt})::int`,
+      last: sql<string | null>`max(${pc().createdAt})::text`,
+    }).from(pc()).where(w);
+    return { ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "last" ? v : Number(v ?? 0)])) } as Record<FeedChangeKind, number> & { runs: number; last: string | null };
+  });
 }
 /** Public servis: token → gzip'li son çıktı (yalnız açık feed). Tenant-dışı okuma. */
 export async function getPlatformFeedFile(token: string): Promise<{ gz: Buffer; generatedAt: Date | null; platform: string } | null> {

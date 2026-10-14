@@ -52,8 +52,22 @@ export const platformFeeds = pgTable("platform_feeds", {
   settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
   filters: jsonb("filters").$type<Record<string, unknown>>().notNull().default({}),
   rules: jsonb("rules").$type<unknown[]>().notNull().default([]),
-  outputGz: bytea("output_gz"), generatedAt: timestamp("generated_at", { withTimezone: true }), error: text("error"),
+  outputGz: bytea("output_gz"), snapshotGz: bytea("snapshot_gz"), generatedAt: timestamp("generated_at", { withTimezone: true }), error: text("error"),
   stats: jsonb("stats").$type<Record<string, unknown>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ tenantIdx: index("platform_feeds_tenant_idx").on(t.tenantId), channelIdx: index("platform_feeds_channel_idx").on(t.channelId) }));
+
+/** Platform feed değişiklik günlüğü (üretimler arası fark; 90 gün). */
+export const platformFeedChanges = pgTable("platform_feed_changes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => platformFeeds.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull(), wooId: bigint("woo_id", { mode: "number" }),
+  title: text("title").notNull().default(""),
+  kinds: text("kinds").array().notNull(),
+  oldPrice: numeric("old_price", { precision: 14, scale: 2 }), newPrice: numeric("new_price", { precision: 14, scale: 2 }),
+  oldQty: integer("old_qty"), newQty: integer("new_qty"), oldAvail: text("old_avail"), newAvail: text("new_avail"),
+  reason: text("reason"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ feedIdx: index("platform_feed_changes_feed_idx").on(t.feedId, t.createdAt), itemIdx: index("platform_feed_changes_item_idx").on(t.feedId, t.itemId) }));

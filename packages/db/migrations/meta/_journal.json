@@ -1086,6 +1086,13 @@
 			"when": 1790880000000,
 			"tag": "0154_platform_feeds",
 			"breakpoints": true
+		},
+		{
+			"idx": 155,
+			"version": "7",
+			"when": 1790890000000,
+			"tag": "0155_platform_feed_changes",
+			"breakpoints": true
 		}
 	]
 }

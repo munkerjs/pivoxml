@@ -26,6 +26,7 @@ import {
   type PreviewResult,
 } from "../actions";
 import { registerFeedWebhooksAction } from "../../../channels/[id]/feedActions";
+import { ChangeLog } from "./ChangeLog";
 
 interface FeedProp {
   id: string; name: string; platform: string; enabled: boolean; token: string; channelId: string; channelName: string;
@@ -151,11 +152,13 @@ export function FeedEditor({ feed, mirror }: { feed: FeedProp; mirror: MirrorPro
           <TabsTrigger value="rules">Kurallar {rules.length > 0 && <span className="ml-1 rounded bg-muted px-1.5 text-[10px]">{rules.length}</span>}</TabsTrigger>
           <TabsTrigger value="settings">Feed Ayarları</TabsTrigger>
           <TabsTrigger value="preview">Önizleme / Test</TabsTrigger>
+          <TabsTrigger value="log">Değişiklik Günlüğü</TabsTrigger>
         </TabsList>
         <TabsContent value="filters"><FiltersPanel channelId={feed.channelId} f={filters} up={upF} /></TabsContent>
         <TabsContent value="rules"><RulesPanel rules={rules} upRules={upRules} /></TabsContent>
         <TabsContent value="settings"><SettingsPanel s={settings} up={upS} isGoogle={isGoogle} /></TabsContent>
         <TabsContent value="preview"><PreviewPanel feedId={feed.id} draft={{ settings, filters, rules }} /></TabsContent>
+        <TabsContent value="log"><ChangeLog feedId={feed.id} /></TabsContent>
       </Tabs>
 
       {dirty && (

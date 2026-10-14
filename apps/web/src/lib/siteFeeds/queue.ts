@@ -33,7 +33,8 @@ export function dueSiteFeedModes(f: { fullSyncedAt: Date | null; incrementalSync
   const modes: SiteFeedMode[] = [];
   if (!f.fullSyncedAt || age(f.fullSyncedAt) > 30 * H || (age(f.fullSyncedAt) > 20 * H && istanbulHour(now) >= 2 && istanbulHour(now) < 5)) modes.push("full");
   else if (age(f.incrementalSyncedAt) >= every - 30_000) modes.push("incremental"); // zamanlayıcı dakikalık → 30 sn tolerans
-  if (f.dirtyAt && (!f.generatedAt || f.dirtyAt > f.generatedAt) && age(f.dirtyAt) >= 60_000) modes.push("generate");
+  // 30 sn toplama penceresi: toplu senkronda her üründe değil, dalga bitince bir kez üret (notify'daki 30 sn memo ile uyumlu).
+  if (f.dirtyAt && (!f.generatedAt || f.dirtyAt > f.generatedAt) && age(f.dirtyAt) >= 30_000) modes.push("generate");
   return modes;
 }
 export async function scheduleSiteFeeds(): Promise<number> {

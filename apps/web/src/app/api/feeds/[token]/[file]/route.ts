@@ -12,7 +12,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   if (!f) return new Response("Not found", { status: 404 });
   const headers: Record<string, string> = {
     "content-type": "application/xml; charset=utf-8",
-    "cache-control": "public, max-age=300",
+    "cache-control": "public, max-age=60",
     "x-robots-tag": "noindex",
     vary: "Accept-Encoding",
     ...(f.generatedAt ? { "last-modified": f.generatedAt.toUTCString() } : {}),

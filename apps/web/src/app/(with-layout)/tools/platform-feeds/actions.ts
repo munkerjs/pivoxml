@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import {
   createPlatformFeed, updatePlatformFeed, deletePlatformFeed, getPlatformFeed, ensureSiteFeed, listSiteFacets, getChannel,
+  listPlatformFeedChanges, summarizePlatformFeedChanges, type FeedChangeRow, type FeedChangeKind,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueSiteFeed } from "@/lib/siteFeeds/queue";
@@ -98,4 +99,17 @@ export async function previewPlatformFeedAction(id: string, draft: { platform?: 
 
 export async function getSiteFacetsAction(channelId: string): Promise<{ brands: { v: string; n: number }[]; categories: { v: string; n: number }[] }> {
   return listSiteFacets(await tid(), channelId);
+}
+
+// ── Değişiklik günlüğü ──
+const RANGES: Record<string, number> = { "1h": 1, "24h": 24, "7d": 168, "30d": 720, "90d": 2160 };
+const sinceOf = (range: string) => (RANGES[range] ? new Date(Date.now() - RANGES[range] * 3600_000) : null);
+export interface ChangeFilter { kind: string; range: string }
+export async function listFeedChangesAction(feedId: string, q: { pageIndex: number; pageSize: number; sorting: { id: string; desc: boolean }[]; globalFilter: string }, f: ChangeFilter): Promise<{ rows: FeedChangeRow[]; total: number }> {
+  const t = await currentTenantId();
+  if (!t) return { rows: [], total: 0 };
+  return listPlatformFeedChanges(t, feedId, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, kind: f.kind || undefined, since: sinceOf(f.range) });
+}
+export async function summarizeFeedChangesAction(feedId: string, range: string): Promise<Record<FeedChangeKind, number> & { runs: number; last: string | null }> {
+  return summarizePlatformFeedChanges(await tid(), feedId, sinceOf(range));
 }

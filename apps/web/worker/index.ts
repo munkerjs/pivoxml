@@ -55,7 +55,8 @@ const desiWorker = new Worker<DesiJob>(DESI_QUEUE, async job => {
   await runDesiAnalysis(job.data.tenantId, job.data.useAi);
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 2, lockDuration: 600_000, maxStalledCount: 0 });
 desiWorker.on("error", error => console.error("[desi-worker]", error.message));
-// Site XML feedleri (Google/Akakçe): senkron + üretim. Kanal+mod başına tek iş; dakikada bir zamanlayıcı.
+// Site XML feedleri (Google/Akakçe): senkron + üretim. Kanal+mod başına tek iş; 20 sn'de bir zamanlayıcı
+// (değişiklik → ~30-50 sn içinde feed'de).
 const siteFeedWorker = new Worker<SiteFeedJob>(SITE_FEED_QUEUE, async job => {
   await runSiteFeedJob(job.data);
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 2, lockDuration: 600_000, maxStalledCount: 1 });
@@ -66,7 +67,7 @@ setInterval(async () => {
   siteFeedScheduling = true;
   try { await scheduleSiteFeeds(); } catch (e) { console.error("[site-feed-schedule]", (e as Error).message); }
   finally { siteFeedScheduling = false; }
-}, 60_000);
+}, 20_000);
 let seoScheduling = false;
 setInterval(async () => {
   if (seoScheduling) return;

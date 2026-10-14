@@ -4,6 +4,7 @@
 import { clamp, money, xmlText } from "./xml";
 import type { Enrichment, SiteFeedConfig, SiteProductRow } from "./types";
 import { validGtin } from "./mapWoo";
+import type { Snapshot } from "./changes";
 import {
   filterReason, fillTemplate, matches, roundPrice,
   type EvalItem, type FeedFilters, type FeedPlatform, type FeedRule, type FeedSettings,
@@ -171,13 +172,18 @@ export function akakceItem(d: FeedItem, s: FeedSettings, cfg: SiteFeedConfig): s
     + `\t\t<productBrand>${xmlText(d.brand)}</productBrand>\n\t\t<productCategory>${xmlText(d.category)}</productCategory>\n\t</product>\n`;
 }
 
-export interface FeedBuild { xml: string; items: number; skipped: Record<string, number>; decisions?: Decision[] }
+export interface FeedBuild {
+  xml: string; items: number; skipped: Record<string, number>; decisions?: Decision[];
+  /** Değişiklik günlüğü için: feed'e girenlerin özeti + girmeyenlerin nedeni (feed kimliğine göre). */
+  snapshot: Snapshot; skipReasons: Record<string, string>;
+}
 /** Ayna satırlarından tek platform feed'i. Varyasyonlu ana ürün kendisi çıkmaz; varyasyonları ayrı item olur.
  *  explain=true → her ürün için karar (önizleme). */
 export function buildPlatformFeed(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: PlatformFeedSpec, enrich?: Enrichment, explain = false): FeedBuild {
   const parents = new Map(rows.filter((r) => r.kind === "variable").map((r) => [r.wooId, r]));
   const managed = new Set(enrich ? [...enrich.keys()] : []);
   const out: string[] = [], skipped: Record<string, number> = {}, decisions: Decision[] = [];
+  const snapshot: Snapshot = { v: 1, items: {} }, skipReasons: Record<string, string> = {};
   const max = spec.settings.maxItems ?? Infinity;
   let items = 0;
   for (const r of rows) {
@@ -189,15 +195,17 @@ export function buildPlatformFeed(rows: SiteProductRow[], cfg: SiteFeedConfig, s
     if (typeof d !== "string" && items >= max) d = "max_items";
     if (typeof d === "string") {
       skipped[d] = (skipped[d] ?? 0) + 1;
+      skipReasons[r.sku || String(r.wooId)] = d;
       if (explain) decisions.push({ wooId: r.wooId, id: r.sku || String(r.wooId), title: parent ? `${parent.name} - ${r.variantSuffix ?? ""}` : r.name, price: r.salePrice ?? r.regularPrice ?? 0, quantity: r.stockQuantity ?? 0, brand: (parent ?? r).brand ?? "", included: false, reason: d });
       continue;
     }
     out.push(spec.platform === "akakce" ? akakceItem(d, spec.settings, cfg) : googleItem(d, spec.settings, cfg));
     items++;
+    snapshot.items[d.id] = [r.wooId, d.title, Math.round((d.salePrice ?? d.price) * 100) / 100, d.availability === "out_of_stock" ? 0 : d.quantity, d.availability];
     if (explain) decisions.push({ wooId: r.wooId, id: d.id, title: d.title, price: d.salePrice ?? d.price, quantity: d.quantity, brand: d.brand, included: true });
   }
   const xml = spec.platform === "akakce"
     ? `<?xml version="1.0" encoding="UTF-8"?>\n<products>\n` + out.join("") + "</products>\n"
     : `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n<channel>\n\t<title>${xmlText(cfg.siteName)}</title>\n\t<link>${xmlText(cfg.siteUrl)}</link>\n\t<description>${xmlText(cfg.siteName)}</description>\n` + out.join("") + "</channel>\n</rss>\n";
-  return { xml, items, skipped, ...(explain ? { decisions } : {}) };
+  return { xml, items, skipped, snapshot, skipReasons, ...(explain ? { decisions } : {}) };
 }
