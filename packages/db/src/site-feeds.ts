@@ -279,12 +279,12 @@ export async function summarizePlatformFeedChanges(tenantId: string, feedId: str
     return { ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "last" ? v : Number(v ?? 0)])) } as Record<FeedChangeKind, number> & { runs: number; last: string | null };
   });
 }
-/** Public servis: token → gzip'li son çıktı (yalnız açık feed). Tenant-dışı okuma. */
-export async function getPlatformFeedFile(token: string): Promise<{ gz: Buffer; generatedAt: Date | null; platform: string } | null> {
+/** Public servis: token → feed kimliği + gzip'li son çıktı. Kapalı/üretilmemiş feed de döner (enabled/gz ile; erişim
+ *  günlüğü 404'leri de kaydetsin). Tenant-dışı okuma. */
+export async function getPlatformFeedFile(token: string): Promise<{ id: string; tenantId: string; enabled: boolean; gz: Buffer | null; generatedAt: Date | null; platform: string } | null> {
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
-  const [r] = await getDb().select({ enabled: pf().enabled, gz: pf().outputGz, generatedAt: pf().generatedAt, platform: pf().platform }).from(pf()).where(eq(pf().token, token)).limit(1);
-  if (!r || !r.enabled || !r.gz) return null;
-  return { gz: r.gz, generatedAt: r.generatedAt, platform: r.platform };
+  const [r] = await getDb().select({ id: pf().id, tenantId: pf().tenantId, enabled: pf().enabled, gz: pf().outputGz, generatedAt: pf().generatedAt, platform: pf().platform }).from(pf()).where(eq(pf().token, token)).limit(1);
+  return r ?? null;
 }
 /** Filtre seçenekleri: aynadaki marka + kategori yolları (sayılarıyla). */
 export async function listSiteFacets(tenantId: string, channelId: string): Promise<{ brands: { v: string; n: number }[]; categories: { v: string; n: number }[] }> {
@@ -299,4 +299,47 @@ export async function listSiteFacets(tenantId: string, channelId: string): Promi
 export async function listWooChannelOptions(tenantId: string): Promise<{ id: string; name: string; storeUrl: string }[]> {
   return withTenant(tenantId, (tx) => tx.select({ id: schema.channels.id, name: schema.channels.name, storeUrl: schema.channels.storeUrl })
     .from(schema.channels).where(eq(schema.channels.type, "woocommerce")).orderBy(schema.channels.name));
+}
+
+// ── Erişim günlüğü ──
+const ph = () => schema.platformFeedHits;
+export async function logPlatformFeedHit(tenantId: string, feedId: string, h: { bot: string; userAgent: string; ip: string | null; status: number; bytes: number; gzip: boolean; ms: number }): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.insert(ph()).values({ tenantId, feedId, bot: h.bot.slice(0, 40), userAgent: h.userAgent.slice(0, 500), ip: h.ip?.slice(0, 64) ?? null, status: h.status, bytes: h.bytes, gzip: h.gzip, ms: h.ms }));
+}
+export async function prunePlatformFeedHits(tenantId: string, feedId: string): Promise<void> {
+  await withTenant(tenantId, (tx) => tx.delete(ph()).where(and(eq(ph().feedId, feedId), lt(ph().createdAt, new Date(Date.now() - 90 * 86_400_000)))));
+}
+export interface FeedHitRow { id: string; bot: string; userAgent: string; ip: string | null; status: number; bytes: number; gzip: boolean; ms: number | null; createdAt: string }
+function hitConds(feedId: string, q: { bot?: string; search?: string; since?: Date | null; status?: string }) {
+  const c = [eq(ph().feedId, feedId)];
+  if (q.since) c.push(sql`${ph().createdAt} >= ${q.since.toISOString()}`);
+  if (q.bot) c.push(eq(ph().bot, q.bot));
+  if (q.status && /^\d{3}$/.test(q.status)) c.push(eq(ph().status, Number(q.status)));
+  const s = q.search?.trim();
+  if (s) c.push(sql`(${ph().userAgent} ilike ${"%" + s + "%"} or ${ph().ip} ilike ${"%" + s + "%"})`);
+  return and(...c)!;
+}
+export async function listPlatformFeedHits(tenantId: string, feedId: string, q: { pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; bot?: string; search?: string; since?: Date | null; status?: string }): Promise<{ rows: FeedHitRow[]; total: number }> {
+  return withTenant(tenantId, async (tx) => {
+    const where = hitConds(feedId, q);
+    const dir = q.sort?.desc === false ? sql`asc` : sql`desc`;
+    const col = q.sort?.id === "bot" ? ph().bot : q.sort?.id === "bytes" ? ph().bytes : q.sort?.id === "ms" ? ph().ms : q.sort?.id === "status" ? ph().status : q.sort?.id === "ip" ? ph().ip : q.sort?.id === "userAgent" ? ph().userAgent : ph().createdAt;
+    const [rows, [{ n }]] = await Promise.all([
+      tx.select().from(ph()).where(where).orderBy(sql`${col} ${dir} nulls last`, sql`${ph().createdAt} desc`).limit(Math.min(200, q.pageSize)).offset(q.pageIndex * q.pageSize),
+      tx.select({ n: sql<number>`count(*)::int` }).from(ph()).where(where),
+    ]);
+    return { total: Number(n), rows: rows.map((r) => ({ id: r.id, bot: r.bot, userAgent: r.userAgent, ip: r.ip, status: r.status, bytes: r.bytes, gzip: r.gzip, ms: r.ms, createdAt: r.createdAt.toISOString() })) };
+  });
+}
+/** Bot başına özet: okuma sayısı, son okuma, toplam veri, 304/404 sayıları, son user-agent. */
+export async function summarizePlatformFeedHits(tenantId: string, feedId: string, since: Date | null): Promise<{ bot: string; hits: number; last: string; first: string; bytes: number; notModified: number; notFound: number; lastUa: string; ips: number }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const rows = await tx.select({
+      bot: ph().bot, hits: sql<number>`count(*)::int`, last: sql<string>`max(${ph().createdAt})::text`, first: sql<string>`min(${ph().createdAt})::text`,
+      bytes: sql<number>`coalesce(sum(${ph().bytes}),0)::bigint`, notModified: sql<number>`count(*) filter (where ${ph().status} = 304)::int`,
+      notFound: sql<number>`count(*) filter (where ${ph().status} >= 400)::int`, lastUa: sql<string>`(array_agg(${ph().userAgent} order by ${ph().createdAt} desc))[1]`,
+      ips: sql<number>`count(distinct ${ph().ip})::int`,
+    }).from(ph()).where(hitConds(feedId, { since })).groupBy(ph().bot).orderBy(sql`max(${ph().createdAt}) desc`);
+    return rows.map((r) => ({ ...r, hits: Number(r.hits), bytes: Number(r.bytes), notModified: Number(r.notModified), notFound: Number(r.notFound), ips: Number(r.ips) }));
+  });
 }

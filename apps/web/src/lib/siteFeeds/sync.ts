@@ -3,7 +3,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
   getChannel, getChannelCredentials, ensureSiteFeed, setSiteFeedSync, markSiteFeedDirty, markSiteFeedGenerated,
-  listPlatformFeedsForBuild, savePlatformFeedOutput, getPlatformFeedSnapshot, insertPlatformFeedChanges, upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment, deleteSiteProducts,
+  listPlatformFeedsForBuild, savePlatformFeedOutput, getPlatformFeedSnapshot, insertPlatformFeedChanges, prunePlatformFeedHits, upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment, deleteSiteProducts,
   type ChannelCredentials,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
@@ -182,6 +182,7 @@ export async function regenerateSiteFeed(tid: string, channelId: string): Promis
         changes = diff.length;
       }
     } catch (e) { console.error("[site-feed-changes]", f.id, (e as Error).message); }
+    await prunePlatformFeedHits(tid, f.id).catch(() => {}); // erişim günlüğü 90 gün
     const snapshotGz = gzipSync(Buffer.from(JSON.stringify(out.snapshot), "utf8"));
     await savePlatformFeedOutput(tid, f.id, { gz, snapshotGz, generatedAt, error: null, stats: { products: rows.length, items: out.items, skipped: out.skipped, bytes: Buffer.byteLength(out.xml), changes } });
     items += out.items;

@@ -51,7 +51,7 @@ BEGIN
     -- 2026-10: Desi Analizi
     'msc_desi_estimates','desi_analysis_rows','desi_analysis_settings',
     -- 2026-10: Site XML feedleri
-    'site_products','site_feeds','platform_feeds','platform_feed_changes'
+    'site_products','site_feeds','platform_feeds','platform_feed_changes','platform_feed_hits'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);

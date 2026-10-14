@@ -71,3 +71,13 @@ export const platformFeedChanges = pgTable("platform_feed_changes", {
   reason: text("reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({ feedIdx: index("platform_feed_changes_feed_idx").on(t.feedId, t.createdAt), itemIdx: index("platform_feed_changes_item_idx").on(t.feedId, t.itemId) }));
+
+/** Platform feed erişim günlüğü (kim/ne zaman okudu; 90 gün). */
+export const platformFeedHits = pgTable("platform_feed_hits", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  feedId: uuid("feed_id").notNull().references(() => platformFeeds.id, { onDelete: "cascade" }),
+  bot: text("bot").notNull(), userAgent: text("user_agent").notNull().default(""), ip: text("ip"),
+  status: integer("status").notNull(), bytes: integer("bytes").notNull().default(0), gzip: boolean("gzip").notNull().default(false), ms: integer("ms"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ feedIdx: index("platform_feed_hits_feed_idx").on(t.feedId, t.createdAt), botIdx: index("platform_feed_hits_bot_idx").on(t.feedId, t.bot, t.createdAt) }));

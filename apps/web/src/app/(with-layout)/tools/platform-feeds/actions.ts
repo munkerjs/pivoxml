@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   createPlatformFeed, updatePlatformFeed, deletePlatformFeed, getPlatformFeed, ensureSiteFeed, listSiteFacets, getChannel,
   listPlatformFeedChanges, summarizePlatformFeedChanges, type FeedChangeRow, type FeedChangeKind,
+  listPlatformFeedHits, summarizePlatformFeedHits, type FeedHitRow,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueSiteFeed } from "@/lib/siteFeeds/queue";
@@ -112,4 +113,15 @@ export async function listFeedChangesAction(feedId: string, q: { pageIndex: numb
 }
 export async function summarizeFeedChangesAction(feedId: string, range: string): Promise<Record<FeedChangeKind, number> & { runs: number; last: string | null }> {
   return summarizePlatformFeedChanges(await tid(), feedId, sinceOf(range));
+}
+
+// ── Erişim günlüğü ──
+export interface HitFilter { bot: string; range: string; status: string }
+export async function listFeedHitsAction(feedId: string, q: { pageIndex: number; pageSize: number; sorting: { id: string; desc: boolean }[]; globalFilter: string }, f: HitFilter): Promise<{ rows: FeedHitRow[]; total: number }> {
+  const t = await currentTenantId();
+  if (!t) return { rows: [], total: 0 };
+  return listPlatformFeedHits(t, feedId, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, bot: f.bot || undefined, status: f.status || undefined, since: sinceOf(f.range) });
+}
+export async function summarizeFeedHitsAction(feedId: string, range: string) {
+  return summarizePlatformFeedHits(await tid(), feedId, sinceOf(range));
 }
