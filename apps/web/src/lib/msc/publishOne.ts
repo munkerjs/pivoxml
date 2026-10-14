@@ -15,6 +15,7 @@ import { wooRequest, wpV2Request, wooSideloadImages } from "../woo/client";
 import { requireAskPriceSupport } from "./askPrice";
 import { channelSeoPlugin } from "../channels/seoPlugin";
 import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META } from "../channels/pivoseo";
+import { noteProductsChanged } from "../siteFeeds/notify";
 import { wooSeoMeta } from "./seoMeta";
 import { customFieldMeta } from "./customFieldMeta";
 import { toPrRules, channelExVatPrice, channelStock, fieldGate, toAbsoluteImage } from "./publishCore";
@@ -286,6 +287,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
         return { ok: false, error: "Excel teklifinin fiyatı veya koruma bilgileri sitede doğrulanamadı; yeniden senkronlanacak." };
       }
     }
+    await noteProductsChanged(tid, channelId, [Number(j.id)]); // XML feed aynası (yeni/güncellenen ürün)
     return { ok: true, wooProductId: Number(j.id) };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }

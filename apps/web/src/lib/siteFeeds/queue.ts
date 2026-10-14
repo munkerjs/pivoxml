@@ -2,9 +2,10 @@
 import { Queue, type ConnectionOptions } from "bullmq";
 import { listEnabledSiteFeeds } from "@velocity/db";
 import { connection } from "../feeds/queue";
+import { refreshKey } from "./notify";
 
 export const SITE_FEED_QUEUE = "site-feed-runs";
-export type SiteFeedMode = "full" | "incremental" | "generate";
+export type SiteFeedMode = "full" | "incremental" | "generate" | "refresh";
 export interface SiteFeedJob { tenantId: string; channelId: string; mode: SiteFeedMode }
 export const siteFeedQueue = new Queue<SiteFeedJob, void, "run">(SITE_FEED_QUEUE, { connection: connection as unknown as ConnectionOptions });
 
@@ -35,7 +36,10 @@ export function dueSiteFeedModes(f: { fullSyncedAt: Date | null; incrementalSync
 }
 export async function scheduleSiteFeeds(): Promise<number> {
   let n = 0;
-  for (const f of await listEnabledSiteFeeds())
+  for (const f of await listEnabledSiteFeeds()) {
     for (const mode of dueSiteFeedModes(f)) if (await enqueueSiteFeed(f.tenantId, f.channelId, mode)) n++;
+    // Bildirilen (webhook / pivoxml yazımı) ürünler varsa tazele.
+    if ((await connection.scard(refreshKey(f.channelId)).catch(() => 0)) > 0 && await enqueueSiteFeed(f.tenantId, f.channelId, "refresh")) n++;
+  }
   return n;
 }

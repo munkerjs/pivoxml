@@ -3,13 +3,15 @@
 import { gzipSync } from "node:zlib";
 import {
   getChannel, getChannelCredentials, ensureSiteFeed, setSiteFeedSync, markSiteFeedDirty, saveSiteFeedOutput,
-  upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment,
+  upsertSiteProducts, pruneSiteProducts, countSiteProducts, listSiteProducts, listSiteFeedEnrichment, deleteSiteProducts,
   type ChannelCredentials,
 } from "@velocity/db";
 import { wooRequest } from "../woo/client";
 import { buildCategoryPaths, wooToRow, validGtin, type CategoryPaths, type WooJson } from "./mapWoo";
 import { buildFeeds } from "./build";
 import type { SiteProductRow } from "./types";
+import { connection } from "../feeds/queue";
+import { refreshKey } from "./notify";
 
 const PRODUCT_FIELDS = "id,type,status,catalog_visibility,purchasable,sku,global_unique_id,name,description,short_description,permalink,images,regular_price,sale_price,price,on_sale,tax_class,stock_status,stock_quantity,categories,brands,attributes,meta_data,date_modified_gmt,variations";
 const VARIATION_FIELDS = "id,status,purchasable,sku,global_unique_id,description,permalink,image,regular_price,sale_price,price,on_sale,tax_class,stock_status,stock_quantity,attributes,meta_data,date_modified_gmt";
@@ -103,6 +105,41 @@ export async function incrementalSync(tid: string, channelId: string, since: Dat
   await setSiteFeedSync(tid, channelId, { incrementalSyncedAt: started, syncError: null });
   if (products > 0) await markSiteFeedDirty(tid, channelId);
   return { products };
+}
+
+const catMemo = new Map<string, { paths: CategoryPaths; at: number }>();
+/** Kategori yolları 30 dk önbellekli (tazeleme işi her seferinde tüm kategori ağacını çekmesin). */
+async function cachedCategoryPaths(channelId: string, c: ChannelCredentials): Promise<CategoryPaths> {
+  const hit = catMemo.get(channelId);
+  if (hit && Date.now() - hit.at < 30 * 60_000) return hit.paths;
+  const paths = await categoryPaths(c);
+  catMemo.set(channelId, { paths, at: Date.now() });
+  return paths;
+}
+/** Bildirilen ürünleri (webhook / pivoxml yazımı) siteden tazeler: 100'erli tek istek; dönmeyen (silinmiş/çöp) aynadan düşer. */
+export async function refreshProducts(tid: string, channelId: string): Promise<{ refreshed: number; removed: number }> {
+  const { c } = await context(tid, channelId);
+  const raw = (await connection.spop(refreshKey(channelId), 500)) as string[] | null;
+  const ids = [...new Set((raw ?? []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+  if (!ids.length) return { refreshed: 0, removed: 0 };
+  try {
+    const cats = await cachedCategoryPaths(channelId, c);
+    let refreshed = 0; const seen = new Set<number>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      const { data } = await getJson<WooJson[]>(c, `/products?include=${chunk.join(",")}&status=any&per_page=100&_fields=${PRODUCT_FIELDS}`);
+      data.forEach((p) => seen.add(p.id));
+      refreshed += await ingest(tid, channelId, c, data, cats);
+    }
+    const missing = ids.filter((id) => !seen.has(id));
+    const removed = missing.length ? await deleteSiteProducts(tid, channelId, missing) : 0;
+    await markSiteFeedDirty(tid, channelId);
+    return { refreshed, removed };
+  } catch (e) {
+    // Site o an erişilemezse id'ler kaybolmasın: kuyruğa geri koy (sonraki tur dener).
+    await connection.sadd(refreshKey(channelId), ...ids.map(String)).catch(() => {});
+    throw e;
+  }
 }
 
 /** Aynadan Google + Akakçe XML üretir, gzip'leyip saklar. */

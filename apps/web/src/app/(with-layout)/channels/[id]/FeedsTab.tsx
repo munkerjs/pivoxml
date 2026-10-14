@@ -1,13 +1,13 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Copy, Loader2, RefreshCw, Play, AlertTriangle, KeyRound } from "lucide-react";
+import { Copy, Loader2, RefreshCw, Play, AlertTriangle, KeyRound, Zap } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { confirmDialog } from "@/lib/confirm";
-import { getSiteFeedAction, setSiteFeedEnabledAction, saveSiteFeedSettingsAction, runSiteFeedAction, regenerateSiteFeedTokenAction, type SiteFeedView } from "./feedActions";
+import { getSiteFeedAction, setSiteFeedEnabledAction, saveSiteFeedSettingsAction, runSiteFeedAction, regenerateSiteFeedTokenAction, registerFeedWebhooksAction, type SiteFeedView } from "./feedActions";
 
 const SKIP: Record<string, string> = { no_image: "Görseli yok", no_price: "Fiyatı yok", hidden: "Katalogda gizli", not_purchasable: "Satın alınamaz", not_published: "Yayında değil" };
 const when = (v: string | null) => (v ? new Date(v).toLocaleString("tr-TR") : "—");
@@ -69,6 +69,16 @@ export function FeedsTab({ channelId }: { channelId: string }) {
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => runSiteFeedAction(channelId, "full"), "Siteden tam okuma başladı")}><RefreshCw className="size-4" /> Siteden tam yeniden oku</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={async () => { if (await confirmDialog({ title: "Feed adresini yenile", text: "Eski feed adresleri çalışmayı bırakır; Google Merchant ve Akakçe'de yeni adresi girmeniz gerekir. Devam edilsin mi?", confirmText: "Yenile", danger: true })) await act(() => regenerateSiteFeedTokenAction(channelId), "Feed adresi yenilendi"); }}><KeyRound className="size-4" /> Adresi yenile</Button>
         </div>
+
+        <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-sm font-medium"><Zap className="size-4 text-amber-500" /> Anlık güncelleme</p>
+            <p className="text-xs text-muted-foreground">{v.settings.webhooksAt
+              ? `Webhook'lar kurulu (${when(v.settings.webhooksAt)}). Sitede eklenen/güncellenen/silinen ürünler ve yeni siparişlerin stoğu 1-2 dk içinde feed'e yansır.`
+              : "Sitede doğrudan yapılan değişikliklerin (ürün ekleme/silme, WP'den fiyat/stok, siparişle düşen stok) feed'e anında yansıması için siteye webhook kurun. pivoxml'in kendi güncellemeleri webhook'suz da anında yansır."}</p>
+          </div>
+          <Button size="sm" variant={v.settings.webhooksAt ? "outline" : "default"} disabled={busy} onClick={() => act(async () => { const r = await registerFeedWebhooksAction(channelId); if (!r.ok) throw new Error(r.error); return r; }, "Webhook'lar kuruldu")}><Zap className="size-4" /> {v.settings.webhooksAt ? "Yeniden kur" : "Webhook'ları kur"}</Button>
+        </CardContent></Card>
 
         <Card><CardContent className="space-y-3 pt-5">
           <p className="text-sm font-medium">Feed ayarları</p>

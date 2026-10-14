@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { getChannelForWebhook } from "@velocity/db";
 import { parseWooOrder, ingestWooOrders } from "@/lib/orders/sync";
+import { noteProductsChanged, noteProductsDeleted } from "@/lib/siteFeeds/notify";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
   // gibi topic'ler sipariş akışını TETİKLEMEMELİ → 200 ile sessizce yok say. Başlık hiç yoksa (proxy
   // stripleyebilir) mevcut meşru akış bozulmasın diye yalnız DOLU + izin-dışı topic engellenir.
   const wooTopic = req.headers.get("x-wc-webhook-topic");
+  // Ürün olayları → XML feed aynası (feed kapalıysa notify hiçbir şey yapmaz). Sipariş akışına girmez.
+  if (wooTopic?.startsWith("product.")) {
+    let p: { id?: unknown; parent_id?: unknown } = {};
+    try { p = JSON.parse(rawBody) as typeof p; } catch { return NextResponse.json({ ok: true, ping: true }); }
+    const id = Number(p.id), parent = Number(p.parent_id);
+    if (!Number.isSafeInteger(id) || id <= 0) return NextResponse.json({ ok: true, ping: true });
+    // Varyasyon olayı → üst ürünü tazele (varyasyonlarıyla birlikte okunur).
+    if (wooTopic === "product.deleted" && !(parent > 0)) await noteProductsDeleted(ch.tenantId, channelId, [id]);
+    else await noteProductsChanged(ch.tenantId, channelId, [parent > 0 ? parent : id]);
+    return NextResponse.json({ ok: true, feed: wooTopic });
+  }
   if (wooTopic && wooTopic !== "order.created" && wooTopic !== "order.updated") {
     return NextResponse.json({ ok: true, ignored: wooTopic });
   }
@@ -44,6 +56,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ channel
 
   try {
     const count = await ingestWooOrders(ch.tenantId, channelId, [parseWooOrder(payload)]);
+    // Sipariş stoğu düşürür ama Woo bunu "ürün güncellendi" olarak bildirmez → kalemlerdeki ürünleri feed için tazele.
+    const items = Array.isArray(payload.line_items) ? (payload.line_items as { product_id?: unknown }[]) : [];
+    await noteProductsChanged(ch.tenantId, channelId, items.map((li) => Number(li.product_id)));
     return NextResponse.json({ ok: true, ingested: count });
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

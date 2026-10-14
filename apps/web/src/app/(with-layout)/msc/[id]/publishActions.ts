@@ -21,6 +21,7 @@ import type { MpBatchResult } from "@/lib/marketplace/types";
 import { publishMscToChannel, errMsg } from "@/lib/msc/publishOne";
 import type { PublishSettings } from "@/lib/msc/publishTypes";
 import { supplierFieldsForPublish } from "@/lib/msc/supplierRefreshFields";
+import { noteProductsDeleted } from "@/lib/siteFeeds/notify";
 export type { PublishSettings, PublishAttribute } from "@/lib/msc/publishTypes";
 
 /** MSC + kanal + kurallar → SmartStore'a gidecek fiyat (KDV dahil/hariç kanal ayarına göre). */
@@ -479,6 +480,7 @@ export async function verifyPublications(mscId: string): Promise<{ ok: boolean; 
       notFound = r.status === 404;
     } catch { notFound = false; }
     if (notFound) {
+      if (pub.wooProductId) await noteProductsDeleted(tid, pub.channelId, [pub.wooProductId]); // sitede yok → feed aynasından da düş
       await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
       reconciled++;
     }
@@ -544,6 +546,7 @@ export async function unpublishFromChannel(mscId: string, channelId: string): Pr
       try { await wpV2Request(c, `/media/${mid}?force=true`, { method: "DELETE" }); } catch { /* atla */ }
     }
     await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+    await noteProductsDeleted(tid, channelId, [pub.wooProductId]); // XML feed aynasından da düş
     await insertSyncLogs(tid, [{ channelId, mscId, sku: pub.externalSku ?? "", action: "unpublish", source: "manual", note: `Siteden silindiği doğrulandı (Woo ürün ${pub.wooProductId})` }]).catch(() => {});
     return { ok: true };
   } catch (e) { return { ok: false, error: (e as Error).message }; }

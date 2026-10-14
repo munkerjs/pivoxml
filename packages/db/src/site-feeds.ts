@@ -10,6 +10,8 @@ export interface SiteFeedSettings {
   akakceFreeMin?: number | null; akakceFlatCost?: number | null;
   /** Woo vergi sınıfı → oran (%), tam senkronda siteden okunur. */
   taxRates?: Record<string, number>;
+  /** Anlık güncelleme webhook'larının son kurulduğu zaman (ISO). */
+  webhooksAt?: string;
 }
 export interface SiteFeedRow {
   channelId: string; enabled: boolean; token: string; settings: SiteFeedSettings;
@@ -145,4 +147,9 @@ export async function listSiteFeedEnrichment(tenantId: string, channelId: string
       .where(and(eq(p.channelId, channelId), sql`${p.wooProductId} is not null`, sql`${m.deletedAt} is null`));
     return rows.filter((r) => r.wooId != null).map((r) => ({ wooId: Number(r.wooId), brand: r.brand, barcode: r.barcode }));
   });
+}
+
+/** Bildirim katmanı için hafif kontrol: bu sitede feed açık mı? */
+export async function isSiteFeedEnabled(tenantId: string, channelId: string): Promise<boolean> {
+  return withTenant(tenantId, async (tx) => !!(await tx.select({ e: t().enabled }).from(t()).where(eq(t().channelId, channelId)).limit(1))[0]?.e);
 }

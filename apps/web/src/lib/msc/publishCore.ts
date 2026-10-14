@@ -5,6 +5,7 @@ import type { MonitorRunItem } from "../syncMonitor/state";
 import { SyncObservation } from "../syncMonitor/telemetry";
 import { contentPolicyFor, restrictForPivoseo, PIVOSEO_SKIP_META, type ContentPolicy } from "../channels/pivoseo";
 import { pushBundlePrices } from "./bundleSync";
+import { notePriceStock, noteProductsChanged } from "../siteFeeds/notify";
 // MSC yayın/senkron ortak çekirdeği — OTURUMDAN BAĞIMSIZ (tid parametreyle gelir).
 // Hem server action'lar (publishActions.ts) hem worker (feed pipeline) buradan çağırır.
 // Fiyat/stok/alan-süzme mantığı TEK yerde durur ki her platformda (Woo, Smart, gelecekteki) aynı davransın.
@@ -406,7 +407,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
         // yük altında 200 deyip fiyatı işlemeyebilir. 2026-07-13/14 fırtınasında (83K istek/gün) tam
         // bu yaşandı: last_synced=61.31 yazıldı, sitede 62.30 kaldı; alreadySynced de "değişmedi"
         // deyip sapmayı SONSUZA DEK korudu. Bu yüzden yanıt gövdesi artık okunup doğrulanıyor.
-        const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown; stock_quantity?: unknown; meta_data?: { key: string; value: unknown }[] } | null;
+        const j = (await r.json().catch(() => null)) as { id?: unknown; regular_price?: unknown; sale_price?: unknown; on_sale?: unknown; stock_quantity?: unknown; stock_status?: unknown; meta_data?: { key: string; value: unknown }[] } | null;
         if (!j || typeof j !== "object" || j.id == null) {
           // Sahte 200: gövde Woo ürünü değil → başarı SAYMA, last_synced YAZMA → sonraki senkron
           // yeniden dener (kendini onarır). Backoff sayesinde bozuk hedef 5dk→…→5sa aralıklarla denenir.
@@ -436,6 +437,11 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
           // düşer, "uygulanana kadar dene" vaadi kırılırdı). Uygulamayan siteye istekler
           // 5dk→…→5sa aralıkla sürer — sonsuz spam yok, vazgeçme de yok.
           await completePublicationSync(tid, pub.id, pend, priceMismatch ? applied : wooPriceToSync, wantStock ? (stockMismatch || excel?.managed ? appliedStock : wooQty) : null, { keepPending: mismatch }).catch(() => {});
+          // XML feed aynası: fiyat/stok Woo yanıtından; içerik de gittiyse ürün siteden yeniden okunur.
+          if (pub.wooProductId) {
+            await notePriceStock(tid, pub.channelId, pub.wooProductId, j);
+            if (contentPending) await noteProductsChanged(tid, pub.channelId, [pub.wooProductId]);
+          }
           // Görsel gönderildiyse medya defteri HER durumda (fiyat SAPMASINDA bile) güncellenir: Woo her
           // PUT'ta harici görselleri yeniden indirip YENİ attachment üretir; defter güncellenmezse mismatch
           // yolunda her backoff denemesi galerinin tam bir kopyasını WP medyaya bırakır (L5). newMediaIds
@@ -635,7 +641,7 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
  *  Per-ürün PUT'un başarı dalıyla (mismatch/404/hata) aynı davranır — yanıt ürün id'siyle eşleştirilir. */
 async function processWooBatchResults(tid: string, items: WooBatchItem[], respUpdate: unknown[], source: SyncLogSource, observation?: SyncObservation): Promise<{ updated: number; failed: number; changed: number; unapplied: number }> {
   let updated = 0, failed = 0, changed = 0, unapplied = 0;
-  const byId = new Map<number, { id?: unknown; regular_price?: unknown; stock_quantity?: unknown; error?: { code?: string; message?: string } }>();
+  const byId = new Map<number, { id?: unknown; regular_price?: unknown; sale_price?: unknown; on_sale?: unknown; stock_quantity?: unknown; stock_status?: unknown; error?: { code?: string; message?: string } }>();
   for (const r of (Array.isArray(respUpdate) ? respUpdate : [])) { const o = r as { id?: unknown }; if (o && o.id != null) byId.set(Number(o.id), r as never); }
   for (const it of items) {
     const detail: MonitorRunItem = { id: it.mscId, name: it.name ?? "", sku: it.sku, at: Date.now(), state: "unknown", ...it.observationValues, price: it.wooPriceToSync, stock: it.wantStock ? it.wooQty : null };
@@ -662,6 +668,7 @@ async function processWooBatchResults(tid: string, items: WooBatchItem[], respUp
     updated++;
     // Sapmada Woo'nun GERÇEKTEN kaydettiği değer yazılır (alreadySynced "değişmedi" diyemez) + pending kalır + backoff.
     await completePublicationSync(tid, it.pubId, it.pend, priceMismatch ? applied : it.wooPriceToSync, it.wantStock ? (stockMismatch ? appliedStock : it.wooQty) : null, { keepPending: priceMismatch || stockMismatch }).catch(() => {});
+    await notePriceStock(tid, it.channelId, it.wooProductId, j); // XML feed aynası: Woo'nun GERÇEKTEN uyguladığı değerler
     if (priceMismatch || stockMismatch) {
       unapplied++;
       await bumpPublicationSyncAttempt(tid, it.pubId, { ensurePending: true }).catch(() => {});
