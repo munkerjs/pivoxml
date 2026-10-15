@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCategoryPaths, wooToRow, validGtin, type WooJson } from "./mapWoo";
-import { buildPlatformFeed, payloadOf, ruleStats, type PlatformFeedSpec } from "./build";
+import { buildPlatformFeed, payloadOf, ruleStats, ruleMatchList, type PlatformFeedSpec } from "./build";
 import { sanitizeFilters, sanitizeRules, sanitizeSettings, filterReason, matches, roundPrice, type FeedFilters, type FeedRule, type FeedSettings } from "./platform";
 import { xmlText, stripHtml } from "./xml";
 import type { SiteFeedConfig } from "./types";
@@ -181,5 +181,16 @@ describe("pivoxml alanları: adet artışı + ağırlık + kural sayaçları", (
   it("kural sayaçları: filtrelerden geçenler içinde uyan sayısı", () => {
     const st = ruleStats(rows, cfg, spec("akakce", { rules: [skipStep, { id: "w", conditions: [{ field: "weight", operator: "gte", value: "0.5" }], action: { type: "skip" } }] }), enrich);
     expect(st).toEqual({ eligible: 3, rules: [{ id: "s", matched: 1 }, { id: "w", matched: 2 }] });
+  });
+});
+
+describe("kurala uyan / uymayan liste", () => {
+  it("uyanlar ve uymayanlar ayrı listelenir; pivoxml alanları taşınır", () => {
+    const rows = [wooToRow({ ...simple, id: 1, sku: "A" }, cats), wooToRow({ ...simple, id: 2, sku: "B" }, cats)];
+    const enrich = new Map([[1, { brand: null, gtin: null, orderStep: 10, weight: 0.5 }]]);
+    const sp = spec("akakce", { rules: [{ id: "s", conditions: [{ field: "order_step", operator: "gt", value: "1" }], action: { type: "skip" } }] });
+    expect(ruleMatchList(rows, cfg, sp, "s", true, enrich).map((x) => [x.id, x.orderStep, x.source])).toEqual([["A", 10, "pivoxml"]]);
+    expect(ruleMatchList(rows, cfg, sp, "s", false, enrich).map((x) => [x.id, x.orderStep, x.source])).toEqual([["B", null, "site"]]);
+    expect(ruleMatchList(rows, cfg, sp, "yok", true, enrich)).toEqual([]);
   });
 });

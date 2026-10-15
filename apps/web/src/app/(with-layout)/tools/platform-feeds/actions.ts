@@ -9,7 +9,7 @@ import {
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueSiteFeed } from "@/lib/siteFeeds/queue";
 import { loadFeedContext, specOf } from "@/lib/siteFeeds/sync";
-import { buildPlatformFeed, ruleStats } from "@/lib/siteFeeds/build";
+import { buildPlatformFeed, ruleStats, ruleMatchList, type RuleMatchItem } from "@/lib/siteFeeds/build";
 import {
   DEFAULT_FILTERS, FEED_PLATFORMS, sanitizeFilters, sanitizeRules, sanitizeSettings,
   type FeedFilters, type FeedPlatform, type FeedRule, type FeedSettings,
@@ -136,4 +136,23 @@ export async function ruleStatsAction(id: string, draft: { settings: FeedSetting
   const spec = specOf({ platform: f.platform, settings: draft.settings, filters: draft.filters, rules: draft.rules });
   const out = ruleStats(rows, cfg, spec, enrich);
   return { ok: true, eligible: out.eligible, rules: out.rules };
+}
+
+/** Kurala uyan / uymayan ürünler (popup): arama + sıralama + sayfalama sunucuda. */
+export async function ruleMatchesAction(id: string, draft: { settings: FeedSettings; filters: FeedFilters; rules: FeedRule[] }, q: { ruleId: string; matched: boolean; search: string; page: number; pageSize: number; sort: "title" | "id" | "price" | "quantity" | "orderStep" | "weight"; desc: boolean }): Promise<R<{ rows: RuleMatchItem[]; total: number }>> {
+  const t = await tid();
+  const f = await getPlatformFeed(t, id);
+  if (!f) return { ok: false, error: "Feed bulunamadı." };
+  const { rows, enrich, cfg } = await loadFeedContext(t, f.channelId);
+  const spec = specOf({ platform: f.platform, settings: draft.settings, filters: draft.filters, rules: draft.rules });
+  let list = ruleMatchList(rows, cfg, spec, q.ruleId, q.matched, enrich);
+  const s = q.search.trim().toLocaleLowerCase("tr-TR");
+  if (s) list = list.filter((x) => x.title.toLocaleLowerCase("tr-TR").includes(s) || x.id.toLocaleLowerCase("tr-TR").includes(s) || x.brand.toLocaleLowerCase("tr-TR").includes(s) || String(x.wooId) === s);
+  const k = q.sort, dir = q.desc ? -1 : 1;
+  list.sort((a, b) => {
+    const av = a[k] ?? -Infinity, bv = b[k] ?? -Infinity;
+    return (typeof av === "string" ? av.localeCompare(String(bv), "tr") : (av as number) - (bv as number)) * dir;
+  });
+  const size = Math.min(200, Math.max(10, q.pageSize));
+  return { ok: true, total: list.length, rows: list.slice(q.page * size, q.page * size + size) };
 }

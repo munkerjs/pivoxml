@@ -211,13 +211,10 @@ export function buildPlatformFeed(rows: SiteProductRow[], cfg: SiteFeedConfig, s
   return { xml, items, skipped, snapshot, skipReasons, ...(explain ? { decisions } : {}) };
 }
 
-/** Kural başına sayım: filtrelerden geçen ürünlerin kaçı kuralın koşuluna uyuyor (her kural bağımsız sayılır,
- *  önceki kuralın etkisi hesaba katılmaz). */
-export function ruleStats(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: PlatformFeedSpec, enrich?: Enrichment): { eligible: number; rules: { id: string; matched: number }[] } {
+/** Filtrelerden geçen ürünler (kurallar uygulanmadan) — kural sayaçları ve "uyan/uymayan" listesi için. */
+function* eligibleItems(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: PlatformFeedSpec, enrich?: Enrichment): Generator<{ p: Payload; base: FeedItem; ev: EvalItem }> {
   const parents = new Map(rows.filter((r) => r.kind === "variable").map((r) => [r.wooId, r]));
   const managed = new Set(enrich ? [...enrich.keys()] : []);
-  const counts = new Map(spec.rules.map((r) => [r.id, 0]));
-  let eligible = 0;
   for (const r of rows) {
     if (r.kind === "variable") continue;
     const parent = r.kind === "variation" ? parents.get(r.parentId ?? -1) ?? null : null;
@@ -226,9 +223,29 @@ export function ruleStats(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: Pla
     if (typeof p === "string") continue;
     const base = decide(p, { ...spec, rules: [] }, cfg, managed);
     if (typeof base === "string") continue; // filtrelerde elendi
+    yield { p, base, ev: evalItemOf(p, base, managed.has(p.wooId)) };
+  }
+}
+/** Kural başına sayım: filtrelerden geçen ürünlerin kaçı kuralın koşuluna uyuyor (her kural bağımsız sayılır,
+ *  önceki kuralın etkisi hesaba katılmaz). */
+export function ruleStats(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: PlatformFeedSpec, enrich?: Enrichment): { eligible: number; rules: { id: string; matched: number }[] } {
+  const counts = new Map(spec.rules.map((r) => [r.id, 0]));
+  let eligible = 0;
+  for (const { ev } of eligibleItems(rows, cfg, spec, enrich)) {
     eligible++;
-    const ev = evalItemOf(p, base, managed.has(p.wooId));
     for (const rule of spec.rules) if (matches(ev, rule.conditions, rule.logic)) counts.set(rule.id, (counts.get(rule.id) ?? 0) + 1);
   }
   return { eligible, rules: spec.rules.map((r) => ({ id: r.id, matched: counts.get(r.id) ?? 0 })) };
+}
+export interface RuleMatchItem { wooId: number; id: string; title: string; price: number; quantity: number; brand: string; orderStep: number | null; weight: number | null; link: string; source: "pivoxml" | "site" }
+/** Bir kurala uyan (matched=true) ya da uymayan ürünler (filtrelerden geçenler içinde). */
+export function ruleMatchList(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: PlatformFeedSpec, ruleId: string, matched: boolean, enrich?: Enrichment): RuleMatchItem[] {
+  const rule = spec.rules.find((r) => r.id === ruleId);
+  if (!rule) return [];
+  const out: RuleMatchItem[] = [];
+  for (const { p, base, ev } of eligibleItems(rows, cfg, spec, enrich)) {
+    if (matches(ev, rule.conditions, rule.logic) !== matched) continue;
+    out.push({ wooId: p.wooId, id: p.id, title: base.title, price: base.salePrice ?? base.price, quantity: base.quantity, brand: base.brand, orderStep: p.orderStep, weight: p.weight, link: p.link, source: ev.source });
+  }
+  return out;
 }

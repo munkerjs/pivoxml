@@ -28,6 +28,7 @@ import {
 import { registerFeedWebhooksAction } from "../../../channels/[id]/feedActions";
 import { ChangeLog } from "./ChangeLog";
 import { AccessLog } from "./AccessLog";
+import { RuleMatchesModal } from "./RuleMatchesModal";
 
 interface FeedProp {
   id: string; name: string; platform: string; enabled: boolean; token: string; channelId: string; channelName: string;
@@ -344,6 +345,7 @@ function RulesPanel({ feedId, rules, upRules, filters, settings }: { feedId: str
   // Kural sayaçları: değişiklikten 1 sn sonra (taslakla) yeniden say.
   const [stats, setStats] = React.useState<{ eligible: number; byId: Record<string, number> } | null>(null);
   const [counting, setCounting] = React.useState(false);
+  const [listOf, setListOf] = React.useState<{ rule: FeedRule; matched: boolean } | null>(null);
   const key = JSON.stringify({ rules: rules.map((r) => ({ id: r.id, logic: r.logic, conditions: r.conditions })), filters, settings });
   React.useEffect(() => {
     if (!rules.length) { setStats(null); return; }
@@ -387,8 +389,8 @@ function RulesPanel({ feedId, rules, upRules, filters, settings }: { feedId: str
           </div>
           {stats && stats.byId[r.id] !== undefined && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5">Uyan: <b className="tabular-nums">{stats.byId[r.id].toLocaleString("tr-TR")}</b></span>
-              <span className="rounded-full border px-2 py-0.5 text-muted-foreground">Uymayan: <b className="tabular-nums">{(stats.eligible - stats.byId[r.id]).toLocaleString("tr-TR")}</b></span>
+              <button type="button" title="Uyan ürünleri listele" onClick={() => setListOf({ rule: r, matched: true })} className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 hover:bg-primary/20">Uyan: <b className="tabular-nums">{stats.byId[r.id].toLocaleString("tr-TR")}</b></button>
+              <button type="button" title="Uymayan ürünleri listele" onClick={() => setListOf({ rule: r, matched: false })} className="rounded-full border px-2 py-0.5 text-muted-foreground hover:bg-muted">Uymayan: <b className="tabular-nums">{(stats.eligible - stats.byId[r.id]).toLocaleString("tr-TR")}</b></button>
               {r.action.type === "skip" && r.enabled && <span className="text-muted-foreground">→ {stats.byId[r.id].toLocaleString("tr-TR")} ürün feed'e eklenmeyecek</span>}
               {counting && <Loader2 className="size-3 animate-spin text-muted-foreground" />}
             </div>
@@ -414,6 +416,7 @@ function RulesPanel({ feedId, rules, upRules, filters, settings }: { feedId: str
         </CardContent></Card>
       ))}
       <Button type="button" variant="outline" onClick={() => add()}><Plus className="size-4" /> Kural ekle</Button>
+      <RuleMatchesModal open={!!listOf} onClose={() => setListOf(null)} feedId={feedId} draft={{ settings, filters, rules }} rule={listOf ? rules.find((x) => x.id === listOf.rule.id) ?? listOf.rule : null} matched={listOf?.matched ?? true} />
     </div>
   );
 }
