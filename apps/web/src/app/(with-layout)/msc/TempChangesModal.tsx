@@ -3,7 +3,7 @@
 // (eski değerler saklanır, alan kilitlenir → XML ezmez), kayıtlı değişiklikleri tabloda yönet ve "Geri Al".
 import React from "react";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, History, Loader2, Plus, Search, Trash2, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, History, Loader2, Pencil, Plus, Search, Trash2, Undo2 } from "lucide-react";
 import type { TempChangeRow, TempChangeItemRow, TempPreviewRow, TempScope, TempCondition } from "@velocity/db";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
 import {
-  previewTempChangeAction, applyTempChangeAction, revertTempChangeAction, listTempChangesAction, listTempChangeItemsAction, tempChangeSitesAction,
+  previewTempChangeAction, applyTempChangeAction, revertTempChangeAction, listTempChangesAction, listTempChangeItemsAction, tempChangeSitesAction, updateTempChangeAction,
 } from "./tempChangeActions";
 
 const FIELDS: { key: TempCondition["field"]; label: string; num?: boolean }[] = [
@@ -45,6 +45,7 @@ export function TempChangesButton({ onChanged }: { onChanged?: () => void }) {
 
 function TempChangesModal({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }) {
   const [tab, setTab] = React.useState("new");
+  const [editing, setEditing] = React.useState<TempChangeRow | null>(null);
   const [list, setList] = React.useState<TempChangeRow[] | null>(null);
   const reload = React.useCallback(() => { listTempChangesAction().then(setList).catch(() => setList([])); }, []);
   React.useEffect(() => { reload(); }, [reload]);
@@ -53,25 +54,26 @@ function TempChangesModal({ onClose, onChanged }: { onClose: () => void; onChang
     <Modal open onClose={onClose} title="Geçici Toplu Değişiklik" className="max-w-5xl">
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="new">Yeni Değişiklik</TabsTrigger>
+          <TabsTrigger value="new">{editing ? `Düzenle: ${editing.name}` : "Yeni Değişiklik"}</TabsTrigger>
           <TabsTrigger value="list">Kayıtlı Değişiklikler {active > 0 && <span className="ml-1 rounded bg-amber-500/20 px-1.5 text-[10px] text-amber-700 dark:text-amber-400">{active} aktif</span>}</TabsTrigger>
         </TabsList>
-        <TabsContent value="new"><NewChange onApplied={() => { reload(); onChanged?.(); setTab("list"); }} /></TabsContent>
-        <TabsContent value="list"><ChangeList list={list} onChanged={() => { reload(); onChanged?.(); }} /></TabsContent>
+        <TabsContent value="new"><NewChange key={editing?.id ?? "new"} editing={editing} onCancelEdit={() => { setEditing(null); setTab("list"); }} onApplied={() => { setEditing(null); reload(); onChanged?.(); setTab("list"); }} /></TabsContent>
+        <TabsContent value="list"><ChangeList list={list} onEdit={(c) => { setEditing(c); setTab("new"); }} onChanged={() => { reload(); onChanged?.(); }} /></TabsContent>
       </Tabs>
     </Modal>
   );
 }
 
 // ── Yeni değişiklik ──────────────────────────────────────────────────────────────
-function NewChange({ onApplied }: { onApplied: () => void }) {
-  const [name, setName] = React.useState("");
+function NewChange({ onApplied, editing, onCancelEdit }: { onApplied: () => void; editing: TempChangeRow | null; onCancelEdit: () => void }) {
+  const eu = (f: string) => editing?.updates.find((u) => u.field === f);
+  const [name, setName] = React.useState(editing?.name ?? "");
   const [sites, setSites] = React.useState<{ id: string; name: string }[]>([]);
-  const [channelId, setChannelId] = React.useState("");
-  const [logic, setLogic] = React.useState<"and" | "or">("and");
-  const [conds, setConds] = React.useState<TempCondition[]>([{ field: "orderIncrement", operator: "gt", value: "1" }]);
-  const [oi, setOi] = React.useState({ on: true, value: "1" });
-  const [w, setW] = React.useState({ on: false, value: "1" });
+  const [channelId, setChannelId] = React.useState(editing?.scope.channelId ?? "");
+  const [logic, setLogic] = React.useState<"and" | "or">(editing?.scope.logic ?? "and");
+  const [conds, setConds] = React.useState<TempCondition[]>(editing?.scope.conditions?.length ? editing.scope.conditions : [{ field: "orderIncrement", operator: "gt", value: "1" }]);
+  const [oi, setOi] = React.useState(editing ? { on: !!eu("orderIncrement"), value: eu("orderIncrement")?.value ?? "1" } : { on: true, value: "1" });
+  const [w, setW] = React.useState(editing ? { on: !!eu("weight"), value: eu("weight")?.value ?? "1" } : { on: false, value: "1" });
   const [prev, setPrev] = React.useState<{ total: number; inOther: number; filtered: number; rows: TempPreviewRow[] } | null>(null);
   const [page, setPage] = React.useState(0);
   const [search, setSearch] = React.useState("");
@@ -84,7 +86,7 @@ function NewChange({ onApplied }: { onApplied: () => void }) {
     let live = true;
     const t = setTimeout(async () => {
       setLoading(true);
-      const r = await previewTempChangeAction(scope, page, search).catch(() => null);
+      const r = await previewTempChangeAction(scope, page, search, editing?.id).catch(() => null);
       if (!live) return;
       setLoading(false);
       if (r?.ok) setPrev({ total: r.total, inOther: r.inOther, filtered: r.filtered, rows: r.rows }); else if (r) toast.error(r.error);
@@ -95,6 +97,18 @@ function NewChange({ onApplied }: { onApplied: () => void }) {
   const setC = (i: number, p: Partial<TempCondition>) => { setConds((cs) => cs.map((c, j) => (j === i ? { ...c, ...p } : c))); setPage(0); };
   const updates = [...(oi.on ? [{ field: "orderIncrement" as const, value: oi.value }] : []), ...(w.on ? [{ field: "weight" as const, value: w.value }] : [])];
 
+  const save = async () => {
+    if (!editing) return;
+    if (!updates.length) { toast.error("Değiştirilecek alan seçin (tümünü geri almak için “Geri Al” kullanın)."); return; }
+    if (!conds.length) { toast.error("En az bir koşul ekleyin."); return; }
+    if (!(await confirmDialog({ title: "Değişikliği güncelle", text: `Kapsamdan çıkan ürünler geri alınır, değeri değişen alanlar yeniden yazılır, kapsama yeni giren ürünler (şu an ${n(prev?.total ?? 0)} ürün kapsamda) uygulanır. Siteler 5 dk içinde güncellenir. Devam edilsin mi?`, confirmText: "Kaydet" }))) return;
+    setBusy(true);
+    const r = await updateTempChangeAction(editing.id, { name, scope, updates }).catch((e) => ({ ok: false as const, error: (e as Error).message }));
+    setBusy(false);
+    if (!r.ok) { toast.error(r.error); return; }
+    toast.success(`Güncellendi: ${n(r.added)} eklendi, ${n(r.updated)} değer değişti, ${n(r.removed)} geri alındı · toplam ${n(r.products)} ürün · ${n(r.pubs)} site yayını senkron sırasında`);
+    onApplied();
+  };
   const apply = async () => {
     if (!updates.length) { toast.error("Değiştirilecek alan seçin."); return; }
     if (!conds.length) { toast.error("En az bir koşul ekleyin."); return; }
@@ -157,6 +171,7 @@ function NewChange({ onApplied }: { onApplied: () => void }) {
             </div>
           ))}
         </div>
+        {editing && <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-[11px]">Düzenleme: kural, bu değişiklikteki ürünler için <b>değişiklik öncesi</b> değerlerle değerlendirilir (ör. adet artışı 10 olan ürün “büyüktür 1” kuralına uymaya devam eder). Listede de eski değerler görünür.</p>}
         <p className="text-[11px] text-muted-foreground">Eski değerler ürün bazında saklanır. Değişen alanlar kilitlenir: XML/tedarikçi güncellemesi bu alanları ezmez. Siteler senkron sırasıyla (≤5 dk) güncellenir. Zaten hedef değerde olan ürünler kayda girmez.</p>
       </div>
 
@@ -188,8 +203,11 @@ function NewChange({ onApplied }: { onApplied: () => void }) {
         <Pager page={page} total={prev?.filtered ?? 0} onPage={setPage} disabled={loading} />
       </div>
 
-      <div className="flex justify-end">
-        <Button onClick={apply} disabled={busy || !prev?.total || !updates.length}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Uygula ({n(prev?.total ?? 0)} ürün)</Button>
+      <div className="flex justify-end gap-2">
+        {editing ? <>
+          <Button variant="outline" onClick={onCancelEdit} disabled={busy}>Vazgeç</Button>
+          <Button onClick={save} disabled={busy || !updates.length}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet ve uygula ({n(prev?.total ?? 0)} ürün)</Button>
+        </> : <Button onClick={apply} disabled={busy || !prev?.total || !updates.length}>{busy ? <Loader2 className="size-4 animate-spin" /> : null} Uygula ({n(prev?.total ?? 0)} ürün)</Button>}
       </div>
     </div>
   );
@@ -207,7 +225,7 @@ function Pager({ page, total, onPage, disabled }: { page: number; total: number;
 }
 
 // ── Kayıtlı değişiklikler ────────────────────────────────────────────────────────
-function ChangeList({ list, onChanged }: { list: TempChangeRow[] | null; onChanged: () => void }) {
+function ChangeList({ list, onChanged, onEdit }: { list: TempChangeRow[] | null; onChanged: () => void; onEdit: (c: TempChangeRow) => void }) {
   const [open, setOpen] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
@@ -243,6 +261,7 @@ function ChangeList({ list, onChanged }: { list: TempChangeRow[] | null; onChang
                 <div className="text-[11px] text-muted-foreground">Kural: {(c.scope.conditions ?? []).map((x) => `${FIELDS.find((f) => f.key === x.field)?.label ?? x.field} ${OPS.find((o) => o.key === x.operator)?.label.toLocaleLowerCase("tr-TR") ?? x.operator} ${x.value}`).join(c.scope.logic === "or" ? " veya " : " ve ")}</div>
               </div>
               <Button size="sm" variant="outline" onClick={() => setOpen(open === c.id ? null : c.id)}>{open === c.id ? "Ürünleri gizle" : "Ürünler"}</Button>
+              {c.status === "active" && <Button size="sm" variant="outline" onClick={() => onEdit(c)}><Pencil className="size-4" /> Düzenle</Button>}
               {c.status === "active" && <Button size="sm" disabled={busy === c.id} onClick={() => revert(c)}>{busy === c.id ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />} Geri Al</Button>}
             </div>
             {open === c.id && <ChangeItems id={c.id} />}

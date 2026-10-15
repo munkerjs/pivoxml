@@ -24,7 +24,7 @@ export const LOCKABLE: { key: string; label: string }[] = [
   { key: "modelNo", label: "Model No" }, { key: "brand", label: "Marka" }, { key: "category", label: "Kategori" },
   { key: "shortDescription", label: "Kısa Açıklama" }, { key: "longDescription", label: "Uzun Açıklama" },
   { key: "metaTitle", label: "Meta Title" }, { key: "metaDescription", label: "Meta Description" }, { key: "sefUrl", label: "SEF URL" },
-  { key: "weight", label: "Ağırlık" }, { key: "unit", label: "Miktar Birimi" }, { key: "images", label: "Görseller" },
+  { key: "weight", label: "Ağırlık" }, { key: "orderIncrement", label: "Adet Artış Miktarı" }, { key: "unit", label: "Miktar Birimi" }, { key: "images", label: "Görseller" },
   { key: "stock", label: "Stok" },
 ];
 

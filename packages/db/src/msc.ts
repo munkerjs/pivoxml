@@ -1328,7 +1328,9 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
         discount3: (sourceFeed?.discountsEnabled ?? true) ? source.discount3 : null,
         discount4: (sourceFeed?.discountsEnabled ?? true) ? source.discount4 : null,
         discount5: (sourceFeed?.discountsEnabled ?? true) ? source.discount5 : null,
-        vatRate: source.vat, stock: source.stock ?? 0, maxStock: source.stock ?? 1, orderIncrement: source.minOrder ?? 1,
+        vatRate: source.vat, stock: source.stock ?? 0, maxStock: source.stock ?? 1,
+        // Adet artışı kilitliyse (ör. Geçici Toplu Değişiklik) tedarikçi min. sipariş adedi ezmez.
+        orderIncrement: sql`case when coalesce(${msc.lockedFields}, '[]'::jsonb) ? 'orderIncrement' then ${msc.orderIncrement} else ${source.minOrder ?? 1} end`,
         updatedAt: new Date(),
       }, price: source.price };
     };

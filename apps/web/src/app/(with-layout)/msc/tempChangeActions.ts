@@ -2,7 +2,7 @@
 // Yayınlanan Ürünler > Geçici Değişiklikler: koşula uyan kartlarda adet artışı / ağırlığı geçici değiştir, geri al.
 import { revalidatePath } from "next/cache";
 import {
-  previewTempChange, applyTempChange, revertTempChange, listTempChanges, listTempChangeItems, normalizeTempUpdates,
+  previewTempChange, applyTempChange, revertTempChange, updateTempChange, listTempChanges, listTempChangeItems, normalizeTempUpdates,
   listWooChannelOptions, logAuditEvents,
   type TempScope, type TempUpdate, type TempPreviewRow, type TempChangeRow, type TempChangeItemRow,
 } from "@velocity/db";
@@ -23,9 +23,9 @@ const cleanScope = (s: TempScope): TempScope => ({
 export async function tempChangeSitesAction(): Promise<{ id: string; name: string }[]> {
   return (await listWooChannelOptions(await tid())).map((c) => ({ id: c.id, name: c.name }));
 }
-export async function previewTempChangeAction(scope: TempScope, page = 0, search = ""): Promise<R<{ total: number; inOther: number; filtered: number; rows: TempPreviewRow[] }>> {
+export async function previewTempChangeAction(scope: TempScope, page = 0, search = "", changeId?: string): Promise<R<{ total: number; inOther: number; filtered: number; rows: TempPreviewRow[] }>> {
   try {
-    const r = await previewTempChange(await tid(), cleanScope(scope), { page, pageSize: 50, search });
+    const r = await previewTempChange(await tid(), cleanScope(scope), { page, pageSize: 50, search, changeId: changeId && /^[0-9a-f-]{36}$/i.test(changeId) ? changeId : undefined });
     return { ok: true, ...r };
   } catch (e) { return { ok: false, error: (e as Error).message || "Önizleme başarısız" }; }
 }
@@ -60,4 +60,22 @@ export async function listTempChangesAction(): Promise<TempChangeRow[]> {
 }
 export async function listTempChangeItemsAction(id: string, page = 0, search = ""): Promise<{ total: number; rows: TempChangeItemRow[] }> {
   return listTempChangeItems(await tid(), id, { page, pageSize: 50, search });
+}
+
+/** Aktif değişikliği düzenle: kapsamdan çıkanlar geri alınır, değeri değişenler yeniden yazılır, yeni girenler uygulanır. */
+export async function updateTempChangeAction(id: string, input: { name: string; scope: TempScope; updates: TempUpdate[] }): Promise<R<{ added: number; updated: number; removed: number; products: number; skippedOther: number; pubs: number }>> {
+  const t = await tid();
+  const updates = normalizeTempUpdates(input.updates ?? []);
+  if (typeof updates === "string") return { ok: false, error: updates };
+  const scope = cleanScope(input.scope);
+  if (!scope.conditions.length) return { ok: false, error: "En az bir koşul olmalı." };
+  const name = (input.name ?? "").trim().slice(0, 120) || `Geçici değişiklik ${new Date().toLocaleString("tr-TR")}`;
+  try {
+    const uid = await currentUserId().catch(() => null);
+    const r = await updateTempChange(t, id, { name, scope, updates });
+    if (typeof r === "string") return { ok: false, error: r };
+    await logAuditEvents(t, [{ userId: uid ?? null, action: "msc.temp_change.update", entity: "msc_temp_change", entityId: id, meta: { name, updates, ...r } }]).catch(() => {});
+    revalidatePath("/msc/sold");
+    return { ok: true, ...r };
+  } catch (e) { return { ok: false, error: (e as Error).message || "Kaydedilemedi" }; }
 }

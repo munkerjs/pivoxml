@@ -374,16 +374,24 @@ setInterval(async () => {
       await writeMonitorScheduler(null);
       (async () => {
         try {
-          const pending = await listPendingSitePublications(400); // tur başına üst sınır; kalan sonraki turda
-          if (pending.length === 0) return;
-          const byTenant = new Map<string, string[]>();
-          for (const p of pending) byTenant.set(p.tenantId, [...(byTenant.get(p.tenantId) ?? []), p.mscId]);
-          let sent = 0, fail = 0;
-          for (const [tid, ids] of byTenant) {
-            try { const r = await syncManyPublished(tid, ids, "feed-sync", undefined, undefined, "site-drain"); sent += r.updated; fail += r.failed; }
-            catch (e) { console.error("[site-drain]", tid, (e as Error).message); }
+          // Birikme varsa (toplu/geçici değişiklik: binlerce ürün) aynı tur içinde 400'erli devam et — en fazla 4 dk
+          // (sonraki tur 5 dk'da). Woo'ya yine 100'lük batch'ler gider; host throttle geçerli. Eskiden 400/5 dk idi
+          // (12 bin bekleyen ≈ 2,5 saat).
+          const started = Date.now();
+          let processed = 0, sent = 0, fail = 0, rounds = 0;
+          for (;;) {
+            const pending = await listPendingSitePublications(400);
+            if (pending.length === 0) break;
+            const byTenant = new Map<string, string[]>();
+            for (const p of pending) byTenant.set(p.tenantId, [...(byTenant.get(p.tenantId) ?? []), p.mscId]);
+            for (const [tid, ids] of byTenant) {
+              try { const r = await syncManyPublished(tid, ids, "feed-sync", undefined, undefined, "site-drain"); sent += r.updated; fail += r.failed; }
+              catch (e) { console.error("[site-drain]", tid, (e as Error).message); }
+            }
+            processed += pending.length; rounds++;
+            if (pending.length < 400 || Date.now() - started > 4 * 60_000) break;
           }
-          console.log(`[site-drain] ${pending.length} bekleyen yayın işlendi (${sent} gönderildi, ${fail} hata)`);
+          if (processed) console.log(`[site-drain] ${processed} bekleyen yayın işlendi (${rounds} parti, ${sent} gönderildi, ${fail} hata, ${Math.round((Date.now() - started) / 1000)} sn)`);
         } catch (e) { console.error("[site-drain]", (e as Error).message); }
         finally { siteDrainRunning = false; await writeMonitorScheduler(Math.max(Date.now(), lastSiteDrain + 5 * 60_000)); }
       })();
