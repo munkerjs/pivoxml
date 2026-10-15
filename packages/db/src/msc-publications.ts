@@ -800,3 +800,16 @@ export async function listSelectedWooPublications(tenantId: string, mscIds: stri
       eq(schema.channels.type, "woocommerce"),
     )));
 }
+
+/** Yayınları senkron kuyruğuna al + bekleyen alan(lar)ı ekle (ör. "orderIncrement" → _vst_min_qty, "weight" → Woo
+ *  ağırlık). Fiyat/stok aynı kalsa bile drain bu alanları gönderir. Yalnız Woo (bağlı) yayınlar. */
+export async function markPublicationsPendingFields(tenantId: string, mscIds: string[], fields: string[]): Promise<number> {
+  if (!mscIds.length || !fields.length) return 0;
+  return withTenant(tenantId, async (tx) => {
+    const r = await tx.execute(sql`UPDATE msc_publications p SET pending_at = now(), sync_attempts = 0, last_sync_attempt_at = null, updated_at = now(),
+        pending_fields = (select coalesce(jsonb_agg(distinct e), '[]'::jsonb) from jsonb_array_elements(coalesce(p.pending_fields, '[]'::jsonb) || ${JSON.stringify(fields)}::jsonb) e)
+      WHERE p.status = 'published' AND p.woo_product_id IS NOT NULL AND p.msc_id IN (${sql.join(mscIds.map((i) => sql`${i}::uuid`), sql`, `)})
+      RETURNING p.id`);
+    return ((r as { rows?: unknown[] }).rows ?? (r as unknown as unknown[])).length;
+  });
+}

@@ -214,7 +214,8 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
   if (!s.transientUpdateFields) {
     const orderInc = msc.orderIncrement ?? 1;
-    if (orderInc > 1 || excel.managed) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
+    // Mevcut üründe 1 de yazılır: adet artışı 10 → 1 indirildiyse sitedeki eski _vst_min_qty kalmasın.
+    if (orderInc > 1 || excel.managed || existingId) metaData.push({ key: "_vst_min_qty", value: String(orderInc) });
   }
   if (contentPolicy.skipFlag !== null) metaData.push({ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag });
   if (metaData.length) body.meta_data = metaData;

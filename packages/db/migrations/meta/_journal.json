@@ -1100,6 +1100,13 @@
 			"when": 1790900000000,
 			"tag": "0156_platform_feed_hits",
 			"breakpoints": true
+		},
+		{
+			"idx": 157,
+			"version": "7",
+			"when": 1790910000000,
+			"tag": "0157_msc_temp_changes",
+			"breakpoints": true
 		}
 	]
 }

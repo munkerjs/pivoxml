@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BulkRemoveDialog } from "./BulkRemoveDialog";
 import { BulkSupplierLinkDialog } from "./BulkSupplierLinkDialog";
 import { MscFieldEditModal } from "./MscFieldEditModal";
+import { TempChangesButton } from "./TempChangesModal";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
@@ -568,6 +569,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
           >
             <Percent className="size-4" /> İskonto Tanımlı
           </Button>
+          <TempChangesButton onChanged={() => setReloadKey((k) => k + 1)} />
         </>
       ) : undefined}
       activeFilterCount={activeCount}

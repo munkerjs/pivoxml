@@ -345,7 +345,9 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // site "Stokta/Stokta yok"u stock_status'tan okur). Feed senkronu 0 stoğu artık "Stokta yok" yapar.
     if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
-    const changed = !!excel?.managed || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
+    // orderIncrement bekliyorsa (toplu/geçici değişiklik — 1'e indirme dahil) fiyat/stok aynı olsa da gönder.
+    const oiPending = (pub.pendingFields ?? []).includes("orderIncrement");
+    const changed = !!excel?.managed || oiPending || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
     // Bekleyen İÇERİK alanları (Kilitli Alanlar sözleşmesi: kilitliyse MSC'ye yazılmadı → burada yok;
     // kilitsizse XML'i takip eder → siteye de gider). Yayının "Güncellenecek Alanlar" seçimi de sayılır.
     const contentFields = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
@@ -388,7 +390,8 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // Adet Artış Miktarı (orderIncrement) → eklenti _vst_min_qty: sepette min N + adet N'in katlarıyla artar.
     // SEO meta varsa onunla birleşir; içerik beklemese de (yalnız fiyat/stok değişiminde) gönderilir.
     const minInc = msc.orderIncrement ?? 1;
-    if (minInc > 1 || excel?.managed) {
+    // 1 normalde gönderilmez (meta gereksiz); ama adet artışı değiştiyse (ör. 10 → 1) sitedeki eski değer kalmasın → "1" yazılır.
+    if (minInc > 1 || excel?.managed || oiPending) {
       const md = Array.isArray(body.meta_data) ? (body.meta_data as { key: string; value: unknown }[]) : [];
       md.push({ key: "_vst_min_qty", value: minInc });
       body.meta_data = md;
@@ -611,7 +614,11 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const uf = pub.updateFields;
   const wantPrice = !Array.isArray(uf) || uf.includes("price");
   const wantStock = !Array.isArray(uf) || uf.includes("stock");
-  const contentPending = (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
+  const pendingContent = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
+  // Yalnız ağırlık bekliyorsa batch gövdesine eklenir (medya yok → per-ürün yola düşmeye gerek yok; binlerce üründe hızlı).
+  const weightOnly = pendingContent.length > 0 && pendingContent.every((f) => f === "weight");
+  const contentPending = pendingContent.length > 0 && !weightOnly;
+  const oiPending = (pub.pendingFields ?? []).includes("orderIncrement");
   if (contentPending || msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("contentOwner")) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
   const pend = pub.pendingAt ?? null;
   if (!wantPrice && !wantStock) return { kind: "skip", note: "Fiyat ve stok gönderimi kapalı.", clearPend: { pubId: pub.id, pend } };
@@ -628,9 +635,10 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const wooQty = channelStock(msc, pub.manualStock);
   if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
   const minInc = msc.orderIncrement ?? 1;
-  body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...(minInc > 1 ? [{ key: "_vst_min_qty", value: minInc }] : [])];
+  body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...(minInc > 1 || oiPending ? [{ key: "_vst_min_qty", value: minInc }] : [])];
+  if (weightOnly) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
   const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
-  const changed = (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
+  const changed = oiPending || weightOnly || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
   if (!force && !changed) return { kind: "skip", note: "Fiyat ve stok önceki gönderimle aynı; yeniden gönderilmedi.", clearPend: { pubId: pub.id, pend } }; // değer zaten doğru → istek atma (dedup)
   // Adet paketli üründe fiyat değişince paket fiyatları da gönderilmeli → per-ürün yola düş (batch paketi göndermez).
   if (wantPrice && hasBundle) return { kind: "fallback" };

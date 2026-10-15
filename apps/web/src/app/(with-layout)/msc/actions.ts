@@ -1,5 +1,5 @@
 "use server";
-import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync } from "@velocity/db";
+import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
@@ -78,6 +78,9 @@ export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFiel
     // Fiyatı/stoğu/sepet adımını etkileyen alanlar → yayınları senkron kuyruğuna işaretle (drain ≤5 dk'da siteye
     // gönderir). Eskiden işaretlenmiyordu: kart değişir, site eski fiyatta kalırdı.
     if (updates.some((u) => SITE_SYNC_FIELDS.has(u.field))) await markPublicationsPendingSync(tid, mscIds).catch(() => 0);
+    // Adet artışı / ağırlık: fiyat-stok aynı kalsa da gönderilsin diye bekleyen alan olarak işaretle (drain atlamasın).
+    const fieldPend = [...new Set(updates.map((u) => u.field as string).filter((f) => f === "orderIncrement" || f === "weight"))];
+    if (fieldPend.length) await markPublicationsPendingFields(tid, mscIds, fieldPend).catch(() => 0);
     // Değişiklik Geçmişi (best-effort — güncellemeyi bloklamaz): her ürün için gerçek değişen alanları logla.
     try {
       const { values, lockFields } = normalizeMscBulkUpdates(updates);
