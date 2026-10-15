@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCategoryPaths, wooToRow, validGtin, type WooJson } from "./mapWoo";
-import { buildPlatformFeed, payloadOf, type PlatformFeedSpec } from "./build";
+import { buildPlatformFeed, payloadOf, ruleStats, type PlatformFeedSpec } from "./build";
 import { sanitizeFilters, sanitizeRules, sanitizeSettings, filterReason, matches, roundPrice, type FeedFilters, type FeedRule, type FeedSettings } from "./platform";
 import { xmlText, stripHtml } from "./xml";
 import type { SiteFeedConfig } from "./types";
@@ -156,5 +156,30 @@ describe("platform feed kuralları + ayarlar", () => {
     expect(sanitizeFilters({ minStock: "5" as unknown as number }).minStock).toBe(5);
     expect(matches({ title: "a" } as never, [])).toBe(true);
     expect(filterReason({ imageCount: 0 } as never, {})).toBe("no_image");
+  });
+});
+
+describe("pivoxml alanları: adet artışı + ağırlık + kural sayaçları", () => {
+  const rows = [
+    wooToRow({ ...simple, id: 1, sku: "A" }, cats),
+    wooToRow({ ...simple, id: 2, sku: "B" }, cats),
+    wooToRow({ ...simple, id: 3, sku: "C" }, cats), // pivoxml'de yok → adet/ağırlık boş
+  ];
+  const enrich = new Map([[1, { brand: null, gtin: null, orderStep: 10, weight: 0.5 }], [2, { brand: null, gtin: null, orderStep: 1, weight: 2.4 }]]);
+  const skipStep = { id: "s", name: "x", conditions: [{ field: "order_step" as const, operator: "gt" as const, value: "1" }], action: { type: "skip" as const } };
+  it("adet artışı 1'den fazla olan atlanır; pivoxml'de olmayan (boş) atlanmaz", () => {
+    const out = buildPlatformFeed(rows, cfg, spec("akakce", { rules: [skipStep] }), enrich);
+    expect(out.items).toBe(2);
+    expect(out.skipReasons).toEqual({ A: "rule_skip" });
+  });
+  it("ağırlık koşulu ve paket fiyatı (fiyat × adet)", () => {
+    expect(buildPlatformFeed(rows, cfg, spec("akakce", { rules: [{ conditions: [{ field: "weight", operator: "gt", value: "1" }], action: { type: "skip" } }] }), enrich).skipReasons).toEqual({ B: "rule_skip" });
+    const x = buildPlatformFeed(rows.slice(0, 1), cfg, spec("akakce", { rules: [{ conditions: [{ field: "order_step", operator: "gt", value: "1" }], action: { type: "price_times_step" } }, { action: { type: "suffix_title", value: "({adet} Adet)" } }] }), enrich).xml;
+    expect(x).toContain("<price>3500.00</price>");
+    expect(x).toContain("HP 106A Muadil Toner (10 Adet)</name>");
+  });
+  it("kural sayaçları: filtrelerden geçenler içinde uyan sayısı", () => {
+    const st = ruleStats(rows, cfg, spec("akakce", { rules: [skipStep, { id: "w", conditions: [{ field: "weight", operator: "gte", value: "0.5" }], action: { type: "skip" } }] }), enrich);
+    expect(st).toEqual({ eligible: 3, rules: [{ id: "s", matched: 1 }, { id: "w", matched: 2 }] });
   });
 });

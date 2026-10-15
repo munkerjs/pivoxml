@@ -40,6 +40,8 @@ export const FEED_FIELDS = [
   { key: "type", label: "Ürün tipi (simple / variation)" },
   { key: "source", label: "Kaynak (pivoxml / site)" },
   { key: "delivery_days", label: "Teslim süresi (gün)" },
+  { key: "order_step", label: "Adet artış miktarı / min. sepet (pivoxml)" },
+  { key: "weight", label: "Ağırlık, kg (pivoxml)" },
   { key: "woo_id", label: "Woo ürün ID" },
 ] as const;
 export type FeedField = (typeof FEED_FIELDS)[number]["key"];
@@ -54,12 +56,13 @@ export const FEED_ACTIONS = [
   { key: "replace_title", label: "Başlıkta Metin Değiştir (eski=>yeni)" },
   { key: "price_percent", label: "Fiyatı % Değiştir (+/-)" },
   { key: "price_amount", label: "Fiyata Tutar Ekle / Çıkar (₺)" },
+  { key: "price_times_step", label: "Fiyatı Adet Artış Miktarıyla Çarp (paket fiyatı)" },
   { key: "set_stock", label: "Stok Adedini Ayarla" },
   { key: "cap_stock", label: "Stok Adedini Sınırla (en fazla)" },
 ] as const;
 export type FeedActionType = (typeof FEED_ACTIONS)[number]["key"];
 
-/** "Alana Değer Ata" hedefleri. Değerde {ad} {marka} {sku} {kategori} {fiyat} yer tutucuları kullanılabilir. */
+/** "Alana Değer Ata" hedefleri. Değerde {ad} {marka} {sku} {kategori} {fiyat} {adet} yer tutucuları kullanılabilir. */
 export const FEED_SET_TARGETS = [
   { key: "title", label: "Başlık" }, { key: "description", label: "Açıklama" }, { key: "brand", label: "Marka" },
   { key: "gtin", label: "GTIN" }, { key: "mpn", label: "MPN" }, { key: "condition", label: "Durum (new/refurbished/used)" },
@@ -126,6 +129,8 @@ export interface EvalItem {
   title: string; sku: string; gtin: string; mpn: string; brand: string; categories: string[];
   price: number; regularPrice: number; stock: number; stockKnown: boolean; availability: string; onSale: boolean;
   imageCount: number; description: string; type: "simple" | "variation"; source: "pivoxml" | "site"; deliveryDays: number; wooId: number;
+  /** pivoxml kartından (yalnız pivoxml'den yayınlanan ürünlerde; diğerlerinde null → sayısal koşul sağlanmaz). */
+  orderStep: number | null; weight: number | null;
 }
 const norm = (s: string) => s.toLocaleLowerCase("tr-TR").trim();
 const listOf = (v: string) => v.split(/[,\n]/).map((x) => norm(x)).filter(Boolean);
@@ -149,6 +154,7 @@ export function fieldValue(it: EvalItem, f: FeedField): string | number | string
     case "stock": return it.stock; case "stock_status": return it.availability; case "on_sale": return it.onSale ? "evet" : "hayır";
     case "image_count": return it.imageCount; case "description": return it.description; case "description_length": return [...it.description].length;
     case "type": return it.type; case "source": return it.source; case "delivery_days": return it.deliveryDays; case "woo_id": return it.wooId;
+    case "order_step": return it.orderStep ?? ""; case "weight": return it.weight ?? "";
   }
 }
 const NEGATIVE: FeedOperator[] = ["neq", "not_contains", "not_in_list"];
@@ -228,12 +234,12 @@ export function filterReason(it: EvalItem, f: FeedFilters): string | null {
   return null;
 }
 
-/** Şablon: {ad} {marka} {sku} {kategori} {fiyat}. */
+/** Şablon: {ad} {marka} {sku} {kategori} {fiyat} {adet}. */
 export function fillTemplate(tpl: string, it: EvalItem, baseName: string): string {
   const cat = it.categories[0] ?? "";
-  return tpl.replace(/\{(ad|marka|sku|kategori|fiyat)\}/gi, (_, k: string) => {
+  return tpl.replace(/\{(ad|marka|sku|kategori|fiyat|adet)\}/gi, (_, k: string) => {
     switch (k.toLowerCase()) {
-      case "ad": return baseName; case "marka": return it.brand; case "sku": return it.sku;
+      case "ad": return baseName; case "marka": return it.brand; case "sku": return it.sku; case "adet": return String(it.orderStep ?? 1);
       case "kategori": return cat.split(" > ").pop() ?? ""; default: return it.price.toFixed(2);
     }
   }).replace(/\s+/g, " ").trim();

@@ -17,7 +17,7 @@ export interface Payload {
   id: string; wooId: number; name: string; description: string; shortDescription: string; link: string; image: string; gallery: string[];
   availability: string; regular: number; sale: number | null; brand: string; gtin: string; mpn: string; condition: string;
   itemGroupId: string; productType: string[]; category: string; quantity: number | null; deliveryDays: number | null;
-  type: "simple" | "variation";
+  type: "simple" | "variation"; orderStep: number | null; weight: number | null;
 }
 
 const taxed = (amount: number, row: SiteProductRow, parent: SiteProductRow | null, cfg: SiteFeedConfig) => {
@@ -51,7 +51,7 @@ export function payloadOf(row: SiteProductRow, parent: SiteProductRow | null, cf
     condition: ["new", "refurbished", "used"].includes(row.condition ?? "") ? row.condition! : "new",
     itemGroupId: parent ? String(parent.wooId) : "", productType: (parent ?? row).categoryPaths.slice(0, 5),
     category: (parent ?? row).firstCategory || "", quantity: row.stockQuantity, deliveryDays: row.deliveryDays,
-    type: parent ? "variation" : "simple",
+    type: parent ? "variation" : "simple", orderStep: e?.orderStep ?? null, weight: e?.weight ?? null,
   };
 }
 
@@ -70,7 +70,7 @@ function evalItemOf(p: Payload, it: FeedItem, isManaged: boolean): EvalItem {
     title: it.title, sku: p.id === String(p.wooId) ? "" : p.id, gtin: it.gtin, mpn: it.mpn, brand: it.brand, categories: it.productType,
     price: it.salePrice ?? it.price, regularPrice: it.price, stock: it.quantity, stockKnown: p.quantity != null, availability: it.availability,
     onSale: it.salePrice != null, imageCount: (it.image ? 1 : 0) + it.gallery.length, description: it.description, type: p.type,
-    source: isManaged ? "pivoxml" : "site", deliveryDays: it.deliveryDays, wooId: p.wooId,
+    source: isManaged ? "pivoxml" : "site", deliveryDays: it.deliveryDays, wooId: p.wooId, orderStep: p.orderStep, weight: p.weight,
   };
 }
 /** Kural eylemi uygular; "skip" ise false döner. */
@@ -84,6 +84,7 @@ function applyRule(it: FeedItem, r: FeedRule, ev: EvalItem, baseName: string): b
     case "replace_title": { const [from, to = ""] = v.split("=>"); if (from) it.title = it.title.split(from).join(to).replace(/\s+/g, " ").trim(); break; }
     case "price_percent": if (Number.isFinite(n)) { it.price *= 1 + n / 100; if (it.salePrice != null) it.salePrice *= 1 + n / 100; } break;
     case "price_amount": if (Number.isFinite(n)) { it.price = Math.max(0, it.price + n); if (it.salePrice != null) it.salePrice = Math.max(0, it.salePrice + n); } break;
+    case "price_times_step": { const k = Math.max(1, ev.orderStep ?? 1); it.price *= k; if (it.salePrice != null) it.salePrice *= k; break; }
     case "set_stock": if (Number.isFinite(n)) { it.quantity = Math.max(0, Math.floor(n)); } break;
     case "cap_stock": if (Number.isFinite(n)) { it.quantity = Math.min(it.quantity, Math.max(0, Math.floor(n))); } break;
     case "set_field": {
@@ -208,4 +209,26 @@ export function buildPlatformFeed(rows: SiteProductRow[], cfg: SiteFeedConfig, s
     ? `<?xml version="1.0" encoding="UTF-8"?>\n<products>\n` + out.join("") + "</products>\n"
     : `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n<channel>\n\t<title>${xmlText(cfg.siteName)}</title>\n\t<link>${xmlText(cfg.siteUrl)}</link>\n\t<description>${xmlText(cfg.siteName)}</description>\n` + out.join("") + "</channel>\n</rss>\n";
   return { xml, items, skipped, snapshot, skipReasons, ...(explain ? { decisions } : {}) };
+}
+
+/** Kural başına sayım: filtrelerden geçen ürünlerin kaçı kuralın koşuluna uyuyor (her kural bağımsız sayılır,
+ *  önceki kuralın etkisi hesaba katılmaz). */
+export function ruleStats(rows: SiteProductRow[], cfg: SiteFeedConfig, spec: PlatformFeedSpec, enrich?: Enrichment): { eligible: number; rules: { id: string; matched: number }[] } {
+  const parents = new Map(rows.filter((r) => r.kind === "variable").map((r) => [r.wooId, r]));
+  const managed = new Set(enrich ? [...enrich.keys()] : []);
+  const counts = new Map(spec.rules.map((r) => [r.id, 0]));
+  let eligible = 0;
+  for (const r of rows) {
+    if (r.kind === "variable") continue;
+    const parent = r.kind === "variation" ? parents.get(r.parentId ?? -1) ?? null : null;
+    if (r.kind === "variation" && !parent) continue;
+    const p = payloadOf(r, parent, cfg, enrich);
+    if (typeof p === "string") continue;
+    const base = decide(p, { ...spec, rules: [] }, cfg, managed);
+    if (typeof base === "string") continue; // filtrelerde elendi
+    eligible++;
+    const ev = evalItemOf(p, base, managed.has(p.wooId));
+    for (const rule of spec.rules) if (matches(ev, rule.conditions, rule.logic)) counts.set(rule.id, (counts.get(rule.id) ?? 0) + 1);
+  }
+  return { eligible, rules: spec.rules.map((r) => ({ id: r.id, matched: counts.get(r.id) ?? 0 })) };
 }

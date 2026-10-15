@@ -9,7 +9,7 @@ import {
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueSiteFeed } from "@/lib/siteFeeds/queue";
 import { loadFeedContext, specOf } from "@/lib/siteFeeds/sync";
-import { buildPlatformFeed } from "@/lib/siteFeeds/build";
+import { buildPlatformFeed, ruleStats } from "@/lib/siteFeeds/build";
 import {
   DEFAULT_FILTERS, FEED_PLATFORMS, sanitizeFilters, sanitizeRules, sanitizeSettings,
   type FeedFilters, type FeedPlatform, type FeedRule, type FeedSettings,
@@ -124,4 +124,16 @@ export async function listFeedHitsAction(feedId: string, q: { pageIndex: number;
 }
 export async function summarizeFeedHitsAction(feedId: string, range: string) {
   return summarizePlatformFeedHits(await tid(), feedId, sinceOf(range));
+}
+
+/** Kural sayaçları: taslak filtre/kurallarla, filtrelerden geçen ürünlerin kaçı her kurala uyuyor. */
+export async function ruleStatsAction(id: string, draft: { settings: FeedSettings; filters: FeedFilters; rules: FeedRule[] }): Promise<R<{ eligible: number; rules: { id: string; matched: number }[] }>> {
+  const t = await tid();
+  const f = await getPlatformFeed(t, id);
+  if (!f) return { ok: false, error: "Feed bulunamadı." };
+  const { rows, enrich, cfg } = await loadFeedContext(t, f.channelId);
+  // Kimlikler korunmalı (sanitize boş id'ye sıra numarası verir) → istemcinin id'leriyle eşle.
+  const spec = specOf({ platform: f.platform, settings: draft.settings, filters: draft.filters, rules: draft.rules });
+  const out = ruleStats(rows, cfg, spec, enrich);
+  return { ok: true, eligible: out.eligible, rules: out.rules };
 }

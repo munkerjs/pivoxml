@@ -149,7 +149,7 @@ export async function loadFeedContext(tid: string, channelId: string) {
   const { ch } = await context(tid, channelId);
   const feed = await ensureSiteFeed(tid, channelId);
   const rows = (await listSiteProducts(tid, channelId)) as SiteProductRow[];
-  const enrich = new Map((await listSiteFeedEnrichment(tid, channelId)).map((e) => [e.wooId, { brand: e.brand, gtin: validGtin(e.barcode) }]));
+  const enrich = new Map((await listSiteFeedEnrichment(tid, channelId)).map((e) => [e.wooId, { brand: e.brand, gtin: validGtin(e.barcode), orderStep: e.orderIncrement, weight: e.weight }]));
   const threshold = Number(ch.settings?.freeShipping?.threshold ?? 0);
   const cfg = { siteName: ch.name, siteUrl: ch.storeUrl, pricesTaxInclusive: ch.pricesTaxInclusive, taxRates: feed.settings.taxRates ?? {}, siteFreeShippingMin: threshold > 0 ? threshold : 0, currency: "TRY" };
   return { rows, enrich, cfg };

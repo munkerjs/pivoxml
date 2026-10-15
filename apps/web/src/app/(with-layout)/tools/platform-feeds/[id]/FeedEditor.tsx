@@ -22,7 +22,7 @@ import {
   type FeedCondition, type FeedFilters, type FeedRule, type FeedSettings,
 } from "@/lib/siteFeeds/platform";
 import {
-  savePlatformFeedAction, previewPlatformFeedAction, runPlatformFeedAction, regeneratePlatformFeedTokenAction, getSiteFacetsAction,
+  savePlatformFeedAction, previewPlatformFeedAction, runPlatformFeedAction, regeneratePlatformFeedTokenAction, getSiteFacetsAction, ruleStatsAction,
   type PreviewResult,
 } from "../actions";
 import { registerFeedWebhooksAction } from "../../../channels/[id]/feedActions";
@@ -49,6 +49,9 @@ const RULE_PRESETS: { label: string; rule: Omit<FeedRule, "id"> }[] = [
   { label: "Başlığı “Marka + Ad” yap", rule: { name: "Başlıkta marka", enabled: true, logic: "and", conditions: [{ field: "brand", operator: "not_empty", value: "" }], action: { type: "set_field", target: "title", value: "{marka} {ad}" } } },
   { label: "Tüm fiyatları %5 artır", rule: { name: "Komisyon payı", enabled: true, logic: "and", conditions: [], action: { type: "price_percent", value: "5" } } },
   { label: "Pahalı ürünlere özel etiket", rule: { name: "Yüksek fiyat etiketi", enabled: true, logic: "and", conditions: [{ field: "price", operator: "gte", value: "1000" }], action: { type: "set_field", target: "custom_label_0", value: "yuksek-fiyat" } } },
+  { label: "Adet artışı 1'den fazla olanları ekleme", rule: { name: "Çoklu adet satılanlar", enabled: true, logic: "and", conditions: [{ field: "order_step", operator: "gt", value: "1" }], action: { type: "skip", value: "" } } },
+  { label: "Ağırlığı 1 kg'dan fazla olanları ekleme", rule: { name: "Ağır ürünler", enabled: true, logic: "and", conditions: [{ field: "weight", operator: "gt", value: "1" }], action: { type: "skip", value: "" } } },
+  { label: "Çoklu adette paket fiyatı gönder", rule: { name: "Paket fiyatı", enabled: true, logic: "and", conditions: [{ field: "order_step", operator: "gt", value: "1" }], action: { type: "price_times_step", value: "" } } },
   { label: "Stok adedini en fazla 50 göster", rule: { name: "Stok sınırı", enabled: true, logic: "and", conditions: [], action: { type: "cap_stock", value: "50" } } },
 ];
 
@@ -157,7 +160,7 @@ export function FeedEditor({ feed, mirror }: { feed: FeedProp; mirror: MirrorPro
           <TabsTrigger value="hits">Erişim Günlüğü</TabsTrigger>
         </TabsList>
         <TabsContent value="filters"><FiltersPanel channelId={feed.channelId} f={filters} up={upF} /></TabsContent>
-        <TabsContent value="rules"><RulesPanel rules={rules} upRules={upRules} /></TabsContent>
+        <TabsContent value="rules"><RulesPanel feedId={feed.id} rules={rules} upRules={upRules} filters={filters} settings={settings} /></TabsContent>
         <TabsContent value="settings"><SettingsPanel s={settings} up={upS} isGoogle={isGoogle} /></TabsContent>
         <TabsContent value="preview"><PreviewPanel feedId={feed.id} draft={{ settings, filters, rules }} /></TabsContent>
         <TabsContent value="log"><ChangeLog feedId={feed.id} /></TabsContent>
@@ -337,7 +340,24 @@ function ConditionsEditor({ conds, logic, onChange, emptyText = "Koşul yok — 
 }
 
 // ── Kurallar ───────────────────────────────────────────────────────────────────
-function RulesPanel({ rules, upRules }: { rules: FeedRule[]; upRules: (fn: (r: FeedRule[]) => FeedRule[]) => void }) {
+function RulesPanel({ feedId, rules, upRules, filters, settings }: { feedId: string; rules: FeedRule[]; upRules: (fn: (r: FeedRule[]) => FeedRule[]) => void; filters: FeedFilters; settings: FeedSettings }) {
+  // Kural sayaçları: değişiklikten 1 sn sonra (taslakla) yeniden say.
+  const [stats, setStats] = React.useState<{ eligible: number; byId: Record<string, number> } | null>(null);
+  const [counting, setCounting] = React.useState(false);
+  const key = JSON.stringify({ rules: rules.map((r) => ({ id: r.id, logic: r.logic, conditions: r.conditions })), filters, settings });
+  React.useEffect(() => {
+    if (!rules.length) { setStats(null); return; }
+    let live = true;
+    const t = setTimeout(async () => {
+      setCounting(true);
+      try {
+        const r = await ruleStatsAction(feedId, { settings, filters, rules });
+        if (live && r.ok) setStats({ eligible: r.eligible, byId: Object.fromEntries(r.rules.map((x) => [x.id, x.matched])) });
+      } catch { /* sayaç opsiyonel */ } finally { if (live) setCounting(false); }
+    }, 1000);
+    return () => { live = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, feedId]);
   const set = (id: string, p: Partial<FeedRule>) => upRules((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const move = (i: number, d: -1 | 1) => upRules((rs) => { const n = [...rs]; const j = i + d; if (j < 0 || j >= n.length) return rs; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const add = (r?: Omit<FeedRule, "id">) => upRules((rs) => [...rs, { id: rid(), ...(r ?? { name: `Kural ${rs.length + 1}`, enabled: true, logic: "and", conditions: [], action: { type: "skip", value: "" } }) }]);
@@ -345,7 +365,9 @@ function RulesPanel({ rules, upRules }: { rules: FeedRule[]; upRules: (fn: (r: F
     <div className="space-y-3">
       <Card><CardContent className="space-y-2 pt-5 text-xs text-muted-foreground">
         <p>Kurallar filtrelerden geçen ürünlere <b>yukarıdan aşağı sırayla</b> uygulanır (XML Kuralları gibi: koşul → eylem). Koşulsuz kural tüm ürünlere uygulanır.
-          Değerlerde <code>{"{ad}"}</code> <code>{"{marka}"}</code> <code>{"{sku}"}</code> <code>{"{kategori}"}</code> <code>{"{fiyat}"}</code> kullanılabilir.</p>
+          Değerlerde <code>{"{ad}"}</code> <code>{"{marka}"}</code> <code>{"{sku}"}</code> <code>{"{kategori}"}</code> <code>{"{fiyat}"}</code> <code>{"{adet}"}</code> kullanılabilir.
+          “Adet artış miktarı” ve “Ağırlık” pivoxml ürün kartından gelir (pivoxml'de olmayan site ürünlerinde boştur, sayısal koşula uymaz).</p>
+        {rules.length > 0 && <p className="text-foreground">{stats ? <>Filtrelerden geçen ürün: <b className="tabular-nums">{stats.eligible.toLocaleString("tr-TR")}</b> — her kuralın altında kaç ürünün koşula uyduğu görünür (kaydetmeden, anlık).</> : counting ? "Sayılıyor…" : null}</p>}
         <div className="flex flex-wrap gap-1.5">
           <span className="py-1">Hazır kalıplar:</span>
           {RULE_PRESETS.map((p) => <Button key={p.label} type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => add(p.rule)}><Plus className="size-3" /> {p.label}</Button>)}
@@ -363,6 +385,14 @@ function RulesPanel({ rules, upRules }: { rules: FeedRule[]; upRules: (fn: (r: F
               <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => upRules((rs) => rs.filter((x) => x.id !== r.id))}><Trash2 className="size-4" /></Button>
             </div>
           </div>
+          {stats && stats.byId[r.id] !== undefined && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5">Uyan: <b className="tabular-nums">{stats.byId[r.id].toLocaleString("tr-TR")}</b></span>
+              <span className="rounded-full border px-2 py-0.5 text-muted-foreground">Uymayan: <b className="tabular-nums">{(stats.eligible - stats.byId[r.id]).toLocaleString("tr-TR")}</b></span>
+              {r.action.type === "skip" && r.enabled && <span className="text-muted-foreground">→ {stats.byId[r.id].toLocaleString("tr-TR")} ürün feed'e eklenmeyecek</span>}
+              {counting && <Loader2 className="size-3 animate-spin text-muted-foreground" />}
+            </div>
+          )}
           <div className="space-y-1"><p className="text-xs font-medium">Koşullar</p>
             <ConditionsEditor conds={r.conditions} logic={r.logic} onChange={(conditions, logic) => set(r.id, { conditions, logic })} emptyText="Koşul yok — kural tüm ürünlere uygulanır." /></div>
           <div className="space-y-1"><p className="text-xs font-medium">Eylem</p>
@@ -375,7 +405,7 @@ function RulesPanel({ rules, upRules }: { rules: FeedRule[]; upRules: (fn: (r: F
                   {FEED_SET_TARGETS.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}
                 </select>
               )}
-              {r.action.type !== "skip" && (
+              {r.action.type !== "skip" && r.action.type !== "price_times_step" && (
                 <Input className={r.action.type === "set_field" ? "" : "sm:col-span-2"} value={r.action.value ?? ""} onChange={(e) => set(r.id, { action: { ...r.action, value: e.target.value } })}
                   placeholder={actionPlaceholder(r.action.type)} />
               )}
