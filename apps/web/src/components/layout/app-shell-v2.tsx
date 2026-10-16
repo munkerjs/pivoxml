@@ -19,6 +19,7 @@ import type { NavGroup, NavItem } from "@/components/layout/nav-data";
 import { NavProgress } from "./NavProgress";
 import { useShellModel, type AppBrand } from "./app-shell";
 import { switchUi, switchDensity } from "./ui-version";
+import { ShortcutsMenu } from "./ShortcutsMenu";
 
 const COLLAPSE_KEY = "velocity:v2:sidebar-collapsed";
 const OPEN_KEY = "velocity:v2:sidebar-open";
@@ -87,6 +88,8 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
         </button>
         <button type="button" onClick={() => setCmdOpen(true)} className="ml-auto grid size-8 place-items-center rounded-md text-topbar-muted hover:bg-topbar-hover sm:hidden" aria-label="Ara"><Search className="size-[18px]" /></button>
 
+        {/* Kısayollar: topbar düğme stilinin ([&_button]) dışında — panel içi düğmeler etkilenmesin. */}
+        <ShortcutsMenu portalEnabled={portalEnabled} triggerClassName="text-topbar-muted hover:bg-topbar-hover hover:text-topbar-foreground" />
         <div className="flex items-center gap-1 sm:ml-0 [&_button]:text-topbar-muted [&_button:hover]:bg-topbar-hover [&_button:hover]:text-topbar-foreground [&_a]:text-topbar-muted">
           {m.user?.isPlatformAdmin && (
             <Link href={m.inAdmin ? "/dashboard" : "/admin"} className="hidden h-8 items-center gap-1.5 rounded-md px-2 text-[13px] hover:bg-topbar-hover hover:!text-topbar-foreground md:flex">

@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X, ChevronDown, Sparkles } from "lucide-react";
 import { switchUi } from "./ui-version";
+import { ShortcutsMenu } from "./ShortcutsMenu";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -243,6 +244,8 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
             <Button variant="outline" size="sm" onClick={() => switchUi("v2")} title="Yeni panel tasarımını dene — istediğin zaman geri dönebilirsin">
               <Sparkles className="size-4" /> <span className="hidden lg:inline">Yeni tasarım</span>
             </Button>
+
+            <ShortcutsMenu portalEnabled={portalEnabled} triggerClassName="size-9 text-muted-foreground hover:bg-accent hover:text-accent-foreground" />
 
             <NotificationBell />
 
