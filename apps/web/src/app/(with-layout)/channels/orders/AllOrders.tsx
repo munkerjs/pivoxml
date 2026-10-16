@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChannelIdentity } from "@/components/channels/ChannelIdentity";
 import { toast } from "sonner";
-import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink, Maximize2, Truck, Printer } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink, Maximize2, Truck, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,6 +76,24 @@ const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSt
 type Preset = "today" | "yesterday" | "7" | "30" | "month";
 type RangePreset = Preset | "custom";
 const PRESETS: [Preset, string][] = [["today", "Bugün"], ["yesterday", "Dün"], ["7", "7 Gün"], ["30", "30 Gün"], ["month", "Bu Ay"]];
+/** Kıyas dönemi: aynı uzunlukta bir önceki dönem (Bugün → Dün, 7 gün → önceki 7 gün); "Bu Ay" → geçen ayın aynı günlerine kadar. */
+function previousRange(from: string, to: string, preset: RangePreset): { from: string; to: string; label: string; short: string } | null {
+  if (!from || !to) return null;
+  const d = (s: string) => new Date(s + "T12:00:00");
+  const a = d(from), b = d(to);
+  if (preset === "month") {
+    const pf = new Date(a.getFullYear(), a.getMonth() - 1, 1, 12);
+    const lastDay = new Date(a.getFullYear(), a.getMonth(), 0, 12).getDate();
+    const pt = new Date(a.getFullYear(), a.getMonth() - 1, Math.min(b.getDate(), lastDay), 12);
+    return { from: isoDay(pf), to: isoDay(pt), label: "geçen aya göre", short: "Geçen ay" };
+  }
+  const n = Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1;
+  const pt = new Date(a); pt.setDate(pt.getDate() - 1);
+  const pf = new Date(pt); pf.setDate(pf.getDate() - (n - 1));
+  const label = preset === "today" ? "düne göre" : preset === "yesterday" ? "önceki güne göre" : n > 1 ? `önceki ${n} güne göre` : "önceki güne göre";
+  const short = preset === "today" ? "Dün" : n > 1 ? `Önceki ${n} gün` : "Önceki gün";
+  return { from: isoDay(pf), to: isoDay(pt), label, short };
+}
 function presetRange(p: Preset): { from: string; to: string } {
   const today = new Date(); const from = new Date();
   if (p === "today") return { from: isoDay(today), to: isoDay(today) };
@@ -99,6 +117,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   const [rows, setRows] = useState<OrderPoolRow[]>([]);
   const [total, setTotal] = useState(0);
   const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0 });
+  const [prevStats, setPrevStats] = useState<{ count: number; revenue: number; profit: number } | null>(null);
   const [daily, setDaily] = useState<OrderDailyPoint[]>([]);
   const [chartMetric, setChartMetric] = useState<MetricKey>("revenue");
   const [loading, setLoading] = useState(true);
@@ -138,15 +157,17 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   const load = useCallback(async () => {
     setLoading(true);
     const q = { pageIndex: page, pageSize: PAGE_SIZE, sorting: [{ id: sort.key, desc: sort.desc }], globalFilter: f.search };
-    const [list, st, dy] = await Promise.all([
+    const prev = previousRange(f.from, f.to, rangePreset);
+    const [list, st, dy, pst] = await Promise.all([
       listOrdersAction(q, gridFilters),
       orderStatsAction(gridFilters, f.search),
       showChart ? orderDailyAction(gridFilters, f.search) : Promise.resolve([]),
+      prev ? orderStatsAction({ ...gridFilters, from: prev.from, to: prev.to }, f.search) : Promise.resolve(null),
     ]);
-    setRows(list.rows); setTotal(list.total); setStats(st); if (showChart) setDaily(dy);
+    setRows(list.rows); setTotal(list.total); setStats(st); setPrevStats(pst); if (showChart) setDaily(dy);
     setSelected(new Set());
     setLoading(false);
-  }, [page, sort, f.search, gridFilters, showChart]);
+  }, [page, sort, f.search, gridFilters, showChart, f.from, f.to, rangePreset]);
 
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
@@ -194,32 +215,36 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
 
   const activeCount = (["source", "status", "channelId", "min", "max", "customer", "email", "phone", "taxId", "orderNo", "origin", "onlyProfit"] as (keyof Filters)[]).filter((k) => !!f[k]).length + (f.poolProfit ? 0 : 1);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const cmp = previousRange(f.from, f.to, rangePreset);
 
   return (
     <div className="space-y-3">
+      {/* Tarih aralığı: tek satır (dar ekranda yatay kayar) + kıyas dönemi */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card px-3 py-2">
+        <span className="text-xs font-medium text-muted-foreground">Tarih aralığı</span>
+        <div className="flex max-w-full overflow-x-auto rounded-md border p-0.5 [scrollbar-width:none]" role="radiogroup" aria-label="Hazır tarih aralıkları">
+          {PRESETS.map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={rangePreset === k} onClick={() => applyPreset(k)}
+              className={`shrink-0 whitespace-nowrap rounded px-2.5 py-1 text-xs ${rangePreset === k ? "bg-primary font-medium text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{l}</button>
+          ))}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Input type="date" value={f.from} onChange={(e) => setDate("from", e.target.value)} className="h-8 w-[8.5rem] px-2 text-xs" aria-label="Başlangıç" />
+          <span className="text-muted-foreground">–</span>
+          <Input type="date" value={f.to} onChange={(e) => setDate("to", e.target.value)} className="h-8 w-[8.5rem] px-2 text-xs" aria-label="Bitiş" />
+        </div>
+        {cmp && <span className="text-[11px] text-muted-foreground sm:ml-auto">Kıyas: {fmtRange(cmp.from, cmp.to)}</span>}
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Net Kâr (hazırlanan + kargodaki + tamamlanan)" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
-        <Stat label="Ciro (hazırlanan + kargodaki + tamamlanan)" value={stats.revenue} />
-        <div className="rounded-lg border bg-card px-4 py-3">
-          <div className="text-xs text-muted-foreground">Sipariş Sayısı</div>
-          <div className="text-2xl font-bold tabular-nums">{stats.count.toLocaleString("tr-TR")}</div>
-        </div>
-        <div className="rounded-lg border bg-card px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">Tarih Aralığı</span>
-            <div className="flex flex-wrap justify-end gap-1">
-              {PRESETS.map(([k, l]) => (
-                <button key={k} type="button" onClick={() => applyPreset(k)}
-                  className={`rounded px-1.5 py-0.5 text-xs ${rangePreset === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{l}</button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <Input type="date" value={f.from} onChange={(e) => setDate("from", e.target.value)} className="h-8 px-2 text-xs" />
-            <span className="text-muted-foreground">–</span>
-            <Input type="date" value={f.to} onChange={(e) => setDate("to", e.target.value)} className="h-8 px-2 text-xs" />
-          </div>
-        </div>
+        <Stat label="Net Kâr" value={fmtMoney(stats.profit)} tone={stats.profit < 0 ? "bad" : undefined}
+          cur={stats.profit} prev={prevStats?.profit} cmpLabel={cmp?.short} prevText={prevStats ? fmtMoney(prevStats.profit) : undefined} />
+        <Stat label="Ciro" value={fmtMoney(stats.revenue)} cur={stats.revenue} prev={prevStats?.revenue} cmpLabel={cmp?.short} prevText={prevStats ? fmtMoney(prevStats.revenue) : undefined} />
+        <Stat label="Sipariş Sayısı" value={stats.count.toLocaleString("tr-TR")} cur={stats.count} prev={prevStats?.count} cmpLabel={cmp?.short} prevText={prevStats ? prevStats.count.toLocaleString("tr-TR") : undefined} />
+        <Stat label="Kâr Marjı" value={stats.revenue > 0 ? `%${((stats.profit / stats.revenue) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : "—"}
+          tone={stats.profit < 0 ? "bad" : undefined}
+          points={stats.revenue > 0 && prevStats && prevStats.revenue > 0 ? (stats.profit / stats.revenue - prevStats.profit / prevStats.revenue) * 100 : undefined}
+          cmpLabel={cmp?.short} prevText={prevStats && prevStats.revenue > 0 ? `%${((prevStats.profit / prevStats.revenue) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : undefined} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -414,7 +439,6 @@ function OrdersChart({ daily, metric, onMetric }: { daily: OrderDailyPoint[]; me
     <div className="rounded-xl border bg-card p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4" style={{ color: m.color }} /> Günlük {m.label}
-          {(metric === "revenue" || metric === "profit" || metric === "orders") && <span className="text-xs font-normal text-muted-foreground">(hazırlanan + kargodaki + tamamlanan)</span>}
         </h3>
         <div className="flex flex-wrap gap-1">
           {METRICS.map((opt) => (
@@ -465,12 +489,39 @@ function OrdersChart({ daily, metric, onMetric }: { daily: OrderDailyPoint[]; me
   );
 }
 
-function Stat({ label, value, tone, muted }: { label: string; value: number; tone?: "good" | "bad"; muted?: boolean }) {
-  const cls = muted ? "text-muted-foreground" : tone === "bad" ? "text-destructive" : tone === "good" ? "text-emerald-600" : "";
+const fmtRange = (a: string, b: string) => {
+  const o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+  const x = new Date(a + "T12:00:00").toLocaleDateString("tr-TR", o), y = new Date(b + "T12:00:00").toLocaleDateString("tr-TR", o);
+  return a === b ? x : `${x} – ${y}`;
+};
+/** Özet kartı: değer + önceki döneme göre ▲/▼ (yüzde ya da marjda puan) + önceki değer. Ciro/kâr = hazırlanan + kargodaki + tamamlanan. */
+function Stat({ label, value, tone, cur, prev, points, cmpLabel, prevText }: {
+  label: string; value: string; tone?: "bad"; cur?: number; prev?: number; points?: number; cmpLabel?: string; prevText?: string;
+}) {
+  let delta: { text: string; up: boolean } | null = null;
+  if (points != null && Number.isFinite(points) && Math.abs(points) >= 0.05) {
+    delta = { text: `${points > 0 ? "+" : "−"}${Math.abs(points).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} puan`, up: points > 0 };
+  } else if (cur != null && prev != null) {
+    if (prev === 0) { if (cur !== 0) delta = { text: "yeni", up: cur > 0 }; }
+    else {
+      const pct = ((cur - prev) / Math.abs(prev)) * 100;
+      if (Math.abs(pct) >= 0.5) delta = { text: `${pct > 0 ? "+" : "−"}%${Math.abs(pct).toLocaleString("tr-TR", { maximumFractionDigits: pct > -10 && pct < 10 ? 1 : 0 })}`, up: pct > 0 };
+      else delta = { text: "değişmedi", up: true };
+    }
+  }
   return (
     <div className="rounded-lg border bg-card px-4 py-3">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-2xl font-bold tabular-nums ${cls}`}>{tone && !muted && value > 0 ? "+" : ""}{fmtMoney(value)}</div>
+      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <span className={`text-2xl font-bold tabular-nums ${tone === "bad" ? "text-destructive" : ""}`}>{value}</span>
+        {delta && (
+          <span className={`inline-flex items-center gap-0.5 text-sm font-semibold tabular-nums ${delta.text === "değişmedi" ? "text-muted-foreground" : delta.up ? "text-emerald-600" : "text-destructive"}`}
+            title={cmpLabel ? `Önceki dönem: ${prevText ?? "—"}` : undefined}>
+            {delta.text !== "değişmedi" && (delta.up ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />)}{delta.text}
+          </span>
+        )}
+      </div>
+      {cmpLabel && prevText != null && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{cmpLabel}: {prevText}</div>}
     </div>
   );
 }
