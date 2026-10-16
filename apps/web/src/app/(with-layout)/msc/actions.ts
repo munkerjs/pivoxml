@@ -282,7 +282,7 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
     : "";
 
   try {
-    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}${extraBlock}${linkBlock}`, useAnalysis ? 3600 : 2800);
+    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}${extraBlock}${linkBlock}`, useAnalysis ? 3600 : 2800, { feature: "product-content" });
     const c = extractJson<Partial<MscAiContent> & { dimensions?: { weight?: string; en?: string; boy?: string; yukseklik?: string } }>(raw);
     const dim = c.dimensions ?? {};
     const content: MscAiContent = {

@@ -216,5 +216,5 @@ export * from "./growth";
 export * from "./site-feeds";
 export * from "./msc-temp-changes";
 export * from "./dashboard-overview";
-export { listAiConnections, saveAiConnection, deleteAiConnection, getAiConnectionSecret, getAiRouting, saveAiRouting, resolveAiRoute, sanitizeRouting, AI_GROUPS } from "./tenant-ai-connections";
+export { listAiConnections, saveAiConnection, deleteAiConnection, getAiConnectionSecret, getAiRouting, saveAiRouting, resolveAiRoute, sanitizeRouting, implicitRoute, AI_GROUPS } from "./tenant-ai-connections";
 export type { AiGroup, AiRouteStep, AiRouting, AiConnModel, AiConnectionView, AiConnectionInput } from "./tenant-ai-connections";

@@ -129,7 +129,9 @@ async function generateOnce(cfg: ActiveAiConfig, system: string, user: string, m
     const headers: Record<string, string> = { Authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json" };
     if (cfg.vendor === "openrouter") { headers["HTTP-Referer"] = "https://pivoxml.com"; headers["X-Title"] = "PivoXML"; }
     const content = opts?.images?.length ? [...opts.images.map(i => ({ type: "image_url", image_url: { url: `data:${i.mimeType};base64,${i.base64}` } })), { type: "text", text: user }] : user;
-    const body = (json: boolean) => JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, temperature: 0.4, messages: [{ role: "system", content: system }, { role: "user", content }], ...(json ? { response_format: { type: "json_object" } } : {}) });
+    // Bütçesiz çağrıda geniş çıktı payı: düşünen modeller (Gemini 2.5 Flash, gpt-oss…) düşünme token'ını da bu sınırdan harcar.
+    const maxOut = opts?.strict ? maxTokens : Math.max(maxTokens, 8192);
+    const body = (json: boolean) => JSON.stringify({ model: cfg.modelId, max_tokens: maxOut, temperature: 0.4, messages: [{ role: "system", content: system }, { role: "user", content }], ...(json ? { response_format: { type: "json_object" } } : {}) });
     const url = `${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`;
     let res = await callApi(name, url, { method: "POST", headers, body: body(opts?.json !== false) });
     // Bazı modeller JSON modunu desteklemez → bir kez JSON modu olmadan dene (çıktıdan JSON yine ayıklanır).

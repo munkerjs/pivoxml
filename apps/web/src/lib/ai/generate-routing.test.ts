@@ -72,3 +72,15 @@ it("OpenAI uyumlu yanıttaki <think> bloğu atılır, JSON modu desteklenmezse J
   expect(await generateText(paid, "s", "u", 50, { feature: "category-tree" })).toBe('{"ok":true}');
   expect(n).toBe(2);
 });
+
+it("kayıtlı sıra yokken otomatik sıra: ücretsizler önce, sağlayıcı önceliğiyle; kapalı/anahtarsız atlanır", async () => {
+  const { implicitRoute } = await vi.importActual<typeof import("@velocity/db")>("@velocity/db");
+  const conns = [
+    { id: "x", preset: "deepseek", enabled: true, apiKeyEnc: "e", models: [{ id: "deepseek-chat", inputUsd: 0.28, outputUsd: 0.42 }] },
+    { id: "g", preset: "groq", enabled: true, apiKeyEnc: "e", models: [{ id: "gpt-oss", inputUsd: 0, outputUsd: 0 }] },
+    { id: "o", preset: "google", enabled: true, apiKeyEnc: "e", models: [{ id: "flash", inputUsd: 0, outputUsd: 0 }, { id: "lite", inputUsd: 0, outputUsd: 0 }] },
+    { id: "off", preset: "cerebras", enabled: false, apiKeyEnc: "e", models: [{ id: "q" }] },
+    { id: "nokey", preset: "cerebras", enabled: true, apiKeyEnc: null, models: [{ id: "q" }] },
+  ];
+  expect(implicitRoute(conns)).toEqual([{ ref: "o", model: "flash" }, { ref: "o", model: "lite" }, { ref: "g", model: "gpt-oss" }, { ref: "x", model: "deepseek-chat" }]);
+});

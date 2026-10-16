@@ -46,6 +46,10 @@ export function ProvidersTab() {
     ...data.builtin.map((b) => ({ ref: b.ref, model: b.modelId, label: `${b.label} (Entegrasyonlar anahtarı)`, free: false, vendor: b.provider, rank: 50, price: `${usd(b.inputUsd)} / ${usd(b.outputUsd)}` })),
   ];
   const optOf = (s: AiRouteStep) => options.find((o) => o.ref === s.ref && o.model === s.model);
+  // Kayıtlı sıra yoksa sunucunun kullandığı otomatik sıra (ücretsizler önde, sağlayıcı önceliğiyle) — db implicitRoute ile aynı mantık.
+  const implicit: AiRouteStep[] = options.filter((o) => !o.ref.startsWith("builtin:"))
+    .map((o, i) => ({ o, i })).sort((a, b) => Number(b.o.free) - Number(a.o.free) || a.o.rank - b.o.rank || a.i - b.i)
+    .slice(0, 8).map(({ o }) => ({ ref: o.ref, model: o.model }));
   const setGroup = (g: keyof AiRouting, steps: AiRouteStep[]) => { setRouting((r) => ({ ...r, [g]: steps })); setDirty(true); };
 
   /** Önerilen rota: ücretsizler kaliteye göre önde, her sağlayıcıdan en iyi model; ücretli yedek (en ucuz) en sonda. */
@@ -143,7 +147,7 @@ export function ProvidersTab() {
         {dirty && <p className="text-xs font-medium text-[var(--sev-warning-fg)]">Kaydedilmemiş değişiklik var.</p>}
         <div className="grid gap-3 xl:grid-cols-3">
           {AI_GROUP_META.map((g) => <GroupCard key={g.key} title={g.title} desc={g.desc} group={g.key} steps={routing[g.key] ?? []} options={options} optOf={optOf}
-            onChange={(s) => setGroup(g.key, s)} dirty={dirty} />)}
+            onChange={(s) => setGroup(g.key, s)} dirty={dirty} implicit={implicit} />)}
         </div>
         <p className="text-[11px] text-muted-foreground">Pivo Asistan ve Pazarlama Asistanı bütçe takibi nedeniyle Entegrasyonlar'daki aktif modeli kullanmaya devam eder. Rota boşsa da aktif model kullanılır.</p>
       </section>
@@ -155,9 +159,9 @@ export function ProvidersTab() {
   );
 }
 
-function GroupCard({ title, desc, group, steps, options, optOf, onChange, dirty }: {
+function GroupCard({ title, desc, group, steps, options, optOf, onChange, dirty, implicit }: {
   title: string; desc: string; group: "seo" | "content" | "analysis"; steps: AiRouteStep[]; options: Opt[]; optOf: (s: AiRouteStep) => Opt | undefined;
-  onChange: (s: AiRouteStep[]) => void; dirty: boolean;
+  onChange: (s: AiRouteStep[]) => void; dirty: boolean; implicit: AiRouteStep[];
 }) {
   const [add, setAdd] = React.useState("");
   const [test, setTest] = React.useState<{ label: string; ok: boolean; ms?: number; error?: string }[] | null>(null);
@@ -184,7 +188,14 @@ function GroupCard({ title, desc, group, steps, options, optOf, onChange, dirty 
             </li>
           );
         })}
-        {!steps.length && <li className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">Rota yok — Entegrasyonlar'daki aktif model kullanılır.</li>}
+        {!steps.length && (implicit.length ? (
+          <li className="rounded-lg border border-dashed px-3 py-2.5 text-xs">
+            <div className="mb-1 font-medium">Otomatik sıra kullanılıyor</div>
+            <ol className="space-y-0.5 text-muted-foreground">{implicit.map((s, i) => <li key={`${s.ref}${s.model}`}>{i + 1}. {optOf(s)?.label ?? s.model}{optOf(s)?.free ? " · ücretsiz" : ""}</li>)}
+              <li>{implicit.length + 1}. Entegrasyonlar'daki aktif model (yedek)</li></ol>
+            <button type="button" className="mt-1.5 font-medium text-[var(--link)] hover:underline" onClick={() => onChange(implicit)}>Bu sırayı düzenle</button>
+          </li>
+        ) : <li className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">Bağlı sağlayıcı yok — Entegrasyonlar'daki aktif model kullanılır.</li>)}
       </ol>
       <div className="mt-2 flex gap-1.5">
         <select value={add} onChange={(e) => setAdd(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-xs" aria-label="Rotaya model ekle">

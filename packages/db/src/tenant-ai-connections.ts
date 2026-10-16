@@ -102,14 +102,28 @@ export async function saveAiRouting(tenantId: string, routing: AiRouting): Promi
   });
 }
 
+// Kayıtlı sıra yoksa kullanılan otomatik sıra için sağlayıcı önceliği (apps/web lib/ai/providerPresets.ts rank ile aynı).
+const PRESET_RANK: Record<string, number> = { google: 1, cerebras: 2, groq: 3, openrouter: 4, mistral: 5, github: 6, opencode: 7, xai: 8, deepseek: 9 };
+/** Kayıtlı rota yokken: açık bağlantıların modelleri — önce ücretsizler (sağlayıcı önceliğiyle), sonra ücretliler. */
+export function implicitRoute(conns: { id: string; preset: string; enabled: boolean; apiKeyEnc: string | null; models: unknown }[]): AiRouteStep[] {
+  const steps: (AiRouteStep & { free: boolean; rank: number; pos: number })[] = [];
+  for (const c of conns) {
+    if (!c.enabled || !c.apiKeyEnc) continue;
+    cleanModels(c.models).forEach((m, pos) => steps.push({ ref: c.id, model: m.id, free: !(m.inputUsd || m.outputUsd), rank: PRESET_RANK[c.preset] ?? 20, pos }));
+  }
+  return steps.sort((a, b) => Number(b.free) - Number(a.free) || a.rank - b.rank || a.pos - b.pos).slice(0, 8).map(({ ref, model }) => ({ ref, model }));
+}
+
 /** Bir görev grubunun yönlendirmesini çalıştırılabilir yapılandırmalara çevirir (anahtarı olmayan / kapalı adımlar atlanır).
  *  Her adım fiyatını taşır (bağlantı modelinde girilen, yerleşikte katalog fiyatı) → maliyet ve ücretsiz tespiti doğru olur. */
 export async function resolveAiRoute(tenantId: string, group: AiGroup): Promise<ActiveAiConfig[]> {
   return withTenant(tenantId, async (tx) => {
     const [s] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId));
-    const steps = sanitizeRouting(s?.routing)[group] ?? [];
-    if (!steps.length) return [];
     const conns = await tx.select().from(schema.tenantAiConnections).where(eq(schema.tenantAiConnections.enabled, true));
+    // Kayıtlı sıra yoksa bağlı modeller otomatik sırayla (ücretsizler önde) — bağlantı eklemek tek başına yeterli olsun.
+    const saved = sanitizeRouting(s?.routing)[group] ?? [];
+    const steps = saved.length ? saved : implicitRoute(conns);
+    if (!steps.length) return [];
     const out: ActiveAiConfig[] = [];
     for (const st of steps) {
       if (st.ref.startsWith("builtin:")) {
