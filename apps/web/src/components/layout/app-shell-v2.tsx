@@ -233,15 +233,18 @@ function SideNav({ groups, activeHref, counts, collapsed, onExpand }: {
             </Link>
           );
           const isOpen = open.has(g.label);
+          const hasActive = g.items.some((i) => i.href === activeHref);
           return (
-            <div key={g.label} className="pt-1">
+            <div key={g.label}>
               <button type="button" onClick={() => toggle(g.label)} aria-expanded={isOpen}
-                className="flex h-[26px] w-full items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold tracking-wide text-sidebar-foreground/60 uppercase hover:text-sidebar-foreground">
-                <ChevronDown className={cn("size-3 transition-transform", !isOpen && "-rotate-90")} />
-                <span className="truncate">{g.label}</span>
+                className={cn("flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-[13px] font-medium transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
+                  hasActive && !isOpen ? "text-sidebar-foreground" : "text-sidebar-foreground/85")}>
+                <GIcon className={cn("size-4 shrink-0", hasActive ? "text-brand" : "opacity-80")} />
+                <span className="flex-1 truncate text-left">{g.label}</span>
+                <ChevronDown className={cn("size-3.5 shrink-0 opacity-60 transition-transform", !isOpen && "-rotate-90")} />
               </button>
               {isOpen && (
-                <div className="space-y-0.5 pl-2">
+                <div className="mt-0.5 mb-1 ml-[15px] space-y-0.5 border-l border-sidebar-border pl-2">
                   {g.items.map((i) => {
                     const Icon = i.icon;
                     return (
