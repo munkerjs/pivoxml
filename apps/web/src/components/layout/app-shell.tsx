@@ -4,7 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X, ChevronDown } from "lucide-react";
+import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X, ChevronDown, Sparkles } from "lucide-react";
+import { switchUi } from "./ui-version";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,20 +22,20 @@ import { PENDING_CHANGED_EVENT } from "@/lib/pendingBadge";
 import { NavProgress } from "./NavProgress";
 
 /** href'in pathname ile eşleşme uzunluğu (yol sınırında); -1 = eşleşmiyor. Kök linkler yalnız tam eşleşir. */
-function matchLen(pathname: string, href: string): number {
+export function matchLen(pathname: string, href: string): number {
   if (href === "/dashboard" || href === "/admin") return pathname === href ? href.length : -1;
   if (pathname === href || pathname.startsWith(href + "/")) return href.length;
   return -1;
 }
 
 /** Verilen href'ler içinde pathname'e en iyi (en uzun) eşleşen — yalnız o link aktif olur. */
-function bestMatchHref(pathname: string, hrefs: string[]): string | null {
+export function bestMatchHref(pathname: string, hrefs: string[]): string | null {
   let best: string | null = null, bestLen = -1;
   for (const h of hrefs) { const l = matchLen(pathname, h); if (l > bestLen) { bestLen = l; best = h; } }
   return best;
 }
 
-function NavBadge({ count }: { count: number }) {
+export function NavBadge({ count }: { count: number }) {
   // 100'ün üstünde sayaç menüde taşıyordu (otomatik işleme alma binlerce ürün getirebiliyor) → "100+" ile kırp.
   return <Badge variant={count === 0 ? "success" : "secondary"} className="ml-auto shrink-0 tabular-nums">{count > 100 ? "100+" : count}</Badge>;
 }
@@ -118,11 +119,11 @@ function NavAccordion({ groups, pathname, onNavigate, activeHrefOverride, navCou
 
 export interface AppBrand { name: string; logoUrl: string | null }
 
-export function AppShell({ children, navCounts, brand, portalEnabled }: { children: React.ReactNode; navCounts?: Record<string, number>; brand?: AppBrand; portalEnabled?: boolean }) {
+/** v1 + v2 kabuklarının ortak modeli: menü grupları, aktif öğe, başlık, rozet sayaçları, kullanıcı. */
+export function useShellModel({ navCounts, brand, portalEnabled }: { navCounts?: Record<string, number>; brand?: AppBrand; portalEnabled?: boolean }) {
   const brandName = brand?.name || "Velocity";
   const pathname = usePathname() ?? "";
   const { data } = useSession();
-  const [mobileOpen, setMobileOpen] = React.useState(false);
 
   // İşlem Bekleyenler rozeti: ilk değer sunucudan; rota değiştikçe (ör. ürün işleyip
   // ayrıldıktan sonra) tazelenir ki takılı kalmasın.
@@ -170,6 +171,12 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
   const email = user?.email ?? "";
   const role = user?.memberships?.[0]?.role ?? "";
   const initials = (email[0] ?? "V").toUpperCase();
+  return { brandName, pathname, user, inAdmin, groups, activeOverride, activeHref, activeItem, title, counts, email, role, initials };
+}
+
+export function AppShell({ children, navCounts, brand, portalEnabled }: { children: React.ReactNode; navCounts?: Record<string, number>; brand?: AppBrand; portalEnabled?: boolean; density?: "compact" | "comfortable" }) {
+  const { brandName, pathname, user, inAdmin, groups, activeOverride, title, counts, email, role, initials } = useShellModel({ navCounts, brand, portalEnabled });
+  const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const SidebarBody = (
     <div className="flex h-full flex-col">
@@ -232,6 +239,10 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
                 </Link>
               </Button>
             )}
+
+            <Button variant="outline" size="sm" onClick={() => switchUi("v2")} title="Yeni panel tasarımını dene — istediğin zaman geri dönebilirsin">
+              <Sparkles className="size-4" /> <span className="hidden lg:inline">Yeni tasarım</span>
+            </Button>
 
             <NotificationBell />
 

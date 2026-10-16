@@ -4,7 +4,9 @@ import { listMasterStockCardsPage, getPlatformSettings, getTenantPortalAccess } 
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { getTenantSubscriptionState } from "@/lib/subscription";
+import { cookies } from "next/headers";
 import { AppShell } from "@/components/layout/app-shell";
+import { AppShellV2 } from "@/components/layout/app-shell-v2";
 import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
 import { resolveOnboarding } from "@/lib/onboarding";
@@ -47,8 +49,12 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
   // Marka: sidebar'da logo (varsa) yoksa site adı; sekme başlığı da "Sayfa | SiteAdı" olur.
   const s = await getPlatformSettings().catch(() => null);
   const brand = { name: s?.siteName || "Velocity", logoUrl: s?.logoUrl ?? null };
+  // Tasarım sürümü: v2 (PivoSEO deseni) cookie ile seçilir; sayfalar iki kabukta da aynı.
+  const ck = await cookies();
+  const Shell = ck.get("ui_version")?.value === "v2" ? AppShellV2 : AppShell;
+  const density = ck.get("ui_density")?.value === "comfortable" ? "comfortable" as const : "compact" as const;
   return (
-    <AppShell navCounts={{ "/msc": pending }} brand={brand} portalEnabled={portalEnabled}>
+    <Shell navCounts={{ "/msc": pending }} brand={brand} portalEnabled={portalEnabled} density={density}>
       <ActivityPing />
       {impersonatedBy && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
@@ -65,6 +71,6 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
         </div>
       )}
       {children}
-    </AppShell>
+    </Shell>
   );
 }

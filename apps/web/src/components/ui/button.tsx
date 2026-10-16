@@ -8,7 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-xs hover:bg-primary/90",
+        default: "bg-cta text-cta-foreground shadow-xs hover:bg-(--cta-hover)",
         destructive:
           "bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20",
         outline:
@@ -18,10 +18,10 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        sm: "h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
+        default: "h-(--btn-h) px-(--btn-px) py-2 has-[>svg]:px-[calc(var(--btn-px)*0.75)]",
+        sm: "h-(--btn-h-sm) rounded-md gap-1.5 px-[calc(var(--btn-px)*0.75)] has-[>svg]:px-2.5",
+        lg: "h-(--btn-h-lg) rounded-md px-[calc(var(--btn-px)*1.5)] has-[>svg]:px-4",
+        icon: "size-(--btn-h)",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

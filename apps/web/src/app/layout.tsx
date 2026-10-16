@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import ClientProviders from "@/components/ClientProviders";
 import { ThemeStyle } from "@/components/ThemeStyle";
 import { WhatsAppBubble } from "@/components/WhatsAppBubble";
+import { cookies } from "next/headers";
 import { getCachedSettings } from "@/lib/settings-cache";
 import "./globals.css";
 
@@ -54,9 +55,13 @@ export async function generateMetadata(): Promise<Metadata> {
 // DB'ye bağlanan statik prerender'ı kapatıyoruz (bağlantı tükenmesini önler).
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Panel tasarım sürümü (cookie): v2 tokenları yalnız v2 kabuğu monte edilince devreye girer (ui-v2.css).
+  const ck = await cookies();
+  const v2 = ck.get("ui_version")?.value === "v2";
+  const comfortable = ck.get("ui_density")?.value === "comfortable";
   return (
-    <html lang="tr" suppressHydrationWarning>
+    <html lang="tr" suppressHydrationWarning data-ui={v2 ? "v2" : undefined} data-density={v2 && comfortable ? "comfortable" : undefined}>
       <body className={`${inter.className} antialiased`}>
         <ThemeStyle />
         <ClientProviders>{children}</ClientProviders>

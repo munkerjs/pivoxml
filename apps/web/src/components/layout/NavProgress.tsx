@@ -39,8 +39,8 @@ export function NavProgress() {
 
   if (!active) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[200] h-0.5 overflow-hidden bg-primary/15" aria-hidden>
-      <div className="h-full w-2/5 rounded-full bg-primary [animation:vt-navbar_1.1s_ease-in-out_infinite]" />
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[200] h-0.5 overflow-hidden bg-brand/15" aria-hidden>
+      <div className="h-full w-2/5 rounded-full bg-brand [animation:vt-navbar_1.1s_ease-in-out_infinite]" />
       <style>{`@keyframes vt-navbar{0%{transform:translateX(-100%)}50%{transform:translateX(120%)}100%{transform:translateX(260%)}}`}</style>
     </div>
   );
