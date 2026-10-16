@@ -1,129 +1,203 @@
 "use client";
+// Otomatik Fiyatlama (repricing): kurallar okunur cümle kartları + satır içi aç/kapa; formda 5 etki tipi ve canlı örnek hesap.
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, Trash2, HelpCircle, ChevronDown } from "lucide-react";
+import { Bot, ChevronDown, HelpCircle, Loader2, Pencil, Plus, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import type { RepricingRuleRow, BrandCategoryFacets } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
-import { getRules, saveRule, removeRule, fixOrphanReprices, getScopeFacets } from "./actions";
+import { Switch } from "@/components/ui/switch";
+import { confirmDialog } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
+import { computeReprice, type RepriceEffectType } from "@/lib/scraper/reprice";
+import { saveRule, removeRule, fixOrphanReprices, getScopeFacets, setRuleActive, type CompProduct } from "./actions";
+import { Pill, effectText, scopeText, tl } from "./ui";
 
-const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
+const sel = "h-(--control-h) w-full rounded-md border border-input bg-transparent px-3 text-sm";
+const EFFECTS: { v: RepriceEffectType; label: string; unit: "%" | "₺" | null }[] = [
+  { v: "percent_below", label: "Rakibin % altına in", unit: "%" }, { v: "fixed_below", label: "Rakibin ₺ altına in", unit: "₺" },
+  { v: "percent_above", label: "Rakibin % üstünde dur", unit: "%" }, { v: "fixed_above", label: "Rakibin ₺ üstünde dur", unit: "₺" },
+  { v: "close_on_removal", label: "Rakip kaldırırsa satışa kapat", unit: null },
+];
 
-function effectLabel(type: string, value: string): string {
-  if (type === "close_on_removal") return "kaldırılırsa kapat";
-  if (type === "percent_below") return `rakip %${value} altı`;
-  if (type === "percent_above") return `rakip %${value} üstü`;
-  if (type === "fixed_above") return `rakip +${value}₺`;
-  return `rakip −${value}₺`;
-}
-
-export function Rules() {
-  const [rows, setRows] = React.useState<RepricingRuleRow[] | null>(null);
+export function Rules({ rules, products, reload }: { rules: RepricingRuleRow[]; products: CompProduct[]; reload: () => void }) {
   const [edit, setEdit] = React.useState<RepricingRuleRow | null | "new">(null);
   const [fixing, setFixing] = React.useState(false);
-  const load = React.useCallback(async () => setRows(await getRules()), []);
-  React.useEffect(() => { load(); }, [load]);
+  const [toggling, setToggling] = React.useState<string | null>(null);
+  const nameOf = (id: string | null) => products.find((p) => p.mscId === id)?.name;
+  const affected = (r: RepricingRuleRow) => products.filter((p) => p.repriced && p.repriceRuleId === r.id).length;
+
+  const toggle = async (r: RepricingRuleRow, on: boolean) => {
+    setToggling(r.id);
+    const res = await setRuleActive(r.id, on);
+    setToggling(null);
+    if (res.ok) { toast.success(on ? "Kural açıldı — bir sonraki çekimde uygulanır." : "Kural kapatıldı — etkilenen ürünler normal fiyata döndü."); reload(); }
+    else toast.error("Değiştirilemedi");
+  };
+  const del = async (r: RepricingRuleRow) => {
+    if (!(await confirmDialog({ title: "Kural silinsin mi?", text: `“${r.name}” silinecek; bu kuralla değişen fiyatlar normal fiyata döner ve sitelere gönderilir.`, danger: true, confirmText: "Sil" }))) return;
+    const res = await removeRule(r.id);
+    if (res.ok) { toast.success(res.reverted ? `Kural silindi — ${res.reverted} ürün normal fiyata döndü.` : "Kural silindi."); reload(); }
+  };
   const runFixOrphans = async () => {
     setFixing(true);
     const r = await fixOrphanReprices();
     setFixing(false);
-    if (r.ok) toast.success(r.reverted ? `${r.reverted} üründe takılı fiyat temizlendi, baz fiyata dönüldü ve sitelere gönderildi.` : "Takılı (yetim) fiyat bulunamadı.");
+    if (r.ok) toast.success(r.reverted ? `${r.reverted} üründe takılı kalan otomatik fiyat temizlendi ve sitelere gönderildi.` : "Takılı kalan otomatik fiyat yok.");
     else toast.error("İşlem başarısız");
   };
-  if (rows === null) return <div className="flex justify-center py-8"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>;
+  const sorted = [...rules].sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name, "tr"));
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Repricing Kuralları</h3>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={fixing} onClick={runFixOrphans} title="Kuralı silinmiş ürünlerde takılı kalan repriced fiyatları temizler; baz fiyata döner ve sitelere gönderir.">{fixing ? <Loader2 className="size-4 animate-spin" /> : null} Yetim Fiyatları Temizle</Button>
-          <Button size="sm" variant="outline" onClick={() => setEdit("new")}><Plus className="size-4" /> Kural</Button>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">Rakip fiyatı değişince fiyatınızı kurala göre otomatik ayarlar. Kâr marjı tabanının altına asla inilmez.</p>
+        <Button size="sm" variant="ghost" disabled={fixing} onClick={runFixOrphans} title="Kuralı silinmiş ürünlerde takılı kalan otomatik fiyatları temizler">{fixing ? <Loader2 className="size-4 animate-spin" /> : <Wrench className="size-4" />} Takılı fiyatları temizle</Button>
+        <Button size="sm" onClick={() => setEdit("new")}><Plus className="size-4" /> Yeni kural</Button>
       </div>
       <Handbook />
-      {rows.length === 0 ? <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">Kural yok.</p> : (
-        <div className="divide-y rounded-lg border">
-          {rows.map((r) => (
-            <div key={r.id} className="flex items-center justify-between p-3 text-sm">
-              <div><span className="font-medium">{r.name}</span> <span className="text-muted-foreground">— {r.scope === "all" ? "tüm ürünler" : r.scope === "product" ? "ürün bazlı" : `${r.scope === "brand" ? "marka" : "kategori"}: ${r.scopeValue}`} · {effectLabel(r.effectType, r.effectValue)}{r.effectType !== "close_on_removal" && ` · min marj %${r.minMarginPct}`}</span></div>
-              <div className="flex gap-1"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}>Düzenle</Button><Button size="sm" variant="ghost" onClick={async () => { const res = await removeRule(r.id); if (res.reverted) toast.success(`Kural silindi — ${res.reverted} ürün baz fiyata döndü.`); load(); }}><Trash2 className="size-4" /></Button></div>
-            </div>
-          ))}
+      {sorted.length === 0 ? (
+        <div className="rounded-xl border border-dashed px-6 py-12 text-center">
+          <Bot className="mx-auto mb-3 size-8 text-muted-foreground" />
+          <h3 className="font-semibold">Henüz otomatik fiyat kuralı yok</h3>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Örneğin “Kırtasiye kategorisinde en ucuz rakibin %2 altına in, %10 kârın altına inme”.</p>
+          <Button className="mt-4" onClick={() => setEdit("new")}><Plus className="size-4" /> İlk kuralı oluştur</Button>
         </div>
+      ) : (
+        <ul className="space-y-2">
+          {sorted.map((r) => (
+            <li key={r.id} className={cn("flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3", !r.isActive && "opacity-60")}>
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", r.isActive ? "bg-[var(--brand-soft)] text-[var(--brand-strong)]" : "bg-muted text-muted-foreground")}><Bot className="size-4" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{r.name}</span>
+                  {r.isActive ? <Pill tone="success">Aktif</Pill> : <Pill tone="neutral">Kapalı</Pill>}
+                  {affected(r) > 0 && <Pill tone="brand">{affected(r)} üründe uygulanıyor</Pill>}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {scopeText(r, nameOf(r.scopeValue))} <b className="text-foreground">{effectText(r.effectType, r.effectValue)}</b>
+                  {r.effectType !== "close_on_removal" && <> · <ShieldCheck className="inline size-3.5" /> en az %{Number(r.minMarginPct).toLocaleString("tr-TR")} kâr</>}
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                {toggling === r.id ? <Loader2 className="size-4 animate-spin" /> : <Switch checked={r.isActive} onCheckedChange={(v) => toggle(r, v)} aria-label={`${r.name} aç/kapa`} />}
+              </label>
+              <Button size="sm" variant="ghost" onClick={() => setEdit(r)}><Pencil className="size-4" /> Düzenle</Button>
+              <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => del(r)} title="Sil"><Trash2 className="size-4" /></Button>
+            </li>
+          ))}
+        </ul>
       )}
-      <Modal open={edit !== null} onClose={() => setEdit(null)} title="Repricing Kuralı" className="max-w-lg">
-        {edit !== null && <RuleForm row={edit === "new" ? null : edit} onDone={() => { setEdit(null); load(); }} />}
+      <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Yeni otomatik fiyat kuralı" : "Kuralı düzenle"} className="max-w-xl">
+        {edit !== null && <RuleForm row={edit === "new" ? null : edit} productName={edit !== "new" ? nameOf(edit.scopeValue) : undefined} onDone={(ok) => { setEdit(null); if (ok) reload(); }} />}
       </Modal>
     </div>
   );
 }
 
-/** Repricing kurallarının nasıl çalıştığını anlatan açılır kılavuz. */
 function Handbook() {
   const [open, setOpen] = React.useState(false);
   return (
-    <div className="rounded-lg border bg-muted/20">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 p-3 text-left text-sm font-medium">
-        <HelpCircle className="size-4 text-primary" /> Repricing nasıl çalışır? <ChevronDown className={`ml-auto size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+    <div className="rounded-xl border bg-muted/20">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-medium">
+        <HelpCircle className="size-4 text-[var(--link)]" /> Otomatik fiyatlama nasıl çalışır? <ChevronDown className={`ml-auto size-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div className="space-y-2 border-t p-3 text-sm text-muted-foreground">
-          <p>Rakip sitelerden çekilen fiyatlara göre <strong>satış fiyatınızı otomatik ayarlar</strong>. Her çekimde bir ürünün <strong>en düşük rakip fiyatı</strong> bulunur ve eşleşen kural uygulanır.</p>
-          <ul className="ml-4 list-disc space-y-1">
-            <li><strong>Kapsam:</strong> Tüm ürünler, ya da belirli bir <strong>Marka</strong>/<strong>Kategori</strong>. Marka/Kategori seçtiğinizde değeri sistemdeki ürünlerden öneri olarak gelir.</li>
-            <li><strong>Aksiyon — Rakibin % altı:</strong> Hedef = rakip × (1 − %/100). Ör. rakip 100₺, %5 → 95₺.</li>
-            <li><strong>Aksiyon — Rakip − ₺:</strong> Hedef = rakip − sabit tutar. Ör. rakip 100₺, −8 → 92₺.</li>
-            <li><strong>Min. Marj %:</strong> Güvenlik tabanı. Fiyat, net maliyet × (1 + marj/100) değerinin <strong>altına inmez</strong> (zararına satışı engeller).</li>
-            <li><strong>Rakip sizden pahalıysa</strong> fiyatınıza dokunulmaz (yükseltmez).</li>
-          </ul>
-          <p className="text-xs">Örnek: net maliyet 80₺, min marj %10 → taban 88₺. Rakip 100₺, kural &quot;%5 altı&quot; → hedef 95₺ (tabandan yüksek, uygulanır). Rakip 90₺ olsaydı hedef 85,5₺ &lt; 88₺ taban → fiyat 88₺&apos;de kalır.</p>
-        </div>
+        <ul className="ml-4 list-disc space-y-1 border-t px-4 py-3 text-sm text-muted-foreground">
+          <li>Her çekimde ürünün <b>en ucuz rakip fiyatı</b> bulunur ve ürüne uyan ilk aktif kural uygulanır.</li>
+          <li><b>Altına in</b> yalnız indirim yapar: rakip zaten pahalıysa fiyatınıza dokunulmaz, rakip zam yaparsa normal fiyatınıza dönersiniz.</li>
+          <li><b>En az kâr marjı</b> güvenlik tabanıdır: fiyat, net maliyet × (1 + marj) altına inmez.</li>
+          <li>Rakip fiyatları KDV'ye göre normalize edilir; kural KDV hariç fiyatınıza uygulanır, sitelere hemen gönderilir.</li>
+          <li>Kuralı kapatır ya da silerseniz etkilenen ürünler normal fiyatına döner.</li>
+        </ul>
       )}
     </div>
   );
 }
 
-function RuleForm({ row, onDone }: { row: RepricingRuleRow | null; onDone: () => void }) {
+function RuleForm({ row, productName, onDone }: { row: RepricingRuleRow | null; productName?: string; onDone: (ok: boolean) => void }) {
   const [f, setF] = React.useState({
     name: row?.name ?? "", scope: row?.scope ?? "all", scopeValue: row?.scopeValue ?? "",
-    effectType: row?.effectType ?? "percent_below", effectValue: row?.effectValue ?? "5", minMarginPct: row?.minMarginPct ?? "10", isActive: row?.isActive ?? true,
+    effectType: (row?.effectType ?? "percent_below") as RepriceEffectType, effectValue: row?.effectValue ?? "2", minMarginPct: row?.minMarginPct ?? "10", isActive: row?.isActive ?? true,
   });
   const [facets, setFacets] = React.useState<BrandCategoryFacets>({ brands: [], categories: [] });
+  const [saving, setSaving] = React.useState(false);
+  const [ex, setEx] = React.useState({ comp: "100", cost: "70", current: "110" });
   React.useEffect(() => { getScopeFacets().then(setFacets); }, []);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
+  const unit = EFFECTS.find((e) => e.v === f.effectType)?.unit;
+  const num = (v: string) => parseFloat(String(v).replace(",", ".")) || 0;
+  const result = f.effectType === "close_on_removal" ? null : computeReprice({
+    competitorEffective: num(ex.comp), netCostTRY: num(ex.cost), currentSalePrice: num(ex.current),
+    effectType: f.effectType, effectValue: num(f.effectValue), minMarginPct: num(f.minMarginPct),
+  });
+  const floor = num(ex.cost) * (1 + num(f.minMarginPct) / 100);
+  const autoName = () => `${f.scope === "all" ? "Tüm ürünler" : f.scope === "product" ? (productName ?? "Ürün") : f.scopeValue || "…"} — ${effectText(f.effectType, f.effectValue)}`;
+
   const submit = async () => {
-    if (!f.name.trim()) { toast.error("Ad gerekli"); return; }
-    const r = await saveRule(row?.id ?? null, { name: f.name.trim(), scope: f.scope as "all", scopeValue: f.scope === "all" ? null : f.scopeValue, effectType: f.effectType as "percent_below", effectValue: f.effectValue, minMarginPct: f.minMarginPct, isActive: f.isActive });
-    if (r.ok) { toast.success("Kaydedildi"); onDone(); } else toast.error("Kaydedilemedi");
+    if ((f.scope === "brand" || f.scope === "category") && !f.scopeValue.trim()) { toast.error(f.scope === "brand" ? "Marka seçin." : "Kategori seçin."); return; }
+    setSaving(true);
+    const r = await saveRule(row?.id ?? null, {
+      name: f.name.trim() || autoName(), scope: f.scope as "all", scopeValue: f.scope === "all" ? null : f.scopeValue,
+      effectType: f.effectType, effectValue: String(num(f.effectValue)), minMarginPct: String(num(f.minMarginPct)), isActive: f.isActive,
+    });
+    setSaving(false);
+    if (r.ok) { toast.success("Kural kaydedildi — bir sonraki çekimde uygulanır."); onDone(true); } else toast.error("Kaydedilemedi");
   };
+
   return (
-    <div className="space-y-3">
-      <div className="space-y-1.5"><Label>Ad *</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
+    <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label>Kapsam</Label>
-          {f.scope === "product" ? (
-            // Ürün bazlı kural (Karşılaştırma'dan "Kural Oluştur" ile). scopeValue = ürün id'si — kullanıcıya UUID gösterme.
-            <select className={sel} value="product" disabled><option value="product">Ürün bazlı (tek ürün)</option></select>
-          ) : (
-            <select className={sel} value={f.scope} onChange={(e) => set("scope", e.target.value as "all")}><option value="all">Tüm ürünler</option><option value="brand">Marka</option><option value="category">Kategori</option></select>
-          )}
+        <div className="space-y-1.5"><Label>Hangi ürünlerde?</Label>
+          {f.scope === "product"
+            ? <div className="flex h-(--control-h) items-center rounded-md border bg-muted/30 px-3 text-sm">{productName ?? "Tek ürün"}</div>
+            : <select className={sel} value={f.scope} onChange={(e) => set("scope", e.target.value as "all")}><option value="all">Tüm takip edilen ürünler</option><option value="brand">Bir markada</option><option value="category">Bir kategoride</option></select>}
         </div>
         {(f.scope === "brand" || f.scope === "category") && (
-          <div className="space-y-1.5">
-            <Label>{f.scope === "brand" ? "Marka" : "Kategori"} (sistemden seç)</Label>
+          <div className="space-y-1.5"><Label>{f.scope === "brand" ? "Marka" : "Kategori (içeren)"}</Label>
             <Input list="scope-values" value={f.scopeValue} onChange={(e) => set("scopeValue", e.target.value)} placeholder={f.scope === "brand" ? "ör. Faber-Castell" : "ör. Kalem"} />
-            <datalist id="scope-values">{(f.scope === "brand" ? facets.brands : facets.categories).map((v) => <option key={v} value={v} />)}</datalist>
+            <datalist id="scope-values">{(f.scope === "brand" ? facets.brands : facets.categories).slice(0, 500).map((v) => <option key={v} value={v} />)}</datalist>
           </div>
         )}
-        {f.scope === "product" && <div className="flex items-end pb-2 text-xs text-muted-foreground">Bu kural tek bir ürüne bağlıdır (kuraldaki üründe uygulanır).</div>}
-        <div className="space-y-1.5"><Label>Aksiyon</Label><select className={sel} value={f.effectType} onChange={(e) => set("effectType", e.target.value as "percent_below")}><option value="percent_below">Rakibin % altı</option><option value="fixed_below">Rakip − ₺</option></select></div>
-        <div className="space-y-1.5"><Label>{f.effectType === "percent_below" ? "% değer" : "₺ değer"}</Label><Input type="number" step="0.01" value={f.effectValue} onChange={(e) => set("effectValue", e.target.value)} /></div>
-        <div className="space-y-1.5"><Label>Min. Marj %</Label><Input type="number" step="0.01" value={f.minMarginPct} onChange={(e) => set("minMarginPct", e.target.value)} /></div>
-        <div className="flex items-end pb-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.isActive} onChange={(e) => set("isActive", e.target.checked)} className="size-4" /> Aktif</label></div>
       </div>
-      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={onDone}>Vazgeç</Button><Button onClick={submit}>Kaydet</Button></div>
+      <div className="space-y-1.5">
+        <Label>Ne yapılsın?</Label>
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          {EFFECTS.map((e) => (
+            <button key={e.v} type="button" onClick={() => set("effectType", e.v)}
+              className={cn("rounded-lg border px-3 py-2 text-left text-sm", f.effectType === e.v ? "border-[var(--cta)] bg-[color-mix(in_srgb,var(--cta)_7%,transparent)] font-medium" : "text-muted-foreground hover:bg-muted/50", e.v === "close_on_removal" && "sm:col-span-2")}>
+              {e.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {unit && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label>Miktar ({unit})</Label><Input inputMode="decimal" value={f.effectValue} onChange={(e) => set("effectValue", e.target.value)} /></div>
+          <div className="space-y-1.5"><Label>En az kâr marjı (%)</Label><Input inputMode="decimal" value={f.minMarginPct} onChange={(e) => set("minMarginPct", e.target.value)} /><p className="text-[11px] text-muted-foreground">Fiyat net maliyetin bu kadar üstünün altına inmez.</p></div>
+        </div>
+      )}
+      {unit && (
+        <div className="rounded-lg border bg-muted/20 p-3 text-sm">
+          <div className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Örnek hesap</div>
+          <div className="grid grid-cols-3 gap-2">
+            {([["comp", "En ucuz rakip"], ["cost", "Net maliyetiniz"], ["current", "Şu anki fiyatınız"]] as const).map(([k, l]) => (
+              <label key={k} className="space-y-1 text-[11px] text-muted-foreground">{l}<Input inputMode="decimal" value={ex[k]} onChange={(e) => setEx((s) => ({ ...s, [k]: e.target.value }))} className="h-8" /></label>
+            ))}
+          </div>
+          <p className="mt-2">
+            {result != null
+              ? <>Yeni fiyatınız <b className="text-[var(--sev-success)] tabular-nums">{tl(result)}</b>{Math.abs(result - floor) < 0.005 && <> (kâr tabanı {tl(floor)} devreye girdi)</>}.</>
+              : <>Fiyatınız <b>değişmez</b> — {f.effectType.endsWith("below") ? "zaten hedefin altındasınız ya da kâr tabanı " + tl(floor) + " izin vermiyor" : "hedef geçersiz"}.</>}
+          </p>
+        </div>
+      )}
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+        <div className="space-y-1.5"><Label>Kural adı (isteğe bağlı)</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} placeholder={autoName()} /></div>
+        <label className="flex h-(--control-h) items-center gap-2 text-sm"><Switch checked={f.isActive} onCheckedChange={(v) => set("isActive", v)} /> Aktif</label>
+      </div>
+      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => onDone(false)}>Vazgeç</Button><Button onClick={submit} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />} Kaydet</Button></div>
     </div>
   );
 }

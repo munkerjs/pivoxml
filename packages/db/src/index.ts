@@ -111,7 +111,7 @@ export { listScrapeTargets, getScrapeTarget, createScrapeTarget, updateScrapeTar
 export type { ScrapeTargetRow, ScrapeTargetInput } from "./scrape-targets";
 export { normalizeBlogTitle, listBlogPlans, getBlogPlan, createBlogPlan, updateBlogPlan, deleteBlogPlan, setBlogPlanRun, listScheduledBlogPlans, listBlogPlansAdmin, listGeneratedTitles, isGeneratedTitleUsed, logGeneratedPost } from "./blog-plans";
 export type { BlogPlanRow, BlogPlanInput, BlogPlanAdminRow } from "./blog-plans";
-export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked } from "./competitor-links";
+export { listLinksForMsc, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink, listObservations, listLinksForTargetAdmin, recordObservation, listCompetitorLinksForTenant, countTrackedProducts, isMscTracked, listRecentObservations } from "./competitor-links";
 export type { CompetitorLinkRow, CompetitorCompareLink } from "./competitor-links";
 export { listRepricingRules, listActiveRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, setMscReprice } from "./repricing-rules";
 export type { RepricingRuleRow, RepricingRuleInput } from "./repricing-rules";

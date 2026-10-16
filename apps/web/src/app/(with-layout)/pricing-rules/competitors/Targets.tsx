@@ -1,14 +1,15 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, Play, Trash2, Pencil, ScrollText } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, FlaskConical, Globe, Link2, Loader2, Pencil, Play, Plus, ScrollText, Trash2, XCircle } from "lucide-react";
 import type { ScrapeTargetRow, ScrapeEventRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
-import { getTargets, saveTarget, removeTarget, runTargetNow, getTargetEvents } from "./actions";
+import { confirmDialog } from "@/lib/confirm";
+import { getTargets, saveTarget, removeTarget, runTargetNow, getTargetEvents, testTargetSelectors, testSavedTarget, type CompetitorDashboard, type SelectorTestResult } from "./actions";
+import { Pill, ago, cronLabel, domainOf, until } from "./ui";
 
 const sel = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
 // Cron çekim sıklığı ön ayarları (manuel en altta, yeni hedeflerde varsayılan).
@@ -27,50 +28,141 @@ const FIELDS: { key: string; label: string; vat?: boolean }[] = [
   { key: "sku", label: "SKU" }, { key: "stock", label: "Stok Durumu" },
 ];
 
-export function Targets() {
+export function Targets({ summary, reload }: { summary: CompetitorDashboard["targets"]; reload: () => void }) {
   const [rows, setRows] = React.useState<ScrapeTargetRow[] | null>(null);
   const [edit, setEdit] = React.useState<ScrapeTargetRow | null | "new">(null);
   const [logFor, setLogFor] = React.useState<ScrapeTargetRow | null>(null);
+  const [testFor, setTestFor] = React.useState<ScrapeTargetRow | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
   const load = React.useCallback(async () => setRows(await getTargets()), []);
   React.useEffect(() => { load(); }, [load]);
+  const sum = new Map(summary.map((x) => [x.id, x]));
+  const refresh = () => { load(); reload(); };
 
-  const act = async (k: string, fn: () => Promise<{ ok: boolean }>, ok: string) => {
-    setBusy(k); const r = await fn(); setBusy(null);
-    if (r.ok) { toast.success(ok); load(); } else toast.error("İşlem başarısız");
+  const run = async (t: ScrapeTargetRow) => {
+    setBusy(t.id); const r = await runTargetNow(t.id); setBusy(null);
+    if (r.ok) toast.success(`${t.name} sıraya alındı — fiyatlar birkaç dakika içinde güncellenir.`); else toast.error("Başlatılamadı");
+  };
+  const del = async (t: ScrapeTargetRow) => {
+    const n = sum.get(t.id)?.links ?? 0;
+    if (!(await confirmDialog({ title: `${t.name} silinsin mi?`, text: n ? `Bu siteye bağlı ${n} ürün linki ve fiyat geçmişi de silinir.` : "Site tanımı silinecek.", danger: true, confirmText: "Sil" }))) return;
+    setBusy(t.id); const r = await removeTarget(t.id); setBusy(null);
+    if (r.ok) { toast.success("Silindi"); refresh(); } else toast.error("Silinemedi");
   };
 
-  if (rows === null) return <div className="flex justify-center py-12"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
+  if (rows === null) return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <div key={i} className="vt-skel h-44 rounded-xl" />)}</div>;
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end"><Button size="sm" onClick={() => setEdit("new")}><Plus className="size-4" /> Rakip Site Ekle</Button></div>
-      {rows.length === 0 ? <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">Henüz rakip site yok.</p> : (
-        <div className="divide-y rounded-lg border">
-          {rows.map((t) => (
-            <div key={t.id} className="flex items-center justify-between gap-3 p-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2"><span className="font-medium">{t.name}</span>
-                  {t.health === "failing" && <Badge variant="destructive">Sorunlu</Badge>}
-                  <Badge variant="secondary">{t.uaPreset}</Badge></div>
-                <div className="truncate text-xs text-muted-foreground">{t.baseUrl} · {t.cron === "manual" ? "manuel" : t.cron}{t.lastRunAt ? ` · son: ${new Date(t.lastRunAt).toLocaleString("tr-TR")}` : ""}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">Fiyatını izlediğiniz siteler. Her site için ürün sayfasındaki fiyatın nerede yazdığını (seçici) bir kez tanımlarsınız.</p>
+        <Button size="sm" onClick={() => setEdit("new")}><Plus className="size-4" /> Rakip site ekle</Button>
+      </div>
+      {rows.length === 0 ? (
+        <div className="rounded-xl border border-dashed px-6 py-12 text-center">
+          <Globe className="mx-auto mb-3 size-8 text-muted-foreground" />
+          <h3 className="font-semibold">Henüz rakip site yok</h3>
+          <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Rakibin adını ve bir ürün sayfasındaki fiyat alanının seçicisini girin; “Test et” ile doğru okunduğunu hemen görün.</p>
+          <Button className="mt-4" onClick={() => setEdit("new")}><Plus className="size-4" /> Rakip site ekle</Button>
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {rows.map((t) => {
+            const x = sum.get(t.id);
+            const failing = t.health === "failing";
+            const scheduled = t.cron && t.cron !== "manual" && t.scheduleActive;
+            return (
+              <div key={t.id} className={`flex flex-col rounded-xl border bg-card p-4 ${failing ? "border-[color-mix(in_srgb,var(--sev-critical)_45%,var(--border))]" : ""}`}>
+                <div className="flex items-start gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-base font-bold uppercase">{t.name.charAt(0)}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2"><span className="truncate font-semibold">{t.name}</span>
+                      {failing ? <Pill tone="critical"><XCircle className="size-3" /> Sorunlu</Pill> : <Pill tone="success"><CheckCircle2 className="size-3" /> Çalışıyor</Pill>}
+                    </div>
+                    {t.baseUrl ? <a href={t.baseUrl} target="_blank" rel="noopener noreferrer" className="truncate text-xs text-[var(--link)] hover:underline">{domainOf(t.baseUrl)}</a> : <span className="text-xs text-muted-foreground">Adres girilmemiş</span>}
+                  </div>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                  <div><dt className="text-muted-foreground">Takipteki ürün</dt><dd className="flex items-center gap-1 font-semibold tabular-nums"><Link2 className="size-3.5 text-muted-foreground" />{x?.links ?? 0}</dd></div>
+                  <div><dt className="text-muted-foreground">Sıklık</dt><dd className="font-semibold">{scheduled ? cronLabel(t.cron) : "Elle"}</dd></div>
+                  <div><dt className="text-muted-foreground">Son çekim</dt><dd className="font-semibold">{ago(t.lastRunAt ? new Date(t.lastRunAt).toISOString() : null)}</dd></div>
+                  <div><dt className="text-muted-foreground">Sıradaki</dt><dd className="flex items-center gap-1 font-semibold">{scheduled && x?.nextRunAt ? <><Clock className="size-3.5 text-muted-foreground" />{until(x.nextRunAt)}</> : "—"}</dd></div>
+                </dl>
+                {failing && <p className="mt-2 flex items-start gap-1.5 rounded-md bg-[var(--sev-critical-soft)] px-2 py-1.5 text-[11px] text-[var(--sev-critical-fg)]"><AlertTriangle className="mt-px size-3.5 shrink-0" /> Son çekimde hiçbir fiyat okunamadı. Seçicileri “Test et” ile kontrol edin.</p>}
+                <div className="mt-auto flex flex-wrap items-center gap-1 border-t pt-3 mt-3">
+                  <Button size="sm" variant="outline" disabled={busy === t.id || !(x?.links)} onClick={() => run(t)} title={x?.links ? "Bu sitedeki fiyatları şimdi çek" : "Önce bu siteye ürün linki ekleyin"}>
+                    {busy === t.id ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />} Şimdi çek
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setTestFor(t)}><FlaskConical className="size-4" /> Test et</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setLogFor(t)} title="Olaylar"><ScrollText className="size-4" /></Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEdit(t)} title="Düzenle"><Pencil className="size-4" /></Button>
+                  <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground hover:text-destructive" disabled={busy === t.id} onClick={() => del(t)} title="Sil"><Trash2 className="size-4" /></Button>
+                </div>
               </div>
-              <div className="flex shrink-0 gap-1">
-                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => act(t.id, () => runTargetNow(t.id), "Çekim kuyruğa alındı")} title="Şimdi çek"><Play className="size-4" /></Button>
-                <Button size="sm" variant="ghost" onClick={() => setLogFor(t)} title="Olaylar / log"><ScrollText className="size-4" /></Button>
-                <Button size="sm" variant="ghost" onClick={() => setEdit(t)}><Pencil className="size-4" /></Button>
-                <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => act(t.id, () => removeTarget(t.id), "Silindi")}><Trash2 className="size-4" /></Button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
-      <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Rakip Site Ekle" : "Rakip Site Düzenle"} className="max-w-2xl">
-        {edit !== null && <TargetForm row={edit === "new" ? null : edit} onDone={() => { setEdit(null); load(); }} />}
+      <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? "Rakip site ekle" : "Rakip siteyi düzenle"} className="max-w-2xl">
+        {edit !== null && <TargetForm row={edit === "new" ? null : edit} onDone={(saved) => { setEdit(null); if (saved) refresh(); }} />}
       </Modal>
-      <Modal open={logFor !== null} onClose={() => setLogFor(null)} title={logFor ? `Olaylar — ${logFor.name}` : "Olaylar"} className="max-w-2xl">
+      <Modal open={logFor !== null} onClose={() => setLogFor(null)} title={logFor ? `Olaylar · ${logFor.name}` : "Olaylar"} className="max-w-2xl">
         {logFor && <EventsLog targetId={logFor.id} />}
       </Modal>
+      <Modal open={testFor !== null} onClose={() => setTestFor(null)} title={testFor ? `Seçici testi · ${testFor.name}` : "Seçici testi"} className="max-w-xl">
+        {testFor && <SavedTest target={testFor} />}
+      </Modal>
+    </div>
+  );
+}
+
+/** Kayıtlı site: bağlı ilk ürün sayfasıyla (ya da girilen adresle) seçicileri dener. */
+function SavedTest({ target }: { target: ScrapeTargetRow }) {
+  const [url, setUrl] = React.useState("");
+  const [res, setRes] = React.useState<SelectorTestResult | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const run = React.useCallback(async (u?: string) => { setBusy(true); setRes(await testSavedTarget(target.id, u || undefined)); setBusy(false); }, [target.id]);
+  React.useEffect(() => { void run(); }, [run]);
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Farklı bir ürün sayfası ile dene (isteğe bağlı)" />
+        <Button variant="outline" onClick={() => run(url)} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <FlaskConical className="size-4" />} Dene</Button>
+      </div>
+      <TestResult res={res} busy={busy} />
+    </div>
+  );
+}
+
+const TEST_LABELS: Record<string, string> = { name: "Ürün adı", brand: "Marka", breadcrumb: "Kategori", price: "Fiyat", salePrice: "İndirimli fiyat", sku: "SKU", stock: "Stok" };
+function TestResult({ res, busy, configured }: { res: SelectorTestResult | null; busy: boolean; configured?: Record<string, boolean> }) {
+  if (busy && !res) return <div className="vt-skel h-40 rounded-lg" />;
+  if (!res) return null;
+  if (!res.ok) return <p className="flex items-start gap-2 rounded-lg bg-[var(--sev-critical-soft)] p-3 text-sm text-[var(--sev-critical-fg)]"><XCircle className="mt-0.5 size-4 shrink-0" /> {res.error}</p>;
+  const eff = res.effectivePrice;
+  return (
+    <div className="space-y-2">
+      <div className={`flex items-center gap-2 rounded-lg p-3 text-sm ${eff != null ? "bg-[var(--sev-success-soft)] text-[var(--sev-success-fg)]" : "bg-[var(--sev-warning-soft)] text-[var(--sev-warning-fg)]"}`}>
+        {eff != null ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
+        {eff != null ? <>Fiyat okundu: <b className="tabular-nums">₺{eff.toLocaleString("tr-TR", { minimumFractionDigits: 2 })}</b></> : "Fiyat okunamadı — fiyat seçicisini kontrol edin."}
+        <span className="ml-auto text-[11px] opacity-80">{res.ms} ms</span>
+      </div>
+      <table className="w-full text-sm">
+        <tbody className="divide-y">
+          {Object.entries(TEST_LABELS).map(([k, label]) => {
+            const v = res.values?.[k];
+            const has = v != null && v !== "";
+            const skipped = configured && !configured[k];
+            return (
+              <tr key={k}>
+                <td className="w-32 py-1.5 text-muted-foreground">{label}</td>
+                <td className="py-1.5">{has ? <span className="break-all">{typeof v === "number" ? v.toLocaleString("tr-TR") : String(v).slice(0, 160)}</span> : <span className="text-muted-foreground">{skipped ? "seçici yok" : "okunamadı"}</span>}</td>
+                <td className="w-6 py-1.5 text-right">{has ? <CheckCircle2 className="size-4 text-[var(--sev-success)]" /> : skipped ? null : <XCircle className="size-4 text-[var(--sev-critical)]" />}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -116,7 +208,10 @@ function EventsLog({ targetId }: { targetId: string }) {
 
 const STEPS = ["Temel Bilgiler", "Bağlantı & Zamanlama", "Selector'lar"];
 
-function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: () => void }) {
+function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: (saved: boolean) => void }) {
+  const [testUrl, setTestUrl] = React.useState("");
+  const [testRes, setTestRes] = React.useState<SelectorTestResult | null>(null);
+  const [testing, setTesting] = React.useState(false);
   const [step, setStep] = React.useState(0);
   const [f, setF] = React.useState<Record<string, string>>(() => {
     const base: Record<string, string> = {
@@ -144,7 +239,13 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: () =
     } as Parameters<typeof saveTarget>[1];
     const r = await saveTarget(row?.id ?? null, input);
     setSaving(false);
-    if (r.ok) { toast.success("Kaydedildi"); onDone(); } else toast.error(r.error ?? "Kaydedilemedi");
+    if (r.ok) { toast.success("Kaydedildi"); onDone(true); } else toast.error(r.error ?? "Kaydedilemedi");
+  };
+  const runTest = async () => {
+    setTesting(true);
+    const selectors = Object.fromEntries(FIELDS.flatMap((x) => [[`${x.key}Sel`, f[`${x.key}Sel`] || null], [`${x.key}Type`, f[`${x.key}Type`] || "css"]]));
+    setTestRes(await testTargetSelectors({ url: testUrl, uaPreset: f.uaPreset, uaCustom: f.uaCustom || null, selectors: selectors as unknown as Parameters<typeof testTargetSelectors>[0]["selectors"] }));
+    setTesting(false);
   };
 
   return (
@@ -201,6 +302,14 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: () =
               </div>
             ))}
           </div>
+          <div className="space-y-2 rounded-lg border border-dashed p-3">
+            <div className="flex items-center gap-2 text-sm font-medium"><FlaskConical className="size-4" /> Kaydetmeden test et</div>
+            <div className="flex gap-2">
+              <Input value={testUrl} onChange={(e) => setTestUrl(e.target.value)} placeholder="Rakipte bir ürün sayfası: https://…" />
+              <Button type="button" variant="outline" disabled={testing || !testUrl.trim()} onClick={runTest}>{testing ? <Loader2 className="size-4 animate-spin" /> : "Test et"}</Button>
+            </div>
+            <TestResult res={testRes} busy={testing} configured={Object.fromEntries(FIELDS.map((x) => [x.key, !!f[`${x.key}Sel`]]))} />
+          </div>
           <label className="flex items-start gap-2 rounded-lg border bg-muted/20 p-3 text-sm">
             <input type="checkbox" checked={!!f.pricesVatIncluded} onChange={(e) => set("pricesVatIncluded", e.target.checked ? "1" : "")} className="mt-0.5 size-4" />
             <span>Bu sitedeki fiyatlar <strong>KDV dahil</strong> yayınlanıyor.<br /><span className="text-xs text-muted-foreground">Kapatırsanız fiyatlar KDV hariç kabul edilir. (Fiyat ve İndirimli Fiyat için; repricing karşılaştırması buna göre normalize edilir.)</span></span>
@@ -209,7 +318,7 @@ function TargetForm({ row, onDone }: { row: ScrapeTargetRow | null; onDone: () =
       )}
 
       <div className="flex items-center justify-between border-t pt-3">
-        <Button variant="ghost" onClick={onDone}>Vazgeç</Button>
+        <Button variant="ghost" onClick={() => onDone(false)}>Vazgeç</Button>
         <div className="flex gap-2">
           {step > 0 && <Button variant="outline" onClick={() => setStep((s) => s - 1)}>Geri</Button>}
           {step < 2 ? <Button onClick={next}>İleri</Button> : <Button disabled={saving} onClick={submit}>{saving ? "Kaydediliyor…" : "Kaydet"}</Button>}

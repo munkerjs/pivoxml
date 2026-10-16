@@ -53,6 +53,8 @@ export async function listLinksForTargetAdmin(targetId: string): Promise<{ id: s
 export interface CompetitorCompareLink {
   linkId: string; mscId: string | null; url: string; productName: string; sku: string | null; vatRate: string | null;
   targetName: string; pricesVatIncluded: boolean; lastPrice: string | null; lastSalePrice: string | null; lastScrapedAt: Date | null; lastError: string | null;
+  targetId: string; image: string | null; brand: string | null; category: string | null; lastStock: string | null;
+  repricePrice: string | null; repriceRuleId: string | null; repriceUpdatedAt: Date | null; createdAt: Date;
 }
 /** Tenant genelinde tüm rakip linkleri + ürün/hedef bilgisi (Takip Edilen Ürünler grid'i için).
  *  MSC'siz (bize ait olmayan) linkler de gelir; adı `title`'dan alınır. */
@@ -64,10 +66,30 @@ export async function listCompetitorLinksForTenant(tenantId: string): Promise<Co
     productName: sql<string>`coalesce(${schema.masterStockCards.name}, ${schema.competitorLinks.title}, 'İsimsiz')`,
     sku: schema.masterStockCards.sku, vatRate: schema.masterStockCards.vatRate,
     targetName: schema.scrapeTargets.name, pricesVatIncluded: schema.scrapeTargets.pricesVatIncluded,
+    targetId: schema.competitorLinks.targetId, image: sql<string | null>`${schema.masterStockCards.images}->>0`,
+    brand: schema.masterStockCards.brand, category: schema.masterStockCards.category, lastStock: schema.competitorLinks.lastStock,
+    repricePrice: schema.masterStockCards.repricePrice, repriceRuleId: schema.masterStockCards.repriceRuleId,
+    repriceUpdatedAt: schema.masterStockCards.repriceUpdatedAt, createdAt: schema.competitorLinks.createdAt,
   }).from(schema.competitorLinks)
     .leftJoin(schema.masterStockCards, eq(schema.masterStockCards.id, schema.competitorLinks.mscId))
     .innerJoin(schema.scrapeTargets, eq(schema.scrapeTargets.id, schema.competitorLinks.targetId))
     .orderBy(asc(sql`coalesce(${schema.masterStockCards.name}, ${schema.competitorLinks.title})`)));
+}
+
+/** Her link için son `perLink` gözlem (eskiden yeniye) — tablo mini grafiği ve ürün fiyat geçmişi için. */
+export async function listRecentObservations(tenantId: string, opts: { perLink?: number; linkIds?: string[] } = {}): Promise<{ linkId: string; price: number; at: Date }[]> {
+  const per = Math.min(120, Math.max(2, opts.perLink ?? 14));
+  if (opts.linkIds && !opts.linkIds.length) return [];
+  return withTenant(tenantId, async (tx) => {
+    const only = opts.linkIds ? sql`and o.link_id in (${sql.join(opts.linkIds.map((i) => sql`${i}::uuid`), sql`, `)})` : sql``;
+    const res = await tx.execute(sql`select link_id::text lid, eff::float8 eff, scraped_at at_ from (
+        select o.link_id, coalesce(nullif(o.sale_price, 0), o.price) eff, o.scraped_at,
+          row_number() over (partition by o.link_id order by o.scraped_at desc) rn
+        from competitor_observations o where coalesce(nullif(o.sale_price, 0), o.price) > 0 ${only}) x
+      where rn <= ${per} order by link_id, scraped_at`);
+    const rows = ((res as { rows?: Record<string, unknown>[] }).rows ?? (res as unknown as Record<string, unknown>[]));
+    return rows.map((r) => ({ linkId: String(r.lid), price: Number(r.eff), at: new Date(r.at_ as string) }));
+  });
 }
 
 export async function recordObservation(tenantId: string, linkId: string, o: { price: number | null; salePrice: number | null; stock: string | null; brand: string | null; category: string | null; sku: string | null; error?: string | null }): Promise<void> {

@@ -11,7 +11,7 @@ export default async function CompetitorsPage() {
   return (
     <div>
       <PageHeader title="Rakip Fiyat Takibi" parent="Fiyat Kuralları" parentHref="/pricing-rules" />
-      <p className="mb-4 text-sm text-muted-foreground">Rakip siteleri selector&apos;larıyla tanımlayın; ürün detayındaki &quot;Rakip Fiyatları&quot; sekmesinden link ekleyin. &quot;Takip Edilen Ürünler&quot;de bizim/rakip fiyatı karşılaştırın; Repricing kuralları fiyatınızı marj tabanı korunarak günceller.</p>
+      <p className="mb-4 max-w-3xl text-sm text-muted-foreground">Ürünlerinizin rakip sitelerdeki fiyatını izleyin, nerede pahalı kaldığınızı görün ve isterseniz fiyatınızı kâr tabanınızı koruyarak otomatik ayarlayın.</p>
       <CompetitorsView />
     </div>
   );

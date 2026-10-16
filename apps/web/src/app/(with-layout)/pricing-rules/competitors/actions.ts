@@ -4,12 +4,14 @@ import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
   listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
-  getTenantLimit, countTrackedProducts, isMscTracked,
+  getTenantLimit, countTrackedProducts, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
   type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets, type MscSkuHit,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
 import { mscPricingOf, syncManyPublished } from "@/lib/msc/publishCore";
+import { fetchHtml, userAgentFor } from "@/lib/scraper/fetchBasic";
+import { extract, type Selectors } from "@/lib/scraper/extract";
 
 export async function getTargets(): Promise<ScrapeTargetRow[]> { const t = await currentTenantId(); return t ? listScrapeTargets(t) : []; }
 export async function saveTarget(id: string | null, input: ScrapeTargetInput & { name: string }): Promise<{ ok: boolean; error?: string }> {
@@ -167,4 +169,145 @@ export async function getCompetitorComparison(): Promise<CompareRow[]> {
     out.push({ linkId: l.linkId, mscId: l.mscId, productName: l.productName, sku: l.sku, targetName: l.targetName, url: l.url, ourPrice: ourInc, compPrice: compInc, diff, diffPct, status, lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError });
   }
   return out;
+}
+
+// ————— Çalışma alanı (yeniden tasarım): ürün bazlı karşılaştırma + özet —————
+export interface CompOffer {
+  linkId: string; targetId: string; targetName: string; url: string; price: number | null; stock: string | null;
+  lastScrapedAt: string | null; lastError: string | null; history: number[];
+}
+export interface CompProduct {
+  key: string; mscId: string | null; name: string; sku: string | null; image: string | null; brand: string | null; category: string | null;
+  /** KDV dahil: sitede geçen fiyat (otomatik fiyat varsa o), baz fiyat (kural öncesi). */
+  ourPrice: number | null; basePrice: number | null; repriced: boolean; repriceRuleId: string | null; repriceUpdatedAt: string | null;
+  offers: CompOffer[]; best: CompOffer | null; diff: number | null; diffPct: number | null;
+  status: "expensive" | "cheaper" | "equal" | "nodata" | "external" | "error"; rank: number | null; competitors: number;
+}
+export interface CompetitorDashboard {
+  products: CompProduct[];
+  usage: { count: number; limit: number | null };
+  targets: { id: string; name: string; health: string; cron: string; scheduleActive: boolean; lastRunAt: string | null; nextRunAt: string | null; links: number }[];
+  rules: RepricingRuleRow[];
+}
+
+/** Tek çağrıda ekranın tüm verisi. Fiyatlar KDV dahil (rakip KDV hariç yayınlıyorsa KDV eklenir). */
+export async function getCompetitorDashboard(): Promise<CompetitorDashboard> {
+  const t = await currentTenantId();
+  if (!t) return { products: [], usage: { count: 0, limit: null }, targets: [], rules: [] };
+  const [links, usage, targets, rules, obs] = await Promise.all([
+    listCompetitorLinksForTenant(t), getTrackingUsage(), listScrapeTargets(t), listRepricingRules(t), listRecentObservations(t, { perLink: 14 }),
+  ]);
+  const hist = new Map<string, number[]>();
+  for (const o of obs) { const a = hist.get(o.linkId) ?? []; a.push(o.price); hist.set(o.linkId, a); }
+  const mscIds = [...new Set(links.map((l) => l.mscId).filter((x): x is string => !!x))];
+  const cards = mscIds.length ? await listMscsByIdsOrSkus(t, mscIds, []) : [];
+  const priceOf = new Map(cards.map((c) => [c.id, mscPricingOf(c as Parameters<typeof mscPricingOf>[0]).saleExVatTRY]));
+
+  const groups = new Map<string, CompProduct>();
+  for (const l of links) {
+    const vat = parseFloat(l.vatRate ?? "") || 0;
+    const raw = parseFloat(l.lastSalePrice ?? "") || parseFloat(l.lastPrice ?? "") || 0;
+    const toInc = (v: number) => (l.mscId && !l.pricesVatIncluded ? v * (1 + vat / 100) : v);
+    const offer: CompOffer = {
+      linkId: l.linkId, targetId: l.targetId, targetName: l.targetName, url: l.url, price: raw > 0 ? toInc(raw) : null, stock: l.lastStock,
+      lastScrapedAt: l.lastScrapedAt?.toISOString() ?? null, lastError: l.lastError, history: (hist.get(l.linkId) ?? []).map(toInc),
+    };
+    const key = l.mscId ?? `ext:${l.linkId}`;
+    let g = groups.get(key);
+    if (!g) {
+      const baseEx = l.mscId ? priceOf.get(l.mscId) ?? null : null;
+      const rp = parseFloat(l.repricePrice ?? "") || 0;
+      const effEx = rp > 0 ? rp : baseEx;
+      g = {
+        key, mscId: l.mscId, name: l.productName, sku: l.sku, image: l.image, brand: l.brand, category: l.category,
+        ourPrice: effEx != null ? effEx * (1 + vat / 100) : null, basePrice: baseEx != null ? baseEx * (1 + vat / 100) : null,
+        repriced: rp > 0, repriceRuleId: l.repriceRuleId, repriceUpdatedAt: l.repriceUpdatedAt?.toISOString() ?? null,
+        offers: [], best: null, diff: null, diffPct: null, status: "nodata", rank: null, competitors: 0,
+      };
+      groups.set(key, g);
+    }
+    g.offers.push(offer);
+  }
+  for (const g of groups.values()) {
+    g.competitors = g.offers.length;
+    const priced = g.offers.filter((o) => o.price != null).sort((a, b) => a.price! - b.price!);
+    g.best = priced[0] ?? null;
+    if (!g.mscId) { g.status = "external"; continue; }
+    if (!g.best || g.ourPrice == null) { g.status = g.offers.some((o) => o.lastError) ? "error" : "nodata"; continue; }
+    g.diff = g.ourPrice - g.best.price!;
+    g.diffPct = g.best.price! > 0 ? (g.diff / g.best.price!) * 100 : null;
+    g.status = Math.abs(g.diff) < 0.01 ? "equal" : g.diff > 0 ? "expensive" : "cheaper";
+    g.rank = 1 + priced.filter((o) => o.price! < g!.ourPrice! - 0.005).length;
+  }
+  const now = new Date();
+  const linkCount = new Map<string, number>();
+  for (const l of links) linkCount.set(l.targetId, (linkCount.get(l.targetId) ?? 0) + 1);
+  return {
+    products: [...groups.values()],
+    usage,
+    targets: targets.map((x) => ({
+      id: x.id, name: x.name, health: x.health, cron: x.cron, scheduleActive: x.scheduleActive,
+      lastRunAt: x.lastRunAt ? new Date(x.lastRunAt).toISOString() : null,
+      nextRunAt: x.active && x.scheduleActive && x.cron && x.cron !== "manual" ? (cronNext(x.cron, now)?.toISOString() ?? null) : null,
+      links: linkCount.get(x.id) ?? 0,
+    })),
+    rules,
+  };
+}
+
+/** Bir ürünün tüm rakip linklerinin fiyat geçmişi (son 90 gözlem) — ürün paneli grafiği. KDV dahil normalize. */
+export async function getProductPriceHistory(linkIds: string[], vatRate: number, vatIncluded: Record<string, boolean>): Promise<{ linkId: string; points: { t: string; p: number }[] }[]> {
+  const t = await currentTenantId(); if (!t || !linkIds.length) return [];
+  const obs = await listRecentObservations(t, { perLink: 90, linkIds: linkIds.slice(0, 20) });
+  const by = new Map<string, { t: string; p: number }[]>();
+  for (const o of obs) {
+    const p = vatIncluded[o.linkId] === false ? o.price * (1 + vatRate / 100) : o.price;
+    const a = by.get(o.linkId) ?? []; a.push({ t: o.at.toISOString(), p }); by.set(o.linkId, a);
+  }
+  return [...by.entries()].map(([linkId, points]) => ({ linkId, points }));
+}
+
+/** Tüm aktif rakip siteleri şimdi çek (kuyruğa al). */
+export async function runAllTargetsNow(): Promise<{ ok: boolean; queued: number }> {
+  const t = await currentTenantId(); if (!t) return { ok: false, queued: 0 };
+  const targets = (await listScrapeTargets(t)).filter((x) => x.active);
+  for (const x of targets) await enqueueScrape({ tenantId: t, targetId: x.id, trigger: "manual" });
+  return { ok: true, queued: targets.length };
+}
+
+/** Kuralı aç/kapa (kapatınca ürünler baz fiyata döner ve sitelere gönderilir — saveRule ile aynı yol). */
+export async function setRuleActive(id: string, isActive: boolean): Promise<{ ok: boolean }> {
+  return saveRule(id, { isActive } as RepricingRuleInput & { name: string });
+}
+
+export interface SelectorTestResult { ok: boolean; error?: string; ms?: number; values?: Record<string, string | number | null>; effectivePrice?: number | null }
+/** Rakip site formunda "Seçicileri test et": örnek ürün sayfasını çekip her alanın ne okunduğunu gösterir (kaydetmez). */
+export async function testTargetSelectors(input: { url: string; uaPreset: string; uaCustom?: string | null; selectors: Selectors }): Promise<SelectorTestResult> {
+  const t = await currentTenantId(); if (!t) return { ok: false, error: "Oturum yok." };
+  const url = (input.url ?? "").trim();
+  if (!/^https?:\/\//i.test(url)) return { ok: false, error: "Geçerli bir ürün sayfası adresi girin (https://…)." };
+  const t0 = Date.now();
+  const res = await fetchHtml(url, userAgentFor(input.uaPreset, input.uaCustom));
+  if (!res.ok || !res.html) return { ok: false, error: `Sayfa açılamadı: ${res.error ?? "bilinmeyen hata"}`, ms: Date.now() - t0 };
+  try {
+    const d = extract(res.html, input.selectors);
+    return {
+      ok: true, ms: Date.now() - t0,
+      values: { name: d.name, brand: d.brand, breadcrumb: d.category, price: d.price, salePrice: d.salePrice, sku: d.sku, stock: d.stock },
+      effectivePrice: d.salePrice != null && d.salePrice > 0 ? d.salePrice : d.price,
+    };
+  } catch (e) { return { ok: false, error: (e as Error).message, ms: Date.now() - t0 }; }
+}
+
+/** Kayıtlı bir rakip sitenin seçicilerini, o siteye bağlı ilk linkle (ya da verilen URL ile) test eder. */
+export async function testSavedTarget(targetId: string, url?: string): Promise<SelectorTestResult> {
+  const t = await currentTenantId(); if (!t) return { ok: false, error: "Oturum yok." };
+  const x = await getScrapeTarget(t, targetId);
+  if (!x) return { ok: false, error: "Rakip site bulunamadı." };
+  const sample = url || (await listCompetitorLinksForTenant(t)).find((l) => l.targetId === targetId)?.url;
+  if (!sample) return { ok: false, error: "Bu siteye bağlı ürün linki yok — test için bir ürün sayfası adresi girin." };
+  return testTargetSelectors({ url: sample, uaPreset: x.uaPreset, uaCustom: x.uaCustom, selectors: {
+    nameSel: x.nameSel, nameType: x.nameType, brandSel: x.brandSel, brandType: x.brandType, breadcrumbSel: x.breadcrumbSel, breadcrumbType: x.breadcrumbType,
+    priceSel: x.priceSel, priceType: x.priceType, salePriceSel: x.salePriceSel, salePriceType: x.salePriceType, skuSel: x.skuSel, skuType: x.skuType, stockSel: x.stockSel, stockType: x.stockType,
+  } });
 }

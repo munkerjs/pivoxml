@@ -1,130 +1,340 @@
 "use client";
+// Fiyat Karşılaştırma: ürün başına bir satır (bizim fiyat ↔ en ucuz rakip, sıra, eğilim, kural), açılınca tüm rakip linkleri;
+// ürüne tıklayınca fiyat geçmişi grafiği + hızlı işlemler panelde.
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Loader2, Search, ExternalLink, RefreshCw, TrendingDown, TrendingUp, Minus, Gavel, ArrowDown, ArrowUp, PackageX, Plus, Trash2, Pencil } from "lucide-react";
+import {
+  AlertTriangle, ArrowDown, ArrowUp, Bot, Boxes, ChevronDown, ChevronRight, ExternalLink, Gavel, Loader2, PackageX, Pencil, Plus, Search, Trash2,
+} from "lucide-react";
 import type { MscSkuHit } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
-import { getCompetitorComparison, createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, editTrackingLink, getTrackingUsage, type CompareRow } from "./actions";
+import { Offcanvas } from "@/components/ui/Offcanvas";
+import { confirmDialog } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
+import {
+  createProductRule, getTargets, searchProducts, addTrackingLink, removeTrackingLink, editTrackingLink, getProductPriceHistory,
+  type CompetitorDashboard, type CompProduct, type CompOffer,
+} from "./actions";
+import { Pill, Sparkline, STATUS, ago, effectText, pct, ruleFor, tl } from "./ui";
 
-const selCls = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
+const selCls = "h-(--control-h) w-full rounded-md border border-input bg-transparent px-3 text-sm";
+type LinkCtx = { linkId: string; mscId: string | null; productName: string; targetName: string; url: string };
+const FILTERS: { key: string; label: string }[] = [
+  { key: "all", label: "Tümü" }, { key: "expensive", label: "Pahalıyız" }, { key: "cheaper", label: "En ucuz / eşit" },
+  { key: "auto", label: "Otomatik fiyatlı" }, { key: "nodata", label: "Veri yok" }, { key: "error", label: "Okunamadı" }, { key: "external", label: "Yalnız izleme" },
+];
+type SortKey = "diff" | "name" | "checked";
 
-const fmt = (x: number | null) => (x == null ? "—" : x.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ₺");
-
-export function Comparison() {
-  const [rows, setRows] = React.useState<CompareRow[] | null>(null);
+export function Comparison({ data, reload, status, onStatus }: { data: CompetitorDashboard; reload: () => void; status: string; onStatus: (s: string) => void }) {
   const [q, setQ] = React.useState("");
-  const [filter, setFilter] = React.useState<"all" | "expensive" | "cheaper">("all");
-  const [ruleFor, setRuleFor] = React.useState<CompareRow | null>(null);
-  const [editRow, setEditRow] = React.useState<CompareRow | null>(null);
-  const [adding, setAdding] = React.useState(false);
-  const [usage, setUsage] = React.useState<{ count: number; limit: number | null } | null>(null);
-  const load = React.useCallback(async () => { setRows(null); const [r, u] = await Promise.all([getCompetitorComparison(), getTrackingUsage()]); setRows(r); setUsage(u); }, []);
-  React.useEffect(() => { load(); }, [load]);
+  const [site, setSite] = React.useState("");
+  const [sort, setSort] = React.useState<SortKey>("diff");
+  const [open, setOpen] = React.useState<Set<string>>(new Set());
+  const [detail, setDetail] = React.useState<CompProduct | null>(null);
+  const [ruleFor_, setRuleFor] = React.useState<{ mscId: string; productName: string; targetName: string } | null>(null);
+  const [editRow, setEditRow] = React.useState<LinkCtx | null>(null);
+  const [adding, setAdding] = React.useState<{ mscId: string; name: string } | true | null>(null);
 
-  const filtered = React.useMemo(() => {
-    if (!rows) return [];
-    const s = q.trim().toLocaleLowerCase("tr");
-    return rows.filter((r) => (filter === "all" || r.status === filter) && (!s || [r.productName, r.sku, r.targetName].some((v) => (v ?? "").toLocaleLowerCase("tr").includes(s))));
-  }, [rows, q, filter]);
+  const matchStatus = (p: CompProduct) => status === "all" ? true : status === "cheaper" ? p.status === "cheaper" || p.status === "equal"
+    : status === "auto" ? p.repriced : p.status === status;
+  const counts = Object.fromEntries(FILTERS.map((f) => [f.key, data.products.filter((p) => (f.key === "all" ? true : f.key === "cheaper" ? p.status === "cheaper" || p.status === "equal" : f.key === "auto" ? p.repriced : p.status === f.key)).length]));
+  const s = q.trim().toLocaleLowerCase("tr");
+  const rows = data.products
+    .filter((p) => matchStatus(p) && (!site || p.offers.some((o) => o.targetId === site))
+      && (!s || [p.name, p.sku, p.brand, ...p.offers.map((o) => o.targetName)].some((v) => (v ?? "").toLocaleLowerCase("tr").includes(s))))
+    .sort((a, b) => sort === "name" ? a.name.localeCompare(b.name, "tr")
+      : sort === "checked" ? (Date.parse(b.offers[0]?.lastScrapedAt ?? "") || 0) - (Date.parse(a.offers[0]?.lastScrapedAt ?? "") || 0)
+      : (b.diffPct ?? -1e9) - (a.diffPct ?? -1e9));
+  const toggle = (k: string) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const removeLink = async (o: LinkCtx) => {
+    if (!(await confirmDialog({ title: "Rakip linki silinsin mi?", text: `${o.productName} için ${o.targetName} takibi kaldırılacak. Geçmiş fiyat kayıtları da silinir.`, danger: true, confirmText: "Sil" }))) return;
+    if ((await removeTrackingLink(o.linkId)).ok) { toast.success("Takip kaldırıldı"); reload(); }
+  };
 
-  if (rows === null) return <div className="flex justify-center py-10"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>;
-
-  const nExp = rows.filter((r) => r.status === "expensive").length;
-  const nChp = rows.filter((r) => r.status === "cheaper").length;
-
-  if (rows.length === 0) return (
-    <div className="space-y-3">
-      <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" /> Rakip Link Ekle</Button></div>
-      <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">Takip edilen ürün yok. &quot;Rakip Link Ekle&quot; ile ya da ürün detayındaki &quot;Rakip Fiyatları&quot; sekmesinden ekleyin.</p>
-      <Modal open={adding} onClose={() => setAdding(false)} title="Rakip Link Ekle" className="max-w-lg"><AddLinkForm onDone={() => { setAdding(false); load(); }} /></Modal>
+  if (!data.products.length) return (
+    <div className="rounded-xl border border-dashed px-6 py-14 text-center">
+      <Search className="mx-auto mb-3 size-8 text-muted-foreground" />
+      <h3 className="text-base font-semibold">Henüz takip edilen ürün yok</h3>
+      <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Bir ürününüzü rakip sitedeki aynı ürünün sayfasıyla eşleyin; fiyatı düzenli çekilir, sizinkiyle karşılaştırılır ve isterseniz kurala göre otomatik ayarlanır.</p>
+      <Button className="mt-4" onClick={() => setAdding(true)} disabled={!data.targets.length}><Plus className="size-4" /> İlk rakip linkini ekle</Button>
+      {!data.targets.length && <p className="mt-2 text-xs text-muted-foreground">Önce “Rakip Siteler” sekmesinden bir site tanımlayın.</p>}
+      <Modal open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg"><AddLinkForm onDone={() => { setAdding(null); reload(); }} /></Modal>
     </div>
   );
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative max-w-xs flex-1">
-          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün, SKU, rakip ara…" className="pl-8" />
+        <div className="flex max-w-full overflow-x-auto rounded-lg border bg-card p-0.5 [scrollbar-width:none]" role="radiogroup" aria-label="Duruma göre süz">
+          {FILTERS.filter((f) => f.key === "all" || counts[f.key] > 0 || status === f.key).map((f) => (
+            <button key={f.key} type="button" role="radio" aria-checked={status === f.key} onClick={() => onStatus(f.key)}
+              className={cn("shrink-0 rounded-md px-2.5 py-1 text-xs whitespace-nowrap", status === f.key ? "bg-muted font-semibold text-foreground" : "text-muted-foreground hover:text-foreground")}>
+              {f.label} <span className="tabular-nums opacity-70">{counts[f.key]}</span>
+            </button>
+          ))}
         </div>
-        <div className="flex gap-1">
-          <Button size="sm" variant={filter === "all" ? "default" : "outline"} onClick={() => setFilter("all")}>Tümü ({rows.length})</Button>
-          <Button size="sm" variant={filter === "expensive" ? "default" : "outline"} onClick={() => setFilter("expensive")} className={filter === "expensive" ? "" : "text-red-600"}>Pahalıyız ({nExp})</Button>
-          <Button size="sm" variant={filter === "cheaper" ? "default" : "outline"} onClick={() => setFilter("cheaper")} className={filter === "cheaper" ? "" : "text-emerald-600"}>Ucuzuz ({nChp})</Button>
+        <div className="relative min-w-48 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün, SKU, marka, rakip…" className="pl-8" />
         </div>
-        <div className="ml-auto flex items-center gap-2">
-          <UsageBadge usage={usage} />
-          <Button size="sm" variant="ghost" onClick={load}><RefreshCw className="size-4" /> Yenile</Button>
-          <Button size="sm" onClick={() => setAdding(true)}><Plus className="size-4" /> Rakip Link Ekle</Button>
-        </div>
+        <select aria-label="Rakip site" value={site} onChange={(e) => setSite(e.target.value)} className="h-(--control-h) rounded-md border border-input bg-card px-2.5 text-sm">
+          <option value="">Tüm rakipler</option>
+          {data.targets.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        <select aria-label="Sıralama" value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="h-(--control-h) rounded-md border border-input bg-card px-2.5 text-sm">
+          <option value="diff">En pahalı olduğumuz önce</option><option value="name">Ürün adına göre</option><option value="checked">Son kontrol edilen</option>
+        </select>
+        <Button size="sm" className="ml-auto" onClick={() => setAdding(true)}><Plus className="size-4" /> Rakip linki ekle</Button>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 font-medium">Ürün</th><th className="px-3 py-2 font-medium">Rakip</th>
-              <th className="px-3 py-2 text-right font-medium">Bizim (KDV dahil)</th><th className="px-3 py-2 text-right font-medium">Rakip (KDV dahil)</th>
-              <th className="px-3 py-2 text-right font-medium">Fark</th><th className="px-3 py-2 font-medium">Durum</th><th className="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {filtered.map((r) => (
-              <tr key={r.linkId} className="hover:bg-muted/20">
-                <td className="px-3 py-2">{r.mscId ? <Link href={`/msc/${r.mscId}`} className="font-medium hover:underline">{r.productName}</Link> : <span className="font-medium">{r.productName} <Badge variant="outline" className="ml-1">Takip</Badge></span>}{r.sku && <span className="ml-1 font-mono text-xs text-muted-foreground">· {r.sku}</span>}</td>
-                <td className="px-3 py-2 text-muted-foreground">{r.targetName}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{fmt(r.ourPrice)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{r.lastError && r.compPrice == null ? <span title={r.lastError} className="text-amber-600">okunamadı</span> : fmt(r.compPrice)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{r.diff == null ? "—" : <span className={r.status === "expensive" ? "text-red-600" : r.status === "cheaper" ? "text-emerald-600" : ""}>{r.diff > 0 ? "+" : ""}{fmt(r.diff)}{r.diffPct != null && <span className="text-xs"> ({r.diffPct > 0 ? "+" : ""}{r.diffPct.toFixed(1)}%)</span>}</span>}</td>
-                <td className="px-3 py-2">
-                  {r.status === "expensive" ? <Badge variant="destructive"><TrendingUp className="mr-1 size-3" />Pahalıyız</Badge>
-                    : r.status === "cheaper" ? <Badge variant="success"><TrendingDown className="mr-1 size-3" />Ucuzuz</Badge>
-                    : r.status === "equal" ? <Badge variant="secondary"><Minus className="mr-1 size-3" />Eşit</Badge>
-                    : r.status === "external" ? <Badge variant="secondary">Sadece takip</Badge>
-                    : <Badge variant="outline">Veri yok</Badge>}
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex items-center justify-end gap-1">
-                    {r.mscId && <Button size="sm" variant="outline" className="h-7" onClick={() => setRuleFor(r)}><Gavel className="size-3.5" /> Kural</Button>}
-                    <button type="button" title="Düzenle" onClick={() => setEditRow(r)} className="p-1"><Pencil className="size-4 text-muted-foreground hover:text-foreground" /></button>
-                    <a href={r.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası" className="p-1"><ExternalLink className="size-4 text-muted-foreground hover:text-foreground" /></a>
-                    <button type="button" title="Rakip linki sil" onClick={async () => { if (await removeTrackingLink(r.linkId).then((x) => x.ok)) { toast.success("Silindi"); load(); } }} className="p-1"><Trash2 className="size-4 text-muted-foreground hover:text-destructive" /></button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {filtered.length === 0 && <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">Eşleşen kayıt yok.</td></tr>}
-          </tbody>
-        </table>
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="border-b bg-muted/40 text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              <th className="w-8 px-2 py-2" /><th className="px-3 py-2">Ürün</th><th className="px-3 py-2 text-right">Bizim fiyat</th>
+              <th className="px-3 py-2 text-right">En ucuz rakip</th><th className="px-3 py-2 text-right">Fark</th><th className="px-3 py-2">Eğilim</th>
+              <th className="px-3 py-2">Durum</th><th className="px-3 py-2">Otomatik fiyat</th><th className="px-3 py-2" />
+            </tr></thead>
+            <tbody>
+              {rows.map((p) => {
+                const isOpen = open.has(p.key);
+                const rule = ruleFor(data.rules, p);
+                const st = STATUS[p.status];
+                return (
+                  <React.Fragment key={p.key}>
+                    <tr className={cn("border-b align-middle hover:bg-muted/30", isOpen && "bg-muted/20")}>
+                      <td className="px-2 py-2">
+                        <button type="button" onClick={() => toggle(p.key)} aria-expanded={isOpen} aria-label="Rakipleri göster" className="grid size-6 place-items-center rounded hover:bg-muted">
+                          {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                        </button>
+                      </td>
+                      <td className="max-w-80 px-3 py-2">
+                        <button type="button" onClick={() => setDetail(p)} className="flex items-center gap-2.5 text-left">
+                          {p.image
+                            // eslint-disable-next-line @next/next/no-img-element -- ürün görseli harici URL
+                            ? <img src={p.image} alt="" className="size-9 shrink-0 rounded border bg-white object-contain" loading="lazy" />
+                            : <span className="grid size-9 shrink-0 place-items-center rounded border bg-muted"><Boxes className="size-4 text-muted-foreground" /></span>}
+                          <span className="min-w-0">
+                            <span className="line-clamp-1 font-medium hover:underline">{p.name}</span>
+                            <span className="block truncate text-[11px] text-muted-foreground">{[p.sku, p.brand].filter(Boolean).join(" · ") || (p.mscId ? "—" : "Bize ait değil")} · {p.competitors} rakip</span>
+                          </span>
+                        </button>
+                      </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                        <div className="font-semibold">{tl(p.ourPrice)}</div>
+                        {p.repriced && p.basePrice != null && Math.abs(p.basePrice - (p.ourPrice ?? 0)) > 0.005 && <div className="text-[11px] text-muted-foreground line-through">{tl(p.basePrice)}</div>}
+                      </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                        <div className="font-semibold">{tl(p.best?.price)}</div>
+                        <div className="max-w-36 truncate text-[11px] text-muted-foreground">{p.best?.targetName ?? "—"}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+                        {p.diff == null ? <span className="text-muted-foreground">—</span> : (
+                          <>
+                            <div className={cn("font-semibold", p.diff > 0.005 ? "text-[var(--sev-critical)]" : p.diff < -0.005 ? "text-[var(--sev-success)]" : "")}>{pct(p.diffPct)}</div>
+                            <div className="text-[11px] text-muted-foreground">{p.diff > 0 ? "+" : p.diff < 0 ? "−" : ""}{tl(Math.abs(p.diff))}</div>
+                          </>
+                        )}
+                      </td>
+                      <td className="px-3 py-2"><Sparkline values={p.best?.history ?? p.offers[0]?.history ?? []} /></td>
+                      <td className="px-3 py-2">
+                        <Pill tone={st.tone}>{st.label}</Pill>
+                        {p.rank != null && p.competitors > 0 && <div className="mt-0.5 text-[11px] text-muted-foreground">{p.rank}. sırada / {p.competitors + 1}</div>}
+                      </td>
+                      <td className="max-w-52 px-3 py-2">
+                        {!p.mscId ? <span className="text-[11px] text-muted-foreground">—</span>
+                          : rule ? <span className="block truncate text-[11px]" title={`${rule.name}: ${effectText(rule.effectType, rule.effectValue)}`}><Bot className="mr-1 inline size-3.5 text-[var(--brand)]" />{effectText(rule.effectType, rule.effectValue)}</span>
+                          : <button type="button" className="text-[11px] font-medium text-[var(--link)] hover:underline" onClick={() => setRuleFor({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? p.offers[0]?.targetName ?? "" })}>+ Kural ekle</button>}
+                      </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <Button size="sm" variant="ghost" onClick={() => setDetail(p)}>Ayrıntı</Button>
+                      </td>
+                    </tr>
+                    {isOpen && p.offers.map((o) => (
+                      <tr key={o.linkId} className="border-b bg-muted/10 text-[13px]">
+                        <td />
+                        <td className="px-3 py-1.5 pl-8">
+                          <span className="font-medium">{o.targetName}</span>
+                          <a href={o.url} target="_blank" rel="noopener noreferrer" className="ml-1.5 inline-flex items-center gap-0.5 text-[11px] text-[var(--link)] hover:underline">sayfayı aç <ExternalLink className="size-3" /></a>
+                          {o.lastError && <div className="flex items-center gap-1 text-[11px] text-[var(--sev-warning-fg)]" title={o.lastError}><AlertTriangle className="size-3" /> {o.lastError.slice(0, 80)}</div>}
+                        </td>
+                        <td />
+                        <td className="px-3 py-1.5 text-right tabular-nums">{tl(o.price)}{o.stock && <div className="text-[11px] text-muted-foreground">{o.stock}</div>}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums text-[11px]">{p.ourPrice != null && o.price != null ? pct(((p.ourPrice - o.price) / o.price) * 100) : "—"}</td>
+                        <td className="px-3 py-1.5"><Sparkline values={o.history} width={72} height={20} /></td>
+                        <td className="px-3 py-1.5 text-[11px] text-muted-foreground" colSpan={2}>Son kontrol: {ago(o.lastScrapedAt)}</td>
+                        <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                          <button type="button" title="Düzenle" onClick={() => setEditRow({ linkId: o.linkId, mscId: p.mscId, productName: p.name, targetName: o.targetName, url: o.url })} className="p-1 text-muted-foreground hover:text-foreground"><Pencil className="size-4" /></button>
+                          <button type="button" title="Takibi kaldır" onClick={() => removeLink({ linkId: o.linkId, mscId: p.mscId, productName: p.name, targetName: o.targetName, url: o.url })} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></button>
+                        </td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
+              {!rows.length && <tr><td colSpan={9} className="px-3 py-10 text-center text-muted-foreground">Bu filtreyle eşleşen ürün yok.</td></tr>}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <p className="text-xs text-muted-foreground">Fiyatlar <strong>KDV dahil</strong> gösterilir. Rakip fiyatı son çekimden gelir; güncel için Rakip Siteler&apos;den çekim yapın. (Repricing motoru arka planda KDV hariç baz kullanır.)</p>
+      <p className="text-xs text-muted-foreground">Fiyatlar KDV dahildir; otomatik fiyat uygulanan üründe sitede geçen fiyat gösterilir, kural öncesi fiyat üstü çizilidir. “Sıra” ürünümüzün rakipler arasındaki fiyat sırasıdır (1 = en ucuz).</p>
 
-      <Modal open={ruleFor !== null} onClose={() => setRuleFor(null)} title="Kural Oluştur" className="max-w-md">
-        {ruleFor && <QuickRule row={ruleFor} onDone={() => setRuleFor(null)} />}
+      <ProductDrawer product={detail} data={data} onClose={() => setDetail(null)}
+        onRule={(p) => setRuleFor({ mscId: p.mscId!, productName: p.name, targetName: p.best?.targetName ?? "" })}
+        onAdd={(p) => setAdding({ mscId: p.mscId!, name: p.name })}
+        onEdit={setEditRow} onRemove={removeLink} />
+      <Modal open={ruleFor_ !== null} onClose={() => setRuleFor(null)} title="Otomatik fiyat kuralı" className="max-w-md">
+        {ruleFor_ && <QuickRule ctx={ruleFor_} onDone={(ok) => { setRuleFor(null); if (ok) reload(); }} />}
       </Modal>
-      <Modal open={adding} onClose={() => setAdding(false)} title="Rakip Link Ekle" className="max-w-lg">
-        <AddLinkForm onDone={() => { setAdding(false); load(); }} />
+      <Modal open={!!adding} onClose={() => setAdding(null)} title="Rakip linki ekle" className="max-w-lg">
+        {adding && <AddLinkForm preset={adding === true ? undefined : adding} onDone={() => { setAdding(null); reload(); }} />}
       </Modal>
-      <Modal open={editRow !== null} onClose={() => setEditRow(null)} title="Takip Kaydını Düzenle" className="max-w-lg">
-        {editRow && <EditLinkForm row={editRow} onDone={() => { setEditRow(null); load(); }} />}
+      <Modal open={editRow !== null} onClose={() => setEditRow(null)} title="Takip kaydını düzenle" className="max-w-lg">
+        {editRow && <EditLinkForm row={editRow} onDone={() => { setEditRow(null); reload(); }} />}
       </Modal>
     </div>
   );
 }
 
-/** Takip kaydını revize et: URL her zaman; MSC'siz kayıtta takip adı da. */
-function EditLinkForm({ row, onDone }: { row: CompareRow; onDone: () => void }) {
+// ── Ürün paneli: fiyat geçmişi grafiği + rakip listesi + işlemler ──────────────────────────────────────────
+const LINE_COLORS = ["var(--chart-1)", "var(--chart-4)", "var(--chart-3)", "var(--chart-2)", "var(--chart-5)", "#64748b"];
+function ProductDrawer({ product: p, data, onClose, onRule, onAdd, onEdit, onRemove }: {
+  product: CompProduct | null; data: CompetitorDashboard; onClose: () => void; onRule: (p: CompProduct) => void; onAdd: (p: CompProduct) => void;
+  onEdit: (l: LinkCtx) => void; onRemove: (l: LinkCtx) => void;
+}) {
+  const [series, setSeries] = React.useState<{ linkId: string; points: { t: string; p: number }[] }[] | null>(null);
+  React.useEffect(() => {
+    if (!p) return;
+    setSeries(null);
+    // Sunucu ham (rakip sitede yazan) fiyatı döner; tablodaki KDV dahil ölçeğe son ölçüm oranıyla çevrilir.
+    getProductPriceHistory(p.offers.map((o) => o.linkId), 0, {}).then((r) => setSeries(r.map((x) => {
+      const o = p.offers.find((y) => y.linkId === x.linkId);
+      const lastRaw = x.points[x.points.length - 1]?.p || 0;
+      const lastInc = o?.history[o.history.length - 1] ?? o?.price ?? lastRaw;
+      const k = lastRaw > 0 && lastInc > 0 ? lastInc / lastRaw : 1;
+      return { linkId: x.linkId, points: x.points.map((pt) => ({ t: pt.t, p: pt.p * k })) };
+    })));
+  }, [p]);
+  if (!p) return null;
+  const rule = ruleFor(data.rules, p);
+  const closeRule = ruleFor(data.rules, p, false);
+  return (
+    <Offcanvas open onClose={onClose} size="xl" title={<span className="line-clamp-1">{p.name}</span>}
+      footer={p.mscId ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" size="sm" asChild><Link href={`/msc/${p.mscId}?from=sold`}>Ürün kartını aç</Link></Button>
+          <Button variant="outline" size="sm" onClick={() => onAdd(p)}><Plus className="size-4" /> Rakip ekle</Button>
+          <Button size="sm" onClick={() => onRule(p)}><Gavel className="size-4" /> Kural oluştur</Button>
+        </div>
+      ) : undefined}>
+      <div className="space-y-4">
+        <div className="grid gap-2 sm:grid-cols-4">
+          <Mini label="Bizim fiyat" value={tl(p.ourPrice)} sub={p.repriced ? `Otomatik · kural öncesi ${tl(p.basePrice)}` : "Kural öncesi fiyat"} />
+          <Mini label="En ucuz rakip" value={tl(p.best?.price)} sub={p.best?.targetName ?? "—"} />
+          <Mini label="Fark" value={pct(p.diffPct)} sub={p.diff == null ? "—" : `${p.diff > 0 ? "+" : "−"}${tl(Math.abs(p.diff))}`} tone={p.diff == null ? undefined : p.diff > 0.005 ? "bad" : "good"} />
+          <Mini label="Sıramız" value={p.rank != null ? `${p.rank} / ${p.competitors + 1}` : "—"} sub="1 = en ucuz" />
+        </div>
+        <section className="rounded-xl border p-3">
+          <h4 className="mb-2 text-sm font-semibold">Fiyat geçmişi</h4>
+          {series === null ? <div className="vt-skel h-48 rounded-lg" /> : <HistoryChart series={series} offers={p.offers} our={p.ourPrice} />}
+        </section>
+        <section className="rounded-xl border p-3 text-sm">
+          <h4 className="mb-1 text-sm font-semibold">Otomatik fiyatlama</h4>
+          {!p.mscId ? <p className="text-muted-foreground">Bize ait olmayan ürün — yalnız izlenir, fiyatlanmaz.</p>
+            : rule ? <p><Bot className="mr-1 inline size-4 text-[var(--brand)]" /><b>{rule.name}</b>: {effectText(rule.effectType, rule.effectValue)} · en düşük kâr marjı %{Number(rule.minMarginPct).toLocaleString("tr-TR")}.{p.repriced && p.repriceUpdatedAt ? ` Son uygulama ${ago(p.repriceUpdatedAt)}.` : " Şu an fiyat değişikliği gerekmiyor."}</p>
+            : <p className="text-muted-foreground">Bu ürüne uyan aktif kural yok; fiyatınız elle/genel fiyat kurallarıyla belirlenir.</p>}
+          {closeRule && closeRule.effectType === "close_on_removal" && <p className="mt-1 text-xs text-muted-foreground"><PackageX className="mr-1 inline size-3.5" /> “{closeRule.name}”: rakip ürünü kaldırırsa bu ürün satışa kapatılır.</p>}
+        </section>
+        <section>
+          <h4 className="mb-2 text-sm font-semibold">Rakipler ({p.offers.length})</h4>
+          <ul className="divide-y rounded-xl border">
+            {[...p.offers].sort((a, b) => (a.price ?? 1e12) - (b.price ?? 1e12)).map((o, i) => (
+              <li key={o.linkId} className="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm">
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: LINE_COLORS[p.offers.indexOf(o) % LINE_COLORS.length] }} />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{o.targetName}{i === 0 && o.price != null && <Pill tone="success" className="ml-1.5">En ucuz</Pill>}</div>
+                  <div className="truncate text-[11px] text-muted-foreground">{o.stock ?? "Stok bilgisi yok"} · son kontrol {ago(o.lastScrapedAt)}</div>
+                  {o.lastError && <div className="text-[11px] text-[var(--sev-warning-fg)]">{o.lastError}</div>}
+                </div>
+                <div className="text-right font-semibold tabular-nums">{tl(o.price)}</div>
+                <div className="flex gap-0.5">
+                  <a href={o.url} target="_blank" rel="noopener noreferrer" title="Rakip sayfası" className="p-1 text-muted-foreground hover:text-foreground"><ExternalLink className="size-4" /></a>
+                  <button type="button" title="Düzenle" onClick={() => onEdit({ linkId: o.linkId, mscId: p.mscId, productName: p.name, targetName: o.targetName, url: o.url })} className="p-1 text-muted-foreground hover:text-foreground"><Pencil className="size-4" /></button>
+                  <button type="button" title="Takibi kaldır" onClick={() => onRemove({ linkId: o.linkId, mscId: p.mscId, productName: p.name, targetName: o.targetName, url: o.url })} className="p-1 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </Offcanvas>
+  );
+}
+
+function Mini({ label, value, sub, tone }: { label: string; value: string; sub: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="rounded-lg border p-2.5">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={cn("text-lg font-bold tabular-nums", tone === "bad" && "text-[var(--sev-critical)]", tone === "good" && "text-[var(--sev-success)]")}>{value}</div>
+      <div className="truncate text-[11px] text-muted-foreground">{sub}</div>
+    </div>
+  );
+}
+
+/** Rakip fiyat çizgileri (zaman ekseni ortak) + bizim güncel fiyat kesikli yatay çizgi. Bağımlılıksız SVG. */
+function HistoryChart({ series, offers, our }: { series: { linkId: string; points: { t: string; p: number }[] }[]; offers: CompOffer[]; our: number | null }) {
+  const [hover, setHover] = React.useState<number | null>(null);
+  const all = series.flatMap((s) => s.points);
+  if (!all.length) return <p className="py-10 text-center text-sm text-muted-foreground">Henüz fiyat ölçümü yok. Rakip sitede çekim yapılınca grafik dolar.</p>;
+  const W = 720, H = 200, P = { l: 56, r: 12, t: 10, b: 24 };
+  const ts = all.map((x) => Date.parse(x.t)); const t0 = Math.min(...ts), t1 = Math.max(...ts) || t0 + 1;
+  const vals = all.map((x) => x.p).concat(our != null ? [our] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo || hi * 0.1 || 1) * 0.12; lo -= pad; hi += pad;
+  const X = (t: number) => P.l + ((t - t0) / Math.max(1, t1 - t0)) * (W - P.l - P.r);
+  const Y = (v: number) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
+  const ticks = [0, 0.5, 1].map((k) => lo + (hi - lo) * k);
+  const hoverT = hover != null ? t0 + (hover / (W - P.l - P.r)) * (t1 - t0) : null;
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Rakip fiyat geçmişi"
+        onMouseMove={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); const x = ((e.clientX - r.left) / r.width) * W - P.l; setHover(x >= 0 && x <= W - P.l - P.r ? x : null); }}
+        onMouseLeave={() => setHover(null)}>
+        {ticks.map((v, i) => <g key={i}><line x1={P.l} x2={W - P.r} y1={Y(v)} y2={Y(v)} stroke="var(--border)" strokeDasharray="3 3" /><text x={P.l - 6} y={Y(v) + 3} textAnchor="end" fontSize="10" fill="var(--muted-foreground)">{tl(v, 0)}</text></g>)}
+        <text x={P.l} y={H - 6} fontSize="10" fill="var(--muted-foreground)">{new Date(t0).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}</text>
+        <text x={W - P.r} y={H - 6} textAnchor="end" fontSize="10" fill="var(--muted-foreground)">{new Date(t1).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}</text>
+        {our != null && <g><line x1={P.l} x2={W - P.r} y1={Y(our)} y2={Y(our)} stroke="var(--brand)" strokeWidth={1.5} strokeDasharray="6 4" /><text x={W - P.r} y={Y(our) - 4} textAnchor="end" fontSize="10" fontWeight="600" fill="var(--brand)">Bizim {tl(our, 0)}</text></g>}
+        {series.map((s) => {
+          const idx = offers.findIndex((o) => o.linkId === s.linkId);
+          const color = LINE_COLORS[Math.max(0, idx) % LINE_COLORS.length];
+          const d = s.points.map((pt, i) => `${i ? "L" : "M"}${X(Date.parse(pt.t)).toFixed(1)},${Y(pt.p).toFixed(1)}`).join(" ");
+          return <g key={s.linkId}><path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />{s.points.length === 1 && <circle cx={X(Date.parse(s.points[0].t))} cy={Y(s.points[0].p)} r={3} fill={color} />}</g>;
+        })}
+        {hover != null && <line x1={P.l + hover} x2={P.l + hover} y1={P.t} y2={H - P.b} stroke="var(--muted-foreground)" strokeOpacity={0.4} />}
+      </svg>
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+        {offers.map((o, i) => {
+          const pts = series.find((s) => s.linkId === o.linkId)?.points ?? [];
+          const at = hoverT != null ? [...pts].reverse().find((pt) => Date.parse(pt.t) <= hoverT) : pts[pts.length - 1];
+          return <span key={o.linkId} className="inline-flex items-center gap-1"><span className="h-0.5 w-3 rounded" style={{ background: LINE_COLORS[i % LINE_COLORS.length] }} />{o.targetName} <b className="tabular-nums">{at ? tl(at.p) : "—"}</b></span>;
+        })}
+        {hoverT != null && <span className="ml-auto text-muted-foreground">{new Date(hoverT).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
+      </div>
+    </div>
+  );
+}
+
+// ── Formlar ─────────────────────────────────────────────────────────────────────────────────────────────
+function EditLinkForm({ row, onDone }: { row: LinkCtx; onDone: () => void }) {
   const isExternal = !row.mscId;
   const [url, setUrl] = React.useState(row.url);
   const [title, setTitle] = React.useState(isExternal ? row.productName : "");
   const [saving, setSaving] = React.useState(false);
   const save = async () => {
-    if (!url.trim()) { toast.error("URL gerekli."); return; }
+    if (!url.trim()) { toast.error("Adres gerekli."); return; }
     if (isExternal && !title.trim()) { toast.error("Takip adı gerekli."); return; }
     setSaving(true);
     const r = await editTrackingLink(row.linkId, url, isExternal ? title : undefined);
@@ -133,127 +343,121 @@ function EditLinkForm({ row, onDone }: { row: CompareRow; onDone: () => void }) 
   };
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground"><strong>{row.productName}</strong> — rakip: {row.targetName}</p>
-      {isExternal && <div className="space-y-1.5"><Label>Takip Adı</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} /></div>}
-      <div className="space-y-1.5"><Label>Rakip Ürün URL&apos;si</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} /></div>
-      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Kaydet</Button></div>
+      <p className="text-sm text-muted-foreground"><strong className="text-foreground">{row.productName}</strong> · {row.targetName}</p>
+      {isExternal && <div className="space-y-1.5"><Label>Takip adı</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} /></div>}
+      <div className="space-y-1.5"><Label>Rakip ürün sayfası</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} /></div>
+      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />} Kaydet</Button></div>
     </div>
   );
 }
 
-function UsageBadge({ usage }: { usage: { count: number; limit: number | null } | null }) {
-  if (!usage) return null;
-  const { count, limit } = usage;
-  if (limit == null) return <span className="text-xs text-muted-foreground">Takip: {count} ürün</span>;
-  const remaining = Math.max(0, limit - count);
-  const full = count >= limit;
-  return <span className={`rounded-md border px-2 py-1 text-xs ${full ? "border-red-500/40 bg-red-500/10 text-red-600" : "text-muted-foreground"}`}>Takip: {count}/{limit} · kalan {remaining}</span>;
-}
-
-/** Takip ekranından: (opsiyonel) ürün ara + rakip site seç + URL → link ekle. Ürün bize ait değilse takip adı girilir. */
-function AddLinkForm({ onDone }: { onDone: () => void }) {
+/** Ürün ara (ya da bize ait olmayanı adla izle) + rakip site + ürün sayfası adresi. `preset` → ürün seçili gelir. */
+function AddLinkForm({ onDone, preset }: { onDone: () => void; preset?: { mscId: string; name: string } }) {
   const [q, setQ] = React.useState("");
   const [hits, setHits] = React.useState<MscSkuHit[]>([]);
-  const [picked, setPicked] = React.useState<MscSkuHit | null>(null);
+  const [picked, setPicked] = React.useState<{ id: string; name: string; sku?: string } | null>(preset ? { id: preset.mscId, name: preset.name } : null);
   const [notOurs, setNotOurs] = React.useState(false);
   const [title, setTitle] = React.useState("");
-  const [targets, setTargets] = React.useState<{ id: string; name: string }[]>([]);
+  const [targets, setTargets] = React.useState<{ id: string; name: string; baseUrl: string | null }[]>([]);
   const [targetId, setTargetId] = React.useState("");
   const [url, setUrl] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
-  React.useEffect(() => { getTargets().then((ts) => setTargets(ts.map((t) => ({ id: t.id, name: t.name })))); }, []);
+  React.useEffect(() => { getTargets().then((ts) => setTargets(ts.map((t) => ({ id: t.id, name: t.name, baseUrl: t.baseUrl })))); }, []);
   React.useEffect(() => {
     if (notOurs || picked || q.trim().length < 2) { setHits([]); return; }
     const id = setTimeout(() => { searchProducts(q).then(setHits); }, 250);
     return () => clearTimeout(id);
   }, [q, picked, notOurs]);
+  // Adres yapıştırılınca alan adından rakip siteyi otomatik seç.
+  React.useEffect(() => {
+    if (targetId || !url) return;
+    try { const h = new URL(url).hostname.replace(/^www\./, ""); const t = targets.find((x) => x.baseUrl && new URL(x.baseUrl).hostname.replace(/^www\./, "") === h); if (t) setTargetId(t.id); } catch { /* yoksay */ }
+  }, [url, targets, targetId]);
 
   const save = async () => {
-    if (!notOurs && !picked) { toast.error("Ürün seçin veya 'bize ait değil'i işaretleyin."); return; }
+    if (!notOurs && !picked) { toast.error("Ürün seçin ya da “bize ait değil”i işaretleyin."); return; }
     if (notOurs && !title.trim()) { toast.error("Takip adı girin."); return; }
     if (!targetId) { toast.error("Rakip site seçin."); return; }
-    if (!url.trim()) { toast.error("Rakip ürün URL'si gerekli."); return; }
+    if (!url.trim()) { toast.error("Rakip ürün sayfasının adresini girin."); return; }
     setSaving(true);
     const r = await addTrackingLink(notOurs ? null : picked!.id, notOurs ? title.trim() : null, targetId, url);
     setSaving(false);
-    if (r.ok) { toast.success("Rakip link eklendi"); onDone(); } else toast.error(r.error ?? "Eklenemedi");
+    if (r.ok) { toast.success("Rakip linki eklendi — bir sonraki çekimde fiyatı okunur."); onDone(); } else toast.error(r.error ?? "Eklenemedi");
   };
 
   return (
     <div className="space-y-3">
-      <label className="flex items-center gap-2 rounded-lg border bg-muted/20 p-2.5 text-sm">
-        <input type="checkbox" checked={notOurs} onChange={(e) => { setNotOurs(e.target.checked); setPicked(null); }} className="size-4" />
-        <span>Bu ürün <strong>bize ait değil</strong> — sadece rakip fiyatını takip et (karşılaştırma yapılmaz).</span>
-      </label>
-
-      {notOurs ? (
-        <div className="space-y-1.5"><Label>Takip Adı</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ör. Rakip XYZ kalem seti" autoFocus /></div>
-      ) : (
-      <div className="space-y-1.5">
-        <Label>Ürün (isim veya SKU ara)</Label>
-        {picked ? (
-          <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-sm">
-            <span><strong>{picked.name}</strong>{picked.sku && <span className="ml-1 font-mono text-xs text-muted-foreground">· {picked.sku}</span>}</span>
-            <button type="button" onClick={() => { setPicked(null); setQ(""); }} className="text-xs text-primary hover:underline">değiştir</button>
-          </div>
-        ) : (
-          <>
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="En az 2 karakter…" autoFocus />
-            {hits.length > 0 && (
-              <div className="max-h-48 overflow-y-auto rounded-md border">
-                {hits.map((h) => (
-                  <button type="button" key={h.id} onClick={() => { setPicked(h); setHits([]); }} className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
-                    <span className="truncate">{h.name}</span><span className="shrink-0 font-mono text-xs text-muted-foreground">{h.sku}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      {!preset && (
+        <label className="flex items-center gap-2 rounded-lg border bg-muted/20 p-2.5 text-sm">
+          <input type="checkbox" checked={notOurs} onChange={(e) => { setNotOurs(e.target.checked); setPicked(null); }} className="size-4" />
+          <span>Bu ürün <strong>bize ait değil</strong> — yalnız rakip fiyatını izle.</span>
+        </label>
       )}
+      {notOurs ? (
+        <div className="space-y-1.5"><Label>Takip adı</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ör. Rakip XYZ kalem seti" autoFocus /></div>
+      ) : (
+        <div className="space-y-1.5">
+          <Label>Ürününüz</Label>
+          {picked ? (
+            <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-sm">
+              <span className="truncate"><strong>{picked.name}</strong>{picked.sku && <span className="ml-1 font-mono text-xs text-muted-foreground">· {picked.sku}</span>}</span>
+              {!preset && <button type="button" onClick={() => { setPicked(null); setQ(""); }} className="text-xs text-[var(--link)] hover:underline">değiştir</button>}
+            </div>
+          ) : (
+            <>
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı ya da SKU (en az 2 harf)…" autoFocus />
+              {hits.length > 0 && (
+                <div className="max-h-48 overflow-y-auto rounded-md border">
+                  {hits.map((h) => (
+                    <button type="button" key={h.id} onClick={() => { setPicked(h); setHits([]); }} className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
+                      <span className="truncate">{h.name}</span><span className="shrink-0 font-mono text-xs text-muted-foreground">{h.sku}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      <div className="space-y-1.5"><Label>Rakip ürün sayfası</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://rakip.com/urun/..." /></div>
       <div className="space-y-1.5">
-        <Label>Rakip Site</Label>
+        <Label>Rakip site</Label>
         <select className={selCls} value={targetId} onChange={(e) => setTargetId(e.target.value)}>
           <option value="">— Seçin —</option>
           {targets.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        {targets.length === 0 && <p className="text-xs text-muted-foreground">Önce &quot;Rakip Siteler&quot; sekmesinden bir site tanımlayın.</p>}
+        <p className="text-[11px] text-muted-foreground">{targets.length ? "Adresi yapıştırınca site otomatik seçilir." : "Önce “Rakip Siteler” sekmesinden bir site tanımlayın."}</p>
       </div>
-      <div className="space-y-1.5"><Label>Rakip Ürün URL&apos;si</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://rakip.com/urun/..." /></div>
       <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Ekle</Button></div>
     </div>
   );
 }
 
-function QuickRule({ row, onDone }: { row: CompareRow; onDone: () => void }) {
+function QuickRule({ ctx, onDone }: { ctx: { mscId: string; productName: string; targetName: string }; onDone: (ok: boolean) => void }) {
   const [kind, setKind] = React.useState<"below" | "above" | "close">("below");
   const [percent, setPercent] = React.useState("1");
   const [saving, setSaving] = React.useState(false);
   const save = async () => {
-    if (!row.mscId) return;
     setSaving(true);
-    const r = await createProductRule(row.mscId, row.productName, kind, parseFloat(percent) || 0);
+    const r = await createProductRule(ctx.mscId, ctx.productName, kind, parseFloat(percent.replace(",", ".")) || 0);
     setSaving(false);
-    if (r.ok) { toast.success("Kural oluşturuldu (Repricing Kuralları sekmesinde)"); onDone(); } else toast.error(r.error ?? "Oluşturulamadı");
+    if (r.ok) { toast.success("Kural oluşturuldu — bir sonraki çekimde uygulanır."); onDone(true); } else toast.error(r.error ?? "Oluşturulamadı");
   };
   const Opt = ({ v, icon: Icon, title, desc }: { v: typeof kind; icon: React.ElementType; title: string; desc: string }) => (
-    <label className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${kind === v ? "border-primary bg-primary/5" : ""}`}>
+    <label className={cn("flex cursor-pointer items-start gap-2 rounded-lg border p-2.5", kind === v && "border-[var(--cta)] bg-[color-mix(in_srgb,var(--cta)_6%,transparent)]")}>
       <input type="radio" name="qr" checked={kind === v} onChange={() => setKind(v)} className="mt-0.5" />
       <span className="min-w-0"><span className="flex items-center gap-1.5 text-sm font-medium"><Icon className="size-4" /> {title}</span><span className="text-xs text-muted-foreground">{desc}</span></span>
     </label>
   );
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground"><strong>{row.productName}</strong> — rakip: {row.targetName}</p>
-      <Opt v="below" icon={ArrowDown} title="Fiyatın Altına Gir" desc="Rakip fiyatının belirtilen % altına inilir (marj tabanı korunur)." />
-      <Opt v="above" icon={ArrowUp} title="Fiyatın Üstüne Çık" desc="Rakip fiyatının belirtilen % üstüne çıkılır." />
-      <Opt v="close" icon={PackageX} title="Sistemden kaldırırsa ürünü kapat" desc="Rakip sayfası 404 olursa (ürünü kaldırırsa) ürününüz kapatılır (stok 0)." />
-      {kind !== "close" && (
-        <div className="flex items-center gap-2"><span className="text-sm">Yüzde (%)</span><Input type="number" step="0.1" value={percent} onChange={(e) => setPercent(e.target.value)} className="h-8 w-24" /></div>
-      )}
-      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Oluştur</Button></div>
+      <p className="text-sm text-muted-foreground"><strong className="text-foreground">{ctx.productName}</strong>{ctx.targetName && ` · en ucuz rakip ${ctx.targetName}`}</p>
+      <Opt v="below" icon={ArrowDown} title="Rakibin altına in" desc="En ucuz rakibin belirtilen % altına iner; en düşük %10 kâr marjının altına inmez." />
+      <Opt v="above" icon={ArrowUp} title="Rakibin üstünde dur" desc="En ucuz rakibin belirtilen % üstünde fiyatlar." />
+      <Opt v="close" icon={PackageX} title="Rakip kaldırırsa satışa kapat" desc="Rakip sayfası kaldırılırsa (404) ürününüzün stoğu sıfırlanır." />
+      {kind !== "close" && <div className="flex items-center gap-2"><span className="text-sm">Yüzde</span><Input inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} className="h-8 w-24" /><span className="text-sm text-muted-foreground">%</span></div>}
+      <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={() => onDone(false)}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />} Oluştur</Button></div>
     </div>
   );
 }
