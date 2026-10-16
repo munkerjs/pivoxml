@@ -206,3 +206,14 @@
     }
   }
 }
+
+/* İskelet dalgası (v1 + v2): PageSkeleton / yükleme yer tutucuları. */
+@layer components {
+  .vt-skel {
+    background: linear-gradient(90deg, var(--muted) 0%, color-mix(in srgb, var(--muted) 35%, var(--card)) 50%, var(--muted) 100%);
+    background-size: 200% 100%;
+    animation: vt-skel 1.3s ease-in-out infinite;
+  }
+  @keyframes vt-skel { 0% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
+  @media (prefers-reduced-motion: reduce) { .vt-skel { animation: none; } }
+}
