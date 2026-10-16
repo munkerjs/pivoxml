@@ -912,11 +912,12 @@ function DesiCard({ en, boy, yukseklik, weight, extraShipping, onAddExtra }: { e
   );
 }
 
-/** Sekme sayaç rozeti: yumuşak renkli zemin (gri sekme listesinde kaybolmasın) — v1 + v2 token'ları. */
+/** Sekme sayaç rozeti: dolgulu renkli zemin + beyaz yazı (gri sekme listesinde net görünsün) — v1 + v2 token'ları. */
 function CountBadge({ tone, children }: { tone: "notice" | "progress" | "warning" | "success"; children: React.ReactNode }) {
+  const bg = tone === "progress" ? "var(--progress)" : `var(--sev-${tone})`;
   return (
-    <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
-      style={{ background: `var(--${tone === "progress" ? "progress" : `sev-${tone}`}-soft)`, color: `var(--${tone === "progress" ? "progress" : `sev-${tone}`}-fg)` }}>
+    <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums shadow-xs"
+      style={{ background: bg, color: tone === "warning" ? "#1c1917" : "#fff" }}>
       {children}
     </span>
   );

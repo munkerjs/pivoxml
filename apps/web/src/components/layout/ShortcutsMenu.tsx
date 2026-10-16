@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { appNav, type NavItem } from "./nav-data";
 
 const KEY = "velocity:shortcuts";
+/** Kullanıcının daha önce gördüğü menü sayfaları — yeni geliştirilen sayfa ekleme listesinde "Yeni" etiketiyle çıkar. */
+const SEEN_KEY = "velocity:shortcuts:seen";
 const MAX = 12;
 const DEFAULTS = ["/channels/orders", "/msc/sold", "/publish", "/feeds", "/pricing-rules", "/channels"];
 type Entry = { item: NavItem; group: string };
@@ -28,7 +30,18 @@ export function ShortcutsMenu({ portalEnabled = false, triggerClassName }: { por
   const [edit, setEdit] = React.useState(false);
   const [adding, setAdding] = React.useState(false);
   const [q, setQ] = React.useState("");
+  const [seen, setSeen] = React.useState<Set<string> | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
+  // İlk kullanımda tüm mevcut sayfalar "görülmüş" sayılır; sonradan menüye eklenen sayfalar "Yeni" görünür.
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SEEN_KEY);
+      if (raw) setSeen(new Set(JSON.parse(raw) as string[]));
+      else { const s = all.map((e) => e.item.href); localStorage.setItem(SEEN_KEY, JSON.stringify(s)); setSeen(new Set(s)); }
+    } catch { setSeen(new Set(all.map((e) => e.item.href))); }
+  }, [all]);
+  const newCount = seen ? all.filter((e) => !seen.has(e.item.href) && !hrefs.includes(e.item.href)).length : 0;
+  const markSeen = () => { const s = all.map((e) => e.item.href); setSeen(new Set(s)); try { localStorage.setItem(SEEN_KEY, JSON.stringify(s)); } catch { /* yoksay */ } };
 
   React.useEffect(() => {
     try { const raw = localStorage.getItem(KEY); if (raw) setHrefs((JSON.parse(raw) as string[]).filter((h) => typeof h === "string")); } catch { /* yoksay */ }
@@ -45,7 +58,10 @@ export function ShortcutsMenu({ portalEnabled = false, triggerClassName }: { por
   const items = hrefs.map((h) => byHref.get(h)).filter((e): e is Entry => !!e);
   const move = (i: number, d: -1 | 1) => { const n = [...items.map((e) => e.item.href)]; const j = i + d; if (j < 0 || j >= n.length) return; [n[i], n[j]] = [n[j], n[i]]; save(n); };
   const qn = norm(q.trim());
-  const candidates = all.filter((e) => !hrefs.includes(e.item.href) && (!qn || norm(e.item.label).includes(qn) || norm(e.group).includes(qn)));
+  // Yeni sayfalar listenin başında.
+  const isNew = (h: string) => !!seen && !seen.has(h);
+  const candidates = all.filter((e) => !hrefs.includes(e.item.href) && (!qn || norm(e.item.label).includes(qn) || norm(e.group).includes(qn)))
+    .sort((a, b) => Number(isNew(b.item.href)) - Number(isNew(a.item.href)));
 
   return (
     <div ref={ref} className="relative">
@@ -58,14 +74,16 @@ export function ShortcutsMenu({ portalEnabled = false, triggerClassName }: { por
           <div className="flex items-center gap-1 border-b px-4 py-3">
             <span className="flex-1 text-[15px] font-semibold">{adding ? "Kısayol ekle" : "Kısayollar"}</span>
             {adding ? (
-              <button type="button" onClick={() => { setAdding(false); setQ(""); }} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted" title="Geri"><ArrowLeft className="size-4" /></button>
+              <button type="button" onClick={() => { setAdding(false); setQ(""); markSeen(); }} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted" title="Geri"><ArrowLeft className="size-4" /></button>
             ) : (
               <>
                 {edit && <button type="button" onClick={() => save(DEFAULTS)} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted" title="Varsayılana dön"><RotateCcw className="size-4" /></button>}
                 <button type="button" onClick={() => setEdit((e) => !e)} className={cn("grid size-8 place-items-center rounded-md hover:bg-muted", edit ? "text-brand" : "text-muted-foreground")} title={edit ? "Bitti" : "Düzenle"}>
                   {edit ? <Check className="size-4" /> : <Pencil className="size-4" />}
                 </button>
-                <button type="button" disabled={items.length >= MAX} onClick={() => setAdding(true)} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40" title={items.length >= MAX ? `En fazla ${MAX} kısayol` : "Kısayol ekle"}><Plus className="size-4" /></button>
+                <button type="button" disabled={items.length >= MAX} onClick={() => setAdding(true)} className="relative grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-40" title={items.length >= MAX ? `En fazla ${MAX} kısayol` : newCount ? `Kısayol ekle — ${newCount} yeni sayfa` : "Kısayol ekle"}>
+                  <Plus className="size-4" />{newCount > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-brand" />}
+                </button>
               </>
             )}
           </div>
@@ -81,10 +99,11 @@ export function ShortcutsMenu({ portalEnabled = false, triggerClassName }: { por
                   const Icon = e.item.icon;
                   return (
                     <li key={e.item.href}>
-                      <button type="button" onClick={() => { save([...hrefs, e.item.href].slice(0, MAX)); setAdding(false); setQ(""); }}
+                      <button type="button" onClick={() => { save([...hrefs, e.item.href].slice(0, MAX)); setAdding(false); setQ(""); markSeen(); }}
                         className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted">
                         <Icon className="size-4 shrink-0 text-muted-foreground" />
                         <span className="flex-1 truncate">{e.item.label}</span>
+                        {isNew(e.item.href) && <span className="rounded bg-brand px-1.5 text-[10px] font-semibold text-white">Yeni</span>}
                         <span className="truncate text-[11px] text-muted-foreground">{e.group}</span>
                         <Plus className="size-3.5 shrink-0 text-muted-foreground" />
                       </button>
@@ -125,7 +144,7 @@ export function ShortcutsMenu({ portalEnabled = false, triggerClassName }: { por
               Kısayol yok.<button type="button" onClick={() => setAdding(true)} className="ml-1 font-medium text-[var(--link)] hover:underline">Ekle</button>
             </div>
           )}
-          {!adding && <p className="px-4 py-2 text-[11px] text-muted-foreground">{edit ? "Kaldır (×), sırala (← →) ya da varsayılana dön (↺)." : "Kalemle düzenle, + ile menüdeki herhangi bir sayfayı ekle."}</p>}
+          {!adding && <p className="px-4 py-2 text-[11px] text-muted-foreground">{edit ? "Kaldır (×), sırala (← →) ya da varsayılana dön (↺)." : "Kalemle düzenle, + ile menüdeki herhangi bir sayfayı ekle — menüye yeni eklenen sayfalar listede otomatik “Yeni” olarak çıkar."}</p>}
         </div>
       )}
     </div>

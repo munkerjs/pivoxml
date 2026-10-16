@@ -227,10 +227,11 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
           <h1 className="hidden text-base font-semibold md:block">{title}</h1>
 
           <div className="ml-auto flex items-center gap-2">
-            <div className="relative hidden sm:block">
-              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-              <Input placeholder="Ürün ara..." className="w-56 pl-8 lg:w-72" />
-            </div>
+            {/* Ürün araması: ad / SKU / barkod / model / marka / kategori → Enter ile arama sayfası. */}
+            <form action="/search" className="relative hidden sm:block" role="search">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+              <Input name="q" placeholder="Ürün ara (ad, SKU, barkod)…" className="w-56 pl-8 lg:w-72" />
+            </form>
 
             {user?.isPlatformAdmin && (
               <Button variant={inAdmin ? "secondary" : "outline"} size="sm" asChild>

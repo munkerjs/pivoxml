@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
-  ArrowLeft, ChevronDown, ChevronRight, CornerDownLeft, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Rows3, Search, ShieldCheck, Undo2, X,
+  ArrowLeft, ChevronDown, ChevronRight, CornerDownLeft, Loader2, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Rows3, Search, ShieldCheck, Undo2, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -20,6 +20,9 @@ import { NavProgress } from "./NavProgress";
 import { useShellModel, type AppBrand } from "./app-shell";
 import { switchUi, switchDensity } from "./ui-version";
 import { ShortcutsMenu } from "./ShortcutsMenu";
+import { NAV_START_EVENT } from "./NavProgress";
+import { quickSearchAction } from "@/lib/search/actions";
+import type { ProductSearchHit } from "@velocity/db";
 
 const COLLAPSE_KEY = "velocity:v2:sidebar-collapsed";
 const OPEN_KEY = "velocity:v2:sidebar-open";
@@ -83,7 +86,7 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
         <button type="button" onClick={() => setCmdOpen(true)}
           className="mx-auto hidden h-8 w-full max-w-md items-center gap-2 rounded-md border border-topbar-border bg-topbar-input px-2.5 text-left text-[13px] text-topbar-muted hover:text-topbar-foreground focus-visible:outline-2 focus-visible:outline-white/60 sm:flex">
           <Search className="size-4 shrink-0" />
-          <span className="flex-1 truncate">Ara veya sayfaya git…</span>
+          <span className="flex-1 truncate">Ürün ara (ad, SKU, barkod) veya sayfaya git…</span>
           <kbd className="rounded border border-topbar-border px-1.5 font-sans text-[11px]">⌘K</kbd>
         </button>
         <button type="button" onClick={() => setCmdOpen(true)} className="ml-auto grid size-8 place-items-center rounded-md text-topbar-muted hover:bg-topbar-hover sm:hidden" aria-label="Ara"><Search className="size-[18px]" /></button>
@@ -266,57 +269,104 @@ function SideNav({ groups, activeHref, counts, collapsed, onExpand }: {
   );
 }
 
-// ── ⌘K komut araması ────────────────────────────────────────────────────────────
+// ── ⌘K komut araması: sayfalar + canlı ürün araması; Enter → arama sayfası ─────────────────────────────────
+type CmdEntry =
+  | { kind: "all"; q: string }
+  | { kind: "page"; item: NavItem; group: string }
+  | { kind: "product"; hit: ProductSearchHit };
+const fmtTRY = (n: number) => "₺" + n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function CommandPalette({ open, onClose, groups }: { open: boolean; onClose: () => void; groups: NavGroup[] }) {
   const router = useRouter();
   const [q, setQ] = React.useState("");
   const [idx, setIdx] = React.useState(0);
+  const [products, setProducts] = React.useState<{ rows: ProductSearchHit[]; total: number }>({ rows: [], total: 0 });
+  const [searching, setSearching] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
-  React.useEffect(() => { if (open) { setQ(""); setIdx(0); setTimeout(() => inputRef.current?.focus(), 0); } }, [open]);
+  React.useEffect(() => { if (open) { setQ(""); setIdx(0); setProducts({ rows: [], total: 0 }); setTimeout(() => inputRef.current?.focus(), 0); } }, [open]);
   const all = React.useMemo(() => groups.flatMap((g) => (g.href ? [{ item: { label: g.label, href: g.href, icon: g.icon } as NavItem, group: "" }] : g.items.map((i) => ({ item: i, group: g.label })))), [groups]);
-  const qn = norm(q.trim());
-  const list = (qn ? all.filter(({ item, group }) => norm(item.label).includes(qn) || norm(group).includes(qn) || norm(item.href).includes(qn)) : all).slice(0, 50);
-  React.useEffect(() => { setIdx(0); }, [q]);
+  const qt = q.trim(), qn = norm(qt);
+  // Canlı ürün araması (2+ karakter, 250 ms gecikmeli; bayat yanıt yok sayılır).
+  React.useEffect(() => {
+    if (!open || qt.length < 2) { setProducts({ rows: [], total: 0 }); setSearching(false); return; }
+    let live = true; setSearching(true);
+    const t = setTimeout(() => {
+      quickSearchAction(qt).then((r) => { if (live) setProducts(r); }).catch(() => {}).finally(() => { if (live) setSearching(false); });
+    }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [qt, open]);
+  const pages = (qn ? all.filter(({ item, group }) => norm(item.label).includes(qn) || norm(group).includes(qn) || norm(item.href).includes(qn)) : all).slice(0, qn ? 6 : 40);
+  const list: CmdEntry[] = [
+    ...(qt ? [{ kind: "all", q: qt } as CmdEntry] : []),
+    ...products.rows.map((hit) => ({ kind: "product", hit }) as CmdEntry),
+    ...pages.map((p) => ({ kind: "page", item: p.item, group: p.group }) as CmdEntry),
+  ];
+  React.useEffect(() => { setIdx(0); }, [q, products.rows.length]);
   if (!open) return null;
-  const go = (href: string) => { onClose(); router.push(href); };
+  const go = (href: string) => { onClose(); window.dispatchEvent(new Event(NAV_START_EVENT)); router.push(href); };
+  const run = (e: CmdEntry) => go(e.kind === "all" ? `/search?q=${encodeURIComponent(e.q)}` : e.kind === "product" ? `/msc/${e.hit.id}?from=sold` : e.item.href);
+  const firstProduct = list.findIndex((e) => e.kind === "product");
+  const firstPage = list.findIndex((e) => e.kind === "page");
   return (
-    <div className="fixed inset-0 z-[160] flex items-start justify-center bg-black/40 px-3 pt-[12vh]" onMouseDown={onClose}>
-      <div className="w-full max-w-lg overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-2xl" onMouseDown={(e) => e.stopPropagation()}
-        role="dialog" aria-label="Komut araması">
+    <div className="fixed inset-0 z-[160] flex items-start justify-center bg-black/40 px-3 pt-[10vh]" onMouseDown={onClose}>
+      <div className="w-full max-w-xl overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-2xl" onMouseDown={(e) => e.stopPropagation()}
+        role="dialog" aria-label="Arama">
         <div className="flex items-center gap-2 border-b px-3">
-          <Search className="size-4 text-muted-foreground" />
-          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Sayfa ara… (ör. yayınlanan, feed, sipariş)"
+          {searching ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : <Search className="size-4 text-muted-foreground" />}
+          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün (ad, SKU, barkod, marka…) ya da sayfa ara"
             className="h-11 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground"
             onKeyDown={(e) => {
               if (e.key === "Escape") onClose();
               else if (e.key === "ArrowDown") { e.preventDefault(); setIdx((i) => Math.min(list.length - 1, i + 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setIdx((i) => Math.max(0, i - 1)); }
-              else if (e.key === "Enter" && list[idx]) { e.preventDefault(); go(list[idx].item.href); }
+              else if (e.key === "Enter" && list[idx]) { e.preventDefault(); run(list[idx]); }
             }} />
           <kbd className="rounded border px-1.5 text-[11px] text-muted-foreground">Esc</kbd>
         </div>
-        <ul className="max-h-[50vh] overflow-y-auto p-1" role="listbox">
-          {list.map(({ item, group }, i) => {
-            const Icon = item.icon;
+        <ul className="max-h-[60vh] overflow-y-auto p-1" role="listbox">
+          {list.map((e, i) => {
+            const sel = i === idx;
+            const cls = cn("flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px]", sel ? "bg-accent text-accent-foreground" : "");
+            const heading = i === firstProduct ? `Ürünler${products.total > products.rows.length ? ` · ${products.total.toLocaleString("tr-TR")} sonuç` : ""}` : i === firstPage ? "Sayfalar" : null;
             return (
-              <li key={item.href} role="option" aria-selected={i === idx}>
-                <button type="button" onMouseEnter={() => setIdx(i)} onClick={() => go(item.href)}
-                  className={cn("flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px]", i === idx ? "bg-accent text-accent-foreground" : "")}>
-                  <Icon className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{item.label}</span>
-                  {group && <span className="ml-auto truncate text-[11px] text-muted-foreground">{group}</span>}
-                  {i === idx && <CornerDownLeft className={cn("size-3.5 shrink-0 text-muted-foreground", !group && "ml-auto")} />}
+              <li key={e.kind === "all" ? "all" : e.kind === "product" ? e.hit.id : e.item.href} role="option" aria-selected={sel}>
+                {heading && <div className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{heading}</div>}
+                <button type="button" onMouseEnter={() => setIdx(i)} onClick={() => run(e)} className={cls}>
+                  {e.kind === "all" ? (
+                    <><Search className="size-4 shrink-0 text-brand" /><span className="flex-1 truncate">“<b>{e.q}</b>” için tüm ürün sonuçları</span></>
+                  ) : e.kind === "product" ? (
+                    <>
+                      {e.hit.image
+                        // eslint-disable-next-line @next/next/no-img-element -- ürün görseli harici URL
+                        ? <img src={e.hit.image} alt="" className="size-8 shrink-0 rounded border bg-white object-contain" />
+                        : <span className="grid size-8 shrink-0 place-items-center rounded border bg-muted"><Search className="size-3.5 text-muted-foreground" /></span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">{e.hit.name}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">{[e.hit.sku, e.hit.barcode, e.hit.brand].filter(Boolean).join(" · ")}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="block text-[12px] font-semibold tabular-nums">{fmtTRY(e.hit.salePrice)}</span>
+                        <span className={cn("block text-[10px]", e.hit.publishedCount ? "text-emerald-600" : "text-muted-foreground")}>{e.hit.publishedCount ? `${e.hit.publishedCount} sitede` : "Yayında değil"} · stok {e.hit.stock}</span>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <e.item.icon className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{e.item.label}</span>
+                      {e.group && <span className="ml-auto truncate text-[11px] text-muted-foreground">{e.group}</span>}
+                    </>
+                  )}
+                  {sel && <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground" />}
                 </button>
               </li>
             );
           })}
-          {!list.length && <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">Eşleşen sayfa yok.</li>}
+          {!list.length && <li className="px-3 py-6 text-center text-[13px] text-muted-foreground">Aramak için yazın.</li>}
+          {qt.length >= 2 && !searching && !products.rows.length && <li className="px-3 py-2 text-center text-[12px] text-muted-foreground">Ürün bulunamadı.</li>}
         </ul>
         <div className="flex items-center gap-3 border-t bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-          <span>↑↓ seç</span><span>↵ git</span><span>Esc kapat</span><span className="ml-auto">⌘B menüyü daralt</span>
+          <span>↑↓ seç</span><span>↵ aç</span><span>Esc kapat</span><span className="ml-auto">İlk satır: tüm sonuçlar sayfası</span>
         </div>
       </div>
     </div>
   );
 }
-

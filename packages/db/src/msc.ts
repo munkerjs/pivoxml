@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTenant, getDb, type Database } from "./client";
 import * as schema from "./schema";
@@ -1432,5 +1432,36 @@ export async function listMscIdsWithActiveBundle(tenantId: string, mscIds: strin
     const rows = await tx.select({ id: m.id }).from(m).where(and(inArray(m.id, mscIds),
       sql`${m.bundle} is not null and coalesce((${m.bundle}->>'enabled')::boolean, false) and jsonb_typeof(${m.bundle}->'tiers') = 'array' and jsonb_array_length(${m.bundle}->'tiers') > 0`));
     return new Set(rows.map((r) => r.id));
+  });
+}
+
+// ────────────────────────────── Ürün arama (üst çubuk ⌘K + /search) ──────────────────────────────
+export interface ProductSearchHit {
+  id: string; name: string; sku: string | null; barcode: string | null; brand: string | null; category: string | null;
+  image: string | null; stock: number; publishedCount: number; salePrice: number; manual: boolean;
+}
+/** Çok alanlı ürün arama: her kelime ad / SKU / barkod / model / marka / kategoriden birinde geçmeli. Sıra: birebir
+ *  SKU-barkod → adı aranan metinle başlayan → yayında olan → ad. Satış fiyatı grid'in fiyat motoruyla aynı (KDV dahil). */
+export async function searchProducts(tenantId: string, q: string, opts: { limit?: number; offset?: number } = {}): Promise<{ rows: ProductSearchHit[]; total: number }> {
+  const query = q.trim().slice(0, 120);
+  const tokens = query.split(/\s+/).filter(Boolean).slice(0, 6);
+  if (!tokens.length) return { rows: [], total: 0 };
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const esc = (t: string) => `%${t.replace(/[\\%_]/g, (x) => "\\" + x)}%`;
+    const conds: SQL[] = [isNull(c.deletedAt), ...tokens.map((t) => sql`(${c.name} ilike ${esc(t)} or ${c.sku} ilike ${esc(t)} or ${c.barcode} ilike ${esc(t)} or ${c.modelNo} ilike ${esc(t)} or ${c.brand} ilike ${esc(t)} or ${c.category} ilike ${esc(t)})`)];
+    const where = and(...conds);
+    const live = sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ch.status = true and mp.status = 'published' and (mp.woo_product_id is not null or mp.external_sku <> ''))`;
+    const price = mscPriceSql(c, await globalSalePriceRules(tx));
+    const ql = query.toLocaleLowerCase("tr-TR");
+    const rank = sql`case when lower(coalesce(${c.sku}, '')) = ${ql} or coalesce(${c.barcode}, '') = ${query} then 0 when lower(${c.name}) like ${ql.replace(/[\\%_]/g, (x) => "\\" + x) + "%"} then 1 else 2 end`;
+    const [rows, [{ n }]] = await Promise.all([
+      tx.select({ id: c.id, name: c.name, sku: c.sku, barcode: c.barcode, brand: c.brand, category: c.category, image: sql<string | null>`${c.images}->>0`,
+        stock: c.stock, publishedCount: live, salePrice: sql<number>`round((${price.saleIncVat})::numeric, 2)::float8`, feedId: c.feedId })
+        .from(c).where(where).orderBy(rank, sql`${live} > 0 desc`, c.name).limit(Math.min(100, opts.limit ?? 20)).offset(opts.offset ?? 0),
+      tx.select({ n: count() }).from(c).where(where),
+    ]);
+    return { total: Number(n), rows: rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku, barcode: r.barcode, brand: r.brand, category: r.category, image: r.image,
+      stock: Number(r.stock ?? 0), publishedCount: Number(r.publishedCount ?? 0), salePrice: Number(r.salePrice ?? 0), manual: r.feedId == null })) };
   });
 }
