@@ -31,6 +31,8 @@ export interface PlatformSettingsView {
   paymentPublicKey: string | null;
   themePrimary: string;
   themeSecondary: string;
+  /** Ham v2 tema nesnesi (web tarafında sanitizeThemeV2 ile normalize edilir). */
+  themeV2: Record<string, unknown>;
   whatsappNumber: string | null;
   faviconUrl: string | null;
   seoMetaTitle: string | null;
@@ -75,6 +77,7 @@ export interface PlatformSettingsPatch {
   paymentPublicKey?: string | null;
   themePrimary?: string;
   themeSecondary?: string;
+  themeV2?: Record<string, unknown>;
   whatsappNumber?: string | null;
   faviconUrl?: string | null;
   seoMetaTitle?: string | null;
@@ -150,6 +153,7 @@ export async function getPlatformSettings(db: Database = getDb()): Promise<Platf
     paymentPublicKey: r.paymentPublicKey,
     themePrimary: r.themePrimary,
     themeSecondary: r.themeSecondary,
+    themeV2: (r.themeV2 as Record<string, unknown> | null) ?? {},
     whatsappNumber: r.whatsappNumber,
     faviconUrl: r.faviconUrl,
     seoMetaTitle: r.seoMetaTitle,
@@ -193,7 +197,7 @@ export async function updatePlatformSettings(
     "defaultLocale", "defaultCurrency", "exchangeRateSource",
     "smtpHost", "smtpPort", "smtpUser", "smtpFrom",
     "anthropicModel", "gaMeasurementId", "recaptchaSiteKey", "googleClientId",
-    "paymentProvider", "paymentPublicKey", "paymentTestMode", "gracePeriodDays", "themePrimary", "themeSecondary", "whatsappNumber", "faviconUrl",
+    "paymentProvider", "paymentPublicKey", "paymentTestMode", "gracePeriodDays", "themePrimary", "themeSecondary", "themeV2", "whatsappNumber", "faviconUrl",
     "seoMetaTitle", "seoMetaDescription", "seoKeywords", "ogTitle", "ogDescription", "ogImageUrl", "twitterSite",
     "activeAiModelId",
   ];

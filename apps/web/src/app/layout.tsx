@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Inter } from "next/font/google";
+import { Inter, Manrope, IBM_Plex_Sans, Nunito_Sans } from "next/font/google";
 import { Toaster } from "sonner";
 import ClientProviders from "@/components/ClientProviders";
 import { ThemeStyle } from "@/components/ThemeStyle";
 import { WhatsAppBubble } from "@/components/WhatsAppBubble";
-import { cookies } from "next/headers";
+import { resolveUiPrefs } from "@/lib/uiPrefs";
 import { getCachedSettings } from "@/lib/settings-cache";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter" });
+// Yeni tasarım yazı tipi seçenekleri (Yönetim > Tema): yalnız seçilince indirilir (preload yok).
+const manrope = Manrope({ subsets: ["latin", "latin-ext"], variable: "--font-manrope", preload: false, display: "swap" });
+const plex = IBM_Plex_Sans({ subsets: ["latin", "latin-ext"], weight: ["400", "500", "600", "700"], variable: "--font-plex", preload: false, display: "swap" });
+const nunito = Nunito_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-nunito", preload: false, display: "swap" });
 
 export async function generateMetadata(): Promise<Metadata> {
   let title = "Velocity";
@@ -57,14 +61,14 @@ export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Panel tasarım sürümü (cookie): v2 tokenları yalnız v2 kabuğu monte edilince devreye girer (ui-v2.css).
-  const ck = await cookies();
-  const v2 = ck.get("ui_version")?.value === "v2";
-  const comfortable = ck.get("ui_density")?.value === "comfortable";
+  // Cookie yoksa platform varsayılanı (Yönetim > Genel Ayarlar > Tema).
+  const { v2, comfortable, theme } = await resolveUiPrefs();
   return (
-    <html lang="tr" suppressHydrationWarning data-ui={v2 ? "v2" : undefined} data-density={v2 && comfortable ? "comfortable" : undefined}>
+    <html lang="tr" suppressHydrationWarning data-ui={v2 ? "v2" : undefined} data-density={v2 && comfortable ? "comfortable" : undefined}
+      className={`${inter.variable} ${manrope.variable} ${plex.variable} ${nunito.variable}`}>
       <body className={`${inter.className} antialiased`}>
         <ThemeStyle />
-        <ClientProviders>{children}</ClientProviders>
+        <ClientProviders defaultTheme={theme.mode}>{children}</ClientProviders>
         <WhatsAppBubble />
         <Toaster richColors position="bottom-right" />
       </body>

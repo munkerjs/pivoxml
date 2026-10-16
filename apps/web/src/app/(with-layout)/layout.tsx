@@ -4,7 +4,7 @@ import { listMasterStockCardsPage, getPlatformSettings, getTenantPortalAccess } 
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { getTenantSubscriptionState } from "@/lib/subscription";
-import { cookies } from "next/headers";
+import { resolveUiPrefs } from "@/lib/uiPrefs";
 import { AppShell } from "@/components/layout/app-shell";
 import { AppShellV2 } from "@/components/layout/app-shell-v2";
 import { auth } from "@/auth";
@@ -51,9 +51,9 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
   const s = await getPlatformSettings().catch(() => null);
   const brand = { name: s?.siteName || "Velocity", logoUrl: s?.logoUrl ?? null };
   // Tasarım sürümü: v2 (PivoSEO deseni) cookie ile seçilir; sayfalar iki kabukta da aynı.
-  const ck = await cookies();
-  const Shell = ck.get("ui_version")?.value === "v2" ? AppShellV2 : AppShell;
-  const density = ck.get("ui_density")?.value === "comfortable" ? "comfortable" as const : "compact" as const;
+  const prefs = await resolveUiPrefs();
+  const Shell = prefs.v2 ? AppShellV2 : AppShell;
+  const density = prefs.comfortable ? "comfortable" as const : "compact" as const;
   return (
     <Shell navCounts={{ "/msc": pending }} brand={brand} portalEnabled={portalEnabled} density={density}>
       <ActivityPing />

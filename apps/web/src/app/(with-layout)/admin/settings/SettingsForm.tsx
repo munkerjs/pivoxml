@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { saveSettings } from "./actions";
+import { ThemeV2Editor } from "./ThemeV2Editor";
 
 const secretBadge = (set: boolean) =>
   set ? <Badge variant="success">kayıtlı</Badge> : <Badge variant="secondary">boş</Badge>;
@@ -214,7 +215,15 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
               </p>
             </TabsContent>
 
-            <TabsContent value="theme">
+            <TabsContent value="theme" className="space-y-6">
+              <div>
+                <h3 className="text-base font-semibold">Tema ve görünüm · Yeni tasarım</h3>
+                <p className="mb-4 text-sm text-muted-foreground">Paneli markanıza göre şekillendirin. Sağdaki önizleme her değişiklikte anında güncellenir; kaydedince yeni tasarımı kullanan herkese uygulanır.</p>
+                <ThemeV2Editor initial={s.themeV2} />
+              </div>
+              <details className="rounded-lg border p-4">
+                <summary className="cursor-pointer text-sm font-semibold">Klasik arayüz renkleri</summary>
+                <p className="mt-1 mb-3 text-xs text-muted-foreground">Yalnız eski (klasik) tasarımı kullananlara uygulanır.</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Primary Renk">
                   <div className="flex items-center gap-2">
@@ -230,6 +239,7 @@ export default function SettingsForm({ settings: s, aiModels }: { settings: Plat
                 </Field>
               </div>
               <p className="mt-3 text-sm text-muted-foreground">Aktif menü, butonlar ve vurgular primary renkten türetilir. Kaydettikten sonra sayfayı yenileyin.</p>
+              </details>
             </TabsContent>
           </Tabs>
 

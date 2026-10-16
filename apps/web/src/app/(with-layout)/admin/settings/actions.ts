@@ -3,6 +3,7 @@ import { updatePlatformSettings } from "@velocity/db";
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
 import { saveUploadedImage } from "@/lib/uploads";
+import { sanitizeThemeV2 } from "@/lib/themeV2";
 
 export async function saveSettings(formData: FormData): Promise<void> {
   await requirePlatformAdmin();
@@ -56,6 +57,8 @@ export async function saveSettings(formData: FormData): Promise<void> {
     gracePeriodDays: Math.max(0, parseInt(String(formData.get("gracePeriodDays") ?? "7"), 10) || 7),
     themePrimary: hex("themePrimary", "#4f46e5"),
     themeSecondary: hex("themeSecondary", "#64748b"),
+    // Yeni tasarım teması: JSON → doğrulanmış nesne (renkler yalnız #rrggbb; <style>'a güvenle girer).
+    ...(formData.has("themeV2") ? { themeV2: (() => { try { return { ...sanitizeThemeV2(JSON.parse(str("themeV2"))) }; } catch { return undefined; } })() } : {}),
     whatsappNumber: str("whatsappNumber") || null,
     seoMetaTitle: str("seoMetaTitle") || null,
     seoMetaDescription: str("seoMetaDescription") || null,
@@ -65,5 +68,6 @@ export async function saveSettings(formData: FormData): Promise<void> {
     ogImageUrl,
     twitterSite: str("twitterSite") || null,
   });
-  revalidatePath("/admin/settings");
+  // Tema tüm sayfaların kök düzeninde basıldığı için kök düzeni tazele.
+  revalidatePath("/", "layout");
 }

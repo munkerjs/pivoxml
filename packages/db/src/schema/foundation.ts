@@ -148,6 +148,8 @@ export const platformSettings = pgTable("platform_settings", {
   gracePeriodDays: integer("grace_period_days").notNull().default(7), // dönem bitince panel kaç gün açık kalır
   themePrimary: text("theme_primary").notNull().default("#4f46e5"),
   themeSecondary: text("theme_secondary").notNull().default("#64748b"),
+  // Panel v2 platform teması (apps/web/src/lib/themeV2.ts sanitizeThemeV2 ile okunur). Boş = varsayılan.
+  themeV2: jsonb("theme_v2").$type<Record<string, unknown>>().notNull().default({}),
   whatsappNumber: text("whatsapp_number"),
   faviconUrl: text("favicon_url"),
   seoMetaTitle: text("seo_meta_title"),
