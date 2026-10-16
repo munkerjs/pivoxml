@@ -188,6 +188,10 @@
   [data-ui="v2"] [data-shell="v2"] [data-slot="table-header"] {
     background: var(--surface-alt, var(--muted));
   }
+  /* v2 desenine taşınmış sayfa (kökte data-v2-page): geçiş yüzeyi kalkar, sayfa doğrudan tuval + Panel'ler. */
+  [data-shell="v2"] [data-v2-surface]:has([data-v2-page]) {
+    border: 0; background: transparent; padding: 0; min-height: 0;
+  }
   /* iOS yakınlaştırması olmasın: mobilde input 16px */
   @media (max-width: 767px) {
     :root[data-ui="v2"]:has([data-shell="v2"]) input,

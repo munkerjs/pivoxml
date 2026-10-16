@@ -144,7 +144,11 @@ export function AppShellV2({ children, navCounts, brand, portalEnabled, density 
       )}
 
       <div className={cn("pt-12 transition-[padding] duration-200", contentPad)}>
-        <main id="v2-main" className="min-w-0 px-3 py-3 md:px-5 md:py-4">{children}</main>
+        <main id="v2-main" className="min-w-0 px-3 py-3 md:px-5 md:py-4">
+          {/* Geçiş yüzeyi: v1 sayfaları beyaz zemine göre tasarlandı → v2 tuvalinde beyaz, kenarlıklı bir yüzey içinde
+              açılır. v2 desenine taşınan sayfa kökünde data-v2-page kullanır → yüzey kalkar (tuval + Panel'ler). */}
+          <div data-v2-surface className="min-h-[calc(100dvh-5rem)] min-w-0 rounded-lg border bg-card p-3 md:p-5">{children}</div>
+        </main>
       </div>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} groups={m.groups} />
