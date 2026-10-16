@@ -1192,24 +1192,50 @@ export async function setMscBundle(tenantId: string, mscId: string, bundle: MscB
 
 /** Toplu alan düzenleme: seçili MSC'lere tek bir alanı ata (boş = temizle). Opsiyonel kilitle
  *  (senkron o alanı ezmesin). field yalnız izinli sütunlardan olabilir. */
-export type MscBulkField = "brand" | "category" | "modelNo" | "unit" | "vatRate" | "orderIncrement" | "stock" | "minStock" | "maxStock" | "supplierMargin" | "marginValue" | "contentOwner";
-const MSC_BULK_FIELD_TYPE: Record<MscBulkField, "text" | "int" | "numeric" | "owner"> = {
-  brand: "text", category: "text", modelNo: "text", unit: "text", contentOwner: "owner",
-  vatRate: "numeric", supplierMargin: "numeric", marginValue: "numeric",
-  orderIncrement: "int", stock: "int", minStock: "int", maxStock: "int",
+export type MscBulkField =
+  | "name" | "sku" | "barcode" | "modelNo" | "brand" | "category" | "shortDescription" | "longDescription" | "published"
+  | "listPrice" | "costCurrency" | "fxRate" | "discount1" | "discount2" | "discount3" | "discount4" | "discount5"
+  | "supplierMargin" | "marginType" | "marginValue" | "vatRate" | "saleCurrency" | "askPriceWhenOutOfStock"
+  | "stock" | "minStock" | "maxStock" | "orderIncrement" | "unit"
+  | "weight" | "en" | "boy" | "yukseklik" | "extraShipping" | "deliveryDays"
+  | "metaTitle" | "metaDescription" | "metaKeywords" | "sefUrl" | "contentOwner";
+type BulkType = "text" | "int" | "numeric" | "owner" | "bool" | "choice" | "keywords";
+const MSC_BULK_FIELD_TYPE: Record<MscBulkField, BulkType> = {
+  name: "text", sku: "text", barcode: "text", modelNo: "text", brand: "text", category: "text", shortDescription: "text", longDescription: "text",
+  published: "bool", listPrice: "numeric", costCurrency: "choice", fxRate: "numeric",
+  discount1: "numeric", discount2: "numeric", discount3: "numeric", discount4: "numeric", discount5: "numeric",
+  supplierMargin: "numeric", marginType: "choice", marginValue: "numeric", vatRate: "numeric", saleCurrency: "choice", askPriceWhenOutOfStock: "bool",
+  stock: "int", minStock: "int", maxStock: "int", orderIncrement: "int", unit: "text",
+  weight: "numeric", en: "numeric", boy: "numeric", yukseklik: "numeric", extraShipping: "numeric", deliveryDays: "int",
+  metaTitle: "text", metaDescription: "text", metaKeywords: "keywords", sefUrl: "text", contentOwner: "owner",
+};
+/** Seçmeli alanların izinli değerleri (ilk = boş/geçersizde varsayılan; kolonlar NOT NULL). */
+const MSC_BULK_CHOICES: Partial<Record<MscBulkField, string[]>> = {
+  costCurrency: ["TRY", "USD", "EUR", "GBP"], saleCurrency: ["TRY", "USD", "EUR", "GBP"], marginType: ["percent", "fixed", "multiplier"],
 };
 /** NOT NULL int alanlar: boş/geçersiz değerde null yerine güvenli varsayılana sabitlenir. */
 const MSC_BULK_INT_FLOOR: Partial<Record<MscBulkField, number>> = { orderIncrement: 1, stock: 0 };
+/** NOT NULL metin/sayı alanların boş değerdeki varsayılanı (ad boş olamaz → ""; kur → 1). */
+const MSC_BULK_NOTNULL_DEFAULT: Partial<Record<MscBulkField, string>> = { name: "", fxRate: "1" };
 const INT32_MAX = 2147483647; // integer kolonların üst sınırı
 /** numeric kolonların üst sınırı (kolon precision/scale'ine göre) — taşma tek batch'i düşürmesin. */
-const MSC_BULK_NUM_MAX: Partial<Record<MscBulkField, number>> = { vatRate: 9999.99, supplierMargin: 9999.99, marginValue: 9999999999.9999 };
+const MSC_BULK_NUM_MAX: Partial<Record<MscBulkField, number>> = {
+  vatRate: 9999.99, supplierMargin: 9999.99, marginValue: 9999999999.9999, listPrice: 9999999999.9999, fxRate: 99999999.999999,
+  discount1: 9999.99, discount2: 9999.99, discount3: 9999.99, discount4: 9999.99, discount5: 9999.99,
+  weight: 999999999.999, en: 999999999.999, boy: 999999999.999, yukseklik: 999999999.999, extraShipping: 9999999999.99,
+};
+/** Negatif olamayacak sayılar (fiyat, kur, ölçüler, kargo). */
+const MSC_BULK_NON_NEGATIVE = new Set<MscBulkField>(["listPrice", "fxRate", "weight", "en", "boy", "yukseklik", "extraShipping", "vatRate"]);
 
-/** Bir toplu-alan değerini kolon tipine göre normalize et (boş = null; NOT NULL int'ler tabana sabitlenir;
+/** Bir toplu-alan değerini kolon tipine göre normalize et (boş = null; NOT NULL alanlar varsayılana sabitlenir;
  *  aralık-dışı sayılar kolon sınırına kırpılır ki tek hatalı değer tüm UPDATE'i düşürmesin). */
-function coerceMscBulkValue(field: MscBulkField, value: string): string | number | null {
+function coerceMscBulkValue(field: MscBulkField, value: string): string | number | boolean | string[] | null {
   const type = MSC_BULK_FIELD_TYPE[field];
   const raw = (value ?? "").trim();
   if (type === "owner") return raw === "pivoxml" || raw === "pivoseo" ? raw : null; // boş/başka = site ayarı
+  if (type === "bool") return /^(1|true|evet|yes|on)$/i.test(raw);
+  if (type === "choice") { const opts = MSC_BULK_CHOICES[field] ?? []; return opts.includes(raw) ? raw : opts[0] ?? null; }
+  if (type === "keywords") return [...new Set(raw.split(/[,\n]/).map((k) => k.trim()).filter(Boolean))].slice(0, 50);
   if (type === "int") {
     const floor = MSC_BULK_INT_FLOOR[field] ?? 0; // negatif adet anlamsız → taban 0
     const n = Math.trunc(Number(raw));
@@ -1217,22 +1243,25 @@ function coerceMscBulkValue(field: MscBulkField, value: string): string | number
     return Math.min(INT32_MAX, Math.max(floor, n));
   }
   if (type === "numeric") {
-    if (raw === "") return null;
-    const n = Number(raw);
-    if (!Number.isFinite(n)) return null; // çöp giriş → temizle (Postgres'e ham göndermek batch'i düşürürdü)
+    const n = Number(raw.replace(",", "."));
+    if (raw === "" || !Number.isFinite(n)) return MSC_BULK_NOTNULL_DEFAULT[field] ?? null; // çöp giriş → temizle (Postgres'e ham göndermek batch'i düşürürdü)
     const max = MSC_BULK_NUM_MAX[field];
-    return String(max === undefined ? n : Math.max(-max, Math.min(max, n)));
+    const lo = MSC_BULK_NON_NEGATIVE.has(field) ? 0 : max === undefined ? -Infinity : -max;
+    let v = Math.max(lo, max === undefined ? n : Math.min(max, n));
+    if (field === "fxRate" && v <= 0) v = 1;
+    return String(v);
   }
-  return raw === "" ? null : raw; // text
+  if (raw === "") return MSC_BULK_NOTNULL_DEFAULT[field] ?? null; // text
+  return raw;
 }
 
 export interface MscBulkFieldUpdate { field: MscBulkField; value: string; lock: boolean; }
 
 /** Toplu güncellemeyi normalize et: izinli alanların kolon-tipine göre coerce edilmiş değerleri +
  *  kilitlenecek alanlar (tekilleştirilmiş). Saf — DB erişimi yok; audit diff'i için de kullanılır. */
-export function normalizeMscBulkUpdates(updates: MscBulkFieldUpdate[]): { values: Partial<Record<MscBulkField, string | number | null>>; lockFields: MscBulkField[] } {
+export function normalizeMscBulkUpdates(updates: MscBulkFieldUpdate[]): { values: Partial<Record<MscBulkField, string | number | boolean | string[] | null>>; lockFields: MscBulkField[] } {
   const valid = updates.filter((u) => u.field in MSC_BULK_FIELD_TYPE);
-  const values: Partial<Record<MscBulkField, string | number | null>> = {};
+  const values: Partial<Record<MscBulkField, string | number | boolean | string[] | null>> = {};
   for (const u of valid) values[u.field] = coerceMscBulkValue(u.field, u.value); // aynı alan tekrarında son değer geçerli
   const lockFields = [...new Set(valid.filter((u) => u.lock).map((u) => u.field))];
   return { values, lockFields };

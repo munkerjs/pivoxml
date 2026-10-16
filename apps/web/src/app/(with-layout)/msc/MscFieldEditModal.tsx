@@ -11,20 +11,53 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import { bulkUpdateMscFields } from "./actions";
 
-/** Alan düzenleme seçenekleri (Yayınlanan Ürünler toplu düzenleme + sipariş detayı ürün bazlı düzenleme). */
-export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; type: "text" | "number" | "owner" }[] = [
-  { value: "brand", label: "Marka", type: "text" },
-  { value: "category", label: "Kategori", type: "text" },
-  { value: "modelNo", label: "Model No", type: "text" },
-  { value: "unit", label: "Stok Birimi", type: "text" },
-  { value: "vatRate", label: "KDV Oranı (%)", type: "number" },
-  { value: "stock", label: "Stok (Satış Adedi)", type: "number" },
-  { value: "orderIncrement", label: "Adet Artış Miktarı", type: "number" },
-  { value: "minStock", label: "Min Stok", type: "number" },
-  { value: "maxStock", label: "Max Stok", type: "number" },
-  { value: "marginValue", label: "Ekstra Kâr Değeri", type: "number" },
-  { value: "contentOwner", label: "İçerik Sahibi (PivoSEO)", type: "owner" },
+/** Alan düzenleme seçenekleri — ürün detayındaki tüm düzenlenebilir alanlar, sekme gruplarıyla
+ *  (Yayınlanan Ürünler toplu düzenleme + sipariş detayı ürün bazlı düzenleme). Görseller / özel alanlar /
+ *  adet paketi kendi editörlerinde. */
+type FieldType = "text" | "textarea" | "number" | "owner" | "bool" | "choice" | "keywords";
+export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; group: string; type: FieldType; options?: { value: string; label: string }[]; hint?: string }[] = [
+  { value: "name", label: "Ürün Adı", group: "Temel", type: "text", hint: "Ürüne özel alan — seçili tüm ürünlere AYNI ad yazılır." },
+  { value: "sku", label: "Stok Kodu (SKU)", group: "Temel", type: "text", hint: "Ürüne özel alan — eşleştirme anahtarıdır; çok ürüne aynı SKU yazmayın." },
+  { value: "barcode", label: "Barkod", group: "Temel", type: "text", hint: "Ürüne özel alan — çok ürüne aynı barkod yazmayın." },
+  { value: "modelNo", label: "Model No", group: "Temel", type: "text" },
+  { value: "brand", label: "Marka", group: "Temel", type: "text" },
+  { value: "category", label: "Kategori", group: "Temel", type: "text" },
+  { value: "shortDescription", label: "Kısa Açıklama", group: "Temel", type: "textarea" },
+  { value: "longDescription", label: "Uzun Açıklama", group: "Temel", type: "textarea" },
+  { value: "published", label: "Durum (Yayında / Taslak)", group: "Temel", type: "bool", options: [{ value: "true", label: "Yayında" }, { value: "false", label: "Taslak" }] },
+  { value: "listPrice", label: "Liste Fiyatı (maliyet)", group: "Fiyat", type: "number" },
+  { value: "costCurrency", label: "Maliyet Para Birimi", group: "Fiyat", type: "choice", options: ["TRY", "USD", "EUR", "GBP"].map((v) => ({ value: v, label: v })) },
+  { value: "fxRate", label: "Kur", group: "Fiyat", type: "number", hint: "Dövizli maliyetin TL'ye çevrim kuru (TRY için 1)." },
+  { value: "discount1", label: "İskonto 1 (%)", group: "Fiyat", type: "number" },
+  { value: "discount2", label: "İskonto 2 (%)", group: "Fiyat", type: "number" },
+  { value: "discount3", label: "İskonto 3 (%)", group: "Fiyat", type: "number" },
+  { value: "discount4", label: "İskonto 4 (%)", group: "Fiyat", type: "number" },
+  { value: "discount5", label: "İskonto 5 (%)", group: "Fiyat", type: "number" },
+  { value: "supplierMargin", label: "Tedarikçi Marjı (%)", group: "Fiyat", type: "number" },
+  { value: "marginType", label: "Ekstra Kâr Tipi", group: "Fiyat", type: "choice", options: [{ value: "percent", label: "Yüzde (%)" }, { value: "fixed", label: "Sabit tutar (₺)" }, { value: "multiplier", label: "Çarpan (×)" }] },
+  { value: "marginValue", label: "Ekstra Kâr Değeri", group: "Fiyat", type: "number" },
+  { value: "vatRate", label: "KDV Oranı (%)", group: "Fiyat", type: "number" },
+  { value: "saleCurrency", label: "Satış Para Birimi", group: "Fiyat", type: "choice", options: ["TRY", "USD", "EUR", "GBP"].map((v) => ({ value: v, label: v })) },
+  { value: "askPriceWhenOutOfStock", label: "Stok yokken \"Fiyat Sorunuz\"", group: "Fiyat", type: "bool", options: [{ value: "true", label: "Açık" }, { value: "false", label: "Kapalı" }] },
+  { value: "stock", label: "Stok (Satış Adedi)", group: "Stok & Sipariş", type: "number" },
+  { value: "minStock", label: "Min Stok", group: "Stok & Sipariş", type: "number" },
+  { value: "maxStock", label: "Max Stok", group: "Stok & Sipariş", type: "number" },
+  { value: "orderIncrement", label: "Adet Artış Miktarı", group: "Stok & Sipariş", type: "number" },
+  { value: "unit", label: "Stok Birimi", group: "Stok & Sipariş", type: "text" },
+  { value: "weight", label: "Ağırlık (kg)", group: "Nakliye", type: "number" },
+  { value: "en", label: "En (cm)", group: "Nakliye", type: "number" },
+  { value: "boy", label: "Boy (cm)", group: "Nakliye", type: "number" },
+  { value: "yukseklik", label: "Yükseklik (cm)", group: "Nakliye", type: "number" },
+  { value: "extraShipping", label: "Ek Kargo Ücreti (₺)", group: "Nakliye", type: "number" },
+  { value: "deliveryDays", label: "Teslim Süresi (gün)", group: "Nakliye", type: "number" },
+  { value: "metaTitle", label: "Meta Başlık", group: "SEO", type: "text" },
+  { value: "metaDescription", label: "Meta Açıklama", group: "SEO", type: "textarea" },
+  { value: "metaKeywords", label: "Anahtar Kelimeler", group: "SEO", type: "keywords", hint: "Virgülle ayırın; mevcut liste tamamen değiştirilir." },
+  { value: "sefUrl", label: "SEF URL", group: "SEO", type: "text", hint: "Ürüne özel alan — çok ürüne aynı URL yazmayın." },
+  { value: "contentOwner", label: "İçerik Sahibi (PivoSEO)", group: "SEO", type: "owner" },
 ];
+/** Feed senkronunun ezebildiği (kilitlenebilir) alanlar — diğerlerinde "Kilitle" gösterilmez. */
+const LOCKABLE = new Set<MscBulkField>(["name", "sku", "barcode", "modelNo", "brand", "category", "shortDescription", "longDescription", "metaTitle", "metaDescription", "sefUrl", "weight", "orderIncrement", "unit", "stock"]);
 const OWNER_OPTIONS = [
   { value: "site", label: "Site ayarı (varsayılan)" },
   { value: "pivoxml", label: "pivoxml yönetsin" },
@@ -69,9 +102,21 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
     // Yalnız geçerli alanı olan satırlar (alan boşsa yok say — sayaç/özet doğru olsun).
     const valid = rows.filter((r) => MSC_EDIT_FIELDS.some((f) => f.value === r.field));
     if (!valid.length) { toast.error("Geçerli bir alan seçin."); return; }
-    const updates: MscBulkFieldUpdate[] = valid.map((r) => ({ field: r.field, value: r.value, lock: r.lock }));
+    // Seçmeli alanlar dokunulmadıysa ekranda görünen varsayılan değer gönderilir; kilit yalnız kilitlenebilir alanlarda.
+    const shownValue = (r: FieldRow) => {
+      const m = MSC_EDIT_FIELDS.find((f) => f.value === r.field);
+      return (m?.type === "bool" || m?.type === "choice") && !r.value ? (m.options?.[m.type === "bool" ? 1 : 0]?.value ?? "") : r.value;
+    };
+    const updates: MscBulkFieldUpdate[] = valid.map((r) => ({ field: r.field, value: shownValue(r), lock: r.lock && LOCKABLE.has(r.field) }));
     const summary = valid
-      .map((r) => `${MSC_EDIT_FIELDS.find((f) => f.value === r.field)?.label}: ${r.field === "contentOwner" ? (OWNER_OPTIONS.find((o) => o.value === (r.value || "site"))?.label ?? r.value) : r.value.trim() === "" ? "temizle" : `"${r.value}"`}${r.lock ? " 🔒" : ""}`)
+      .map((r) => {
+        const m = MSC_EDIT_FIELDS.find((f) => f.value === r.field);
+        const v = shownValue(r);
+        const shown = r.field === "contentOwner" ? (OWNER_OPTIONS.find((o) => o.value === (v || "site"))?.label ?? v)
+          : m?.options ? (m.options.find((o) => o.value === v)?.label ?? v)
+          : v.trim() === "" ? "temizle" : `"${v.length > 60 ? v.slice(0, 60) + "…" : v}"`;
+        return `${m?.label}: ${shown}${r.lock && LOCKABLE.has(r.field) ? " 🔒" : ""}`;
+      })
       .join(" · ");
     if (!(await confirmDialog({
       title: title ?? "Alan Düzenle",
@@ -88,17 +133,17 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
   };
 
   return (
-    <Modal open={open} onClose={() => !busy && onClose()} title={title ?? `Toplu Alan Düzenle (${count} ürün)`} className="max-w-xl">
+    <Modal open={open} onClose={() => !busy && onClose()} title={title ?? `Toplu Alan Düzenle (${count} ürün)`} className="max-w-2xl">
       <div className="space-y-3">
         {intro}
-        <p className="text-sm text-muted-foreground">Bir veya birden çok alanı aynı anda güncelleyin. Değeri boş bırakırsanız o alan <strong>temizlenir</strong>. Kilit açıksa feed senkronu o alanı ezmez.</p>
+        <p className="text-sm text-muted-foreground">Ürün detayındaki alanların herhangi birini (bir veya birden çok) aynı anda güncelleyin. Değeri boş bırakırsanız o alan <strong>temizlenir</strong>. Kilit açıksa feed senkronu o alanı ezmez. Fiyatı ve içeriği etkileyen alanlar sitelere birkaç dakika içinde gönderilir.</p>
         <div className="space-y-2">
           {rows.map((r, idx) => {
             const meta = MSC_EDIT_FIELDS.find((f) => f.value === r.field);
             return (
               <div key={idx} className="flex flex-wrap items-center gap-2 rounded-lg border p-2 sm:flex-nowrap">
-                <div className="w-full shrink-0 sm:w-44">
-                  <SearchSelect value={r.field} onChange={(v) => { if (v) updateRow(idx, { field: v as MscBulkField, value: "", unitManual: false }); }} options={MSC_EDIT_FIELDS.filter((f) => f.value === r.field || !used.has(f.value)).map((f) => ({ value: f.value, label: f.label }))} />
+                <div className="w-full shrink-0 sm:w-56">
+                  <SearchSelect value={r.field} onChange={(v) => { if (v) updateRow(idx, { field: v as MscBulkField, value: "", unitManual: false }); }} options={MSC_EDIT_FIELDS.filter((f) => f.value === r.field || !used.has(f.value)).map((f) => ({ value: f.value, label: `${f.group} · ${f.label}`, search: `${f.label} ${f.group}` }))} />
                 </div>
                 {r.field === "contentOwner" ? (
                   <div className="min-w-[120px] flex-1">
@@ -115,10 +160,17 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
                       <SearchSelect value={r.value} allLabel="— Birim seç —" onChange={(v) => { if (v === UNIT_MANUAL) updateRow(idx, { unitManual: true, value: "" }); else if (v) updateRow(idx, { value: v }); }} options={[...UNIT_PRESETS.map((u) => ({ value: u, label: u })), { value: UNIT_MANUAL, label: "Manuel Ekle…" }]} />
                     </div>
                   )
+                ) : meta?.type === "bool" || meta?.type === "choice" ? (
+                  <div className="min-w-[120px] flex-1">
+                    <SearchSelect value={r.value || (meta.options?.[meta.type === "bool" ? 1 : 0]?.value ?? "")} onChange={(v) => updateRow(idx, { value: v ?? "" })} options={meta.options ?? []} />
+                  </div>
+                ) : meta?.type === "textarea" ? (
+                  <textarea className="min-h-20 min-w-[120px] flex-1 rounded-md border border-input bg-transparent px-3 py-2 text-sm" value={r.value} onChange={(e) => updateRow(idx, { value: e.target.value })} placeholder="Metin · boş=temizle" />
                 ) : (
-                  <Input className="min-w-[120px] flex-1" type={meta?.type === "number" ? "number" : "text"} value={r.value} onChange={(e) => updateRow(idx, { value: e.target.value })} placeholder={meta?.type === "number" ? "0 · boş=temizle" : "Değer · boş=temizle"} />
+                  <Input className="min-w-[120px] flex-1" type={meta?.type === "number" ? "number" : "text"} step={meta?.type === "number" ? "any" : undefined} value={r.value} onChange={(e) => updateRow(idx, { value: e.target.value })}
+                    placeholder={meta?.type === "number" ? "0 · boş=temizle" : meta?.type === "keywords" ? "kelime1, kelime2 · boş=temizle" : "Değer · boş=temizle"} />
                 )}
-                {r.field !== "contentOwner" && (
+                {LOCKABLE.has(r.field) && (
                   <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs" title="Feed senkronu bu alanı ezmesin">
                     <Switch checked={r.lock} onCheckedChange={(c) => updateRow(idx, { lock: c })} /> Kilitle
                   </label>
@@ -128,6 +180,7 @@ export function MscFieldEditModal({ open, onClose, mscIds, title, initial, intro
             );
           })}
         </div>
+        {rows.map((r) => MSC_EDIT_FIELDS.find((f) => f.value === r.field)?.hint).filter(Boolean).map((h, i) => <p key={i} className="text-xs text-amber-700 dark:text-amber-400">• {h}</p>)}
         {rows.some((row) => row.field === "contentOwner") && <p className="text-xs text-muted-foreground">İçerik sahibi tüm sitelerde geçerlidir ve site ayarının önüne geçer. PivoSEO kurulu sitelerde ürüne PivoSEO&apos;nun tanıdığı işaret birkaç dakika içinde yazılır.</p>}
         {rows.some((row) => row.field === "marginValue") && <p className="text-xs text-muted-foreground">Ekstra Kâr Değeri, ürün detayındaki aynı alanı günceller. Her ürünün mevcut Ekstra Kâr Tipi korunur; değer bu tipe göre yüzde (%), sabit tutar veya çarpan (×) olarak uygulanır.</p>}
         <Button variant="outline" size="sm" onClick={addRow} disabled={rows.length >= MSC_EDIT_FIELDS.length}><Plus className="size-4" /> Alan Ekle</Button>
