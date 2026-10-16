@@ -11,6 +11,7 @@ import { auth } from "@/auth";
 import { currentTenantId } from "@/lib/tenant";
 import { resolveOnboarding } from "@/lib/onboarding";
 import { ActivityPing } from "@/components/layout/ActivityPing";
+import { SupplierSuggestionNotifier } from "./msc/SupplierSuggestions";
 
 export default async function WithLayout({ children }: { children: ReactNode }) {
   const session = await auth();
@@ -56,6 +57,7 @@ export default async function WithLayout({ children }: { children: ReactNode }) 
   return (
     <Shell navCounts={{ "/msc": pending }} brand={brand} portalEnabled={portalEnabled} density={density}>
       <ActivityPing />
+      {tid && <SupplierSuggestionNotifier />}
       {impersonatedBy && (
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
           <AlertTriangle className="size-4 shrink-0 text-amber-600" />

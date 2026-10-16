@@ -1,14 +1,16 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import {
   getAllFeedProductTabCounts, listMasterStockCardsPage, listMyNotifications, mscFinanceSummary, getTenantPortalAccess,
-  getShopDashboardStats, dashboardOverview, listFeedsPage,
+  getShopDashboardStats, dashboardOverview, listFeedsPage, feedMovements,
   type MscFinanceSummary, type ShopDashboardStats, type DashboardOverview,
 } from "@velocity/db";
 import { getTenantSubscriptionState } from "@/lib/subscription";
 import { timeAgo } from "@/lib/feeds/format";
 import { SubscriptionCard } from "./SubscriptionCard";
 import { SalesChart } from "./SalesChart";
+import { FeedMovements } from "./FeedMovements";
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, ClipboardCheck, ClipboardList, CloudDownload, Compass, Inbox, PackageCheck,
   PackageSearch, PackageX, Radar, ShoppingBag, ShoppingCart, SlidersHorizontal, Store, TrendingUp, TriangleAlert, Wallet, Receipt, Trophy,
@@ -124,6 +126,17 @@ export default async function DashboardPage() {
           </div>
         </Box>
       </div>
+
+      {/* Tedarikçi (XML) hareketleri — ayrı akışla yüklenir, sayfayı bekletmez. */}
+      {tid && (
+        <Box title={<span className="flex items-center gap-1.5"><CloudDownload className="size-4 text-[var(--sev-notice)]" /> Tedarikçi Hareketleri</span>}
+          desc="XML feed'lerinden havuza yeni gelen, stoğa dönen ve kaldırılan ürünler"
+          action={<Link href="/feeds/products" className="text-xs text-[var(--link)] hover:underline">Bekleme Havuzu</Link>}>
+          <Suspense fallback={<div className="grid gap-4 lg:grid-cols-12"><div className="vt-skel h-64 rounded-lg lg:col-span-7" /><div className="vt-skel h-64 rounded-lg lg:col-span-5" /></div>}>
+            <FeedMovementsSection tid={tid} />
+          </Suspense>
+        </Box>
+      )}
 
       {/* Sipariş durumu + çok satanlar */}
       <div className="grid gap-3 lg:grid-cols-12">
@@ -287,6 +300,12 @@ export default async function DashboardPage() {
       </div>
     </div>
   );
+}
+
+async function FeedMovementsSection({ tid }: { tid: string }) {
+  const data = await feedMovements(tid).catch(() => null);
+  if (!data) return <p className="py-6 text-center text-sm text-muted-foreground">Tedarikçi hareketleri şu an yüklenemedi.</p>;
+  return <FeedMovements data={data} />;
 }
 
 /** Beyaz kart (örnekteki gibi): başlık + açıklama + sağda eylem. */

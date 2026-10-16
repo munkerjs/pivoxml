@@ -121,3 +121,84 @@ export async function dashboardOverview(tenantId: string): Promise<DashboardOver
     };
   });
 }
+
+// ── Tedarikçi (XML) hareketleri: havuza yeni gelen / stoğa dönen / feed'den kalkan ürünler ─────────────────────
+export type FeedMoveKind = "new" | "restock" | "removed";
+export interface FeedMoveItem {
+  id: string; kind: FeedMoveKind; name: string; sku: string | null; image: string | null; price: number | null; currency: string | null;
+  stock: number | null; feedName: string | null; at: string; mscId: string | null; published: boolean;
+}
+export interface FeedMovements {
+  /** Dönem sayaçları: bugün (İstanbul günü), son 7 gün, son 30 gün. */
+  counts: Record<FeedMoveKind, { today: number; d7: number; d30: number }>;
+  daily: { day: string; new: number; restock: number; removed: number }[];
+  items: FeedMoveItem[];
+}
+
+/** Genel Bakış "Tedarikçi Hareketleri" kartı. Stoğa dönen = son 31 gün geçmişinde stok ≤0 → >0 geçişi. */
+export async function feedMovements(tenantId: string): Promise<FeedMovements> {
+  return withTenant(tenantId, async (tx) => {
+    const LOCAL = (col: string) => `(${col} at time zone '${TZ}')::date`;
+    const t = `(now() at time zone '${TZ}')::date`;
+    const per = (col: string, name: string) => sql.raw(`
+      count(*) filter (where ${LOCAL(col)} = ${t})::int ${name}_today,
+      count(*) filter (where ${LOCAL(col)} > ${t} - 7)::int ${name}_d7,
+      count(*) filter (where ${LOCAL(col)} > ${t} - 30)::int ${name}_d30`);
+    const [nr] = rowsOf<Record<string, unknown>>(await tx.execute(sql`select
+        (select row_to_json(x) from (select ${per("fp.created_at", "n")} from feed_products fp where fp.created_at >= now() - interval '31 days') x) n,
+        (select row_to_json(x) from (select ${per("fp.removed_at", "r")} from feed_products fp where fp.removed_at >= now() - interval '31 days') x) r`));
+    const nj = (nr?.n ?? {}) as Record<string, number>, rj = (nr?.r ?? {}) as Record<string, number>;
+
+    // Stoğa dönüş olayları (ürün başına gün içindeki son geçiş): bir kez çekilir, sayaç/seri/liste JS'te.
+    const ev = rowsOf<{ pid: string; at_: string; dd: string }>(await tx.execute(sql.raw(`
+      select distinct on (h.product_id, ${LOCAL("h.recorded_at")}) h.product_id::text pid, h.recorded_at at_,
+        to_char(${LOCAL("h.recorded_at")}, 'YYYY-MM-DD') dd
+      from (select product_id, recorded_at, stock, lag(stock) over (partition by product_id order by recorded_at) prev
+            from feed_product_history where recorded_at >= now() - interval '31 days') h
+      where h.stock > 0 and h.prev <= 0 order by h.product_id, ${LOCAL("h.recorded_at")}, h.recorded_at desc`)));
+    const [{ today: todayStr }] = rowsOf<{ today: string }>(await tx.execute(sql.raw(`select to_char(${t}, 'YYYY-MM-DD') today`)));
+    const dayMinus = (k: number) => { const d = new Date(todayStr + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - k); return d.toISOString().slice(0, 10); };
+    const d7 = dayMinus(6), d30 = dayMinus(29);
+    const distinct = (pred: (e: (typeof ev)[number]) => boolean) => new Set(ev.filter(pred).map((e) => e.pid)).size;
+    const rs = { today: distinct((e) => e.dd === todayStr), d7: distinct((e) => e.dd >= d7), d30: distinct((e) => e.dd >= d30) };
+    const restockByDay = new Map<string, number>();
+    for (const e of ev) restockByDay.set(e.dd, (restockByDay.get(e.dd) ?? 0) + 1);
+
+    const daily = rowsOf<{ day: string; n: number; rm: number }>(await tx.execute(sql`
+      with days as (select generate_series(${sql.raw(t)} - 13, ${sql.raw(t)}, interval '1 day')::date dd),
+      n as (select ${sql.raw(LOCAL("created_at"))} dd, count(*)::int c from feed_products where created_at >= now() - interval '15 days' group by 1),
+      rm as (select ${sql.raw(LOCAL("removed_at"))} dd, count(*)::int c from feed_products where removed_at >= now() - interval '15 days' group by 1)
+      select to_char(days.dd, 'YYYY-MM-DD') as day, coalesce(n.c, 0) n, coalesce(rm.c, 0) rm
+      from days left join n on n.dd = days.dd left join rm on rm.dd = days.dd order by days.dd`));
+
+    const itemCols = sql.raw(`fp.id, fp.name, fp.sku, fp.images->>0 image, fp.price::float8 price, fp.currency, fp.stock, sf.name feed_name,
+      (select m.id::text from master_stock_cards m where m.source_feed_product_id = fp.id and m.deleted_at is null limit 1) msc_id,
+      exists (select 1 from master_stock_cards m join msc_publications p on p.msc_id = m.id
+        where m.source_feed_product_id = fp.id and m.deleted_at is null and p.status = 'published') published`);
+    const lastRestock = [...ev].sort((x, y) => (x.at_ < y.at_ ? 1 : -1)).filter((e, i, arr) => arr.findIndex((o) => o.pid === e.pid) === i).slice(0, 8);
+    const restockAt = new Map(lastRestock.map((e) => [e.pid, e.at_]));
+    const restockIds = lastRestock.map((e) => e.pid);
+    const items = rowsOf<Record<string, unknown>>(await tx.execute(sql`
+      (select 'new' kind, fp.created_at at_, ${itemCols} from feed_products fp left join supplier_feeds sf on sf.id = fp.feed_id
+        where fp.created_at >= now() - interval '31 days' order by fp.created_at desc limit 8)
+      union all
+      (select 'removed', fp.removed_at, ${itemCols} from feed_products fp left join supplier_feeds sf on sf.id = fp.feed_id
+        where fp.removed_at >= now() - interval '31 days' order by fp.removed_at desc limit 8)
+      union all
+      (select 'restock', fp.updated_at, ${itemCols} from feed_products fp left join supplier_feeds sf on sf.id = fp.feed_id
+        where fp.id = any(${`{${restockIds.join(",")}}`}::uuid[]))`)).map((r) => ({
+        id: String(r.id), kind: r.kind as FeedMoveKind, name: String(r.name || r.sku || "—"), sku: (r.sku as string) ?? null,
+        image: (r.image as string) ?? null, price: r.price == null ? null : n(r.price), currency: (r.currency as string) ?? null,
+        stock: r.stock == null ? null : n(r.stock), feedName: (r.feed_name as string) ?? null,
+        at: new Date((r.kind === "restock" ? restockAt.get(String(r.id)) : r.at_) as string).toISOString(),
+        mscId: (r.msc_id as string) ?? null, published: !!r.published }))
+      .sort((x, y) => (x.at < y.at ? 1 : -1));
+
+    const c = (j: Record<string, number>, p: string) => ({ today: n(j[`${p}_today`]), d7: n(j[`${p}_d7`]), d30: n(j[`${p}_d30`]) });
+    return {
+      counts: { new: c(nj, "n"), removed: c(rj, "r"), restock: rs },
+      daily: daily.map((d) => ({ day: d.day, new: n(d.n), restock: restockByDay.get(d.day) ?? 0, removed: n(d.rm) })),
+      items,
+    };
+  });
+}

@@ -5,6 +5,8 @@ import { BulkRemoveDialog } from "./BulkRemoveDialog";
 import { BulkSupplierLinkDialog } from "./BulkSupplierLinkDialog";
 import { MscFieldEditModal } from "./MscFieldEditModal";
 import { TempChangesButton } from "./TempChangesModal";
+import { SupplierSuggestionsButton } from "./SupplierSuggestions";
+import { parseTrNumber } from "@/lib/trNumber";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
@@ -72,7 +74,7 @@ const EMPTY: Draft = {
 };
 function toFilters(d: Draft): MscFilters {
   const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
-  const n = (v: string) => { if (v.trim() === "") return undefined; const value = Number(v); return Number.isFinite(value) ? value : undefined; };
+  const n = parseTrNumber;
   return {
     name: s(d.name), supplierId: s(d.supplierId), brand: s(d.brand), noImages: d.noImages || undefined,
     sku: s(d.sku), barcode: s(d.gtin), modelNo: s(d.mpn), category: s(d.category),
@@ -302,8 +304,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
   // Satış fiyatı aralığı: sınırlar hesaplanan KDV dahil satış fiyatından gelir, boş = sınır.
   const pb = facets.priceBounds ?? { min: 0, max: 0 };
-  const pLo = draft.priceMin.trim() === "" ? pb.min : Number(draft.priceMin);
-  const pHi = draft.priceMax.trim() === "" ? pb.max : Number(draft.priceMax);
+  const pLo = parseTrNumber(draft.priceMin) ?? pb.min;
+  const pHi = parseTrNumber(draft.priceMax) ?? pb.max;
+  const badNum = (v: string) => v.trim() !== "" && parseTrNumber(v) === undefined;
+  const PRICE_PRESETS: [string, string, string][] = [["0–100 ₺", "", "100"], ["100–250 ₺", "100", "250"], ["250–500 ₺", "250", "500"], ["500–1.000 ₺", "500", "1000"], ["1.000 ₺ +", "1000", ""]];
+  const STOCK_PRESETS: [string, string][] = [["Stokta (1+)", "1"], ["10+", "10"], ["50+", "50"], ["51+ (50'den fazla)", "51"], ["100+", "100"]];
   const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({ ...d, priceMin: lo <= pb.min ? "" : String(lo), priceMax: hi >= pb.max ? "" : String(hi) }));
   /** Verilen draft'ı uygular. Hızlı filtre butonları da buradan geçer → offcanvas, sessionStorage
    *  ve filtre rozeti tek kaynaktan beslenir, birbirinden kopmaz. setDraft asenkron olduğu için
@@ -460,15 +465,23 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <div className="space-y-2">
           {pb.max > pb.min && (
             <>
-              <RangeSlider min={pb.min} max={pb.max} value={[Math.max(pb.min, Math.min(pLo, pb.max)), Math.max(pb.min, Math.min(pHi, pb.max))]} onChange={onPriceSlide} />
+              <RangeSlider scale="log" min={pb.min} max={pb.max} value={[Math.max(pb.min, Math.min(pLo, pb.max)), Math.max(pb.min, Math.min(pHi, pb.max))]} onChange={onPriceSlide} />
               <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>₺{pLo.toLocaleString("tr-TR")}</span><span>₺{pHi.toLocaleString("tr-TR")}</span></div>
             </>
           )}
           <div className="flex items-center gap-2">
-            <Input type="number" step="any" placeholder="min" value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
+            <Input inputMode="decimal" autoComplete="off" placeholder="en az ₺" aria-invalid={badNum(draft.priceMin) || undefined} value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
             <span className="text-muted-foreground">–</span>
-            <Input type="number" step="any" placeholder="max" value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
+            <Input inputMode="decimal" autoComplete="off" placeholder="en çok ₺" aria-invalid={badNum(draft.priceMax) || undefined} value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
           </div>
+          <div className="flex flex-wrap gap-1">
+            {PRICE_PRESETS.map(([label, lo, hi]) => {
+              const on = draft.priceMin === lo && draft.priceMax === hi;
+              return <button key={label} type="button" onClick={() => setDraft((d) => (on ? { ...d, priceMin: "", priceMax: "" } : { ...d, priceMin: lo, priceMax: hi }))}
+                className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[var(--link)] bg-[var(--link)]/10 font-medium" : "hover:bg-muted"}`}>{label}</button>;
+            })}
+          </div>
+          <p className="text-[11px] text-muted-foreground">KDV ve fiyat kuralları dahil, ekrandaki Satış Fiyatı'na göre; sınırlar dahil. “1.500” ya da “1500,50” yazabilirsiniz.</p>
         </div>
       </Field>
       <div className="grid grid-cols-2 gap-3">
@@ -477,10 +490,18 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       </div>
       <Field label="Stok Sayısı">
         <div className="flex items-center gap-2">
-          <Input type="number" placeholder="min" value={draft.stockMin} onChange={(e) => set("stockMin", e.target.value)} />
+          <Input inputMode="numeric" autoComplete="off" placeholder="en az" aria-invalid={badNum(draft.stockMin) || undefined} value={draft.stockMin} onChange={(e) => set("stockMin", e.target.value)} />
           <span className="text-muted-foreground">–</span>
-          <Input type="number" placeholder="max" value={draft.stockMax} onChange={(e) => set("stockMax", e.target.value)} />
+          <Input inputMode="numeric" autoComplete="off" placeholder="en çok" aria-invalid={badNum(draft.stockMax) || undefined} value={draft.stockMax} onChange={(e) => set("stockMax", e.target.value)} />
         </div>
+        <div className="mt-2 flex flex-wrap gap-1">
+          {STOCK_PRESETS.map(([label, lo]) => {
+            const on = draft.stockMin === lo && !draft.stockMax;
+            return <button key={label} type="button" onClick={() => setDraft((d) => (on ? { ...d, stockMin: "", stockMax: "" } : { ...d, stockMin: lo, stockMax: "" }))}
+              className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[var(--link)] bg-[var(--link)]/10 font-medium" : "hover:bg-muted"}`}>{label}</button>;
+          })}
+        </div>
+        <p className="mt-1 text-[11px] text-muted-foreground">Sınırlar dahil: “en az 50” = 50 ve üzeri. “50'den fazla” için 51 yazın.</p>
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Stok Birimi"><SearchSelect value={draft.unit} onChange={(v) => set("unit", v)} options={opts(facets.units)} /></Field>
@@ -607,8 +628,9 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
             <Percent className="size-4" /> İskonto Tanımlı
           </Button>
           <TempChangesButton onChanged={() => setReloadKey((k) => k + 1)} />
+          <SupplierSuggestionsButton />
         </>
-      ) : undefined}
+      ) : manual ? () => <SupplierSuggestionsButton /> : undefined}
       activeFilterCount={activeCount}
       reloadKey={reloadKey}
       initialData={reloadKey === 0 && !hasStoredFilters ? initialData : undefined}

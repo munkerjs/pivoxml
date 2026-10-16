@@ -21,8 +21,6 @@ import { BULK_PUBLISH_QUEUE, type BulkPublishJob } from "../src/lib/bulkPublish/
 import { runBulkPublish } from "../src/lib/bulkPublish/run";
 import { SEO_QUEUE, scheduleSeoPlans, type SeoJob } from "../src/lib/seo/queue";
 import { runSeoItem } from "../src/lib/seo/engine";
-import { DESI_QUEUE, type DesiJob } from "../src/lib/desiAnalysis/queue";
-import { runDesiAnalysis } from "../src/lib/desiAnalysis/run";
 import { SITE_FEED_QUEUE, scheduleSiteFeeds, type SiteFeedJob } from "../src/lib/siteFeeds/queue";
 import { runSiteFeedJob } from "../src/lib/siteFeeds/run";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
@@ -49,12 +47,6 @@ const seoWorker = new Worker<SeoJob>(SEO_QUEUE, async job => {
   await runSeoItem(job.data.tenantId, job.data.itemId);
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 3, lockDuration: 600_000, maxStalledCount: 1 });
 seoWorker.on("error", error => console.error("[seo-worker]", error.message));
-// Desi Analizi: tenant başına tek iş (jobId), uzun sürebilir (AI tahmini). Deploy keserse yeniden başlamaz
-// (maxStalledCount 0) — kullanıcı ekrandan yeniden başlatır; tahminler kalıcı olduğu için AI'a tekrar gidilmez.
-const desiWorker = new Worker<DesiJob>(DESI_QUEUE, async job => {
-  await runDesiAnalysis(job.data.tenantId, job.data.useAi);
-}, { connection: connection as unknown as ConnectionOptions, concurrency: 2, lockDuration: 600_000, maxStalledCount: 0 });
-desiWorker.on("error", error => console.error("[desi-worker]", error.message));
 // Site XML feedleri (Google/Akakçe): senkron + üretim. Kanal+mod başına tek iş; 20 sn'de bir zamanlayıcı
 // (değişiklik → ~30-50 sn içinde feed'de).
 const siteFeedWorker = new Worker<SiteFeedJob>(SITE_FEED_QUEUE, async job => {

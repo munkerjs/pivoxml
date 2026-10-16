@@ -35,7 +35,8 @@ export {
   listConditions, createCondition, deleteConditions, getRulesWithConditions,
 } from "./feeds-rules";
 export type { RuleRow, RuleListRow, ConditionRow, RuleWithConditions, RuleInput, ConditionInput } from "./feeds-rules";
-export { upsertFeedProduct, bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, getFeedProductTabCounts, listFeedProductsPage, countFeedProducts, getFeedProductFacets, getFeedProduct, getProductHistory, listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts, productRegistrationDailyForTenant, reconcileFeedMatch, searchFeedProductsForLink } from "./feeds-products";
+export { upsertFeedProduct, bulkUpsertFeedProducts, bulkUpdateVolatileIfExists, markRemovedProducts, getRemovalGuardCounts, getFeedProductTabCounts, listFeedProductsPage, countFeedProducts, getFeedProductFacets, getFeedProduct, getProductHistory, listAllFeedProductsPage, getAllFeedProductFacets, getAllFeedProductTabCounts, productRegistrationDailyForTenant, reconcileFeedMatch, searchFeedProductsForLink, listSupplierLinkSuggestions } from "./feeds-products";
+export type { SupplierLinkSuggestion } from "./feeds-products";
 export type { FeedProductRow, FeedProductInput, FeedProductsPageQuery, UpsertResult, BulkUpsertResult, FeedProductChange, FieldDiff, FeedProductFilters, FeedProductFacets, ProductHistoryRow, ProductView, FeedProductTabCounts, PoolProductRow, PoolProductFilters, PoolProductsPageQuery, PoolFacets, ProductRegPoint, FeedMatchRow, FeedProductLinkHit } from "./feeds-products";
 export { getValues, mapProduct, applyRules, parseFeedPrice, applyFinance, dataHash, evaluateProduct, diagnoseProduct, numStrOrNull, detectNumberFormat, normalizeCurrency, resolveNumberFormat } from "./feeds-pipeline";
 export type { PField, EvalOutcome, SkipReason, ProductSnapshot, DiagnoseResult, DiagnoseOutcome, MapFieldTrace, RuleTraceEntry, NumberFormat } from "./feeds-pipeline";
@@ -83,7 +84,8 @@ export {
   logAiUsage, countAiRequestsThisMonth, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
   aiUsageDailyForTenant, aiCostByModelForTenant,
 } from "./ai";
-export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiUsageRow, AiUsagePageQuery, AiCostByModel, AiCostByTenant, AiDailyPoint } from "./ai";
+export { tenantAiUsageReport, listTenantAiUsers } from "./ai";
+export type { AiProviderKind, AiModelRow, AiModelInput, LogAiUsageInput, AiUsageRecentRow, AiUsageRow, AiUsagePageQuery, AiCostByModel, AiCostByTenant, AiDailyPoint, TenantAiUsageGroup, TenantAiUsageLog, TenantAiUsageReport } from "./ai";
 export { getTenantAiSettings, updateTenantAiSettings, getActiveAiConfigForTenant, getImageProviderKeysForTenant, getOrCreateIndexNowKey, getVisibilityKeysForTenant } from "./tenant-ai";
 export type { TenantAiSettingsView, TenantAiSettingsPatch, TenantImageProviderKeys, VisibilityKeys } from "./tenant-ai";
 export { upsertLegalDocument, getLegalDocument, getPublishedLegalDocument, listLegalDocuments } from "./legal";
@@ -211,7 +213,6 @@ export * from "./excel-management";
 export { listSelectedWooPublications } from "./msc-publications";
 
 export * from "./growth";
-export * from "./desi-analysis";
 export * from "./site-feeds";
 export * from "./msc-temp-changes";
 export * from "./dashboard-overview";

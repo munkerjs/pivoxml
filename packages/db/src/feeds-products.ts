@@ -650,3 +650,57 @@ export async function countFeedProducts(tenantId: string, feedId: string): Promi
     return value;
   });
 }
+
+/** Tedarikçi bağlantı önerisi: kaynağı olmayan (manuel) karta, bir feed'de SKU ve/veya barkodu BİREBİR tutan,
+ *  başka karta bağlı olmayan aktif ürün. Kart başına en iyi aday (SKU+barkod > stoklu > ucuz) + alternatif sayısı. */
+export interface SupplierLinkSuggestion {
+  mscId: string; mscName: string; mscSku: string | null; mscBarcode: string | null; mscImage: string | null;
+  mscListPrice: string | null; mscCurrency: string | null; mscStock: number; publishedCount: number;
+  fpId: string; fpName: string; fpSku: string | null; fpGtin: string | null; fpPrice: string | null; fpCurrency: string | null; fpStock: number | null;
+  feedName: string | null; supplierName: string | null; match: "both" | "sku" | "barcode"; alternatives: number;
+}
+export async function listSupplierLinkSuggestions(tenantId: string, limit = 1000): Promise<SupplierLinkSuggestion[]> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute(sql`
+      with man as (
+        select m.id, m.name, m.sku, m.barcode, m.images->>0 image, m.list_price, m.cost_currency, m.stock,
+          lower(btrim(coalesce(m.sku, ''))) k_sku, btrim(coalesce(m.barcode, '')) k_bc
+        from master_stock_cards m
+        where m.deleted_at is null and m.source_feed_product_id is null and m.feed_id is null and m.supplier_id is null
+          and not exists (select 1 from supplier_products sp where sp.msc_id = m.id)
+      ), fp as (
+        select f.id, f.name, f.sku, f.gtin, f.price, f.currency, f.stock, f.feed_id, f.match_value,
+          lower(btrim(coalesce(f.sku, ''))) k_sku, btrim(coalesce(f.gtin, '')) k_bc
+        from feed_products f
+        where f.removed_at is null and not exists (select 1 from master_stock_cards x where x.source_feed_product_id = f.id and x.deleted_at is null)
+      ), pairs as (
+        select man.id mid, fp.id fid from man join fp on man.k_sku <> '' and fp.k_sku = man.k_sku
+        union
+        select man.id, fp.id from man join fp on man.k_bc <> '' and fp.k_bc = man.k_bc
+      ), ranked as (
+        select p.mid, p.fid,
+          (man.k_sku <> '' and fp.k_sku = man.k_sku) sku_hit, (man.k_bc <> '' and fp.k_bc = man.k_bc) bc_hit,
+          count(*) over (partition by p.mid) n,
+          row_number() over (partition by p.mid order by ((man.k_sku <> '' and fp.k_sku = man.k_sku) and (man.k_bc <> '' and fp.k_bc = man.k_bc)) desc,
+            (coalesce(fp.stock, 0) > 0) desc, fp.price asc nulls last, fp.id) rn
+        from pairs p join man on man.id = p.mid join fp on fp.id = p.fid
+      )
+      select r.mid, man.name m_name, man.sku m_sku, man.barcode m_bc, man.image m_img, man.list_price::text m_price, man.cost_currency m_cur, man.stock m_stock,
+        (select count(*)::int from msc_publications pb join channels c on c.id = pb.channel_id where pb.msc_id = r.mid and pb.status = 'published' and c.status) m_pub,
+        r.fid, coalesce(nullif(fp.name, ''), fp.match_value, fp.sku, '—') f_name, fp.sku f_sku, fp.gtin f_gtin, fp.price::text f_price, fp.currency f_cur, fp.stock f_stock,
+        sf.name feed_name, s.name supplier_name, r.sku_hit, r.bc_hit, r.n
+      from ranked r join man on man.id = r.mid join fp on fp.id = r.fid
+        left join supplier_feeds sf on sf.id = fp.feed_id left join suppliers s on s.id = sf.supplier_id
+      where r.rn = 1 order by m_pub desc, man.name limit ${limit}`);
+    const rows = ((res as { rows?: Record<string, unknown>[] }).rows ?? (res as unknown as Record<string, unknown>[]));
+    return rows.map((r) => ({
+      mscId: String(r.mid), mscName: String(r.m_name ?? "—"), mscSku: (r.m_sku as string) || null, mscBarcode: (r.m_bc as string) || null,
+      mscImage: (r.m_img as string) || null, mscListPrice: (r.m_price as string) ?? null, mscCurrency: (r.m_cur as string) ?? null,
+      mscStock: Number(r.m_stock ?? 0), publishedCount: Number(r.m_pub ?? 0),
+      fpId: String(r.fid), fpName: String(r.f_name), fpSku: (r.f_sku as string) || null, fpGtin: (r.f_gtin as string) || null,
+      fpPrice: (r.f_price as string) ?? null, fpCurrency: (r.f_cur as string) ?? null, fpStock: r.f_stock == null ? null : Number(r.f_stock),
+      feedName: (r.feed_name as string) ?? null, supplierName: (r.supplier_name as string) ?? null,
+      match: r.sku_hit && r.bc_hit ? "both" as const : r.sku_hit ? "sku" as const : "barcode" as const, alternatives: Math.max(0, Number(r.n ?? 1) - 1),
+    }));
+  });
+}

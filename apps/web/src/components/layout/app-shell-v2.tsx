@@ -216,7 +216,8 @@ function SideNav({ groups, activeHref, counts, collapsed, onExpand }: {
       <div className="p-2">
         <div className="relative">
           <Search className="pointer-events-none absolute top-2 left-2 size-3.5 text-sidebar-foreground/50" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Menüde ara…"
+          <input type="search" name="nav-filter" autoComplete="off" data-1p-ignore data-lpignore="true" aria-label="Menüde ara"
+            value={q} onChange={(e) => setQ(e.target.value)} placeholder="Menüde ara…"
             className="h-7 w-full rounded-md border border-sidebar-border bg-white/70 pr-2 pl-7 text-[12px] text-sidebar-foreground outline-none placeholder:text-sidebar-foreground/50 focus:border-[var(--link)] dark:bg-white/5" />
         </div>
       </div>

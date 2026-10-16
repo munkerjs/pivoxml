@@ -230,7 +230,7 @@ export function AppShell({ children, navCounts, brand, portalEnabled }: { childr
             {/* Ürün araması: ad / SKU / barkod / model / marka / kategori → Enter ile arama sayfası. */}
             <form action="/search" className="relative hidden sm:block" role="search">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-              <Input name="q" placeholder="Ürün ara (ad, SKU, barkod)…" className="w-56 pl-8 lg:w-72" />
+              <Input type="search" name="q" autoComplete="off" data-1p-ignore data-lpignore="true" placeholder="Ürün ara (ad, SKU, barkod)…" className="w-56 pl-8 lg:w-72" />
             </form>
 
             {user?.isPlatformAdmin && (

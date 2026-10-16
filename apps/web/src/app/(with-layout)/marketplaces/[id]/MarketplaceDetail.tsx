@@ -599,7 +599,7 @@ export function ProductPicker({ channelId, onPick }: { channelId: string; onPick
               <div className="px-1 pt-2">
                 <RangeSlider min={facets.priceBounds.min} max={facets.priceBounds.max}
                   value={[draft.minPrice ?? facets.priceBounds.min, draft.maxPrice ?? facets.priceBounds.max]}
-                  onChange={([lo, hi]) => setDraft((d) => ({ ...d, minPrice: lo <= facets.priceBounds.min ? undefined : lo, maxPrice: hi >= facets.priceBounds.max ? undefined : hi }))} />
+                  onChange={([lo, hi]) => setDraft((d) => ({ ...d, minPrice: lo <= facets.priceBounds.min ? undefined : lo, maxPrice: hi >= facets.priceBounds.max ? undefined : hi }))} scale="log" />
               </div>
             </FilterField>
           )}

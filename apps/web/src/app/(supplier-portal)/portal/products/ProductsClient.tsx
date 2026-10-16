@@ -204,10 +204,10 @@ export function ProductsClient() {
             <FilterField label="Barkod"><Input value={draft.barcode ?? ""} onChange={(e) => setDraft((d) => ({ ...d, barcode: e.target.value || undefined }))} placeholder="Ara…" /></FilterField>
             <FilterField label="Durum"><SearchSelect value={draft.status ?? ""} onChange={(v) => setDraft((d) => ({ ...d, status: v || undefined }))} allLabel="Tümü" options={[{ value: "pending", label: "Beklemede" }, { value: "linked", label: "Satışta" }, { value: "rejected", label: "Reddedildi" }]} /></FilterField>
             <FilterField label={`Stok: ${stockVal[0]} – ${stockVal[1]}`}>
-              <RangeSlider min={sMin} max={sMax} value={stockVal} onChange={([lo, hi]) => setDraft((d) => ({ ...d, stockMin: lo, stockMax: hi }))} />
+              <RangeSlider min={sMin} max={sMax} value={stockVal} onChange={([lo, hi]) => setDraft((d) => ({ ...d, stockMin: lo, stockMax: hi }))} scale="log" />
             </FilterField>
             <FilterField label={`Fiyat: ${priceVal[0].toLocaleString("tr-TR")} – ${priceVal[1].toLocaleString("tr-TR")} ₺`}>
-              <RangeSlider min={pMin} max={pMax} value={priceVal} onChange={([lo, hi]) => setDraft((d) => ({ ...d, priceMin: lo, priceMax: hi }))} />
+              <RangeSlider min={pMin} max={pMax} value={priceVal} onChange={([lo, hi]) => setDraft((d) => ({ ...d, priceMin: lo, priceMax: hi }))} scale="log" />
             </FilterField>
           </div>
         }

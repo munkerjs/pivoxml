@@ -38,6 +38,8 @@ const SITE_LABEL_COLORS = [
   "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-200",
 ];
 
+const SITE_DOT_COLORS = ["bg-blue-500", "bg-violet-500", "bg-teal-500", "bg-amber-500", "bg-rose-500", "bg-cyan-500"];
+
 interface Cond { field: PrField; operator: PrOperator; value: string }
 interface Draft {
   name: string; channelIds: string[]; conditionLogic: "and" | "or";
@@ -100,9 +102,11 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
   const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? "?";
   const siteColorIds = channels.map((channel) => channel.id).sort();
   const siteColor = (id: string) => SITE_LABEL_COLORS[Math.max(0, siteColorIds.indexOf(id)) % SITE_LABEL_COLORS.length];
+  const siteDot = (id: string) => SITE_DOT_COLORS[Math.max(0, siteColorIds.indexOf(id)) % SITE_DOT_COLORS.length];
   const reload = async () => setRules(await fetchPricingRules());
 
-  const openNew = () => { setEditId(null); setEditVersion(undefined); setDraft(EMPTY); setOpen(true); };
+  // Üstteki site kartından bir site seçiliyse yeni kural o siteyle başlar.
+  const openNew = () => { setEditId(null); setEditVersion(undefined); setDraft(fScope !== "all" && fScope !== "site" ? { ...EMPTY, channelIds: [fScope] } : EMPTY); setOpen(true); };
   const openEdit = (r: PricingRuleRow) => {
     setEditId(r.id);
     setEditVersion(new Date(r.updatedAt).toISOString());
@@ -143,6 +147,8 @@ export function PricingRulesClient({ initialRules, channels, facets }: { initial
         <p className="max-w-3xl text-sm text-muted-foreground">Marka, kategori veya SKU'ya göre ürün gruplarına <strong>ekstra kâr</strong> ekleyen kurallar. Bir ürün kurala takıldığında, o ürünün <strong>satış fiyatı her güncellendiğinde</strong> (XML senkronu, fiyat kuralı değişikliği veya yeniden fiyatlandırma) kural otomatik uygulanır ve kanallara (site/pazaryeri) o fiyat gider — kural KDV hariç satış fiyatının üzerine işler, eşleşen tüm aktif kurallar öncelik sırasıyla kümülatif uygulanır.</p>
         <Button onClick={openNew} className="shrink-0"><Plus className="size-4" /> Yeni Kural</Button>
       </div>
+
+      <SiteCards rules={rules} channels={channels} value={fScope} onChange={setFScope} siteDot={siteDot} />
 
       <div className="flex items-center justify-between gap-2">
         <Button variant="outline" size="sm" onClick={() => setFilterOpen(true)}>
@@ -451,6 +457,44 @@ function SkuPicker({ value, onChange, multi }: { value: string; onChange: (v: st
           {!loading && q.trim() && <button type="button" onClick={() => pick(q.trim())} className="w-full px-3 py-1.5 text-left text-sm text-primary hover:bg-accent/50">&quot;{q.trim()}&quot; olarak kullan</button>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Üst şerit: Tümü / Tüm siteler (kanalsız) / her site için kural sayısı kartı — tıklayınca kapsam filtresi olur. */
+function SiteCards({ rules, channels, value, onChange, siteDot }: {
+  rules: PricingRuleRow[]; channels: { id: string; name: string }[]; value: string; onChange: (v: string) => void; siteDot: (id: string) => string;
+}) {
+  const global = rules.filter((r) => r.channelIds.length === 0);
+  const cards: { key: string; label: string; total: number; active: number; hint: string; color?: string }[] = [
+    { key: "all", label: "Tüm kurallar", total: rules.length, active: rules.filter((r) => r.isActive).length, hint: "Filtre yok" },
+    { key: "site", label: "Tüm sitelere", total: global.length, active: global.filter((r) => r.isActive).length, hint: "Site seçilmemiş kurallar" },
+    ...channels.map((c) => {
+      const own = rules.filter((r) => r.channelIds.includes(c.id));
+      return { key: c.id, label: c.name, total: own.length, active: own.filter((r) => r.isActive).length, hint: "Bu siteye özel", color: siteDot(c.id) };
+    }),
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" role="radiogroup" aria-label="Siteye göre filtrele">
+      {cards.map((c) => {
+        const on = value === c.key;
+        return (
+          <button key={c.key} type="button" role="radio" aria-checked={on} onClick={() => onChange(on && c.key !== "all" ? "all" : c.key)}
+            className={cn("min-w-0 rounded-lg border bg-card p-3 text-left transition-colors hover:border-[var(--link)]/50 hover:bg-muted/30",
+              on && "border-[var(--link)] ring-2 ring-[var(--link)]/20")}>
+            <div className="flex items-center gap-1.5">
+              {c.color && <span className={cn("size-2.5 shrink-0 rounded-full", c.color)} />}
+              <span className="truncate text-sm font-semibold" title={c.label}>{c.label}</span>
+            </div>
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <span className="text-xl font-bold tabular-nums">{c.total}</span>
+              <span className="text-xs text-muted-foreground">kural</span>
+              {c.total > 0 && c.active < c.total && <span className="ml-auto text-[11px] text-muted-foreground tabular-nums">{c.active} aktif</span>}
+            </div>
+            <div className="truncate text-[11px] text-muted-foreground">{c.key !== "all" && c.key !== "site" && global.length ? `+${global.length} tüm sitelere kuralı da geçerli` : c.hint}</div>
+          </button>
+        );
+      })}
     </div>
   );
 }
