@@ -78,7 +78,7 @@
   --popover-foreground: #18181b;
   --primary: #18181b;
   --primary-foreground: #fafafa;
-  --secondary: #f4f4f5;
+  --secondary: #ececef; /* gri sekme/zemin (--muted) üstündeki ikincil rozetler kaybolmasın */
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
   --muted-foreground: #71717a;

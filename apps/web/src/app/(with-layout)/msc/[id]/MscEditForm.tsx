@@ -373,20 +373,20 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         <Tabs value={tab} onValueChange={onTabChange} orientation="vertical" className="md:flex-row md:items-start md:gap-4">
           <TabsList className="h-auto w-full flex-wrap justify-start md:sticky md:top-4 md:w-52 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch">
             <TabsTrigger className={vTab} value="temel">Temel Bilgiler</TabsTrigger>
-            <TabsTrigger className={vTab} value="gorsel">Görseller {images.length > 0 && <Badge variant="secondary" className="ml-1">{images.length}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="gorsel">Görseller {images.length > 0 && <CountBadge tone="notice">{images.length}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="fiyat">Fiyatlandırma</TabsTrigger>
             <TabsTrigger className={vTab} value="iskonto">Kademeli İskonto</TabsTrigger>
             <TabsTrigger className={vTab} value="paket">Adet Paketi</TabsTrigger>
             <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
             <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
             <TabsTrigger className={vTab} value="seo">SEO</TabsTrigger>
-            <TabsTrigger className={vTab} value="ozel">Özel Alanlar {customFields.length > 0 && <Badge variant="secondary" className="ml-1">{customFields.length}</Badge>}</TabsTrigger>
-            <TabsTrigger className={vTab} value="kilit">Kilitli Alanlar {locked.length > 0 && <Badge variant="secondary" className="ml-1">{locked.length}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="ozel">Özel Alanlar {customFields.length > 0 && <CountBadge tone="progress">{customFields.length}</CountBadge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="kilit">Kilitli Alanlar {locked.length > 0 && <CountBadge tone="warning">{locked.length}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="analiz">Ürün Analizi</TabsTrigger>
             <TabsTrigger className={vTab} value="kaynaklar">Tedarikçi Kaynakları</TabsTrigger>
             <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
-            <TabsTrigger className={vTab} value="sites">Aktif Siteler {publishedSiteCount > 0 && <Badge variant="success" className="ml-1">{publishedSiteCount}</Badge>}</TabsTrigger>
-            <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {publishedMpCount > 0 && <Badge variant="success" className="ml-1">{publishedMpCount}</Badge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="sites">Aktif Siteler {publishedSiteCount > 0 && <CountBadge tone="success">{publishedSiteCount}</CountBadge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {publishedMpCount > 0 && <CountBadge tone="success">{publishedMpCount}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="gecmis">Değişiklik Geçmişi</TabsTrigger>
           </TabsList>
 
@@ -909,5 +909,15 @@ function DesiCard({ en, boy, yukseklik, weight, extraShipping, onAddExtra }: { e
         {extra > 0 && <> Bu ürüne ek kargo ücreti olarak <strong>{fmt(extra)} ₺</strong> eklenecektir.</>}
       </p>
     </div>
+  );
+}
+
+/** Sekme sayaç rozeti: yumuşak renkli zemin (gri sekme listesinde kaybolmasın) — v1 + v2 token'ları. */
+function CountBadge({ tone, children }: { tone: "notice" | "progress" | "warning" | "success"; children: React.ReactNode }) {
+  return (
+    <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+      style={{ background: `var(--${tone === "progress" ? "progress" : `sev-${tone}`}-soft)`, color: `var(--${tone === "progress" ? "progress" : `sev-${tone}`}-fg)` }}>
+      {children}
+    </span>
   );
 }
