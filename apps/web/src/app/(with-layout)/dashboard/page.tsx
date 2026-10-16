@@ -1,342 +1,341 @@
 import Link from "next/link";
-import { auth } from "@/auth";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import {
-  listSuppliersPage, listFeedsPage, getAllFeedProductTabCounts, listMasterStockCardsPage,
-  listChannelsPage, listMyNotifications, aiUsageDailyForTenant, aiCostByModelForTenant,
-  mscFinanceSummary, mscCountBySupplier, productRegistrationDailyForTenant, channelDashboardStats,
-  getTenantPortalAccess, getShopDashboardStats,
-  type AiDailyPoint, type AiCostByModel, type MscFinanceSummary, type ProductRegPoint, type ChannelDashboardStats, type ShopDashboardStats,
+  getAllFeedProductTabCounts, listMasterStockCardsPage, listMyNotifications, mscFinanceSummary, getTenantPortalAccess,
+  getShopDashboardStats, dashboardOverview, listFeedsPage,
+  type MscFinanceSummary, type ShopDashboardStats, type DashboardOverview,
 } from "@velocity/db";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getTenantSubscriptionState } from "@/lib/subscription";
-import { SubscriptionCard } from "./SubscriptionCard";
 import { timeAgo } from "@/lib/feeds/format";
-import { ProductLogChart, PipelineDonut, ByModelBars } from "./DashboardCharts";
+import { SubscriptionCard } from "./SubscriptionCard";
+import { SalesChart } from "./SalesChart";
 import {
-  Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Radar,
-  ArrowRight, Bell, ClipboardList, SlidersHorizontal, Bot, Activity,
-  TrendingUp, Wallet, Percent, Boxes, AlertTriangle, Rocket,
-  ShoppingBag, PackagePlus, Link2, RefreshCw, Globe, Inbox, ClipboardCheck, Compass,
+  ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, ClipboardCheck, ClipboardList, CloudDownload, Compass, Inbox, PackageCheck,
+  PackageSearch, PackageX, Radar, ShoppingBag, ShoppingCart, SlidersHorizontal, Store, TrendingUp, TriangleAlert, Wallet, Receipt, Trophy,
 } from "lucide-react";
 
-const CHART_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
-const CHANNEL_TYPE_LABEL: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
-const fmtTRY = (n: number) => "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 0 });
-
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Genel Bakış" };
 
-type Membership = { tenantSlug: string; role: string };
-
+const fmtTRY = (n: number) => "₺" + n.toLocaleString("tr-TR", { maximumFractionDigits: 0 });
+const fmtN = (n: number) => n.toLocaleString("tr-TR");
+const delta = (cur: number, prev: number) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
 const DOT: Record<string, string> = { info: "bg-sky-500", success: "bg-emerald-500", warning: "bg-amber-500", error: "bg-destructive" };
+const CH_TYPE: Record<string, string> = { woocommerce: "WooCommerce", smartstore: "SmartStore", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11", shop: "Dükkân" };
+/** Sipariş durumları: etiket + renk (dağılım çubuğu ve rozetler). */
+const STATUS: Record<string, { label: string; color: string }> = {
+  pending: { label: "Bekliyor", color: "var(--sev-warning)" },
+  processing: { label: "Hazırlanıyor", color: "var(--sev-notice)" },
+  shipped: { label: "Kargoda", color: "var(--progress)" },
+  delivered: { label: "Tamamlandı", color: "var(--sev-success)" },
+  cancelled: { label: "İptal", color: "var(--sev-critical)" },
+  returned: { label: "İade", color: "#f97316" },
+  refunded: { label: "İade/Ret", color: "#fb923c" },
+};
+type Tone = "blue" | "green" | "amber" | "red" | "violet" | "cyan" | "slate";
+const TONE: Record<Tone, string> = {
+  blue: "bg-[color-mix(in_srgb,var(--sev-notice)_12%,transparent)] text-[var(--sev-notice)]",
+  green: "bg-[color-mix(in_srgb,var(--sev-success)_12%,transparent)] text-[var(--sev-success)]",
+  amber: "bg-[color-mix(in_srgb,var(--sev-warning)_14%,transparent)] text-[var(--sev-warning-fg)]",
+  red: "bg-[color-mix(in_srgb,var(--sev-critical)_12%,transparent)] text-[var(--sev-critical)]",
+  violet: "bg-[color-mix(in_srgb,var(--progress)_12%,transparent)] text-[var(--progress)]",
+  cyan: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-400",
+  slate: "bg-muted text-muted-foreground",
+};
 
-export const metadata = { title: "Panel" };
+const EMPTY_OV: DashboardOverview = {
+  today: { revenue: 0, profit: 0, orders: 0, realized: 0, units: 0 }, yesterday: { revenue: 0, profit: 0, orders: 0, realized: 0, units: 0 },
+  month: { revenue: 0, profit: 0, orders: 0, realized: 0, units: 0 }, lastMonthSameDay: { revenue: 0, profit: 0, orders: 0, realized: 0, units: 0 },
+  week: { revenue: 0, profit: 0, orders: 0, realized: 0, units: 0 }, daily: [], statusToday: {}, status7d: {}, topProducts: [], channels: [], recent: [],
+  products: { published: 0, outOfStock: 0, lowStock: 0 }, sites: { active: 0, total: 0, marketplaces: 0, activeMarketplaces: 0 },
+};
 
 export default async function DashboardPage() {
-  const [session, tid, uid, subState] = await Promise.all([auth(), currentTenantId(), currentUserId(), getTenantSubscriptionState()]);
-  const active = ((session?.user as { memberships?: Membership[] } | undefined)?.memberships ?? [])[0];
-
-  let nSup = 0, nFeed = 0, nPool = 0, nPending = 0, nPublished = 0, nChan = 0;
+  const [tid, uid, subState] = await Promise.all([currentTenantId(), currentUserId(), getTenantSubscriptionState()]);
+  let ov = EMPTY_OV, nPool = 0, nPending = 0, nFeeds = 0, portalEnabled = false;
   let notifs: Awaited<ReturnType<typeof listMyNotifications>> = [];
-  let aiDaily: AiDailyPoint[] = [], aiByModel: AiCostByModel[] = [];
   let fin: MscFinanceSummary = { publishedCount: 0, potentialProfitTRY: 0, stockCostTRY: 0, stockSaleValueTRY: 0, avgMarginPct: 0, totalStockUnits: 0, lowStockCount: 0 };
-  let bySupplier: { name: string; count: number }[] = [];
-  let prodLog: ProductRegPoint[] = [];
-  let ch: ChannelDashboardStats = { siteCount: 0, marketplaceCount: 0, byType: [], sitePublished: 0, marketplacePublished: 0, manualCount: 0, adoptedCount: 0, syncEvents7d: 0 };
-  let portalEnabled = false;
   let shop: ShopDashboardStats = { shopCount: 0, activeShops: 0, pendingReview: 0, pendingOrders: 0 };
   if (tid) {
-    const [sup, feed, pool, pend, pub, chan, ns, ad, am, fs, bs, fa, cds, pa] = await Promise.all([
-      listSuppliersPage(tid, { pageIndex: 0, pageSize: 1 }),
-      listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
+    const [o, pool, pend, feeds, ns, fs, pa] = await Promise.all([
+      dashboardOverview(tid),
       getAllFeedProductTabCounts(tid),
       listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "no" } }),
-      listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 1, filters: { sold: "yes" } }),
-      listChannelsPage(tid, { pageIndex: 0, pageSize: 1 }),
+      listFeedsPage(tid, { pageIndex: 0, pageSize: 1 }),
       uid ? listMyNotifications(tid, uid, 6) : Promise.resolve([]),
-      aiUsageDailyForTenant(tid, 30),
-      aiCostByModelForTenant(tid),
       mscFinanceSummary(tid),
-      mscCountBySupplier(tid),
-      productRegistrationDailyForTenant(tid, 30),
-      channelDashboardStats(tid),
       getTenantPortalAccess(tid),
     ]);
-    nSup = sup.total; nFeed = feed.total; nPool = pool.all; nPending = pend.total; nPublished = pub.total; nChan = chan.total; notifs = ns;
-    aiDaily = ad; aiByModel = am; fin = fs; bySupplier = bs; prodLog = fa; ch = cds;
-    portalEnabled = pa.enabled;
+    ov = o; nPool = pool.all; nPending = pend.total; nFeeds = feeds.total; notifs = ns; fin = fs; portalEnabled = pa.enabled;
     if (portalEnabled) shop = await getShopDashboardStats(tid).catch(() => shop);
   }
-  const aiCost30 = aiDaily.reduce((s, d) => s + d.costUsd, 0);
-
-  const finance = [
-    { label: "Potansiyel Kâr", value: fmtTRY(fin.potentialProfitTRY), icon: TrendingUp, hint: "Her üründen 1 adet satışında", accent: "text-emerald-600" },
-    { label: "Satışa Çıkarılan", value: nPublished.toLocaleString("tr-TR"), icon: Rocket, hint: "Kanalda yayında ürün adedi", href: "/msc/sold" },
-    { label: "Toplam Stok Maliyeti", value: fmtTRY(fin.stockCostTRY), icon: Wallet, hint: "Envantere bağlı sermaye" },
-    { label: "Ortalama Kâr Marjı", value: fin.avgMarginPct.toFixed(1) + "%", icon: Percent, hint: "Ağırlıklı net marj" },
-    { label: "Toplam Stok Adedi", value: fin.totalStockUnits.toLocaleString("tr-TR"), icon: Boxes, hint: "Yayındaki toplam stok" },
-    { label: "Düşük Stok", value: fin.lowStockCount.toLocaleString("tr-TR"), icon: AlertTriangle, hint: "Min. stok altındaki ürün", accent: fin.lowStockCount > 0 ? "text-amber-600" : undefined, href: "/msc/sold" },
-  ];
-
-  const stats = [
-    { label: "Tedarikçiler", value: nSup, icon: Truck, href: "/suppliers" },
-    { label: "Tedarikçi Feed'leri", value: nFeed, icon: CloudDownload, href: "/feeds" },
-    { label: "Bağlı Siteler", value: ch.siteCount, icon: Store, href: "/channels" },
-    { label: "AI Maliyeti (30g)", value: "$" + aiCost30.toFixed(2), icon: Bot, href: "/tools/ai" },
-  ];
-  void nChan;
-
-  const pipeline = [
-    { label: "Bekleme Havuzu", value: nPool, icon: PackageSearch, href: "/feeds/products", desc: "Tedarikçiden gelen ham ürünler" },
-    { label: "İşlem Bekleyenler", value: nPending, icon: PackageCheck, href: "/msc", desc: "Karta çevrildi, yayına hazırlanıyor" },
-    { label: "Yayınlanan", value: nPublished, icon: ShoppingCart, href: "/msc/sold", desc: "Sitelerde satışta" },
-  ];
-
-  // Kanallar & yayın dağılımı (siteler + pazaryerleri + manuel/devralma)
-  const channelCards = [
-    { label: "Bağlı Siteler", value: ch.siteCount.toLocaleString("tr-TR"), icon: Store, hint: "WooCommerce / SmartStore", href: "/channels" },
-    { label: "Pazaryerleri", value: ch.marketplaceCount.toLocaleString("tr-TR"), icon: ShoppingBag, hint: "Trendyol / Hepsiburada / N11", href: "/marketplaces" },
-    { label: "Manuel Ürünler", value: ch.manualCount.toLocaleString("tr-TR"), icon: PackagePlus, hint: "Feed'siz yayınlı kartlar", href: "/msc/manual" },
-    { label: "Devralınan Ürünler", value: ch.adoptedCount.toLocaleString("tr-TR"), icon: Link2, hint: "Mağaza devralmayla bağlanan" },
-    { label: "Sitede Yayında", value: ch.sitePublished.toLocaleString("tr-TR"), icon: Globe, hint: "Site kanallarında yayında ürün", href: "/msc/sold" },
-    { label: "Pazaryerinde Yayında", value: ch.marketplacePublished.toLocaleString("tr-TR"), icon: ShoppingCart, hint: "Pazaryerlerinde yayında ürün", href: "/marketplaces" },
-    { label: "Senkron Olayı (7g)", value: ch.syncEvents7d.toLocaleString("tr-TR"), icon: RefreshCw, hint: "Fiyat/stok/yayın gönderimi" },
-  ];
-
-  const quick = [
-    { label: "Tedarikçi Feedleri", href: "/feeds", icon: CloudDownload },
-    { label: "Ürün Havuzu", href: "/feeds/products", icon: PackageSearch },
-    { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
-    { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
-    { label: "Siteler", href: "/channels", icon: Store },
-    { label: "Siparişler", href: "/channels/orders", icon: ClipboardList },
-  ];
+  const { today, yesterday, month, lastMonthSameDay } = ov;
+  const dayOfMonth = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Istanbul", day: "numeric" }).format(new Date()));
+  const todayLabel = new Date().toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul", weekday: "long", day: "numeric", month: "long" });
+  const margin = (r: number, p: number) => (r > 0 ? (p / r) * 100 : 0);
+  const st7 = Object.entries(ov.status7d).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const st7Total = st7.reduce((s, [, v]) => s + v, 0);
+  const maxQty = Math.max(1, ...ov.topProducts.map((p) => p.qty));
+  const outPct = ov.products.published > 0 ? (ov.products.outOfStock / ov.products.published) * 100 : 0;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Kontrol Paneli</h2>
-        <p className="text-muted-foreground">{active?.tenantSlug ? `${active.tenantSlug} · ${active.role}` : "Velocity paneline hoş geldiniz."}</p>
+    <div className="space-y-4">
+      {/* Başlık */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{todayLabel}</div>
+          <h2 className="text-xl font-bold tracking-tight">Genel Bakış</h2>
+          <p className="text-sm text-muted-foreground">Bugün {fmtN(today.orders)} sipariş, {fmtTRY(today.revenue)} ciro ve {fmtTRY(today.profit)} kâr. Ciro ve kâr hazırlanan, kargodaki ve tamamlanan siparişlerden.</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/channels/orders" className="inline-flex h-(--btn-h-sm) items-center gap-1.5 rounded-md border bg-card px-3 text-sm font-medium hover:bg-accent"><ClipboardList className="size-4" /> Siparişler</Link>
+          <Link href="/msc/sold" className="inline-flex h-(--btn-h-sm) items-center gap-1.5 rounded-md bg-cta px-3 text-sm font-medium text-cta-foreground hover:bg-(--cta-hover)"><ShoppingCart className="size-4" /> Yayınlanan Ürünler</Link>
+        </div>
       </div>
 
       {subState && <SubscriptionCard state={subState} />}
 
-      {/* Dükkanlar — yalnız Dükkân Portalı aktifse. Bekleyen inceleme/sipariş sayıları vurgulu. */}
-      {portalEnabled && (
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-muted-foreground">Dükkanlar</h3>
-            <Link href="/suppliers/shops" className="text-xs text-primary hover:underline">Tüm Dükkânlar</Link>
+      {/* Günün özeti */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Kpi href="/channels/orders" icon={<Wallet className="size-5" />} tone="blue" label="Günün Cirosu" value={fmtTRY(today.revenue)}
+          d={delta(today.revenue, yesterday.revenue)} sub={`Dün ${fmtTRY(yesterday.revenue)}`} />
+        <Kpi href="/reports/profit" icon={<TrendingUp className="size-5" />} tone="green" label="Günün Kârı" value={fmtTRY(today.profit)} valueTone={today.profit < 0 ? "bad" : undefined}
+          d={delta(today.profit, yesterday.profit)} sub={`Marj %${margin(today.revenue, today.profit).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} · Dün ${fmtTRY(yesterday.profit)}`} />
+        <Kpi href="/channels/orders" icon={<Receipt className="size-5" />} tone="violet" label="Günün Siparişi" value={fmtN(today.orders)}
+          d={delta(today.orders, yesterday.orders)} sub={`${fmtN(today.realized)} gerçekleşen · ${fmtN(today.units)} adet ürün`} />
+        <Kpi href="/reports/profit" icon={<ShoppingBag className="size-5" />} tone="amber" label="Bu Ay Ciro" value={fmtTRY(month.revenue)}
+          d={delta(month.revenue, lastMonthSameDay.revenue)} dLabel="geçen aya göre"
+          sub={`Kâr ${fmtTRY(month.profit)} · Günlük ort. ${fmtTRY(month.revenue / Math.max(1, dayOfMonth))}`} />
+      </div>
+
+      {/* Satış özeti + mağaza durumu */}
+      <div className="grid gap-3 lg:grid-cols-12">
+        <Box className="lg:col-span-8" title="Satış Özeti" desc="Son 14 gün — çubuğun üzerine gelince gün ayrıntısı">
+          <SalesChart daily={ov.daily} />
+        </Box>
+        <Box className="lg:col-span-4" title="Mağaza Durumu">
+          <div className="space-y-3.5">
+            <Row icon={<Store className="size-4" />} tone="blue" href="/channels" label="Aktif Siteler" sub={ov.sites.marketplaces ? `Pazaryeri ${ov.sites.activeMarketplaces}/${ov.sites.marketplaces} aktif` : "Bağlı satış siteleri"} value={`${ov.sites.active}/${ov.sites.total}`} />
+            <Row icon={<ShoppingCart className="size-4" />} tone="green" href="/msc/sold" label="Satıştaki Ürünler" sub="Aktif kanallarda yayında" value={fmtN(ov.products.published)} />
+            <Row icon={<PackageX className="size-4" />} tone="red" href="/msc/sold" label="Stoğu Bitenler" sub={`Yayındakilerin %${outPct.toLocaleString("tr-TR", { maximumFractionDigits: 0 })}'i`} value={fmtN(ov.products.outOfStock)} bar={outPct} barColor="var(--sev-critical)" />
+            <Row icon={<TriangleAlert className="size-4" />} tone="amber" href="/msc/sold" label="Düşük Stok" sub="Min. stok seviyesinde / altında" value={fmtN(ov.products.lowStock)} />
+            <Row icon={<PackageCheck className="size-4" />} tone="violet" href="/msc" label="İşlem Bekleyenler" sub="Karta çevrildi, yayına hazır" value={fmtN(nPending)} />
+            <Row icon={<Boxes className="size-4" />} tone="cyan" label="Stok Maliyeti" sub={`Ortalama marj %${fin.avgMarginPct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`} value={fmtTRY(fin.stockCostTRY)} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { label: "Dükkân Sayısı", value: shop.shopCount as number | null, sub: `${shop.activeShops} aktif`, icon: Store, href: "/suppliers/shops", alert: false },
-              { label: "İncelenecek Ürün", value: shop.pendingReview as number | null, sub: "Dükkânlardan gelen, onay bekliyor", icon: Inbox, href: "/suppliers/review", alert: shop.pendingReview > 0 },
-              { label: "Bekleyen Sipariş", value: shop.pendingOrders as number | null, sub: "Dükkâna gönderilen, onay bekliyor", icon: ClipboardCheck, href: "/suppliers/shop-orders", alert: shop.pendingOrders > 0 },
-              { label: "Keşfet", value: null as number | null, sub: "Dükkânlar-arası ürün pazarı", icon: Compass, href: "/suppliers/discover", alert: false },
-            ].map((c) => {
-              const Icon = c.icon;
+        </Box>
+      </div>
+
+      {/* Sipariş durumu + çok satanlar */}
+      <div className="grid gap-3 lg:grid-cols-12">
+        <Box className="lg:col-span-4" title="Sipariş Durumu" desc="Son 7 gün" action={<Link href="/channels/orders" className="text-xs text-[var(--link)] hover:underline">Siparişler</Link>}>
+          <div className="text-[34px] leading-10 font-bold tabular-nums">{fmtN(st7Total)}</div>
+          <div className="text-xs text-muted-foreground">sipariş · {fmtTRY(ov.week.revenue)} ciro · {fmtN(ov.week.units)} adet</div>
+          <div className="mt-4 flex h-2.5 gap-1 overflow-hidden">
+            {st7.map(([k, v]) => <span key={k} className="h-full rounded-full" style={{ width: `${(v / st7Total) * 100}%`, background: STATUS[k]?.color ?? "var(--muted-foreground)" }} title={`${STATUS[k]?.label ?? k}: ${v}`} />)}
+            {!st7.length && <span className="h-full w-full rounded-full bg-muted" />}
+          </div>
+          <ul className="mt-4 space-y-2.5">
+            {st7.map(([k, v]) => (
+              <li key={k} className="flex items-center gap-2 text-sm">
+                <span className="size-2.5 rounded-full" style={{ background: STATUS[k]?.color }} />
+                <span className="flex-1">{STATUS[k]?.label ?? k}</span>
+                <span className="tabular-nums text-muted-foreground">{fmtN(v)}</span>
+                <span className="w-11 text-right font-semibold tabular-nums">%{Math.round((v / st7Total) * 100)}</span>
+              </li>
+            ))}
+            {!st7.length && <li className="text-sm text-muted-foreground">Son 7 günde sipariş yok.</li>}
+          </ul>
+        </Box>
+        <Box className="lg:col-span-8" title={<span className="flex items-center gap-1.5"><Trophy className="size-4 text-[var(--sev-warning)]" /> Çok Satanlar</span>} desc="Son 30 gün · gerçekleşen siparişler, adede göre" pad="none">
+          {ov.topProducts.length ? (
+            <ul className="divide-y">
+              {ov.topProducts.map((p, i) => (
+                <li key={p.key} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="w-4 text-center text-xs font-semibold text-muted-foreground tabular-nums">{i + 1}</span>
+                  {p.image
+                    // eslint-disable-next-line @next/next/no-img-element -- ürün görseli harici URL
+                    ? <img src={p.image} alt="" className="size-10 shrink-0 rounded-md border bg-white object-contain" loading="lazy" />
+                    : <span className="grid size-10 shrink-0 place-items-center rounded-md border bg-muted"><Boxes className="size-4 text-muted-foreground" /></span>}
+                  <div className="min-w-0 flex-1">
+                    {p.mscId ? <Link href={`/msc/${p.mscId}?from=sold`} className="line-clamp-1 text-sm font-medium hover:underline">{p.name}</Link> : <span className="line-clamp-1 text-sm font-medium">{p.name}</span>}
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[var(--chart-1)]" style={{ width: `${(p.qty / maxQty) * 100}%` }} /></div>
+                  </div>
+                  <div className="w-20 text-right"><div className="text-sm font-semibold tabular-nums">{fmtN(p.qty)}</div><div className="text-[11px] text-muted-foreground">adet</div></div>
+                  <div className="hidden w-24 text-right sm:block"><div className="text-sm tabular-nums">{fmtTRY(p.revenue)}</div><div className={`text-[11px] tabular-nums ${p.profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{p.profit >= 0 ? "+" : ""}{fmtTRY(p.profit)} kâr</div></div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="px-4 py-10 text-center text-sm text-muted-foreground">Son 30 günde satış yok.</p>}
+        </Box>
+      </div>
+
+      {/* Kanal performansı + son siparişler */}
+      <div className="grid gap-3 lg:grid-cols-12">
+        <Box className="lg:col-span-8" title="Kanal Performansı" desc="Bugün ve son 30 gün" pad="none" action={<Link href="/reports/profit" className="text-xs text-[var(--link)] hover:underline">Kârlılık raporu</Link>}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                <th className="px-4 py-2.5">Kanal</th><th className="px-3 py-2.5 text-right">Bugün</th><th className="px-3 py-2.5 text-right">Bugün Ciro</th>
+                <th className="px-3 py-2.5 text-right">30g Sipariş</th><th className="px-3 py-2.5 text-right">30g Ciro</th><th className="px-4 py-2.5 text-right">30g Kâr</th>
+              </tr></thead>
+              <tbody>
+                {ov.channels.map((c) => {
+                  const m = margin(c.revenue30, c.profit30);
+                  return (
+                    <tr key={c.id ?? c.name} className="border-b last:border-0 hover:bg-muted/40">
+                      <td className="px-4 py-2.5">
+                        {c.id ? <Link href={`/channels/${c.id}`} className="font-medium hover:underline">{c.name}</Link> : <span className="font-medium">{c.name}</span>}
+                        <div className="text-[11px] text-muted-foreground">{CH_TYPE[c.type] ?? c.type}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{c.ordersToday ? <span className="rounded bg-[color-mix(in_srgb,var(--sev-notice)_12%,transparent)] px-1.5 py-0.5 font-semibold text-[var(--sev-notice)]">{fmtN(c.ordersToday)}</span> : <span className="text-muted-foreground">0</span>}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtTRY(c.revenueToday)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{fmtN(c.orders30)}</td>
+                      <td className="px-3 py-2.5 text-right font-medium tabular-nums">{fmtTRY(c.revenue30)}</td>
+                      <td className="px-4 py-2.5 text-right tabular-nums"><span className={c.profit30 < 0 ? "text-destructive" : "text-emerald-600"}>{fmtTRY(c.profit30)}</span><div className="text-[11px] text-muted-foreground">%{m.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} marj</div></td>
+                    </tr>
+                  );
+                })}
+                {!ov.channels.length && <tr><td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">Son 30 günde sipariş yok.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </Box>
+        <Box className="lg:col-span-4" title="Son Siparişler" pad="none" action={<Link href="/channels/orders" className="text-xs text-[var(--link)] hover:underline">Tümü</Link>}>
+          <ul className="divide-y">
+            {ov.recent.map((o) => {
+              const s = STATUS[o.status];
+              const href = o.source === "woocommerce" && !o.readOnly && o.channelId ? `/channels/${o.channelId}/orders/${o.number}` : "/channels/orders";
               return (
-                <Link key={c.label} href={c.href}>
-                  <Card className={`h-full transition-colors hover:border-primary/50 ${c.alert ? "border-amber-500/50 bg-amber-500/[0.04]" : ""}`}>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1.5">
-                      <CardTitle className="text-xs font-medium text-muted-foreground">{c.label}</CardTitle>
-                      <Icon className={`size-4 ${c.alert ? "text-amber-600" : "text-muted-foreground"}`} />
-                    </CardHeader>
-                    <CardContent>
-                      {c.value !== null
-                        ? <div className={`text-xl font-bold ${c.alert ? "text-amber-600" : ""}`}>{c.value.toLocaleString("tr-TR")}</div>
-                        : <div className="text-xl font-bold text-primary">Aç →</div>}
-                      <div className="mt-0.5 text-[11px] text-muted-foreground">{c.sub}</div>
-                    </CardContent>
-                  </Card>
-                </Link>
+                <li key={o.id}>
+                  <Link href={href} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40">
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: s?.color }} title={s?.label} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">#{o.number} · {o.customer ?? "—"}</div>
+                      <div className="truncate text-[11px] text-muted-foreground">{o.channelName ?? CH_TYPE[o.source] ?? o.source} · {o.date ? timeAgo(o.date) : "—"} · {s?.label ?? o.status}</div>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums">{fmtTRY(o.total)}</span>
+                  </Link>
+                </li>
               );
             })}
-          </div>
+            {!ov.recent.length && <li className="px-4 py-10 text-center text-sm text-muted-foreground">Henüz sipariş yok.</li>}
+          </ul>
+        </Box>
+      </div>
+
+      {/* Dükkânlar (portal açıksa) */}
+      {portalEnabled && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Kpi href="/suppliers/shops" icon={<Store className="size-5" />} tone="blue" label="Dükkânlar" value={fmtN(shop.shopCount)} sub={`${fmtN(shop.activeShops)} aktif`} />
+          <Kpi href="/suppliers/review" icon={<Inbox className="size-5" />} tone={shop.pendingReview ? "amber" : "slate"} label="İncelenecek Ürün" value={fmtN(shop.pendingReview)} sub="Dükkânlardan gelen, onay bekliyor" />
+          <Kpi href="/suppliers/shop-orders" icon={<ClipboardCheck className="size-5" />} tone={shop.pendingOrders ? "amber" : "slate"} label="Bekleyen Dükkân Siparişi" value={fmtN(shop.pendingOrders)} sub="Dükkâna gönderilen, onay bekliyor" />
+          <Kpi href="/suppliers/discover" icon={<Compass className="size-5" />} tone="violet" label="Keşfet" value="Aç →" sub="Dükkânlar-arası ürün pazarı" />
         </div>
       )}
 
-      {/* Özet metrikler */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((s) => {
-          const Icon = s.icon;
-          return (
-            <Link key={s.label} href={s.href}>
-              <Card className="transition-colors hover:border-primary/50">
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">{s.label}</CardTitle>
-                  <Icon className="size-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent><div className="text-2xl font-bold">{s.value}</div></CardContent>
-              </Card>
-            </Link>
-          );
-        })}
-      </div>
-
-      {/* Finansal özet */}
-      <div>
-        <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Finansal Özet</h3>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-          {finance.map((f) => {
-            const Icon = f.icon;
-            const inner = (
-              <Card className={f.href ? "h-full transition-colors hover:border-primary/50" : "h-full"}>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1.5">
-                  <CardTitle className="text-xs font-medium text-muted-foreground">{f.label}</CardTitle>
-                  <Icon className="size-4 text-muted-foreground" />
-                </CardHeader>
-                <CardContent>
-                  <div className={`text-xl font-bold ${f.accent ?? ""}`}>{f.value}</div>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">{f.hint}</div>
-                </CardContent>
-              </Card>
-            );
-            return f.href ? <Link key={f.label} href={f.href}>{inner}</Link> : <div key={f.label}>{inner}</div>;
-          })}
-        </div>
-      </div>
-
-      {/* Ürün hattı */}
-      <div>
-        <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Ürün Hattı</h3>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-stretch">
-          {pipeline.map((p, i) => {
-            const Icon = p.icon;
-            return (
-              <div key={p.label} className="flex flex-1 items-center gap-2">
-                <Link href={p.href} className="flex-1">
-                  <Card className="h-full transition-colors hover:border-primary/50">
-                    <CardContent className="p-4">
-                      <div className="mb-1 flex items-center gap-2 text-sm text-muted-foreground"><Icon className="size-4" /> {p.label}</div>
-                      <div className="text-2xl font-bold">{p.value}</div>
-                      <div className="mt-1 text-xs text-muted-foreground">{p.desc}</div>
-                    </CardContent>
-                  </Card>
+      {/* Ürün akışı + bildirimler + hızlı erişim */}
+      <div className="grid gap-3 lg:grid-cols-12">
+        <Box className="lg:col-span-5" title="Ürün Akışı" desc="Tedarikçiden satışa">
+          <div className="flex items-stretch gap-2">
+            {[
+              { label: "Havuz", value: nPool, href: "/feeds/products", icon: <PackageSearch className="size-4" />, tone: "slate" as Tone },
+              { label: "İşlem Bekleyen", value: nPending, href: "/msc", icon: <PackageCheck className="size-4" />, tone: "violet" as Tone },
+              { label: "Yayında", value: ov.products.published, href: "/msc/sold", icon: <ShoppingCart className="size-4" />, tone: "green" as Tone },
+            ].map((s, i, arr) => (
+              <div key={s.label} className="flex flex-1 items-center gap-2">
+                <Link href={s.href} className="flex-1 rounded-lg border p-3 hover:bg-muted/40">
+                  <span className={`mb-2 grid size-8 place-items-center rounded-md ${TONE[s.tone]}`}>{s.icon}</span>
+                  <div className="text-lg font-bold tabular-nums">{fmtN(s.value)}</div>
+                  <div className="text-[11px] text-muted-foreground">{s.label}</div>
                 </Link>
-                {i < pipeline.length - 1 && <ArrowRight className="hidden size-5 shrink-0 text-muted-foreground sm:block" />}
+                {i < arr.length - 1 && <ArrowRight className="size-4 shrink-0 text-muted-foreground" />}
               </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Kanallar & Yayın Dağılımı */}
-      <div>
-        <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Kanallar &amp; Yayın Dağılımı</h3>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
-            {channelCards.map((c) => {
-              const Icon = c.icon;
-              const inner = (
-                <Card className={c.href ? "h-full transition-colors hover:border-primary/50" : "h-full"}>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1.5">
-                    <CardTitle className="text-xs font-medium text-muted-foreground">{c.label}</CardTitle>
-                    <Icon className="size-4 text-muted-foreground" />
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-xl font-bold">{c.value}</div>
-                    <div className="mt-0.5 text-[11px] text-muted-foreground">{c.hint}</div>
-                  </CardContent>
-                </Card>
-              );
-              return c.href ? <Link key={c.label} href={c.href}>{inner}</Link> : <div key={c.label}>{inner}</div>;
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">{fmtN(nFeeds)} tedarikçi feed&apos;i bağlı.</p>
+        </Box>
+        <Box className="lg:col-span-4" title={<span className="flex items-center gap-1.5"><Bell className="size-4" /> Son Bildirimler</span>} pad="none" action={<Link href="/notifications" className="text-xs text-[var(--link)] hover:underline">Tümü</Link>}>
+          {notifs.length ? (
+            <ul className="divide-y">
+              {notifs.map((n) => (
+                <li key={n.id} className="flex items-start gap-2.5 px-4 py-2.5">
+                  <span className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[n.level] ?? DOT.info}`} />
+                  <div className="min-w-0 flex-1">
+                    <p className={`truncate text-sm ${n.read ? "font-medium" : "font-semibold"}`}>{n.title}</p>
+                    {n.body && <p className="line-clamp-1 text-xs text-muted-foreground">{n.body}</p>}
+                    <p className="text-[11px] text-muted-foreground">{timeAgo(n.createdAt.toISOString())}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="px-4 py-8 text-center text-sm text-muted-foreground">Bildirim yok.</p>}
+        </Box>
+        <Box className="lg:col-span-3" title="Hızlı Erişim">
+          <div className="grid gap-1.5">
+            {[
+              { label: "Tedarikçi Feedleri", href: "/feeds", icon: CloudDownload },
+              { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
+              { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
+              { label: "Siteler", href: "/channels", icon: Store },
+              { label: "Kârlılık Raporu", href: "/reports/profit", icon: TrendingUp },
+            ].map((q) => {
+              const Icon = q.icon;
+              return <Link key={q.href} href={q.href} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/60"><Icon className="size-4 text-muted-foreground" /> {q.label}</Link>;
             })}
           </div>
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">Kanal Tipi Dağılımı</CardTitle></CardHeader>
-            <CardContent>
-              {ch.byType.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">Henüz kanal bağlanmadı.</p>
-              ) : (
-                <PipelineDonut segments={ch.byType.map((t, i) => ({ label: CHANNEL_TYPE_LABEL[t.type] ?? t.type, value: t.count, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* Grafikler */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="flex items-center gap-2 text-base"><Activity className="size-4" /> Kayıtlı Ürün Logları (30 gün)</CardTitle>
-            <Link href="/feeds/products" className="text-xs text-primary hover:underline">Ürün Havuzu</Link>
-          </CardHeader>
-          <CardContent><ProductLogChart points={prodLog} days={30} /></CardContent>
-        </Card>
-        {/* Model bazında AI */}
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Model Bazında AI Harcaması</CardTitle></CardHeader>
-          <CardContent><ByModelBars rows={aiByModel} /></CardContent>
-        </Card>
-      </div>
-
-      {/* Dağılım donutları */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Ürün Hattı Dağılımı</CardTitle></CardHeader>
-          <CardContent>
-            <PipelineDonut segments={[
-              { label: "Bekleme Havuzu", value: nPool, color: "var(--chart-1)" },
-              { label: "İşlem Bekleyen", value: nPending, color: "var(--chart-4)" },
-              { label: "Yayında", value: nPublished, color: "var(--chart-2)" },
-            ]} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Tedarikçi Bazlı Dağılım <span className="text-xs font-normal text-muted-foreground">(yayındaki ürünler)</span></CardTitle></CardHeader>
-          <CardContent>
-            <PipelineDonut segments={bySupplier.map((s, i) => ({ label: s.name, value: s.count, color: CHART_COLORS[i % CHART_COLORS.length] }))} />
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Son bildirimler */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="flex items-center gap-2 text-base"><Bell className="size-4" /> Son Bildirimler</CardTitle>
-            <Link href="/notifications" className="text-xs text-primary hover:underline">Tümü</Link>
-          </CardHeader>
-          <CardContent className="px-0">
-            {notifs.length === 0 ? (
-              <p className="px-6 py-6 text-center text-sm text-muted-foreground">Bildirim yok.</p>
-            ) : (
-              <div className="divide-y">
-                {notifs.map((n) => (
-                  <div key={n.id} className="flex items-start gap-2.5 px-6 py-2.5">
-                    <span className={`mt-1.5 size-2 shrink-0 rounded-full ${DOT[n.level] ?? DOT.info}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className={`truncate text-sm ${n.read ? "font-medium" : "font-semibold"}`}>{n.title}</p>
-                      {n.body && <p className="line-clamp-1 text-xs text-muted-foreground">{n.body}</p>}
-                      <p className="text-[11px] text-muted-foreground">{timeAgo(n.createdAt.toISOString())}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Hızlı erişim */}
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">Hızlı Erişim</CardTitle></CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-2">
-              {quick.map((q) => {
-                const Icon = q.icon;
-                return (
-                  <Link key={q.href} href={q.href} className="flex items-center gap-2 rounded-md border p-2.5 text-sm transition-colors hover:bg-accent/50">
-                    <Icon className="size-4 text-muted-foreground" /> {q.label}
-                  </Link>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+        </Box>
       </div>
     </div>
   );
+}
+
+/** Beyaz kart (örnekteki gibi): başlık + açıklama + sağda eylem. */
+function Box({ title, desc, action, children, className = "", pad = "md" }: { title: React.ReactNode; desc?: string; action?: React.ReactNode; children: React.ReactNode; className?: string; pad?: "md" | "none" }) {
+  return (
+    <section className={`min-w-0 rounded-xl border bg-card text-card-foreground shadow-[0_1px_2px_rgb(0_0_0/0.04)] ${className}`}>
+      <header className={`flex items-start justify-between gap-3 px-4 pt-4 ${pad === "none" ? "pb-3" : "pb-0"}`}>
+        <div className="min-w-0"><h3 className="text-[15px] font-semibold">{title}</h3>{desc && <p className="text-xs text-muted-foreground">{desc}</p>}</div>
+        {action}
+      </header>
+      <div className={pad === "md" ? "p-4" : ""}>{children}</div>
+    </section>
+  );
+}
+/** Üst KPI kartı: renkli ikon kutusu + büyük değer + ▲▼ değişim. */
+function Kpi({ icon, tone, label, value, sub, d, dLabel = "düne göre", href, valueTone }: { icon: React.ReactNode; tone: Tone; label: string; value: string; sub?: string; d?: number | null; dLabel?: string; href?: string; valueTone?: "bad" }) {
+  const up = d != null && d > 0, down = d != null && d < 0;
+  const body = (
+    <div className="flex h-full items-start gap-3 rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-colors hover:border-[color-mix(in_srgb,var(--link)_40%,var(--border))]">
+      <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${TONE[tone]}`}>{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-medium text-muted-foreground">{label}</div>
+        <div className={`text-[24px] leading-8 font-bold tracking-tight tabular-nums ${valueTone === "bad" ? "text-destructive" : ""}`}>{value}</div>
+        <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
+          {d != null && (
+            <span className={`inline-flex items-center font-semibold ${up ? "text-emerald-600" : down ? "text-destructive" : ""}`}>
+              {up ? <ArrowUpRight className="size-3" /> : down ? <ArrowDownRight className="size-3" /> : null}%{Math.abs(d).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}
+            </span>
+          )}
+          {d != null && <span>{dLabel}</span>}
+          {sub && <span className="w-full truncate">{sub}</span>}
+        </div>
+      </div>
+    </div>
+  );
+  return href ? <Link href={href} className="block h-full">{body}</Link> : body;
+}
+/** Mağaza durumu satırı (örnekteki "Latest Update" listesi gibi). */
+function Row({ icon, tone, label, sub, value, href, bar, barColor }: { icon: React.ReactNode; tone: Tone; label: string; sub: string; value: string; href?: string; bar?: number; barColor?: string }) {
+  const inner = (
+    <div className="flex items-center gap-3">
+      <span className={`grid size-9 shrink-0 place-items-center rounded-full ${TONE[tone]}`}>{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{label}</div>
+        <div className="truncate text-[11px] text-muted-foreground">{sub}</div>
+        {bar != null && <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full" style={{ width: `${Math.min(100, bar)}%`, background: barColor }} /></div>}
+      </div>
+      <span className="text-[15px] font-semibold tabular-nums">{value}</span>
+    </div>
+  );
+  return href ? <Link href={href} className="-mx-2 block rounded-lg px-2 py-1 hover:bg-muted/40">{inner}</Link> : <div className="-mx-2 px-2 py-1">{inner}</div>;
 }

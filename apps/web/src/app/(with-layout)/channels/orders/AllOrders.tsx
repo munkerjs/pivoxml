@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChannelIdentity } from "@/components/channels/ChannelIdentity";
 import { toast } from "sonner";
-import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink } from "lucide-react";
+import { Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink, Maximize2, Truck, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,10 +73,14 @@ const METRICS: { key: MetricKey; label: string; money?: boolean; color: string; 
 const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
 const fmtMoney = (v: number | string | null, cur = "TRY") => `${cur === "TRY" ? "₺" : cur + " "}${(typeof v === "string" ? parseFloat(v || "0") : v ?? 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-type RangePreset = "30" | "month" | "custom";
-function presetRange(p: "30" | "month"): { from: string; to: string } {
+type Preset = "today" | "yesterday" | "7" | "30" | "month";
+type RangePreset = Preset | "custom";
+const PRESETS: [Preset, string][] = [["today", "Bugün"], ["yesterday", "Dün"], ["7", "7 Gün"], ["30", "30 Gün"], ["month", "Bu Ay"]];
+function presetRange(p: Preset): { from: string; to: string } {
   const today = new Date(); const from = new Date();
-  if (p === "30") from.setDate(from.getDate() - 29); else from.setDate(1);
+  if (p === "today") return { from: isoDay(today), to: isoDay(today) };
+  if (p === "yesterday") { from.setDate(from.getDate() - 1); return { from: isoDay(from), to: isoDay(from) }; }
+  if (p === "7") from.setDate(from.getDate() - 6); else if (p === "30") from.setDate(from.getDate() - 29); else from.setDate(1);
   return { from: isoDay(from), to: isoDay(today) };
 }
 type SortKey = "customer" | "status" | "total" | "profit" | "date";
@@ -99,8 +103,9 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   const [chartMetric, setChartMetric] = useState<MetricKey>("revenue");
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("month") }));
-  const [rangePreset, setRangePreset] = useState<RangePreset>("month");
+  // Varsayılan "Bugün": günün siparişleri, cirosu ve kârı ilk bakışta.
+  const [f, setF] = useState<Filters>(() => ({ ...EMPTY, ...presetRange("today") }));
+  const [rangePreset, setRangePreset] = useState<RangePreset>("today");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [showChart, setShowChart] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "date", desc: true });
@@ -114,7 +119,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => { setF((p) => ({ ...p, [k]: v })); setPage(0); };
   const toggleSort = (key: SortKey) => { setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: false })); setPage(0); };
-  const applyPreset = (p: "30" | "month") => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); setPage(0); };
+  const applyPreset = (p: Preset) => { setF((prev) => ({ ...prev, ...presetRange(p) })); setRangePreset(p); setPage(0); };
   const setDate = (k: "from" | "to", v: string) => { set(k, v); setRangePreset("custom"); };
   const clearFilters = () => { setF((p) => ({ ...EMPTY, from: p.from, to: p.to })); setPage(0); };
 
@@ -193,8 +198,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Toplam Net Kâr (iptal/iade hariç)" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
-        <Stat label="Toplam Ciro (iptal/iade hariç)" value={stats.revenue} />
+        <Stat label="Net Kâr (hazırlanan + kargodaki + tamamlanan)" value={stats.profit} tone={stats.profit < 0 ? "bad" : "good"} muted={stats.profit === 0} />
+        <Stat label="Ciro (hazırlanan + kargodaki + tamamlanan)" value={stats.revenue} />
         <div className="rounded-lg border bg-card px-4 py-3">
           <div className="text-xs text-muted-foreground">Sipariş Sayısı</div>
           <div className="text-2xl font-bold tabular-nums">{stats.count.toLocaleString("tr-TR")}</div>
@@ -202,8 +207,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
         <div className="rounded-lg border bg-card px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">Tarih Aralığı</span>
-            <div className="flex gap-1">
-              {([["30", "30 Gün"], ["month", "Bu Ay"]] as const).map(([k, l]) => (
+            <div className="flex flex-wrap justify-end gap-1">
+              {PRESETS.map(([k, l]) => (
                 <button key={k} type="button" onClick={() => applyPreset(k)}
                   className={`rounded px-1.5 py-0.5 text-xs ${rangePreset === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{l}</button>
               ))}
@@ -409,7 +414,7 @@ function OrdersChart({ daily, metric, onMetric }: { daily: OrderDailyPoint[]; me
     <div className="rounded-xl border bg-card p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold"><BarChart3 className="size-4" style={{ color: m.color }} /> Günlük {m.label}
-          {(metric === "revenue" || metric === "profit" || metric === "orders") && <span className="text-xs font-normal text-muted-foreground">(iptal/iade hariç)</span>}
+          {(metric === "revenue" || metric === "profit" || metric === "orders") && <span className="text-xs font-normal text-muted-foreground">(hazırlanan + kargodaki + tamamlanan)</span>}
         </h3>
         <div className="flex flex-wrap gap-1">
           {METRICS.map((opt) => (
@@ -535,76 +540,91 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
     if (!r.ok) { toast.error(r.error ?? "Güncellenemedi"); return; }
     toast.success("Pazaryeri durumu güncellendi"); onChanged();
   };
+  const fullPageHref = detail && detail.source === "woocommerce" && !detail.readOnly && detail.channelId ? `/channels/${detail.channelId}/orders/${detail.externalOrderNo}` : null;
+  const st = detail ? STATUS[detail.normalizedStatus] : null;
+  const commission = detail?.commissionTotal != null ? Number(detail.commissionTotal) : 0;
+  const profit = detail?.profitTotal != null ? Number(detail.profitTotal) : null;
+  const title = detail ? (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pr-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="truncate text-[15px] font-semibold">Sipariş #{detail.orderNumber ?? detail.externalOrderNo}</span>
+        {st && <Badge variant={st.variant}>{st.label}</Badge>}
+        <span className="truncate text-xs font-normal text-muted-foreground">{(detail.channelId && chMap.get(detail.channelId)?.name) || SRC[detail.source]}</span>
+      </div>
+      {/* Eylemler üst çubukta: yer kaplamasın; formlar butonun altında açılan küçük panelde. */}
+      <div className="ml-auto flex flex-wrap items-center gap-1.5 font-normal">
+        {adminUrl && <Button asChild variant="outline" size="sm"><a href={adminUrl} target="_blank" rel="noopener noreferrer" title="WooCommerce yönetim panelinde aç"><ExternalLink className="size-4" /> Sitede Aç</a></Button>}
+        {fullPageHref && <Button asChild variant="outline" size="sm"><Link href={fullPageHref} title="Siparişi tam sayfada aç (ürün işlemleri, kargo, notlar)"><Maximize2 className="size-4" /> Tam Sayfa</Link></Button>}
+        <HeaderPopover label="Kargoya Ver" icon={<Truck className="size-4" />} badge={shipments.length || undefined}>
+          {carriers.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Sevkiyata açık kargo firması yok — Araçlar › Kargolar &gt; Entegrasyon&apos;dan açın.</p>
+          ) : (
+            <div className="space-y-2">
+              <select className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm" value={carrierId} onChange={(e) => setCarrierId(e.target.value)}>
+                <option value="">Kargo firması seçin…</option>
+                {carriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <div className="flex gap-2">
+                <input type="number" step="0.1" value={shipDesi} onChange={(e) => setShipDesi(e.target.value)} placeholder="Desi (ops.)" className="h-8 w-24 rounded-md border border-input bg-transparent px-2 text-sm" />
+                <Button size="sm" className="flex-1" disabled={!carrierId || shipping} onClick={doShip}>{shipping ? <Loader2 className="size-4 animate-spin" /> : null} Barkod Oluştur</Button>
+              </div>
+            </div>
+          )}
+          {shipments.length > 0 && (
+            <div className="mt-2 space-y-1 border-t pt-2">
+              {shipments.map((s) => (
+                <a key={s.id} href={`/channels/orders/label/${s.id}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded px-1.5 py-1 text-xs hover:bg-muted">
+                  <Printer className="size-3.5" /> Etiket Yazdır {s.trackingNo ? `· ${s.trackingNo}` : ""}
+                </a>
+              ))}
+            </div>
+          )}
+        </HeaderPopover>
+        {isMpOrder && mpStatuses.length > 0 && (
+          <HeaderPopover label="Durum Güncelle" icon={<RefreshCw className="size-4" />}>
+            <div className="space-y-2">
+              <select className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm" value={mpTarget} onChange={(e) => setMpTarget(e.target.value)}>
+                <option value="">Yeni durum seçin…</option>
+                {mpStatuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+              <Button size="sm" className="w-full" disabled={!mpTarget || saving} onClick={applyMpStatus}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} {SRC[detail.source]}&apos;a Yaz</Button>
+              <p className="text-[11px] text-amber-700 dark:text-amber-500">Canlı pazaryerine yazar; geri alınamaz.</p>
+            </div>
+          </HeaderPopover>
+        )}
+      </div>
+    </div>
+  ) : "Sipariş";
+
   return (
-    <Modal open={open} onClose={onClose} title={detail ? `Sipariş #${detail.orderNumber ?? detail.externalOrderNo}` : "Sipariş"} className="max-w-2xl">
+    <Modal open={open} onClose={onClose} title={title} className="max-w-3xl">
       {loading || !detail ? (
         <div className="flex justify-center py-10"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
       ) : (
-        <div className="space-y-4">
-          {adminUrl && (
-            <div className="flex justify-end">
-              <Button asChild variant="outline" size="sm">
-                <a href={adminUrl} target="_blank" rel="noopener noreferrer" title="Siparişi WooCommerce yönetim panelinde yeni sekmede aç"><ExternalLink className="size-4" /> Sitede Aç</a>
-              </Button>
-            </div>
-          )}
-          {isMpOrder && mpStatuses.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-sm">
-              <span className="font-medium">Durumu {SRC[detail.source]}&apos;da güncelle:</span>
-              <select className="h-8 rounded-md border border-input bg-transparent px-2 text-sm" value={mpTarget} onChange={(e) => setMpTarget(e.target.value)}>
-                <option value="">Seçin…</option>
-                {mpStatuses.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-              <Button size="sm" disabled={!mpTarget || saving} onClick={applyMpStatus}>{saving ? <Loader2 className="size-4 animate-spin" /> : null} Pazaryerine Yaz</Button>
-              <span className="w-full text-xs text-amber-700 dark:text-amber-500">Canlı pazaryerine yazar; kargo entegrasyonu olan hesaplarda sonraki adımlar otomatik ilerler.</span>
-            </div>
-          )}
-
-          {/* Kargo / Sevkiyat */}
-          <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/5 p-2.5">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium">Kargoya Ver:</span>
-              {carriers.length === 0 ? (
-                <span className="text-xs text-muted-foreground">Sevkiyata açık kargo firması yok — Araçlar › Kargolar &gt; Entegrasyon&apos;dan açın.</span>
-              ) : (
-                <>
-                  <select className="h-8 rounded-md border border-input bg-transparent px-2 text-sm" value={carrierId} onChange={(e) => setCarrierId(e.target.value)}>
-                    <option value="">Firma seçin…</option>
-                    {carriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                  <input type="number" step="0.1" value={shipDesi} onChange={(e) => setShipDesi(e.target.value)} placeholder="desi" className="h-8 w-20 rounded-md border border-input bg-transparent px-2 text-sm" />
-                  <Button size="sm" disabled={!carrierId || shipping} onClick={doShip}>{shipping ? <Loader2 className="size-4 animate-spin" /> : null} Barkod Oluştur</Button>
-                </>
-              )}
-            </div>
-            {shipments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {shipments.map((s) => (
-                  <a key={s.id} href={`/channels/orders/label/${s.id}`} target="_blank" rel="noopener noreferrer"
-                     className="inline-flex items-center gap-1 rounded border bg-background px-2 py-0.5 text-xs hover:bg-muted">
-                    🖨️ Etiket Yazdır {s.trackingNo ? `· ${s.trackingNo}` : ""}
-                  </a>
-                ))}
-              </div>
-            )}
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Tile label="Tutar" value={fmtMoney(detail.totalAmount, detail.currency)} />
+            <Tile label="Net Kâr" value={profit != null ? fmtMoney(profit) : "—"} tone={profit == null ? undefined : profit < 0 ? "bad" : "good"} />
+            <Tile label="Komisyon" value={commission > 0 ? `− ${fmtMoney(commission)}` : "—"} />
+            <Tile label="Tarih" value={fmtDate(detail.orderDate)} />
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-            <Info label="Kanal" value={`${(detail.channelId && chMap.get(detail.channelId)?.name) || SRC[detail.source]}`} />
-            <Info label="Kaynak" value={SRC[detail.source] ?? detail.source} />
-            <Info label="Durum" value={STATUS[detail.normalizedStatus].label} />
-            <Info label="Müşteri" value={detail.customerName ?? "—"} />
-            <Info label="E-posta" value={detail.customerEmail ?? "—"} />
-            <Info label="Telefon" value={detail.customerPhone ?? "—"} />
-            <Info label="Tarih" value={fmtDate(detail.orderDate)} />
-            <Info label="Tutar" value={fmtMoney(detail.totalAmount, detail.currency)} />
-            <Info label="Net Kâr" value={detail.profitTotal != null ? fmtMoney(detail.profitTotal) : "—"} />
-            {detail.commissionTotal != null && Number(detail.commissionTotal) > 0 && <Info label="Komisyon" value={`− ${fmtMoney(detail.commissionTotal)}`} />}
-            {detail.cargoProvider && <Info label="Kargo" value={detail.cargoProvider} />}
-            {detail.cargoTrackingNumber && <Info label="Takip No" value={detail.cargoTrackingNumber} />}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-1 rounded-lg border p-3 text-sm">
+              <div className="text-xs font-medium text-muted-foreground">Müşteri</div>
+              <div className="font-medium">{detail.customerName ?? "—"}</div>
+              {detail.customerEmail && <div className="truncate text-xs text-muted-foreground">{detail.customerEmail}</div>}
+              {detail.customerPhone && <div className="text-xs text-muted-foreground">{detail.customerPhone}</div>}
+            </div>
+            <div className="space-y-1 rounded-lg border p-3 text-sm">
+              <div className="text-xs font-medium text-muted-foreground">Teslimat {detail.cargoProvider ? `· ${detail.cargoProvider}` : ""}</div>
+              <div className="line-clamp-3 text-[13px]">{detail.shippingAddress || "—"}</div>
+              {detail.cargoTrackingNumber && <div className="text-xs text-muted-foreground">Takip No: <span className="font-mono">{detail.cargoTrackingNumber}</span></div>}
+              <div className="text-xs text-muted-foreground">Kaynak: {SRC[detail.source] ?? detail.source}</div>
+            </div>
           </div>
-          {detail.shippingAddress && <div className="rounded-md border bg-muted/30 p-2.5 text-sm"><span className="text-xs text-muted-foreground">Teslimat: </span>{detail.shippingAddress}</div>}
-          <div className="overflow-hidden rounded-md border">
+
+          <div className="overflow-hidden rounded-lg border">
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
                 <tr><th className="px-3 py-1.5 font-medium">Ürün</th><th className="px-3 py-1.5 font-medium">SKU/Barkod</th><th className="px-3 py-1.5 text-right font-medium">Adet</th><th className="px-3 py-1.5 text-right font-medium">Birim</th><th className="px-3 py-1.5 text-right font-medium">Toplam</th><th className="px-3 py-1.5 text-right font-medium">Kâr</th></tr>
@@ -624,7 +644,7 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
                     <td className="px-3 py-1.5 text-right tabular-nums">{it.quantity}</td>
                     <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(it.unitPrice, detail.currency)}</td>
                     <td className="px-3 py-1.5 text-right font-medium tabular-nums">{fmtMoney((parseFloat(String(it.unitPrice ?? "0")) || 0) * (Number(it.quantity) || 0), detail.currency)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{it.lineProfit != null ? fmtMoney(it.lineProfit) : "—"}</td>
+                    <td className={`px-3 py-1.5 text-right tabular-nums ${it.lineProfit != null && Number(it.lineProfit) < 0 ? "text-destructive" : ""}`}>{it.lineProfit != null ? fmtMoney(it.lineProfit) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -636,8 +656,33 @@ function OrderDetailModal({ detail, loading, chMap, onClose, onChanged }: { deta
     </Modal>
   );
 }
-function Info({ label, value }: { label: string; value: string }) {
-  return <div><div className="text-xs text-muted-foreground">{label}</div><div className="font-medium">{value}</div></div>;
+/** Üst çubuk butonu + altında açılan küçük panel (dışarı tıklayınca / Esc ile kapanır). */
+function HeaderPopover({ label, icon, badge, children }: { label: string; icon: React.ReactNode; badge?: number; children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener("mousedown", onDown); document.addEventListener("keydown", onKey, true);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey, true); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <Button type="button" variant={open ? "secondary" : "outline"} size="sm" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        {icon} {label}{badge ? <span className="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{badge}</span> : null}<ChevronDown className="size-3.5 opacity-60" />
+      </Button>
+      {open && <div className="absolute right-0 top-full z-20 mt-1 w-72 rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg">{children}</div>}
+    </div>
+  );
+}
+function Tile({ label, value, tone }: { label: string; value: string; tone?: "good" | "bad" }) {
+  return (
+    <div className="rounded-lg border bg-muted/30 px-3 py-2">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className={`truncate text-[15px] font-semibold tabular-nums ${tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-destructive" : ""}`}>{value}</div>
+    </div>
+  );
 }
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1"><Label className="text-xs">{label}</Label>{children}</div>;

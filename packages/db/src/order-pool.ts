@@ -7,6 +7,11 @@ import * as schema from "./schema";
 import { lockOrderManualStocks, debitOrderManualStocks } from "./manual-stock";
 
 export type OrderSourceKind = "woocommerce" | "smartstore" | "trendyol" | "hepsiburada" | "n11" | "shop";
+/** Ciro/kâr sayılan (gerçekleşen) siparişler: Hazırlanıyor + Kargoda + Teslim/Tamamlandı. Bekliyor (ödeme/onay
+ *  bekleyen) ve iptal/iade sayılmaz. Sipariş havuzu özet kartları, grafik ve kârlılık raporu aynı tanımı kullanır. */
+export const REALIZED_STATUSES = ["processing", "shipped", "delivered"] as const;
+const REALIZED = (o: typeof schema.orders) => sql`${o.normalizedStatus} in ('processing','shipped','delivered')`;
+
 export type OrderStatusKind = "pending" | "processing" | "shipped" | "delivered" | "cancelled" | "returned" | "refunded";
 /** Ciro/kâr toplamlarına girmeyen durumlar. */
 export const ORDER_DEAD_STATUSES: readonly OrderStatusKind[] = ["cancelled", "returned", "refunded"] as const;
@@ -233,7 +238,7 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
   return withTenant(tenantId, async (tx) => {
     const conds = filterConds(o, filters);
     const where = conds.length ? and(...conds) : undefined;
-    const live = sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+    const live = REALIZED(o);
     // Havuz-dışı seçiliyse kâr toplamına pool kaynaklı kârı katma.
     const profitLive = filters.excludePoolProfit ? sql`${live} and ${o.profitSource} <> 'pool'` : live;
     const [row] = await tx.select({
@@ -249,7 +254,7 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
 
 // ————— Kârlılık raporu agregasyonları (iptal/iade hariç, net kâr) —————
 export interface ProfitGroupRow { key: string; label: string; count: number; revenue: number; cost: number; commission: number; shipping: number; profit: number }
-const LIVE = (o: typeof schema.orders) => sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+const LIVE = (o: typeof schema.orders) => REALIZED(o);
 
 /** Kanal bazında kârlılık (kanal adıyla). */
 export async function orderProfitByChannel(tenantId: string, filters: OrderPoolFilters = {}): Promise<ProfitGroupRow[]> {
@@ -431,7 +436,7 @@ export async function orderDailySeries(tenantId: string, filters: OrderPoolFilte
   return withTenant(tenantId, async (tx) => {
     const conds = filterConds(o, filters);
     conds.push(sql`${o.orderDate} is not null`);
-    const live = sql`${o.normalizedStatus} not in ('cancelled','returned','refunded')`;
+    const live = REALIZED(o);
     // "Havuz-dışı kâr" filtresi özet kartlarla (orderAggregates:193) TUTARLI olmalı — grafik kârı da
     // pool-kaynaklı kârı hariç tutsun (yoksa kart 0, grafik ₺500 çelişkisi, L11). Ciro etkilenmez.
     const profitLive = filters.excludePoolProfit ? sql`${live} and ${o.profitSource} <> 'pool'` : live;
