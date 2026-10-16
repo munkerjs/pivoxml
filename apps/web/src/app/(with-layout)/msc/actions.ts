@@ -317,7 +317,7 @@ export async function fetchMscPage(q: DataGridQuery, filters?: MscFilters, shuff
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
   return listMasterStockCardsPage(tid, {
-    pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined, filters, shuffleSeed,
+    pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], sorts: q.sorting, search: q.globalFilter || undefined, filters, shuffleSeed,
   });
 }
 

@@ -885,7 +885,10 @@ export async function getMscFacets(tenantId: string): Promise<MscFacets> {
   });
 }
 export interface MscPageQuery {
-  pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean }; search?: string; filters?: MscFilters;
+  pageIndex: number; pageSize: number; sort?: { id: string; desc: boolean };
+  /** Çoklu sıralama (öncelik sırasıyla); verilirse `sort` yerine kullanılır. */
+  sorts?: { id: string; desc: boolean }[];
+  search?: string; filters?: MscFilters;
   /**
    * Doluysa "vitrin sıralaması" devreye girer (Yayınlanan Ürünler): stoksuzlar hep sonda,
    * stok+marka+makul fiyatlı olanlar en üstte ve KENDİ İÇLERİNDE karışık.
@@ -1004,7 +1007,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     // Sıralanabilir sütunlar (grid sütun id'si → SQL). Kâr/Satış Fiyatı grid'in fiyat motoruyla aynı SQL ifadesinden
     // (mscPriceSql: iskonto × kur × tedarikçi marjı × kâr marjı + global fiyat kuralları) → ekranla tutarlı sıra.
     const publishedCountSql = sql`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`;
-    const priceSort = q.sort && ["salePrice", "profit", "profitPct", "netCost"].includes(q.sort.id) ? mscPriceSql(c, await globalSalePriceRules(tx)) : null;
+    const sorts = (q.sorts?.length ? q.sorts : q.sort ? [q.sort] : []).slice(0, 3);
+    const priceSort = sorts.some((x) => ["salePrice", "profit", "profitPct", "netCost"].includes(x.id)) ? mscPriceSql(c, await globalSalePriceRules(tx)) : null;
     const SORT: Record<string, SQL | AnyPgColumn> = {
       name: c.name, sku: c.sku, brand: c.brand, category: c.category, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt, updatedAt: c.updatedAt,
       vat: c.vatRate, barcode: c.barcode, modelNo: c.modelNo, unit: c.unit, weight: c.weight, orderIncrement: c.orderIncrement,
@@ -1013,7 +1017,8 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
       supplier: sql`(select s.name from suppliers s where s.id = ${c.supplierId})`, channels: publishedCountSql,
       ...(priceSort ? { salePrice: priceSort.saleIncVat, profit: priceSort.profit, profitPct: priceSort.profitPct, netCost: priceSort.netCost } : {}),
     };
-    const explicitSort = !!(q.sort && q.sort.id in SORT);
+    const validSorts = sorts.filter((x) => x.id in SORT);
+    const explicitSort = validSorts.length > 0;
     let order: SQL;
     if (q.shuffleSeed && !explicitSort) {
       // "Kabul edilebilir fiyat" istatistikten türetilir: en ucuz %10 ile en pahalı %10 dışarıda,
@@ -1036,9 +1041,12 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
       // Stoklu bir ürün hiçbir zaman stoksuzun altına düşmez.
       order = sql`${inStock} desc, (${brandOk} and ${priceOk}) desc, md5(${c.id}::text || ${q.shuffleSeed})`;
     } else {
-      const col = explicitSort ? SORT[q.sort!.id] : c.createdAt;
       // Boş değerler her iki yönde de sona (ör. ağırlığı olmayanlar en ağırların önüne geçmesin); eşitlikte kararlı sıra.
-      order = sql`${col} ${q.sort?.desc ?? true ? sql`desc` : sql`asc`} nulls last, ${c.id}`;
+      // Çoklu sıralama: öncelik sırasıyla (ör. satış fiyatı artan, eşitlerde stok azalan).
+      const parts = explicitSort
+        ? validSorts.map((x) => sql`${SORT[x.id]} ${x.desc ? sql`desc` : sql`asc`} nulls last`)
+        : [sql`${c.createdAt} desc nulls last`];
+      order = sql`${sql.join(parts, sql`, `)}, ${c.id}`;
     }
     const rows = await tx.select({
       ...getTableColumns(c),

@@ -309,6 +309,9 @@ export function DataGrid<T>({
     }),
     manualPagination: true,
     manualSorting: true,
+    // Çoklu sıralama: Shift / Ctrl / Cmd + tık sıralamaya sütun ekler (en fazla 3; fetcher sorting[] alır).
+    isMultiSortEvent: (e) => { const m = e as MouseEvent; return !!(m?.shiftKey || m?.ctrlKey || m?.metaKey); },
+    maxMultiSortColCount: 3,
     manualFiltering: true,
     pageCount: Math.ceil(total / pagination.pageSize) || 0,
     getRowId,
@@ -460,9 +463,11 @@ export function DataGrid<T>({
                   return (
                     <TableHead key={h.id} data-colid={h.column.id} className={cn("relative", hasSizing && "overflow-hidden")} style={hasSizing ? { width: h.getSize() } : undefined}>
                       {canSort ? (
-                        <button className="inline-flex max-w-full items-center gap-1 truncate hover:text-foreground" onClick={h.column.getToggleSortingHandler()}>
+                        <button className="inline-flex max-w-full items-center gap-1 truncate hover:text-foreground" onClick={h.column.getToggleSortingHandler()}
+                          title="Sırala · Shift / Ctrl / ⌘ + tık: sıralamaya ekle (çoklu)">
                           {flexRender(h.column.columnDef.header, h.getContext())}
                           {sorted === "asc" ? <ChevronUp className="size-3.5 shrink-0" /> : sorted === "desc" ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />}
+                          {sorted && sorting.length > 1 && <span className="grid size-4 shrink-0 place-items-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">{h.column.getSortIndex() + 1}</span>}
                         </button>
                       ) : (
                         flexRender(h.column.columnDef.header, h.getContext())
