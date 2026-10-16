@@ -15,8 +15,30 @@ function conditionSql(c: typeof schema.masterStockCards, condition: MscPriceFilt
   return condition.operator === "in_list" ? has : sql`not ${has}`;
 }
 
+/** Grid'in fiyat motoruyla (computeMscPricing + applyPricingRules) aynı hesap, SQL ifadeleri olarak:
+ *  finalExVat (kurallar sonrası KDV hariç satış), saleIncVat, netCost (iskontolu maliyet × kur), profit, profitPct.
+ *  Sıralama + filtre aynı ifadeyi kullanır → ekrandaki değerle tutarlı. */
+export function mscPriceSql(c: typeof schema.masterStockCards, rules: MscPriceFilterRule[] = []): { finalExVat: SQL; saleIncVat: SQL; netCost: SQL; profit: SQL; profitPct: SQL } {
+  const exVat = mscFinalExVatExpression(c, rules);
+  const discounted = sql`coalesce(${c.listPrice}, 0)
+    * (1 - coalesce(${c.discount1}, 0) / 100) * (1 - coalesce(${c.discount2}, 0) / 100) * (1 - coalesce(${c.discount3}, 0) / 100)
+    * (1 - coalesce(${c.discount4}, 0) / 100) * (1 - coalesce(${c.discount5}, 0) / 100)`;
+  const netCost = sql`(${discounted} * coalesce(nullif(${c.fxRate}, 0), 1))`;
+  const profit = sql`(${exVat} - ${netCost})`;
+  return {
+    finalExVat: exVat, netCost, profit,
+    saleIncVat: sql`(${exVat} * (1 + coalesce(${c.vatRate}, 0) / 100))`,
+    profitPct: sql`(case when ${netCost} > 0 then ${profit} / ${netCost} * 100 else 0 end)`,
+  };
+}
+
 /** Gridde görünen KDV dahil satış fiyatıyla aynı maliyet→marj→KDV hesabı ve global fiyat kuralları. */
 export function mscSalePriceExpression(c: typeof schema.masterStockCards, rules: MscPriceFilterRule[] = []): SQL {
+  return sql`(${mscFinalExVatExpression(c, rules)} * (1 + coalesce(${c.vatRate}, 0) / 100))`;
+}
+
+/** Kurallar sonrası KDV HARİÇ satış (negatif → 0). */
+function mscFinalExVatExpression(c: typeof schema.masterStockCards, rules: MscPriceFilterRule[] = []): SQL {
   const discounted = sql`coalesce(${c.listPrice}, 0)
     * (1 - coalesce(${c.discount1}, 0) / 100)
     * (1 - coalesce(${c.discount2}, 0) / 100)
@@ -44,5 +66,5 @@ export function mscSalePriceExpression(c: typeof schema.masterStockCards, rules:
     step++;
   }
   const final = sql.raw(`sale_step_${step}.value`);
-  return sql`(select greatest(${final}, 0) * (1 + coalesce(${c.vatRate}, 0) / 100) from ${from})`;
+  return sql`(select greatest(${final}, 0) from ${from})`;
 }

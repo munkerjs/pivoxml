@@ -19,6 +19,7 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { confirmDialog } from "@/lib/confirm";
+import { ColumnsPanel, gridStore, mergeOrder, type GridDensity } from "./ColumnsPanel";
 
 export interface DataGridQuery {
   pageIndex: number;
@@ -100,7 +101,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
-  enableColumnToggle, defaultSort, initialData, hideSearch, toolbarLeft, toolbarExtra,
+  enableColumnToggle = true, defaultSort, initialData, hideSearch, toolbarLeft, toolbarExtra,
   filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onSelectAllMatching, onRowDoubleClick, doubleClickColumnId,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
@@ -113,6 +114,9 @@ export function DataGrid<T>({
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>(defaultColumnVisibility ?? {});
   const [columnSizing, setColumnSizing] = React.useState<ColumnSizingState>({});
+  const [columnOrder, setColumnOrder] = React.useState<string[]>([]);
+  const [density, setDensity] = React.useState<GridDensity>("normal");
+  const [colsOpen, setColsOpen] = React.useState(false);
   const [globalFilter, setGlobalFilter] = React.useState("");
 
   // Filtreler offcanvas'ı açıkken herhangi bir metin girişinde Enter → uygula. Belge düzeyinde
@@ -168,10 +172,17 @@ export function DataGrid<T>({
     try { localStorage.setItem(sizeStorageKey, JSON.stringify(next)); } catch { /* yoksay */ }
   };
   const resetSizing = () => { setColumnSizing({}); try { localStorage.removeItem(sizeStorageKey); } catch { /* yoksay */ } };
+  // Sütun SIRASI (Sütunlar panelinde sürükle-bırak) + satır yoğunluğu — grid'e özgü anahtarla saklanır.
+  const orderStorageKey = enableColumnToggle ? `velocity:grid:order:${pathname}::${colSig}` : null;
+  const densityStorageKey = `velocity:grid:density:${pathname}`;
+  React.useEffect(() => { setColumnOrder(gridStore.get<string[]>(orderStorageKey) ?? []); }, [orderStorageKey]);
+  React.useEffect(() => { setDensity(gridStore.get<GridDensity>(densityStorageKey) ?? "normal"); }, [densityStorageKey]);
   const resetAllColumns = () => {
     resetSizing();
     setColumnVisibility(defaultColumnVisibility ?? {});
     if (visStorageKey) { try { localStorage.removeItem(visStorageKey); } catch { /* yoksay */ } }
+    setColumnOrder([]); gridStore.del(orderStorageKey);
+    setDensity("normal"); gridStore.del(densityStorageKey);
   };
 
   // Özel sütun resize: İLK sürüklemede tüm sütunların mevcut DOM genişlikleri tohumlanır —
@@ -271,10 +282,15 @@ export function DataGrid<T>({
       }]
     : [];
 
+  // Kullanıcı sırası (yalnız veri sütunları); seçim kutusu başta, satır menüsü sonda sabit.
+  const dataColIds = columns.map((c) => c.id ?? (("accessorKey" in c ? String(c.accessorKey) : "") || "")).filter(Boolean);
+  const userOrder = mergeOrder(columnOrder, dataColIds);
+  const fullOrder = [...(enableSelection ? ["__select"] : []), ...userOrder, ...(rowActions ? ["__actions"] : [])];
+
   const table = useReactTable({
     data: rows,
     columns: [...selectionColumn, ...columns, ...actionsColumn],
-    state: { sorting, pagination, rowSelection, globalFilter, columnVisibility, columnSizing },
+    state: { sorting, pagination, rowSelection, globalFilter, columnVisibility, columnSizing, columnOrder: fullOrder },
     enableColumnResizing: true,
     columnResizeMode: "onChange",
     onColumnSizingChange: (updater) => setColumnSizing((prev) => {
@@ -358,13 +374,25 @@ export function DataGrid<T>({
   const colCount = table.getAllLeafColumns().length;
   // En az bir sütun yeniden boyutlandırıldıysa tabloyu sabit düzene geçir (auto düzende width'ler yok sayılır).
   const hasSizing = Object.keys(columnSizing).length > 0;
-  const toggleableCols = table.getAllLeafColumns().filter((c) => c.getCanHide() && !c.id.startsWith("__"));
-  const colLabel = (c: { id: string; columnDef: { header?: unknown } }) =>
-    typeof c.columnDef.header === "string" ? c.columnDef.header : c.id;
+  const colLabel = (c: { id: string; columnDef: { header?: unknown; meta?: unknown } }) =>
+    (c.columnDef.meta as { label?: string } | undefined)?.label || (typeof c.columnDef.header === "string" && c.columnDef.header ? c.columnDef.header : c.id);
   const showFilters = !hideSearch || !!filtersSlot;
+
+  const leafById = new Map(table.getAllLeafColumns().map((c) => [c.id, c]));
+  const panelItems = userOrder.map((id) => leafById.get(id)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({
+    id: c.id, label: colLabel(c), visible: c.getIsVisible(), canHide: c.getCanHide(), width: columnSizing[c.id] ?? null, sortable: c.getCanSort(),
+  }));
 
   return (
     <div className="space-y-3">
+      {enableColumnToggle && (
+        <ColumnsPanel open={colsOpen} onClose={() => setColsOpen(false)} items={panelItems}
+          onToggle={(id) => leafById.get(id)?.toggleVisibility()}
+          onReorder={(ids) => { setColumnOrder(ids); gridStore.set(orderStorageKey, ids); }}
+          onShowAll={() => { const next: VisibilityState = {}; setColumnVisibility(next); persistVisibility(next); }}
+          onReset={resetAllColumns} onResetWidths={resetSizing} onFit={fitToScreen}
+          density={density} onDensity={(d) => { setDensity(d); gridStore.set(densityStorageKey, d); }} />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {toolbarLeft}
@@ -375,21 +403,7 @@ export function DataGrid<T>({
             </Button>
           )}
           {enableColumnToggle && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm"><Columns3 className="size-4" /> Sütunlar</Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {toggleableCols.map((c) => (
-                  <DropdownMenuItem key={c.id} onSelect={(e) => e.preventDefault()} onClick={() => c.toggleVisibility()}>
-                    <Check className={cn("size-4", c.getIsVisible() ? "opacity-100" : "opacity-0")} /> {colLabel(c)}
-                  </DropdownMenuItem>
-                ))}
-                {Object.keys(columnSizing).length > 0 && (
-                  <DropdownMenuItem onClick={resetSizing} className="mt-1 border-t text-muted-foreground">Sütun genişliklerini sıfırla</DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button variant="outline" size="sm" onClick={() => setColsOpen(true)}><Columns3 className="size-4" /> Sütunlar</Button>
           )}
           {toolbarExtra?.({ resetPage })}
         </div>
@@ -426,7 +440,7 @@ export function DataGrid<T>({
       )}
 
       <div ref={tableWrapRef} className="overflow-x-auto rounded-md border">
-        <Table className={cn(hasSizing && "table-fixed")} style={hasSizing ? { width: table.getTotalSize() } : undefined}>
+        <Table className={cn(hasSizing && "table-fixed", density === "compact" && "[&_td]:py-1 [&_td]:text-[13px] [&_th]:h-8")} style={hasSizing ? { width: table.getTotalSize() } : undefined}>
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
@@ -522,7 +536,7 @@ export function DataGrid<T>({
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={fitToScreen}>Ekrana göre ayarla</DropdownMenuItem>
               <DropdownMenuItem onClick={resetSizing} disabled={!hasSizing}>Sütun genişliklerini sıfırla</DropdownMenuItem>
-              <DropdownMenuItem onClick={resetAllColumns}>Sütunları sıfırla (görünürlük + genişlik)</DropdownMenuItem>
+              <DropdownMenuItem onClick={resetAllColumns}>Sütunları sıfırla (görünürlük + sıra + genişlik)</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>

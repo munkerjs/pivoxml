@@ -39,6 +39,14 @@ function catLabel(c: WooCat, byId: Map<number, WooCat>): string {
 
 
 const fmtDate = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
+const LOCK_LABEL: Record<string, string> = {
+  name: "Ad", sku: "Stok Kodu", barcode: "Barkod", modelNo: "Model No", brand: "Marka", category: "Kategori", shortDescription: "Kısa Açıklama",
+  longDescription: "Uzun Açıklama", metaTitle: "Meta Title", metaDescription: "Meta Description", sefUrl: "SEF URL", weight: "Ağırlık",
+  orderIncrement: "Adet Artışı", unit: "Birim", images: "Görseller", stock: "Stok",
+};
+/** Ek sütunlar varsayılan gizli (Sütunlar panelinden açılır). */
+const OPTIONAL_COLS = ["netCost", "profitPct", "barcode", "modelNo", "supplier", "unit", "orderIncrement", "weight", "dims", "minStock", "maxStock", "costCurrency", "fxRate", "discounts", "supplierMargin", "marginValue", "extraShipping", "deliveryDays", "imageCount", "source", "lockedFields", "updatedAt"];
+const OPTIONAL_HIDDEN = Object.fromEntries(OPTIONAL_COLS.map((k) => [k, false]));
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
 const rowPricing = (r: MscRow) => computeMscPricing({
   listPrice: num(r.listPrice), fxRate: num(r.fxRate) || 1,
@@ -338,8 +346,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     } },
     { accessorKey: "name", header: "Ürün Adı", cell: ({ row }) => <div><Link href={`/msc/${row.original.id}${detailSuffix}`} title={row.original.name} className="block max-w-[260px] truncate font-medium text-foreground hover:underline">{row.original.name || "—"}</Link>{row.original.excelManaged && <ExcelManagedBadge mscId={row.original.id} />}</div> },
     { accessorKey: "sku", header: "Stok Kodu", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
-    { accessorKey: "brand", header: "Marka", enableSorting: false, cell: ({ getValue }) => (getValue() as string) || "—" },
-    { accessorKey: "category", header: "Kategori", enableSorting: false, cell: ({ getValue }) => { const v = (getValue() as string) || "—"; return <span title={v} className="block max-w-[200px] truncate">{v}</span>; } },
+    { accessorKey: "brand", header: "Marka", cell: ({ getValue }) => (getValue() as string) || "—" },
+    { accessorKey: "category", header: "Kategori", cell: ({ getValue }) => { const v = (getValue() as string) || "—"; return <span title={v} className="block max-w-[200px] truncate">{v}</span>; } },
     { accessorKey: "listPrice", header: "Liste Fiyatı", cell: ({ row }) => {
       const r = row.original;
       const cur = num(r.listPrice);
@@ -364,7 +372,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         </div>
       );
     } },
-    { id: "profit", header: "Kâr", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
+    { id: "profit", header: "Kâr", cell: ({ row }: { row: { original: MscRow } }) => {
       const r = row.original;
       const p = rowPricing(r);
       // Fiyat kuralları (global) uygulandıktan SONRAKİ net kâr — satış fiyatı kolonuyla tutarlı.
@@ -379,8 +387,8 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         </div>
       );
     } },
-    { id: "vat", header: "KDV", enableSorting: false, cell: ({ row }) => fmtVat(row.original.vatRate) },
-    { id: "salePrice", header: "Satış Fiyatı", enableSorting: false, cell: ({ row }: { row: { original: MscRow } }) => {
+    { id: "vat", header: "KDV", cell: ({ row }) => fmtVat(row.original.vatRate) },
+    { id: "salePrice", header: "Satış Fiyatı", cell: ({ row }: { row: { original: MscRow } }) => {
       const r = row.original;
       const exVat = applyPricingRules(rowPricing(r).saleExVatTRY, prCtx(r), rules).finalExVat;
       const inc = exVat * (1 + num(r.vatRate) / 100);
@@ -393,12 +401,40 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         {row.original.exhaustedManualStock?.channels.map(channel => <Badge variant="outline" key={channel.id}>Site ek stoğu: {channel.name}</Badge>)}
       </div>
     ) }] : []),
-    { id: "channels", header: "Kanal Sayısı", enableSorting: false, cell: ({ row }) => {
+    { id: "channels", header: "Kanal Sayısı", cell: ({ row }) => {
       const n = row.original.publishedCount ?? 0;
       return n > 0 ? <Badge>{n}</Badge> : <span className="text-muted-foreground">—</span>;
     } },
-    { id: "published", header: "Durum", enableSorting: false, cell: ({ row }) => row.original.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge> },
+    { id: "published", header: "Durum", cell: ({ row }) => row.original.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge> },
     { accessorKey: "createdAt", header: "Oluşturulma", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },
+    // ── Ek sütunlar (varsayılan gizli; Sütunlar panelinden açılır). Sıralama sunucuda (msc.ts SORT). ──
+    { id: "netCost", header: "Net Maliyet", cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{fmtTRY(rowPricing(row.original).netCostTRY)}</span> },
+    { id: "profitPct", header: "Kâr %", cell: ({ row }) => {
+      const r = row.original, p = rowPricing(r);
+      const exVat = applyPricingRules(p.saleExVatTRY, prCtx(r), rules).finalExVat;
+      const pct = p.netCostTRY > 0 ? ((exVat - p.netCostTRY) / p.netCostTRY) * 100 : 0;
+      return <span className={`tabular-nums ${pct >= 0 ? "text-emerald-600" : "text-destructive"}`}>%{pct.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</span>;
+    } },
+    { accessorKey: "barcode", header: "Barkod", cell: ({ getValue }) => <span className="font-mono text-xs">{(getValue() as string) || "—"}</span> },
+    { accessorKey: "modelNo", header: "Model No", cell: ({ getValue }) => (getValue() as string) || "—" },
+    { id: "supplier", header: "Tedarikçi", cell: ({ row }) => row.original.supplierName || <span className="text-muted-foreground">Manuel</span> },
+    { accessorKey: "unit", header: "Birim", cell: ({ getValue }) => (getValue() as string) || "—" },
+    { accessorKey: "orderIncrement", header: "Adet Artışı", cell: ({ getValue }) => <span className="tabular-nums">{(getValue() as number) ?? 1}</span> },
+    { accessorKey: "weight", header: "Ağırlık (kg)", cell: ({ getValue }) => { const v = getValue() as string | null; return v ? <span className="tabular-nums">{num(v).toLocaleString("tr-TR")}</span> : "—"; } },
+    { id: "dims", header: "Ölçüler (cm)", enableSorting: false, cell: ({ row }) => { const r = row.original; return r.en || r.boy || r.yukseklik ? <span className="whitespace-nowrap tabular-nums">{[r.en, r.boy, r.yukseklik].map((x) => (x ? num(x).toLocaleString("tr-TR") : "?")).join(" × ")}</span> : "—"; } },
+    { accessorKey: "minStock", header: "Min Stok", cell: ({ getValue }) => (getValue() as number | null) ?? "—" },
+    { accessorKey: "maxStock", header: "Max Stok", cell: ({ getValue }) => (getValue() as number | null) ?? "—" },
+    { accessorKey: "costCurrency", header: "Para Birimi", cell: ({ getValue }) => (getValue() as string) || "TRY" },
+    { accessorKey: "fxRate", header: "Kur", cell: ({ getValue }) => <span className="tabular-nums">{num(getValue() as string).toLocaleString("tr-TR", { maximumFractionDigits: 4 })}</span> },
+    { id: "discounts", header: "İskontolar", enableSorting: false, cell: ({ row }) => { const r = row.original; const d = [r.discount1, r.discount2, r.discount3, r.discount4, r.discount5].map(num).filter((x) => x > 0); return d.length ? <span className="whitespace-nowrap">{d.map((x) => `%${x}`).join(" + ")}</span> : "—"; } },
+    { accessorKey: "supplierMargin", header: "Tedarikçi Marjı", cell: ({ getValue }) => { const v = num(getValue() as string); return v ? `%${v.toLocaleString("tr-TR")}` : "—"; } },
+    { accessorKey: "marginValue", header: "Ekstra Kâr", cell: ({ row }) => { const r = row.original; const v = num(r.marginValue); return v ? <span className="whitespace-nowrap">{r.marginType === "fixed" ? fmtTRY(v) : r.marginType === "multiplier" ? `×${v}` : `%${v.toLocaleString("tr-TR")}`}</span> : "—"; } },
+    { accessorKey: "extraShipping", header: "Ek Kargo", cell: ({ getValue }) => { const v = num(getValue() as string); return v ? fmtTRY(v) : "—"; } },
+    { accessorKey: "deliveryDays", header: "Teslim (gün)", cell: ({ getValue }) => (getValue() as number | null) ?? "—" },
+    { id: "imageCount", header: "Görsel Sayısı", enableSorting: false, cell: ({ row }) => row.original.images?.length ?? 0 },
+    { id: "source", header: "Kaynak", enableSorting: false, cell: ({ row }) => row.original.feedId ? <Badge variant="outline">XML</Badge> : <Badge variant="secondary">Manuel</Badge> },
+    { id: "lockedFields", header: "Kilitli Alanlar", enableSorting: false, cell: ({ row }) => { const l = row.original.lockedFields ?? []; return l.length ? <span className="block max-w-[220px] truncate text-xs" title={l.map((k) => LOCK_LABEL[k] ?? k).join(", ")}>{l.map((k) => LOCK_LABEL[k] ?? k).join(", ")}</span> : "—"; } },
+    { accessorKey: "updatedAt", header: "Güncellenme", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.updatedAt)}</span> },
   ], [sold, rules, exhaustedManual, detailSuffix]);
 
   const togglePreset = (k: keyof Draft) => setDraft((d) => ({ ...d, [k]: !d[k] }));
@@ -549,6 +585,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       getRowId={(r) => r.id}
       hideSearch
       enableColumnToggle
+      defaultColumnVisibility={OPTIONAL_HIDDEN}
       filtersSlot={filtersSlot}
       onApplyFilters={apply}
       onClearFilters={clear}

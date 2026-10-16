@@ -1,7 +1,8 @@
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTenant, getDb, type Database } from "./client";
 import * as schema from "./schema";
-import { mscSalePriceExpression, type MscPriceFilterRule } from "./msc-sale-price-filter";
+import { mscSalePriceExpression, mscPriceSql, type MscPriceFilterRule } from "./msc-sale-price-filter";
 
 /**
  * Başarılı senkron sonrası: bu feed'in MSC'lerini kaynak feed ürününden günceller.
@@ -434,6 +435,7 @@ export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "locked
   excelManaged?: boolean;
   id: string; tenantId: string; images: string[]; metaKeywords: string[]; lockedFields: string[]; createdAt: Date; updatedAt: Date;
   publishedCount?: number; // kaç sitede yayında (liste sorgusu doldurur)
+  supplierName?: string | null; // tedarikçi adı (liste sorgusu doldurur)
   exhaustedManualStock?: { shared: boolean; channels: { id: string; name: string }[] };
   prevListPrice?: string | null; // kaynak feed ürününün bir önceki okunan fiyatı (fiyat düştü/arttı göstergesi için)
   priceStrategy: "cheapest" | "primary" | "manual"; stockStrategy: "sum" | "price_source" | "max"; // çoklu tedarikçi kaynak stratejisi
@@ -999,7 +1001,18 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
     const conds = mscWhereConds(c, q.filters ?? {}, q.search, needsSalePrice ? await globalSalePriceRules(tx) : []);
     const where = conds.length ? and(...conds) : undefined;
     const [{ value: total }] = await tx.select({ value: count() }).from(c).where(where);
-    const SORT = { name: c.name, sku: c.sku, brand: c.brand, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt } as const;
+    // Sıralanabilir sütunlar (grid sütun id'si → SQL). Kâr/Satış Fiyatı grid'in fiyat motoruyla aynı SQL ifadesinden
+    // (mscPriceSql: iskonto × kur × tedarikçi marjı × kâr marjı + global fiyat kuralları) → ekranla tutarlı sıra.
+    const publishedCountSql = sql`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`;
+    const priceSort = q.sort && ["salePrice", "profit", "profitPct", "netCost"].includes(q.sort.id) ? mscPriceSql(c, await globalSalePriceRules(tx)) : null;
+    const SORT: Record<string, SQL | AnyPgColumn> = {
+      name: c.name, sku: c.sku, brand: c.brand, category: c.category, listPrice: c.listPrice, stock: c.stock, createdAt: c.createdAt, updatedAt: c.updatedAt,
+      vat: c.vatRate, barcode: c.barcode, modelNo: c.modelNo, unit: c.unit, weight: c.weight, orderIncrement: c.orderIncrement,
+      minStock: c.minStock, maxStock: c.maxStock, deliveryDays: c.deliveryDays, extraShipping: c.extraShipping, supplierMargin: c.supplierMargin,
+      marginValue: c.marginValue, fxRate: c.fxRate, costCurrency: c.costCurrency, published: c.published,
+      supplier: sql`(select s.name from suppliers s where s.id = ${c.supplierId})`, channels: publishedCountSql,
+      ...(priceSort ? { salePrice: priceSort.saleIncVat, profit: priceSort.profit, profitPct: priceSort.profitPct, netCost: priceSort.netCost } : {}),
+    };
     const explicitSort = !!(q.sort && q.sort.id in SORT);
     let order: SQL;
     if (q.shuffleSeed && !explicitSort) {
@@ -1023,13 +1036,15 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
       // Stoklu bir ürün hiçbir zaman stoksuzun altına düşmez.
       order = sql`${inStock} desc, (${brandOk} and ${priceOk}) desc, md5(${c.id}::text || ${q.shuffleSeed})`;
     } else {
-      const col = explicitSort ? SORT[q.sort!.id as keyof typeof SORT] : c.createdAt;
-      order = (q.sort?.desc ?? true ? desc(col) : asc(col)) as SQL;
+      const col = explicitSort ? SORT[q.sort!.id] : c.createdAt;
+      // Boş değerler her iki yönde de sona (ör. ağırlığı olmayanlar en ağırların önüne geçmesin); eşitlikte kararlı sıra.
+      order = sql`${col} ${q.sort?.desc ?? true ? sql`desc` : sql`asc`} nulls last, ${c.id}`;
     }
     const rows = await tx.select({
       ...getTableColumns(c),
       excelManaged: sql<boolean>`exists(select 1 from excel_offers eo where eo.msc_id = ${c.id} and eo.state in ('active','confirmation'))`,
-      publishedCount: sql<number>`(select count(*)::int from msc_publications mp join channels ch on ch.id = mp.channel_id where mp.msc_id = master_stock_cards.id and ${PUB_LIVE} and ch.status = true)`,
+      publishedCount: sql<number>`${publishedCountSql}`,
+      supplierName: sql<string | null>`(select s.name from suppliers s where s.id = ${c.supplierId})`,
       // Kaynak feed ürününün EN SON FARKLI fiyatı (mevcut list_price'tan farklı en yeni kayıt) → grid'de düştü/arttı göstergesi. Filtreyle aynı mantık.
       prevListPrice: sql<string | null>`(select h.price::text from feed_product_history h where h.product_id = master_stock_cards.source_feed_product_id and h.price is distinct from ${c.listPrice} order by h.recorded_at desc limit 1)`,
     }).from(c).where(where).orderBy(order).limit(q.pageSize).offset(q.pageIndex * q.pageSize);
