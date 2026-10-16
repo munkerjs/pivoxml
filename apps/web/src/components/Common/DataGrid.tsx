@@ -287,9 +287,18 @@ export function DataGrid<T>({
   const userOrder = mergeOrder(columnOrder, dataColIds);
   const fullOrder = [...(enableSelection ? ["__select"] : []), ...userOrder, ...(rowActions ? ["__actions"] : [])];
 
+  // TanStack, veri alanı (accessor) olmayan sütunu ASLA sıralanabilir saymaz (getCanSort → !!accessorFn).
+  // Sıralama sunucuda (manualSorting) olduğu için: açıkça enableSorting:true verilmiş hesaplanan sütunlara boş
+  // accessor eklenir → başlık tıklanır, sıralama id'si fetcher'a gider.
+  const sortableColumns = React.useMemo(() => columns.map((c) => {
+    const def = c as ColumnDef<T, unknown> & { accessorKey?: unknown; accessorFn?: unknown };
+    return def.enableSorting === true && def.accessorKey === undefined && def.accessorFn === undefined
+      ? ({ ...c, accessorFn: () => null } as ColumnDef<T, unknown>) : c;
+  }), [columns]);
+
   const table = useReactTable({
     data: rows,
-    columns: [...selectionColumn, ...columns, ...actionsColumn],
+    columns: [...selectionColumn, ...sortableColumns, ...actionsColumn],
     state: { sorting, pagination, rowSelection, globalFilter, columnVisibility, columnSizing, columnOrder: fullOrder },
     enableColumnResizing: true,
     columnResizeMode: "onChange",
