@@ -5,7 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  Boxes, Bot, Check, ChevronDown, Copy, DownloadCloud, ExternalLink, FileSearch, Globe, Layers, Loader2, Lock, RefreshCw, Search, ShoppingBag, Sparkles, Store, Wand2,
+  Boxes, Bot, Check, PenLine, ChevronDown, Copy, DownloadCloud, ExternalLink, FileSearch, Globe, Layers, Loader2, Lock, RefreshCw, Search, ShoppingBag, Sparkles, Store, Wand2,
 } from "lucide-react";
 import type { MscRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export function ProductHeader(p: {
   ai: { running: boolean; useAnalysis: boolean; progress: number }; onAi: (useAnalysis: boolean) => void; onTab: (t: string) => void;
   supUpdating: boolean; peekLoading: boolean; siteUpdating: boolean; hasWooPub: boolean;
   onSupplierRefresh: () => void; onPeek: () => void; onUpdateFromSite: () => void;
+  contentOwner: string; onContentOwner: (v: "" | "pivoxml" | "pivoseo") => void;
 }) {
   const [route, setRoute] = React.useState<{ label: string; free: boolean }[] | null>(null);
   const loadRoute = () => { if (!route) aiRouteSummary("content").then((r) => setRoute(r.steps)).catch(() => setRoute([])); };
@@ -144,8 +145,16 @@ export function ProductHeader(p: {
           </DropdownMenu>
         ) : null}
         <Button type="button" size="sm" variant="ghost" onClick={() => p.onTab(p.siteCount || !p.mpCount ? "sites" : "pazaryeri")}><ShoppingBag className="size-4" /> Yayın yönetimi</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => p.onTab("rakip")}><Bot className="size-4" /> Rakip fiyatları</Button>
-        <span className="ml-auto hidden text-[11px] text-muted-foreground lg:inline">Değişiklikler “Kaydet” ile yayındaki tüm sitelere gönderilir.</span>
+        <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"
+          title="Ad, açıklama ve meta alanlarını kim yönetsin? Tüm sitelerde geçerli ve site ayarının önüne geçer. Yalnız PivoSEO Companion kurulu sitelerde etkilidir; değişiklik “Kaydet” ile uygulanır.">
+          <PenLine className="size-3.5" /> İçerik sahibi
+          <select value={p.contentOwner} onChange={(e) => p.onContentOwner(e.target.value as "" | "pivoxml" | "pivoseo")}
+            className="h-7 rounded-md border border-input bg-card px-2 text-xs text-foreground">
+            <option value="">Site ayarı (varsayılan: pivoxml)</option>
+            <option value="pivoxml">pivoxml yönetsin — PivoSEO atlar</option>
+            <option value="pivoseo">PivoSEO yönetsin — pivoxml yalnız fiyat/stok</option>
+          </select>
+        </label>
       </div>
     </header>
   );

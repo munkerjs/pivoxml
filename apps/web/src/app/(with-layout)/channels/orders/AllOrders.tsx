@@ -187,7 +187,14 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
     const d = await getOrderAction(id);
     setDetailLoading(false);
     if (d) setDetail(d); else toast.error("Sipariş bulunamadı");
-  };
+  }
+  // Başka ekrandan derin bağlantı (ör. ürün detayı > Siparişler): /channels/orders?order=<id> → detay doğrudan açılır.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("order");
+    if (id && /^[0-9a-f-]{36}$/i.test(id)) void openDetail(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+;
   const sendToShop = async (o: OrderPoolRow) => {
     const d = await getOrderAction(o.id);
     if (!d || !d.items.length) { toast.error("Sipariş kalemleri bulunamadı"); return; }

@@ -33,6 +33,7 @@ import { CompetitorTab } from "./CompetitorTab";
 import { HistoryTab } from "./HistoryTab";
 import { PriceStockHistory } from "./PriceStockHistory";
 import { ProductHeader } from "./ProductHeader";
+import { OrdersTab } from "./OrdersTab";
 import { normalizeSupplierRefreshFields, SUPPLIER_REFRESH_FIELDS, type SupplierRefreshField } from "@/lib/msc/supplierRefreshFields";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
@@ -71,6 +72,11 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
   const router = useRouter();
   const onEnableDiscounts = async () => {
     if (!msc.feedId) return;
+    if (!(await confirmDialog({
+      title: "İskontolar tüm feed'de etkinleşsin mi?",
+      text: "Bu ayar yalnız bu ürünü değil, ürünün geldiği tedarikçi feed'indeki TÜM ürünleri etkiler: kademeli iskontolar fiyat hesabına katılır ve sonraki XML turunda bu feed'in tüm ürünlerinin satış fiyatı değişebilir. Emin misiniz?",
+      confirmText: "Evet, tüm feed'de etkinleştir",
+    }))) return;
     const r = await enableFeedDiscounts(msc.feedId);
     if (r.ok) { toast.success("İskontolar etkinleştirildi."); router.refresh(); }
     else toast.error(r.error ?? "Etkinleştirilemedi.");
@@ -340,6 +346,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         supUpdating={supUpdating} peekLoading={peekLoading} siteUpdating={siteUpdating} hasWooPub={hasWooPub}
         onSupplierRefresh={() => { setSupplierFields(normalizeSupplierRefreshFields()); setSupplierRefreshOpen(true); }}
         onPeek={onPeekSupplier} onUpdateFromSite={onUpdateFromSite}
+        contentOwner={f.contentOwner ?? ""} onContentOwner={(v) => set("contentOwner", v)}
       />
 
       <form ref={formRef} onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
@@ -352,7 +359,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="paket">Adet Paketi</TabsTrigger>
             <TabsTrigger className={vTab} value="stok">Stok &amp; Sipariş</TabsTrigger>
             <TabsTrigger className={vTab} value="nakliye">Nakliye</TabsTrigger>
-            <TabsTrigger className={vTab} value="seo">SEO</TabsTrigger>
+            <TabsTrigger className={vTab} value="seo">SEO <CountBadge tone={seo.score >= 75 ? "success" : seo.score >= 50 ? "warning" : "critical"}>%{seo.score}</CountBadge></TabsTrigger>
             <TabsTrigger className={vTab} value="ozel">Özel Alanlar {customFields.length > 0 && <CountBadge tone="progress">{customFields.length}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="kilit">Kilitli Alanlar {locked.length > 0 && <CountBadge tone="warning">{locked.length}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="analiz">Ürün Analizi</TabsTrigger>
@@ -360,6 +367,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <TabsTrigger className={vTab} value="rakip">Rakip Fiyatları</TabsTrigger>
             <TabsTrigger className={vTab} value="sites">Aktif Siteler {publishedSiteCount > 0 && <CountBadge tone="success">{publishedSiteCount}</CountBadge>}</TabsTrigger>
             <TabsTrigger className={vTab} value="pazaryeri">Pazaryeri {publishedMpCount > 0 && <CountBadge tone="success">{publishedMpCount}</CountBadge>}</TabsTrigger>
+            <TabsTrigger className={vTab} value="siparis">Siparişler</TabsTrigger>
             <TabsTrigger className={vTab} value="gecmis">Değişiklik Geçmişi</TabsTrigger>
           </TabsList>
 
@@ -481,16 +489,6 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
           </TabsContent>
 
           <TabsContent value="seo" className="space-y-4 pt-4">
-            <div className="rounded-lg border p-3">
-              <Field label="İçerik sahibi (ad, açıklama, meta)">
-                <select className={sel} value={f.contentOwner ?? ""} onChange={(e) => set("contentOwner", e.target.value as "" | "pivoxml" | "pivoseo")}>
-                  <option value="">Site ayarı (varsayılan: pivoxml yönetir)</option>
-                  <option value="pivoxml">pivoxml yönetsin — PivoSEO bu ürünü atlar</option>
-                  <option value="pivoseo">PivoSEO yönetsin — pivoxml yalnız fiyat/stok/ağırlık/ölçü yazar</option>
-                </select>
-              </Field>
-              <p className="mt-1.5 text-xs text-muted-foreground">Tüm sitelerde geçerli ve site ayarının önüne geçer. Yalnız PivoSEO Companion kurulu sitelerde etkili olur; oralarda ürüne PivoSEO&apos;nun tanıdığı bir işaret yazılır.</p>
-            </div>
             <SeoScore seo={seo} />
             <GooglePreview title={f.metaTitle || f.name} sef={f.sefUrl} desc={f.metaDescription} />
             <Field label="Meta Title"><Input value={f.metaTitle} onChange={(e) => set("metaTitle", e.target.value)} /></Field>
@@ -566,6 +564,10 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             {mpChannels.length === 0
               ? <p className="rounded-md bg-muted/50 p-4 text-sm text-muted-foreground">Henüz bağlı pazaryeri yok. <Link href="/marketplaces" className="text-primary hover:underline">Pazaryeri</Link> sayfasından ekleyin.</p>
               : <div className="divide-y rounded-lg border">{mpChannels.map(renderChannelRow)}</div>}
+          </TabsContent>
+
+          <TabsContent value="siparis" className="pt-4">
+            {tab === "siparis" && <OrdersTab mscId={msc.id} />}
           </TabsContent>
 
           <TabsContent value="gecmis" className="space-y-4 pt-4">
@@ -886,7 +888,7 @@ function DesiCard({ en, boy, yukseklik, weight, extraShipping, onAddExtra }: { e
 }
 
 /** Sekme sayaç rozeti: dolgulu renkli zemin + beyaz yazı (gri sekme listesinde net görünsün) — v1 + v2 token'ları. */
-function CountBadge({ tone, children }: { tone: "notice" | "progress" | "warning" | "success"; children: React.ReactNode }) {
+function CountBadge({ tone, children }: { tone: "notice" | "progress" | "warning" | "success" | "critical"; children: React.ReactNode }) {
   const bg = tone === "progress" ? "var(--progress)" : `var(--sev-${tone})`;
   return (
     <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-md px-1.5 text-[11px] font-semibold tabular-nums shadow-xs"
