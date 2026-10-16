@@ -683,7 +683,9 @@ export async function getMasterStockCard(tenantId: string, id: string): Promise<
     const row = await tx.query.masterStockCards.findFirst({ where: eq(schema.masterStockCards.id, id) });
     if (!row) return null;
     const managed = await tx.select({id:schema.excelOffers.id}).from(schema.excelOffers).where(and(eq(schema.excelOffers.mscId,id),inArray(schema.excelOffers.state,["active","confirmation"]))).limit(1);
-    return {...row, excelManaged:managed.length>0} as MscRow;
+    // Ürün başlığında tedarikçi adı gösterilir (liste sorgusu zaten dolduruyor).
+    const [sup] = row.supplierId ? await tx.select({ name: schema.suppliers.name }).from(schema.suppliers).where(eq(schema.suppliers.id, row.supplierId)).limit(1) : [];
+    return {...row, excelManaged:managed.length>0, supplierName: sup?.name ?? null} as MscRow;
   });
 }
 

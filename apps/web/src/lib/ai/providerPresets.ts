@@ -111,6 +111,6 @@ export const presetById = (id: string) => PROVIDER_PRESETS.find((p) => p.id === 
 
 export const AI_GROUP_META: { key: "seo" | "content" | "analysis"; title: string; desc: string }[] = [
   { key: "seo", title: "Toplu SEO", desc: "Toplu SEO Editörü planları rotadaki ilk modeli kullanır. Ücretsiz modelde kota dolarsa ürün bekletilip otomatik yeniden denenir." },
-  { key: "content", title: "İçerik üretimi", desc: "Blog yazısı, ürün açıklaması, yasal sayfalar, kategori ağacı, mağaza kurucu. Sıradaki model yalnız öncekinin kotası dolarsa/hata verirse kullanılır." },
-  { key: "analysis", title: "Analiz ve sınıflandırma", desc: "Ürün analizi, kategori birleştirme, tedarik e-postası gibi kısa yapılandırılmış işler." },
+  { key: "content", title: "İçerik üretimi", desc: "Ürün detayında “AI ile Doldur”, blog yazıları, kategori açıklamaları, yasal sayfalar, kategori ağacı, mağaza kurucu. Sıradaki model yalnız öncekinin kotası dolarsa/hata verirse kullanılır." },
+  { key: "analysis", title: "Analiz ve sınıflandırma", desc: "Ürün Analizi (ürün detayı ve “önce analiz edip üret”), kategori birleştirme, komisyon içe aktarma, tedarik e-postası, AI görünürlük soruları." },
 ];

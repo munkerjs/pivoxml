@@ -116,3 +116,10 @@ export async function testRouteAction(group: AiGroup): Promise<{ steps: { label:
 
 /** Bağlantı formu için ön ayar özeti (sunucu tarafında da aynı kaynak). */
 export async function presetInfo(id: string) { return presetById(id); }
+
+/** Ürün ekranı vb. için: bir iş türünde AI isteğinin hangi sırayla hangi modellere gideceği (etiketler). */
+export async function aiRouteSummary(group: AiGroup): Promise<{ steps: { label: string; free: boolean }[] }> {
+  const t = await tid();
+  const route = await resolveAiRoute(t, group);
+  return { steps: route.map((c) => ({ label: c.label ?? c.modelId, free: (c.inputUsd ?? 1) === 0 && (c.outputUsd ?? 1) === 0 })) };
+}

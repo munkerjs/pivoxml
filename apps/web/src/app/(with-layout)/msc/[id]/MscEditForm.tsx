@@ -2,7 +2,7 @@
 import React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, ChevronDown, Truck, ExternalLink, Clock, LineChart, DownloadCloud, FileSearch } from "lucide-react";
+import { ArrowLeft, AlertTriangle, Send, Sparkles, Loader2, RefreshCw, Truck, ExternalLink, Clock, LineChart, DownloadCloud } from "lucide-react";
 import { computeDesi } from "@/lib/shipping/desi";
 import { estimateForDesi } from "../../tools/shipping/actions";
 import type { MscRow, MscInput, MscMarginType, PublicationRow, ChannelType } from "@velocity/db";
@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BundleTab } from "./BundleTab";
 import { RichEditor } from "@/components/ui/RichEditor";
@@ -33,6 +32,7 @@ import { SourcesTab } from "./SourcesTab";
 import { CompetitorTab } from "./CompetitorTab";
 import { HistoryTab } from "./HistoryTab";
 import { PriceStockHistory } from "./PriceStockHistory";
+import { ProductHeader } from "./ProductHeader";
 import { normalizeSupplierRefreshFields, SUPPLIER_REFRESH_FIELDS, type SupplierRefreshField } from "@/lib/msc/supplierRefreshFields";
 
 interface Ch { id: string; name: string; storeUrl: string; status: boolean; type: string }
@@ -325,49 +325,22 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       <Button asChild variant="ghost" size="sm" className="mb-3 -ml-2 text-muted-foreground">
         <Link href={backHref}><ArrowLeft className="size-4" /> {backLabel}&apos;e Dön</Link>
       </Button>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div>
-          {msc.brand && <p className="text-sm text-muted-foreground">{msc.brand}</p>}
-          <h1 className="text-2xl font-bold leading-tight tracking-tight">{f.name || "—"}</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="sm" disabled={ai.running} title="Açıklama + SEO alanlarını AI ile doldur">
-                {ai.running ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} AI ile Doldur <ChevronDown className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              <DropdownMenuItem onClick={() => runAi(false)} className="flex-col items-start gap-0.5">
-                <span className="font-medium">Doğrudan üret</span>
-                <span className="text-xs text-muted-foreground">Hızlı — ürün bilgisiyle açıklama & SEO (~30 sn).</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => runAi(true)} className="flex-col items-start gap-0.5">
-                <span className="font-medium">Önce analiz ederek üret</span>
-                <span className="text-xs text-muted-foreground">Önce pazar/SEO stratejisi çıkarır, ona göre yazar. Daha kaliteli ama ~1-2 dk sürer.</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          {!isManual && msc.feedId && (
-            <>
-              <Button type="button" variant="outline" size="sm" disabled={supUpdating} onClick={() => { setSupplierFields(normalizeSupplierRefreshFields()); setSupplierRefreshOpen(true); }} title="Tedarikçiden alınacak alanları seç ve ürünü anında güncelle">
-                <DownloadCloud className="size-4" /> Tedarikçiden Güncelle
-              </Button>
-              <Button type="button" variant="outline" size="sm" disabled={peekLoading} onClick={onPeekSupplier} title="Tedarikçinin CANLI XML'inde bu ürünü bul: ham alanlar (fiyat/stok) + nasıl çözüldüğü">
-                {peekLoading ? <Loader2 className="size-4 animate-spin" /> : <FileSearch className="size-4" />} Tedarikçi XML&apos;i
-              </Button>
-            </>
-          )}
-          {isManual && hasWooPub && (
-            <Button type="button" variant="outline" size="sm" disabled={siteUpdating} onClick={onUpdateFromSite} title="Ürünü sitedeki güncel bilgilerle (ad/açıklama/görsel/SEO) güncelle">
-              {siteUpdating ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle
-            </Button>
-          )}
-          {isManual && <Badge title="Feed'siz ürün (manuel eklenen veya siteden devralınan) — fiyat/stok sizden yönetilir">Manuel</Badge>}
-          {f.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge>}
-          <span className="text-sm text-muted-foreground" title={`KDV hariç: ${fmtTRY(pricing.saleExVatTRY)} · KDV %${f.vatRate || 0}`}>Satış: <span className="font-semibold text-foreground">{fmtTRY(pricing.saleIncVatTRY)}</span> <span className="text-xs font-normal">KDV dahil</span></span>
-        </div>
-      </div>
+      <ProductHeader
+        msc={msc} name={f.name} brand={f.brand} sku={f.sku} barcode={f.barcode} image={images[0] ?? null} published={f.published}
+        stock={parseInt(f.stock) || 0} isManual={isManual} lockedCount={locked.length} repriceActive={repriceActive}
+        siteCount={publishedSiteCount} mpCount={publishedMpCount}
+        price={{
+          incVat: repriceActive ? (parseFloat(msc.repricePrice ?? "") || 0) * (1 + (parseFloat(f.vatRate) || 0) / 100) : ruleGlobal.finalExVat * (1 + (parseFloat(f.vatRate) || 0) / 100),
+          exVat: repriceActive ? parseFloat(msc.repricePrice ?? "") || 0 : ruleGlobal.finalExVat,
+          profit: ruleAdjusted?.profitTRY ?? pricing.netProfitTRY, profitPct: ruleAdjusted?.profitPct ?? pricing.netProfitPct,
+          note: repriceActive ? "Rakip otomatik fiyatı" : ruleAdjusted ? `${ruleAdjusted.ruleCount} fiyat kuralı dahil` : `KDV %${f.vatRate || 0} dahil`,
+        }}
+        siteLinks={siteChannels.flatMap((c) => { const p = pubOf(c.id); return p?.status === "published" && p.wooProductId ? [{ name: c.name, url: `${c.storeUrl.replace(/\/+$/, "")}/?p=${p.wooProductId}` }] : []; })}
+        ai={ai} onAi={runAi} onTab={onTabChange}
+        supUpdating={supUpdating} peekLoading={peekLoading} siteUpdating={siteUpdating} hasWooPub={hasWooPub}
+        onSupplierRefresh={() => { setSupplierFields(normalizeSupplierRefreshFields()); setSupplierRefreshOpen(true); }}
+        onPeek={onPeekSupplier} onUpdateFromSite={onUpdateFromSite}
+      />
 
       <form ref={formRef} onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
         <Tabs value={tab} onValueChange={onTabChange} orientation="vertical" className="md:flex-row md:items-start md:gap-4">
