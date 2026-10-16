@@ -53,7 +53,9 @@ BEGIN
     -- 2026-10: Site XML feedleri
     'site_products','site_feeds','platform_feeds','platform_feed_changes','platform_feed_hits',
     -- 2026-10: Geçici toplu değişiklik
-    'msc_temp_changes','msc_temp_change_items'
+    'msc_temp_changes','msc_temp_change_items',
+    -- 2026-10: Ek AI sağlayıcı bağlantıları
+    'tenant_ai_connections'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);

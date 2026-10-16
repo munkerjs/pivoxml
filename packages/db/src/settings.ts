@@ -101,7 +101,15 @@ export interface PlatformSettingsPatch {
   gracePeriodDays?: number;
 }
 
-export interface ActiveAiConfig { provider: "anthropic" | "openai" | "gemini"; modelId: string; apiKey: string; tenantId?: string | null; userId?: string | null }
+export interface ActiveAiConfig {
+  provider: "anthropic" | "openai" | "gemini" | "openai_compat"; modelId: string; apiKey: string; tenantId?: string | null; userId?: string | null;
+  /** openai_compat: OpenAI uyumlu kök adres (…/v1). */
+  baseUrl?: string;
+  /** Yönlendirme adımı kaynağı ("builtin:<id>" ya da bağlantı id) + görünen ad + sağlayıcı (groq, openrouter…). */
+  ref?: string; label?: string; vendor?: string;
+  /** Model fiyatı (USD / 1M token). Tanımlıysa maliyet buradan hesaplanır (bağlantı modelleri katalogda olmadığı için). */
+  inputUsd?: number; outputUsd?: number;
+}
 /** Sistemde tanımlı varsayılan (aktif) AI modeli + çözülmüş API anahtarı. Anahtar yoksa null. */
 export async function getActiveAiConfig(db: Database = getDb()): Promise<ActiveAiConfig | null> {
   const r = await ensureRow(db);

@@ -9,8 +9,10 @@ const state = vi.hoisted(() => ({
   sync: vi.fn(),
   save: vi.fn(),
   settle: vi.fn(),
+  route: vi.fn(),
 }));
 vi.mock("@velocity/db", () => ({
+  resolveAiRoute: (...a: unknown[]) => state.route(...a),
   claimSeoItem: async () => {
     if (
       state.plan.status !== "running" ||
@@ -51,7 +53,12 @@ vi.mock("@velocity/db", () => ({
     apiKey: "fake",
   }),
 }));
-vi.mock("../ai/generate", () => ({ generateText: state.generate }));
+vi.mock("../ai/generate", () => ({
+  generateText: state.generate,
+  AiHttpError: class extends Error {
+    constructor(m: string, public status: number, public retryAfterSec: number | null) { super(m); }
+  },
+}));
 vi.mock("./sync", () => ({
   syncSeoTarget: state.sync,
   SeoSyncError: class extends Error {
@@ -61,6 +68,7 @@ vi.mock("./sync", () => ({
 import { runSeoItem } from "./engine";
 beforeEach(() => {
   vi.resetAllMocks();
+  state.route.mockResolvedValue([]);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-09-20T07:00:00Z"));
   state.calls.clear();
@@ -135,6 +143,27 @@ it("uncertain paid call stops without automatic retry", async () => {
   expect(state.item.stage).toBe("unknown");
   expect(state.generate).toHaveBeenCalledTimes(1);
   expect(state.settle).toHaveBeenCalledWith("t", "call", { status: "unknown" });
+});
+it("free routed model: quota error settles at zero cost and retries later with a new call key", async () => {
+  const { AiHttpError } = await import("../ai/generate");
+  state.plan.config = { ...config, model: { ...config.model, provider: "openai_compat", model: "free-m", ref: "conn1", inputUsdPerMillion: 0, outputUsdPerMillion: 0 } };
+  state.route.mockResolvedValue([{ provider: "openai_compat", modelId: "free-m", ref: "conn1", apiKey: "k", tenantId: "t" }]);
+  state.generate.mockRejectedValueOnce(new AiHttpError("groq 429: rate limit", 429, 30));
+  await runSeoItem("t", "item");
+  expect(state.settle).toHaveBeenCalledWith("t", "call", { status: "settled", actualUsd: 0, inputTokens: 0, outputTokens: 0 });
+  expect(["pending", "generation"]).toContain(state.item.stage);
+  expect(state.item.dueAt.getTime()).toBe(Date.now() + 30_000);
+  vi.setSystemTime(new Date(Date.now() + 31_000));
+  await runSeoItem("t", "item");
+  expect(state.generate).toHaveBeenCalledTimes(2);
+  expect(state.item.stage).toBe("save");
+});
+it("paid routed model removed from SEO route stops before calling", async () => {
+  state.plan.config = { ...config, model: { ...config.model, ref: "conn-gone" } };
+  state.route.mockResolvedValue([]);
+  await runSeoItem("t", "item");
+  expect(state.generate).not.toHaveBeenCalled();
+  expect(state.item.stage).toBe("review");
 });
 it("source identity conflict routes to review before spending", async () => {
   state.item.snapshot.supplierSource = { brand: "Başka marka" };

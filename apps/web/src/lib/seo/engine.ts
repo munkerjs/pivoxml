@@ -7,12 +7,13 @@ import {
   saveSeoItemContent,
   refreshSeoPlanProgress,
   getActiveAiConfigForTenant,
+  resolveAiRoute,
   type SeoItemRecord,
   type SeoPlanRecord,
   type SeoItemPatch,
   type SeoTargetResult,
 } from "@velocity/db";
-import { generateText } from "../ai/generate";
+import { generateText, AiHttpError } from "../ai/generate";
 import {
   buildSeoAnalysisPrompt,
   buildSeoPrompt,
@@ -251,11 +252,17 @@ export async function runSeoItem(
     system: string,
     user: string
   ): Promise<string | null> {
-    const cfg = await getActiveAiConfigForTenant(tenantId);
+    const frozen = plan.config.model;
+    // Yönlendirmeden onaylanan model: aynı kaynak + model hâlâ SEO rotasında olmalı (sırası değişebilir).
+    const cfg = frozen.ref
+      ? (await resolveAiRoute(tenantId, "seo")).find(c => c.ref === frozen.ref && c.modelId === frozen.model && c.provider === frozen.provider) ?? null
+      : await getActiveAiConfigForTenant(tenantId);
+    // Ücretsiz modelde (0 fiyat) kota/geçici hata tekrar denenir; çift ücret riski olmadığından çağrı anahtarı her denemede tekildir.
+    const free = frozen.inputUsdPerMillion === 0 && frozen.outputUsdPerMillion === 0;
     if (
       !cfg ||
-      cfg.provider !== plan.config.model.provider ||
-      cfg.modelId !== plan.config.model.model
+      cfg.provider !== frozen.provider ||
+      cfg.modelId !== frozen.model
     )
       throw new SeoReviewError(
         "Onaylanan AI modeli artık aktif değil; model ayarını veya planı inceleyin."
@@ -269,7 +276,7 @@ export async function runSeoItem(
       planId: plan.id,
       itemId,
       leaseToken: lease,
-      key: `${itemId}-${stage}`,
+      key: free ? `${itemId}-${stage}-${Date.now()}` : `${itemId}-${stage}`,
       stage,
       reservedUsd: estimate.upperUsd,
     });
@@ -317,6 +324,18 @@ export async function runSeoItem(
         }
       );
     } catch (e) {
+      // Ücretsiz model: kota (429), sunucu (5xx) ya da ağ hatası maliyetsizdir → sıfır maliyetle kapat, sonra yeniden dene.
+      const retryable = !(e instanceof AiHttpError) || e.status === 429 || e.status >= 500;
+      if (!settled && free && retryable) {
+        await settleSeoCall(tenantId, reservation.id, { status: "settled", actualUsd: 0, inputTokens: 0, outputTokens: 0 });
+        const waitSec = e instanceof AiHttpError && e.retryAfterSec ? Math.min(e.retryAfterSec, 6 * 3600)
+          : e instanceof AiHttpError && e.status === 429 && /day|daily|quota|RPD|TPD/i.test(e.message) ? 3600 : 120;
+        await write({
+          dueAt: new Date(Date.now() + waitSec * 1000),
+          error: `Ücretsiz model şu an yanıt vermedi (${(e as Error).message.slice(0, 120)}); ${Math.ceil(waitSec / 60)} dk sonra otomatik tekrar denenecek.`,
+        });
+        return null;
+      }
       if (!settled) {
         await settleSeoCall(tenantId, reservation.id, { status: "unknown" });
         await write({

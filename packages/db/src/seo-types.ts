@@ -81,6 +81,9 @@ export interface SeoSelection {
 export interface SeoModelSnapshot {
   provider: string;
   model: string;
+  /** Yönlendirmeden seçildiyse kaynak ("builtin:<id>" ya da AI bağlantı id) + görünen ad; motor tam bu modeli çözer. */
+  ref?: string;
+  label?: string;
   inputUsdPerMillion: number;
   outputUsdPerMillion: number;
   maxOutputTokens: number;

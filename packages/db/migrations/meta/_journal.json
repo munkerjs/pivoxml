@@ -1114,6 +1114,13 @@
 			"when": 1790911000000,
 			"tag": "0158_platform_theme_v2",
 			"breakpoints": true
+		},
+		{
+			"idx": 159,
+			"version": "7",
+			"when": 1790912000000,
+			"tag": "0159_tenant_ai_connections",
+			"breakpoints": true
 		}
 	]
 }

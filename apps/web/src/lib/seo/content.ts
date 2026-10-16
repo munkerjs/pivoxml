@@ -59,8 +59,10 @@ export function seoCallEstimate(
   if (
     !Number.isFinite(m.inputUsdPerMillion) ||
     !Number.isFinite(m.outputUsdPerMillion) ||
-    m.inputUsdPerMillion <= 0 ||
-    m.outputUsdPerMillion <= 0 ||
+    m.inputUsdPerMillion < 0 ||
+    m.outputUsdPerMillion < 0 ||
+    // Ücretsiz model (yönlendirmeden) ikisi de 0'dır; yarım tarife (biri 0) eksik sayılır.
+    ((m.inputUsdPerMillion === 0) !== (m.outputUsdPerMillion === 0)) ||
     !Number.isInteger(m.maxOutputTokens) ||
     m.maxOutputTokens < 256 ||
     m.maxOutputTokens > 16000

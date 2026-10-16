@@ -15,7 +15,10 @@ export const AI_FEATURE_LABELS: Record<string, string> = {
   __none: "Diğer (etiketsiz)",
 };
 const featureLabel = (k: string | null) => AI_FEATURE_LABELS[k || "__none"] ?? k ?? "Diğer";
-const PROVIDER: Record<string, string> = { gemini: "Google Gemini", openai: "OpenAI", anthropic: "Anthropic" };
+const PROVIDER: Record<string, string> = {
+  gemini: "Google Gemini", openai: "OpenAI", anthropic: "Anthropic", google: "Google AI Studio", groq: "Groq", cerebras: "Cerebras", openrouter: "OpenRouter",
+  mistral: "Mistral", github: "GitHub Models", opencode: "OpenCode Zen", xai: "xAI Grok", deepseek: "DeepSeek", custom: "Özel bağlantı", openai_compat: "OpenAI uyumlu",
+};
 
 const usd = (n: number) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: n < 1 ? 4 : 2 });
 const tl = (n: number) => "₺" + n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

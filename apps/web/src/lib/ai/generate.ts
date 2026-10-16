@@ -1,13 +1,23 @@
-import { logAiUsage, getTenantLimit, countAiRequestsThisMonth, type ActiveAiConfig } from "@velocity/db";
+import { logAiUsage, getTenantLimit, countAiRequestsThisMonth, resolveAiRoute, type ActiveAiConfig, type AiGroup } from "@velocity/db";
 
 /** Her isteği arka planda loglar (başarı/başarısız, token'sız dahil); loglama üretimi ASLA bozmaz. */
 function recordUsage(cfg: ActiveAiConfig, inTok: number, outTok: number, feature?: string, status: "ok" | "error" = "ok") {
   if (!cfg.tenantId) return;
   void logAiUsage({
     tenantId: cfg.tenantId, userId: cfg.userId ?? null, feature: feature ?? null, status,
-    provider: cfg.provider, modelId: cfg.modelId,
+    provider: cfg.vendor ?? cfg.provider, modelId: cfg.modelId,
     inputTokens: Math.max(0, Math.round(inTok)), outputTokens: Math.max(0, Math.round(outTok)),
+    ...(cfg.inputUsd != null && cfg.outputUsd != null ? { inputUsdPer1m: cfg.inputUsd, outputUsdPer1m: cfg.outputUsd } : {}),
   }).catch(() => {});
+}
+
+/** Sağlayıcı HTTP hatası: durum kodu + (varsa) Retry-After saniyesi → yönlendirme hangi modele geçeceğine buradan karar verir. */
+export class AiHttpError extends Error {
+  constructor(message: string, public status: number, public retryAfterSec: number | null) { super(message); }
+}
+async function httpError(provider: string, res: Response): Promise<AiHttpError> {
+  const ra = Number(res.headers.get("retry-after"));
+  return new AiHttpError(`${provider} ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300), res.status, Number.isFinite(ra) && ra > 0 ? ra : null);
 }
 
 /** fetch'i zaman aşımı + anlaşılır hata mesajıyla sarar ("fetch failed" yerine gerçek sebep). */
@@ -36,7 +46,72 @@ export interface GenerateOptions {
   quotaReserved?: boolean;
   onUsage?: (usage: AiUsage) => Promise<void>;
 }
+/** Görev grubu: yönlendirme (Entegrasyonlar > Ücretsiz Modeller) özellik adına göre bu gruplardan birini kullanır. */
+export function aiGroupOf(feature?: string | null): AiGroup {
+  const f = feature ?? "";
+  if (f.startsWith("seo")) return "seo";
+  if (f.startsWith("assistant") || f.startsWith("growth")) return "assistant";
+  if (["product-analysis", "commission_import", "purchasing_email", "category-consolidate", "ai_visibility"].includes(f) || f.startsWith("desi")) return "analysis";
+  return "content";
+}
+
+// Kota/hata alan modeli bir süre atla (süreç içi). Anahtar = kaynak + model.
+const cooldown = new Map<string, number>();
+const coolKey = (c: ActiveAiConfig) => `${c.ref ?? c.provider}|${c.modelId}`;
+function coolFor(e: unknown): number {
+  if (e instanceof AiHttpError) {
+    if (e.status === 429) {
+      if (e.retryAfterSec) return Math.min(e.retryAfterSec, 6 * 3600) * 1000;
+      return /day|daily|per.?day|quota|günlük|RPD|TPD/i.test(e.message) ? 3600_000 : 60_000;
+    }
+    if (e.status === 401 || e.status === 403) return 3600_000;   // anahtar geçersiz/izin yok
+    if (e.status === 404 || e.status === 400) return 15 * 60_000; // model yok / istek desteklenmiyor
+    return 30_000;                                                // 5xx
+  }
+  return 30_000;                                                  // ağ/zaman aşımı
+}
+const routeCache = new Map<string, { at: number; cfgs: ActiveAiConfig[] }>();
+async function routeFor(tenantId: string, group: AiGroup): Promise<ActiveAiConfig[]> {
+  const k = `${tenantId}:${group}`;
+  const hit = routeCache.get(k);
+  if (hit && Date.now() - hit.at < 30_000) return hit.cfgs;
+  const cfgs = await resolveAiRoute(tenantId, group).catch(() => [] as ActiveAiConfig[]);
+  routeCache.set(k, { at: Date.now(), cfgs });
+  return cfgs;
+}
+/** Yönlendirme ayarı değişince önbelleği boşalt (Entegrasyonlar kaydı). */
+export function clearAiRouteCache(tenantId?: string) {
+  for (const k of [...routeCache.keys()]) if (!tenantId || k.startsWith(tenantId)) routeCache.delete(k);
+  if (!tenantId) cooldown.clear();
+}
+
+/** Metin üretimi. Bütçeli (strict/onUsage) çağrılar verilen modelle; diğerleri tenant yönlendirmesiyle sırayla denenir:
+ *  ücretsiz model kotaya takılırsa/hata verirse otomatik olarak sıradaki modele geçilir, en sonda hesabın aktif modeli. */
 export async function generateText(cfg: ActiveAiConfig, system: string, user: string, maxTokens = 2000, opts?: GenerateOptions): Promise<string> {
+  // Paket kotası: aylık AI istek limiti (maxAiRequestsPerMonth). Tüm AI metin üretimi buradan geçer
+  // (blog/analiz/MSC içerik/worker), tek noktadan zorlanır. Limit tanımsız → sınırsız.
+  if (cfg.tenantId && !opts?.quotaReserved) {
+    const monthlyLimit = await getTenantLimit(cfg.tenantId, "maxAiRequestsPerMonth");
+    if (monthlyLimit != null && (await countAiRequestsThisMonth(cfg.tenantId)) >= monthlyLimit) {
+      throw new Error(`Aylık AI istek kotanız doldu (${monthlyLimit}). Paketinizi yükseltin ya da bir sonraki ayı bekleyin.`);
+    }
+  }
+  const budgeted = !!(opts?.strict || opts?.onUsage);
+  const route = !budgeted && cfg.tenantId ? await routeFor(cfg.tenantId, aiGroupOf(opts?.feature)) : [];
+  const chain = [...route, ...(route.some((r) => r.provider === cfg.provider && r.modelId === cfg.modelId && (r.baseUrl ?? "") === (cfg.baseUrl ?? "")) ? [] : [cfg])]
+    .map((c) => ({ ...c, userId: c.userId ?? cfg.userId, tenantId: c.tenantId ?? cfg.tenantId }));
+  if (chain.length === 1) return generateOnce(chain[0], system, user, maxTokens, opts);
+  const now = Date.now();
+  const ready = chain.filter((c) => (cooldown.get(coolKey(c)) ?? 0) <= now);
+  let last: unknown = null;
+  for (const c of ready.length ? ready : chain) {
+    try { return await generateOnce(c, system, user, maxTokens, opts); }
+    catch (e) { last = e; cooldown.set(coolKey(c), Date.now() + coolFor(e)); }
+  }
+  throw last instanceof Error ? new Error(`Yönlendirmedeki modellerin hiçbiri yanıt vermedi. Son hata: ${last.message}`.slice(0, 500)) : new Error("AI yanıt vermedi.");
+}
+
+async function generateOnce(cfg: ActiveAiConfig, system: string, user: string, maxTokens: number, opts?: GenerateOptions): Promise<string> {
   const feature = opts?.feature;
   const finish = async (text: string, input: unknown, output: unknown, truncated = false): Promise<string> => {
     const valid = typeof input === "number" && typeof output === "number" && Number.isFinite(input) && Number.isFinite(output) && input >= 0 && output >= 0;
@@ -47,22 +122,34 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
     if (opts?.strict && truncated) throw new Error("AI çıktısı token sınırında kesildi; içerik kaydedilmedi.");
     return text.trim();
   };
-  // Paket kotası: aylık AI istek limiti (maxAiRequestsPerMonth). Tüm AI metin üretimi buradan geçer
-  // (blog/analiz/MSC içerik/worker), tek noktadan zorlanır. Limit tanımsız → sınırsız.
-  if (cfg.tenantId && !opts?.quotaReserved) {
-    const monthlyLimit = await getTenantLimit(cfg.tenantId, "maxAiRequestsPerMonth");
-    if (monthlyLimit != null && (await countAiRequestsThisMonth(cfg.tenantId)) >= monthlyLimit) {
-      throw new Error(`Aylık AI istek kotanız doldu (${monthlyLimit}). Paketinizi yükseltin ya da bir sonraki ayı bekleyin.`);
-    }
-  }
   try {
+  if (cfg.provider === "openai_compat") {
+    if (!cfg.baseUrl) throw new Error("Bağlantı adresi tanımsız.");
+    const name = cfg.vendor ?? "AI";
+    const headers: Record<string, string> = { Authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json" };
+    if (cfg.vendor === "openrouter") { headers["HTTP-Referer"] = "https://pivoxml.com"; headers["X-Title"] = "PivoXML"; }
+    const content = opts?.images?.length ? [...opts.images.map(i => ({ type: "image_url", image_url: { url: `data:${i.mimeType};base64,${i.base64}` } })), { type: "text", text: user }] : user;
+    const body = (json: boolean) => JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, temperature: 0.4, messages: [{ role: "system", content: system }, { role: "user", content }], ...(json ? { response_format: { type: "json_object" } } : {}) });
+    const url = `${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+    let res = await callApi(name, url, { method: "POST", headers, body: body(opts?.json !== false) });
+    // Bazı modeller JSON modunu desteklemez → bir kez JSON modu olmadan dene (çıktıdan JSON yine ayıklanır).
+    if (res.status === 400 && opts?.json !== false) {
+      const txt = await res.clone().text().catch(() => "");
+      if (/response_format|json_object|json mode/i.test(txt)) res = await callApi(name, url, { method: "POST", headers, body: body(false) });
+    }
+    if (!res.ok) throw await httpError(name, res);
+    const j = await res.json();
+    // Akıl yürüten modeller (DeepSeek-R1, Qwen…) <think> bloğu döndürebilir → çıktıdan at.
+    const text = String(j.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/gi, "");
+    return await finish(text, j.usage?.prompt_tokens, j.usage?.completion_tokens, j.choices?.[0]?.finish_reason === "length");
+  }
   if (cfg.provider === "anthropic") {
     const res = await callApi("Anthropic", "https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": cfg.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, system, messages: [{ role: "user", content: opts?.images?.length ? [...opts.images.map(i => ({ type: "image", source: { type: "base64", media_type: i.mimeType, data: i.base64 } })), { type: "text", text: user }] : user }] }),
     });
-    if (!res.ok) throw new Error(`Anthropic ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
+    if (!res.ok) throw await httpError("Anthropic", res);
     const j = await res.json();
     return await finish(j.content?.[0]?.text ?? "", j.usage?.input_tokens, j.usage?.output_tokens, j.stop_reason === "max_tokens");
   }
@@ -72,7 +159,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
       headers: { Authorization: `Bearer ${cfg.apiKey}`, "content-type": "application/json" },
       body: JSON.stringify({ model: cfg.modelId, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: opts?.images?.length ? [...opts.images.map(i => ({ type: "image_url", image_url: { url: `data:${i.mimeType};base64,${i.base64}` } })), { type: "text", text: user }] : user }] }),
     });
-    if (!res.ok) throw new Error(`OpenAI ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
+    if (!res.ok) throw await httpError("OpenAI", res);
     const j = await res.json();
     return await finish(j.choices?.[0]?.message?.content ?? "", j.usage?.prompt_tokens, j.usage?.completion_tokens, j.choices?.[0]?.finish_reason === "length");
   }
@@ -92,7 +179,7 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
         generationConfig: { ...(boundedThinking ? { thinkingConfig: { thinkingBudget: thinking } } : {}), maxOutputTokens: opts?.strict ? maxTokens : Math.max(maxTokens, 8192), ...(opts?.json === false ? {} : { responseMimeType: "application/json" }) },
       }),
     });
-    if (!res.ok) throw new Error(`Gemini ${res.status}: ${await res.text().catch(() => "")}`.slice(0, 300));
+    if (!res.ok) throw await httpError("Gemini", res);
     const j = await res.json();
     const um = j.usageMetadata ?? {};
     const parts = (j.candidates?.[0]?.content?.parts ?? []) as { text?: string; thought?: boolean }[];

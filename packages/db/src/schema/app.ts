@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, uuid, text, boolean, integer, numeric, timestamp, index, uniqueIndex, jsonb } from "drizzle-orm/pg-core";
 import { tenants, users } from "./foundation";
 
 export const companyType = pgEnum("company_type", ["sahis", "kurumsal"]);
@@ -77,9 +77,25 @@ export const tenantAiSettings = pgTable("tenant_ai_settings", {
   perplexityKeyEnc: text("perplexity_key_enc"),
   // IndexNow anahtarı — GİZLİ DEĞİL (site kökünde <key>.txt olarak yayınlanır), şifresiz saklanır.
   indexnowKey: text("indexnow_key"),
+  // Görev grubuna göre sıralı model yönlendirmesi (bkz. tenant-ai-connections.ts AiRouting).
+  routing: jsonb("routing").$type<Record<string, { ref: string; model: string }[]>>().notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Ek AI sağlayıcı bağlantıları (OpenAI uyumlu API): OpenRouter / Groq / Cerebras / xAI / DeepSeek / Mistral / OpenCode Zen / özel.
+export const tenantAiConnections = pgTable("tenant_ai_connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  preset: text("preset").notNull(),
+  label: text("label").notNull(),
+  baseUrl: text("base_url").notNull(),
+  apiKeyEnc: text("api_key_enc"),
+  models: jsonb("models").$type<{ id: string; label?: string; inputUsd?: number; outputUsd?: number }[]>().notNull().default([]),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ tenantIdx: index("tenant_ai_connections_tenant_idx").on(t.tenantId) }));
 
 export const aiUsageLogs = pgTable("ai_usage_logs", {
   id: uuid("id").primaryKey().defaultRandom(),

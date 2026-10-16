@@ -4,6 +4,7 @@ import * as schema from "./schema";
 import { encryptSecret, decryptSecret } from "./crypto";
 import type { ActiveAiConfig } from "./settings";
 import type { AiProviderKind } from "./ai";
+import { resolveAiRoute, AI_GROUPS } from "./tenant-ai-connections";
 
 export interface TenantAiSettingsView {
   activeAiModelId: string | null;
@@ -99,9 +100,10 @@ export async function getVisibilityKeysForTenant(tenantId: string): Promise<Visi
   });
 }
 
-/** Tenant'ın seçtiği model (global katalog) + kendi çözülmüş API anahtarı. Eksikse null. */
+/** Tenant'ın seçtiği model (global katalog) + kendi çözülmüş API anahtarı. Yerleşik model/anahtar yoksa yönlendirmedeki
+ *  ilk çalıştırılabilir adım (ör. yalnız ücretsiz Groq bağlantısı olan hesap) döner. Hiçbiri yoksa null. */
 export async function getActiveAiConfigForTenant(tenantId: string, selectedModelId?: string): Promise<ActiveAiConfig | null> {
-  return withTenant(tenantId, async (tx) => {
+  const builtin = await withTenant(tenantId, async (tx) => {
     const [r] = await tx.select().from(schema.tenantAiSettings).where(eq(schema.tenantAiSettings.tenantId, tenantId)).limit(1);
     if (!r) return null;
     const modelId = selectedModelId ?? r.activeAiModelId;
@@ -112,6 +114,12 @@ export async function getActiveAiConfigForTenant(tenantId: string, selectedModel
     const provider = m.provider as AiProviderKind;
     const enc = provider === "openai" ? r.openaiKeyEnc : provider === "gemini" ? r.geminiKeyEnc : r.anthropicKeyEnc;
     if (!enc) return null;
-    return { provider, modelId: m.modelId, apiKey: decryptSecret(enc), tenantId };
+    return { provider, modelId: m.modelId, apiKey: decryptSecret(enc), tenantId } as ActiveAiConfig;
   });
+  if (builtin || selectedModelId) return builtin;
+  for (const g of ["content", ...AI_GROUPS.filter((x) => x !== "content")] as const) {
+    const [first] = await resolveAiRoute(tenantId, g);
+    if (first) return first;
+  }
+  return null;
 }

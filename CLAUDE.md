@@ -208,6 +208,11 @@ Hepsi `0` değilse deploy etme; iş bitene kadar bekle. Kullanıcı veri aktarı
 - Tedarikçi kaynağı bağlama/birleştirme: `linkMscToFeedProduct` (msc.ts), `BulkSupplierLinkDialog`,
   `supplierRefreshFields.ts`. Birleştirmede MANUEL kart kalır, kaynak kart çöpe gider; yalnız `msc_publications` taşınır.
 
+- Ücretsiz/ek AI sağlayıcıları (Entegrasyonlar > Ücretsiz Modeller): OpenAI uyumlu bağlantılar `tenant_ai_connections` (0159, RLS) +
+  `tenant_ai_settings.routing` (grup → sıralı {ref, model}; ref = "builtin:<ai_models.id>" | bağlantı id). `lib/ai/generate.ts`:
+  provider `openai_compat`, bütçesiz çağrılarda rota sırayla denenir (429/5xx → süreç içi bekleme, sıradaki model), en sonda aktif model;
+  strict/onUsage (Pivo Asistan, Growth, Toplu SEO) ROTAYA GİRMEZ. Toplu SEO rotanın ilk modelini plana dondurur (`model.ref`); 0 fiyatlı
+  modelde kota hatası 0 maliyetle kapatılıp ürün bekletilerek tekrar denenir (çağrı anahtarı her denemede tekil). Ön ayarlar `lib/ai/providerPresets.ts`.
 - PivoSEO koruması: sitede PivoSEO Companion (`/wp-json/pivoseo/v1`) varsa pivoxml MEVCUT ürünlerde yalnız Site > Ayarlar >
   PivoSEO Companion'da işaretli alanları yazar (`settings.pivoseo.fields`; tanımsız = hepsi, varsayılan). `lib/channels/pivoseo.ts`
   (`pivoseoAllowedFields` + `restrictForPivoseo`; publishOne/publishCore/seo-sync/inline edit), katalog `pivoseoFields.ts`.

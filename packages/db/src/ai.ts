@@ -65,13 +65,16 @@ export interface LogAiUsageInput {
   modelId: string;
   inputTokens: number;
   outputTokens: number;
+  /** Fiyat (USD / 1M token) biliniyorsa doğrudan; yoksa katalogdan (ai_models) bulunur. */
+  inputUsdPer1m?: number; outputUsdPer1m?: number;
 }
 
 /** Her AI isteğini loglar (başarısız/token'sız dahil); maliyeti modelin 1M token ücretinden hesaplar. */
 export async function logAiUsage(input: LogAiUsageInput, db: Database = getDb()): Promise<void> {
-  const model = await db.query.aiModels.findFirst({ where: eq(schema.aiModels.modelId, input.modelId) });
-  const inRate = model ? Number(model.inputCostPer1m) : 0;
-  const outRate = model ? Number(model.outputCostPer1m) : 0;
+  const known = input.inputUsdPer1m != null && input.outputUsdPer1m != null;
+  const model = known ? null : await db.query.aiModels.findFirst({ where: eq(schema.aiModels.modelId, input.modelId) });
+  const inRate = known ? input.inputUsdPer1m! : model ? Number(model.inputCostPer1m) : 0;
+  const outRate = known ? input.outputUsdPer1m! : model ? Number(model.outputCostPer1m) : 0;
   const cost = (input.inputTokens / 1_000_000) * inRate + (input.outputTokens / 1_000_000) * outRate;
   await db.insert(schema.aiUsageLogs).values({
     userId: input.userId ?? null, tenantId: input.tenantId ?? null,
