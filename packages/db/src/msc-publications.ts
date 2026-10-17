@@ -813,3 +813,13 @@ export async function markPublicationsPendingFields(tenantId: string, mscIds: st
     return ((r as { rows?: unknown[] }).rows ?? (r as unknown as unknown[])).length;
   });
 }
+
+/** Bir kanalda Woo ürün id'sine bağlı yayın (hangi karta bağlı?) — "sitedeki ürünle eşleştir" çakışma kontrolü. */
+export async function findPublicationByWooId(tenantId: string, channelId: string, wooProductId: number): Promise<{ id: string; mscId: string; mscName: string | null } | null> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.mscPublications, m = schema.masterStockCards;
+    const [row] = await tx.select({ id: p.id, mscId: p.mscId, mscName: m.name }).from(p).leftJoin(m, eq(m.id, p.mscId))
+      .where(and(eq(p.channelId, channelId), eq(p.wooProductId, wooProductId))).limit(1);
+    return row ?? null;
+  });
+}

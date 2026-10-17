@@ -18,6 +18,7 @@ import {
   saveWooCategory, saveWooBrand, saveWooAttribute, saveWooAttributeTerm,
   type WooCat, type WooBrand, type WooTaxClassRow, type WooAttr, type WooTermRow,
 } from "../channels/[id]/taxonomyActions";
+import { PublishFailuresModal } from "../msc/PublishFailuresModal";
 import { bulkPublishManual } from "../msc/actions";
 import { bulkUnpublishFromChannel, type PublishAttribute } from "../msc/[id]/publishActions";
 import { BulkPublishProgressPanel } from "./BulkPublishProgressPanel";
@@ -96,6 +97,8 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
     };
   };
   const [result, setResult] = useState<{ published: number; failed: number; failures?: { id: string; reason: string }[] } | null>(null);
+  const [failCtx, setFailCtx] = useState<{ channelId: string; opts: Parameters<typeof bulkPublishManual>[3] } | null>(null);
+  const [failOpen, setFailOpen] = useState(false);
 
   // Site seçilince taksonomiyi (kategori/marka/vergi/nitelik) çek. cancelled bayrağı: hızlı site
   // değişiminde önceki sitenin GEÇ dönen yanıtı yeni sitenin verisini EZMESİN (out-of-order yarışı).
@@ -142,7 +145,7 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
       if (!r.ok) { toast.error(r.error || "Yayın başarısız."); return; }
       setResult({ published: r.published, failed: r.failed, failures: r.failures });
       if (r.failed === 0) toast.success(`${r.published} ürün yayınlandı.`);
-      else toast.warning(`${r.published} yayınlandı, ${r.failed} başarısız.`);
+      else { toast.warning(`${r.published} yayınlandı, ${r.failed} yayınlanamadı — nedenleri ve çözümleri açılan pencerede.`); setFailCtx({ channelId: pubTarget, opts }); setFailOpen(true); }
       onPublished();
     } catch (e) {
       toast.error((e as Error).message || "Beklenmeyen hata.");
@@ -242,7 +245,7 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
                 <p className="font-medium text-emerald-600">{result.published} ürün yayınlandı</p>
                 {result.failed > 0 && (
                   <details className="mt-1">
-                    <summary className="cursor-pointer text-red-600">{result.failed} başarısız — sebepler</summary>
+                    <summary className="cursor-pointer text-red-600">{result.failed} başarısız — sebepler{failCtx && <button type="button" className="ml-2 text-xs font-medium text-[var(--link)] hover:underline" onClick={(e) => { e.preventDefault(); setFailOpen(true); }}>Çöz</button>}</summary>
                     <ul className="mt-1 max-h-32 space-y-0.5 overflow-auto text-xs text-muted-foreground">
                       {result.failures?.slice(0, 30).map((f, i) => <li key={i}>• {f.reason}</li>)}
                     </ul>
@@ -295,6 +298,11 @@ export function PublishPanel({ selIds, targets, onPublished, onTargetChange }: {
       <Modal open={smartOpen} onClose={() => { if (!publishing) { setSmartOpen(false); setSmartBg(false); } }} title={smartBg ? "Toplu yayın — oluşacak kategoriler, önizle & onayla" : "Oluşacak kategoriler — önizle, düzenle, yayınla"} className="max-w-4xl">
         {smartOpen && <SmartPublishPlan channelId={pubTarget} selIds={smartBg ? bulkIds : selIds} siteCats={cats} opts={smartOpts()} background={smartBg} onDone={onPublished} onQueued={() => setProgressNonce((n) => n + 1)} />}
       </Modal>
+      {failOpen && failCtx && result?.failures?.length ? (
+        <PublishFailuresModal channelId={failCtx.channelId} channelName={targets.find((t) => t.id === failCtx.channelId)?.name} published={result.published} failures={result.failures}
+          onRetry={async (ids) => { const r = await bulkPublishManual(ids, failCtx.channelId, undefined, failCtx.opts); return { published: r.published, failed: r.failed, failures: r.failures }; }}
+          onClose={() => setFailOpen(false)} onChanged={onPublished} />
+      ) : null}
     </div>
   );
 }

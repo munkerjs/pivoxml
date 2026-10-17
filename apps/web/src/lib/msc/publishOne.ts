@@ -24,7 +24,14 @@ import type { PublishSettings } from "./publishTypes";
 
 export async function errMsg(res: Response): Promise<string> {
   let m = `HTTP ${res.status}`;
-  try { const j = await res.json(); if (j?.message) m = String(j.message); } catch { /* */ }
+  try {
+    const j = await res.json();
+    if (j?.message) m = String(j.message);
+    // WooCommerce SKU çakışmasında hangi kaydın SKU'yu tuttuğunu söyler (resource_id) → teşhis/onarım için mesaja ekle.
+    const rid = j?.data?.resource_id;
+    if (rid != null && String(rid) !== "0" && /^\d+$/.test(String(rid))) m += ` [kayıt #${rid}]`;
+    if (j?.code && !m.includes(String(j.code))) m += ` (${j.code})`;
+  } catch { /* */ }
   return m;
 }
 

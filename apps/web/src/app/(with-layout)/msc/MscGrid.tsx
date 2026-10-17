@@ -6,6 +6,7 @@ import { BulkSupplierLinkDialog } from "./BulkSupplierLinkDialog";
 import { MscFieldEditModal } from "./MscFieldEditModal";
 import { TempChangesButton } from "./TempChangesModal";
 import { SupplierSuggestionsButton } from "./SupplierSuggestions";
+import { PublishFailuresModal } from "./PublishFailuresModal";
 import { parseTrNumber } from "@/lib/trNumber";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -163,6 +164,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [selIds, setSelIds] = useState<string[]>([]);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
   const [supplierLinkOpen, setSupplierLinkOpen] = useState(false);
+  const [pubFailures, setPubFailures] = useState<{ channelId: string; channelName?: string; published: number; failures: { id: string; reason: string }[]; opts: Parameters<typeof bulkPublishManual>[3] } | null>(null);
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
   const [pubTarget, setPubTarget] = useState("");
@@ -218,7 +220,14 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         ...(pubFeatured ? { featured: true } : {}),
       };
       const r = await bulkPublishManual(selIds, pubTarget, undefined, opts);
-      if (r.ok) { toast.success(`${r.published} ürün yayınlandı${r.failed ? `, ${r.failed} başarısız` : ""}`); setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1); }
+      if (r.ok) {
+        if (r.failed) {
+          toast.warning(`${r.published} ürün yayınlandı, ${r.failed} ürün yayınlanamadı — nedenleri ve çözümleri açılan pencerede.`);
+          // Aynı ayarlarla tekrar deneme/çözüm için yayın bağlamını sakla.
+          setPubFailures({ channelId: pubTarget, channelName: targets.find((t) => t.id === pubTarget)?.name, published: r.published, failures: r.failures ?? [], opts });
+        } else toast.success(`${r.published} ürün yayınlandı`);
+        setPubOpen(false); setSelIds([]); setReloadKey((k) => k + 1);
+      }
       else toast.error(r.error ?? "Yayınlanamadı");
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
     finally { setBulkBusy(false); }
@@ -599,6 +608,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       </div>
     )}
     {removeIds && <BulkRemoveDialog ids={removeIds} onClose={() => setRemoveIds(null)} onChanged={() => { setSelIds([]); setReloadKey(k => k + 1); }} />}
+    {pubFailures && (
+      <PublishFailuresModal channelId={pubFailures.channelId} channelName={pubFailures.channelName} published={pubFailures.published} failures={pubFailures.failures}
+        onRetry={async (ids) => { const r = await bulkPublishManual(ids, pubFailures.channelId, undefined, pubFailures.opts); return { published: r.published, failed: r.failed, failures: r.failures }; }}
+        onClose={() => setPubFailures(null)} onChanged={() => setReloadKey((k) => k + 1)} />
+    )}
     {supplierLinkOpen && <BulkSupplierLinkDialog ids={selIds} onClose={() => setSupplierLinkOpen(false)} onChanged={() => { setSelIds([]); setReloadKey((key) => key + 1); }} />}
     <DataGrid<MscRow>
       columns={columns}
