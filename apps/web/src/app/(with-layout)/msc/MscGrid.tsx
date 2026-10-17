@@ -8,6 +8,7 @@ import { TempChangesButton } from "./TempChangesModal";
 import { SupplierSuggestionsButton } from "./SupplierSuggestions";
 import { PublishFailuresModal } from "./PublishFailuresModal";
 import { SeoCell } from "./SeoCell";
+import { BulkAiFillModal } from "./BulkAiFillModal";
 import { parseTrNumber } from "@/lib/trNumber";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -27,7 +28,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X, Link2 } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X, Link2, Sparkles } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
 import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
@@ -165,6 +166,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [selIds, setSelIds] = useState<string[]>([]);
   const [removeIds, setRemoveIds] = useState<string[] | null>(null);
   const [supplierLinkOpen, setSupplierLinkOpen] = useState(false);
+  const [aiFillIds, setAiFillIds] = useState<string[] | null>(null);
   const [pubFailures, setPubFailures] = useState<{ channelId: string; channelName?: string; published: number; failures: { id: string; reason: string }[]; opts: Parameters<typeof bulkPublishManual>[3] } | null>(null);
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
@@ -569,6 +571,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <span className="text-sm font-medium"><span className="tabular-nums text-primary">{selIds.length.toLocaleString("tr-TR")}</span> ürün seçildi</span>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setAiFillIds([...selIds])}><Sparkles className="size-4 text-[var(--brand)]" /> AI ile Doldur ({selIds.length})</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkUpdateFromSite}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Siteden Güncelle</Button>
           <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkDelete}><Trash2 className="size-4" /> Toplu Sil ({selIds.length})</Button>
           <Button size="sm" variant="outline" className="text-destructive" disabled={bulkBusy} onClick={runBulkSiteDelete}><Trash2 className="size-4" /> Siteden Direkt Sil ({selIds.length})</Button>
@@ -592,6 +595,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
           {eff.noSupplierSource && <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setSupplierLinkOpen(true)}><Link2 className="size-4" /> Toplu Tedarikçiye Bağla ({selIds.length})</Button>}
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setAiFillIds([...selIds])}><Sparkles className="size-4 text-[var(--brand)]" /> AI ile Doldur ({selIds.length})</Button>
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Yayınla ({selIds.length})</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={runBulkRevert}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />} Havuza Geri Gönder ({selIds.length})</Button>
         </div>
@@ -603,12 +607,14 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => { setSelIds([]); setReloadKey((k) => k + 1); }}>Seçimi Temizle</Button>
           {eff.noSupplierSource && <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setSupplierLinkOpen(true)}><Link2 className="size-4" /> Toplu Tedarikçiye Bağla ({selIds.length})</Button>}
+          <Button size="sm" variant="outline" disabled={bulkBusy} onClick={() => setAiFillIds([...selIds])}><Sparkles className="size-4 text-[var(--brand)]" /> AI ile Doldur ({selIds.length})</Button>
           <Button size="sm" variant="outline" disabled={bulkBusy} onClick={openBulkFields}><Pencil className="size-4" /> Toplu Alan Düzenle ({selIds.length})</Button>
           <Button size="sm" disabled={bulkBusy} onClick={openBulkPublish}><Send className="size-4" /> Toplu Kanala Ekle ({selIds.length})</Button>
           <Button size="sm" variant="destructive" disabled={bulkBusy} onClick={() => setRemoveIds([...selIds])}><Trash2 className="size-4" /> Yayından Kaldır ({selIds.length})</Button>
         </div>
       </div>
     )}
+    {aiFillIds && <BulkAiFillModal ids={aiFillIds} onClose={() => setAiFillIds(null)} onDone={() => setReloadKey((k) => k + 1)} />}
     {removeIds && <BulkRemoveDialog ids={removeIds} onClose={() => setRemoveIds(null)} onChanged={() => { setSelIds([]); setReloadKey(k => k + 1); }} />}
     {pubFailures && (
       <PublishFailuresModal channelId={pubFailures.channelId} channelName={pubFailures.channelName} published={pubFailures.published} failures={pubFailures.failures}

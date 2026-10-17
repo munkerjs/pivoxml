@@ -40,7 +40,7 @@ const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(toStr).filter(Bo
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 /** Ürünü AI ile analiz eder ve yapılandırılmış sonucu döndürür. */
-export async function runProductAnalysis(cfg: ActiveAiConfig, p: AnalyzeInput): Promise<AnalysisResult> {
+export async function runProductAnalysis(cfg: ActiveAiConfig, p: AnalyzeInput, opts?: { freeOnly?: boolean }): Promise<AnalysisResult> {
   const user = [
     `Ürün adı: ${p.name}`,
     p.brand ? `Marka: ${p.brand}` : "",
@@ -51,7 +51,7 @@ export async function runProductAnalysis(cfg: ActiveAiConfig, p: AnalyzeInput): 
     "Bu ürün için yukarıdaki şemaya uygun kapsamlı analizi üret.",
   ].filter(Boolean).join("\n");
 
-  const raw = await generateText(cfg, SYSTEM, user, 4000, { feature: "product-analysis" });
+  const raw = await generateText(cfg, SYSTEM, user, 4000, { feature: "product-analysis", freeOnly: opts?.freeOnly });
   const r = extractJson<Partial<AnalysisResult>>(raw);
   const forecast = Array.isArray(r.salesForecast)
     ? r.salesForecast.map((x) => ({ period: str((x as { period?: unknown })?.period), note: str((x as { note?: unknown })?.note) })).filter((x) => x.period || x.note)

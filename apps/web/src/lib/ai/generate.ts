@@ -45,6 +45,12 @@ export interface GenerateOptions {
   /** Yalnız atomik SEO çağrı rezervasyonundan sonra; eski sayım kontrolünü iki kez uygulama. */
   quotaReserved?: boolean;
   onUsage?: (usage: AiUsage) => Promise<void>;
+  /** Yalnız ücretsiz (0 fiyatlı) rota modelleri: hepsi kotadaysa ücretli modele GEÇMEZ, AiFreeExhaustedError atar. */
+  freeOnly?: boolean;
+}
+/** freeOnly çağrıda kullanılabilir ücretsiz model kalmadı (kota/hata beklemesi) — retryAfterMs sonra tekrar denenebilir. */
+export class AiFreeExhaustedError extends Error {
+  constructor(public retryAfterMs: number, message = "Ücretsiz modellerin kotası şu an dolu.") { super(message); }
 }
 /** Görev grubu: yönlendirme (Entegrasyonlar > Ücretsiz Modeller) özellik adına göre bu gruplardan birini kullanır. */
 export function aiGroupOf(feature?: string | null): AiGroup {
@@ -98,15 +104,28 @@ export async function generateText(cfg: ActiveAiConfig, system: string, user: st
   }
   const budgeted = !!(opts?.strict || opts?.onUsage);
   const route = !budgeted && cfg.tenantId ? await routeFor(cfg.tenantId, aiGroupOf(opts?.feature)) : [];
-  const chain = [...route, ...(route.some((r) => r.provider === cfg.provider && r.modelId === cfg.modelId && (r.baseUrl ?? "") === (cfg.baseUrl ?? "")) ? [] : [cfg])]
+  const isFree = (c: ActiveAiConfig) => c.inputUsd === 0 && c.outputUsd === 0;
+  let chain = [...route, ...(route.some((r) => r.provider === cfg.provider && r.modelId === cfg.modelId && (r.baseUrl ?? "") === (cfg.baseUrl ?? "")) ? [] : [cfg])]
     .map((c) => ({ ...c, userId: c.userId ?? cfg.userId, tenantId: c.tenantId ?? cfg.tenantId }));
-  if (chain.length === 1) return generateOnce(chain[0], system, user, maxTokens, opts);
+  if (opts?.freeOnly) {
+    chain = chain.filter(isFree);
+    if (!chain.length) throw new AiFreeExhaustedError(0, "Ücretsiz model tanımlı değil. Entegrasyonlar > Ücretsiz Modeller'den bir sağlayıcı bağlayın.");
+    const t = Date.now();
+    const readyFree = chain.filter((c) => (cooldown.get(coolKey(c)) ?? 0) <= t);
+    if (!readyFree.length) throw new AiFreeExhaustedError(Math.max(5_000, Math.min(...chain.map((c) => (cooldown.get(coolKey(c)) ?? t) - t))));
+    chain = readyFree;
+  }
+  if (chain.length === 1 && !opts?.freeOnly) return generateOnce(chain[0], system, user, maxTokens, opts);
   const now = Date.now();
-  const ready = chain.filter((c) => (cooldown.get(coolKey(c)) ?? 0) <= now);
+  const ready = opts?.freeOnly ? chain : chain.filter((c) => (cooldown.get(coolKey(c)) ?? 0) <= now);
   let last: unknown = null;
   for (const c of ready.length ? ready : chain) {
     try { return await generateOnce(c, system, user, maxTokens, opts); }
     catch (e) { last = e; cooldown.set(coolKey(c), Date.now() + coolFor(e)); }
+  }
+  if (opts?.freeOnly) {
+    const t = Date.now();
+    throw new AiFreeExhaustedError(Math.max(5_000, Math.min(...chain.map((c) => (cooldown.get(coolKey(c)) ?? t) - t))), `Ücretsiz modeller şu an yanıt vermiyor (${last instanceof Error ? last.message.slice(0, 160) : "kota"}).`);
   }
   throw last instanceof Error ? new Error(`Yönlendirmedeki modellerin hiçbiri yanıt vermedi. Son hata: ${last.message}`.slice(0, 500)) : new Error("AI yanıt vermedi.");
 }

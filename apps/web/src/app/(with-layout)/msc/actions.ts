@@ -7,7 +7,7 @@ import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
 import { enqueueManualSync } from "@/lib/manualSync/queue";
-import { generateText, extractJson } from "@/lib/ai/generate";
+import { generateText, extractJson, AiFreeExhaustedError } from "@/lib/ai/generate";
 import { runProductAnalysis } from "@/lib/ai/productAnalysis";
 import { resyncPublishedFull, publishToChannel, siteTrashMscPublications, siteRestoreMscPublications, type PublishSettings, type PublishAttribute } from "./[id]/publishActions";
 import { updateMscFromSite } from "../channels/[id]/reconcileActions";
@@ -208,6 +208,10 @@ export interface AiFillOptions {
   internalLinks?: { name: string; url: string }[];
   estimateDimensions?: boolean;
   persist?: boolean; // true → üretilen içeriği MSC'ye kaydet + yayındaki sitelere gönder ("Bu strateji ile üret")
+  /** Daha önce AI ile doldurulmuş üründe girdi olarak AI metni değil tedarikçinin ORİJİNAL verisi (feed ürünü) kullanılır. */
+  useSourceData?: boolean;
+  /** Yalnız ücretsiz rota modelleri; kota doluysa ücretli modele geçmez (toplu işlem). */
+  freeOnly?: boolean;
 }
 
 const AI_SYSTEM = `Sen, e-ticaret için Türkçe içerik üreten uzman bir kıdemli içerik yazarısın. Görevin, verilen ürün için satışa dönük, doğru ve özgün metinler yazmak.
@@ -226,7 +230,7 @@ KURALLAR:
 "dimensions": Ürünün TİPİK fiziksel ölçülerini biliyorsan tahmini olarak doldur (yalnızca sayı, birim yazma); emin değilsen ilgili alanı BOŞ string bırak — asla uydurma.`;
 
 /** AI ile açıklama + SEO üretir. useAnalysis=true ise önce ürün analizini (yoksa üretip kaydeder) strateji olarak kullanır. */
-export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOptions): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; synced?: number; error?: string }> {
+export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOptions): Promise<{ ok: boolean; content?: MscAiContent; usedAnalysis?: boolean; synced?: number; error?: string; retryAfterMs?: number; model?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
   const msc = await getMasterStockCard(tid, id);
@@ -234,6 +238,12 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
   const cfg = await getActiveAiConfigForTenant(tid);
   if (!cfg) return { ok: false, error: "Aktif AI modeli/anahtarı tanımlı değil. Araçlar → Entegrasyonlar." };
 
+  // Yeniden doldurmada AI'ın önceki metnini değil tedarikçinin orijinal açıklamasını girdi al (yoksa kartın mevcut metni).
+  let srcShort = msc.shortDescription, srcLong = msc.longDescription;
+  if (opts?.useSourceData && msc.sourceFeedProductId) {
+    const fp = await getFeedProduct(tid, msc.sourceFeedProductId).catch(() => null);
+    if (fp) { srcShort = fp.shortDescription ?? srcShort; srcLong = fp.description ?? srcLong; }
+  }
   // HTML'i temizle + fazla boşlukları sadeleştir + kırp (uzun açıklamada teknik detay çok olabilir).
   const strip = (s: string, n: number) => s.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
   const ctx = [
@@ -243,10 +253,10 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
     msc.sku ? `Stok kodu: ${msc.sku}` : "",
     msc.barcode ? `Barkod: ${msc.barcode}` : "",
     msc.modelNo ? `Model/MPN: ${msc.modelNo}` : "",
-    msc.shortDescription ? `Mevcut kısa açıklama (referans): ${strip(msc.shortDescription, 600)}` : "",
+    srcShort ? `Mevcut kısa açıklama (referans): ${strip(srcShort, 600)}` : "",
     // Uzun açıklama = tedarikçinin girdiği metin; genelde teknik özellikler/ölçüler burada olur. AI gerçek
     // özellikleri BURADAN alsın (birebir kopyalamadan yeniden yazsın); uydurma engeli sistem prompt'unda.
-    msc.longDescription ? `Tedarikçi açıklaması / mevcut uzun açıklama (TEKNİK DETAYLAR burada olabilir — ürünün gerçek özelliklerini buradan çıkar, birebir kopyalama, kendi cümlelerinle yeniden yaz): ${strip(msc.longDescription, 3000)}` : "",
+    srcLong ? `Tedarikçi açıklaması / mevcut uzun açıklama (TEKNİK DETAYLAR burada olabilir — ürünün gerçek özelliklerini buradan çıkar, birebir kopyalama, kendi cümlelerinle yeniden yaz): ${strip(srcLong, 3000)}` : "",
   ].filter(Boolean).join("\n");
 
   // İstenirse: ürün analizini strateji olarak ekle (yoksa üret + kaydet → sonraki üretimlerde ortak kullanılır).
@@ -255,7 +265,7 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
     if (useAnalysis) {
       let a = await getAnalysisForMsc(tid, id, msc.sourceFeedProductId ?? null);
       if (!a) {
-        const result = await runProductAnalysis(cfg, { name: msc.name, brand: msc.brand, category: msc.category, description: msc.longDescription ?? msc.shortDescription, sku: msc.sku });
+        const result = await runProductAnalysis(cfg, { name: msc.name, brand: msc.brand, category: msc.category, description: srcLong ?? srcShort, sku: msc.sku }, { freeOnly: opts?.freeOnly });
         await saveAnalysis(tid, { mscId: id, feedProductId: msc.sourceFeedProductId ?? null, result, model: cfg.modelId });
         a = { result } as Awaited<ReturnType<typeof getAnalysisForMsc>>;
       }
@@ -282,7 +292,7 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
     : "";
 
   try {
-    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}${extraBlock}${linkBlock}`, useAnalysis ? 3600 : 2800, { feature: "product-content" });
+    const raw = await generateText(cfg, AI_SYSTEM, `Aşağıdaki ürün için içerikleri üret:\n\n${ctx}${strategy}${extraBlock}${linkBlock}`, useAnalysis ? 3600 : 2800, { feature: "product-content", freeOnly: opts?.freeOnly });
     const c = extractJson<Partial<MscAiContent> & { dimensions?: { weight?: string; en?: string; boy?: string; yukseklik?: string } }>(raw);
     const dim = c.dimensions ?? {};
     const content: MscAiContent = {
@@ -306,6 +316,7 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
     }
     return { ok: true, usedAnalysis: useAnalysis, content, synced };
   } catch (e) {
+    if (e instanceof AiFreeExhaustedError) return { ok: false, retryAfterMs: e.retryAfterMs, error: e.message };
     return { ok: false, error: "AI içerik üretilemedi: " + (e as Error).message };
   }
 }

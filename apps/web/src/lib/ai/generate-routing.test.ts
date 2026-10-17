@@ -84,3 +84,17 @@ it("kayıtlı sıra yokken otomatik sıra: ücretsizler önce, sağlayıcı önc
   ];
   expect(implicitRoute(conns)).toEqual([{ ref: "o", model: "flash" }, { ref: "o", model: "lite" }, { ref: "g", model: "gpt-oss" }, { ref: "x", model: "deepseek-chat" }]);
 });
+
+it("freeOnly: ücretsizler kotadaysa ücretli modele GEÇMEZ, bekleme süresiyle AiFreeExhaustedError atar", async () => {
+  const { AiFreeExhaustedError } = await import("./generate");
+  db.route.mockResolvedValue([free("m1", "groq")]);
+  const urls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => { urls.push(url); return new Response("rate", { status: 429, headers: { "retry-after": "40" } }); }));
+  await expect(generateText(paid, "s", "u", 50, { feature: "product-content", freeOnly: true })).rejects.toBeInstanceOf(AiFreeExhaustedError);
+  expect(urls.some((u) => u.includes("api.openai.com"))).toBe(false);
+  // Bekleme süresince tekrar çağrı istek atmadan hemen bekleme bildirir.
+  const e = await generateText(paid, "s", "u", 50, { feature: "product-content", freeOnly: true }).catch((x) => x);
+  expect(e).toBeInstanceOf(AiFreeExhaustedError);
+  expect((e as InstanceType<typeof AiFreeExhaustedError>).retryAfterMs).toBeGreaterThan(30_000);
+  expect(urls.length).toBe(1);
+});
