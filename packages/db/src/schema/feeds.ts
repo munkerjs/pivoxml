@@ -307,6 +307,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   sefUrl: text("sef_url"),
   // Kilitli alanlar (senkron bunları güncellemez)
   lockedFields: jsonb("locked_fields").$type<string[]>().notNull().default([]),
+  /** Son "AI ile Doldur" (içerik + SEO) zamanı; null = hiç AI ile doldurulmadı. */
+  aiFilledAt: timestamp("ai_filled_at", { withTimezone: true }),
   customValues: jsonb("custom_values").$type<Record<string, string>>().notNull().default({}),
   // Dönüşüm: adet-paketi teklifi (eklenti _vst_bundle ile aynı şekil; plugin'li sitelere REST ile push).
   bundle: jsonb("bundle").$type<{ enabled: boolean; heading: string; tiers: { qty: number; discType: "pct" | "fixed"; discVal: number; badge: string; gift: number }[] }>(),

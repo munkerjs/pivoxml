@@ -3,9 +3,9 @@ import * as cron from "cron-parser";
 import {
   listScrapeTargets, createScrapeTarget, updateScrapeTarget, deleteScrapeTarget,
   listRepricingRules, createRepricingRule, updateRepricingRule, deleteRepricingRule, clearOrphanReprices, listScrapeEvents, deleteScrapeEvents, clearScrapeEvents, getBrandCategoryFacets,
-  listCompetitorLinksForTenant, getMasterStockCard, searchMscBySku, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
+  listCompetitorLinksForTenant, getMasterStockCard, searchProducts as searchCatalog, type ProductSearchHit, addCompetitorLink, deleteCompetitorLink, updateCompetitorLink,
   getTenantLimit, countTrackedProducts, isMscTracked, listRecentObservations, listMscsByIdsOrSkus, getScrapeTarget,
-  type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets, type MscSkuHit,
+  type ScrapeTargetRow, type ScrapeTargetInput, type RepricingRuleRow, type RepricingRuleInput, type ScrapeEventRow, type BrandCategoryFacets,
 } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import { enqueueScrape } from "@/lib/scraper/queue";
@@ -78,10 +78,10 @@ export async function fixOrphanReprices(): Promise<{ ok: boolean; reverted?: num
 }
 export async function getScopeFacets(): Promise<BrandCategoryFacets> { const t = await currentTenantId(); return t ? getBrandCategoryFacets(t) : { brands: [], categories: [] }; }
 
-/** Takip ekranından ürün arama (isim/SKU) — rakip link eklerken ürün seçmek için. */
-export async function searchProducts(q: string): Promise<MscSkuHit[]> {
+/** Rakip linki eklerken ürün arama: ad / SKU / barkod / model / marka — görsel, barkod, stok, satış fiyatıyla. */
+export async function searchProducts(q: string): Promise<ProductSearchHit[]> {
   const t = await currentTenantId();
-  return t && q.trim().length >= 2 ? searchMscBySku(t, q.trim(), 15) : [];
+  return t && q.trim().length >= 2 ? (await searchCatalog(t, q.trim(), { limit: 12 })).rows : [];
 }
 /** Takip ekranından rakip link ekle. mscId null → bize ait olmayan ürün (title zorunlu, sadece takip). */
 export async function addTrackingLink(mscId: string | null, title: string | null, targetId: string, url: string): Promise<{ ok: boolean; error?: string }> {

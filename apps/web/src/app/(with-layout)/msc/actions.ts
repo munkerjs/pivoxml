@@ -299,7 +299,7 @@ export async function mscAiFill(id: string, useAnalysis = false, opts?: AiFillOp
       await updateMasterStockCard(tid, id, {
         shortDescription: content.shortDescription || null, longDescription: content.longDescription || null,
         metaTitle: content.metaTitle || null, metaDescription: content.metaDescription || null,
-        metaKeywords: content.metaKeywords, sefUrl: content.sefUrl || null, lockedFields: locked,
+        metaKeywords: content.metaKeywords, sefUrl: content.sefUrl || null, lockedFields: locked, aiFilledAt: new Date(),
       });
       const sync = await resyncPublishedFull(id);
       synced = sync.updated;

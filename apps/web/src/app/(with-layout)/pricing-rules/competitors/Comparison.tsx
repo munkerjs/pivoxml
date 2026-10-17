@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bot, Boxes, ChevronDown, ChevronRight, ExternalLink, Gavel, Loader2, PackageX, Pencil, Plus, Search, Trash2,
 } from "lucide-react";
-import type { MscSkuHit } from "@velocity/db";
+import type { ProductSearchHit } from "@velocity/db";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -351,13 +351,14 @@ function EditLinkForm({ row, onDone }: { row: LinkCtx; onDone: () => void }) {
   );
 }
 
-/** Ürün ara (ya da bize ait olmayanı adla izle) + rakip site + ürün sayfası adresi. `preset` → ürün seçili gelir. */
+/** Ürün ara (görsel, SKU, barkod, stok, fiyatla) + rakip ürün sayfası + rakip site. Kataloğda olmayan ürün de adla izlenebilir
+ *  (otomatik fiyatlama yalnız kataloğdaki ürünlerde mümkün — fiyatı bizde olmayan ürün fiyatlanamaz). `preset` → ürün seçili gelir. */
+type Picked = { id: string | null; name: string; sku?: string | null; barcode?: string | null; image?: string | null; stock?: number; salePrice?: number; publishedCount?: number; brand?: string | null };
 function AddLinkForm({ onDone, preset }: { onDone: () => void; preset?: { mscId: string; name: string } }) {
   const [q, setQ] = React.useState("");
-  const [hits, setHits] = React.useState<MscSkuHit[]>([]);
-  const [picked, setPicked] = React.useState<{ id: string; name: string; sku?: string } | null>(preset ? { id: preset.mscId, name: preset.name } : null);
-  const [notOurs, setNotOurs] = React.useState(false);
-  const [title, setTitle] = React.useState("");
+  const [hits, setHits] = React.useState<ProductSearchHit[] | null>(null);
+  const [searching, setSearching] = React.useState(false);
+  const [picked, setPicked] = React.useState<Picked | null>(preset ? { id: preset.mscId, name: preset.name } : null);
   const [targets, setTargets] = React.useState<{ id: string; name: string; baseUrl: string | null }[]>([]);
   const [targetId, setTargetId] = React.useState("");
   const [url, setUrl] = React.useState("");
@@ -365,10 +366,11 @@ function AddLinkForm({ onDone, preset }: { onDone: () => void; preset?: { mscId:
 
   React.useEffect(() => { getTargets().then((ts) => setTargets(ts.map((t) => ({ id: t.id, name: t.name, baseUrl: t.baseUrl })))); }, []);
   React.useEffect(() => {
-    if (notOurs || picked || q.trim().length < 2) { setHits([]); return; }
-    const id = setTimeout(() => { searchProducts(q).then(setHits); }, 250);
+    if (picked || q.trim().length < 2) { setHits(null); return; }
+    setSearching(true);
+    const id = setTimeout(() => { searchProducts(q).then((h) => { setHits(h); setSearching(false); }); }, 250);
     return () => clearTimeout(id);
-  }, [q, picked, notOurs]);
+  }, [q, picked]);
   // Adres yapıştırılınca alan adından rakip siteyi otomatik seç.
   React.useEffect(() => {
     if (targetId || !url) return;
@@ -376,50 +378,60 @@ function AddLinkForm({ onDone, preset }: { onDone: () => void; preset?: { mscId:
   }, [url, targets, targetId]);
 
   const save = async () => {
-    if (!notOurs && !picked) { toast.error("Ürün seçin ya da “bize ait değil”i işaretleyin."); return; }
-    if (notOurs && !title.trim()) { toast.error("Takip adı girin."); return; }
-    if (!targetId) { toast.error("Rakip site seçin."); return; }
+    if (!picked) { toast.error("Takip edilecek ürünü seçin."); return; }
     if (!url.trim()) { toast.error("Rakip ürün sayfasının adresini girin."); return; }
+    if (!targetId) { toast.error("Rakip site seçin."); return; }
     setSaving(true);
-    const r = await addTrackingLink(notOurs ? null : picked!.id, notOurs ? title.trim() : null, targetId, url);
+    const r = await addTrackingLink(picked.id, picked.id ? null : picked.name.trim(), targetId, url);
     setSaving(false);
     if (r.ok) { toast.success("Rakip linki eklendi — bir sonraki çekimde fiyatı okunur."); onDone(); } else toast.error(r.error ?? "Eklenemedi");
   };
 
   return (
-    <div className="space-y-3">
-      {!preset && (
-        <label className="flex items-center gap-2 rounded-lg border bg-muted/20 p-2.5 text-sm">
-          <input type="checkbox" checked={notOurs} onChange={(e) => { setNotOurs(e.target.checked); setPicked(null); }} className="size-4" />
-          <span>Bu ürün <strong>bize ait değil</strong> — yalnız rakip fiyatını izle.</span>
-        </label>
-      )}
-      {notOurs ? (
-        <div className="space-y-1.5"><Label>Takip adı</Label><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ör. Rakip XYZ kalem seti" autoFocus /></div>
-      ) : (
-        <div className="space-y-1.5">
-          <Label>Ürününüz</Label>
-          {picked ? (
-            <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-sm">
-              <span className="truncate"><strong>{picked.name}</strong>{picked.sku && <span className="ml-1 font-mono text-xs text-muted-foreground">· {picked.sku}</span>}</span>
-              {!preset && <button type="button" onClick={() => { setPicked(null); setQ(""); }} className="text-xs text-[var(--link)] hover:underline">değiştir</button>}
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label>Takip edilecek ürün</Label>
+        {picked ? (
+          <div className="flex items-center gap-3 rounded-lg border bg-muted/20 p-2.5">
+            <Thumb src={picked.image} />
+            <div className="min-w-0 flex-1">
+              <div className="line-clamp-1 text-sm font-semibold">{picked.name}</div>
+              {picked.id ? <ProductMeta p={picked} /> : <div className="text-[11px] text-[var(--sev-warning-fg)]">Kataloğunuzda yok — yalnız rakip fiyatı izlenir, otomatik fiyatlama yapılamaz.</div>}
             </div>
-          ) : (
-            <>
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı ya da SKU (en az 2 harf)…" autoFocus />
-              {hits.length > 0 && (
-                <div className="max-h-48 overflow-y-auto rounded-md border">
-                  {hits.map((h) => (
-                    <button type="button" key={h.id} onClick={() => { setPicked(h); setHits([]); }} className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent">
-                      <span className="truncate">{h.name}</span><span className="shrink-0 font-mono text-xs text-muted-foreground">{h.sku}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+            {!preset && <button type="button" onClick={() => { setPicked(null); }} className="shrink-0 text-xs text-[var(--link)] hover:underline">değiştir</button>}
+          </div>
+        ) : (
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ürün adı, SKU, barkod, model ya da marka…" className="pl-8" autoFocus />
+              {searching && <Loader2 className="absolute top-1/2 right-2.5 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+            </div>
+            {hits && (
+              <div className="max-h-72 overflow-y-auto rounded-lg border">
+                {hits.map((h) => (
+                  <button type="button" key={h.id} onClick={() => { setPicked(h); setHits(null); }} className="flex w-full items-center gap-3 border-b px-2.5 py-2 text-left last:border-0 hover:bg-muted/50">
+                    <Thumb src={h.image} />
+                    <div className="min-w-0 flex-1">
+                      <div className="line-clamp-1 text-sm font-medium">{h.name}</div>
+                      <ProductMeta p={h} />
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-sm font-semibold tabular-nums">{tl(h.salePrice)}</div>
+                      <div className={cn("text-[11px] tabular-nums", h.stock <= 0 ? "text-[var(--sev-critical)]" : "text-muted-foreground")}>Stok {h.stock.toLocaleString("tr-TR")}</div>
+                    </div>
+                  </button>
+                ))}
+                {!hits.length && <p className="px-3 py-3 text-xs text-muted-foreground">Kataloğunuzda eşleşen ürün yok.</p>}
+                <button type="button" onClick={() => { setPicked({ id: null, name: q.trim() }); setHits(null); }}
+                  className="flex w-full items-center gap-2 border-t bg-muted/30 px-2.5 py-2 text-left text-xs hover:bg-muted/60">
+                  <Plus className="size-3.5" /> “<b>{q.trim()}</b>” adıyla katalog dışı ürün olarak izle
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
       <div className="space-y-1.5"><Label>Rakip ürün sayfası</Label><Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://rakip.com/urun/..." /></div>
       <div className="space-y-1.5">
         <Label>Rakip site</Label>
@@ -429,7 +441,26 @@ function AddLinkForm({ onDone, preset }: { onDone: () => void; preset?: { mscId:
         </select>
         <p className="text-[11px] text-muted-foreground">{targets.length ? "Adresi yapıştırınca site otomatik seçilir." : "Önce “Rakip Siteler” sekmesinden bir site tanımlayın."}</p>
       </div>
+      {picked?.id && <p className="flex items-start gap-1.5 rounded-lg bg-muted/40 p-2.5 text-[11px] text-muted-foreground"><Bot className="mt-px size-3.5 shrink-0" /> Eklendikten sonra “Kural ekle” ile bu ürünün fiyatını rakibe göre otomatik ayarlayabilirsiniz (kâr tabanı korunur).</p>}
       <div className="flex justify-end gap-2 border-t pt-3"><Button variant="outline" size="sm" onClick={onDone}>Vazgeç</Button><Button size="sm" onClick={save} disabled={saving}>{saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Ekle</Button></div>
+    </div>
+  );
+}
+
+function Thumb({ src }: { src?: string | null }) {
+  return src
+    // eslint-disable-next-line @next/next/no-img-element -- ürün görseli harici URL
+    ? <img src={src} alt="" className="size-11 shrink-0 rounded-md border bg-white object-contain" loading="lazy" />
+    : <span className="grid size-11 shrink-0 place-items-center rounded-md border bg-muted"><Boxes className="size-4 text-muted-foreground" /></span>;
+}
+function ProductMeta({ p }: { p: Picked | ProductSearchHit }) {
+  const parts = [p.brand, p.sku ? `SKU ${p.sku}` : null, p.barcode ? `Barkod ${p.barcode}` : null].filter(Boolean);
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+      {parts.length > 0 && <span className="truncate font-mono">{parts.join(" · ")}</span>}
+      {p.stock != null && <span className={cn("tabular-nums", (p.stock ?? 0) <= 0 && "text-[var(--sev-critical)]")}>Stok {(p.stock ?? 0).toLocaleString("tr-TR")}</span>}
+      {p.salePrice != null && <span className="tabular-nums">{tl(p.salePrice)}</span>}
+      {p.publishedCount != null && (p.publishedCount > 0 ? <span className="text-[var(--sev-success)]">{p.publishedCount} sitede yayında</span> : <span>Yayında değil</span>)}
     </div>
   );
 }

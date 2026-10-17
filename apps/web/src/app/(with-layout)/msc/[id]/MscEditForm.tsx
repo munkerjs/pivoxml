@@ -114,6 +114,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
 
   // AI ile Doldur — ilerleme popup'ıyla
   const [shortInject, setShortInject] = React.useState<string>();
+  const aiUsedRef = React.useRef(false); // AI içeriği forma alındı → kaydederken "AI ile dolduruldu" zamanı yazılır
   const [longInject, setLongInject] = React.useState<string>();
   const [injectNonce, setInjectNonce] = React.useState(0);
   const [ai, setAi] = React.useState<{ running: boolean; useAnalysis: boolean; progress: number }>({ running: false, useAnalysis: false, progress: 0 });
@@ -149,6 +150,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     }));
     if (c.metaKeywords.length) setKeywords(c.metaKeywords);
     setShortInject(c.shortDescription); setLongInject(c.longDescription); setInjectNonce((n) => n + 1);
+    aiUsedRef.current = true;
     setLocked((l) => Array.from(new Set([...l, "shortDescription", "longDescription", "metaTitle", "metaDescription", "sefUrl"])));
     const dimNote = (c.weight || c.en || c.boy || c.yukseklik) ? " Boş ölçü alanları AI tahminiyle dolduruldu (kontrol edin)." : "";
     if (opts?.persist) {
@@ -297,6 +299,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
     const shortDescription = String(fd.get("shortDescription") ?? "");
     const longDescription = String(fd.get("longDescription") ?? "");
     const patch: Partial<MscInput> = {
+      ...(aiUsedRef.current ? { aiFilledAt: new Date() } : {}),
       name: f.name, sku: num(f.sku), barcode: num(f.barcode), modelNo: num(f.modelNo), brand: num(f.brand), category: num(f.category),
       shortDescription: shortDescription || null, longDescription: longDescription || null, published: f.published,
       listPrice: num(f.listPrice), costCurrency: f.costCurrency, fxRate: f.fxRate || "1",

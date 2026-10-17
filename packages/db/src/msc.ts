@@ -431,6 +431,8 @@ export interface MscInput {
   metaTitle?: string | null; metaDescription?: string | null; metaKeywords?: string[]; sefUrl?: string | null;
   lockedFields?: string[];
   customValues?: Record<string, string>;
+  /** Son "AI ile Doldur" zamanı (liste SEO sütunundaki AI rozeti için). */
+  aiFilledAt?: Date | null;
 }
 
 export interface MscRow extends Required<Omit<MscInput, "metaKeywords" | "lockedFields" | "images">> {
@@ -449,7 +451,7 @@ const ASSIGNABLE = [
   "shortDescription", "longDescription", "published",
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
-  "askPriceWhenOutOfStock", "contentOwner", "stock", "minStock", "maxStock", "orderIncrement", "unit",
+  "askPriceWhenOutOfStock", "contentOwner", "stock", "minStock", "maxStock", "orderIncrement", "unit", "aiFilledAt",
   "weight", "en", "boy", "yukseklik", "extraShipping", "deliveryDays", "images",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields", "customValues",
 ] as const;
@@ -1019,6 +1021,11 @@ export async function listMasterStockCardsPage(tenantId: string, q: MscPageQuery
       minStock: c.minStock, maxStock: c.maxStock, deliveryDays: c.deliveryDays, extraShipping: c.extraShipping, supplierMargin: c.supplierMargin,
       marginValue: c.marginValue, fxRate: c.fxRate, costCurrency: c.costCurrency, published: c.published,
       supplier: sql`(select s.name from suppliers s where s.id = ${c.supplierId})`, channels: publishedCountSql,
+      // SEO puanı: ürün detayındaki seoAnalyze ile aynı 4 kontrol (25'er puan).
+      seoScore: sql`((case when char_length(coalesce(${c.metaTitle}, '')) between 30 and 60 then 25 else 0 end)
+        + (case when char_length(coalesce(${c.metaDescription}, '')) between 70 and 160 then 25 else 0 end)
+        + (case when jsonb_array_length(coalesce(${c.metaKeywords}, '[]'::jsonb)) >= 3 then 25 else 0 end)
+        + (case when coalesce(${c.sefUrl}, '') ~ '^[a-z0-9-]+$' then 25 else 0 end))`,
       ...(priceSort ? { salePrice: priceSort.saleIncVat, profit: priceSort.profit, profitPct: priceSort.profitPct, netCost: priceSort.netCost } : {}),
     };
     const validSorts = sorts.filter((x) => x.id in SORT);

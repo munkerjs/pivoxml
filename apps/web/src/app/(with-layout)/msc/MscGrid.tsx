@@ -7,6 +7,7 @@ import { MscFieldEditModal } from "./MscFieldEditModal";
 import { TempChangesButton } from "./TempChangesModal";
 import { SupplierSuggestionsButton } from "./SupplierSuggestions";
 import { PublishFailuresModal } from "./PublishFailuresModal";
+import { SeoCell } from "./SeoCell";
 import { parseTrNumber } from "@/lib/trNumber";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -420,6 +421,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       return n > 0 ? <Badge>{n}</Badge> : <span className="text-muted-foreground">—</span>;
     } },
     { id: "published", header: "Durum", enableSorting: true, cell: ({ row }) => row.original.published ? <Badge variant="success">Yayında</Badge> : <Badge variant="secondary">Taslak</Badge> },
+    { id: "seoScore", header: "SEO", enableSorting: true, cell: ({ row }) => <SeoCell row={row.original} onDone={() => setReloadKey((k) => k + 1)} /> },
     { accessorKey: "createdAt", header: "Oluşturulma", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.createdAt)}</span> },
     // ── Ek sütunlar (varsayılan gizli; Sütunlar panelinden açılır). Sıralama sunucuda (msc.ts SORT). ──
     { id: "netCost", header: "Net Maliyet", enableSorting: true, cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{fmtTRY(rowPricing(row.original).netCostTRY)}</span> },
