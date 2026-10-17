@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import ClientProviders from "@/components/ClientProviders";
 import { ThemeStyle } from "@/components/ThemeStyle";
 import { WhatsAppBubble } from "@/components/WhatsAppBubble";
+import { ImageFallback } from "@/components/ImageFallback";
 import { resolveUiPrefs } from "@/lib/uiPrefs";
 import { getCachedSettings } from "@/lib/settings-cache";
 import "./globals.css";
@@ -70,7 +71,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ThemeStyle />
         <ClientProviders defaultTheme={theme.mode}>{children}</ClientProviders>
         <WhatsAppBubble />
-        <Toaster richColors position="bottom-right" />
+        <ImageFallback />
+        <Toaster richColors closeButton position="bottom-right" />
       </body>
     </html>
   );

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Görsel yok">
+  <rect width="200" height="200" rx="16" fill="#f4f4f5"/>
+  <rect x="0.5" y="0.5" width="199" height="199" rx="15.5" fill="none" stroke="#e4e4e7"/>
+  <g fill="none" stroke="#a1a1aa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="58" y="52" width="84" height="66" rx="10"/>
+    <circle cx="82" cy="74" r="8"/>
+    <path d="M60 108l22-20 16 14 14-11 28 23"/>
+    <path d="M50 44l100 82" stroke="#f4f4f5" stroke-width="11"/>
+    <path d="M50 44l100 82"/>
+  </g>
+  <text x="100" y="152" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" font-weight="600" fill="#71717a">Görsel yok</text>
+</svg>
