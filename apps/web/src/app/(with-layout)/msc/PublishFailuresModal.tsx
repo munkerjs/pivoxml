@@ -21,13 +21,24 @@ export function PublishFailuresModal({ channelId, channelName, published, failur
   const [rows, setRows] = React.useState<FailureRow[] | null>(null);
   const [st, setSt] = React.useState<Record<string, RowState>>({});
   const [bulk, setBulk] = React.useState<string | null>(null);
-  // Arama tablosu onarımı site başına bir kez; sonrasında ilgili ürünler "Tekrar dene" ile yayınlanır.
-  const [repair, setRepair] = React.useState<{ state: "idle" | "busy" | "done" | "error"; message?: string }>({ state: "idle" });
+  // Arama tablosu onarımı: WooCommerce tabloyu ARKA PLANDA parça parça kurar (büyük katalogda 5-15 dk). Onarım başlayınca
+  // ilgili ürünler kendiliğinden aralıklarla yeniden denenir; aynı site için 30 dk içinde onarım tekrar tetiklenmez.
+  const REPAIR_KEY = `velocity:lookup-repair:${channelId}`;
+  const [repair, setRepair] = React.useState<{ state: "idle" | "busy" | "done" | "error"; message?: string }>(() => {
+    try { const t = Number(localStorage.getItem(REPAIR_KEY) || 0); if (t && Date.now() - t < 30 * 60_000) return { state: "done" }; } catch { /* yoksay */ }
+    return { state: "idle" };
+  });
+  const [auto, setAuto] = React.useState<{ attempt: number; nextAt: number; startedAt: number; busy: boolean; gaveUp?: boolean } | null>(null);
+  const [now, setNow] = React.useState(Date.now());
   const runRepair = async () => {
     setRepair({ state: "busy" });
     const r = await repairWooLookupTables(channelId).catch((e: Error) => ({ ok: false, error: e.message, message: undefined }));
-    setRepair(r.ok ? { state: "done", message: "Onarım başlatıldı. Site tabloyu arka planda yeniden kuruyor; küçük katalogda hemen, büyükte birkaç dakika sürer. Ardından “Tekrar dene”ye basın." } : { state: "error", message: r.error });
-    if (r.ok) toast.success("Arama tablosu onarımı başlatıldı.");
+    setRepair(r.ok ? { state: "done" } : { state: "error", message: r.error });
+    if (r.ok) {
+      try { localStorage.setItem(REPAIR_KEY, String(Date.now())); } catch { /* yoksay */ }
+      toast.success("Onarım başlatıldı — ürünler hazır olunca otomatik yayınlanacak.");
+      setAuto({ attempt: 0, nextAt: Date.now() + 60_000, startedAt: Date.now(), busy: false });
+    }
   };
   const changed = React.useRef(false);
   const [ghost, setGhost] = React.useState(false); // eşleştirmede SKU hiçbir üründe çıkmadı → arama tablosu sorunu
@@ -52,6 +63,35 @@ export function PublishFailuresModal({ channelId, channelName, published, failur
     }
     return res;
   };
+  const stRef = React.useRef(st); stRef.current = st;
+  const lookupPending = () => (rows ?? []).filter((r) => (r.kind === "lookup" || (r.kind === "duplicate_sku" && ghost)) && stRef.current[r.id]?.state !== "ok");
+  // Daha önce (30 dk içinde) onarım başlatılmışsa pencere açılınca doğrudan otomatik denemeye geç.
+  React.useEffect(() => {
+    if (rows && repair.state === "done" && !auto && rows.some((r) => r.kind === "lookup")) setAuto({ attempt: 0, nextAt: Date.now() + 5_000, startedAt: Date.now(), busy: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
+  React.useEffect(() => {
+    if (!auto || auto.gaveUp) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [auto]);
+  React.useEffect(() => {
+    if (!auto || auto.busy || auto.gaveUp || now < auto.nextAt) return;
+    const list = lookupPending();
+    if (!list.length) { setAuto(null); return; }
+    setAuto((a) => (a ? { ...a, busy: true } : a));
+    void retry(list).then((res) => {
+      const left = lookupPending().length;
+      if (!left || !res.failed) { setAuto(null); toast.success("Arama tablosu hazır — ürünler yayınlandı."); return; }
+      const attempt = (auto.attempt ?? 0) + 1;
+      const delay = [60, 90, 120, 180][Math.min(attempt, 3)] * 1000;
+      if (Date.now() - auto.startedAt > 25 * 60_000) { setAuto({ ...auto, attempt, busy: false, gaveUp: true }); return; }
+      setAuto({ ...auto, attempt, busy: false, nextAt: Date.now() + delay });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, auto]);
+  const fmtLeft = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+
   const runGroup = async (kind: string, list: FailureRow[]) => {
     setBulk(kind);
     const pending = list.filter((r) => st[r.id]?.state !== "ok");
@@ -101,8 +141,20 @@ export function PublishFailuresModal({ channelId, channelName, published, failur
                 )}
                 {g.fix === "open_site" && <Button size="sm" variant="outline" asChild><Link href={`/channels/${channelId}?tab=settings`} target="_blank"><ExternalLink className="size-4" /> {g.fixLabel}</Link></Button>}
               </header>
-              {(g.fix === "repair_lookup" || (g.kind === "duplicate_sku" && ghost)) && repair.message && (
-                <p className={cn("border-t px-3 py-2 text-xs", repair.state === "error" ? "text-[var(--sev-critical)]" : "text-[var(--sev-success)]")}>{repair.message}</p>
+              {(g.fix === "repair_lookup" || (g.kind === "duplicate_sku" && ghost)) && repair.state === "error" && repair.message && (
+                <p className="border-t px-3 py-2 text-xs text-[var(--sev-critical)]">{repair.message}</p>
+              )}
+              {(g.fix === "repair_lookup" || (g.kind === "duplicate_sku" && ghost)) && repair.state === "done" && open > 0 && (
+                <div className="flex items-start gap-2 border-t bg-[var(--sev-notice-soft)] px-3 py-2 text-xs text-[var(--sev-notice-fg)]">
+                  {auto && !auto.gaveUp ? <Loader2 className="mt-px size-3.5 shrink-0 animate-spin" /> : <AlertTriangle className="mt-px size-3.5 shrink-0" />}
+                  <span>
+                    {auto?.gaveUp
+                      ? "Site tabloyu 25 dakikada bitiremedi. Biraz sonra “Tekrar dene”ye basın ya da WordPress'te WooCommerce > Durum > Zamanlanmış Eylemler'de “wc_update_product_lookup_tables” işlerinin bitmesini bekleyin."
+                      : auto?.busy ? "Ürünler deneniyor…"
+                      : auto ? <>Site arama tablosunu arka planda yeniden kuruyor (büyük katalogda 5–15 dk). Ürünler otomatik deneniyor — {auto.attempt + 1}. deneme <b className="tabular-nums">{fmtLeft(auto.nextAt - now)}</b> sonra. Pencere açık kalırsa hazır olunca kendiliğinden yayınlanır; kapatırsanız ürünler İşlem Bekleyenler'de kalır, sonra tekrar yayınlayın.</>
+                      : "Onarım yakın zamanda başlatıldı. Tablo hazır olunca “Tekrar dene” ile yayınlayın."}
+                  </span>
+                </div>
               )}
               <ul className="divide-y">
                 {list.map((r) => {
