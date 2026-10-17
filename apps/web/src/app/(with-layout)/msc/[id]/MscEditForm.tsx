@@ -470,7 +470,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Stok Miktarı *"><Input type="number" value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
               <Field label="Minimum Stok Seviyesi"><Input type="number" value={f.minStock} onChange={(e) => set("minStock", e.target.value)} /></Field>
-              <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => set("maxStock", e.target.value)} /><p className="mt-1 text-[11px] text-muted-foreground">Bilgi amaçlı (depo planı). XML'den güncellenmez; siteye giden stoğu etkilemez.</p></Field>
+              <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => { set("maxStock", e.target.value); if (msc.feedId) setLocked((l) => (l.includes("maxStock") ? l : [...l, "maxStock"])); }} /><p className="mt-1 text-[11px] text-muted-foreground">{msc.feedId ? (locked.includes("maxStock") ? "Kilitli — XML güncellemesi bu değere dokunmaz (Kilitli Alanlar'dan açabilirsiniz)." : "Her XML turunda XML stoğuyla güncellenir; elle değiştirirseniz kilitlenir.") : "Bilgi amaçlı (depo planı)."} Siteye giden stoğu etkilemez.</p></Field>
               <Field label="Adet Artış Miktarı"><Input type="number" value={f.orderIncrement} onChange={(e) => set("orderIncrement", e.target.value)} /></Field>
               <Field label="Miktar Birimi *"><Input value={f.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
             </div>

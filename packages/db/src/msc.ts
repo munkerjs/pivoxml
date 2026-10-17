@@ -247,6 +247,8 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
                         THEN round((p.price_converted::numeric / p.price::numeric), 6)
                       ELSE COALESCE(m.fx_rate, 1) END END,
           stock = CASE WHEN NOT ${use("stock")} OR m.locked_fields ? 'stock' THEN m.stock ELSE COALESCE(p.stock, 0) END,
+          -- Maks. stok seviyesi XML stoğunu izler (kart açılırken de "stok kadar" doldurulur); elle girilip kilitlenirse korunur.
+          max_stock = CASE WHEN NOT ${use("stock")} OR m.locked_fields ? 'maxStock' OR p.stock IS NULL THEN m.max_stock ELSE p.stock END,
           ${discountSet}
           name             = CASE WHEN NOT ${use("name")} OR m.locked_fields ? 'name'             THEN m.name             ELSE COALESCE(p.name, m.name) END,
           sku              = CASE WHEN NOT ${use("sku")} OR m.locked_fields ? 'sku'              THEN m.sku              ELSE COALESCE(p.sku, m.sku) END,

@@ -25,7 +25,7 @@ export const LOCKABLE: { key: string; label: string }[] = [
   { key: "shortDescription", label: "Kısa Açıklama" }, { key: "longDescription", label: "Uzun Açıklama" },
   { key: "metaTitle", label: "Meta Title" }, { key: "metaDescription", label: "Meta Description" }, { key: "sefUrl", label: "SEF URL" },
   { key: "weight", label: "Ağırlık" }, { key: "orderIncrement", label: "Adet Artış Miktarı" }, { key: "unit", label: "Miktar Birimi" }, { key: "images", label: "Görseller" },
-  { key: "stock", label: "Stok" },
+  { key: "stock", label: "Stok" }, { key: "maxStock", label: "Maks. Stok Seviyesi" },
 ];
 
 export interface F {
@@ -250,7 +250,7 @@ export function MscModal({ product, onClose, onCreated }: { product: PoolProduct
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Stok Miktarı *"><Input type="number" value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
             <Field label="Minimum Stok Seviyesi"><Input type="number" value={f.minStock} onChange={(e) => set("minStock", e.target.value)} /></Field>
-            <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => set("maxStock", e.target.value)} /><p className="mt-1 text-[11px] text-muted-foreground">Bilgi amaçlı (depo planı). XML'den güncellenmez; siteye giden stoğu etkilemez.</p></Field>
+            <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => set("maxStock", e.target.value)} /><p className="mt-1 text-[11px] text-muted-foreground">Her XML turunda XML stoğuyla güncellenir; elle değiştirirseniz kilitlenir. Siteye giden stoğu etkilemez.</p></Field>
             <Field label="Adet Artış Miktarı"><Input type="number" value={f.orderIncrement} onChange={(e) => set("orderIncrement", e.target.value)} /></Field>
             <Field label="Miktar Birimi *"><Input value={f.unit} onChange={(e) => set("unit", e.target.value)} placeholder="ör. Adet, Kg" /></Field>
           </div>
