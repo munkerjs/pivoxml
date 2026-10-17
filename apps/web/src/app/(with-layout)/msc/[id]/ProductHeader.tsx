@@ -5,7 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  Boxes, Bot, Check, PenLine, ChevronDown, Copy, DownloadCloud, ExternalLink, FileSearch, Globe, Layers, Loader2, Lock, RefreshCw, Search, ShoppingBag, Sparkles, Store, Wand2,
+  Boxes, Bot, Check, PenLine, PackagePlus, ChevronDown, Copy, DownloadCloud, ExternalLink, FileSearch, Globe, Layers, Loader2, Lock, RefreshCw, Search, ShoppingBag, Sparkles, Store, Wand2,
 } from "lucide-react";
 import type { MscRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ const TONE: Record<Chip["tone"], React.CSSProperties> = {
 
 export function ProductHeader(p: {
   msc: MscRow; name: string; brand: string; sku: string; barcode: string; image: string | null; published: boolean; stock: number;
-  isManual: boolean; lockedCount: number; repriceActive: boolean; siteCount: number; mpCount: number;
+  isManual: boolean; lockedCount: number; orderIncrement: number; repriceActive: boolean; siteCount: number; mpCount: number;
   price: { incVat: number; exVat: number; profit: number; profitPct: number; note: string };
   siteLinks: { name: string; url: string }[];
   ai: { running: boolean; useAnalysis: boolean; progress: number }; onAi: (useAnalysis: boolean) => void; onTab: (t: string) => void;
@@ -43,6 +43,8 @@ export function ProductHeader(p: {
       ? { label: <><Globe className="size-3" /> {p.siteCount ? `${p.siteCount} sitede` : ""}{p.siteCount && p.mpCount ? " · " : ""}{p.mpCount ? `${p.mpCount} pazaryerinde` : ""} yayında</>, tone: "success", onClick: () => p.onTab(p.siteCount ? "sites" : "pazaryeri"), title: "Yayın durumunu gör" }
       : { label: <><Globe className="size-3" /> {p.published ? "Hiçbir yerde yayında değil" : "Taslak"}</>, tone: "neutral", onClick: () => p.onTab("sites") },
     { label: <><Boxes className="size-3" /> Stok {p.stock.toLocaleString("tr-TR")}</>, tone: p.stock <= 0 ? "critical" : p.msc.minStock != null && p.stock <= p.msc.minStock ? "warning" : "neutral", onClick: () => p.onTab("stok") },
+    { label: <><PackagePlus className="size-3" /> Adet artışı {p.orderIncrement.toLocaleString("tr-TR")}</>, tone: p.orderIncrement > 1 ? "brand" : "neutral", onClick: () => p.onTab("stok"),
+      title: p.orderIncrement > 1 ? `Sitede bu ürün ${p.orderIncrement}'er adet satılır` : "Tek tek satılır" },
     p.isManual ? { label: "Manuel ürün", tone: "notice", title: "Feed'siz ürün — fiyat/stok sizden yönetilir", onClick: () => p.onTab("kaynaklar") }
       : { label: <><Layers className="size-3" /> {p.msc.supplierName ?? "Tedarikçi"}</>, tone: "neutral", onClick: () => p.onTab("kaynaklar"), title: "Tedarikçi kaynakları" },
     ...(p.repriceActive ? [{ label: <><Bot className="size-3" /> Otomatik fiyat</>, tone: "brand" as const, onClick: () => p.onTab("rakip"), title: "Rakip fiyatına göre otomatik fiyatlanıyor" }] : []),

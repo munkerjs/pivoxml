@@ -333,7 +333,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
       </Button>
       <ProductHeader
         msc={msc} name={f.name} brand={f.brand} sku={f.sku} barcode={f.barcode} image={images[0] ?? null} published={f.published}
-        stock={parseInt(f.stock) || 0} isManual={isManual} lockedCount={locked.length} repriceActive={repriceActive}
+        stock={parseInt(f.stock) || 0} orderIncrement={Math.max(1, parseInt(f.orderIncrement) || 1)} isManual={isManual} lockedCount={locked.length} repriceActive={repriceActive}
         siteCount={publishedSiteCount} mpCount={publishedMpCount}
         price={{
           incVat: repriceActive ? (parseFloat(msc.repricePrice ?? "") || 0) * (1 + (parseFloat(f.vatRate) || 0) / 100) : ruleGlobal.finalExVat * (1 + (parseFloat(f.vatRate) || 0) / 100),
@@ -470,7 +470,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Stok Miktarı *"><Input type="number" value={f.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
               <Field label="Minimum Stok Seviyesi"><Input type="number" value={f.minStock} onChange={(e) => set("minStock", e.target.value)} /></Field>
-              <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => set("maxStock", e.target.value)} /></Field>
+              <Field label="Maksimum Stok Seviyesi"><Input type="number" value={f.maxStock} onChange={(e) => set("maxStock", e.target.value)} /><p className="mt-1 text-[11px] text-muted-foreground">Bilgi amaçlı (depo planı). XML'den güncellenmez; siteye giden stoğu etkilemez.</p></Field>
               <Field label="Adet Artış Miktarı"><Input type="number" value={f.orderIncrement} onChange={(e) => set("orderIncrement", e.target.value)} /></Field>
               <Field label="Miktar Birimi *"><Input value={f.unit} onChange={(e) => set("unit", e.target.value)} /></Field>
             </div>
