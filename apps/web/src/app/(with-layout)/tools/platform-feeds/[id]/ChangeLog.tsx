@@ -2,7 +2,7 @@
 // Platform feed değişiklik günlüğü: hangi ürün XML'de ne zaman eklendi / kaldırıldı / fiyatı-stoğu değişti.
 import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowDown, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, ExternalLink } from "lucide-react";
 import type { FeedChangeRow } from "@velocity/db";
 import { DataGrid, type DataGridQuery } from "@/components/Common/DataGrid";
 import { FILTER_REASONS } from "@/lib/siteFeeds/platform";
@@ -61,7 +61,15 @@ export function ChangeLog({ feedId }: { feedId: string }) {
   const columns = React.useMemo<ColumnDef<FeedChangeRow, unknown>[]>(() => [
     { accessorKey: "createdAt", header: "Zaman", enableSorting: true, cell: ({ row }) => <span className="whitespace-nowrap text-xs tabular-nums">{dt(row.original.createdAt)}</span> },
     { accessorKey: "itemId", header: "SKU / ID", enableSorting: true, cell: ({ row }) => <span className="font-mono text-xs">{row.original.itemId}</span> },
-    { accessorKey: "title", header: "Ürün", enableSorting: true, cell: ({ row }) => <span className="line-clamp-2 max-w-md" title={row.original.title}>{row.original.title}</span> },
+    { accessorKey: "title", header: "Ürün", enableSorting: true, cell: ({ row }) => {
+      const r = row.original;
+      // Kartı olan ürün → ürün detayı; yoksa sitedeki ürün sayfası (yeni sekmede).
+      const href = r.mscId ? `/msc/${r.mscId}?from=sold` : r.siteUrl;
+      return href
+        ? <a href={href} target="_blank" rel="noopener noreferrer" title={r.mscId ? "Ürün detayını yeni sekmede aç" : "Sitedeki ürün sayfasını aç (pivoxml'de kartı yok)"}
+            className="line-clamp-2 max-w-md text-[var(--link)] hover:underline">{r.title}{!r.mscId && <ExternalLink className="ml-1 inline size-3 align-baseline" />}</a>
+        : <span className="line-clamp-2 max-w-md" title={r.title}>{r.title}</span>;
+    } },
     { id: "kinds", header: "Değişiklik", enableSorting: false, cell: ({ row }) => (
       <div className="flex flex-wrap gap-1">{row.original.kinds.map((k) => <span key={k} className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${KIND_BADGE[k]?.cls ?? ""}`}>{KIND_BADGE[k]?.label ?? k}</span>)}</div>
     ) },

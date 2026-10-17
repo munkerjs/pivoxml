@@ -231,6 +231,8 @@ export type FeedChangeKind = "added" | "removed" | "price" | "price_up" | "price
 export interface FeedChangeRow {
   id: string; itemId: string; wooId: number | null; title: string; kinds: string[];
   oldPrice: number | null; newPrice: number | null; oldQty: number | null; newQty: number | null; oldAvail: string | null; newAvail: string | null; reason: string | null; createdAt: string;
+  /** Sitedeki ürünün bağlı olduğu kart (varsa) ve sitedeki ürün sayfası — günlükte ürün adı bağlantısı için. */
+  mscId: string | null; siteUrl: string | null;
 }
 function changeConds(feedId: string, q: { kind?: string; search?: string; since?: Date | null }) {
   const c = [eq(pc().feedId, feedId)];
@@ -252,12 +254,19 @@ export async function listPlatformFeedChanges(tenantId: string, feedId: string, 
       : q.sort?.id === "price" ? sql`(${pc().newPrice} - ${pc().oldPrice}) ${dir} nulls last` : q.sort?.id === "qty" ? sql`(${pc().newQty} - ${pc().oldQty}) ${dir} nulls last`
       : sql`${pc().createdAt} ${dir}`;
     const [rows, [{ n }]] = await Promise.all([
-      tx.select().from(pc()).where(where).orderBy(order, pc().itemId).limit(Math.min(200, q.pageSize)).offset(q.pageIndex * q.pageSize),
+      tx.select({
+        row: pc(),
+        // Sitedeki ürün (woo_id) → bu feed'in sitesindeki yayın kaydı → kart.
+        mscId: sql<string | null>`(select p.msc_id::text from msc_publications p join platform_feeds f on f.channel_id = p.channel_id
+          where f.id = ${pc().feedId} and p.woo_product_id = ${pc().wooId} limit 1)`,
+        storeUrl: sql<string | null>`(select c.store_url from channels c join platform_feeds f on f.channel_id = c.id where f.id = ${pc().feedId})`,
+      }).from(pc()).where(where).orderBy(order, pc().itemId).limit(Math.min(200, q.pageSize)).offset(q.pageIndex * q.pageSize),
       tx.select({ n: sql<number>`count(*)::int` }).from(pc()).where(where),
     ]);
-    return { total: Number(n), rows: rows.map((r) => ({ id: r.id, itemId: r.itemId, wooId: r.wooId, title: r.title, kinds: r.kinds,
+    return { total: Number(n), rows: rows.map(({ row: r, mscId, storeUrl }) => ({ id: r.id, itemId: r.itemId, wooId: r.wooId, title: r.title, kinds: r.kinds,
       oldPrice: r.oldPrice == null ? null : Number(r.oldPrice), newPrice: r.newPrice == null ? null : Number(r.newPrice), oldQty: r.oldQty, newQty: r.newQty,
-      oldAvail: r.oldAvail, newAvail: r.newAvail, reason: r.reason, createdAt: r.createdAt.toISOString() })) };
+      oldAvail: r.oldAvail, newAvail: r.newAvail, reason: r.reason, createdAt: r.createdAt.toISOString(),
+      mscId: mscId ?? null, siteUrl: storeUrl && r.wooId ? `${storeUrl.replace(/\/+$/, "")}/?p=${r.wooId}` : null })) };
   });
 }
 /** Özet sayılar (seçili zaman aralığında). */
