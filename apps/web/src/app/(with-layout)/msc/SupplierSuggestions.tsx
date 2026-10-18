@@ -16,6 +16,8 @@ import { BulkSupplierLinkDialog } from "./BulkSupplierLinkDialog";
 
 const DISMISSED = "velocity:supplier-suggest:dismissed";
 const SNOOZED = "velocity:supplier-suggest:snoozed";
+/** X ile kapatıldığında o anki öneri sayısı (kalıcı): sayı artmadıkça (yeni öneri gelmedikçe) bildirim tekrar çıkmaz. */
+const CLOSED = "velocity:supplier-suggest:closed";
 const OPEN_EVENT = "velocity:supplier-suggestions:open";
 const COUNT_EVENT = "velocity:supplier-suggestions:count";
 const POLL_MS = 10 * 60_000;
@@ -34,6 +36,7 @@ const announce = (n: number) => { (window as unknown as { __vtSuggestCount?: num
 export function SupplierSuggestionNotifier() {
   const [open, setOpenRaw] = React.useState(false);
   const lastFresh = React.useRef(0);
+  const quiet = React.useRef(false); // programatik kapatma (toast.dismiss) X sayılmasın
   // Popup açıldıysa öneriler görülmüş sayılır: kapatınca bildirim hemen geri gelmesin (yalnız yeni öneri gelirse).
   const setOpen = React.useCallback((v: boolean) => {
     if (v) { try { sessionStorage.setItem(SNOOZED, String(lastFresh.current)); } catch { /* yoksay */ } }
@@ -46,22 +49,28 @@ export function SupplierSuggestionNotifier() {
     const fresh = keys.filter((k) => !dismissed.has(k));
     announce(fresh.length);
     lastFresh.current = fresh.length;
-    if (!fresh.length) { toast.dismiss(TOAST_ID); return; }
-    let snoozed = 0;
-    try { snoozed = Number(sessionStorage.getItem(SNOOZED) ?? 0) || 0; } catch { /* yoksay */ }
+    if (!fresh.length) { quiet.current = true; toast.dismiss(TOAST_ID); setTimeout(() => { quiet.current = false; }, 500); return; }
+    let snoozed = 0, closed = 0;
+    try { snoozed = Number(sessionStorage.getItem(SNOOZED) ?? 0) || 0; closed = Number(localStorage.getItem(CLOSED) ?? 0) || 0; } catch { /* yoksay */ }
     if (snoozed && fresh.length <= snoozed) return;
+    if (closed && fresh.length <= closed) return;
     toast(fresh.length === 1 ? "Yeni bir tedarikçi bağlantısı önerin var" : `${fresh.length.toLocaleString("tr-TR")} yeni tedarikçi bağlantısı önerin var`, {
       id: TOAST_ID, duration: Infinity, icon: <Lightbulb className="size-4 text-amber-500" />,
       description: "Kaynağı olmayan ürünlerin SKU/barkodu bir tedarikçi XML'inde birebir tutuyor. Bağlarsan fiyat ve stok XML'den güncellenir.",
       action: { label: "İncele", onClick: () => setOpen(true) },
       cancel: { label: "Sonra", onClick: () => { try { sessionStorage.setItem(SNOOZED, String(fresh.length)); } catch { /* yoksay */ } } },
+      // X (ya da kaydırma): kalıcı sus — yalnız yeni öneri gelince tekrar göster. "Sonra" ise oturumluk erteler.
+      onDismiss: () => {
+        if (quiet.current) { quiet.current = false; return; }
+        try { localStorage.setItem(CLOSED, String(fresh.length)); } catch { /* yoksay */ }
+      },
     });
   }, [setOpen]);
 
   React.useEffect(() => {
     const first = window.setTimeout(check, 4000); // sayfa yüklemesini bekletmesin
     const iv = window.setInterval(check, POLL_MS);
-    const onOpen = () => { toast.dismiss(TOAST_ID); setOpen(true); };
+    const onOpen = () => { quiet.current = true; toast.dismiss(TOAST_ID); setTimeout(() => { quiet.current = false; }, 500); setOpen(true); };
     window.addEventListener(OPEN_EVENT, onOpen);
     return () => { window.clearTimeout(first); window.clearInterval(iv); window.removeEventListener(OPEN_EVENT, onOpen); };
   }, [check, setOpen]);
