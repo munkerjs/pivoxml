@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { Menu, Search, LogOut, ShieldCheck, ArrowLeft, X, ChevronDown, Sparkles } from "lucide-react";
 import { switchUi } from "./ui-version";
+import { NAV_ACTIVE_EVENT } from "./NavActive";
 import { ShortcutsMenu } from "./ShortcutsMenu";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -156,7 +157,15 @@ export function useShellModel({ navCounts, brand, portalEnabled }: { navCounts?:
   // Sipariş detayı bir siteye bağlıdır (/channels/[id]/orders/[orderId]) ama menüde "Siparişler" aktif kalsın.
   const orderDetail = /^\/channels\/[^/]+\/orders\//.test(pathname);
   const mscFrom = mscDetail ? searchParams?.get("from") : null;
-  const activeOverride = mscFrom === "manual-stock" ? "/reports/manual-stock"
+  // Sayfanın bildirdiği aktif menü öğesi (NavActive) — ör. ürün detayında ürünün gerçek durumu.
+  const [pageActive, setPageActive] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const on = (e: Event) => setPageActive((e as CustomEvent<string | null>).detail ?? null);
+    window.addEventListener(NAV_ACTIVE_EVENT, on);
+    return () => window.removeEventListener(NAV_ACTIVE_EVENT, on);
+  }, []);
+  const activeOverride = (mscDetail && !mscFrom && pageActive) ? pageActive
+    : mscFrom === "manual-stock" ? "/reports/manual-stock"
     : mscFrom === "sold" ? "/msc/sold"
     : mscFrom === "manual" ? "/msc/manual"
     : orderDetail ? "/channels/orders"

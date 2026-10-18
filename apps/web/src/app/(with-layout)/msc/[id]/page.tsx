@@ -3,6 +3,7 @@ import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields, listMa
 import * as cron from "cron-parser";
 import { currentTenantId } from "@/lib/tenant";
 import { MscEditForm } from "./MscEditForm";
+import { NavActive } from "@/components/layout/NavActive";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,7 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
 
   return (
     <>
+    <NavActive href={BACK[origin].href} />
     {msc.excelManaged && <div className="mb-3"><ExcelManagedBadge mscId={msc.id} /></div>}
     <MscEditForm
       msc={msc}
