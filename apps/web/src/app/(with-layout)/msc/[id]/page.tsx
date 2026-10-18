@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields, listMappings, getSupplier } from "@velocity/db";
+import { getMasterStockCard, listChannelsPage, getFeed, listCustomFields, listMappings, getSupplier, listPublicationsForMsc } from "@velocity/db";
 import * as cron from "cron-parser";
 import { currentTenantId } from "@/lib/tenant";
 import { MscEditForm } from "./MscEditForm";
@@ -35,6 +35,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   }
 }
 
+const BACK = {
+  "manual-stock": { href: "/reports/manual-stock", label: "Tükenen Manuel Stoklar" },
+  sold: { href: "/msc/sold", label: "Yayınlanan Ürünler" },
+  manual: { href: "/msc/manual", label: "Manuel Ürünler" },
+  pending: { href: "/msc", label: "İşlem Bekleyenler" },
+} as const;
+
 export default async function MscDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ from?: string }> }) {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
@@ -44,6 +51,11 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
   const { rows: channels } = await listChannelsPage(tid, { pageIndex: 0, pageSize: 100 });
   const customFields = await listCustomFields(tid);
   const from = (await searchParams)?.from;
+  // Geri dönüş: bağlantı nereden gelindiğini söylüyorsa o; söylemiyorsa (sipariş, arama, rapor bağlantıları) ürünün GERÇEK
+  // durumuna göre — aktif kanalda yayında → Yayınlanan Ürünler, feed'siz → Manuel Ürünler, değilse İşlem Bekleyenler.
+  const origin: keyof typeof BACK = from && from in BACK ? (from as keyof typeof BACK)
+    : (await listPublicationsForMsc(tid, id).catch(() => [])).some((p) => p.status === "published" && (!!p.wooProductId || !!p.externalSku)) ? "sold"
+    : !msc.feedId && !msc.sourceFeedProductId ? "manual" : "pending";
   // Feed'de "İskonto Kullan" kapalıysa kademeli iskonto tabı bilgilendirme kartıyla pasifleşir.
   const feed = msc.feedId ? await getFeed(tid, msc.feedId) : undefined;
   const discountsEnabled = feed?.discountsEnabled ?? true;
@@ -70,8 +82,8 @@ export default async function MscDetailPage({ params, searchParams }: { params: 
       mappedFields={mappedFields}
       supplierDeliveryDays={supplierDeliveryDays}
       nextUpdateAt={nextUpdateAt}
-      backHref={from === "manual-stock" ? "/reports/manual-stock" : from === "sold" ? "/msc/sold" : from === "manual" ? "/msc/manual" : "/msc"}
-      backLabel={from === "manual-stock" ? "Tükenen Manuel Stoklar" : from === "sold" ? "Yayınlanan Ürünler" : from === "manual" ? "Manuel Ürünler" : "İşlem Bekleyenler"}
+      backHref={BACK[origin].href}
+      backLabel={BACK[origin].label}
     />
     </>
   );
