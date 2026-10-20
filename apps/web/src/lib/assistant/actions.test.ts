@@ -14,6 +14,9 @@ const f = vi.hoisted(() => ({
   config: vi.fn(),
   models: vi.fn(),
   answer: vi.fn(),
+  route: vi.fn(),
+  conns: vi.fn(),
+  secret: vi.fn(),
 }));
 vi.mock("@/lib/assistant/attachments", async () => import("./attachments"));
 vi.mock("@/lib/assistant/errors", async () => import("./errors"));
@@ -22,6 +25,7 @@ vi.mock("@/lib/tenant", () => ({ currentTenantId: f.tid }));
 vi.mock("@/lib/moduleGate", () => ({ requireModule: f.gate }));
 vi.mock("@/lib/subscription", () => ({ getTenantSubscriptionState: f.sub }));
 vi.mock("@/lib/assistant/engine", () => ({ answerAssistant: f.answer }));
+vi.mock("@/lib/assistant/modelChain", async () => import("./modelChain"));
 vi.mock("@velocity/db", () => ({
   listAssistantChats: f.list,
   readAssistantChat: f.read,
@@ -32,6 +36,9 @@ vi.mock("@velocity/db", () => ({
   reserveAssistantCall: f.reserve,
   getActiveAiConfigForTenant: f.config,
   listAiModels: f.models,
+  resolveAiRoute: f.route,
+  listAiConnections: f.conns,
+  getAiConnectionSecret: f.secret,
 }));
 import {
   sendAssistantMessage,
@@ -55,6 +62,8 @@ beforeEach(() => {
     tenantId: "tenant",
   });
   f.models.mockResolvedValue([]);
+  f.route.mockResolvedValue([]);
+  f.conns.mockResolvedValue([]);
   f.begin.mockResolvedValue({
     cached: false,
     conversationId: "chat",
@@ -201,4 +210,23 @@ it("reports a plan validation failure without discarding already recorded cost",
   });
   expect(f.usage).toHaveBeenCalledTimes(1);
   expect(f.usage.mock.calls[0][4].costUsd).toBe(0.001);
+});
+
+it("auto model: free route models first, the account's paid model last as fallback", async () => {
+  f.route.mockResolvedValue([
+    { provider: "openai_compat", modelId: "gemini-2.5-flash", apiKey: "k", baseUrl: "https://g/v1", ref: "c1", label: "Google · Flash", inputUsd: 0, outputUsd: 0, tenantId: "tenant" },
+  ]);
+  f.answer.mockResolvedValue({ answer: "ok", sources: [], observedAt: null });
+  const result = await sendAssistantMessage({ ...message, modelId: "auto" });
+  expect(result.ok).toBe(true);
+  const input = f.answer.mock.calls[0][0];
+  expect(input.cfg.modelId).toBe("gemini-2.5-flash");
+  expect(input.rates).toEqual({ input: 0, output: 0 });
+  expect(input.fallbacks.map((x: any) => x.cfg.modelId)).toEqual(["model"]);
+  expect(f.begin.mock.calls[0][2].context.modelLabel).toContain("Otomatik");
+});
+it("rejects malformed model references before starting a turn", async () => {
+  const result = await sendAssistantMessage({ ...message, modelId: "conn:not-a-uuid:x" });
+  expect(result.ok).toBe(false);
+  expect(f.begin).not.toHaveBeenCalled();
 });

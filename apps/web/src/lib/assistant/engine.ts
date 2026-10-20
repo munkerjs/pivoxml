@@ -100,6 +100,9 @@ export interface AssistantEngineInput {
   responseStyle?: "short" | "standard" | "detailed";
   history: { role: "user" | "assistant"; content: string }[];
   rates: { input: number; output: number } | null;
+  /** Sıradaki yedek modeller (ör. ücretsiz model kotaya takılırsa sonraki ücretsiz, en sonda ücretli). Bir çağrı
+   *  hata verirse AYNI rezervasyon içinde sıradakine geçilir ve turun kalanı o modelle sürer. */
+  fallbacks?: { cfg: ActiveAiConfig; rates: { input: number; output: number } | null }[];
   beforeCall: () => Promise<void>;
   onUsage: (usage: {
     inputTokens: number;
@@ -114,23 +117,55 @@ export async function answerAssistant(
   const results: (AssistantToolResult & { query: AssistantQuery })[] = [],
     seen = new Set<string>();
   const time = assistantTimeContext();
-  const gemini25 =
-    input.cfg.provider === "gemini" &&
+  const chain = [{ cfg: input.cfg, rates: input.rates }, ...(input.fallbacks ?? [])];
+  let cur = 0;
+  const gemini25Of = (cfg: ActiveAiConfig) =>
+    cfg.provider === "gemini" &&
     /^gemini-2\.5-(?:pro|flash)(?:-preview(?:-|$)|$)/.test(
-      input.cfg.modelId.replace(/^models\//, "")
+      cfg.modelId.replace(/^models\//, "")
     );
   const history = input.history
     .slice(-12)
     .map(m => ({ role: m.role, content: m.content.slice(0, 3000) }));
-  const usage = async (u: { inputTokens: number; outputTokens: number }) =>
-    input.onUsage({
-      ...u,
-      costUsd: input.rates
-        ? (u.inputTokens * input.rates.input +
-            u.outputTokens * input.rates.output) /
-          1_000_000
-        : null,
-    });
+  const usageWith =
+    (rates: { input: number; output: number } | null) =>
+    async (u: { inputTokens: number; outputTokens: number }) =>
+      input.onUsage({
+        ...u,
+        costUsd: rates
+          ? (u.inputTokens * rates.input + u.outputTokens * rates.output) /
+            1_000_000
+          : null,
+      });
+  // Tek mantıksal çağrı: seçili model hata verirse (kota/429, 5xx, ağ, eksik kullanım bilgisi…) sıradaki
+  // yedeğe geçilir; rezervasyon tekrarlanmaz (başarısız deneme kullanım yazmaz). OpenAI uyumlu (ücretsiz)
+  // modeller düşünme token'ını da çıktı sınırından harcadığı için geniş pay verilir.
+  const generate = async (
+    kind: "plan" | "answer",
+    system: string,
+    user: string
+  ): Promise<string> => {
+    for (;;) {
+      const { cfg, rates } = chain[cur];
+      const g25 = gemini25Of(cfg);
+      const compat = cfg.provider === "openai_compat";
+      const max = compat ? 8192 : kind === "plan" ? (g25 ? 3072 : 2000) : g25 ? 4096 : 3000;
+      try {
+        return await deps.generate(cfg, system, user, max, {
+          ...(g25 ? { thinkingBudget: kind === "plan" ? 512 : 1024 } : {}),
+          images,
+          feature: "assistant",
+          json: kind === "plan",
+          strict: true,
+          quotaReserved: true,
+          onUsage: usageWith(rates),
+        });
+      } catch (e) {
+        if (cur >= chain.length - 1) throw e;
+        cur++;
+      }
+    }
+  };
   const images = (input.attachments ?? [])
     .filter(a => a.base64)
     .map(a => ({ mimeType: a.mimeType, base64: a.base64! }));
@@ -148,21 +183,7 @@ export async function answerAssistant(
     });
   for (let round = 0; round < 3; round++) {
     await input.beforeCall();
-    const raw = await deps.generate(
-      input.cfg,
-      POLICY + "\n" + TOOLS,
-      payload(),
-      gemini25 ? 3072 : 2000,
-      {
-        ...(gemini25 ? { thinkingBudget: 512 } : {}),
-        images,
-        feature: "assistant",
-        json: true,
-        strict: true,
-        quotaReserved: true,
-        onUsage: usage,
-      }
-    );
+    const raw = await generate("plan", POLICY + "\n" + TOOLS, payload());
     let queries: AssistantQuery[];
     try {
       queries = parseAssistantPlan(raw);
@@ -202,8 +223,8 @@ export async function answerAssistant(
     }
   }
   await input.beforeCall();
-  const answer = await deps.generate(
-    input.cfg,
+  const answer = await generate(
+    "answer",
     POLICY +
       (input.responseStyle === "short"
         ? "\nKısa yanıt ver; temel bulgu ve sonraki adımı özetle."
@@ -211,17 +232,7 @@ export async function answerAssistant(
           ? "\nAyrıntılı yanıt ver; bulgular, gerekçeler ve uygulanabilir adımları açıkla."
           : "") +
       "\nKullanıcının asıl amacına cevap ver; yalnız veri dökümüyle yetinme. Pazarlama veya iş geliştirme isteğinde bulguların hangi öneriyi desteklediğini açıkla, uygulanabilir taslak ve sonraki adımı sun. Kayıt azsa veya sorgu hata verdiyse bunu açıkla. Sayılar için sonuçlardaki kesin sayım alanlarını kullan; sınırlı listedeki satır sayısını toplam sanma. export_products sonucu varsa toplamı ve hangi ölçütlerle (kategoriler, anahtar kelimeler, dışlananlar, fiyat/ağırlık eşikleri) seçildiğini kısaca yaz, birkaç örnek ver ve tam listenin aşağıdaki 'Excel indir' bağlantısında olduğunu söyle; tahmine dayalı seçimde bunun bir tahmin olduğunu ve kullanıcının listeyi gözden geçirmesi gerektiğini belirt. Uzun ürün listelerini metne dökme. Kaynak bağlantıları arayüzde ayrıca gösterilecek; URL uydurma. Düz metin kullan, HTML yazma. Genel selamlamaya doğal cevap ver. Desteklenmeyen analiz için sahip olmadığın veriyi açıkça belirt.",
-    payload(),
-    gemini25 ? 4096 : 3000,
-    {
-      ...(gemini25 ? { thinkingBudget: 1024 } : {}),
-      images,
-      feature: "assistant",
-      json: false,
-      strict: true,
-      quotaReserved: true,
-      onUsage: usage,
-    }
+    payload()
   );
   if (!answer.trim())
     throw new Error("Asistan boş yanıt verdi. Tekrar deneyin.");

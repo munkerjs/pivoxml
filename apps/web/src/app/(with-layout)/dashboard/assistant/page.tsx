@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { redirect } from "next/navigation";
 import { getTenantAiSettings, listAiModels } from "@velocity/db";
 import { availableAssistantModels } from "@/lib/assistant/model-options";
+import { assistantRouteOptions, AUTO_MODEL } from "@/lib/assistant/modelChain";
 import PageHeader from "@/components/layout/PageHeader";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { requireModule } from "@/lib/moduleGate";
@@ -21,12 +22,15 @@ export default async function AssistantPage() {
     currentUserId(),
   ]);
   if (!tenantId || !userId) redirect("/login");
-  const [settings, catalog, conversations] = await Promise.all([
+  const [settings, catalog, conversations, routed] = await Promise.all([
     getTenantAiSettings(tenantId),
     listAiModels(),
     listAssistantConversations(),
+    assistantRouteOptions(tenantId),
   ]);
-  const models = availableAssistantModels(catalog, settings);
+  // Entegrasyonlar > Ücretsiz Modeller bağlıysa "Otomatik" (ücretsizler önce, en sonda ücretli model) varsayılan.
+  const models = [...routed.options, ...availableAssistantModels(catalog, settings)];
+  const defaultModelId = routed.hasFree ? AUTO_MODEL : settings.activeAiModelId ?? routed.options[0]?.id ?? null;
   return (
     <div className="min-w-0 space-y-3">
       {/* Pazarlama Asistanı başlığın yanında: ayrı satır sohbet alanını aşağı itiyordu. */}
@@ -39,7 +43,7 @@ export default async function AssistantPage() {
       <AssistantChat
         initialConversations={conversations}
         models={models}
-        defaultModelId={settings.activeAiModelId}
+        defaultModelId={defaultModelId}
       />
     </div>
   );

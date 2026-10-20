@@ -747,7 +747,8 @@ export default function AssistantChat({
                     )}
                     {models.map(m => (
                       <option key={m.id} value={m.id}>
-                        {m.label} · {m.provider}
+                        {m.label}
+                        {m.provider === "auto" || m.provider === "openai_compat" ? "" : ` · ${m.provider}`}
                       </option>
                     ))}
                   </select>

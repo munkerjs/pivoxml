@@ -270,3 +270,26 @@ it("accepts read-only growth queries and only exact marketing source links", () 
   const links=["/dashboard/assistant/marketing",`/dashboard/assistant/marketing?siteId=${id}`,`/dashboard/assistant/marketing?siteId=${id}&next=https://evil.example`,"/dashboard/assistant/marketing?siteId=oops","https://evil.example"];
   expect(safeAssistantSources([{tool:"growth_status",observedAt:"",data:{},sources:links.map(href=>({label:"Pazarlama",href}))}]).map(s=>s.href)).toEqual(links.slice(0,2));
 });
+
+it("falls back to the next model inside the same reservation and keeps using it for the rest of the turn", async () => {
+  const free = { ...cfg, provider: "openai_compat" as const, modelId: "free", baseUrl: "https://free/v1" };
+  const paid = { ...cfg, modelId: "paid" };
+  const input = { ...base(), cfg: free, rates: { input: 0, output: 0 }, fallbacks: [{ cfg: paid, rates: { input: 1, output: 2 } }] };
+  const generate = vi.fn().mockImplementation(async (c, _sys, _user, max, opts) => {
+    if (c.modelId === "free") throw new Error("429 quota");
+    await opts.onUsage({ inputTokens: 100, outputTokens: 50 });
+    return opts.json ? '{"queries":[]}' : "cevap";
+  });
+  const out = await answerAssistant(input, { generate, query: vi.fn() });
+  expect(out.answer).toBe("cevap");
+  expect(generate.mock.calls.map((c) => c[0].modelId)).toEqual(["free", "paid", "paid"]);
+  expect(generate.mock.calls[0][3]).toBe(8192); // ücretsiz (OpenAI uyumlu) modelde geniş çıktı payı
+  expect(input.beforeCall).toHaveBeenCalledTimes(2); // başarısız deneme yeni rezervasyon açmaz
+  expect(input.onUsage).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 50, costUsd: 0.0002 });
+});
+it("surfaces the last error when every model in the chain fails", async () => {
+  const input = { ...base(), fallbacks: [{ cfg: { ...cfg, modelId: "b" }, rates: null }] };
+  const generate = vi.fn().mockRejectedValue(new Error("down"));
+  await expect(answerAssistant(input, { generate, query: vi.fn() })).rejects.toThrow("down");
+  expect(generate).toHaveBeenCalledTimes(2);
+});

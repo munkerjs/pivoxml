@@ -11,7 +11,6 @@ import {
   recordAssistantUsage,
   finishAssistantTurn,
   reserveAssistantCall,
-  getActiveAiConfigForTenant,
   listAiModels,
 } from "@velocity/db";
 import { parseAssistantFiles, FILE_ERROR } from "@/lib/assistant/attachments";
@@ -20,6 +19,7 @@ import {
   assistantFailureMessages,
 } from "@/lib/assistant/errors";
 import { answerAssistant } from "@/lib/assistant/engine";
+import { resolveAssistantChain, isAssistantModelRef } from "@/lib/assistant/modelChain";
 import type {
   AssistantConversation,
   AssistantMessage,
@@ -137,21 +137,21 @@ async function sendMessage(
     typeof input.requestId !== "string" ||
     (input.modelId !== undefined &&
       (typeof input.modelId !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          input.modelId
-        ))) ||
+        !isAssistantModelRef(input.modelId))) ||
     (input.responseStyle !== undefined &&
       !["short", "standard", "detailed"].includes(input.responseStyle)) ||
     (input.conversationId !== undefined &&
       typeof input.conversationId !== "string")
   )
     throw new Error("Geçersiz mesaj.");
-  const cfg = await getActiveAiConfigForTenant(tenantId, input.modelId);
-  if (!cfg)
+  const chain = await resolveAssistantChain(tenantId, input.modelId);
+  if (!chain)
     throw new Error(
       "Önce Yapay Zekâ ayarlarından model ve API anahtarını tanımlayın."
     );
+  const cfg = chain.cfg;
   cfg.userId = userId;
+  for (const f of chain.fallbacks) f.cfg.userId = userId;
   const files = fileData?.getAll("files") ?? [];
   if (files.some(f => !(f instanceof File))) throw new Error(FILE_ERROR);
   const attachments = await parseAssistantFiles(files as File[]);
@@ -160,8 +160,8 @@ async function sendMessage(
     m => m.provider === cfg.provider && m.modelId === cfg.modelId
   );
   const context = {
-    modelId: selected?.id ?? input.modelId ?? cfg.modelId,
-    modelLabel: selected?.label ?? cfg.modelId,
+    modelId: input.modelId ?? selected?.id ?? cfg.modelId,
+    modelLabel: chain.label,
     provider: cfg.provider,
     responseStyle: input.responseStyle ?? ("standard" as const),
     attachments,
@@ -180,15 +180,7 @@ async function sendMessage(
         userId,
         turn.conversationId
       );
-      const model = models.find(
-        m => m.provider === cfg.provider && m.modelId === cfg.modelId
-      );
-      const rates = model
-        ? {
-            input: Number(model.inputCostPer1m),
-            output: Number(model.outputCostPer1m),
-          }
-        : null;
+      const rates = chain.rates;
       const history =
         raw?.turns
           .filter(t => t.id !== turn.turnId && t.status === "completed")
@@ -225,6 +217,7 @@ async function sendMessage(
           rates && Object.values(rates).every(n => Number.isFinite(n) && n >= 0)
             ? rates
             : null,
+        fallbacks: chain.fallbacks,
         beforeCall: async () => {
           await reserveAssistantCall(
             tenantId,
