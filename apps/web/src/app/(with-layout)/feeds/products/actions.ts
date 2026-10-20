@@ -1,5 +1,5 @@
 "use server";
-import { listAllFeedProductsPage, listChannelSyncFeed, listPendingSyncQueue, type PendingSyncQueueRow, type PoolProductRow, type PoolProductFilters, type ProductView, type ChannelSyncFeedRow } from "@velocity/db";
+import { listAllFeedProductsPage, listPoolCategoryCounts, listChannelSyncFeed, listPendingSyncQueue, type PendingSyncQueueRow, type PoolProductRow, type PoolProductFilters, type ProductView, type ChannelSyncFeedRow } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
 import type { DataGridQuery } from "@/components/Common/DataGrid";
 
@@ -30,4 +30,11 @@ export async function fetchPoolProductsPage(
     pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0], search: q.globalFilter || undefined,
     filters, view: view ?? "all",
   });
+}
+
+/** Filtre panelindeki kategori ağacı (havuz ya da tek feed — feedId filtresiyle): süzgece uyan ürünlerin kategori metinleri + adetleri. */
+export async function fetchPoolCategoryCounts(filters: PoolProductFilters, view?: ProductView): Promise<{ category: string; count: number }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return listPoolCategoryCounts(tid, view ?? "all", filters ?? {});
 }

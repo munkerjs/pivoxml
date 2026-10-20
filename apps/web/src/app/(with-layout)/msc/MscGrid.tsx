@@ -31,7 +31,8 @@ import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/li
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
 import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X, Link2, Sparkles } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { CategoryFilterField } from "@/components/Common/CategoryTreePicker";
+import { fetchMscCategoryCounts, fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
 
 /** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için.
@@ -63,6 +64,8 @@ const rowPricing = (r: MscRow) => computeMscPricing({
 
 interface Draft {
   name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
+  /** Kategori ağacından seçilen dal ("A>B"). */
+  categoryPath: string;
   priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
   published: string; sold: string; channelId: string; priceChange: string; priceChangedFrom: string; priceChangedTo: string;
   hasDiscount: boolean;
@@ -71,7 +74,7 @@ interface Draft {
   noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
 }
 const EMPTY: Draft = {
-  name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "",
+  name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "", categoryPath: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
   priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false,
   noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
@@ -81,7 +84,7 @@ function toFilters(d: Draft): MscFilters {
   const n = parseTrNumber;
   return {
     name: s(d.name), supplierId: s(d.supplierId), brand: s(d.brand), noImages: d.noImages || undefined,
-    sku: s(d.sku), barcode: s(d.gtin), modelNo: s(d.mpn), category: s(d.category),
+    sku: s(d.sku), barcode: s(d.gtin), modelNo: s(d.mpn), category: s(d.category), categoryPath: s(d.categoryPath),
     priceMin: n(d.priceMin), priceMax: n(d.priceMax), vat: s(d.vat), currency: s(d.currency),
     stockMin: n(d.stockMin), stockMax: n(d.stockMax), unit: s(d.unit),
     published: (d.published as "yes" | "no") || undefined, sold: (d.sold as "yes" | "no") || undefined,
@@ -468,7 +471,11 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
       <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
       <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => set("supplierId", v)} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
-      <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} /></Field>
+      <Field label="Kategori">
+        <CategoryFilterField text={draft.category} onText={(v) => set("category", v)} placeholder="kategori içinde ara…"
+          path={draft.categoryPath} onPath={(p) => applyDraft({ ...draft, categoryPath: p ?? "", category: p ? "" : draft.category })}
+          load={() => fetchMscCategoryCounts(eff)} />
+      </Field>
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
       {(pending || sold) && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier-source" className="cursor-pointer text-sm">Tedarikçi kaynağı olmayanlar</Label><Switch id="msc-no-supplier-source" checked={draft.noSupplierSource} onCheckedChange={(checked) => set("noSupplierSource", checked)} /></div>}
       <div className="grid grid-cols-2 gap-3">

@@ -3,6 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTenant, getDb, type Database } from "./client";
 import * as schema from "./schema";
 import { mscSalePriceExpression, mscPriceSql, type MscPriceFilterRule } from "./msc-sale-price-filter";
+import { categoryPathCond, CATEGORY_COUNT_LIMIT, type CategoryCount } from "./category-path";
 
 /**
  * Başarılı senkron sonrası: bu feed'in MSC'lerini kaynak feed ürününden günceller.
@@ -794,6 +795,8 @@ export async function getBrandCategoryFacets(tenantId: string): Promise<BrandCat
 
 export interface MscFilters {
   name?: string; brand?: string; sku?: string; barcode?: string; modelNo?: string; category?: string;
+  /** Kategori ağacından seçilen düğüm ("A>B"): o dal ve altı (ayraçlar , > | » normalize edilerek). */
+  categoryPath?: string;
   currency?: string; unit?: string; vat?: string; supplierId?: string;
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
   /** Şüpheli ürünler raporu: KDV oranı yok/0 · kategori boş · barkod boş. */
@@ -925,6 +928,7 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.barcode) conds.push(ilike(c.barcode, `%${f.barcode}%`));
   if (f.modelNo) conds.push(ilike(c.modelNo, `%${f.modelNo}%`));
   if (f.category) conds.push(ilike(c.category, `%${f.category}%`));
+  if (f.categoryPath) { const cp = categoryPathCond(c.category, f.categoryPath); if (cp) conds.push(cp); }
   if (f.currency) conds.push(eq(c.costCurrency, f.currency));
   if (f.unit) conds.push(eq(c.unit, f.unit));
   if (f.vat) conds.push(eq(c.vatRate, f.vat));
@@ -999,6 +1003,20 @@ export async function countAllMscIds(tenantId: string, filters?: MscFilters, sea
     if (excludeIds?.length) conds.push(sql`${c.id} not in (${sql.join(excludeIds.map((i) => sql`${i}::uuid`), sql`, `)})`);
     const [{ value }] = await tx.select({ value: count() }).from(c).where(and(...conds));
     return Number(value);
+  });
+}
+
+/** Kategori ağacı: süzgece uyan kartların ham kategori metinleri + adetleri (kategori süzgeçleri hariç → ağaç tüm dalları gösterir). */
+export async function listMscCategoryCounts(tenantId: string, filters: MscFilters, search?: string): Promise<CategoryCount[]> {
+  return withTenant(tenantId, async (tx) => {
+    const c = schema.masterStockCards;
+    const f: MscFilters = { ...filters, category: undefined, categoryPath: undefined, noCategory: undefined };
+    const needsSalePrice = f.priceMin != null || f.priceMax != null;
+    const conds = mscWhereConds(c, f, search, needsSalePrice ? await globalSalePriceRules(tx) : []);
+    conds.push(sql`coalesce(trim(${c.category}), '') <> ''`);
+    const rows = await tx.select({ category: c.category, n: count() }).from(c).where(and(...conds))
+      .groupBy(c.category).orderBy(desc(count())).limit(CATEGORY_COUNT_LIMIT);
+    return rows.map((r) => ({ category: r.category ?? "", count: Number(r.n) }));
   });
 }
 

@@ -16,21 +16,23 @@ import { Info } from "lucide-react";
 import { toast } from "sonner";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
 import { fetchProductsPage } from "./actions";
+import { fetchPoolCategoryCounts } from "../../products/actions";
+import { CategoryFilterField } from "@/components/Common/CategoryTreePicker";
 import { bulkConvertToMsc } from "../../products/mscActions";
 import { ProductQuickView } from "./ProductQuickView";
 
 interface Draft {
-  name: string; brand: string; category: string; noImages: boolean; sku: string; gtin: string; mpn: string;
+  name: string; brand: string; category: string; categoryPath: string; noImages: boolean; sku: string; gtin: string; mpn: string;
   priceMin: string; priceMax: string; vat: string; stockMin: string; stockMax: string;
   currency: string; minOrder: string; stockUnit: string; status: string; msc: string;
 }
-const EMPTY: Draft = { name: "", brand: "", category: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "", msc: "" };
+const EMPTY: Draft = { name: "", brand: "", category: "", categoryPath: "", noImages: false, sku: "", gtin: "", mpn: "", priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "", msc: "" };
 
 function toFilters(d: Draft): FeedProductFilters {
   const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
   const str = (s: string) => (s.trim() === "" ? undefined : s.trim());
   return {
-    name: str(d.name), brand: str(d.brand), category: str(d.category), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
+    name: str(d.name), brand: str(d.brand), category: str(d.category), categoryPath: str(d.categoryPath), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
     priceMin: num(d.priceMin), priceMax: num(d.priceMax), vat: str(d.vat), stockMin: num(d.stockMin), stockMax: num(d.stockMax),
     currency: str(d.currency), minOrder: num(d.minOrder), stockUnit: str(d.stockUnit), status: (d.status as "active" | "passive") || undefined,
     msc: (d.msc as "converted" | "not") || undefined,
@@ -50,7 +52,8 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const apply = () => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); };
+  const applyDraft = (d: Draft) => { setDraft(d); setFilters(toFilters(d)); setReloadKey((k) => k + 1); };
+  const apply = () => applyDraft(draft);
   const clear = () => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); };
   const changeView = (v: string) => { setView(v as ProductView | "sync"); setReloadKey((k) => k + 1); };
 
@@ -104,7 +107,11 @@ export function ProductsGrid({ feedId, initialData, facets, counts, newProductDa
         <div className="space-y-3">
           <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
           <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
-          <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} placeholder="kategori içinde ara (ör. Mutfak)" /></Field>
+          <Field label="Kategori">
+            <CategoryFilterField text={draft.category} onText={(v) => set("category", v)} placeholder="kategori içinde ara (ör. Mutfak)"
+              path={draft.categoryPath} onPath={(p) => applyDraft({ ...draft, categoryPath: p ?? "", category: p ? "" : draft.category })}
+              load={() => fetchPoolCategoryCounts({ ...filters, feedId }, view === "sync" ? "all" : view)} />
+          </Field>
           <Field label="Resimsiz Ürünler">
             <SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} />
           </Field>

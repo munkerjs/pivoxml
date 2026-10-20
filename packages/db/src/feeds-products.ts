@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, getTableColumns, gte, ilike, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { withTenant } from "./client";
+import { categoryPathCond, CATEGORY_COUNT_LIMIT, type CategoryCount } from "./category-path";
 import * as schema from "./schema";
 
 export interface FeedMatchRow { feedName: string | null; feedSku: string | null; costTry: number | null; listTry: number | null; currency: string | null; supplierCount: number; marginPct: number | null }
@@ -372,6 +373,8 @@ export async function getFeedProductTabCounts(tenantId: string, feedId: string, 
 
 export interface FeedProductFilters {
   name?: string; brand?: string; category?: string; noImages?: boolean; sku?: string; gtin?: string; mpn?: string;
+  /** Kategori ağacından seçilen düğüm ("A>B"): o dal ve altı. */
+  categoryPath?: string;
   priceMin?: number; priceMax?: number; vat?: string; stockMin?: number; stockMax?: number;
   currency?: string; minOrder?: number; stockUnit?: string; status?: "active" | "passive";
   msc?: "converted" | "not"; // MSC'ye çevrilmiş / çevrilmemiş
@@ -437,6 +440,7 @@ export async function listFeedProductsPage(tenantId: string, feedId: string, q: 
     if (f.brand) conds.push(eq(p.brand, f.brand));
     // Kategoriler XML'den birleşik metin olarak gelir (ör. "Ev > Mutfak > Bardak") → içinde arama yeterli.
     if (f.category) conds.push(ilike(p.category, `%${f.category}%`));
+    if (f.categoryPath) { const cp = categoryPathCond(p.category, f.categoryPath); if (cp) conds.push(cp); }
     if (f.noImages) conds.push(sql`jsonb_array_length(${p.images}) = 0`);
     if (f.sku) conds.push(ilike(p.sku, `%${f.sku}%`));
     if (f.gtin) conds.push(ilike(p.gtin, `%${f.gtin}%`));
@@ -512,6 +516,7 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
   if (f.name) conds.push(ilike(p.name, `%${f.name}%`));
   if (f.brand) conds.push(eq(p.brand, f.brand));
   if (f.category) conds.push(ilike(p.category, `%${f.category}%`)); // serbest metin: kategori içinde ara (hiyerarşik/virgüllü değerlerde alt başlık yakalar)
+  if (f.categoryPath) { const cp = categoryPathCond(p.category, f.categoryPath); if (cp) conds.push(cp); }
   if (f.noImages) conds.push(sql`jsonb_array_length(${p.images}) = 0`);
   if (f.sku) conds.push(ilike(p.sku, `%${f.sku}%`));
   if (f.gtin) conds.push(ilike(p.gtin, `%${f.gtin}%`));
@@ -539,6 +544,19 @@ function poolConds(view: ProductView, f: PoolProductFilters, search?: string): S
   if (f.msc === "converted") conds.push(sql`${m.id} IS NOT NULL`);
   if (f.msc === "not") conds.push(sql`${m.id} IS NULL`);
   return conds;
+}
+
+/** Kategori ağacı (havuz / tek feed): süzgece uyan ürünlerin ham kategori metinleri + adetleri (kategori süzgeçleri hariç). */
+export async function listPoolCategoryCounts(tenantId: string, view: ProductView, filters: PoolProductFilters, search?: string): Promise<CategoryCount[]> {
+  return withTenant(tenantId, async (tx) => {
+    const p = schema.feedProducts, sf = schema.supplierFeeds, m = schema.masterStockCards;
+    const conds = poolConds(view, { ...filters, category: undefined, categoryPath: undefined }, search);
+    conds.push(sql`coalesce(trim(${p.category}), '') <> ''`);
+    const rows = await tx.select({ category: p.category, n: count() }).from(p)
+      .leftJoin(sf, eq(sf.id, p.feedId)).leftJoin(m, eq(m.sourceFeedProductId, p.id))
+      .where(and(...conds)).groupBy(p.category).orderBy(desc(count())).limit(CATEGORY_COUNT_LIMIT);
+    return rows.map((r) => ({ category: r.category ?? "", count: Number(r.n) }));
+  });
 }
 
 export async function listAllFeedProductsPage(tenantId: string, q: PoolProductsPageQuery): Promise<{ rows: PoolProductRow[]; total: number }> {

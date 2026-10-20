@@ -2,7 +2,7 @@
 import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
-import { listMasterStockCardsPage, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
+import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { toPrRules } from "@/lib/msc/publishCore";
 import type { PrRule } from "@/lib/msc/pricingRules";
@@ -542,4 +542,11 @@ export async function undoAllManualAdoptions(): Promise<{ ok: boolean; removedMs
     const r = await undoAllSiteOnlyManualAdoptions(tid);
     return { ok: true, removedMscs: r.removedMscs, removedPublications: r.removedPublications };
   } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
+/** Filtre panelindeki kategori ağacı: o anki süzgece uyan kartların kategori metinleri + adetleri. */
+export async function fetchMscCategoryCounts(filters: MscFilters): Promise<{ category: string; count: number }[]> {
+  const tid = await currentTenantId();
+  if (!tid) return [];
+  return listMscCategoryCounts(tid, filters ?? {});
 }

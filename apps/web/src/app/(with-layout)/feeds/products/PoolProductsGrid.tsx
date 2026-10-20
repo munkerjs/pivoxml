@@ -16,19 +16,20 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { notifyPendingChanged, POOL_CHANGED_EVENT } from "@/lib/pendingBadge";
 import { toast } from "sonner";
 import { fmtPrice, fmtVat, currencySymbol, timeAgo } from "@/lib/feeds/format";
-import { fetchPoolProductsPage } from "./actions";
+import { fetchPoolProductsPage, fetchPoolCategoryCounts } from "./actions";
+import { CategoryFilterField } from "@/components/Common/CategoryTreePicker";
 import { bulkConvertToMsc } from "./mscActions";
 import { MscModal } from "./MscModal";
 import { ChannelSyncFeed } from "./ChannelSyncFeed";
 
 interface Draft {
-  name: string; supplierId: string; feedId: string; sourceType: string; brand: string; category: string; noImages: boolean;
+  name: string; supplierId: string; feedId: string; sourceType: string; brand: string; category: string; categoryPath: string; noImages: boolean;
   sku: string; gtin: string; mpn: string; priceMin: string; priceMax: string; vat: string;
   stockMin: string; stockMax: string; currency: string; minOrder: string; stockUnit: string; status: string;
   removedFrom: string; removedTo: string; createdFrom: string; createdTo: string; priceChange: string;
 }
 const EMPTY: Draft = {
-  name: "", supplierId: "", feedId: "", sourceType: "", brand: "", category: "", noImages: false, sku: "", gtin: "", mpn: "",
+  name: "", supplierId: "", feedId: "", sourceType: "", brand: "", category: "", categoryPath: "", noImages: false, sku: "", gtin: "", mpn: "",
   priceMin: "", priceMax: "", vat: "", stockMin: "", stockMax: "", currency: "", minOrder: "", stockUnit: "", status: "",
   removedFrom: "", removedTo: "", createdFrom: "", createdTo: "", priceChange: "",
 };
@@ -39,7 +40,7 @@ function toFilters(d: Draft): PoolProductFilters {
   return {
     name: str(d.name), supplierId: str(d.supplierId), feedId: str(d.feedId),
     sourceType: (d.sourceType as "xml" | "scraper") || undefined,
-    brand: str(d.brand), category: str(d.category), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
+    brand: str(d.brand), category: str(d.category), categoryPath: str(d.categoryPath), noImages: d.noImages || undefined, sku: str(d.sku), gtin: str(d.gtin), mpn: str(d.mpn),
     priceMin: num(d.priceMin), priceMax: num(d.priceMax), vat: str(d.vat), stockMin: num(d.stockMin), stockMax: num(d.stockMax),
     currency: str(d.currency), minOrder: num(d.minOrder), stockUnit: str(d.stockUnit), status: (d.status as "active" | "passive") || undefined,
     removedFrom: str(d.removedFrom), removedTo: str(d.removedTo), createdFrom: str(d.createdFrom), createdTo: str(d.createdTo),
@@ -90,11 +91,13 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
   const activeCount = Object.values(filters).filter((v) => v !== undefined && v !== "" && v !== false).length;
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const apply = () => {
-    setFilters(toFilters(draft));
-    try { sessionStorage.setItem(storeKey(tab), JSON.stringify(draft)); } catch { /* yok say */ }
+  const applyDraft = (d: Draft) => {
+    setDraft(d);
+    setFilters(toFilters(d));
+    try { sessionStorage.setItem(storeKey(tab), JSON.stringify(d)); } catch { /* yok say */ }
     setReloadKey((k) => k + 1);
   };
+  const apply = () => applyDraft(draft);
   const clear = () => {
     setDraft(EMPTY); setFilters({});
     try { sessionStorage.removeItem(storeKey(tab)); } catch { /* yok say */ }
@@ -172,7 +175,11 @@ export function PoolProductsGrid({ initialData, facets, counts, lockedView }: {
       </div>
       <Field label="Kaynak Tipi"><SearchSelect value={draft.sourceType} onChange={(v) => set("sourceType", v)} options={[{ value: "xml", label: "XML" }, { value: "scraper", label: "Scraper" }]} /></Field>
       <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
-      <Field label="Kategori"><Input value={draft.category} onChange={(e) => set("category", e.target.value)} placeholder="kategori içinde ara…" /></Field>
+      <Field label="Kategori">
+        <CategoryFilterField text={draft.category} onText={(v) => set("category", v)} placeholder="kategori içinde ara…"
+          path={draft.categoryPath} onPath={(p) => applyDraft({ ...draft, categoryPath: p ?? "", category: p ? "" : draft.category })}
+          load={() => fetchPoolCategoryCounts(lockedView ? filters : { ...filters, msc: "not" }, activeView)} />
+      </Field>
       <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceChange} onChange={(v) => set("priceChange", v)} options={[{ value: "drop", label: "Fiyatı düşenler" }, { value: "rise", label: "Fiyatı artanlar" }, { value: "any", label: "Fiyatı değişenler" }]} allLabel="Tümü" /></Field>
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
       <div className="grid grid-cols-2 gap-3">

@@ -9,7 +9,8 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { computeMscPricing, fmtTRY, type MarginType } from "@/lib/msc/pricing";
-import { fetchMscPage, fetchMscIdsAll } from "../msc/actions";
+import { fetchMscPage, fetchMscIdsAll, fetchMscCategoryCounts } from "../msc/actions";
+import { CategoryFilterField } from "@/components/Common/CategoryTreePicker";
 
 const num = (v: string | null | undefined) => parseFloat(v ?? "") || 0;
 const fmtDate = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleDateString("tr-TR") : "—");
@@ -33,6 +34,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   const [dName, setDName] = useState("");
   const [dSku, setDSku] = useState("");
   const [dCategory, setDCategory] = useState("");
+  const [dCategoryPath, setDCategoryPath] = useState(""); // kategori ağacından seçilen dal ("A>B")
   const [dBarcode, setDBarcode] = useState("");
   const [dBrand, setDBrand] = useState("");       // marka (facet — selectbox)
   const [dSupplier, setDSupplier] = useState(""); // tedarikçi (facet)
@@ -75,6 +77,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
     ...(dName.trim() ? { name: dName.trim() } : {}),
     ...(dSku.trim() ? { sku: dSku.trim() } : {}),
     ...(dCategory.trim() ? { category: dCategory.trim() } : {}),
+    ...(dCategoryPath ? { categoryPath: dCategoryPath } : {}),
     ...(dBarcode.trim() ? { barcode: dBarcode.trim() } : {}),
     ...(dBrand ? { brand: dBrand } : {}),
     ...(dSupplier ? { supplierId: dSupplier } : {}),
@@ -101,7 +104,7 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
   });
   const apply = () => { setApplied(buildFilters()); setReloadKey((k) => k + 1); };
   const clear = () => {
-    setDName(""); setDSku(""); setDCategory(""); setDBarcode(""); setDBrand(""); setDSupplier(""); setDFeed(""); setDVat(""); setDUnit("");
+    setDName(""); setDSku(""); setDCategory(""); setDCategoryPath(""); setDBarcode(""); setDBrand(""); setDSupplier(""); setDFeed(""); setDVat(""); setDUnit("");
     setDModelNo(""); setDCurrency(""); setDPriceMin(""); setDPriceMax(""); setDStockMin(""); setDStockMax("");
     setNoImages(false); setNoStock(false); setNoCategory(false); setNoBarcode(false); setNoBrand(false); setNoPrice(false); setNoSku(false); setNoVat(false); setHasDiscount(false);
     setDSource(""); setNoSupplier(false);
@@ -195,7 +198,19 @@ export function ProductBrowser({ baseFilter, facets, onSelectionChange, onInspec
         <div className="space-y-1.5"><Label>Stok Kodu</Label><Input value={dSku} onChange={(e) => setDSku(e.target.value)} placeholder="SKU" /></div>
         <div className="space-y-1.5"><Label>Barkod</Label><Input value={dBarcode} onChange={(e) => setDBarcode(e.target.value)} placeholder="GTIN" /></div>
       </div>
-      <div className="space-y-1.5"><Label>Kategori</Label><Input value={dCategory} onChange={(e) => setDCategory(e.target.value)} placeholder="Kategori adı" /></div>
+      <div className="space-y-1.5"><Label>Kategori</Label>
+        <CategoryFilterField text={dCategory} onText={setDCategory} placeholder="Kategori adı"
+          path={dCategoryPath}
+          onPath={(p) => {
+            // Ağaçtan seçim anında uygulanır (diğer taslak alanlarıyla birlikte); metin araması seçimle temizlenir.
+            const cp = p ?? "";
+            setDCategoryPath(cp); if (p) setDCategory("");
+            const f = buildFilters();
+            delete f.categoryPath; if (p) delete f.category;
+            setApplied({ ...f, ...(cp ? { categoryPath: cp } : {}) }); setReloadKey((k) => k + 1);
+          }}
+          load={() => fetchMscCategoryCounts(eff)} />
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5"><Label>Model No</Label><Input value={dModelNo} onChange={(e) => setDModelNo(e.target.value)} placeholder="MPN" /></div>
         <div className="space-y-1.5"><Label>Para Birimi</Label>
