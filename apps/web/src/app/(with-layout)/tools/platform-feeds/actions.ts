@@ -153,6 +153,6 @@ export async function ruleMatchesAction(id: string, draft: { settings: FeedSetti
     const av = a[k] ?? -Infinity, bv = b[k] ?? -Infinity;
     return (typeof av === "string" ? av.localeCompare(String(bv), "tr") : (av as number) - (bv as number)) * dir;
   });
-  const size = Math.min(200, Math.max(10, q.pageSize));
+  const size = Math.min(1000, Math.max(10, q.pageSize));
   return { ok: true, total: list.length, rows: list.slice(q.page * size, q.page * size + size) };
 }

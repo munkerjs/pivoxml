@@ -16,7 +16,7 @@ export default async function FeedLogsPage({ params }: { params: Promise<{ id: s
   const { id } = await params;
   const feed = await getFeed(tid, id);
   if (!feed) notFound();
-  const first = await listFeedRunsPage(tid, id, { pageIndex: 0, pageSize: 10 });
+  const first = await listFeedRunsPage(tid, id, { pageIndex: 0, pageSize: 100 });
 
   return (
     <div>

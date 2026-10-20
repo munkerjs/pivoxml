@@ -32,7 +32,7 @@ export function OrphanProductsTab({ channelId, onOpenScan, onBusyChange }: {
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState("name");
   const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(25);
+  const [pageSize, setPageSize] = React.useState(100);
   const [candidateRow, setCandidateRow] = React.useState<OrphanSiteRow | null>(null);
   const [confirmation, setConfirmation] = React.useState<Confirmation | null>(null);
   const [progress, setProgress] = React.useState<{ total: number; done: number; success: number; failed: number } | null>(null);
@@ -170,7 +170,7 @@ export function OrphanProductsTab({ channelId, onOpenScan, onBusyChange }: {
           </table>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <label className="flex items-center gap-2">Sayfa başına<select className={selectClass} value={pageSize} disabled={busy} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></select></label>
+          <label className="flex items-center gap-2">Sayfa başına<select className={selectClass} value={pageSize} disabled={busy} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}><option value={100}>100</option><option value={500}>500</option><option value={1000}>1000</option></select></label>
           <div className="flex items-center gap-3"><span>{currentPage} / {pageCount}</span><Button variant="outline" size="icon" aria-label="Önceki sayfa" disabled={busy || currentPage <= 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft /></Button><Button variant="outline" size="icon" aria-label="Sonraki sayfa" disabled={busy || currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight /></Button></div>
         </div>
       </CardContent></Card>

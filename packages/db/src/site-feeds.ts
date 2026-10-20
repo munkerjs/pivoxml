@@ -260,7 +260,7 @@ export async function listPlatformFeedChanges(tenantId: string, feedId: string, 
         mscId: sql<string | null>`(select p.msc_id::text from msc_publications p join platform_feeds f on f.channel_id = p.channel_id
           where f.id = ${pc().feedId} and p.woo_product_id = ${pc().wooId} limit 1)`,
         storeUrl: sql<string | null>`(select c.store_url from channels c join platform_feeds f on f.channel_id = c.id where f.id = ${pc().feedId})`,
-      }).from(pc()).where(where).orderBy(order, pc().itemId).limit(Math.min(200, q.pageSize)).offset(q.pageIndex * q.pageSize),
+      }).from(pc()).where(where).orderBy(order, pc().itemId).limit(Math.min(1000, q.pageSize)).offset(q.pageIndex * q.pageSize),
       tx.select({ n: sql<number>`count(*)::int` }).from(pc()).where(where),
     ]);
     return { total: Number(n), rows: rows.map(({ row: r, mscId, storeUrl }) => ({ id: r.id, itemId: r.itemId, wooId: r.wooId, title: r.title, kinds: r.kinds,
@@ -334,7 +334,7 @@ export async function listPlatformFeedHits(tenantId: string, feedId: string, q: 
     const dir = q.sort?.desc === false ? sql`asc` : sql`desc`;
     const col = q.sort?.id === "bot" ? ph().bot : q.sort?.id === "bytes" ? ph().bytes : q.sort?.id === "ms" ? ph().ms : q.sort?.id === "status" ? ph().status : q.sort?.id === "ip" ? ph().ip : q.sort?.id === "userAgent" ? ph().userAgent : ph().createdAt;
     const [rows, [{ n }]] = await Promise.all([
-      tx.select().from(ph()).where(where).orderBy(sql`${col} ${dir} nulls last`, sql`${ph().createdAt} desc`).limit(Math.min(200, q.pageSize)).offset(q.pageIndex * q.pageSize),
+      tx.select().from(ph()).where(where).orderBy(sql`${col} ${dir} nulls last`, sql`${ph().createdAt} desc`).limit(Math.min(1000, q.pageSize)).offset(q.pageIndex * q.pageSize),
       tx.select({ n: sql<number>`count(*)::int` }).from(ph()).where(where),
     ]);
     return { total: Number(n), rows: rows.map((r) => ({ id: r.id, bot: r.bot, userAgent: r.userAgent, ip: r.ip, status: r.status, bytes: r.bytes, gzip: r.gzip, ms: r.ms, createdAt: r.createdAt.toISOString() })) };

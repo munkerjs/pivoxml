@@ -107,10 +107,11 @@ export function DataGrid<T>({
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
   const [total, setTotal] = React.useState(initialData?.total ?? 0);
-  const skipFirstLoad = React.useRef(!!initialData);
+  // Sunucunun hazırladığı ilk sayfa ancak varsayılan sayfa boyutunu (100) karşılıyorsa yeniden çekilmez.
+  const skipFirstLoad = React.useRef(!!initialData && initialData.rows.length >= Math.min(100, initialData.total));
   const [loading, setLoading] = React.useState(false);
   const [sorting, setSorting] = React.useState<SortingState>(defaultSort ?? []);
-  const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+  const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 100 });
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>(defaultColumnVisibility ?? {});
   const [columnSizing, setColumnSizing] = React.useState<ColumnSizingState>({});
@@ -539,7 +540,7 @@ export function DataGrid<T>({
             value={pagination.pageSize}
             onChange={(e) => setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}
           >
-            {[10, 25, 50].map((s) => <option key={s} value={s}>{s}/sayfa</option>)}
+            {[100, 500, 1000].map((s) => <option key={s} value={s}>{s}/sayfa</option>)}
           </select>
         </div>
         <div className="flex gap-1">

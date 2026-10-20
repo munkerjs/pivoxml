@@ -198,7 +198,7 @@ export async function previewTempChange(tenantId: string, scope: TempScope, q: {
     const filtered = s ? Number(rowsOf<{ n: number }>(await tx.execute(sql`select count(*)::int n from master_stock_cards m where ${where}`))[0]?.n ?? 0) : Number(cnt?.n ?? 0);
     const oiX = numExpr("orderIncrement", q.changeId)!, wX = numExpr("weight", q.changeId)!;
     const rows = rowsOf<Record<string, unknown>>(await tx.execute(sql`select m.id, m.name, m.sku, m.brand, ${oiX} oi, ${wX} weight, m.stock, ${active} ac
-      from master_stock_cards m where ${where} order by m.name limit ${Math.min(200, q.pageSize)} offset ${q.page * q.pageSize}`));
+      from master_stock_cards m where ${where} order by m.name limit ${Math.min(1000, q.pageSize)} offset ${q.page * q.pageSize}`));
     return {
       total: Number(cnt?.n ?? 0), inOther: Number(cnt?.o ?? 0), filtered,
       rows: rows.map((r) => ({ id: String(r.id), name: String(r.name ?? ""), sku: (r.sku as string) ?? null, brand: (r.brand as string) ?? null, orderIncrement: Number(r.oi), weight: r.weight == null ? null : Number(r.weight), stock: Number(r.stock ?? 0), activeChange: (r.ac as string) ?? null })),
@@ -310,7 +310,7 @@ export async function listTempChangeItems(tenantId: string, changeId: string, q:
     const [cnt] = rowsOf<{ n: number }>(await tx.execute(sql`select count(*)::int n from msc_temp_change_items i join master_stock_cards m on m.id = i.msc_id where ${where}`));
     const rows = rowsOf<Record<string, unknown>>(await tx.execute(sql`select i.msc_id, m.name, m.sku, i.field, i.old_value, i.new_value, i.reverted_at, i.revert_note,
         case i.field when 'orderIncrement' then coalesce(m.order_increment,1)::text else m.weight::text end cur
-      from msc_temp_change_items i join master_stock_cards m on m.id = i.msc_id where ${where} order by m.name, i.field limit ${Math.min(200, q.pageSize)} offset ${q.page * q.pageSize}`));
+      from msc_temp_change_items i join master_stock_cards m on m.id = i.msc_id where ${where} order by m.name, i.field limit ${Math.min(1000, q.pageSize)} offset ${q.page * q.pageSize}`));
     return { total: Number(cnt?.n ?? 0), rows: rows.map((r) => ({ mscId: String(r.msc_id), name: String(r.name ?? ""), sku: (r.sku as string) ?? null, field: String(r.field),
       oldValue: (r.old_value as string) ?? null, newValue: (r.new_value as string) ?? null, current: (r.cur as string) ?? null,
       revertedAt: r.reverted_at ? new Date(r.reverted_at as string).toISOString() : null, revertNote: (r.revert_note as string) ?? null })) };

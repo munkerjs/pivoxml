@@ -108,7 +108,7 @@ export async function listExhaustedManualStocks(tenantId: string, q: { pageIndex
       where m.deleted_at is null and p.manual_stock <= 0 and p.manual_stock_exhausted_at is not null`;
     const filter = sql`(name ilike ${search} or sku ilike ${search} or "channelName" ilike ${search})`;
     const sort = ({ name: 'name', sku: 'sku', channelName: '"channelName"', channel: '"channelName"', kind: 'kind' } as Record<string,string>)[q.sort?.id ?? "name"] ?? 'name';
-    const size = Math.max(1, Math.min(100, Math.trunc(q.pageSize ?? 25)));
+    const size = Math.max(1, Math.min(1000, Math.trunc(q.pageSize ?? 100)));
     const offset = Math.max(0, Math.trunc(q.pageIndex ?? 0)) * size;
     const rows = await tx.execute(sql`select * from (${base}) exhausted where ${filter} order by ${sql.raw(sort)} ${sql.raw(q.sort?.desc ? 'desc' : 'asc')}, "mscId", "channelId" nulls first limit ${size} offset ${offset}`);
     const count = await tx.execute(sql`select count(*)::int as total from (${base}) exhausted where ${filter}`);

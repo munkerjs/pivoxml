@@ -9,6 +9,7 @@ import { SupplierSuggestionsButton } from "./SupplierSuggestions";
 import { PublishFailuresModal } from "./PublishFailuresModal";
 import { SeoCell } from "./SeoCell";
 import { BulkAiFillModal } from "./BulkAiFillModal";
+import { BulkPricingRulesPanel } from "./BulkPricingRulesPanel";
 import { parseTrNumber } from "@/lib/trNumber";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -171,6 +172,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
   const [pubOpen, setPubOpen] = useState(false);
   const [targets, setTargets] = useState<{ id: string; name: string; type: string }[]>([]);
   const [pubTarget, setPubTarget] = useState("");
+  const [pubTab, setPubTab] = useState<"standard" | "advanced">("standard");
   // Toplu yayında uygulanacak Ekstra Kâr (marj) + opsiyonel kategori. Boş bırakılırsa kartların
   // kendi marjı/kategorisi kullanılır (marj değiştirilmez).
   const [pubMarginType, setPubMarginType] = useState<MarginType>("percent");
@@ -667,10 +669,16 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
         : [{ label: "Sil", danger: true, onClick: () => setDel(r) }]}
     />
 
-    <Modal open={pubOpen} onClose={() => !bulkBusy && setPubOpen(false)} title={`Toplu Yayınla (${selIds.length} ürün)`}>
+    <Modal open={pubOpen} onClose={() => !bulkBusy && setPubOpen(false)} title={`Toplu Yayınla (${selIds.length} ürün)`} className="max-w-5xl">
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">Seçili ürünler, seçtiğiniz siteye (ad/açıklama/fiyat/stok/görsel) yayınlanır. Ekstra Kâr girerseniz yayından önce seçili kartlara uygulanır. Toplu yayın yalnız WooCommerce siteleri içindir; <strong>SmartStore ve pazaryeri</strong> için ürün detayındaki ilgili yayın sekmesini kullanın.</p>
         <Field label="Hedef Site"><SearchSelect value={pubTarget} onChange={setPubTarget} options={targets.map((t) => ({ value: t.id, label: `${t.name} (${t.type === "smartstore" ? "SmartStore" : "WooCommerce"})` }))} allLabel="— Site seçin —" placeholder="Site" /></Field>
+        <Tabs value={pubTab} onValueChange={(v) => setPubTab(v as "standard" | "advanced")}>
+          <TabsList className="w-full max-w-sm">
+            <TabsTrigger value="standard">Standart</TabsTrigger>
+            <TabsTrigger value="advanced"><Percent className="size-3.5" /> Gelişmiş</TabsTrigger>
+          </TabsList>
+          <TabsContent value="standard" className="space-y-3 pt-1">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Ekstra Kâr Tipi"><SearchSelect value={pubMarginType} onChange={(v) => setPubMarginType(v as MarginType)} options={[{ value: "percent", label: "Yüzde (%)" }, { value: "fixed", label: "Sabit (₺)" }]} placeholder="Tip" /></Field>
           <Field label="Ekstra Kâr Değeri"><input type="text" inputMode="decimal" value={pubMarginValue} onChange={(e) => setPubMarginValue(e.target.value)} placeholder="ör. 20 (boş = değiştirme)" className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field>
@@ -706,6 +714,17 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
           <Button variant="outline" onClick={() => setPubOpen(false)} disabled={bulkBusy}>Vazgeç</Button>
           <Button onClick={runBulkPublish} disabled={bulkBusy || !pubTarget}>{bulkBusy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Yayınla</Button>
         </div>
+          </TabsContent>
+          <TabsContent value="advanced" className="pt-1">
+            {pubTab !== "advanced" ? null : !pubTarget ? (
+              <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">Fiyat kurallarını hedef siteye göre kurmak için önce yukarıdan bir site seçin.</p>
+            ) : (
+              <BulkPricingRulesPanel ids={selIds} channelId={pubTarget} channelName={targets.find((t) => t.id === pubTarget)?.name ?? "Site"} busy={bulkBusy}
+                onPublish={runBulkPublish} onCancel={() => setPubOpen(false)} />
+            )}
+            <p className="mt-2 text-xs text-muted-foreground">Yayın, Standart sekmesindeki ayarlarla (Ekstra Kâr / kategori / marka / vergi / öne çıkan) yapılır; kurallar bunların üzerine sitede fiyata uygulanır.</p>
+          </TabsContent>
+        </Tabs>
       </div>
     </Modal>
     <MscFieldEditModal open={bulkFieldOpen} onClose={() => setBulkFieldOpen(false)} mscIds={selIds} title={`Toplu Alan Düzenle (${selIds.length} ürün)`}

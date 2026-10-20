@@ -18,7 +18,7 @@ export default async function FeedProductsPage({ params }: { params: Promise<{ i
   if (!feed) notFound();
   // İlk sayfayı sunucuda ön-yükle ("Tüm Ürünler" görünümü) + filtre facet'leri + tab sayıları.
   const [first, facets, counts] = await Promise.all([
-    listFeedProductsPage(tid, id, { pageIndex: 0, pageSize: 10, view: "all" }),
+    listFeedProductsPage(tid, id, { pageIndex: 0, pageSize: 100, view: "all" }),
     getFeedProductFacets(tid, id),
     getFeedProductTabCounts(tid, id, feed.newProductDays),
   ]);

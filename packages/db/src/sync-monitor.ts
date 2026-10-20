@@ -110,7 +110,7 @@ export async function getSyncMonitorOverview(tenantId: string, channelId: string
 }
 export async function listSyncMonitorProducts(tenantId: string, channelId: string, q: SyncMonitorQuery, filter: SyncMonitorFilter = {}): Promise<{ rows: SyncMonitorRow[]; total: number }> {
   const where = conditions(channelId, q, filter);
-  const size = Number.isFinite(q.pageSize) ? Math.max(1, Math.min(100, Math.trunc(q.pageSize))) : 25;
+  const size = Number.isFinite(q.pageSize) ? Math.max(1, Math.min(1000, Math.trunc(q.pageSize))) : 100;
   const page = Number.isFinite(q.pageIndex) ? Math.max(0, Math.min(1000000, Math.trunc(q.pageIndex))) : 0;
   const sorts = (q.sorting ?? []).slice(0, 3).filter(s => Object.hasOwn(sortColumns, s.id)).map(s => sql`${sortColumns[s.id]} ${sql.raw(s.desc ? "desc" : "asc")} nulls last`);
   if (!sorts.length) sorts.push(sql`p.pending_at desc nulls last`);

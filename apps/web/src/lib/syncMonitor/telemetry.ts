@@ -133,7 +133,7 @@ export async function readQueuedMonitor(tid: string, channelId: string): Promise
 export async function readMonitorRunDetails(tid: string, channelId: string, id: string, pageIndex: number, pageSize: number, filters: { search?: string; state?: string } = {}): Promise<MonitorRunDetails | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Geçersiz işlem kimliği.");
   const page = Number.isFinite(pageIndex) ? Math.max(0, Math.min(1000000, Math.trunc(pageIndex))) : 0;
-  const size = Number.isFinite(pageSize) ? Math.max(1, Math.min(100, Math.trunc(pageSize))) : 25;
+  const size = Number.isFinite(pageSize) ? Math.max(1, Math.min(1000, Math.trunc(pageSize))) : 100;
   return safely(async () => {
     const raw = await redis.get(runKey(tid, channelId, id));
     if (!raw) return null;

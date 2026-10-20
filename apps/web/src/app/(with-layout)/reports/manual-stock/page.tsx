@@ -16,7 +16,7 @@ export default async function ManualStockReport() {
   const tid = await currentTenantId();
   if (!tid) redirect("/login");
   const [first, facets, ruleRows] = await Promise.all([
-    listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 10, filters: { exhaustedManualStock: true } }),
+    listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 100, filters: { exhaustedManualStock: true } }),
     getMscFacets(tid),
     listActivePricingRules(tid),
   ]);
