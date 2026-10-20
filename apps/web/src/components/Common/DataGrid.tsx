@@ -540,7 +540,7 @@ export function DataGrid<T>({
             value={pagination.pageSize}
             onChange={(e) => setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}
           >
-            {[100, 500, 1000].map((s) => <option key={s} value={s}>{s}/sayfa</option>)}
+            {[10, 25, 50, 100, 200, 500, 1000].map((s) => <option key={s} value={s}>{s}/sayfa</option>)}
           </select>
         </div>
         <div className="flex gap-1">

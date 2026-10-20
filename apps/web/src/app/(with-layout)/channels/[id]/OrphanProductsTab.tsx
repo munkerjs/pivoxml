@@ -170,7 +170,7 @@ export function OrphanProductsTab({ channelId, onOpenScan, onBusyChange }: {
           </table>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <label className="flex items-center gap-2">Sayfa başına<select className={selectClass} value={pageSize} disabled={busy} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}><option value={100}>100</option><option value={500}>500</option><option value={1000}>1000</option></select></label>
+          <label className="flex items-center gap-2">Sayfa başına<select className={selectClass} value={pageSize} disabled={busy} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50, 100, 200, 500, 1000].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
           <div className="flex items-center gap-3"><span>{currentPage} / {pageCount}</span><Button variant="outline" size="icon" aria-label="Önceki sayfa" disabled={busy || currentPage <= 1} onClick={() => setPage(currentPage - 1)}><ChevronLeft /></Button><Button variant="outline" size="icon" aria-label="Sonraki sayfa" disabled={busy || currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}><ChevronRight /></Button></div>
         </div>
       </CardContent></Card>
