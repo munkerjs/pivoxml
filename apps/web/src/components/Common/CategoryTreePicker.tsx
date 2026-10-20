@@ -101,7 +101,7 @@ function CategoryTreeModal({ load, value, onClose, onSelect }: {
   };
 
   return (
-    <Modal open onClose={onClose} title="Kategori ağacından seç" className="max-w-xl">
+    <Modal open onClose={onClose} title="Kategori ağacından seç" className="max-w-xl" overlayClassName="z-[170]">
       <div className="space-y-3">
         <p className="text-xs text-muted-foreground">Ağaç, şu anki filtrelere uyan ürünlerin kategorilerinden oluşur (virgül ve “&gt;” ayrımları alt kırılım). Bir dala tıklayınca o dal ve altındaki ürünler listelenir.</p>
         <div className="relative">
