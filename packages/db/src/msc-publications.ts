@@ -795,7 +795,9 @@ export async function listSelectedWooPublications(tenantId: string, mscIds: stri
     .innerJoin(schema.channels, eq(schema.channels.id, schema.mscPublications.channelId))
     .where(and(
       inArray(schema.mscPublications.mscId, mscIds),
-      eq(schema.mscPublications.status, "published"),
+      // "removed" = ürün XML'den düşünce sitede SİLİNMEDEN stoğu 0'a çekilmiş yayın (Woo ID korunur): ürün sitede durur,
+      // toplu siteden silmede de seçilebilmeli (aksi hâlde "23 ürün var ama 15'i silinebiliyor").
+      inArray(schema.mscPublications.status, ["published", "removed"]),
       isNotNull(schema.mscPublications.wooProductId),
       eq(schema.channels.type, "woocommerce"),
     )));
