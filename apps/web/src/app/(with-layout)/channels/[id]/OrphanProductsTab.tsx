@@ -32,7 +32,7 @@ export function OrphanProductsTab({ channelId, onOpenScan, onBusyChange }: {
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState("name");
   const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(100);
+  const [pageSize, setPageSize] = React.useState(10);
   const [candidateRow, setCandidateRow] = React.useState<OrphanSiteRow | null>(null);
   const [confirmation, setConfirmation] = React.useState<Confirmation | null>(null);
   const [progress, setProgress] = React.useState<{ total: number; done: number; success: number; failed: number } | null>(null);

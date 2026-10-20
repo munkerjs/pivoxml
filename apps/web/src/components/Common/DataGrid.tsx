@@ -107,11 +107,11 @@ export function DataGrid<T>({
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
   const [total, setTotal] = React.useState(initialData?.total ?? 0);
-  // Sunucunun hazırladığı ilk sayfa ancak varsayılan sayfa boyutunu (100) karşılıyorsa yeniden çekilmez.
-  const skipFirstLoad = React.useRef(!!initialData && initialData.rows.length >= Math.min(100, initialData.total));
+  // Sunucunun hazırladığı ilk sayfa ancak varsayılan sayfa boyutunu (10) karşılıyorsa yeniden çekilmez.
+  const skipFirstLoad = React.useRef(!!initialData && initialData.rows.length >= Math.min(10, initialData.total));
   const [loading, setLoading] = React.useState(false);
   const [sorting, setSorting] = React.useState<SortingState>(defaultSort ?? []);
-  const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 100 });
+  const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>(defaultColumnVisibility ?? {});
   const [columnSizing, setColumnSizing] = React.useState<ColumnSizingState>({});

@@ -19,7 +19,7 @@ export default async function SoldProductsPage() {
   // değer bulur ve hydration hatası verirdi. Sayfalar arası aynı kalır → sıralama tutarlı.
   const shuffleSeed = randomUUID();
   const [first, facets, ruleRows] = await Promise.all([
-    listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 100, filters: { sold: "yes" }, shuffleSeed }),
+    listMasterStockCardsPage(tid, { pageIndex: 0, pageSize: 10, filters: { sold: "yes" }, shuffleSeed }),
     getMscFacets(tid),
     listActivePricingRules(tid),
   ]);

@@ -16,7 +16,7 @@ export default async function PublishConsolePage() {
 
   const [targets, poolFirst, poolFacets, poolCounts, mscFacets] = await Promise.all([
     listPublishTargets(),
-    listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: 100, view: "all", filters: { msc: "not" }, sort: { id: "stock", desc: true } }),
+    listAllFeedProductsPage(tid, { pageIndex: 0, pageSize: 10, view: "all", filters: { msc: "not" }, sort: { id: "stock", desc: true } }),
     getAllFeedProductFacets(tid),
     getAllFeedProductTabCounts(tid),
     getMscFacets(tid),
