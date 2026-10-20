@@ -175,7 +175,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
   const anyProfit = o.lineItems.some((li) => lineProfit(li) != null);
   const tl = (n: number) => `₺${n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return (
-    <div className="mx-auto max-w-[1320px] space-y-4">
+    <div className="mx-auto min-w-0 max-w-[1320px] space-y-4">
       <div className="flex items-center justify-between gap-3">
         <Back channelId={channelId} />
         <Button variant="outline" size="sm" disabled={busy} onClick={refresh}>{busy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Yenile</Button>
@@ -186,7 +186,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
           <h1 className="text-2xl font-bold tracking-tight">Sipariş #{o.number}</h1>
           <p className="text-sm text-muted-foreground">{channelName} · {o.date ? new Date(o.date).toLocaleString("tr-TR") : "—"}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {adminUrl && (
             <Button asChild variant="outline" size="sm">
               <a href={adminUrl} target="_blank" rel="noopener noreferrer" title="Siparişi WooCommerce yönetim panelinde yeni sekmede aç"><ExternalLink className="size-4" /> Sitede Aç</a>
@@ -207,7 +207,9 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
           <Button size="sm" variant="outline" disabled={busy} onClick={() => setAddProd(true)}><Plus className="size-4" /> Ürün Ekle</Button>
         </CardHeader>
         <CardContent className="p-0">
-          <table className="w-full text-sm">
+          {/* Mobilde 10 sütun sığmaz: tablo kendi kabında yatay kayar, sayfa sağa taşmaz. */}
+          <div className="overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[960px] text-sm">
             <thead className="border-y bg-muted/40 text-left text-xs text-muted-foreground [&_th]:whitespace-nowrap"><tr><th className="w-14 px-3 py-2">Görsel</th><th className="px-3 py-2">Ürün</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Adet</th><th className="px-3 py-2 text-right">Birim (KDV hariç)</th><th className="px-3 py-2 text-right">Tutar (KDV hariç)</th><th className="px-3 py-2 text-right" title="Tedarikçideki birim net maliyet (KDV hariç). Sipariş havuzuna düştüğü andaki değer; yoksa güncel kart maliyeti.">Birim Maliyet</th><th className="px-3 py-2 text-right">Net Maliyet</th><th className="px-3 py-2 text-right">Kâr</th><th className="px-3 py-2 text-right">İşlem</th></tr></thead>
             <tbody className="divide-y">
               {o.lineItems.length === 0 && <tr><td colSpan={10} className="px-3 py-4 text-center text-muted-foreground">Ürün yok.</td></tr>}
@@ -225,7 +227,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
                       return card.mscId ? <a href={`/msc/${card.mscId}`} target="_blank" rel="noopener noreferrer" title="Ürün kartını yeni sekmede aç">{img}</a> : img;
                     })()}
                   </td>
-                  <td className="max-w-[320px] px-3 py-2 font-medium">
+                  <td className="min-w-[180px] max-w-[320px] px-3 py-2 font-medium">
                     <div className="truncate">
                       {card.mscId
                         ? <a href={`/msc/${card.mscId}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" title="Ürün kartını yeni sekmede aç">{li.name}</a>
@@ -286,6 +288,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
               </tfoot>
             )}
           </table>
+          </div>
         </CardContent>
       </Card>
 
@@ -328,7 +331,7 @@ export function OrderDetail({ channelId, channelName, storeUrl, orderId }: { cha
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 [&>*]:min-w-0">
         {/* Toplamlar */}
         <Card><CardHeader className="pb-2"><CardTitle className="text-sm">Toplamlar</CardTitle></CardHeader>
           <CardContent className="space-y-1 text-sm">
@@ -420,7 +423,7 @@ function Back({ channelId }: { channelId: string }) {
   void channelId; // sipariş detayından birleşik Siparişler listesine dön (menüde "Siparişler" aktif).
   return <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link href="/channels/orders"><ArrowLeft className="size-4" /> Siparişlere Dön</Link></Button>;
 }
-function RowKV({ k, v }: { k: string; v: string }) { return <div className="flex justify-between"><span className="text-muted-foreground">{k}</span><span className="text-right font-medium">{v}</span></div>; }
+function RowKV({ k, v }: { k: string; v: string }) { return <div className="flex justify-between gap-3"><span className="shrink-0 text-muted-foreground">{k}</span><span className="min-w-0 break-words text-right font-medium">{v}</span></div>; }
 function AddressCard({ title, a }: { title: string; a: WooAddress }) {
   return (
     <Card><CardHeader className="pb-2"><CardTitle className="text-sm">{title}</CardTitle></CardHeader>
