@@ -495,6 +495,33 @@ async function wooProductIsMissing(response: Response): Promise<boolean> {
   return body?.code === "woocommerce_rest_product_invalid_id";
 }
 
+/** "Sitede olmayanları temizle": ürünü SİLMEZ. Woo'da ürün gerçekten yoksa (invalid_id) ya da çöpteyse yalnız yayın bağını
+ *  koparır → başka yayını kalmayan kart İşlem Bekleyenler'e döner. Sitede duran ürüne (taslak/özel dahil) dokunulmaz;
+ *  site yanıt vermezse (5xx/WAF) bağ korunur. */
+export async function releaseIfMissingOnChannel(mscId: string, channelId: string): Promise<{ ok: boolean; state: "released" | "present"; error?: string }> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, state: "present", error: "Oturum yok." };
+  const c = await getChannelCredentials(tid, channelId);
+  if (!c || c.type !== "woocommerce") return { ok: false, state: "present", error: "WooCommerce sitesi bulunamadı." };
+  const pub = await getPublication(tid, mscId, channelId);
+  if (!pub?.wooProductId) return { ok: true, state: "present" };
+  try {
+    const check = await wooRequest(c, `/products/${pub.wooProductId}`, { cache: "no-store" });
+    let reason: string | null = null;
+    if (await wooProductIsMissing(check)) reason = "sitede yok (silinmiş)";
+    else if (check.ok) {
+      const p = await check.json().catch(() => null) as { id?: number; status?: string } | null;
+      if (!p || p.id !== pub.wooProductId) return { ok: false, state: "present", error: "Site yanıtı doğrulanamadı. Yayın bağlantısı korundu." };
+      if (p.status === "trash") reason = "sitede çöpte";
+    } else return { ok: false, state: "present", error: `Site kontrol edilemedi: ${await errMsg(check)}` };
+    if (!reason) return { ok: true, state: "present" };
+    await setPublicationResult(tid, pub.id, { wooProductId: null, mediaIds: [], status: "draft", lastPublishedAt: null });
+    await noteProductsDeleted(tid, channelId, [pub.wooProductId]);
+    await insertSyncLogs(tid, [{ channelId, mscId, sku: pub.externalSku ?? String(pub.wooProductId), action: "unpublish", source: "manual", note: `Ürün ${reason} — yayın bağı temizlendi (Woo ürün ${pub.wooProductId})` }]).catch(() => {});
+    return { ok: true, state: "released" };
+  } catch (e) { return { ok: false, state: "present", error: (e as Error).message }; }
+}
+
 export async function unpublishFromChannel(mscId: string, channelId: string): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum yok." };

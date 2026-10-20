@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const fake = vi.hoisted(() => ({ tenant: vi.fn(), rows: vi.fn(), remove: vi.fn() }));
+const fake = vi.hoisted(() => ({ tenant: vi.fn(), rows: vi.fn(), remove: vi.fn(), release: vi.fn() }));
 vi.mock("@velocity/db", () => ({ listSelectedWooPublications: fake.rows }));
 vi.mock("@/lib/tenant", () => ({ currentTenantId: fake.tenant }));
-vi.mock("../../app/(with-layout)/msc/[id]/publishActions", () => ({ unpublishFromChannel: fake.remove }));
+vi.mock("../../app/(with-layout)/msc/[id]/publishActions", () => ({ unpublishFromChannel: fake.remove, releaseIfMissingOnChannel: fake.release }));
 import { previewBulkRemoval, removeSelectedPublicationBatch } from "../../app/(with-layout)/msc/bulkRemoveActions";
 const a = "00000000-0000-0000-0000-000000000001", b = "00000000-0000-0000-0000-000000000002";
 const site = "00000000-0000-0000-0000-000000000003", other = "00000000-0000-0000-0000-000000000004";
@@ -31,4 +31,17 @@ it("oturumsuz veya sınırı aşan istekte silme yapmaz", async () => {
   fake.tenant.mockResolvedValue("tenant");
   expect((await removeSelectedPublicationBatch(Array(6).fill(a), site)).ok).toBe(false);
   expect(fake.remove).not.toHaveBeenCalled();
+});
+
+it("'yalnız sitede olmayanlar' modu hiçbir ürünü silmez; yalnız sitede bulunmayanın bağını temizler", async () => {
+  fake.rows.mockResolvedValue([{ mscId: a, channelId: site }, { mscId: b, channelId: site }]);
+  fake.release.mockImplementation(async (id: string) => (id === a ? { ok: true, state: "released" } : { ok: true, state: "present" }));
+  const result = await removeSelectedPublicationBatch([a, b], site, "missing");
+  expect(fake.remove).not.toHaveBeenCalled();
+  expect(result).toMatchObject({ ok: true, results: [{ id: a, state: "removed" }, { id: b, state: "present" }] });
+});
+it("site kontrol edilemezse bağ korunur ve başarısız sayılır", async () => {
+  fake.rows.mockResolvedValue([{ mscId: a, channelId: site }]);
+  fake.release.mockResolvedValue({ ok: false, state: "present", error: "Site kontrol edilemedi: 503" });
+  expect(await removeSelectedPublicationBatch([a], site, "missing")).toMatchObject({ results: [{ id: a, state: "failed" }] });
 });

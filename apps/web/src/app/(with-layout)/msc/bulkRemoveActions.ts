@@ -1,7 +1,7 @@
 "use server";
 import { listSelectedWooPublications } from "@velocity/db";
 import { currentTenantId } from "@/lib/tenant";
-import { unpublishFromChannel } from "./[id]/publishActions";
+import { unpublishFromChannel, releaseIfMissingOnChannel } from "./[id]/publishActions";
 
 const validId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 export async function previewBulkRemoval(ids: string[]) {
@@ -21,7 +21,7 @@ export async function previewBulkRemoval(ids: string[]) {
 }
 
 /** Kısa partiler: her istek site/ürün kapsamını sunucuda yeniden doğrular. */
-export async function removeSelectedPublicationBatch(ids: string[], channelId: string) {
+export async function removeSelectedPublicationBatch(ids: string[], channelId: string, mode: "delete" | "missing" = "delete") {
   const tid = await currentTenantId();
   if (!tid || !Array.isArray(ids) || !ids.length || ids.length > 5 || !ids.every(validId) || !validId(channelId))
     return { ok: false as const, error: "Oturum veya ürün/site seçimi geçersiz." };
@@ -30,6 +30,12 @@ export async function removeSelectedPublicationBatch(ids: string[], channelId: s
   const results = await Promise.all([...new Set(ids)].map(async id => {
     if (!eligible.has(id)) return { id, state: "skipped" as const };
     try {
+      if (mode === "missing") {
+        // Yalnız sitede olmayan/çöpteki ürünlerin bağı temizlenir; sitedeki ürün SİLİNMEZ.
+        const r = await releaseIfMissingOnChannel(id, channelId);
+        return !r.ok ? { id, state: "failed" as const, error: r.error ?? "Site kontrol edilemedi." }
+          : r.state === "released" ? { id, state: "removed" as const } : { id, state: "present" as const };
+      }
       const result = await unpublishFromChannel(id, channelId);
       return result.ok ? { id, state: "removed" as const } : { id, state: "failed" as const, error: result.error ?? "Silme doğrulanamadı." };
     } catch { return { id, state: "failed" as const, error: "Siteye erişilemedi. Yayın bağlantısı korundu." }; }
