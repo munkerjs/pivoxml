@@ -27,6 +27,18 @@ class VST_Free_Shipping {
 		add_filter( 'woodmart_option', array( __CLASS__, 'woodmart_option' ), 99, 2 );
 		// velocity-theme (1.7.30+) sepet çubuğu.
 		add_filter( 'vt_cart_free_shipping_unlocked', array( __CLASS__, 'unlocked' ), 10, 1 );
+		// Sepet fragment'leri (yan sepet + çubuk) tarayıcıda sessionStorage'da sepet hash'iyle önbelleklenir; içerik aynı
+		// kaldıkça eski HTML geri basılır ("önce ücretsiz, sonra X TL kaldı"). Ücretsiz kargo durumu + eklenti sürümü
+		// hash'e katılır → bayrak değişince/eklenti güncellenince eski önbellek geçersiz olur.
+		add_filter( 'woocommerce_cart_hash', array( __CLASS__, 'cart_hash' ), 99, 1 );
+	}
+
+	public static function cart_hash( $hash ) {
+		if ( '' === (string) $hash ) {
+			return $hash; // boş sepet: WC boş hash bekler
+		}
+		$ver = defined( 'VST_VERSION' ) ? VST_VERSION : '';
+		return md5( $hash . '|vst-fs:' . ( self::cart_has_free() ? '1' : '0' ) . '|' . $ver );
 	}
 
 	/** Şu anki sepette ücretsiz kargolu ürün var mı? */

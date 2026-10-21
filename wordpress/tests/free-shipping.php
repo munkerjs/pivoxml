@@ -53,6 +53,9 @@ check(VST_Free_Shipping::bar_limit(2000) === 0.01, 'free item → limit 0.01');
 check(VST_Free_Shipping::woodmart_option('wc', 'shipping_progress_bar_calculation') === 'custom' && VST_Free_Shipping::woodmart_option(2000, 'shipping_progress_bar_amount') === 0.01, 'woodmart options overridden');
 check(VST_Free_Shipping::woodmart_option('x', 'other_slug') === 'x', 'other options untouched');
 check(VST_Free_Shipping::unlocked(false) === true, 'velocity-theme unlocked');
+$hFree = VST_Free_Shipping::cart_hash('abc'); $GLOBALS['wc']->cart->items = [['data' => new WC_Product('no')]];
+check($hFree !== VST_Free_Shipping::cart_hash('abc') && VST_Free_Shipping::cart_hash('') === '', 'cart hash reflects free-shipping state; empty stays empty');
+$GLOBALS['wc']->cart->items = [['data' => new WC_Product('yes')]];
 
 // Modüller: yeni kurulum + başka tema → güvenli mod (checkout kapalı, ücretsiz kargo açık).
 $GLOBALS['opt'] = [];
