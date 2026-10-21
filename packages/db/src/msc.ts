@@ -807,6 +807,8 @@ export interface MscFilters {
   name?: string; brand?: string; sku?: string; barcode?: string; modelNo?: string; category?: string;
   /** Kategori ağacından seçilen düğüm ("A>B"): o dal ve altı (ayraçlar , > | » normalize edilerek). */
   categoryPath?: string;
+  /** Yalnız "Ücretsiz Kargo" açık kartlar. */
+  freeShipping?: boolean;
   currency?: string; unit?: string; vat?: string; supplierId?: string;
   priceMin?: number; priceMax?: number; stockMin?: number; stockMax?: number; noImages?: boolean;
   /** Şüpheli ürünler raporu: KDV oranı yok/0 · kategori boş · barkod boş. */
@@ -939,6 +941,7 @@ function mscWhereConds(c: typeof schema.masterStockCards, f: MscFilters, search?
   if (f.modelNo) conds.push(ilike(c.modelNo, `%${f.modelNo}%`));
   if (f.category) conds.push(ilike(c.category, `%${f.category}%`));
   if (f.categoryPath) { const cp = categoryPathCond(c.category, f.categoryPath); if (cp) conds.push(cp); }
+  if (f.freeShipping) conds.push(eq(c.freeShipping, true));
   if (f.currency) conds.push(eq(c.costCurrency, f.currency));
   if (f.unit) conds.push(eq(c.unit, f.unit));
   if (f.vat) conds.push(eq(c.vatRate, f.vat));

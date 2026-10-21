@@ -70,13 +70,14 @@ interface Draft {
   published: string; sold: string; channelId: string; priceChange: string; priceChangedFrom: string; priceChangedTo: string;
   hasDiscount: boolean;
   noSupplierSource: boolean;
+  freeShipping: boolean;
   // Hazır Filtreler (eksik/boş veri) — offcanvas "Hazır Filtreler" sekmesindeki tek-tık toggle'lar.
   noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
 }
 const EMPTY: Draft = {
   name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "", categoryPath: "",
   priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
-  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false,
+  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false,
   noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
 };
 function toFilters(d: Draft): MscFilters {
@@ -93,6 +94,7 @@ function toFilters(d: Draft): MscFilters {
     priceChangedFrom: s(d.priceChangedFrom), priceChangedTo: s(d.priceChangedTo),
     hasDiscount: d.hasDiscount || undefined,
     noSupplierSource: d.noSupplierSource || undefined,
+    freeShipping: d.freeShipping || undefined,
     noBrand: d.noBrand || undefined, noUnit: d.noUnit || undefined, noVat: d.noVat || undefined,
     noCategory: d.noCategory || undefined, noBarcode: d.noBarcode || undefined, noSku: d.noSku || undefined,
     noPrice: d.noPrice || undefined, noStock: d.noStock || undefined,
@@ -477,6 +479,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
           load={() => fetchMscCategoryCounts(eff)} />
       </Field>
       <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
+      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-free-shipping-filter" className="cursor-pointer text-sm">Ücretsiz Kargo</Label><Switch id="msc-free-shipping-filter" checked={draft.freeShipping} onCheckedChange={(checked) => set("freeShipping", checked)} /></div>
       {(pending || sold) && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier-source" className="cursor-pointer text-sm">Tedarikçi kaynağı olmayanlar</Label><Switch id="msc-no-supplier-source" checked={draft.noSupplierSource} onCheckedChange={(checked) => set("noSupplierSource", checked)} /></div>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
