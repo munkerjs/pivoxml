@@ -58,7 +58,21 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
   const [count, setCount] = React.useState(1);
   const [setMode, setSetMode] = React.useState<AiSetMode>("features");
   const [aiSet, setAiSet] = React.useState<AiSetItem[] | null>(null);
-  const [withPack, setWithPack] = React.useState(true);
+  // Sıra planı: her görselin içeriği (Otomatik AI / Ölçüler / Özellik etiketi / Paket hâli / Özel tarif).
+  type SlotKind = "auto" | "dims" | "spec" | "pack" | "custom";
+  const [slots, setSlots] = React.useState<{ kind: SlotKind; text?: string }[]>([]);
+  const [dims, setDims] = React.useState<{ width: string; height: string; depth: string; unit: "cm" | "mm" }>({ width: "", height: "", depth: "", unit: "cm" });
+  const [specsText, setSpecsText] = React.useState("");
+  // Adet değişince planı yeniden boyutla (mevcut seçimleri koru; paket algılandıysa son sıra varsayılan paket hâli).
+  React.useEffect(() => {
+    setSlots((prev) => Array.from({ length: count }, (_, i) => prev[i] ?? { kind: (ctx?.packaging && count > 1 && i === count - 1 ? "pack" : "auto") as SlotKind }));
+  }, [count, ctx?.packaging]);
+  React.useEffect(() => {
+    if (ctx?.dims) setDims({ width: ctx.dims.width ? String(ctx.dims.width) : "", height: ctx.dims.height ? String(ctx.dims.height) : "", depth: ctx.dims.depth ? String(ctx.dims.depth) : "", unit: ctx.dims.unit });
+    if (ctx?.specs?.length) setSpecsText(ctx.specs.join("\n"));
+  }, [ctx?.dims, ctx?.specs]);
+  const setSlot = (i: number, p: Partial<{ kind: SlotKind; text: string }>) => setSlots((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const aiSlots = slots.filter((x) => x.kind !== "dims" && x.kind !== "spec").length;
   const refInput = React.useRef<HTMLInputElement>(null);
 
   const reload = React.useCallback(async () => { const c = await getStudioContext(mscId); setCtx(c); return c; }, [mscId]);
@@ -113,7 +127,12 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
     setBusy("ai"); setAiRes(null); setAiSet(null);
     try {
       if (n > 1) {
-        const r = await studioGenerateAiSet(mscId, { sourceUrl: images[sel], templateId: tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s, count: n, setMode, includePackaging: !!ctx?.packaging && withPack });
+        const r = await studioGenerateAiSet(mscId, {
+          sourceUrl: images[sel], templateId: tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s, count: n, setMode,
+          slots: slots.slice(0, n),
+          dims: { width: Number(dims.width.replace(",", ".")) || null, height: Number(dims.height.replace(",", ".")) || null, depth: Number(dims.depth.replace(",", ".")) || null, unit: dims.unit },
+          specs: specsText.split("\n").map((x) => x.trim()).filter(Boolean),
+        });
         if (r.items.length) { setAiSet(r.items); reload(); if (r.requested && r.items.length < r.requested) toast.info(`AI bu ürün için ${r.items.length} anlamlı görsel planladı (üst sınır ${r.requested}).`); }
         if (!r.ok) setAiRes({ error: r.error ?? "Üretilemedi" });
         else if (r.items.some((x) => !x.ok)) toast.warning(`${r.items.filter((x) => x.ok).length}/${r.items.length} görsel üretildi`);
@@ -408,12 +427,44 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                         <select className={cn(ctl, "mt-1 w-full")} value={setMode} onChange={(e) => setSetMode(e.target.value as AiSetMode)}>
                           {AI_SET_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                         </select>
-                        {ctx?.packaging && (
-                          <label className="flex cursor-pointer items-start gap-2 rounded-md border bg-background p-2 text-[11px]">
-                            <input type="checkbox" className="mt-0.5" checked={withPack} onChange={(e) => setWithPack(e.target.checked)} />
-                            <span><strong className="block text-xs">Son görsel: {ctx.packaging.kind === "koli" ? "kolili" : ctx.packaging.kind === "kutu" ? "kutulu" : ctx.packaging.kind === "set" ? "set" : "paketli"} teslim hâli</strong>
-                              Ürün adında {ctx.packaging.qty} adetlik {ctx.packaging.kind} bilgisi bulundu — müşteriye nasıl geleceği gösterilir.</span>
-                          </label>
+                        {/* Sıra planı */}
+                        <div className="space-y-1 rounded-md border bg-background p-2">
+                          <div className="text-[11px] font-medium">Görsel planı</div>
+                          {slots.slice(0, count).map((sl, i) => (
+                            <div key={i} className="space-y-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-5 text-right text-[11px] tabular-nums text-muted-foreground">{i + 1}.</span>
+                                <select className={cn(ctl, "h-7 flex-1 text-xs")} value={sl.kind} onChange={(e) => setSlot(i, { kind: e.target.value as SlotKind })}>
+                                  <option value="auto">Otomatik ({AI_SET_MODES.find((m) => m.id === setMode)?.label})</option>
+                                  <option value="dims">Ölçüler (çizgili, ücretsiz)</option>
+                                  <option value="spec">Özellik etiketi — gramaj/ağırlık (ücretsiz)</option>
+                                  <option value="pack">Paketli / kolili teslim hâli</option>
+                                  <option value="custom">Özel tarif…</option>
+                                </select>
+                              </div>
+                              {sl.kind === "custom" && <input className={cn(ctl, "ml-6 h-7 w-[calc(100%-1.5rem)] text-xs")} placeholder="ör. malzemesini yakından göster" value={sl.text ?? ""} onChange={(e) => setSlot(i, { text: e.target.value })} />}
+                            </div>
+                          ))}
+                          {ctx?.packaging && <p className="text-[10px] text-muted-foreground">Ürün adında {ctx.packaging.qty} adetlik {ctx.packaging.kind} bilgisi bulundu{slots.some((x) => x.kind === "pack") ? " — paket hâli planda." : "."}</p>}
+                        </div>
+                        {slots.slice(0, count).some((x) => x.kind === "dims") && (
+                          <div className="space-y-1 rounded-md border bg-background p-2">
+                            <div className="text-[11px] font-medium">Ölçüler {ctx?.dims ? <span className="font-normal text-muted-foreground">(addan/karttan dolduruldu)</span> : null}</div>
+                            <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1">
+                              <input className={cn(ctl, "h-7 text-xs")} inputMode="decimal" placeholder="Genişlik" value={dims.width} onChange={(e) => setDims((d) => ({ ...d, width: e.target.value }))} />
+                              <input className={cn(ctl, "h-7 text-xs")} inputMode="decimal" placeholder="Yükseklik" value={dims.height} onChange={(e) => setDims((d) => ({ ...d, height: e.target.value }))} />
+                              <input className={cn(ctl, "h-7 text-xs")} inputMode="decimal" placeholder="Derinlik" value={dims.depth} onChange={(e) => setDims((d) => ({ ...d, depth: e.target.value }))} />
+                              <select className={cn(ctl, "h-7 text-xs")} value={dims.unit} onChange={(e) => setDims((d) => ({ ...d, unit: e.target.value as "cm" | "mm" }))}><option value="cm">cm</option><option value="mm">mm</option></select>
+                            </div>
+                            <p className="text-[10px] text-muted-foreground">Genişlik altta, yükseklik solda çizilir; derinlik isteğe bağlı.</p>
+                          </div>
+                        )}
+                        {slots.slice(0, count).some((x) => x.kind === "spec") && (
+                          <div className="space-y-1 rounded-md border bg-background p-2">
+                            <div className="text-[11px] font-medium">Özellik etiketi {ctx?.specs?.length ? <span className="font-normal text-muted-foreground">(addan/karttan dolduruldu)</span> : null}</div>
+                            <textarea rows={3} className="w-full rounded-md border bg-background px-2 py-1 text-xs" placeholder={"80 g/m²\n125 mikron\nAğırlık 1,2 kg"} value={specsText} onChange={(e) => setSpecsText(e.target.value)} />
+                            <p className="text-[10px] text-muted-foreground">Her satır bir bilgi; ilk satır büyük yazılır (en fazla 4).</p>
+                          </div>
                         )}
                         <p className="text-[11px] text-muted-foreground">{AI_SET_MODES.find((m) => m.id === setMode)?.hint}. {setMode === "features" || setMode === "usage" ? `Bu bir üst sınır: AI ürüne bakıp gerçekten farklı olanlar kadarını (en fazla ${count}) üretir, sayıyı doldurmak için tekrar etmez. ` : ""}Görseller aynı ışık/renk dilinde, birbiriyle ilişkili üretilir.</p>
                       </>
@@ -446,7 +497,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                   <p className="text-[11px] text-muted-foreground">{model.note}.{!keyOk && <> <span className="text-amber-700">{model.provider === "fal" ? "fal.ai" : "Ideogram"} anahtarı yok —</span> <Link href="/tools/ai" className="underline">Entegrasyonlar</Link>.</>}</p>
                 </div>
                 <div className="border-t pt-3">
-                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `En fazla ${n} görsel oluştur` : "Oluştur"} ({n > 1 ? "en fazla " : ""}~${(model.priceUsd * n).toFixed(3)})</Button>
+                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `En fazla ${n} görsel oluştur` : "Oluştur"} ({n > 1 ? "en fazla " : ""}~${(model.priceUsd * (n > 1 ? aiSlots : 1)).toFixed(3)})</Button>
                   <p className="mt-1.5 text-center text-[10px] text-muted-foreground">Ürünün seçili fotoğrafından üretilir; logo/yazı korunmaya çalışılır — sonucu kontrol edin.</p>
                 </div>
               </>

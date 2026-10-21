@@ -4,11 +4,13 @@
 import { unlink } from "node:fs/promises";
 import path from "node:path";
 import {
-  getMasterStockCard, listStudioImages, markStudioImagesApplied, deleteStudioImage, getStudioDefaults, setStudioDefaults,
+  getMasterStockCard, listStudioImages, insertStudioImage, markStudioImagesApplied, deleteStudioImage, getStudioDefaults, setStudioDefaults,
   categoryMaxDimension, getTenantAiSettings, getImageProviderKeysForTenant, listCategoryPeers, type StudioImageRow,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { generateAiProductImage, planImageSet } from "@/lib/imageStudio/ai";
+import { dimensionImage, specImage, detectDimensions, detectSpecs, type Dimensions } from "@/lib/imageStudio/overlay";
+import { saveStudioFile } from "@/lib/imageStudio/io";
 import { detectPackaging, packagingDirection, type AiRole, type AiSetMode, type Packaging } from "@/lib/imageStudio/aiCatalog";
 import { sanitizeStudio, StudioSkip, trimmedPreview, peerPreview, type StudioSettings } from "@/lib/imageStudio/process";
 import { loadImageBytes } from "@/lib/imageStudio/io";
@@ -24,11 +26,13 @@ export interface StudioContext {
   hasDimensions: boolean;
   /** Ürün adından/adet artışından algılanan paket (koli/paket/kutu) — set üretiminde son görsel teslim hâli. */
   packaging: Packaging | null;
+  /** Ad/karttan algılanan ölçü ve özellikler (ölçü/özellik etiketi görsellerine ön dolgu). */
+  dims: Dimensions | null; specs: string[];
 }
 
 export async function getStudioContext(mscId: string): Promise<StudioContext> {
   const tid = await currentTenantId();
-  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, history: [], hasDimensions: false, packaging: null };
+  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, history: [], hasDimensions: false, packaging: null, dims: null, specs: [] };
   if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", ...empty };
   const [card, defs, ai, history] = await Promise.all([getMasterStockCard(tid, mscId), getStudioDefaults(tid), getTenantAiSettings(tid), listStudioImages(tid, mscId)]);
   if (!card) return { ok: false, error: "Ürün bulunamadı.", ...empty };
@@ -36,6 +40,7 @@ export async function getStudioContext(mscId: string): Promise<StudioContext> {
     ok: true, defaults: sanitizeStudio(defs as Partial<StudioSettings>), falKeySet: ai.falKeySet, ideogramKeySet: ai.ideogramKeySet, history,
     hasDimensions: [card.en, card.boy, card.yukseklik].some((v) => Number(v) > 0),
     packaging: detectPackaging(card.name ?? "", card.orderIncrement),
+    dims: detectDimensions(card.name ?? "", card), specs: detectSpecs(card.name ?? "", card.weight),
   };
 }
 
@@ -117,6 +122,10 @@ export async function studioGenerateAiSet(mscId: string, input: {
   count: number; setMode: AiSetMode;
   /** Son görsel paketli/kolili teslim hâli (ürün adında paket bilgisi varsa). */
   includePackaging?: boolean;
+  /** Sıra planı: her görselin içeriği. auto = AI planı (set türü) · dims/spec = kodla çizilen ölçü/özellik görseli
+   *  (ücretsiz, birebir doğru) · pack = paketli/kolili teslim hâli · custom = kullanıcı tarifi. */
+  slots?: { kind: "auto" | "dims" | "spec" | "pack" | "custom"; text?: string }[];
+  dims?: Dimensions | null; specs?: string[];
 }): Promise<{ ok: boolean; error?: string; items: AiSetItem[]; model?: string; requested?: number }> {
   const tid = await currentTenantId();
   if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", items: [] };
@@ -127,11 +136,41 @@ export async function studioGenerateAiSet(mscId: string, input: {
   // Üst sınır (en fazla 10); özellik/senaryo modunda AI gerektiği kadarını planlar.
   const n = Math.min(10, Math.max(2, Math.trunc(Number(input.count) || 2)));
   const mode: AiSetMode = (["features", "usage", "angles", "variations"] as const).includes(input.setMode) ? input.setMode : "features";
-  const pack = input.includePackaging ? detectPackaging(card.name ?? "", card.orderIncrement) : null;
-  // Paket hâli setin SON görseli; üst sınırın içinde kalır (plan bir eksik yapılır).
-  const directions = [...(await planImageSet(tid, card, mode, pack ? n - 1 : n)), ...(pack ? [packagingDirection(pack)] : [])];
   const uid = await currentUserId().catch(() => null);
   const settings = sanitizeStudio(input.settings);
+  type Task = { kind: "ai"; direction: string } | { kind: "dims" | "spec"; label: string };
+  const tasks: Task[] = [];
+  if (Array.isArray(input.slots) && input.slots.length) {
+    const slots = input.slots.slice(0, n);
+    const autoN = slots.filter((x) => x.kind === "auto").length;
+    const planned = autoN ? await planImageSet(tid, card, mode, autoN) : [];
+    const detPack = detectPackaging(card.name ?? "", card.orderIncrement);
+    let pi = 0;
+    for (const sl of slots) {
+      if (sl.kind === "auto") { if (pi < planned.length) tasks.push({ kind: "ai", direction: planned[pi++] }); } // AI daha az planladıysa fazla sıra düşer
+      else if (sl.kind === "custom") { const t = String(sl.text ?? "").trim().slice(0, 300); if (t) tasks.push({ kind: "ai", direction: t }); }
+      else if (sl.kind === "pack") tasks.push({ kind: "ai", direction: detPack ? packagingDirection(detPack) : "the delivery state: the product packed as it is sold and shipped to the customer, neatly packaged" });
+      else if (sl.kind === "dims") tasks.push({ kind: "dims", label: "Ölçüler" });
+      else if (sl.kind === "spec") tasks.push({ kind: "spec", label: "Özellik etiketi" });
+    }
+  } else {
+    const pack = input.includePackaging ? detectPackaging(card.name ?? "", card.orderIncrement) : null;
+    // Paket hâli setin SON görseli; üst sınırın içinde kalır (plan bir eksik yapılır).
+    for (const d of [...(await planImageSet(tid, card, mode, pack ? n - 1 : n)), ...(pack ? [packagingDirection(pack)] : [])]) tasks.push({ kind: "ai", direction: d });
+  }
+  if (!tasks.length) return { ok: false, error: "Üretilecek görsel yok — sıra planını kontrol edin.", items: [] };
+  // Ölçü/özellik görselleri kodla (ücretsiz) — kaynak bir kez okunur.
+  const needsSrc = tasks.some((t) => t.kind !== "ai");
+  const srcBytes = needsSrc ? await loadImageBytes(input.sourceUrl) : null;
+  const overlay = async (t: Extract<Task, { kind: "dims" | "spec" }>) => {
+    const r = t.kind === "dims"
+      ? await dimensionImage(srcBytes!, settings, sanitizeDims(input.dims) ?? (() => { throw new Error("Ölçü girilmedi."); })())
+      : await specImage(srcBytes!, settings, (input.specs ?? []).map((x) => String(x).slice(0, 60)));
+    const url = await saveStudioFile(tid, r.data, r.ext);
+    const row = await insertStudioImage(tid, { mscId: card.id, kind: "standard", sourceUrl: input.sourceUrl, url, width: r.width, height: r.height, bytes: r.bytesOut, settings: { ...settings, overlay: t.kind, dims: input.dims ?? null, specs: input.specs ?? [] } });
+    return { url, historyId: row.id, result: r, costUsd: 0, model: "Görsel Stüdyosu", prompt: "" };
+  };
+  const directions = tasks.map((t) => (t.kind === "ai" ? t.direction : t.label));
   // En fazla 4 eşzamanlı üretim (sağlayıcı oran sınırı); sıra korunur.
   const results: PromiseSettledResult<Awaited<ReturnType<typeof generateAiProductImage>>>[] = new Array(directions.length);
   let next = 0;
@@ -139,10 +178,11 @@ export async function studioGenerateAiSet(mscId: string, input: {
     while (next < directions.length) {
       const i = next++;
       try {
-        results[i] = { status: "fulfilled", value: await generateAiProductImage(tid, uid, card, {
+        const t = tasks[i];
+        results[i] = { status: "fulfilled", value: t.kind !== "ai" ? await overlay(t) : await generateAiProductImage(tid, uid, card, {
           sourceUrl: input.sourceUrl, role: "alt", templateId: String(input.templateId), modelId: String(input.modelId),
           userPrompt: typeof input.userPrompt === "string" ? input.userPrompt.slice(0, 600) : "", referenceUrl: input.referenceUrl ?? null, settings,
-          direction: directions[i], inSet: true,
+          direction: t.direction, inSet: true,
         }) };
       } catch (e) { results[i] = { status: "rejected", reason: e }; }
     }
@@ -152,6 +192,13 @@ export async function studioGenerateAiSet(mscId: string, input: {
     : { ok: false, direction: directions[i], error: (r.reason as Error)?.message?.slice(0, 200) ?? "Üretilemedi" });
   const first = results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<Awaited<ReturnType<typeof generateAiProductImage>>> | undefined;
   return { ok: items.some((x) => x.ok), error: items.every((x) => !x.ok) ? items[0]?.error : undefined, items, model: first?.value.model, requested: n };
+}
+
+function sanitizeDims(d: Dimensions | null | undefined): Dimensions | null {
+  if (!d) return null;
+  const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x > 0 && x < 100000 ? x : null; };
+  const out: Dimensions = { width: n(d.width), height: n(d.height), depth: n(d.depth), unit: d.unit === "mm" ? "mm" : "cm" };
+  return out.width || out.height ? out : null;
 }
 
 export async function studioMarkApplied(ids: string[]): Promise<void> {
