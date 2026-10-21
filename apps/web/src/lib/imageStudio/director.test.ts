@@ -38,6 +38,15 @@ describe("AI Art Director", () => {
     expect(m.text.mock.calls[1][4].images).toBeUndefined();
     expect(p.shots.length).toBeGreaterThan(0);
   });
+  it("ölçü/teknik değer yoksa ölçü/özellik sırası düşer; etikette sayısız iddia kalmaz", async () => {
+    const noData = { ...card, name: "Mutlusan Rı-tech 2li Topraklı Grup Priz" };
+    m.text.mockResolvedValue(JSON.stringify({ summary: "s", mainImageTip: "", specs: ["Su Geçirmez", "Ultra Net"], shots: [
+      { title: "Montaj", purpose: "p", kind: "scene", template: "lifestyle", direction: "mounted on a wall" },
+      { title: "Ölçü", purpose: "p", kind: "dims" }, { title: "Etiket", purpose: "p", kind: "spec" } ] }));
+    const p = await adviseShotPlan("t", noData, null);
+    expect(p.shots.map((x) => x.kind)).toEqual(["scene"]);
+    expect(p.specs).toEqual([]);
+  });
   it("AI modeli yoksa açık hata", async () => {
     m.cfg.mockResolvedValue(null);
     await expect(adviseShotPlan("t", card, null)).rejects.toThrow(/AI modeli/);

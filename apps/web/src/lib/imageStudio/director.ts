@@ -46,7 +46,8 @@ export async function adviseShotPlan(tid: string, msc: Pick<MscRow, "name" | "ca
 Kurallar:
 - Görsel sayısına SEN karar ver (1–${maxShots}); yalnız gerçekten değer katanları öner, sayı doldurma.
 - Ana görsel ayrıca beyaz zeminde standartlaştırılır; burada YALNIZ alternatif görselleri planla. mainImageTip'te ana görsel için kısa öneri ver.
-- Özel türler: "dims" = ölçü çizimi (boyut satın alma kararını etkiliyorsa — zarf, dosya, kutu, mobilya vb.), "spec" = gramaj/kalınlık/kapasite etiketi (kâğıt gramajı, mikron, ml gibi teknik değer önemliyse), "pack" = paketli/kolili teslim hâli (çoklu adet satılıyorsa). Her özel türden en fazla bir tane.
+- Özel türler: "dims" = ölçü çizimi — YALNIZ "Algılanan ölçü" verildiyse ve boyut satın alma kararını etkiliyorsa (zarf, dosya, kutu, mobilya vb.); ölçü "yok" ise ÖNERME. "spec" = teknik değer etiketi — YALNIZ "Algılanan teknik değerler" verildiyse; "yok" ise ÖNERME. "pack" = paketli/kolili teslim hâli (çoklu adet satılıyorsa). Her özel türden en fazla bir tane.
+- "specs" alanına YALNIZ ürün verisindeki ölçülebilir değerleri yaz (ör. "100 mikron", "80 g/m²", "500 ml"); "su geçirmez", "ultra net", "dayanıklı" gibi ölçülemeyen/doğrulanmamış iddialar YAZMA.
 - "scene" görselleri için kalıp (template) seç ve "direction" alanına İNGİLİZCE, fotoğrafçıya verilecek kısa sahne tarifi yaz (max 25 kelime; ürünün hangi özelliğini/kullanımını gösterdiği net olsun). Ürüne yazı/logo/sertifika EKLEME önerme; ürün birebir korunacak.
 - title ve purpose TÜRKÇE: title = görselin kısa adı; purpose = pazarlama gerekçesi (müşteriye ne anlatıyor).
 - Sıralama: en ikna edici görsel önce; ölçü/özellik genelde 2.-3. sırada; paket hâli sonda.
@@ -69,7 +70,11 @@ Yalnız JSON döndür: {"summary":"(TR) bu ürün için görsel stratejisi, 1-2 
     raw = await generateText({ ...cfg, tenantId: tid }, system, user, 1800, { feature: "product_image_plan", json: true });
   }
   const plan = parseDirectorPlan(raw, maxShots);
-  if (!plan.shots.length) throw new Error("AI bir çekim planı çıkaramadı — tekrar deneyin.");
+  // Güvenlik ağı: veri yoksa ölçü/özellik sırası düşer; etiket yalnız sayısal (ölçülebilir) değerler — iddia yok.
+  if (!dims || !(dims.width || dims.height)) plan.shots = plan.shots.filter((x) => x.kind !== "dims");
+  plan.specs = plan.specs.filter((x) => /\d/.test(x));
   if (!plan.specs.length) plan.specs = specs;
+  if (!plan.specs.length) plan.shots = plan.shots.filter((x) => x.kind !== "spec");
+  if (!plan.shots.length) throw new Error("AI bir çekim planı çıkaramadı — tekrar deneyin.");
   return plan;
 }
