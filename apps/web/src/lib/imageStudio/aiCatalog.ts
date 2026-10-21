@@ -1,0 +1,58 @@
+// AI ürün görseli: hazır kalıplar + modeller (saf — istemci de import eder).
+// Ürün sadakati: model ürünü SIFIRDAN çizmez; ürünün kendi fotoğrafını düzenler (logo/yazı/barkod korunur).
+
+export type AiRole = "main" | "alt";
+export interface AiTemplate { id: string; label: string; hint: string; role: AiRole; scene: string }
+
+/** Ana görsel yalnız saf beyaz zemin (Google/pazaryeri standardı); alternatifler sahne kalıpları. */
+export const AI_TEMPLATES: AiTemplate[] = [
+  { id: "white", role: "main", label: "Saf beyaz zemin", hint: "Ana görsel — Google/pazaryeri standardı",
+    scene: "a pure seamless white background (#FFFFFF), soft even studio lighting, a subtle natural contact shadow under the product, no props, product centered and fully visible — a clean e-commerce main image" },
+  { id: "pedestal", role: "alt", label: "Stüdyo kaidesi", hint: "Kaide üstünde, pastel fon",
+    scene: "standing on a minimal white cylindrical pedestal in a studio with a soft pastel backdrop, gentle directional light and soft shadows, premium minimal look" },
+  { id: "color", role: "alt", label: "Renkli fon", hint: "Düz renkli stüdyo fonu",
+    scene: "on a solid seamless studio backdrop in a soft color that complements the product, dramatic yet soft lighting, clean modern composition" },
+  { id: "lifestyle", role: "alt", label: "Yaşam alanı", hint: "Kullanıldığı ortamda",
+    scene: "in a realistic, tastefully styled everyday environment where it is naturally used, natural daylight, shallow depth of field" },
+  { id: "desk", role: "alt", label: "Masa üstü / ofis", hint: "Modern çalışma masası",
+    scene: "on a clean modern office desk with a few subtle related items, natural window light, tidy professional mood" },
+  { id: "hand", role: "alt", label: "Elde tutma", hint: "İnsan eli ürünü tutuyor",
+    scene: "held naturally in a human hand, close-up, neutral blurred background, realistic skin tones" },
+  { id: "flatlay", role: "alt", label: "Üstten (flat lay)", hint: "Yukarıdan düzenli yerleşim",
+    scene: "top-down flat lay on a softly textured surface with a few complementary items arranged neatly around it" },
+  { id: "nature", role: "alt", label: "Doğal ışık / dış mekân", hint: "Taş/ahşap yüzey, gün ışığı",
+    scene: "outdoors on a natural stone or wood surface, soft sunlight, subtle botanical elements in the background" },
+  { id: "seasonal", role: "alt", label: "Mevsimsel / kampanya", hint: "Sıcak, şenlikli dekor",
+    scene: "with subtle festive seasonal decorations around it, warm cozy light, celebratory campaign mood" },
+];
+
+export interface AiModel { id: string; label: string; provider: "fal" | "ideogram"; priceUsd: number; note: string; endpoint: string; multiImage: boolean }
+/** Fiyatlar görsel başı yaklaşık (sağlayıcı fiyat listesine göre değişebilir). */
+export const AI_MODELS: AiModel[] = [
+  { id: "fal:nano-banana", provider: "fal", endpoint: "fal-ai/nano-banana/edit", label: "Nano Banana (Gemini Flash Image)", priceUsd: 0.039, multiImage: true, note: "Ürünü koruyarak sahne — dengeli, önerilen" },
+  { id: "fal:nano-banana-pro", provider: "fal", endpoint: "fal-ai/nano-banana-pro/edit", label: "Nano Banana Pro", priceUsd: 0.15, multiImage: true, note: "En yüksek kalite, daha pahalı" },
+  { id: "fal:flux-kontext", provider: "fal", endpoint: "fal-ai/flux-pro/kontext", label: "FLUX.1 Kontext Pro", priceUsd: 0.04, multiImage: false, note: "Hızlı düzenleme (referans görsel kullanmaz)" },
+  { id: "ideogram:replace-bg", provider: "ideogram", endpoint: "https://api.ideogram.ai/v1/ideogram-v3/replace-background", label: "Ideogram — arka plan değiştir", priceUsd: 0.06, multiImage: true, note: "Ürüne dokunmaz, yalnız arka planı değiştirir" },
+];
+export const DEFAULT_AI_MODEL = "fal:nano-banana";
+
+const FIDELITY = "Use the FIRST image as the product and keep it IDENTICAL: same shape, proportions, colors, materials, labels, logos, printed text and barcode. Do not redraw, restyle, translate or add any text to the product. No watermark, no extra text, no frames.";
+
+/** Model istemi (İngilizce — modeller daha tutarlı). Ideogram yalnız arka plan tarifini alır. */
+export function buildAiPrompt(t: AiTemplate, opts: { userPrompt?: string; hasReference?: boolean; productName?: string; provider: "fal" | "ideogram" }): string {
+  const extra = (opts.userPrompt ?? "").trim().slice(0, 600);
+  if (opts.provider === "ideogram") return [`Background: ${t.scene}.`, extra && `Additional direction: ${extra}`].filter(Boolean).join(" ");
+  return [
+    `Professional product photograph of ${opts.productName ? `"${opts.productName.slice(0, 120)}"` : "the product"}: place the exact product ${t.scene}.`,
+    FIDELITY,
+    opts.hasReference ? "Use the SECOND image only as a style/scene/lighting reference — never copy its product." : "",
+    extra ? `Additional direction from the merchant: ${extra}` : "",
+  ].filter(Boolean).join(" ");
+}
+
+const RATIOS: [string, number][] = [["1:1", 1], ["4:5", 0.8], ["3:4", 0.75], ["2:3", 2 / 3], ["9:16", 0.5625], ["5:4", 1.25], ["4:3", 4 / 3], ["3:2", 1.5], ["16:9", 16 / 9]];
+/** Hedef ölçüye en yakın model en-boy oranı (sonra kesin px'e kodla getirilir). */
+export function nearestRatio(width: number, height: number, allowed?: string[]): string {
+  const r = width / Math.max(1, height);
+  return RATIOS.filter(([k]) => !allowed || allowed.includes(k)).reduce((best, cur) => (Math.abs(cur[1] - r) < Math.abs(best[1] - r) ? cur : best))[0];
+}

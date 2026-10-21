@@ -118,3 +118,27 @@ export function proportionalScale(dims: { en?: string | number | null; boy?: str
   if (!(m > 0) || !(groupMax > 0)) return 1;
   return clamp(m / groupMax, 0.2, 1);
 }
+
+/** Sahne (alternatif) görseli: kesin piksel ölçüsüne kırparak doldurur (cover, odak ortada) + sıkıştırır. */
+export async function fitExact(input: Buffer, settings: StudioSettings): Promise<StudioResult> {
+  const s = sanitizeStudio(settings);
+  const img = sharp(input, DECODE).rotate().flatten({ background: WHITE }).resize(s.width, s.height, { fit: "cover", position: "attention" });
+  const out = s.format === "jpeg" ? await img.jpeg({ quality: s.quality, mozjpeg: true }).toBuffer() : await img.webp({ quality: s.quality, effort: 5 }).toBuffer();
+  const m = await sharp(input).metadata();
+  return {
+    data: out, contentType: s.format === "jpeg" ? "image/jpeg" : "image/webp", ext: s.format === "jpeg" ? "jpg" : "webp",
+    width: s.width, height: s.height, bytesIn: input.length, bytesOut: out.length,
+    productPx: { width: m.width ?? 0, height: m.height ?? 0 }, upscale: Number((Math.max(s.width / (m.width || s.width), s.height / (m.height || s.height))).toFixed(2)), backgroundRemoved: false,
+  };
+}
+
+/** Kategori karşılaştırma önizlemesi: ürünü beyaz kenarlarından kırpıp küçük bir WebP verir (tarayıcı, doluluk/hizayı
+ *  motorla AYNI kuralla — uzun kenar = doluluk × tuval — anında yerleştirir). Zemin beyaz değilse kırpılmaz. */
+export async function trimmedPreview(input: Buffer, max = 360): Promise<{ data: Buffer; width: number; height: number; white: boolean }> {
+  const white = await backgroundIsWhite(input);
+  const flat = await sharp(input, DECODE).rotate().flatten({ background: WHITE }).toBuffer();
+  let base = flat;
+  if (white) { try { base = await sharp(flat).trim({ background: "#ffffff", threshold: 18 }).toBuffer(); } catch { /* boş */ } }
+  const { data, info } = await sharp(base).resize(max, max, { fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, white };
+}

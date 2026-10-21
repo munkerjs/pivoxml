@@ -1,5 +1,5 @@
 // Görsel Stüdyosu: ürün başına üretilen görsel geçmişi + hesap düzeyi stüdyo varsayılanları.
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { withTenant } from "./client";
 import * as schema from "./schema";
 
@@ -67,5 +67,16 @@ export async function categoryMaxDimension(tenantId: string, category: string): 
     const m = schema.masterStockCards;
     const rows = await tx.select({ en: m.en, boy: m.boy, y: m.yukseklik }).from(m).where(and(eq(m.category, category))).limit(5000);
     return rows.reduce((mx, r) => Math.max(mx, Number(r.en) || 0, Number(r.boy) || 0, Number(r.y) || 0), 0);
+  });
+}
+
+/** Kategori karşılaştırması: aynı kategoriden (kendisi hariç) görselli birkaç kart — önce yayında olanlar. */
+export async function listCategoryPeers(tenantId: string, category: string, excludeId: string, limit = 4): Promise<{ id: string; name: string; image: string }[]> {
+  return withTenant(tenantId, async (tx) => {
+    const m = schema.masterStockCards;
+    const rows = await tx.select({ id: m.id, name: m.name, image: sql<string | null>`${m.images}->>0` }).from(m)
+      .where(and(eq(m.category, category), sql`${m.id} <> ${excludeId}::uuid`, isNull(m.deletedAt), sql`jsonb_array_length(${m.images}) > 0`))
+      .orderBy(desc(m.published), desc(m.updatedAt)).limit(Math.min(8, Math.max(1, limit)));
+    return rows.filter((r) => r.image).map((r) => ({ id: r.id, name: r.name ?? "", image: r.image! }));
   });
 }
