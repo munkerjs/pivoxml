@@ -75,6 +75,10 @@ export const tenantAiSettings = pgTable("tenant_ai_settings", {
   unsplashKeyEnc: text("unsplash_key_enc"),
   // AI Görünürlük (Perplexity sonar) API anahtarı — şifreli, istemciye dönmez.
   perplexityKeyEnc: text("perplexity_key_enc"),
+  // fal.ai (AI ürün görseli üretimi + arka plan silme) API anahtarı — şifreli, istemciye dönmez.
+  falKeyEnc: text("fal_key_enc"),
+  // Ideogram API anahtarı (ürün görseli üretimi / arka plan değiştirme) — şifreli, istemciye dönmez.
+  ideogramKeyEnc: text("ideogram_key_enc"),
   // IndexNow anahtarı — GİZLİ DEĞİL (site kökünde <key>.txt olarak yayınlanır), şifresiz saklanır.
   indexnowKey: text("indexnow_key"),
   // Görev grubuna göre sıralı model yönlendirmesi (bkz. tenant-ai-connections.ts AiRouting).

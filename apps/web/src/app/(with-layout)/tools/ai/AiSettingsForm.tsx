@@ -6,7 +6,7 @@ import type { TenantAiSettingsView } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { saveAiSettings, testAiConnection, type AiModelOption } from "./actions";
+import { saveAiSettings, testAiConnection, testFalKey, type AiModelOption } from "./actions";
 
 const PROVIDER_LABEL: Record<string, string> = { anthropic: "Anthropic (Claude)", openai: "OpenAI (GPT)", gemini: "Google (Gemini)" };
 const KEY_HELP: Record<string, string> = {
@@ -34,6 +34,31 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
   const [perplexityKey, setPerplexityKey] = React.useState("");
   const [perplexitySet, setPerplexitySet] = React.useState(!!settings?.perplexityKeySet);
   const [savingPplx, setSavingPplx] = React.useState(false);
+  // fal.ai (AI ürün görseli + arka plan silme) anahtarı.
+  const [falKey, setFalKey] = React.useState("");
+  const [falSet, setFalSet] = React.useState(!!settings?.falKeySet);
+  const [falBusy, setFalBusy] = React.useState<"save" | "test" | null>(null);
+  const [falMsg, setFalMsg] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const saveFal = async () => {
+    if (!falKey.trim()) { toast.error("Anahtar girin."); return; }
+    setFalBusy("save"); setFalMsg(null);
+    const r = await saveAiSettings({ falApiKey: falKey.trim() });
+    if (!r.ok) { setFalBusy(null); toast.error(r.error ?? "Kaydedilemedi"); return; }
+    setFalSet(true); setFalKey(""); toast.success("fal.ai anahtarı kaydedildi");
+    const t = await testFalKey(); setFalMsg({ ok: t.ok, text: t.message }); setFalBusy(null);
+  };
+  // Ideogram (alternatif görsel sağlayıcı) anahtarı — doğrulama ilk üretimde (ücretsiz test ucu yok).
+  const [ideoKey, setIdeoKey] = React.useState("");
+  const [ideoSet, setIdeoSet] = React.useState(!!settings?.ideogramKeySet);
+  const [ideoBusy, setIdeoBusy] = React.useState(false);
+  const saveIdeo = async () => {
+    if (!ideoKey.trim()) { toast.error("Anahtar girin."); return; }
+    setIdeoBusy(true);
+    const r = await saveAiSettings({ ideogramApiKey: ideoKey.trim() });
+    setIdeoBusy(false);
+    if (r.ok) { toast.success("Ideogram anahtarı kaydedildi"); setIdeoSet(true); setIdeoKey(""); } else toast.error(r.error ?? "Kaydedilemedi");
+  };
+  const testFal = async () => { setFalBusy("test"); const t = await testFalKey(); setFalMsg({ ok: t.ok, text: t.message }); setFalBusy(null); };
 
   const savePerplexity = async () => {
     if (!perplexityKey.trim()) { toast.error("Anahtar girin."); return; }
@@ -157,6 +182,30 @@ export function AiSettingsForm({ models, settings }: { models: AiModelOption[]; 
 
       <div className="border-t pt-4">
         <Button onClick={saveImageKeys} disabled={savingImg}>{savingImg ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "Görsel Anahtarlarını Kaydet"}</Button>
+      </div>
+    </div>
+
+    <div className="space-y-5 rounded-xl border p-5">
+      <div className="flex items-center gap-2 text-sm font-medium"><KeyRound className="size-4 text-primary" /> AI Ürün Görselleri (fal.ai · Ideogram)</div>
+      <p className="text-xs text-muted-foreground">Ürün görseli üretimi (hazır kalıplar, referans görselle düzenleme) ve arka plan silme için fal.ai API anahtarı. Ücret fal.ai hesabınızdan görsel başına düşer. Şifreli saklanır, geri gösterilmez.</p>
+      <div className="space-y-1.5">
+        <Label className="flex items-center gap-1.5"><KeyRound className="size-3.5" /> fal.ai API Anahtarı</Label>
+        <Input type="password" value={falKey} onChange={(e) => setFalKey(e.target.value)} placeholder={falSet ? "•••••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "key_id:key_secret biçimindeki anahtarı yapıştırın"} autoComplete="off" />
+        <p className="text-xs text-muted-foreground">
+          {falSet ? <span className="text-emerald-600">✓ Kayıtlı.</span> : "Anahtar henüz kaydedilmedi."} {" "}Anahtar alın: fal.ai/dashboard/keys
+        </p>
+        {falMsg && <p className={`text-xs ${falMsg.ok ? "text-emerald-600" : "text-destructive"}`}>{falMsg.text}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2 border-t pt-4">
+        <Button onClick={saveFal} disabled={!!falBusy}>{falBusy === "save" ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "fal.ai Anahtarını Kaydet"}</Button>
+        {falSet && <Button variant="outline" onClick={testFal} disabled={!!falBusy}>{falBusy === "test" ? <Loader2 className="size-4 animate-spin" /> : null} Bağlantıyı Test Et</Button>}
+      </div>
+      <div className="space-y-1.5 border-t pt-4">
+        <Label className="flex items-center gap-1.5"><KeyRound className="size-3.5" /> Ideogram API Anahtarı <span className="font-normal text-muted-foreground">(alternatif)</span></Label>
+        <p className="text-xs text-muted-foreground">Ideogram: ürünü bozmadan arka plan değiştirme ve görsel üzerinde net yazı üretiminde güçlü. Ücret Ideogram hesabınızdan düşer.</p>
+        <Input type="password" value={ideoKey} onChange={(e) => setIdeoKey(e.target.value)} placeholder={ideoSet ? "•••••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "Ideogram API anahtarını yapıştırın"} autoComplete="off" />
+        <p className="text-xs text-muted-foreground">{ideoSet ? <span className="text-emerald-600">✓ Kayıtlı.</span> : "Anahtar henüz kaydedilmedi."} {" "}Anahtar alın: ideogram.ai/manage-api</p>
+        <Button className="mt-2" onClick={saveIdeo} disabled={ideoBusy}>{ideoBusy ? <><Loader2 className="size-4 animate-spin" /> Kaydediliyor…</> : "Ideogram Anahtarını Kaydet"}</Button>
       </div>
     </div>
 
