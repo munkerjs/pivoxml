@@ -55,7 +55,9 @@ BEGIN
     -- 2026-10: Geçici toplu değişiklik
     'msc_temp_changes','msc_temp_change_items',
     -- 2026-10: Ek AI sağlayıcı bağlantıları
-    'tenant_ai_connections'
+    'tenant_ai_connections',
+    -- 2026-10: Görsel Stüdyosu geçmişi
+    'msc_studio_images'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);

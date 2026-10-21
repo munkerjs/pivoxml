@@ -1,5 +1,5 @@
 "use server";
-import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields } from "@velocity/db";
+import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
@@ -72,6 +72,21 @@ const SITE_SYNC_FIELDS = new Set<string>([
  *  "Güncellenecek Alanlar" ayarına ve PivoSEO kapısına tabidir — publishCore). */
 const PENDING_FIELD_KEYS = new Set<string>(["orderIncrement", "weight", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "askPriceWhenOutOfStock", "freeShipping"]);
 
+/** Ücretsiz kargo ön koşulu: ürünlerin yayında olduğu her WooCommerce sitesinde "Ücretsiz Kargo Limiti" ve "Kargo
+ *  Ücreti" tanımlı olmalı (feedlerde eşik altı ücret + sepette ücretsiz kargo mantığı bunlara dayanır). Eksik siteler. */
+async function freeShippingGaps(tid: string, mscIds: string[]): Promise<string[]> {
+  const pubs = await listSelectedWooPublications(tid, mscIds);
+  const out: string[] = [];
+  for (const id of [...new Set(pubs.map((p) => p.channelId))]) {
+    const ch = await getChannel(tid, id);
+    const fs = ch?.settings?.freeShipping;
+    if (!(Number(fs?.threshold) > 0) || !(Number(fs?.cost) > 0)) out.push(ch?.name ?? "Site");
+  }
+  return out;
+}
+const freeShippingGapError = (sites: string[]) =>
+  `Ücretsiz kargo için şu ${sites.length > 1 ? "sitelerde" : "sitede"} "Ücretsiz Kargo Limiti" ve "Kargo Ücreti" tanımlı olmalı: ${sites.join(", ")}. Siteler > ilgili site > Düzenle'den girin.`;
+
 /** Toplu alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş = temizle). lock = senkron ezmesin.
  *  Her ürün için Değişiklik Geçmişi'ne (audit) tek tek yansıtılır — tıpkı manuel düzenleme gibi. */
 export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFieldUpdate[]): Promise<{ ok: boolean; updated?: number; error?: string }> {
@@ -79,6 +94,10 @@ export async function bulkUpdateMscFields(mscIds: string[], updates: MscBulkFiel
   if (!tid) return { ok: false, error: "Oturum yok." };
   if (!mscIds.length) return { ok: false, error: "Ürün seçilmedi." };
   if (!updates.length) return { ok: false, error: "Alan seçilmedi." };
+  if (updates.some((u) => u.field === "freeShipping" && String(u.value) === "true")) {
+    const gaps = await freeShippingGaps(tid, mscIds);
+    if (gaps.length) return { ok: false, error: freeShippingGapError(gaps) };
+  }
   try {
     const befores = await listMscsByIdsOrSkus(tid, mscIds, []); // audit diff'i için eski hal
     const r = await bulkSetMscFields(tid, mscIds, updates);
@@ -350,6 +369,10 @@ export async function fetchMscIdsAll(filters: MscFilters, search?: string): Prom
 export async function updateMsc(id: string, patch: Partial<MscInput>, expectedStock?: number): Promise<{ ok: boolean; error?: string }> {
   const tid = await currentTenantId();
   if (!tid) return { ok: false, error: "Oturum bulunamadı." };
+  if (patch.freeShipping === true) {
+    const gaps = await freeShippingGaps(tid, [id]);
+    if (gaps.length) return { ok: false, error: freeShippingGapError(gaps) };
+  }
   const before = await _getMscForAudit(tid, id); // audit diff'i için eski hali oku
   try { await updateMasterStockCard(tid, id, patch, expectedStock); }
   catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ürün kaydedilemedi." }; }

@@ -327,3 +327,18 @@ export const masterStockCards = pgTable("master_stock_cards", {
   tenantIdx: index("master_stock_cards_tenant_idx").on(t.tenantId),
   sourceUniq: uniqueIndex("master_stock_cards_source_uniq").on(t.tenantId, t.sourceFeedProductId),
 }));
+
+// Görsel Stüdyosu geçmişi (migration 0163): ürüne üretilen görseller (standartlaştırma + AI). Galeriden ürüne eklenir.
+export const mscStudioImages = pgTable("msc_studio_images", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  mscId: uuid("msc_id").notNull().references(() => masterStockCards.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull().default("standard"),
+  sourceUrl: text("source_url"),
+  url: text("url").notNull(),
+  width: integer("width"), height: integer("height"), bytes: integer("bytes"),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default({}),
+  provider: text("provider"), model: text("model"), costUsd: numeric("cost_usd", { precision: 10, scale: 4 }),
+  appliedAt: timestamp("applied_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({ mscIdx: index("msc_studio_images_msc_idx").on(t.tenantId, t.mscId, t.createdAt) }));

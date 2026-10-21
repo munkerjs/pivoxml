@@ -19,6 +19,8 @@ import { MANUAL_SYNC_QUEUE, enqueueManualSync, type ManualSyncJob } from "../src
 import { runManualSync } from "../src/lib/manualSync/run";
 import { BULK_PUBLISH_QUEUE, type BulkPublishJob } from "../src/lib/bulkPublish/queue";
 import { runBulkPublish } from "../src/lib/bulkPublish/run";
+import { IMAGE_STUDIO_QUEUE, type ImageStudioJob } from "../src/lib/imageStudio/queue";
+import { runImageStudio } from "../src/lib/imageStudio/run";
 import { SEO_QUEUE, scheduleSeoPlans, type SeoJob } from "../src/lib/seo/queue";
 import { runSeoItem } from "../src/lib/seo/engine";
 import { SITE_FEED_QUEUE, scheduleSiteFeeds, type SiteFeedJob } from "../src/lib/siteFeeds/queue";
@@ -179,6 +181,13 @@ const bulkPublishWorker = new Worker<BulkPublishJob>(BULK_PUBLISH_QUEUE, async (
 // sayede çalışan işi güvenle iptal eder (stalled → failed, re-run yok).
 }, { connection, concurrency: Number(process.env.BULK_PUBLISH_CONCURRENCY ?? 3), maxStalledCount: 0 });
 bulkPublishWorker.on("error", (e) => console.error("[bulk-publish-worker] error", e.message));
+
+// Görsel Stüdyosu toplu standartlaştırma (sharp CPU-yoğun → tek eşzamanlı iş; hesap başına dedup kuyrukta).
+const imageStudioWorker = new Worker<ImageStudioJob>(IMAGE_STUDIO_QUEUE, async (job) => {
+  try { const r = await runImageStudio(job.data); console.log(`[image-studio] ${job.data.tenantId} (${job.data.mscIds.length})`, { state: r.state, images: r.images, skipped: r.skipped, failed: r.failed }); }
+  catch (e) { console.error("[image-studio] failed", (e as Error).message); }
+}, { connection: connection as unknown as ConnectionOptions, concurrency: 1, lockDuration: 600_000, maxStalledCount: 0 });
+imageStudioWorker.on("error", (e) => console.error("[image-studio-worker] error", e.message));
 
 console.log(`[feed-worker] dinliyor (concurrency=${GLOBAL_CONCURRENCY}, perTenant=${PER_TENANT_LIMIT})`);
 

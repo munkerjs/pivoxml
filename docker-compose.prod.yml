@@ -60,6 +60,8 @@ services:
       redis: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
     env_file: [.env]
+    volumes:
+      - uploads:/app/apps/web/public/uploads   # worker da yazar (Görsel Stüdyosu, XML görsel aynası) → web ile ortak
     command: ["pnpm", "--filter", "@velocity/web", "worker"]
 
 volumes:

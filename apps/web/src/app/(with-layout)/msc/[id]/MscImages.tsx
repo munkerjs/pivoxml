@@ -1,13 +1,16 @@
 "use client";
 import React from "react";
 import { toast } from "sonner";
-import { UploadCloud, Loader2, X, ArrowLeft, ArrowRight, Star, ZoomIn } from "lucide-react";
+import { UploadCloud, Loader2, X, ArrowLeft, ArrowRight, Star, ZoomIn, Wand2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ImageStudioModal } from "./ImageStudioModal";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { uploadMscImages, getSourceImages } from "../actions";
 
 /** onLock: kullanıcı görselleri düzenlediğinde (ekle/sil/sırala) çağrılır — "images" alanını kilitler. */
 export function MscImages({ mscId, images, onChange, onLock }: { mscId: string; images: string[]; onChange: (imgs: string[]) => void; onLock: () => void }) {
   const [zoom, setZoom] = React.useState<number | null>(null);
+  const [studio, setStudio] = React.useState<number | null>(null);
   const [uploading, setUploading] = React.useState(false);
   const [dragOver, setDragOver] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -42,7 +45,10 @@ export function MscImages({ mscId, images, onChange, onLock }: { mscId: string; 
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">İlk görsel kapak olarak kullanılır. Kaynak görseller otomatik gelir; ekler/siler/sıralarsan &quot;Görseller&quot; alanı kilitlenir (senkron dokunmaz).</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-3xl text-sm text-muted-foreground">İlk görsel kapak olarak kullanılır. Kaynak görseller otomatik gelir; ekler/siler/sıralarsan &quot;Görseller&quot; alanı kilitlenir (senkron dokunmaz).</p>
+        {images.length > 0 && <Button type="button" variant="outline" size="sm" onClick={() => setStudio(0)}><Wand2 className="size-4" /> Görsel Stüdyosu</Button>}
+      </div>
 
       {/* Sürükle-bırak / tıkla-yükle alanı */}
       <div
@@ -72,6 +78,7 @@ export function MscImages({ mscId, images, onChange, onLock }: { mscId: string; 
               </button>
               <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-gradient-to-t from-black/60 to-transparent p-1.5 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
                 <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded bg-white/90 p-1 text-black disabled:opacity-40" title="Sola al"><ArrowLeft className="size-3.5" /></button>
+                <button type="button" onClick={() => setStudio(i)} className="rounded bg-white/90 p-1 text-black" title="Görsel Stüdyosu'nda aç (beyaz zemin, ölçü, sıkıştırma)"><Wand2 className="size-3.5" /></button>
                 <button type="button" onClick={() => remove(i)} className="rounded bg-destructive p-1 text-white" title="Sil"><X className="size-3.5" /></button>
                 <button type="button" onClick={() => move(i, 1)} disabled={i === images.length - 1} className="rounded bg-white/90 p-1 text-black disabled:opacity-40" title="Sağa al"><ArrowRight className="size-3.5" /></button>
               </div>
@@ -80,6 +87,7 @@ export function MscImages({ mscId, images, onChange, onLock }: { mscId: string; 
         </div>
       )}
       {zoom != null && <ImageLightbox images={images} startIndex={zoom} onClose={() => setZoom(null)} />}
+      {studio != null && <ImageStudioModal mscId={mscId} images={images} startIndex={studio} onClose={() => setStudio(null)} onApply={(next) => { onChange(next); onLock(); }} />}
       {images.length === 0 && <p className="text-center text-sm text-muted-foreground">Henüz görsel yok. Yükleyin ya da &quot;Kaynaktan Getir&quot; ile ekleyin.</p>}
     </div>
   );

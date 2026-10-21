@@ -131,7 +131,7 @@ Deploy worker'ı yeniden başlatır (`maxStalledCount: 0` → **çalışan işle
 ```bash
 # prod Redis (host/erişim sahibinden alınır; aşağı bak). TÜM BullMQ kuyrukları:
 for q in feed-runs manual-sync-runs bulk-publish-runs seo-content-runs growth-assistant-runs \
-         blog-generate scrape-runs ai-visibility-runs; do
+         blog-generate scrape-runs ai-visibility-runs image-studio-runs; do
   printf "%s = " "$q"; docker exec velocity-redis-1 redis-cli LLEN "bull:$q:active"; done
 ```
 Yeni kuyruk eklersen bu listeye de ekle (`grep -rn "QUEUE.*=" apps/web/src/lib/*/queue.ts`).

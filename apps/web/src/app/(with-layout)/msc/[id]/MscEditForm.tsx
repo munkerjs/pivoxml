@@ -507,7 +507,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
             <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
               <div className="min-w-0">
                 <Label htmlFor="msc-free-shipping" className="flex items-center gap-1.5 text-sm font-medium"><Truck className="size-4" /> Ücretsiz Kargo</Label>
-                <p className="mt-1 text-xs text-muted-foreground">Açıkken sepette bu ürün bulunan siparişlerin kargosu ücretsiz olur (sepetteki diğer ürünlerden bağımsız) ve Google/Meta/Akakçe feedlerinde kargo ücreti 0 yazılır. Sitede Velocity eklentisi 0.62.0+ ve “Ücretsiz Kargo” modülü açık olmalı. Değişiklik anında kaydedilir.</p>
+                <p className="mt-1 text-xs text-muted-foreground">Açıkken sepette bu ürün bulunan siparişlerin kargosu ücretsiz olur (sepetteki diğer ürünlerden bağımsız) ve Google/Meta/Akakçe feedlerinde kargo ücreti 0 yazılır. Ön koşul: ürünün yayında olduğu sitelerde (Siteler &gt; Düzenle) “Ücretsiz Kargo Limiti” ve “Kargo Ücreti” tanımlı olmalı; sitede Velocity eklentisi 0.62+ ve “Ücretsiz Kargo” modülü açık olmalı. Değişiklik anında kaydedilir.</p>
               </div>
               <Switch id="msc-free-shipping" checked={freeShip} disabled={freeShipBusy} onCheckedChange={toggleFreeShipping} />
             </div>

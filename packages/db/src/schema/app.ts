@@ -79,6 +79,8 @@ export const tenantAiSettings = pgTable("tenant_ai_settings", {
   falKeyEnc: text("fal_key_enc"),
   // Ideogram API anahtarı (ürün görseli üretimi / arka plan değiştirme) — şifreli, istemciye dönmez.
   ideogramKeyEnc: text("ideogram_key_enc"),
+  // Görsel Stüdyosu varsayılanları (ölçü/doluluk/hiza/format/kalite) — bkz. apps/web lib/imageStudio.
+  imageStudio: jsonb("image_studio").$type<Record<string, unknown>>().notNull().default({}),
   // IndexNow anahtarı — GİZLİ DEĞİL (site kökünde <key>.txt olarak yayınlanır), şifresiz saklanır.
   indexnowKey: text("indexnow_key"),
   // Görev grubuna göre sıralı model yönlendirmesi (bkz. tenant-ai-connections.ts AiRouting).

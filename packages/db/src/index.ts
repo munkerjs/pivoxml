@@ -220,3 +220,4 @@ export { listAiConnections, saveAiConnection, deleteAiConnection, getAiConnectio
 export type { AiGroup, AiRouteStep, AiRouting, AiConnModel, AiConnectionView, AiConnectionInput } from "./tenant-ai-connections";
 export * from "./msc-orders";
 export { categoryPathCond, normCategorySql, type CategoryCount } from "./category-path";
+export { insertStudioImage, listStudioImages, markStudioImagesApplied, deleteStudioImage, getStudioDefaults, setStudioDefaults, categoryMaxDimension, type StudioImageRow } from "./studio-images";
