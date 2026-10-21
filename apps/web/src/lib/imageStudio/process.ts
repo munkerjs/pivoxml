@@ -142,3 +142,20 @@ export async function trimmedPreview(input: Buffer, max = 360): Promise<{ data: 
   const { data, info } = await sharp(base).resize(max, max, { fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height, white };
 }
+
+/** Kategori karşılaştırmasında komşu ürün: görsel OLDUĞU GİBİ (sitede göründüğü hâl) + ürünün kare kartta kapladığı
+ *  mevcut doluluk (uzun kenar / görselin uzun kenarı; motorun "fill" ölçüsüyle aynı). Zemin beyaz değilse doluluk ölçülemez. */
+export async function peerPreview(input: Buffer, max = 360): Promise<{ data: Buffer; width: number; height: number; white: boolean; fill: number | null }> {
+  const white = await backgroundIsWhite(input);
+  const flat = await sharp(input, DECODE).rotate().flatten({ background: WHITE }).toBuffer();
+  const meta = await sharp(flat).metadata();
+  let fill: number | null = null;
+  if (white && meta.width && meta.height) {
+    try {
+      const t = await sharp(flat).trim({ background: "#ffffff", threshold: 18 }).toBuffer({ resolveWithObject: true });
+      fill = Math.min(1, Math.max(t.info.width, t.info.height) / Math.max(meta.width, meta.height));
+    } catch { /* boş */ }
+  }
+  const { data, info } = await sharp(flat).resize(max, max, { fit: "inside", withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, white, fill };
+}

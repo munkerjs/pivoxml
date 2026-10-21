@@ -2,16 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
 const db = vi.hoisted(() => ({
-  keys: vi.fn(), limit: vi.fn(), count: vi.fn(), log: vi.fn(), insert: vi.fn(),
+  keys: vi.fn(), limit: vi.fn(), count: vi.fn(), log: vi.fn(), insert: vi.fn(), cfg: vi.fn(),
 }));
+const gen = vi.hoisted(() => ({ text: vi.fn() }));
+vi.mock("../ai/generate", () => ({ generateText: gen.text }));
 vi.mock("@velocity/db", () => ({
   getImageProviderKeysForTenant: db.keys, getTenantLimit: db.limit, countAiRequestsThisMonth: db.count,
-  logAiUsage: db.log, insertStudioImage: db.insert,
+  logAiUsage: db.log, insertStudioImage: db.insert, getActiveAiConfigForTenant: db.cfg,
 }));
 const io = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), rmbg: vi.fn() }));
 vi.mock("./io", () => ({ loadImageBytes: io.load, saveStudioFile: io.save, falRemoveBackground: io.rmbg }));
 
-import { generateAiProductImage } from "./ai";
+import { generateAiProductImage, planImageSet } from "./ai";
 import { buildAiPrompt, nearestRatio, AI_TEMPLATES } from "./aiCatalog";
 import { DEFAULT_STUDIO } from "./settings";
 
@@ -81,5 +83,19 @@ describe("AI ürün görseli", () => {
     db.keys.mockResolvedValue({ fal: "k", ideogram: "k", pexels: null, unsplash: null, gemini: null }); db.limit.mockResolvedValue(10); db.count.mockResolvedValue(10);
     await expect(generateAiProductImage(TID, null, msc, { sourceUrl: "/uploads/src.png", role: "alt", templateId: "color", modelId: "fal:nano-banana", settings: DEFAULT_STUDIO })).rejects.toThrow(/kota/);
     expect(fetchBodies).toHaveLength(0);
+  });
+  it("set planı: özellikleri AI açıklamadan çıkarır; AI yoksa/bozuksa yedek; açılar sabit; set stili isteme girer", async () => {
+    const card = { name: "Kraf Laminasyon Filmi", shortDescription: "<p>125 mic, parlak, A4</p>", longDescription: null, category: "Laminasyon" };
+    db.cfg.mockResolvedValue({ provider: "gemini", modelId: "x", apiKey: "k" });
+    gen.text.mockResolvedValue('```json\n{"items":["glossy finish close-up","A4 size next to a sheet of paper","thickness shown edge-on"]}\n```');
+    expect(await planImageSet(TID, card, "features", 3)).toEqual(["glossy finish close-up", "A4 size next to a sheet of paper", "thickness shown edge-on"]);
+    expect(gen.text.mock.calls[0][2]).toContain("125 mic, parlak, A4");
+    gen.text.mockRejectedValue(new Error("down"));
+    expect(await planImageSet(TID, card, "usage", 2)).toHaveLength(2);
+    db.cfg.mockResolvedValue(null);
+    expect(await planImageSet(TID, card, "features", 4)).toHaveLength(4);
+    expect(await planImageSet(TID, card, "angles", 3)).toEqual(expect.arrayContaining([expect.stringContaining("three-quarter")]));
+    const p = buildAiPrompt(AI_TEMPLATES[1], { provider: "fal", direction: "glossy close-up", inSet: true });
+    expect(p).toContain("Scene focus for this image: glossy close-up"); expect(p).toContain("coherent product image set");
   });
 });

@@ -13,11 +13,11 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { DEFAULT_STUDIO, type StudioSettings } from "@/lib/imageStudio/settings";
-import { AI_MODELS, AI_TEMPLATES, DEFAULT_AI_MODEL, type AiRole } from "@/lib/imageStudio/aiCatalog";
+import { AI_MODELS, AI_TEMPLATES, AI_SET_MODES, DEFAULT_AI_MODEL, type AiRole, type AiSetMode } from "@/lib/imageStudio/aiCatalog";
 import { uploadMscImages } from "../actions";
 import {
-  getStudioContext, studioProcessImage, studioGenerateAi, studioCategoryPeers, studioMarkApplied, studioDeleteImage, saveStudioDefaultsAction,
-  type StudioContext, type StudioProcessResult, type PeerPreview,
+  getStudioContext, studioProcessImage, studioGenerateAi, studioGenerateAiSet, studioCategoryPeers, studioMarkApplied, studioDeleteImage, saveStudioDefaultsAction,
+  type StudioContext, type StudioProcessResult, type PeerPreview, type AiSetItem,
 } from "../studioActions";
 
 const SIZES: { label: string; w: number; h: number }[] = [
@@ -54,6 +54,10 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
   const [prompt, setPrompt] = React.useState("");
   const [refUrl, setRefUrl] = React.useState<string | null>(null);
   const [aiRes, setAiRes] = React.useState<Res | { error: string } | null>(null);
+  // Çoklu üretim (yalnız alternatif): birbiriyle ilişkili 2–4 görsel.
+  const [count, setCount] = React.useState(1);
+  const [setMode, setSetMode] = React.useState<AiSetMode>("features");
+  const [aiSet, setAiSet] = React.useState<AiSetItem[] | null>(null);
   const refInput = React.useRef<HTMLInputElement>(null);
 
   const reload = React.useCallback(async () => { const c = await getStudioContext(mscId); setCtx(c); return c; }, [mscId]);
@@ -102,10 +106,18 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
     try { const fd = new FormData(); fd.append("files", f); const r = await uploadMscImages(fd); if (r.ok && r.urls?.[0]) setRefUrl(r.urls[0]); else toast.error(r.error ?? "Yüklenemedi"); }
     finally { setBusy(null); }
   };
+  const n = role === "alt" ? count : 1;
   const generate = async () => {
     if (!images[sel]) return;
-    setBusy("ai"); setAiRes(null);
+    setBusy("ai"); setAiRes(null); setAiSet(null);
     try {
+      if (n > 1) {
+        const r = await studioGenerateAiSet(mscId, { sourceUrl: images[sel], templateId: tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s, count: n, setMode });
+        if (r.items.length) { setAiSet(r.items); reload(); }
+        if (!r.ok) setAiRes({ error: r.error ?? "Üretilemedi" });
+        else if (r.items.some((x) => !x.ok)) toast.warning(`${r.items.filter((x) => x.ok).length}/${r.items.length} görsel üretildi`);
+        return;
+      }
       const r = await studioGenerateAi(mscId, { sourceUrl: images[sel], role, templateId: role === "main" ? "white" : tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s });
       if (r.ok && r.url && r.stats && r.historyId) { setAiRes({ ...r.stats, url: r.url, historyId: r.historyId, ai: { model: r.model ?? model.label, costUsd: r.costUsd ?? model.priceUsd } }); reload(); }
       else setAiRes({ error: r.error ?? "Üretilemedi" });
@@ -119,6 +131,13 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
     await studioMarkApplied([id]).catch(() => {});
     toast.success(asMain ? "Ana görsel yapıldı" : "Ürüne eklendi", { description: "Kaydet'e bastığınızda yayındaki sitelere gönderilir." });
   };
+  const addAll = async () => {
+    const urls = (aiSet ?? []).filter((x) => x.ok && x.url && !images.includes(x.url)) as Required<Pick<AiSetItem, "url" | "historyId">>[];
+    if (!urls.length) return;
+    onApply([...images, ...urls.map((x) => x.url)]);
+    await studioMarkApplied(urls.map((x) => x.historyId)).catch(() => {});
+    toast.success(`${urls.length} görsel ürüne eklendi`, { description: "Kaydet'e bastığınızda yayındaki sitelere gönderilir." });
+  };
   const delHistory = async (id: string) => { const r = await studioDeleteImage(mscId, id); if (r.ok) { toast.success("Silindi"); reload(); } else toast.error(r.error ?? "Silinemedi"); };
   const saveDefaults = async () => { await saveStudioDefaultsAction(s); toast.success("Varsayılan stüdyo ayarları kaydedildi (toplu işlem de bunu kullanır)"); };
 
@@ -127,13 +146,13 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
   const working = !!busy && busy !== "load";
 
   return (
-    <Modal open onClose={() => (!working ? onClose() : undefined)} title={<span className="flex items-center gap-2"><Wand2 className="size-4" /> Görsel Stüdyosu</span>} className="max-w-6xl">
+    <Modal open onClose={() => (!working ? onClose() : undefined)} title={<span className="flex items-center gap-2"><Wand2 className="size-4" /> Görsel Stüdyosu</span>} className="w-[96vw] max-w-[1500px]">
       {busy === "load" && !ctx ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Hazırlanıyor…</div>
       ) : !images.length ? (
         <p className="py-10 text-center text-sm text-muted-foreground">Üründe görsel yok — önce görsel yükleyin.</p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+        <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
           <div className="min-w-0 space-y-3">
             {/* Kaynak şeridi */}
             <div className="flex gap-2 overflow-x-auto pb-1">
@@ -160,13 +179,40 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
               </figure>
               <figure className="space-y-1">
                 <figcaption className="flex items-center justify-between text-xs font-medium text-muted-foreground"><span>{tab === "ai" ? "AI sonucu" : "Sonra"}</span>{cur && "url" in cur && <span className="tabular-nums">{cur.width} × {cur.height}px</span>}</figcaption>
+                {tab === "ai" && aiSet ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      {aiSet.map((x, i) => (
+                        <div key={i} className="space-y-1">
+                          <div className={cn("group relative grid aspect-square place-items-center overflow-hidden rounded-md border", CHECKER)}>
+                            {x.ok && x.url
+                              ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={x.url} alt="" className="max-h-full max-w-full object-contain" />
+                              : <p className="px-2 text-center text-[11px] text-amber-700"><AlertTriangle className="mx-auto mb-1 size-4" />{x.error}</p>}
+                            {x.ok && x.url && x.historyId && (
+                              <div className="absolute inset-x-0 bottom-0 flex justify-center gap-1 bg-gradient-to-t from-black/60 to-transparent p-1.5 opacity-0 transition group-hover:opacity-100">
+                                <button type="button" onClick={() => useUrl(x.url!, x.historyId!, true)} className="rounded bg-white/90 p-1 text-black" title="Ana görsel yap"><Star className="size-3.5" /></button>
+                                <button type="button" onClick={() => useUrl(x.url!, x.historyId!, false)} className="rounded bg-white/90 p-1 text-black" title="Ürüne ekle"><ImagePlus className="size-3.5" /></button>
+                              </div>
+                            )}
+                          </div>
+                          <p className="line-clamp-2 text-[10px] leading-tight text-muted-foreground" title={x.direction}>{x.direction || "Temel sahne"}</p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <Badge variant="outline">~${(aiSet.filter((x) => x.ok).reduce((a, x) => a + (x.costUsd ?? 0), 0)).toFixed(3)}</Badge>
+                      <Button size="sm" className="ml-auto h-7" onClick={addAll} disabled={!aiSet.some((x) => x.ok)}><ImagePlus className="size-3.5" /> Hepsini ürüne ekle</Button>
+                    </div>
+                  </div>
+                ) : (
                 <div className={cn("grid aspect-square place-items-center overflow-hidden rounded-lg border", CHECKER)}>
                   {working && (busy === "one" || busy === "all" || busy === "ai") && !cur ? <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-6 animate-spin" />{busy === "ai" ? "AI görsel üretiyor (10–60 sn)…" : "İşleniyor…"}</div>
                     : cur && "url" in cur ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={cur.url} alt="" className="max-h-full max-w-full border border-dashed border-muted-foreground/30 object-contain" />
                     : cur ? <p className="max-w-[80%] text-center text-sm text-amber-700"><AlertTriangle className="mx-auto mb-1 size-5" />{cur.error}</p>
                     : <p className="px-6 text-center text-sm text-muted-foreground">{tab === "ai" ? "Kalıp seçip “Oluştur”a basın" : "Ayarları seçip “İşle”ye basın"}</p>}
                 </div>
-                {cur && "url" in cur && (
+                )}
+                {cur && "url" in cur && !(tab === "ai" && aiSet) && (
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <Badge variant="secondary" className="tabular-nums">{cur.ai ? kb(cur.bytesOut) : `${kb(cur.bytesIn)} → ${kb(cur.bytesOut)} (${cur.bytesIn > 0 ? Math.round((1 - cur.bytesOut / cur.bytesIn) * 100) : 0}% küçük)`}</Badge>
                     {cur.ai && <Badge variant="outline">{cur.ai.model} · ~${cur.ai.costUsd.toFixed(3)}</Badge>}
@@ -193,26 +239,47 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                     : <Button size="sm" variant="outline" className="h-7" onClick={loadPeers} disabled={working}>{busy === "peers" ? <Loader2 className="size-3.5 animate-spin" /> : null} Kategoriyle karşılaştır</Button>}
                 </div>
                 {peersMsg && <p className="border-t px-3 py-2 text-xs text-muted-foreground">{peersMsg}</p>}
-                {peers && (
-                  <div className="space-y-2 border-t p-3">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
-                      {peers.map((p) => (
-                        <div key={p.id} className="space-y-1">
-                          <div className={cn("relative overflow-hidden rounded-md border bg-white", p.self && "ring-2 ring-primary")} style={{ aspectRatio: `${s.width} / ${s.height}` }}>
-                            {/* Motorla aynı kural: ürün, tuvalin doluluk kutusuna (uzun kenar) sığdırılır; ortada ya da alt kenarda. */}
-                            <div className="absolute" style={{ left: `${((1 - s.fill) / 2) * 100}%`, right: `${((1 - s.fill) / 2) * 100}%`, top: `${((1 - s.fill) / 2) * 100}%`, bottom: `${((1 - s.fill) / 2) * 100}%` }}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={p.dataUrl} alt="" className="size-full object-contain transition-all" style={{ objectPosition: s.align === "bottom" ? "center bottom" : "center" }} />
+                {peers && (() => {
+                  const fills = peers.filter((p) => !p.self && p.fill != null).map((p) => p.fill as number).sort((a, b) => a - b);
+                  const median = fills.length ? fills[Math.floor((fills.length - 1) / 2)] : null;
+                  const target = median != null ? Math.min(0.95, Math.max(0.6, median)) : null;
+                  return (
+                    <div className="space-y-2 border-t p-3">
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
+                        {peers.map((p) => (
+                          <div key={p.id} className="space-y-1">
+                            <div className={cn("relative overflow-hidden rounded-md border bg-white", p.self && "ring-2 ring-primary")} style={{ aspectRatio: p.self ? `${s.width} / ${s.height}` : "1 / 1" }}>
+                              {p.self ? (
+                                /* Bu ürün: motorla aynı kural — uzun kenar tuvalin doluluk kutusuna; ortada ya da alt kenarda (canlı). */
+                                <div className="absolute" style={{ left: `${((1 - s.fill) / 2) * 100}%`, right: `${((1 - s.fill) / 2) * 100}%`, top: `${((1 - s.fill) / 2) * 100}%`, bottom: `${((1 - s.fill) / 2) * 100}%` }}>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img src={p.dataUrl} alt="" className="size-full object-contain transition-all" style={{ objectPosition: s.align === "bottom" ? "center bottom" : "center" }} />
+                                </div>
+                              ) : (
+                                /* Komşu: sitedeki hâli (değiştirilmez). */
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img src={p.dataUrl} alt="" className="size-full object-contain" />
+                              )}
+                              {p.self
+                                ? <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[9px] font-medium text-primary-foreground">%{Math.round(s.fill * 100)}</span>
+                                : p.fill != null ? <span className="absolute left-1 top-1 rounded bg-black/55 px-1 text-[9px] text-white">%{Math.round(p.fill * 100)}</span>
+                                : <span className="absolute left-1 top-1 rounded bg-amber-100 px-1 text-[9px] text-amber-800" title="Zemin beyaz değil — doluluk ölçülemedi">ölçülemedi</span>}
                             </div>
-                            {!p.white && <span className="absolute right-1 top-1 rounded bg-amber-100 px-1 text-[9px] text-amber-800" title="Zemin beyaz değil — işlenirken arka plan silinir ya da atlanır">zemin</span>}
+                            <p className={cn("line-clamp-2 text-[10px] leading-tight", p.self ? "font-semibold" : "text-muted-foreground")}>{p.self ? "Bu ürün (önizleme)" : p.name}</p>
                           </div>
-                          <p className={cn("line-clamp-2 text-[10px] leading-tight", p.self ? "font-semibold" : "text-muted-foreground")}>{p.self ? "Bu ürün" : p.name}</p>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] text-muted-foreground">Diğer ürünler sitedeki hâliyle durur; <strong>Doluluk</strong>/<strong>Hiza</strong> yalnız bu ürünün önizlemesini değiştirir. Köşedeki % = ürünün kartta kapladığı oran.</p>
+                        {target != null && (
+                          <Button size="sm" variant="outline" className="h-7" onClick={() => up({ fill: target })} title="Komşu ürünlerin ortanca doluluğu">
+                            Kategoriye uydur (%{Math.round(target * 100)})
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-[11px] text-muted-foreground">Sağdaki <strong>Doluluk</strong> ve <strong>Hiza</strong>yı değiştirdikçe hepsi anında güncellenir. Uygun değeri bulunca “Bu ayarları varsayılan yap” — toplu işlem de bunu kullanır.{s.mode === "proportional" ? " (Önizleme eşit doluluk gösterir; orantılı modda küçük ürünler daha küçük çıkar.)" : ""}</p>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             )}
 
@@ -331,6 +398,24 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                     ))}
                   </div>
                 </div>
+                {role === "alt" && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-muted-foreground">Adet</label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[1, 2, 3, 4].map((k) => (
+                        <button key={k} type="button" onClick={() => setCount(k)} className={cn("rounded-md border py-1 text-xs tabular-nums", count === k ? "border-primary bg-primary/10 font-medium" : "bg-background")}>{k}</button>
+                      ))}
+                    </div>
+                    {count > 1 && (
+                      <>
+                        <select className={cn(ctl, "mt-1 w-full")} value={setMode} onChange={(e) => setSetMode(e.target.value as AiSetMode)}>
+                          {AI_SET_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                        </select>
+                        <p className="text-[11px] text-muted-foreground">{AI_SET_MODES.find((m) => m.id === setMode)?.hint}. Görseller aynı ışık/renk dilinde, birbiriyle ilişkili üretilir.</p>
+                      </>
+                    )}
+                  </div>
+                )}
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">Ek tarif (isteğe bağlı)</label>
                   <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={600} rows={3} placeholder="ör. ahşap masa, sabah ışığı, yanında defter ve kalem" className="w-full rounded-md border bg-background px-2 py-1.5 text-xs" />
@@ -357,7 +442,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                   <p className="text-[11px] text-muted-foreground">{model.note}.{!keyOk && <> <span className="text-amber-700">{model.provider === "fal" ? "fal.ai" : "Ideogram"} anahtarı yok —</span> <Link href="/tools/ai" className="underline">Entegrasyonlar</Link>.</>}</p>
                 </div>
                 <div className="border-t pt-3">
-                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Oluştur (~${model.priceUsd.toFixed(3)})</Button>
+                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `${n} görsel oluştur` : "Oluştur"} (~${(model.priceUsd * n).toFixed(3)})</Button>
                   <p className="mt-1.5 text-center text-[10px] text-muted-foreground">Ürünün seçili fotoğrafından üretilir; logo/yazı korunmaya çalışılır — sonucu kontrol edin.</p>
                 </div>
               </>

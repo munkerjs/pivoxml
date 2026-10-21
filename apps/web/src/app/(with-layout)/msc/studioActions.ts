@@ -8,9 +8,9 @@ import {
   categoryMaxDimension, getTenantAiSettings, getImageProviderKeysForTenant, listCategoryPeers, type StudioImageRow,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
-import { generateAiProductImage } from "@/lib/imageStudio/ai";
-import type { AiRole } from "@/lib/imageStudio/aiCatalog";
-import { sanitizeStudio, StudioSkip, trimmedPreview, type StudioSettings } from "@/lib/imageStudio/process";
+import { generateAiProductImage, planImageSet } from "@/lib/imageStudio/ai";
+import type { AiRole, AiSetMode } from "@/lib/imageStudio/aiCatalog";
+import { sanitizeStudio, StudioSkip, trimmedPreview, peerPreview, type StudioSettings } from "@/lib/imageStudio/process";
 import { loadImageBytes } from "@/lib/imageStudio/io";
 import { processOne } from "@/lib/imageStudio/run";
 import { enqueueImageStudio, readImageStudioProgress, setImageStudioCancel, clearImageStudioCancel, writeImageStudioProgress, type ImageStudioProgress } from "@/lib/imageStudio/queue";
@@ -81,7 +81,8 @@ export async function studioGenerateAi(mscId: string, input: {
   } catch (e) { return { ok: false, error: (e as Error).message.slice(0, 300) }; }
 }
 
-export interface PeerPreview { id: string; name: string; self: boolean; dataUrl: string; width: number; height: number; white: boolean }
+/** self: kırpılmış ürün (doluluk/hiza istemcide canlı) · komşu: görsel olduğu gibi + ölçülen mevcut doluluk. */
+export interface PeerPreview { id: string; name: string; self: boolean; dataUrl: string; width: number; height: number; white: boolean; fill: number | null }
 /** Kategori karşılaştırması: bu ürün + aynı kategoriden birkaç ürünün kırpılmış önizlemesi (doluluk/hiza istemcide anlık). */
 export async function studioCategoryPeers(mscId: string, sourceUrl: string, count = 4): Promise<{ ok: boolean; error?: string; category?: string; items: PeerPreview[] }> {
   const tid = await currentTenantId();
@@ -93,12 +94,46 @@ export async function studioCategoryPeers(mscId: string, sourceUrl: string, coun
   const list = [{ id: card.id, name: card.name ?? "", image: sourceUrl || card.images?.[0] || "", self: true }, ...peers.map((p) => ({ ...p, self: false }))].filter((x) => x.image);
   const items = (await Promise.all(list.map(async (x) => {
     try {
-      const p = await trimmedPreview(await loadImageBytes(x.image));
-      return { id: x.id, name: x.name, self: x.self, dataUrl: `data:image/webp;base64,${p.data.toString("base64")}`, width: p.width, height: p.height, white: p.white };
+      const bytes = await loadImageBytes(x.image);
+      if (x.self) {
+        const p = await trimmedPreview(bytes);
+        return { id: x.id, name: x.name, self: true, dataUrl: `data:image/webp;base64,${p.data.toString("base64")}`, width: p.width, height: p.height, white: p.white, fill: null };
+      }
+      const p = await peerPreview(bytes);
+      return { id: x.id, name: x.name, self: false, dataUrl: `data:image/webp;base64,${p.data.toString("base64")}`, width: p.width, height: p.height, white: p.white, fill: p.fill };
     } catch { return null; }
   }))).filter((x): x is PeerPreview => !!x);
   if (items.length < 2) return { ok: false, error: "Bu kategoride karşılaştırılacak görselli başka ürün bulunamadı.", category: card.category, items };
   return { ok: true, category: card.category, items };
+}
+
+export interface AiSetItem { ok: boolean; error?: string; direction: string; url?: string; historyId?: string; costUsd?: number; width?: number; height?: number; bytes?: number }
+/** Birbiriyle ilişkili görsel seti (2–4): plan (özellik/senaryo AI'dan, açı/varyasyon sabit) → paralel üretim. */
+export async function studioGenerateAiSet(mscId: string, input: {
+  sourceUrl: string; templateId: string; modelId: string; userPrompt?: string; referenceUrl?: string | null; settings: Partial<StudioSettings>;
+  count: number; setMode: AiSetMode;
+}): Promise<{ ok: boolean; error?: string; items: AiSetItem[]; model?: string }> {
+  const tid = await currentTenantId();
+  if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", items: [] };
+  const okUrl = (u: unknown) => typeof u === "string" && (u.startsWith("/uploads/") || /^https?:\/\//i.test(u));
+  if (!okUrl(input?.sourceUrl) || (input.referenceUrl && !okUrl(input.referenceUrl))) return { ok: false, error: "Görsel adresi geçersiz.", items: [] };
+  const card = await getMasterStockCard(tid, mscId);
+  if (!card) return { ok: false, error: "Ürün bulunamadı.", items: [] };
+  const n = Math.min(4, Math.max(2, Math.trunc(Number(input.count) || 2)));
+  const mode: AiSetMode = (["features", "usage", "angles", "variations"] as const).includes(input.setMode) ? input.setMode : "features";
+  const directions = await planImageSet(tid, card, mode, n);
+  const uid = await currentUserId().catch(() => null);
+  const settings = sanitizeStudio(input.settings);
+  const results = await Promise.allSettled(directions.map((direction) => generateAiProductImage(tid, uid, card, {
+    sourceUrl: input.sourceUrl, role: "alt", templateId: String(input.templateId), modelId: String(input.modelId),
+    userPrompt: typeof input.userPrompt === "string" ? input.userPrompt.slice(0, 600) : "", referenceUrl: input.referenceUrl ?? null, settings,
+    direction, inSet: true,
+  })));
+  const items: AiSetItem[] = results.map((r, i) => r.status === "fulfilled"
+    ? { ok: true, direction: directions[i], url: r.value.url, historyId: r.value.historyId, costUsd: r.value.costUsd, width: r.value.result.width, height: r.value.result.height, bytes: r.value.result.bytesOut }
+    : { ok: false, direction: directions[i], error: (r.reason as Error)?.message?.slice(0, 200) ?? "Üretilemedi" });
+  const first = results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<Awaited<ReturnType<typeof generateAiProductImage>>> | undefined;
+  return { ok: items.some((x) => x.ok), error: items.every((x) => !x.ok) ? items[0]?.error : undefined, items, model: first?.value.model };
 }
 
 export async function studioMarkApplied(ids: string[]): Promise<void> {

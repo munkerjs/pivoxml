@@ -1,8 +1,10 @@
 // AI ürün görseli üretimi (fal.ai / Ideogram). Ürünün kendi fotoğrafı düzenlenir; sonuç Görsel Stüdyosu motorundan
 // geçer: ana görsel → beyaz zemin standardı (kırp + eşit doluluk + kesin px), alternatif → kesin px'e kırparak doldur.
 // Sonuç /uploads/studio altına kaydedilir, geçmişe "ai" olarak düşer, maliyet AI kullanım loguna yazılır.
-import { getImageProviderKeysForTenant, getTenantLimit, countAiRequestsThisMonth, logAiUsage, insertStudioImage, type MscRow } from "@velocity/db";
-import { AI_MODELS, AI_TEMPLATES, buildAiPrompt, nearestRatio, type AiRole } from "./aiCatalog";
+import { getImageProviderKeysForTenant, getTenantLimit, countAiRequestsThisMonth, logAiUsage, insertStudioImage, getActiveAiConfigForTenant, type MscRow } from "@velocity/db";
+import { AI_MODELS, AI_TEMPLATES, ANGLE_DIRECTIONS, buildAiPrompt, nearestRatio, type AiRole, type AiSetMode } from "./aiCatalog";
+import { generateText } from "../ai/generate";
+import { stripHtml } from "../siteFeeds/xml";
 import { standardizeImage, fitExact, StudioSkip, type StudioResult } from "./process";
 import { sanitizeStudio, type StudioSettings } from "./settings";
 import { loadImageBytes, saveStudioFile, falRemoveBackground } from "./io";
@@ -11,6 +13,8 @@ import { safeFetch } from "../safeFetch";
 export interface AiGenerateInput {
   sourceUrl: string; role: AiRole; templateId: string; modelId: string;
   userPrompt?: string; referenceUrl?: string | null; settings: StudioSettings;
+  /** Set üretiminde bu görselin odağı (özellik/senaryo/açı) — set üyeleri aynı stilde tutulur. */
+  direction?: string; inSet?: boolean;
 }
 export interface AiGenerateOutput { url: string; historyId: string; result: StudioResult; costUsd: number; model: string; prompt: string }
 
@@ -78,7 +82,7 @@ export async function generateAiProductImage(tid: string, userId: string | null,
 
   const src = await loadImageBytes(input.sourceUrl);
   const ref = input.referenceUrl ? await loadImageBytes(input.referenceUrl) : null;
-  const prompt = buildAiPrompt(tpl, { userPrompt: input.userPrompt, hasReference: !!ref && model.multiImage, productName: msc.name, provider: model.provider });
+  const prompt = buildAiPrompt(tpl, { userPrompt: input.userPrompt, hasReference: !!ref && model.multiImage, productName: msc.name, provider: model.provider, direction: input.direction, inSet: input.inSet });
 
   let raw: Buffer;
   try {
@@ -106,8 +110,32 @@ export async function generateAiProductImage(tid: string, userId: string | null,
   const url = await saveStudioFile(tid, result.data, result.ext);
   const row = await insertStudioImage(tid, {
     mscId: msc.id, kind: "ai", sourceUrl: input.sourceUrl, url, width: result.width, height: result.height, bytes: result.bytesOut,
-    settings: { ...s, role: input.role, template: tpl.id, userPrompt: input.userPrompt ?? "", reference: input.referenceUrl ?? null, prompt },
+    settings: { ...s, role: input.role, template: tpl.id, userPrompt: input.userPrompt ?? "", reference: input.referenceUrl ?? null, direction: input.direction ?? null, prompt },
     provider: model.provider, model: model.id, costUsd: model.priceUsd,
   });
   return { url, historyId: row.id, result, costUsd: model.priceUsd, model: model.label, prompt };
+}
+
+/** Set planı: N görselin her biri için ayrı odak (İngilizce kısa sahne tarifi). Özellik/senaryo modunda ürün adı +
+ *  açıklamasından AI (hesabın metin yönlendirmesi — ücretsiz modeller önce) çıkarır; yoksa genel tarifler. */
+export async function planImageSet(tid: string, msc: Pick<MscRow, "name" | "shortDescription" | "longDescription" | "category">, mode: AiSetMode, count: number): Promise<string[]> {
+  const n = Math.min(4, Math.max(1, count));
+  if (mode === "variations") return Array.from({ length: n }, (_, i) => (i === 0 ? "" : `an alternative composition (variation ${i + 1}) with a different arrangement and camera position`));
+  if (mode === "angles") return ANGLE_DIRECTIONS.slice(0, n);
+  const fallback = mode === "features"
+    ? ["highlight its main function while in use", "show its size and scale next to familiar everyday objects", "a close-up emphasizing material quality and build details", "show what is included / its contents neatly arranged"]
+    : ["being used at home", "being used in an office or workplace", "being used on the go / outdoors", "being used in a classroom or study setting"];
+  const desc = stripHtml(`${msc.shortDescription ?? ""} ${msc.longDescription ?? ""}`).slice(0, 1500);
+  const cfg = await getActiveAiConfigForTenant(tid).catch(() => null);
+  if (!cfg) return fallback.slice(0, n);
+  try {
+    const ask = mode === "features"
+      ? `List ${n} DIFFERENT key features or benefits of this product that can be SHOWN visually (one per image).`
+      : `List ${n} DIFFERENT realistic usage scenarios/environments for this product (one per image).`;
+    const raw = await generateText({ ...cfg, tenantId: tid }, "You plan e-commerce product photo sets. Answer ONLY with JSON: {\"items\":[\"...\"]}. Each item is a short English scene direction (max 20 words) for a photographer. Never invent certifications, brands or text on the product.",
+      `Product: ${msc.name}\nCategory: ${msc.category ?? ""}\nDescription: ${desc || "(none)"}\n\n${ask}`, 600, { feature: "product_image_plan", json: true });
+    const j = JSON.parse(raw.replace(/^[^{]*/, "").replace(/[^}]*$/, "")) as { items?: unknown[] };
+    const items = (j.items ?? []).filter((x): x is string => typeof x === "string" && x.trim().length > 3).map((x) => x.trim().slice(0, 200)).slice(0, n);
+    return items.length === n ? items : [...items, ...fallback].slice(0, n);
+  } catch { return fallback.slice(0, n); }
 }

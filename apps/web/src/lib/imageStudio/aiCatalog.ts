@@ -36,14 +36,33 @@ export const AI_MODELS: AiModel[] = [
 ];
 export const DEFAULT_AI_MODEL = "fal:nano-banana";
 
+/** Çoklu üretim: birbiriyle ilişkili set türleri. */
+export type AiSetMode = "features" | "usage" | "angles" | "variations";
+export const AI_SET_MODES: { id: AiSetMode; label: string; hint: string }[] = [
+  { id: "features", label: "Özellik hikâyesi", hint: "Her görsel ürünün farklı bir özelliğini/faydasını anlatır (açıklamadan)" },
+  { id: "usage", label: "Kullanım senaryoları", hint: "Her görsel farklı bir kullanım ortamı" },
+  { id: "angles", label: "Farklı açılar", hint: "Önden, üç çeyrek, yakın detay, üstten" },
+  { id: "variations", label: "Varyasyon", hint: "Aynı kalıptan farklı yorumlar" },
+];
+export const ANGLE_DIRECTIONS = [
+  "shot from the front at eye level",
+  "shot from a three-quarter angle showing depth",
+  "a close-up detail shot of the most distinctive part of the product",
+  "shot from directly above (top-down)",
+];
+export const SET_STYLE = "This image is part of a coherent product image set: keep the same color grading, lighting style and background family as the other images in the set.";
+
 const FIDELITY = "Use the FIRST image as the product and keep it IDENTICAL: same shape, proportions, colors, materials, labels, logos, printed text and barcode. Do not redraw, restyle, translate or add any text to the product. No watermark, no extra text, no frames.";
 
 /** Model istemi (İngilizce — modeller daha tutarlı). Ideogram yalnız arka plan tarifini alır. */
-export function buildAiPrompt(t: AiTemplate, opts: { userPrompt?: string; hasReference?: boolean; productName?: string; provider: "fal" | "ideogram" }): string {
+export function buildAiPrompt(t: AiTemplate, opts: { userPrompt?: string; hasReference?: boolean; productName?: string; provider: "fal" | "ideogram"; direction?: string; inSet?: boolean }): string {
   const extra = (opts.userPrompt ?? "").trim().slice(0, 600);
-  if (opts.provider === "ideogram") return [`Background: ${t.scene}.`, extra && `Additional direction: ${extra}`].filter(Boolean).join(" ");
+  const dir = (opts.direction ?? "").trim().slice(0, 400);
+  if (opts.provider === "ideogram") return [`Background: ${t.scene}.`, dir && `Scene focus: ${dir}.`, opts.inSet ? SET_STYLE : "", extra && `Additional direction: ${extra}`].filter(Boolean).join(" ");
   return [
     `Professional product photograph of ${opts.productName ? `"${opts.productName.slice(0, 120)}"` : "the product"}: place the exact product ${t.scene}.`,
+    dir ? `Scene focus for this image: ${dir}.` : "",
+    opts.inSet ? SET_STYLE : "",
     FIDELITY,
     opts.hasReference ? "Use the SECOND image only as a style/scene/lighting reference — never copy its product." : "",
     extra ? `Additional direction from the merchant: ${extra}` : "",
