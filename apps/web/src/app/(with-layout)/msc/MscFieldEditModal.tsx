@@ -39,6 +39,7 @@ export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; group: strin
   { value: "vatRate", label: "KDV Oranı (%)", group: "Fiyat", type: "number" },
   { value: "saleCurrency", label: "Satış Para Birimi", group: "Fiyat", type: "choice", options: ["TRY", "USD", "EUR", "GBP"].map((v) => ({ value: v, label: v })) },
   { value: "askPriceWhenOutOfStock", label: "Stok yokken \"Fiyat Sorunuz\"", group: "Fiyat", type: "bool", options: [{ value: "true", label: "Açık" }, { value: "false", label: "Kapalı" }] },
+  { value: "freeShipping", label: "Ücretsiz Kargo", group: "Nakliye", type: "bool", options: [{ value: "true", label: "Açık" }, { value: "false", label: "Kapalı" }] },
   { value: "stock", label: "Stok (Satış Adedi)", group: "Stok & Sipariş", type: "number" },
   { value: "minStock", label: "Min Stok", group: "Stok & Sipariş", type: "number" },
   { value: "maxStock", label: "Max Stok", group: "Stok & Sipariş", type: "number" },

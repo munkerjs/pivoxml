@@ -35,6 +35,7 @@ import { getIndexNowInfo, saveIndexNowKey } from "./blogActions";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { WooWebhookCard } from "./WooWebhookCard";
 import { PivoseoCard } from "./PivoseoCard";
+import { PluginModulesCard } from "./PluginModulesCard";
 import { FeedsTab } from "./FeedsTab";
 
 /** "Fiyatlarım ne zaman canlı olacak" görünürlüğü: bu kanalda senkron bekleyen ürün sayısı + kaba ETA.
@@ -491,6 +492,7 @@ function SettingsTab({ channel }: { channel: ChannelRow }) {
           </div>
         )}
         {channel.type === "woocommerce" && <PivoseoCard channelId={channel.id} />}
+        {channel.type === "woocommerce" && <PluginModulesCard channelId={channel.id} />}
       </CardContent>
     </Card>
   );

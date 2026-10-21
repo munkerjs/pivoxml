@@ -1128,6 +1128,13 @@
 			"when": 1790913000000,
 			"tag": "0160_msc_ai_filled_at",
 			"breakpoints": true
+		},
+		{
+			"idx": 161,
+			"version": "7",
+			"when": 1790913100000,
+			"tag": "0161_msc_free_shipping",
+			"breakpoints": true
 		}
 	]
 }

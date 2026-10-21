@@ -462,6 +462,12 @@ function SettingsPanel({ s, up, isGoogle }: { s: FeedSettings; up: (p: Partial<F
           <NumField label="Varsayılan teslim süresi (gün)" value={s.defaultDeliveryDays} onChange={(v) => up({ defaultDeliveryDays: v })} tip="Üründe teslim süresi tanımlı değilse." />
           <NumField label="Bilinmeyen stok adedi" value={s.unknownStockQty} onChange={(v) => up({ unknownStockQty: v })} placeholder="10" tip="Stok yönetimi kapalı ama 'stokta' olan ürünlerde yazılacak adet." />
         </div>
+        {!isGoogle && s.shippingCost == null && (
+          <p className="rounded-md border border-[var(--sev-warning)]/40 bg-[var(--sev-warning-soft)] px-3 py-2 text-xs text-[var(--sev-warning-fg)]">
+            Eşik altı kargo ücreti boş: Akakçe'de eşik altındaki ürünler de kargo <strong>0 (ücretsiz)</strong> görünür. Sitenizde eşik altı kargo ücretliyse tutarını girin.
+          </p>
+        )}
+        <p className="text-[11px] text-muted-foreground">Ürün kartında “Ücretsiz Kargo” açık olan ürünlerde kargo her zaman 0 yazılır (eşikten bağımsız).</p>
       </Section>
       <Section title="Güncelleme zamanlaması" hint="Feed değişikliğe göre kendiliğinden yenilenir: pivoxml'in fiyat/stok güncellemeleri ve (webhook kuruluysa) sitede yapılan değişiklikler 1-2 dk içinde yansır. Aşağıdaki aralık, bunlara EK olarak sitenin değişen ürünler için ne sıklıkla taranacağını belirler; her gece de tüm katalog okunur.">
         <label className="block space-y-1 text-xs"><span className="flex items-center text-muted-foreground">Siteden değişenleri oku<InfoTip text="Ürün listesi site başına ortaktır: aynı sitedeki feedlerden en sık olanı geçerli olur. Kısa aralık sitenize (REST API) biraz daha yük bindirir; webhook kuruluysa 1-2 saat genelde yeterlidir." /></span>

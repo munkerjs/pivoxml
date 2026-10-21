@@ -76,6 +76,15 @@ describe("feed üretimi (eklentiyle aynı kurallar)", () => {
     expect(buildPlatformFeed([r], cfg, spec("google", { settings: { brandFallback: "Lider" } })).xml).toContain("<g:brand>Lider</g:brand>");
     expect(buildPlatformFeed([r], cfg, G).xml).toContain("<g:brand>Lider Kırtasiye</g:brand>");
   });
+  it("ücretsiz kargo (pivoxml kartı): eşik altında bile Akakçe shipPrice 0, Google kargo 0; kart kapalıysa eşik kuralı", () => {
+    const row = wooToRow(simple, cats);
+    const free = new Map([[61743, { brand: null, gtin: null, freeShipping: true }]]);
+    expect(buildPlatformFeed([row], cfg, A, free).xml).toContain("<shipPrice>0.00</shipPrice>");
+    expect(buildPlatformFeed([row], cfg, spec("google", { settings: { shippingFreeMin: 2000, shippingCost: 115 } }), free).xml).toContain("<g:price>0.00 TRY</g:price>\n\t\t</g:shipping>");
+    expect(buildPlatformFeed([row], cfg, A, new Map([[61743, { brand: null, gtin: null, freeShipping: false }]])).xml).toContain("<shipPrice>115.00</shipPrice>");
+    // Varyasyon üst ürünün bayrağını miras alır.
+    expect(payloadOf({ ...row, wooId: 2, parentId: 61743, kind: "variation" }, row, cfg, free)).toMatchObject({ freeShipping: true });
+  });
   it("Akakçe: eşik altı kargo ücreti, CDATA açıklama, kategori; XML kaçışlama", () => {
     const out = buildPlatformFeed([row], cfg, A).xml;
     expect(out).toContain("<shipPrice>115.00</shipPrice>");

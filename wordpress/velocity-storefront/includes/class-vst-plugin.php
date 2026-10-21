@@ -115,6 +115,9 @@ final class VST_Plugin {
 
 	/** Modülleri yükle + hook'ları bağla. */
 	public function boot() {
+		// Modül kararı her şeyden önce (yeni kurulumda güvenli mod — checkout'a dokunan modüller kapalı başlar).
+		require_once VST_DIR . 'includes/class-vst-modules.php';
+		$m = array( 'VST_Modules', 'on' );
 		require_once VST_DIR . 'includes/class-vst-elementor-meta.php';
 		require_once VST_DIR . 'includes/class-vst-order-statuses.php';
 		require_once VST_DIR . 'includes/class-vst-rest.php';
@@ -129,11 +132,21 @@ final class VST_Plugin {
 		require_once VST_DIR . 'includes/class-vst-mail.php';
 		require_once VST_DIR . 'includes/class-vst-contracts.php';
 		require_once VST_DIR . 'includes/class-vst-ask-price.php';
-		VST_Ask_Price::hooks();
+		if ( $m( 'ask_price' ) ) {
+			VST_Ask_Price::hooks();
+		}
+		require_once VST_DIR . 'includes/class-vst-free-shipping.php';
+		if ( $m( 'free_shipping' ) ) {
+			VST_Free_Shipping::hooks();
+		}
 		require_once VST_DIR . 'includes/class-vst-excel-offers.php';
-		VST_Excel_Offers::hooks();
+		if ( $m( 'excel_offers' ) ) {
+			VST_Excel_Offers::hooks();
+		}
 		require_once VST_DIR . 'includes/class-vst-live-shopping.php';
-		VST_Live_Shopping::hooks();
+		if ( $m( 'live_shopping' ) ) {
+			VST_Live_Shopping::hooks();
+		}
 		require_once VST_DIR . 'includes/class-vst-growth.php';
 		VST_Growth::hooks();
 		require_once VST_DIR . 'includes/class-vst-marketing-contacts.php';
@@ -182,30 +195,59 @@ final class VST_Plugin {
 		new VST_Theme_Builder();
 		$this->elementor      = new VST_Elementor();
 
+		// Modüle bağlı olanlar kapalıysa yalnız REST uçları (pivoxml bağlantısı) kayıtlı kalır.
 		$this->elementor_meta->hooks();
-		$this->order_statuses->hooks();
+		if ( $m( 'order_statuses' ) ) {
+			$this->order_statuses->hooks();
+		}
 		$this->rest->hooks();
 		$this->provision->hooks();
-		$this->checkout->hooks();
+		if ( $m( 'checkout' ) ) {
+			$this->checkout->hooks();
+		}
 		$this->settings->hooks();
-		$this->cache->hooks();
-		$this->templates->hooks();
-		$this->bundle->hooks();
+		if ( $m( 'cache' ) ) {
+			$this->cache->hooks();
+		} else {
+			add_action( 'rest_api_init', array( $this->cache, 'routes' ) );
+		}
+		if ( $m( 'templates' ) ) {
+			$this->templates->hooks();
+		}
+		if ( $m( 'bundle' ) ) {
+			$this->bundle->hooks();
+		} else {
+			add_action( 'rest_api_init', array( $this->bundle, 'routes' ) );
+		}
 		$this->builder->hooks();
 		( new VST_Menus() )->hooks();
-		$this->mail->hooks();
-		$this->contracts->hooks();
-		$this->ask_ai->hooks();
-		$this->delivery->hooks();
-		$this->authorized_seller->hooks();
+		if ( $m( 'mail' ) ) {
+			$this->mail->hooks();
+		} else {
+			add_action( 'rest_api_init', array( $this->mail, 'routes' ) );
+		}
+		if ( $m( 'contracts' ) ) {
+			$this->contracts->hooks();
+		}
+		if ( $m( 'product_widgets' ) ) {
+			$this->ask_ai->hooks();
+			$this->delivery->hooks();
+			$this->authorized_seller->hooks();
+		}
 		$this->header->hooks();
 		$this->sidecart->hooks();
 		$this->footer->hooks();
 		$this->merchant->hooks();
 		$this->seo->hooks();
-		$this->whatsapp->hooks();
-		$this->schema->hooks();
-		$this->tracking->hooks();
+		if ( $m( 'product_widgets' ) ) {
+			$this->whatsapp->hooks();
+		}
+		if ( $m( 'schema' ) ) {
+			$this->schema->hooks();
+		}
+		if ( $m( 'order_statuses' ) ) {
+			$this->tracking->hooks();
+		}
 		$this->carousel->hooks();
 		$this->blocks->hooks();
 		$this->elementor->hooks();

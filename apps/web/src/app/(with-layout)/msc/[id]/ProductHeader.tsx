@@ -5,7 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
-  Boxes, Bot, Check, PenLine, PackagePlus, ChevronDown, Copy, DownloadCloud, ExternalLink, FileSearch, Globe, Layers, Loader2, Lock, RefreshCw, Search, ShoppingBag, Sparkles, Store, Wand2,
+  Boxes, Bot, Check, Truck, PenLine, PackagePlus, ChevronDown, Copy, DownloadCloud, ExternalLink, FileSearch, Globe, Layers, Loader2, Lock, RefreshCw, Search, ShoppingBag, Sparkles, Store, Wand2,
 } from "lucide-react";
 import type { MscRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,8 @@ export function ProductHeader(p: {
   supUpdating: boolean; peekLoading: boolean; siteUpdating: boolean; hasWooPub: boolean;
   onSupplierRefresh: () => void; onPeek: () => void; onUpdateFromSite: () => void;
   contentOwner: string; onContentOwner: (v: "" | "pivoxml" | "pivoseo") => void;
+  /** Ücretsiz Kargo: çipe tıklayınca anında açılıp kapanır (kaydedilir + sitelere gönderilir). */
+  freeShipping: boolean; freeShippingBusy: boolean; onFreeShipping: (on: boolean) => void;
 }) {
   const [route, setRoute] = React.useState<{ label: string; free: boolean }[] | null>(null);
   const loadRoute = () => { if (!route) aiRouteSummary("content").then((r) => setRoute(r.steps)).catch(() => setRoute([])); };
@@ -47,6 +49,15 @@ export function ProductHeader(p: {
       title: p.orderIncrement > 1 ? `Sitede bu ürün ${p.orderIncrement}'er adet satılır` : "Tek tek satılır" },
     p.isManual ? { label: "Manuel ürün", tone: "notice", title: "Feed'siz ürün — fiyat/stok sizden yönetilir", onClick: () => p.onTab("kaynaklar") }
       : { label: <><Layers className="size-3" /> {p.msc.supplierName ?? "Tedarikçi"}</>, tone: "neutral", onClick: () => p.onTab("kaynaklar"), title: "Tedarikçi kaynakları" },
+    {
+      label: <>{p.freeShippingBusy ? <Loader2 className="size-3 animate-spin" /> : <Truck className="size-3" />} Ücretsiz Kargo
+        <span aria-hidden className={cn("relative ml-0.5 inline-block h-3 w-5 rounded-full transition-colors", p.freeShipping ? "bg-[var(--sev-success)]" : "bg-muted-foreground/30")}>
+          <span className={cn("absolute top-0.5 size-2 rounded-full bg-white transition-all", p.freeShipping ? "left-2.5" : "left-0.5")} />
+        </span></>,
+      tone: p.freeShipping ? "success" : "neutral",
+      onClick: p.freeShippingBusy ? undefined : () => p.onFreeShipping(!p.freeShipping),
+      title: p.freeShipping ? "Ücretsiz kargo AÇIK — bu ürünü içeren siparişlerde kargo ücretsiz; feedlerde kargo 0. Kapatmak için tıklayın." : "Ücretsiz kargo kapalı — açmak için tıklayın",
+    },
     ...(p.repriceActive ? [{ label: <><Bot className="size-3" /> Otomatik fiyat</>, tone: "brand" as const, onClick: () => p.onTab("rakip"), title: "Rakip fiyatına göre otomatik fiyatlanıyor" }] : []),
     ...(p.lockedCount ? [{ label: <><Lock className="size-3" /> {p.lockedCount} kilitli alan</>, tone: "warning" as const, onClick: () => p.onTab("kilit") }] : []),
   ];

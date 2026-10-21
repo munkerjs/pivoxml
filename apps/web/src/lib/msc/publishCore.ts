@@ -258,7 +258,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     // eski davranış (yalnız fiyat/stok/ek-kargo yoksa çık); wooContentPending yalnız Woo'da true olur.
     const wooContentPending = c.type !== "smartstore" && !isMarketplace(c.type)
       && (pub.pendingFields ?? []).some((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
-    if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending && !(c.type === "woocommerce" && ((pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (ownerPending && contentPolicy.skipFlag !== null)))) { await clearDead(); continue; }
+    if (!wantPrice && !wantStock && !wantExtraShipping && !wooContentPending && !(c.type === "woocommerce" && ((pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("freeShipping") || (ownerPending && contentPolicy.skipFlag !== null)))) { await clearDead(); continue; }
     if (isMarketplace(c.type)) {
       // Pazaryeri: KARTTAKİ HAM fiyat (fiyat kuralları/repricing UYGULANMAZ) — KDV DAHİL; yalnız published.
       if (pub.status !== "published" || !pub.externalSku) { await clearDead(); continue; }
@@ -347,7 +347,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
     const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
     // orderIncrement bekliyorsa (toplu/geçici değişiklik — 1'e indirme dahil) fiyat/stok aynı olsa da gönder.
     const oiPending = (pub.pendingFields ?? []).includes("orderIncrement");
-    const changed = !!excel?.managed || oiPending || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
+    const changed = !!excel?.managed || oiPending || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("freeShipping") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);
     // Bekleyen İÇERİK alanları (Kilitli Alanlar sözleşmesi: kilitliyse MSC'ye yazılmadı → burada yok;
     // kilitsizse XML'i takip eder → siteye de gider). Yayının "Güncellenecek Alanlar" seçimi de sayılır.
     const contentFields = (pub.pendingFields ?? []).filter((f) => CONTENT_PUSH_FIELDS.has(f) && (!Array.isArray(uf) || uf.includes(f)));
@@ -396,7 +396,7 @@ export async function syncPublishedPricesFor(tid: string, mscId: string, source:
       md.push({ key: "_vst_min_qty", value: minInc });
       body.meta_data = md;
     }
-    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel?.offer ?? null, wooQty),
+    body.meta_data = [...(Array.isArray(body.meta_data) ? body.meta_data : []), { key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...excelOfferMeta(excel?.offer ?? null, wooQty),
       ...(contentPolicy.skipFlag !== null && (ownerPending || contentPending) ? [{ key: PIVOSEO_SKIP_META, value: contentPolicy.skipFlag }] : [])];
     if (excel?.managed) body.backorders = "no";
     try {
@@ -619,7 +619,7 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const weightOnly = pendingContent.length > 0 && pendingContent.every((f) => f === "weight");
   const contentPending = pendingContent.length > 0 && !weightOnly;
   const oiPending = (pub.pendingFields ?? []).includes("orderIncrement");
-  if (contentPending || msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("contentOwner")) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
+  if (contentPending || msc.askPriceWhenOutOfStock || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || (pub.pendingFields ?? []).includes("freeShipping") || (pub.pendingFields ?? []).includes("contentOwner")) return { kind: "fallback" }; // içerik/görsel → per-ürün (medya yükleme gerekir)
   const pend = pub.pendingAt ?? null;
   if (!wantPrice && !wantStock) return { kind: "skip", note: "Fiyat ve stok gönderimi kapalı.", clearPend: { pubId: pub.id, pend } };
   const wooExVat = channelExVatPrice(msc, rules, pub.channelId) + (parseFloat(msc.extraShipping ?? "") || 0);
@@ -635,7 +635,7 @@ function classifyWooPub(msc: MscRow, pub: PublicationRow, c: ChannelCredentials 
   const wooQty = channelStock(msc, pub.manualStock);
   if (wantStock) { body.manage_stock = true; body.stock_quantity = wooQty; body.stock_status = wooQty > 0 ? "instock" : "outofstock"; }
   const minInc = msc.orderIncrement ?? 1;
-  body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...(minInc > 1 || oiPending ? [{ key: "_vst_min_qty", value: minInc }] : [])];
+  body.meta_data = [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...(minInc > 1 || oiPending ? [{ key: "_vst_min_qty", value: minInc }] : [])];
   if (weightOnly) { const w = parseFloat(msc.weight ?? ""); body.weight = Number.isFinite(w) && w > 0 ? String(w) : ""; }
   const wooPriceToSync = wantPrice ? Number(regular.toFixed(2)) : null;
   const changed = oiPending || weightOnly || (pub.pendingFields ?? []).includes("askPriceWhenOutOfStock") || !alreadySynced(pub, wooPriceToSync, wantStock ? wooQty : null);

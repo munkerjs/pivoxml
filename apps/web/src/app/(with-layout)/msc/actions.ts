@@ -66,11 +66,11 @@ export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?
 /** Siteye giden fiyat/stoku etkileyen alanlar → yayınlar senkron kuyruğuna (drain ≤5 dk). */
 const SITE_SYNC_FIELDS = new Set<string>([
   "marginValue", "marginType", "vatRate", "stock", "orderIncrement", "listPrice", "costCurrency", "fxRate",
-  "discount1", "discount2", "discount3", "discount4", "discount5", "supplierMargin", "extraShipping", "askPriceWhenOutOfStock",
+  "discount1", "discount2", "discount3", "discount4", "discount5", "supplierMargin", "extraShipping", "askPriceWhenOutOfStock", "freeShipping",
 ]);
 /** Bekleyen alan olarak işaretlenenler: fiyat-stok aynı kalsa da drain gönderir (içerik alanları yayının
  *  "Güncellenecek Alanlar" ayarına ve PivoSEO kapısına tabidir — publishCore). */
-const PENDING_FIELD_KEYS = new Set<string>(["orderIncrement", "weight", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "askPriceWhenOutOfStock"]);
+const PENDING_FIELD_KEYS = new Set<string>(["orderIncrement", "weight", "name", "shortDescription", "longDescription", "metaTitle", "metaDescription", "askPriceWhenOutOfStock", "freeShipping"]);
 
 /** Toplu alan düzenleme: seçili ürünlere birden fazla alanı aynı anda ata (boş = temizle). lock = senkron ezmesin.
  *  Her ürün için Değişiklik Geçmişi'ne (audit) tek tek yansıtılır — tıpkı manuel düzenleme gibi. */

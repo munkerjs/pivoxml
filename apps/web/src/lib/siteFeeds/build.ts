@@ -18,6 +18,8 @@ export interface Payload {
   availability: string; regular: number; sale: number | null; brand: string; gtin: string; mpn: string; condition: string;
   itemGroupId: string; productType: string[]; category: string; quantity: number | null; deliveryDays: number | null;
   type: "simple" | "variation"; orderStep: number | null; weight: number | null;
+  /** pivoxml kartında "Ücretsiz Kargo" açık → feedde kargo 0 (kural ezebilir). */
+  freeShipping?: boolean;
 }
 
 const taxed = (amount: number, row: SiteProductRow, parent: SiteProductRow | null, cfg: SiteFeedConfig) => {
@@ -52,6 +54,7 @@ export function payloadOf(row: SiteProductRow, parent: SiteProductRow | null, cf
     itemGroupId: parent ? String(parent.wooId) : "", productType: (parent ?? row).categoryPaths.slice(0, 5),
     category: (parent ?? row).firstCategory || "", quantity: row.stockQuantity, deliveryDays: row.deliveryDays,
     type: parent ? "variation" : "simple", orderStep: e?.orderStep ?? null, weight: e?.weight ?? null,
+    freeShipping: !!e?.freeShipping,
   };
 }
 
@@ -117,7 +120,7 @@ export function decide(p: Payload, spec: PlatformFeedSpec, cfg: SiteFeedConfig, 
     link: withQuery(p.link, s.linkQuery ?? ""), image: p.image, gallery: p.gallery, availability: p.availability,
     price: regular, salePrice: sale, brand: p.brand, gtin: p.gtin, mpn: p.mpn, condition: p.condition, itemGroupId: p.itemGroupId,
     productType: p.productType, category: p.category || "Genel", googleCategory: s.googleCategory ?? "", quantity: qty,
-    deliveryDays: p.deliveryDays ?? s.defaultDeliveryDays ?? 0, shippingCost: null, customLabels: ["", "", "", "", ""],
+    deliveryDays: p.deliveryDays ?? s.defaultDeliveryDays ?? 0, shippingCost: p.freeShipping ? 0 : null, customLabels: ["", "", "", "", ""],
   };
   const ev = evalItemOf(p, it, managed.has(p.wooId));
   const why = filterReason(ev, spec.filters);

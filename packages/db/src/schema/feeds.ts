@@ -283,6 +283,8 @@ export const masterStockCards = pgTable("master_stock_cards", {
   // Stok & Sipariş
   manualStockStartedAt: timestamp("manual_stock_started_at", { withTimezone: true }).notNull().defaultNow(),
   askPriceWhenOutOfStock: boolean("ask_price_when_out_of_stock").notNull().default(false),
+  /** Ücretsiz Kargo: sitede bu ürünü içeren sipariş kargosuz (eklenti _vst_free_shipping), feedlerde kargo 0. */
+  freeShipping: boolean("free_shipping").notNull().default(false),
   // İçerik (ad/açıklama/meta) sahibi: null = site ayarı, 'pivoxml' | 'pivoseo' — tüm sitelerde geçerli (0152).
   contentOwner: text("content_owner").$type<"pivoxml" | "pivoseo" | null>(),
   stock: integer("stock").notNull().default(0),

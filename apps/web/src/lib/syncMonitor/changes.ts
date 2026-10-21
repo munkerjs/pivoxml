@@ -15,6 +15,7 @@ export function describeSyncValues(
       const key = typeof meta?.key === "string" ? meta.key : "";
       if (key === "_vst_ask_price_when_out_of_stock") fields.add("askPriceWhenOutOfStock");
       else if (key === "_vst_min_qty") fields.add("orderIncrement");
+      else if (key === "_vst_free_shipping") fields.add("freeShipping");
       else if (key) fields.add("seoMeta");
     }
   }

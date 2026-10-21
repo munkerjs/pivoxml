@@ -511,6 +511,10 @@ class VST_Merchant {
 		$free_min  = (float) get_option( 'vst_free_min', 0 );
 		$flat_cost = (float) get_option( 'vst_flat_cost', 0 );
 		$ship      = ( $free_min > 0 && (float) $d['price'] >= $free_min ) ? 0.0 : $flat_cost;
+		// Ürün bazlı Ücretsiz Kargo (pivoxml kartı) eşikten bağımsız 0.
+		if ( class_exists( 'VST_Free_Shipping' ) && VST_Free_Shipping::is_free( $product ) ) {
+			$ship = 0.0;
+		}
 		// Tahmini teslim günü (varsa) — yoksa 0.
 		$day = (int) $product->get_meta( '_vt_delivery_days' );
 		if ( $day < 0 ) {
@@ -585,6 +589,10 @@ class VST_Merchant {
 		}
 		if ( '' !== $d['google_product_category'] ) {
 			$out .= self::tag( 'g:google_product_category', $d['google_product_category'] );
+		}
+		// Ürün bazlı Ücretsiz Kargo: Merchant Center kargo ayarını bu ürün için 0'la ezer.
+		if ( ! empty( $d['free_shipping'] ) ) {
+			$out .= "\t\t<g:shipping>\n\t\t\t<g:country>TR</g:country>\n\t\t\t<g:price>0.00 " . self::xml( $d['currency'] ) . "</g:price>\n\t\t</g:shipping>\n";
 		}
 		$out .= "\t</item>\n";
 
@@ -752,6 +760,7 @@ class VST_Merchant {
 			'item_group_id'           => $is_variant ? (string) $product->get_parent_id() : '',
 			'product_type'            => $product_type,
 			'google_product_category' => (string) $cfg['google_category'],
+			'free_shipping'           => class_exists( 'VST_Free_Shipping' ) && VST_Free_Shipping::is_free( $product ),
 			// JSON-LD'deki priceValidUntil için: indirim bitişi varsa o, yoksa +1 yıl.
 			'price_valid_until'       => self::price_valid_until( $product ),
 		);

@@ -23,7 +23,7 @@ import {
 import { useRouter } from "next/navigation";
 import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, refreshFromSupplier, type AiFillOptions } from "../actions";
 import { applyPricingRules, ruleMatches, type PrRule } from "@/lib/msc/pricingRules";
-import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications } from "./publishActions";
+import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications, syncPublishedPrices } from "./publishActions";
 import { updateMscFromSite } from "../../channels/[id]/reconcileActions";
 import { PublishModal } from "./PublishModal";
 import { MscImages } from "./MscImages";
@@ -84,6 +84,22 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
 
   // Tedarikçiden Anında Güncelle — o ürünü feed'den tazele + siteye zorla gönder (görsel dahil).
   const [supUpdating, setSupUpdating] = React.useState(false);
+  // Ücretsiz Kargo: form kaydından bağımsız, anında kaydedilir (üst çip + Nakliye anahtarı aynı durumu paylaşır).
+  const [freeShip, setFreeShip] = React.useState(!!msc.freeShipping);
+  const [freeShipBusy, setFreeShipBusy] = React.useState(false);
+  const toggleFreeShipping = async (on: boolean) => {
+    if (freeShipBusy) return;
+    setFreeShipBusy(true); setFreeShip(on);
+    try {
+      const r = await updateMsc(msc.id, { freeShipping: on });
+      if (!r.ok) { setFreeShip(!on); toast.error(r.error ?? "Kaydedilemedi."); return; }
+      const sync = await syncPublishedPrices(msc.id).catch(() => null);
+      toast.success(on ? "Ücretsiz kargo açıldı" : "Ücretsiz kargo kapatıldı", {
+        description: sync?.ok && sync.updated ? `${sync.updated} sitede güncellendi.` : "Yayındaki sitelere birkaç dakika içinde gönderilecek.",
+      });
+    } catch { setFreeShip(!on); toast.error("Kaydedilemedi — bağlantı hatası."); }
+    finally { setFreeShipBusy(false); }
+  };
   const [supplierRefreshOpen, setSupplierRefreshOpen] = React.useState(false);
   const [supplierFields, setSupplierFields] = React.useState<SupplierRefreshField[]>(() => normalizeSupplierRefreshFields());
   const onRefreshFromSupplier = async () => {
@@ -350,6 +366,7 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
         onSupplierRefresh={() => { setSupplierFields(normalizeSupplierRefreshFields()); setSupplierRefreshOpen(true); }}
         onPeek={onPeekSupplier} onUpdateFromSite={onUpdateFromSite}
         contentOwner={f.contentOwner ?? ""} onContentOwner={(v) => set("contentOwner", v)}
+        freeShipping={freeShip} freeShippingBusy={freeShipBusy} onFreeShipping={toggleFreeShipping}
       />
 
       <form ref={formRef} onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4">
@@ -486,6 +503,13 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
               <Field label="Boy (cm)"><Input type="number" step="0.001" value={f.boy} onChange={(e) => set("boy", e.target.value)} /></Field>
               <Field label="Yükseklik (cm)"><Input type="number" step="0.001" value={f.yukseklik} onChange={(e) => set("yukseklik", e.target.value)} /></Field>
               <Field label="Ekstra Kargo Ücreti (₺)"><Input type="number" step="0.01" value={f.extraShipping} onChange={(e) => set("extraShipping", e.target.value)} /></Field>
+            </div>
+            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+              <div className="min-w-0">
+                <Label htmlFor="msc-free-shipping" className="flex items-center gap-1.5 text-sm font-medium"><Truck className="size-4" /> Ücretsiz Kargo</Label>
+                <p className="mt-1 text-xs text-muted-foreground">Açıkken sepette bu ürün bulunan siparişlerin kargosu ücretsiz olur (sepetteki diğer ürünlerden bağımsız) ve Google/Meta/Akakçe feedlerinde kargo ücreti 0 yazılır. Sitede Velocity eklentisi 0.62.0+ ve “Ücretsiz Kargo” modülü açık olmalı. Değişiklik anında kaydedilir.</p>
+              </div>
+              <Switch id="msc-free-shipping" checked={freeShip} disabled={freeShipBusy} onCheckedChange={toggleFreeShipping} />
             </div>
             <DeliveryCard productDays={f.deliveryDays} supplierDays={supplierDeliveryDays} onChange={(v) => set("deliveryDays", v)} />
             <DesiCard en={f.en} boy={f.boy} yukseklik={f.yukseklik} weight={f.weight} extraShipping={f.extraShipping} onAddExtra={(amt) => set("extraShipping", String(amt))} />

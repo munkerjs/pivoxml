@@ -125,7 +125,7 @@ export default function RunDetails({ channelId, run: initialRun, onClose }: {
   </Modal>;
 }
 
-const fieldLabels: Record<string, string> = { price: "Fiyat", stock: "Stok", salePrice: "İndirimli fiyat", name: "Ürün adı", shortDescription: "Kısa açıklama", longDescription: "Açıklama", weight: "Ağırlık", images: "Görseller", additionalShipping: "Ek kargo ücreti", askPriceWhenOutOfStock: "Fiyat sorunuz ayarı", orderIncrement: "Adet artışı", seoMeta: "SEO meta" };
+const fieldLabels: Record<string, string> = { price: "Fiyat", stock: "Stok", salePrice: "İndirimli fiyat", name: "Ürün adı", shortDescription: "Kısa açıklama", longDescription: "Açıklama", weight: "Ağırlık", images: "Görseller", additionalShipping: "Ek kargo ücreti", askPriceWhenOutOfStock: "Fiyat sorunuz ayarı", freeShipping: "Ücretsiz kargo", orderIncrement: "Adet artışı", seoMeta: "SEO meta" };
 function ValueChange({ previous, next }: { previous?: number | null; next?: number | null }) {
   if (next == null) return <span className="text-muted-foreground">—</span>;
   const format = (value: number) => value.toLocaleString("tr-TR", { maximumFractionDigits: 2 });

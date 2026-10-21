@@ -197,7 +197,7 @@ export async function publishMscToChannel(tid: string, mscId: string, channelId:
   // Woo meta_data: SEO eklentisi meta'sı + bu kanalı hedefleyen ACF özel alanları. Değer varsa her yayında gider.
   const metaData: { key: string; value: string }[] = s.transientUpdateFields
     ? (want("price") || want("stock") ? excelOfferMeta(excel.offer, totalStock) : [])
-    : [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, ...excelOfferMeta(excel.offer, totalStock)];
+    : [{ key: "_vst_ask_price_when_out_of_stock", value: msc.askPriceWhenOutOfStock ? "yes" : "no" }, { key: "_vst_free_shipping", value: msc.freeShipping ? "yes" : "no" }, ...excelOfferMeta(excel.offer, totalStock)];
   const seoPlugin = channelSeoPlugin({ settings: (await getChannel(tid, channelId))?.settings ?? {} });
   // SEO meta yalnız kanalda eklenti seçiliyse + ilgili alan "Güncellenecek Alanlar"da işaretliyse gider
   // (oluşturmada want hepsini kapsar). Odak kelime meta başlık/açıklamadan biri seçiliyse eklenir.

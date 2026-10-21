@@ -446,8 +446,12 @@ class VST_Settings {
 
 	public function hooks() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
-		add_action( 'woocommerce_check_cart_items', array( $this, 'enforce_min_order_amount' ) );
-		add_action( 'wp_head', array( $this, 'output_brand_css' ), 99 );
+		if ( VST_Modules::on( 'min_order' ) ) {
+			add_action( 'woocommerce_check_cart_items', array( $this, 'enforce_min_order_amount' ) );
+		}
+		if ( VST_Modules::on( 'brand_css' ) ) {
+			add_action( 'wp_head', array( $this, 'output_brand_css' ), 99 );
+		}
 	}
 
 	/** Marka kiti paletini ön yüzde CSS değişkeni olarak yay (bundle widget'ı vb. --vst-accent kullanır). */
@@ -650,6 +654,12 @@ class VST_Settings {
 		}
 		if ( null !== $request->get_param( 'cart_promo_heading' ) && is_scalar( $request->get_param( 'cart_promo_heading' ) ) ) {
 			$cur['cart_promo_heading'] = sanitize_text_field( (string) $request->get_param( 'cart_promo_heading' ) );
+		}
+
+		// Modüller ayrı option'da (vst_modules); kısmi güncelleme: { modules: { checkout: false, … } }.
+		$modules = $request->get_param( 'modules' );
+		if ( is_array( $modules ) ) {
+			VST_Modules::set( $modules );
 		}
 
 		update_option( self::OPTION, $cur, false );

@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.61.0
+Stable tag: 0.62.0
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
@@ -27,6 +27,10 @@ YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme
 (adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
+
+= 0.62.0 =
+* Ürün bazlı Ücretsiz Kargo: pivoxml kartında açılan ürün (`_vst_free_shipping`) sepette varsa siparişin kargo ücreti 0 olur; kargo yöntemleri silinmez, ücretleri sıfırlanır (Hezarfen vb. ile uyumlu). Ürün sayfasında "Ücretsiz Kargo" rozeti; Google/Akakçe feedinde kargo 0.
+* Modüller: checkout alanları, sözleşmeler, adet paketi, min. sipariş, Excel teklifleri, canlı alışveriş, sipariş durumları, SMTP, şablon, şema, önbellek, ürün kutuları ve marka CSS'i ayrı ayrı açılıp kapatılabilir (pivoxml > Site > Ayarlar > Eklenti Modülleri). Yeni kurulumda (Velocity teması yoksa) checkout'a dokunan modüller kapalı başlar; mevcut kurulumlar değişmez.
 
 = 0.61.0 =
 * WP Yönetim > Velocity > Kargo Firmaları: kargo takip-URL şablonları sitede düzenlenebilir, yeni firma eklenebilir; yerel şablon panelden gelenin önüne geçer. Takip linki gösterimde güncel şablondan üretilir (eski siparişler de düzelir); isteğe bağlı kayıtlı linkleri toplu yeniden yazma.

@@ -1,0 +1,82 @@
+<?php
+/**
+ * Ürün bazlı Ücretsiz Kargo (pivoxml ürün kartı → Woo meta `_vst_free_shipping` = yes/no).
+ *
+ * Sepette en az bir ücretsiz kargolu ürün varsa o siparişin kargosu ücretsizdir (sepetteki diğer ürünlerden bağımsız).
+ * Uygulama: `woocommerce_package_rates` sonunda mevcut kargo yöntemlerinin ÜCRETİ sıfırlanır — yöntemler silinmez,
+ * id'leri/etiketleri korunur; böylece kargo firması seçen eklentiler (Hezarfen vb.) ve checkout alanları bozulmaz.
+ * Klasik ve blok (Store API) checkout aynı filtreden geçer.
+ *
+ * @package VelocityStorefront
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class VST_Free_Shipping {
+
+	const META = '_vst_free_shipping';
+
+	public static function hooks() {
+		// Tema/diğer eklentilerin oranları belirlemesinden SONRA (velocity-theme 100'de ücretsiz-varsa-yalnız-ücretsiz uygular).
+		add_filter( 'woocommerce_package_rates', array( __CLASS__, 'zero_rates' ), 200, 2 );
+		add_action( 'woocommerce_single_product_summary', array( __CLASS__, 'badge' ), 11 );
+	}
+
+	/** Ürün (varyasyonda üst ürün) ücretsiz kargolu mu? */
+	public static function is_free( $product ) {
+		if ( ! $product instanceof WC_Product ) {
+			return false;
+		}
+		$v = $product->get_meta( self::META );
+		if ( '' === $v && $product->get_parent_id() ) {
+			$parent = wc_get_product( $product->get_parent_id() );
+			$v      = $parent ? $parent->get_meta( self::META ) : '';
+		}
+		return in_array( $v, array( 'yes', '1', 1, true, 'true' ), true );
+	}
+
+	/** Paket/sepet içeriğinde ücretsiz kargolu ürün var mı? */
+	public static function contents_have_free( $contents ) {
+		foreach ( (array) $contents as $item ) {
+			if ( isset( $item['data'] ) && self::is_free( $item['data'] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Ücretsiz kargolu ürün içeren pakette tüm kargo ücretlerini sıfırla.
+	 *
+	 * @param WC_Shipping_Rate[] $rates
+	 * @param array              $package
+	 */
+	public static function zero_rates( $rates, $package ) {
+		if ( empty( $rates ) || ! is_array( $rates ) || ! self::contents_have_free( $package['contents'] ?? array() ) ) {
+			return $rates;
+		}
+		foreach ( $rates as $rate ) {
+			if ( ! $rate instanceof WC_Shipping_Rate ) {
+				continue;
+			}
+			if ( (float) $rate->get_cost() > 0 ) {
+				$rate->set_cost( 0 );
+				$rate->set_taxes( array() );
+				/* translators: kargo yöntemi adı */
+				$rate->set_label( sprintf( __( '%s (Ücretsiz Kargo)', 'velocity-storefront' ), $rate->get_label() ) );
+			}
+		}
+		return $rates;
+	}
+
+	/** Ürün sayfasında fiyatın altında küçük "Ücretsiz Kargo" rozeti (dış boşluk yok; tema/Elementor verir). */
+	public static function badge() {
+		global $product;
+		if ( ! $product instanceof WC_Product || ! self::is_free( $product ) ) {
+			return;
+		}
+		echo '<div class="vst-free-shipping-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#e8f7ee;color:#137a3c;font-size:13px;font-weight:600;line-height:1.4">'
+			. '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>'
+			. esc_html__( 'Ücretsiz Kargo', 'velocity-storefront' ) . '</div>';
+	}
+}

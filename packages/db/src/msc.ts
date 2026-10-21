@@ -423,6 +423,7 @@ export interface MscInput {
   discount1?: string | null; discount2?: string | null; discount3?: string | null; discount4?: string | null; discount5?: string | null;
   supplierMargin?: string | null; marginValue?: string | null; marginType?: MscMarginType; vatRate?: string | null; saleCurrency?: string;
   askPriceWhenOutOfStock?: boolean;
+  freeShipping?: boolean;
   /** İçerik sahibi: null = site ayarı (varsayılan pivoxml), 'pivoxml' | 'pivoseo'. */
   contentOwner?: "pivoxml" | "pivoseo" | null;
   stock?: number; minStock?: number | null; maxStock?: number | null; orderIncrement?: number; unit?: string | null;
@@ -452,7 +453,7 @@ const ASSIGNABLE = [
   "shortDescription", "longDescription", "published",
   "listPrice", "costCurrency", "fxRate", "discount1", "discount2", "discount3", "discount4", "discount5",
   "supplierMargin", "marginValue", "marginType", "vatRate", "saleCurrency",
-  "askPriceWhenOutOfStock", "contentOwner", "stock", "minStock", "maxStock", "orderIncrement", "unit", "aiFilledAt",
+  "askPriceWhenOutOfStock", "freeShipping", "contentOwner", "stock", "minStock", "maxStock", "orderIncrement", "unit", "aiFilledAt",
   "weight", "en", "boy", "yukseklik", "extraShipping", "deliveryDays", "images",
   "metaTitle", "metaDescription", "metaKeywords", "sefUrl", "lockedFields", "customValues",
 ] as const;
@@ -460,6 +461,7 @@ const ASSIGNABLE = [
 export async function createMasterStockCard(tenantId: string, input: MscInput): Promise<{ id: string }> {
   return withTenant(tenantId, async (tx) => {
     if (input.askPriceWhenOutOfStock !== undefined && typeof input.askPriceWhenOutOfStock !== "boolean") throw new Error("Geçersiz fiyat görünürlüğü ayarı.");
+    if (input.freeShipping !== undefined && typeof input.freeShipping !== "boolean") throw new Error("Geçersiz ücretsiz kargo ayarı.");
     if (input.contentOwner !== undefined && input.contentOwner !== null && input.contentOwner !== "pivoxml" && input.contentOwner !== "pivoseo") throw new Error("Geçersiz içerik sahibi.");
     const set: Record<string, unknown> = { tenantId };
     for (const k of ASSIGNABLE) if (input[k] !== undefined) set[k] = input[k];
@@ -645,9 +647,10 @@ export async function updateMasterStockCard(tenantId: string, id: string, patch:
     const set: Record<string, unknown> = { updatedAt: new Date() };
     for (const k of ASSIGNABLE) if (patch[k] !== undefined) set[k] = patch[k];
     if (patch.askPriceWhenOutOfStock !== undefined && typeof patch.askPriceWhenOutOfStock !== "boolean") throw new Error("Geçersiz fiyat görünürlüğü ayarı.");
+    if (patch.freeShipping !== undefined && typeof patch.freeShipping !== "boolean") throw new Error("Geçersiz ücretsiz kargo ayarı.");
     // Satır kilidi, eşzamanlı kayıtların eski bayrağa bakıp bir değişimi kaçırmasını önler.
-    const [previous] = patch.askPriceWhenOutOfStock === undefined && patch.contentOwner === undefined && expectedStock === undefined ? [] : await tx
-      .select({ askPriceWhenOutOfStock: schema.masterStockCards.askPriceWhenOutOfStock, stock: schema.masterStockCards.stock, contentOwner: schema.masterStockCards.contentOwner })
+    const [previous] = patch.askPriceWhenOutOfStock === undefined && patch.freeShipping === undefined && patch.contentOwner === undefined && expectedStock === undefined ? [] : await tx
+      .select({ askPriceWhenOutOfStock: schema.masterStockCards.askPriceWhenOutOfStock, freeShipping: schema.masterStockCards.freeShipping, stock: schema.masterStockCards.stock, contentOwner: schema.masterStockCards.contentOwner })
       .from(schema.masterStockCards).where(eq(schema.masterStockCards.id, id)).for("update");
     if (patch.stock !== undefined && expectedStock !== undefined && (!previous || (previous.stock ?? 0) !== expectedStock)) {
       throw new Error("Stok siz düzenlerken değişti. Sayfayı yenileyip güncel stok üzerinden tekrar kaydedin.");
@@ -658,6 +661,13 @@ export async function updateMasterStockCard(tenantId: string, id: string, patch:
       await tx.execute(sql`UPDATE msc_publications SET pending_at = ${new Date().toISOString()}::timestamptz, sync_attempts = 0,
         last_sync_attempt_at = null, updated_at = now(),
         pending_fields = CASE WHEN pending_fields ? 'askPriceWhenOutOfStock' THEN pending_fields ELSE COALESCE(pending_fields, '[]'::jsonb) || '["askPriceWhenOutOfStock"]'::jsonb END
+        WHERE msc_id = ${id} AND status = 'published' AND woo_product_id IS NOT NULL`);
+    }
+    if (previous && patch.freeShipping !== undefined && patch.freeShipping !== previous.freeShipping) {
+      // Fiyat/stok aynı kalsa da drain _vst_free_shipping meta'sını göndersin.
+      await tx.execute(sql`UPDATE msc_publications SET pending_at = ${new Date().toISOString()}::timestamptz, sync_attempts = 0,
+        last_sync_attempt_at = null, updated_at = now(),
+        pending_fields = CASE WHEN pending_fields ? 'freeShipping' THEN pending_fields ELSE COALESCE(pending_fields, '[]'::jsonb) || '["freeShipping"]'::jsonb END
         WHERE msc_id = ${id} AND status = 'published' AND woo_product_id IS NOT NULL`);
     }
     if (previous && patch.contentOwner !== undefined && (patch.contentOwner ?? null) !== (previous.contentOwner ?? null))
@@ -1224,7 +1234,7 @@ export async function setMscBundle(tenantId: string, mscId: string, bundle: MscB
 export type MscBulkField =
   | "name" | "sku" | "barcode" | "modelNo" | "brand" | "category" | "shortDescription" | "longDescription" | "published"
   | "listPrice" | "costCurrency" | "fxRate" | "discount1" | "discount2" | "discount3" | "discount4" | "discount5"
-  | "supplierMargin" | "marginType" | "marginValue" | "vatRate" | "saleCurrency" | "askPriceWhenOutOfStock"
+  | "supplierMargin" | "marginType" | "marginValue" | "vatRate" | "saleCurrency" | "askPriceWhenOutOfStock" | "freeShipping"
   | "stock" | "minStock" | "maxStock" | "orderIncrement" | "unit"
   | "weight" | "en" | "boy" | "yukseklik" | "extraShipping" | "deliveryDays"
   | "metaTitle" | "metaDescription" | "metaKeywords" | "sefUrl" | "contentOwner";
@@ -1233,7 +1243,7 @@ const MSC_BULK_FIELD_TYPE: Record<MscBulkField, BulkType> = {
   name: "text", sku: "text", barcode: "text", modelNo: "text", brand: "text", category: "text", shortDescription: "text", longDescription: "text",
   published: "bool", listPrice: "numeric", costCurrency: "choice", fxRate: "numeric",
   discount1: "numeric", discount2: "numeric", discount3: "numeric", discount4: "numeric", discount5: "numeric",
-  supplierMargin: "numeric", marginType: "choice", marginValue: "numeric", vatRate: "numeric", saleCurrency: "choice", askPriceWhenOutOfStock: "bool",
+  supplierMargin: "numeric", marginType: "choice", marginValue: "numeric", vatRate: "numeric", saleCurrency: "choice", askPriceWhenOutOfStock: "bool", freeShipping: "bool",
   stock: "int", minStock: "int", maxStock: "int", orderIncrement: "int", unit: "text",
   weight: "numeric", en: "numeric", boy: "numeric", yukseklik: "numeric", extraShipping: "numeric", deliveryDays: "int",
   metaTitle: "text", metaDescription: "text", metaKeywords: "keywords", sefUrl: "text", contentOwner: "owner",
