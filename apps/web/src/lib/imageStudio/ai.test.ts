@@ -90,6 +90,11 @@ describe("AI ürün görseli", () => {
     gen.text.mockResolvedValue('```json\n{"items":["glossy finish close-up","A4 size next to a sheet of paper","thickness shown edge-on"]}\n```');
     expect(await planImageSet(TID, card, "features", 3)).toEqual(["glossy finish close-up", "A4 size next to a sheet of paper", "thickness shown edge-on"]);
     expect(gen.text.mock.calls[0][2]).toContain("125 mic, parlak, A4");
+    // Üst sınır 10 olsa da AI 2 anlamlı özellik bulduysa 2 üretilir (doldurma yok); istem bunu açıkça söyler.
+    gen.text.mockResolvedValueOnce('{"items":["glossy close-up","glossy close-up","A4 size"]}');
+    expect(await planImageSet(TID, card, "features", 10)).toEqual(["glossy close-up", "A4 size"]);
+    expect(gen.text.mock.calls[1][2]).toMatch(/between 1 and 10 items.*do NOT pad/s);
+    expect(await planImageSet(TID, card, "angles", 10)).toHaveLength(6);
     gen.text.mockRejectedValue(new Error("down"));
     expect(await planImageSet(TID, card, "usage", 2)).toHaveLength(2);
     db.cfg.mockResolvedValue(null);

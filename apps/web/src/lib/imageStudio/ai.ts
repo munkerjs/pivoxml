@@ -2,7 +2,7 @@
 // geçer: ana görsel → beyaz zemin standardı (kırp + eşit doluluk + kesin px), alternatif → kesin px'e kırparak doldur.
 // Sonuç /uploads/studio altına kaydedilir, geçmişe "ai" olarak düşer, maliyet AI kullanım loguna yazılır.
 import { getImageProviderKeysForTenant, getTenantLimit, countAiRequestsThisMonth, logAiUsage, insertStudioImage, getActiveAiConfigForTenant, type MscRow } from "@velocity/db";
-import { AI_MODELS, AI_TEMPLATES, ANGLE_DIRECTIONS, buildAiPrompt, nearestRatio, type AiRole, type AiSetMode } from "./aiCatalog";
+import { AI_MODELS, AI_TEMPLATES, ANGLE_DIRECTIONS, MAX_SET, buildAiPrompt, nearestRatio, type AiRole, type AiSetMode } from "./aiCatalog";
 import { generateText } from "../ai/generate";
 import { stripHtml } from "../siteFeeds/xml";
 import { standardizeImage, fitExact, StudioSkip, type StudioResult } from "./process";
@@ -119,7 +119,7 @@ export async function generateAiProductImage(tid: string, userId: string | null,
 /** Set planı: N görselin her biri için ayrı odak (İngilizce kısa sahne tarifi). Özellik/senaryo modunda ürün adı +
  *  açıklamasından AI (hesabın metin yönlendirmesi — ücretsiz modeller önce) çıkarır; yoksa genel tarifler. */
 export async function planImageSet(tid: string, msc: Pick<MscRow, "name" | "shortDescription" | "longDescription" | "category">, mode: AiSetMode, count: number): Promise<string[]> {
-  const n = Math.min(4, Math.max(1, count));
+  const n = Math.min(MAX_SET, Math.max(1, count));
   if (mode === "variations") return Array.from({ length: n }, (_, i) => (i === 0 ? "" : `an alternative composition (variation ${i + 1}) with a different arrangement and camera position`));
   if (mode === "angles") return ANGLE_DIRECTIONS.slice(0, n);
   const fallback = mode === "features"
@@ -127,15 +127,18 @@ export async function planImageSet(tid: string, msc: Pick<MscRow, "name" | "shor
     : ["being used at home", "being used in an office or workplace", "being used on the go / outdoors", "being used in a classroom or study setting"];
   const desc = stripHtml(`${msc.shortDescription ?? ""} ${msc.longDescription ?? ""}`).slice(0, 1500);
   const cfg = await getActiveAiConfigForTenant(tid).catch(() => null);
-  if (!cfg) return fallback.slice(0, n);
+  if (!cfg) return fallback.slice(0, Math.min(n, fallback.length));
   try {
+    // Üst sınır n; AI ürüne göre gerektiği kadar (daha az) planlar — sayı doldurmak için tekrar ETMEZ.
     const ask = mode === "features"
-      ? `List ${n} DIFFERENT key features or benefits of this product that can be SHOWN visually (one per image).`
-      : `List ${n} DIFFERENT realistic usage scenarios/environments for this product (one per image).`;
+      ? `List the DISTINCT key features or benefits of this product that can be SHOWN visually, one per image. Return between 1 and ${n} items — only as many as are genuinely different and meaningful for this product; do NOT pad or repeat to reach ${n}.`
+      : `List the DISTINCT realistic usage scenarios/environments for this product, one per image. Return between 1 and ${n} items — only as many as genuinely make sense for this product; do NOT pad or repeat to reach ${n}.`;
     const raw = await generateText({ ...cfg, tenantId: tid }, "You plan e-commerce product photo sets. Answer ONLY with JSON: {\"items\":[\"...\"]}. Each item is a short English scene direction (max 20 words) for a photographer. Never invent certifications, brands or text on the product.",
       `Product: ${msc.name}\nCategory: ${msc.category ?? ""}\nDescription: ${desc || "(none)"}\n\n${ask}`, 600, { feature: "product_image_plan", json: true });
     const j = JSON.parse(raw.replace(/^[^{]*/, "").replace(/[^}]*$/, "")) as { items?: unknown[] };
-    const items = (j.items ?? []).filter((x): x is string => typeof x === "string" && x.trim().length > 3).map((x) => x.trim().slice(0, 200)).slice(0, n);
-    return items.length === n ? items : [...items, ...fallback].slice(0, n);
-  } catch { return fallback.slice(0, n); }
+    const seen = new Set<string>();
+    const items = (j.items ?? []).filter((x): x is string => typeof x === "string" && x.trim().length > 3)
+      .map((x) => x.trim().slice(0, 200)).filter((x) => { const k = x.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, n);
+    return items.length ? items : fallback.slice(0, Math.min(n, fallback.length));
+  } catch { return fallback.slice(0, Math.min(n, fallback.length)); }
 }

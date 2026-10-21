@@ -41,15 +41,19 @@ export type AiSetMode = "features" | "usage" | "angles" | "variations";
 export const AI_SET_MODES: { id: AiSetMode; label: string; hint: string }[] = [
   { id: "features", label: "Özellik hikâyesi", hint: "Her görsel ürünün farklı bir özelliğini/faydasını anlatır (açıklamadan)" },
   { id: "usage", label: "Kullanım senaryoları", hint: "Her görsel farklı bir kullanım ortamı" },
-  { id: "angles", label: "Farklı açılar", hint: "Önden, üç çeyrek, yakın detay, üstten" },
-  { id: "variations", label: "Varyasyon", hint: "Aynı kalıptan farklı yorumlar" },
+  { id: "angles", label: "Farklı açılar", hint: "Önden, üç çeyrek, yan, yakın detay, üstten, arkadan (en fazla 6)" },
+  { id: "variations", label: "Varyasyon", hint: "Aynı kalıptan farklı yorumlar (seçilen adet kadar)" },
 ];
 export const ANGLE_DIRECTIONS = [
   "shot from the front at eye level",
   "shot from a three-quarter angle showing depth",
   "a close-up detail shot of the most distinctive part of the product",
   "shot from directly above (top-down)",
+  "shot from the side (profile view)",
+  "shot from behind showing the back side",
 ];
+/** Set üst sınırı (AI ihtiyaca göre daha azını planlar). */
+export const MAX_SET = 10;
 export const SET_STYLE = "This image is part of a coherent product image set: keep the same color grading, lighting style and background family as the other images in the set.";
 
 const FIDELITY = "Use the FIRST image as the product and keep it IDENTICAL: same shape, proportions, colors, materials, labels, logos, printed text and barcode. Do not redraw, restyle, translate or add any text to the product. No watermark, no extra text, no frames.";

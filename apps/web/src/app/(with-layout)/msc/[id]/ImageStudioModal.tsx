@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { DEFAULT_STUDIO, type StudioSettings } from "@/lib/imageStudio/settings";
-import { AI_MODELS, AI_TEMPLATES, AI_SET_MODES, DEFAULT_AI_MODEL, type AiRole, type AiSetMode } from "@/lib/imageStudio/aiCatalog";
+import { AI_MODELS, AI_TEMPLATES, AI_SET_MODES, DEFAULT_AI_MODEL, MAX_SET, type AiRole, type AiSetMode } from "@/lib/imageStudio/aiCatalog";
 import { uploadMscImages } from "../actions";
 import {
   getStudioContext, studioProcessImage, studioGenerateAi, studioGenerateAiSet, studioCategoryPeers, studioMarkApplied, studioDeleteImage, saveStudioDefaultsAction,
@@ -113,7 +113,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
     try {
       if (n > 1) {
         const r = await studioGenerateAiSet(mscId, { sourceUrl: images[sel], templateId: tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s, count: n, setMode });
-        if (r.items.length) { setAiSet(r.items); reload(); }
+        if (r.items.length) { setAiSet(r.items); reload(); if (r.requested && r.items.length < r.requested) toast.info(`AI bu ürün için ${r.items.length} anlamlı görsel planladı (üst sınır ${r.requested}).`); }
         if (!r.ok) setAiRes({ error: r.error ?? "Üretilemedi" });
         else if (r.items.some((x) => !x.ok)) toast.warning(`${r.items.filter((x) => x.ok).length}/${r.items.length} görsel üretildi`);
         return;
@@ -181,7 +181,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                 <figcaption className="flex items-center justify-between text-xs font-medium text-muted-foreground"><span>{tab === "ai" ? "AI sonucu" : "Sonra"}</span>{cur && "url" in cur && <span className="tabular-nums">{cur.width} × {cur.height}px</span>}</figcaption>
                 {tab === "ai" && aiSet ? (
                   <div className="space-y-2">
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className={cn("grid gap-2", aiSet.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
                       {aiSet.map((x, i) => (
                         <div key={i} className="space-y-1">
                           <div className={cn("group relative grid aspect-square place-items-center overflow-hidden rounded-md border", CHECKER)}>
@@ -400,18 +400,14 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                 </div>
                 {role === "alt" && (
                   <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Adet</label>
-                    <div className="grid grid-cols-4 gap-1">
-                      {[1, 2, 3, 4].map((k) => (
-                        <button key={k} type="button" onClick={() => setCount(k)} className={cn("rounded-md border py-1 text-xs tabular-nums", count === k ? "border-primary bg-primary/10 font-medium" : "bg-background")}>{k}</button>
-                      ))}
-                    </div>
+                    <label className="flex justify-between text-xs font-medium text-muted-foreground"><span>Adet {count > 1 ? "(en fazla)" : ""}</span><span className="tabular-nums">{count}</span></label>
+                    <input type="range" min={1} max={MAX_SET} value={count} onChange={(e) => setCount(Number(e.target.value))} className="w-full" />
                     {count > 1 && (
                       <>
                         <select className={cn(ctl, "mt-1 w-full")} value={setMode} onChange={(e) => setSetMode(e.target.value as AiSetMode)}>
                           {AI_SET_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                         </select>
-                        <p className="text-[11px] text-muted-foreground">{AI_SET_MODES.find((m) => m.id === setMode)?.hint}. Görseller aynı ışık/renk dilinde, birbiriyle ilişkili üretilir.</p>
+                        <p className="text-[11px] text-muted-foreground">{AI_SET_MODES.find((m) => m.id === setMode)?.hint}. {setMode === "features" || setMode === "usage" ? `Bu bir üst sınır: AI ürüne bakıp gerçekten farklı olanlar kadarını (en fazla ${count}) üretir, sayıyı doldurmak için tekrar etmez. ` : ""}Görseller aynı ışık/renk dilinde, birbiriyle ilişkili üretilir.</p>
                       </>
                     )}
                   </div>
@@ -442,7 +438,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                   <p className="text-[11px] text-muted-foreground">{model.note}.{!keyOk && <> <span className="text-amber-700">{model.provider === "fal" ? "fal.ai" : "Ideogram"} anahtarı yok —</span> <Link href="/tools/ai" className="underline">Entegrasyonlar</Link>.</>}</p>
                 </div>
                 <div className="border-t pt-3">
-                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `${n} görsel oluştur` : "Oluştur"} (~${(model.priceUsd * n).toFixed(3)})</Button>
+                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `En fazla ${n} görsel oluştur` : "Oluştur"} ({n > 1 ? "en fazla " : ""}~${(model.priceUsd * n).toFixed(3)})</Button>
                   <p className="mt-1.5 text-center text-[10px] text-muted-foreground">Ürünün seçili fotoğrafından üretilir; logo/yazı korunmaya çalışılır — sonucu kontrol edin.</p>
                 </div>
               </>

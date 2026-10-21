@@ -112,28 +112,39 @@ export interface AiSetItem { ok: boolean; error?: string; direction: string; url
 export async function studioGenerateAiSet(mscId: string, input: {
   sourceUrl: string; templateId: string; modelId: string; userPrompt?: string; referenceUrl?: string | null; settings: Partial<StudioSettings>;
   count: number; setMode: AiSetMode;
-}): Promise<{ ok: boolean; error?: string; items: AiSetItem[]; model?: string }> {
+}): Promise<{ ok: boolean; error?: string; items: AiSetItem[]; model?: string; requested?: number }> {
   const tid = await currentTenantId();
   if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", items: [] };
   const okUrl = (u: unknown) => typeof u === "string" && (u.startsWith("/uploads/") || /^https?:\/\//i.test(u));
   if (!okUrl(input?.sourceUrl) || (input.referenceUrl && !okUrl(input.referenceUrl))) return { ok: false, error: "Görsel adresi geçersiz.", items: [] };
   const card = await getMasterStockCard(tid, mscId);
   if (!card) return { ok: false, error: "Ürün bulunamadı.", items: [] };
-  const n = Math.min(4, Math.max(2, Math.trunc(Number(input.count) || 2)));
+  // Üst sınır (en fazla 10); özellik/senaryo modunda AI gerektiği kadarını planlar.
+  const n = Math.min(10, Math.max(2, Math.trunc(Number(input.count) || 2)));
   const mode: AiSetMode = (["features", "usage", "angles", "variations"] as const).includes(input.setMode) ? input.setMode : "features";
   const directions = await planImageSet(tid, card, mode, n);
   const uid = await currentUserId().catch(() => null);
   const settings = sanitizeStudio(input.settings);
-  const results = await Promise.allSettled(directions.map((direction) => generateAiProductImage(tid, uid, card, {
-    sourceUrl: input.sourceUrl, role: "alt", templateId: String(input.templateId), modelId: String(input.modelId),
-    userPrompt: typeof input.userPrompt === "string" ? input.userPrompt.slice(0, 600) : "", referenceUrl: input.referenceUrl ?? null, settings,
-    direction, inSet: true,
-  })));
+  // En fazla 4 eşzamanlı üretim (sağlayıcı oran sınırı); sıra korunur.
+  const results: PromiseSettledResult<Awaited<ReturnType<typeof generateAiProductImage>>>[] = new Array(directions.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, directions.length) }, async () => {
+    while (next < directions.length) {
+      const i = next++;
+      try {
+        results[i] = { status: "fulfilled", value: await generateAiProductImage(tid, uid, card, {
+          sourceUrl: input.sourceUrl, role: "alt", templateId: String(input.templateId), modelId: String(input.modelId),
+          userPrompt: typeof input.userPrompt === "string" ? input.userPrompt.slice(0, 600) : "", referenceUrl: input.referenceUrl ?? null, settings,
+          direction: directions[i], inSet: true,
+        }) };
+      } catch (e) { results[i] = { status: "rejected", reason: e }; }
+    }
+  }));
   const items: AiSetItem[] = results.map((r, i) => r.status === "fulfilled"
     ? { ok: true, direction: directions[i], url: r.value.url, historyId: r.value.historyId, costUsd: r.value.costUsd, width: r.value.result.width, height: r.value.result.height, bytes: r.value.result.bytesOut }
     : { ok: false, direction: directions[i], error: (r.reason as Error)?.message?.slice(0, 200) ?? "Üretilemedi" });
   const first = results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<Awaited<ReturnType<typeof generateAiProductImage>>> | undefined;
-  return { ok: items.some((x) => x.ok), error: items.every((x) => !x.ok) ? items[0]?.error : undefined, items, model: first?.value.model };
+  return { ok: items.some((x) => x.ok), error: items.every((x) => !x.ok) ? items[0]?.error : undefined, items, model: first?.value.model, requested: n };
 }
 
 export async function studioMarkApplied(ids: string[]): Promise<void> {
