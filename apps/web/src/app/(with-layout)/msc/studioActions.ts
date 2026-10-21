@@ -9,7 +9,7 @@ import {
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { generateAiProductImage, planImageSet } from "@/lib/imageStudio/ai";
-import type { AiRole, AiSetMode } from "@/lib/imageStudio/aiCatalog";
+import { detectPackaging, packagingDirection, type AiRole, type AiSetMode, type Packaging } from "@/lib/imageStudio/aiCatalog";
 import { sanitizeStudio, StudioSkip, trimmedPreview, peerPreview, type StudioSettings } from "@/lib/imageStudio/process";
 import { loadImageBytes } from "@/lib/imageStudio/io";
 import { processOne } from "@/lib/imageStudio/run";
@@ -22,17 +22,20 @@ export interface StudioContext {
   defaults: StudioSettings; falKeySet: boolean; ideogramKeySet: boolean;
   history: StudioImageRow[];
   hasDimensions: boolean;
+  /** Ürün adından/adet artışından algılanan paket (koli/paket/kutu) — set üretiminde son görsel teslim hâli. */
+  packaging: Packaging | null;
 }
 
 export async function getStudioContext(mscId: string): Promise<StudioContext> {
   const tid = await currentTenantId();
-  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, history: [], hasDimensions: false };
+  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, history: [], hasDimensions: false, packaging: null };
   if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", ...empty };
   const [card, defs, ai, history] = await Promise.all([getMasterStockCard(tid, mscId), getStudioDefaults(tid), getTenantAiSettings(tid), listStudioImages(tid, mscId)]);
   if (!card) return { ok: false, error: "Ürün bulunamadı.", ...empty };
   return {
     ok: true, defaults: sanitizeStudio(defs as Partial<StudioSettings>), falKeySet: ai.falKeySet, ideogramKeySet: ai.ideogramKeySet, history,
     hasDimensions: [card.en, card.boy, card.yukseklik].some((v) => Number(v) > 0),
+    packaging: detectPackaging(card.name ?? "", card.orderIncrement),
   };
 }
 
@@ -112,6 +115,8 @@ export interface AiSetItem { ok: boolean; error?: string; direction: string; url
 export async function studioGenerateAiSet(mscId: string, input: {
   sourceUrl: string; templateId: string; modelId: string; userPrompt?: string; referenceUrl?: string | null; settings: Partial<StudioSettings>;
   count: number; setMode: AiSetMode;
+  /** Son görsel paketli/kolili teslim hâli (ürün adında paket bilgisi varsa). */
+  includePackaging?: boolean;
 }): Promise<{ ok: boolean; error?: string; items: AiSetItem[]; model?: string; requested?: number }> {
   const tid = await currentTenantId();
   if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", items: [] };
@@ -122,7 +127,9 @@ export async function studioGenerateAiSet(mscId: string, input: {
   // Üst sınır (en fazla 10); özellik/senaryo modunda AI gerektiği kadarını planlar.
   const n = Math.min(10, Math.max(2, Math.trunc(Number(input.count) || 2)));
   const mode: AiSetMode = (["features", "usage", "angles", "variations"] as const).includes(input.setMode) ? input.setMode : "features";
-  const directions = await planImageSet(tid, card, mode, n);
+  const pack = input.includePackaging ? detectPackaging(card.name ?? "", card.orderIncrement) : null;
+  // Paket hâli setin SON görseli; üst sınırın içinde kalır (plan bir eksik yapılır).
+  const directions = [...(await planImageSet(tid, card, mode, pack ? n - 1 : n)), ...(pack ? [packagingDirection(pack)] : [])];
   const uid = await currentUserId().catch(() => null);
   const settings = sanitizeStudio(input.settings);
   // En fazla 4 eşzamanlı üretim (sağlayıcı oran sınırı); sıra korunur.

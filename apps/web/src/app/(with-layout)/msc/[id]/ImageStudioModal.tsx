@@ -58,6 +58,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
   const [count, setCount] = React.useState(1);
   const [setMode, setSetMode] = React.useState<AiSetMode>("features");
   const [aiSet, setAiSet] = React.useState<AiSetItem[] | null>(null);
+  const [withPack, setWithPack] = React.useState(true);
   const refInput = React.useRef<HTMLInputElement>(null);
 
   const reload = React.useCallback(async () => { const c = await getStudioContext(mscId); setCtx(c); return c; }, [mscId]);
@@ -112,7 +113,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
     setBusy("ai"); setAiRes(null); setAiSet(null);
     try {
       if (n > 1) {
-        const r = await studioGenerateAiSet(mscId, { sourceUrl: images[sel], templateId: tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s, count: n, setMode });
+        const r = await studioGenerateAiSet(mscId, { sourceUrl: images[sel], templateId: tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s, count: n, setMode, includePackaging: !!ctx?.packaging && withPack });
         if (r.items.length) { setAiSet(r.items); reload(); if (r.requested && r.items.length < r.requested) toast.info(`AI bu ürün için ${r.items.length} anlamlı görsel planladı (üst sınır ${r.requested}).`); }
         if (!r.ok) setAiRes({ error: r.error ?? "Üretilemedi" });
         else if (r.items.some((x) => !x.ok)) toast.warning(`${r.items.filter((x) => x.ok).length}/${r.items.length} görsel üretildi`);
@@ -407,6 +408,13 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                         <select className={cn(ctl, "mt-1 w-full")} value={setMode} onChange={(e) => setSetMode(e.target.value as AiSetMode)}>
                           {AI_SET_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                         </select>
+                        {ctx?.packaging && (
+                          <label className="flex cursor-pointer items-start gap-2 rounded-md border bg-background p-2 text-[11px]">
+                            <input type="checkbox" className="mt-0.5" checked={withPack} onChange={(e) => setWithPack(e.target.checked)} />
+                            <span><strong className="block text-xs">Son görsel: {ctx.packaging.kind === "koli" ? "kolili" : ctx.packaging.kind === "kutu" ? "kutulu" : ctx.packaging.kind === "set" ? "set" : "paketli"} teslim hâli</strong>
+                              Ürün adında {ctx.packaging.qty} adetlik {ctx.packaging.kind} bilgisi bulundu — müşteriye nasıl geleceği gösterilir.</span>
+                          </label>
+                        )}
                         <p className="text-[11px] text-muted-foreground">{AI_SET_MODES.find((m) => m.id === setMode)?.hint}. {setMode === "features" || setMode === "usage" ? `Bu bir üst sınır: AI ürüne bakıp gerçekten farklı olanlar kadarını (en fazla ${count}) üretir, sayıyı doldurmak için tekrar etmez. ` : ""}Görseller aynı ışık/renk dilinde, birbiriyle ilişkili üretilir.</p>
                       </>
                     )}

@@ -79,3 +79,33 @@ export function nearestRatio(width: number, height: number, allowed?: string[]):
   const r = width / Math.max(1, height);
   return RATIOS.filter(([k]) => !allowed || allowed.includes(k)).reduce((best, cur) => (Math.abs(cur[1] - r) < Math.abs(best[1] - r) ? cur : best))[0];
 }
+
+export type PackKind = "koli" | "paket" | "kutu" | "set";
+export interface Packaging { qty: number; kind: PackKind; label: string }
+/** Ürün adından (ya da adet artışından) paket bilgisi: "12 Adet", "24'lü Koli", "50 Li", "100 LÜ", "10'lu Paket", "Düzine".
+ *  Bulunursa set üretiminde son görsel ürünün müşteriye geleceği paketli/kolili hâlidir. */
+export function detectPackaging(name: string, orderIncrement?: number | null): Packaging | null {
+  const s = (name ?? "").toLocaleLowerCase("tr-TR");
+  // JS \b Türkçe harfleri (ı, ü, ş…) tanımaz → harf sınırı elle.
+  const E = "(?![a-zçğıöşü0-9])", B = "(?<![a-zçğıöşü0-9])";
+  const has = (w: string) => new RegExp(`${B}${w}${E}`).test(s);
+  const kind: PackKind = has("koli") || has("kolili") ? "koli" : has("kutu") || has("kutulu") ? "kutu" : has("set") || has("takım") ? "set" : "paket";
+  let qty = 0;
+  const m = new RegExp(`${B}(\\d{1,4})\\s*['’\`]?\\s*(?:l[ıiuü])${E}`).exec(s)
+    ?? new RegExp(`${B}(\\d{1,4})\\s*(?:adet|ad\\.|pcs|parça)${E}`).exec(s)
+    ?? new RegExp(`${B}(?:koli|paket|kutu)\\s*(?:içi|ici)?\\s*[:x×]?\\s*(\\d{1,4})${E}`).exec(s);
+  if (m) qty = Number(m[1]);
+  else if (has("düzine")) qty = 12;
+  else if ((orderIncrement ?? 1) > 1) qty = Number(orderIncrement);
+  if (!(qty >= 2 && qty <= 5000)) return null;
+  return { qty, kind, label: `${qty} adet · ${kind}` };
+}
+
+/** Paketli/kolili teslim hâli sahne tarifi (setin son görseli). */
+export function packagingDirection(p: Packaging): string {
+  const n = p.qty;
+  if (p.kind === "koli") return `the delivery state: ${n} units of the exact product packed together in a corrugated cardboard shipping carton, carton flaps open so the neatly stacked units inside are visible, showing how the order arrives`;
+  if (p.kind === "kutu") return `the delivery state: ${n} units of the exact product packed together in a retail box, lid open showing the units inside neatly arranged`;
+  if (p.kind === "set") return `the complete set of ${n} pieces of the exact product arranged together neatly, showing everything included`;
+  return `the delivery state: ${n} units of the exact product bundled together as one pack (shrink-wrapped or banded), neatly stacked, showing how the order arrives`;
+}
