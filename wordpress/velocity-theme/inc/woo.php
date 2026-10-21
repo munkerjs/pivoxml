@@ -397,6 +397,10 @@ function vt_cart_shipbar_html( $cart ) {
 	if ( $threshold <= 0 ) {
 		return '';
 	}
+	// Ürün bazlı ücretsiz kargo (Velocity eklentisi): sepette öyle bir ürün varsa eşik beklenmez → "kazanıldı".
+	if ( apply_filters( 'vt_cart_free_shipping_unlocked', false, $cart ) ) {
+		return '<div class="vt-cart-shipbar"><p class="vt-shipbar-msg vt-shipbar-msg--done">' . vt_icon( 'truck' ) . '<span>' . esc_html__( 'You have unlocked free shipping!', 'velocity-theme' ) . '</span></p><div class="vt-shipbar-track"><span class="vt-shipbar-fill" style="width:100%"></span></div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+	}
 	$total = (float) $cart->get_displayed_subtotal();
 	// WC_Shipping_Free_Shipping::is_available() ile BİREBİR: vergi-dahil gösterimde indirim VERGİSİ her
 	// zaman düşülür (ignore_discounts'tan bağımsız); indirim TUTARI yalnız ignore_discounts=no iken düşülür.

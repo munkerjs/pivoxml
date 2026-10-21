@@ -9,6 +9,8 @@ function wc_get_product($id) { return $GLOBALS['parent'] ?? null; }
 function get_option($k, $default = null) { return array_key_exists($k, $GLOBALS['opt']) ? $GLOBALS['opt'][$k] : $default; }
 function add_option($k, $v, $d = '', $a = true) { $GLOBALS['opt'][$k] = $v; }
 function update_option($k, $v, $a = true) { $GLOBALS['opt'][$k] = $v; }
+function did_action($h) { return 1; }
+function WC() { return $GLOBALS['wc'] ?? null; }
 function get_template() { return $GLOBALS['template'] ?? 'storefront'; }
 class WC_Product {
   public $meta = ''; public $parent = 0;
@@ -41,6 +43,16 @@ check($out['flat_rate:1']->get_cost() == 115, 'no free item → paid');
 $GLOBALS['parent'] = new WC_Product('yes');
 check(VST_Free_Shipping::is_free(new WC_Product('', 7)), 'variation inherits parent');
 check(!VST_Free_Shipping::is_free(new WC_Product('no', 7)), 'explicit no on variation wins');
+
+// Tema çubukları: sepette ücretsiz kargolu ürün varsa eşik 0,01 ("kazanıldı"), yoksa dokunulmaz.
+$GLOBALS['wc'] = (object) ['cart' => new class { public $items = []; function get_cart() { return $this->items; } }];
+check(VST_Free_Shipping::bar_limit(2000) === 2000, 'no free item → limit kept');
+check(VST_Free_Shipping::woodmart_option('custom', 'shipping_progress_bar_calculation') === 'custom' && VST_Free_Shipping::woodmart_option(2000, 'shipping_progress_bar_amount') === 2000, 'woodmart options kept');
+$GLOBALS['wc']->cart->items = [['data' => new WC_Product('yes')]];
+check(VST_Free_Shipping::bar_limit(2000) === 0.01, 'free item → limit 0.01');
+check(VST_Free_Shipping::woodmart_option('wc', 'shipping_progress_bar_calculation') === 'custom' && VST_Free_Shipping::woodmart_option(2000, 'shipping_progress_bar_amount') === 0.01, 'woodmart options overridden');
+check(VST_Free_Shipping::woodmart_option('x', 'other_slug') === 'x', 'other options untouched');
+check(VST_Free_Shipping::unlocked(false) === true, 'velocity-theme unlocked');
 
 // Modüller: yeni kurulum + başka tema → güvenli mod (checkout kapalı, ücretsiz kargo açık).
 $GLOBALS['opt'] = [];

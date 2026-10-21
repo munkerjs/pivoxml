@@ -20,6 +20,40 @@ class VST_Free_Shipping {
 		// Tema/diğer eklentilerin oranları belirlemesinden SONRA (velocity-theme 100'de ücretsiz-varsa-yalnız-ücretsiz uygular).
 		add_filter( 'woocommerce_package_rates', array( __CLASS__, 'zero_rates' ), 200, 2 );
 		add_action( 'woocommerce_single_product_summary', array( __CLASS__, 'badge' ), 11 );
+		// Tema "ücretsiz kargoya X TL kaldı" çubukları ara toplama bakar, kargo ücretine değil → ücretsiz kargolu
+		// ürün sepetteyse çubuk "kazanıldı" (%100) göstersin.
+		// WoodMart (7.1+): resmi eşik filtresi + yedek olarak ayar filtresi (bazı hesaplama modlarında eşik filtresi atlanıyor).
+		add_filter( 'woodmart_shipping_progress_bar_amount', array( __CLASS__, 'bar_limit' ), 99 );
+		add_filter( 'woodmart_option', array( __CLASS__, 'woodmart_option' ), 99, 2 );
+		// velocity-theme (1.7.30+) sepet çubuğu.
+		add_filter( 'vt_cart_free_shipping_unlocked', array( __CLASS__, 'unlocked' ), 10, 1 );
+	}
+
+	/** Şu anki sepette ücretsiz kargolu ürün var mı? */
+	public static function cart_has_free() {
+		if ( ! did_action( 'wp_loaded' ) || ! function_exists( 'WC' ) || ! WC() || ! WC()->cart ) {
+			return false;
+		}
+		return self::contents_have_free( WC()->cart->get_cart() );
+	}
+
+	/** Eşik: ücretsiz kargolu ürün varsa 0,01 (0 bazı temalarda çubuğu gizler; 0,01 her ara toplamda "kazanıldı"). */
+	public static function bar_limit( $limit ) {
+		return self::cart_has_free() ? 0.01 : $limit;
+	}
+
+	public static function woodmart_option( $value, $slug = '' ) {
+		if ( 'shipping_progress_bar_amount' !== $slug && 'shipping_progress_bar_calculation' !== $slug ) {
+			return $value;
+		}
+		if ( ! self::cart_has_free() ) {
+			return $value;
+		}
+		return 'shipping_progress_bar_calculation' === $slug ? 'custom' : 0.01;
+	}
+
+	public static function unlocked( $unlocked ) {
+		return $unlocked || self::cart_has_free();
 	}
 
 	/** Ürün (varyasyonda üst ürün) ücretsiz kargolu mu? */
