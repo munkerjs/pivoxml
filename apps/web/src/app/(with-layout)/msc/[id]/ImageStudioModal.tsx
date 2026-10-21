@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { DEFAULT_STUDIO, type StudioSettings } from "@/lib/imageStudio/settings";
+import { DEFAULT_STUDIO, ENHANCE_OPTIONS, type StudioSettings } from "@/lib/imageStudio/settings";
 import { AI_MODELS, AI_TEMPLATES, AI_SET_MODES, DEFAULT_AI_MODEL, MAX_SET, type AiRole, type AiSetMode } from "@/lib/imageStudio/aiCatalog";
 import { uploadMscImages } from "../actions";
 import {
@@ -442,6 +442,13 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                       <option value="fill">Eşit doluluk</option>
                       <option value="proportional" disabled={!ctx?.hasDimensions}>Gerçek ölçü{ctx?.hasDimensions ? "" : " (yok)"}</option>
                     </select></div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Netleştir</label>
+                  <select className={cn(ctl, "w-full")} value={s.enhance} onChange={(e) => up({ enhance: e.target.value as StudioSettings["enhance"] })}>
+                    {ENHANCE_OPTIONS.map((o) => <option key={o.id} value={o.id} disabled={o.ai && !ctx?.falKeySet}>{o.label}{o.ai ? ` (~$${o.priceUsd.toFixed(2)})` : ""}{o.ai && !ctx?.falKeySet ? " — fal.ai anahtarı yok" : ""}</option>)}
+                  </select>
+                  <p className="text-[11px] text-muted-foreground">{s.enhance === "none" ? "Bulanık/küçük kaynaklarda açın." : s.enhance === "local" ? "Hafif keskinlik + kontrast; ücretsiz." : "Görsele sadık AI büyütme/netleştirme (yazı ve logo uydurmaz); sonra beyaz zemine oturtulur."}</p>
                 </div>
                 <div className="flex items-start justify-between gap-2 rounded-md border bg-background p-2">
                   <div className="min-w-0">

@@ -61,3 +61,32 @@ export async function falRemoveBackground(falKey: string, input: Buffer): Promis
   }
   throw new Error("fal.ai sonuç döndürmedi.");
 }
+
+/** Hızlı iyileştir (ücretsiz): hafif keskinlik + kontrast/doygunluk — kaynak düzgün ama yumuşak/donuk görseller için. */
+export async function localEnhance(input: Buffer): Promise<Buffer> {
+  const sharp = (await import("sharp")).default;
+  return sharp(input, { limitInputPixels: 50_000_000 }).rotate()
+    .modulate({ brightness: 1.02, saturation: 1.07 }).linear(1.04, -4)
+    .sharpen({ sigma: 0.9, m1: 0.6, m2: 2.2 }).png().toBuffer();
+}
+
+/** AI Netleştir (fal.ai): Real-ESRGAN ×2 ya da Recraft Crisp. Görsele sadık (yazı/logo uydurmaz). Büyük kaynak önce
+ *  makul boyuta indirilir (maliyet/süre); sonuç standartlaştırma motorunda kesin ölçüye getirilir. */
+export async function falEnhance(falKey: string, input: Buffer, model: "esrgan" | "crisp"): Promise<Buffer> {
+  const sharp = (await import("sharp")).default;
+  const meta = await sharp(input).metadata();
+  const longSide = Math.max(meta.width ?? 0, meta.height ?? 0);
+  const png = await sharp(input, { limitInputPixels: 50_000_000 }).rotate().resize(1400, 1400, { fit: "inside", withoutEnlargement: true }).png().toBuffer();
+  const uri = `data:image/png;base64,${png.toString("base64")}`;
+  const endpoint = model === "crisp" ? "fal-ai/recraft/upscale/crisp" : "fal-ai/esrgan";
+  const body = model === "crisp" ? { image_url: uri, sync_mode: true } : { image_url: uri, scale: longSide >= 1400 ? 1.5 : 2, model: "RealESRGAN_x4plus", output_format: "png" };
+  const res = await fetch(`https://fal.run/${endpoint}`, { method: "POST", headers: { Authorization: `Key ${falKey}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(120_000) });
+  if (res.status === 401 || res.status === 403) throw new Error("fal.ai anahtarı geçersiz ya da yetkisiz.");
+  if (res.status === 402) throw new Error("fal.ai bakiyesi yetersiz.");
+  if (!res.ok) throw new Error(`AI netleştirme başarısız (HTTP ${res.status}).`);
+  const j = (await res.json()) as { image?: { url?: string } };
+  const u = j.image?.url ?? "";
+  if (u.startsWith("data:")) return Buffer.from(u.slice(u.indexOf(",") + 1), "base64");
+  if (/^https:\/\//.test(u)) { const r = await safeFetch(u, { signal: AbortSignal.timeout(60_000) }); if (!r.ok) throw new Error("Netleştirilmiş görsel indirilemedi."); return Buffer.from(await r.arrayBuffer()); }
+  throw new Error("AI netleştirme sonuç döndürmedi.");
+}

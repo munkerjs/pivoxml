@@ -9,7 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { DEFAULT_STUDIO, type StudioSettings } from "@/lib/imageStudio/settings";
+import { DEFAULT_STUDIO, ENHANCE_OPTIONS, type StudioSettings } from "@/lib/imageStudio/settings";
 import type { ImageStudioProgress } from "@/lib/imageStudio/queue";
 import { getStudioDefaultsAction, startImageStudioBulk, getImageStudioProgress, cancelImageStudio } from "./studioActions";
 
@@ -75,6 +75,10 @@ export function BulkImageStudioModal({ ids, onClose, onDone }: { ids: string[]; 
                 <select className={cn(ctl, "w-full")} value={s.align} onChange={(e) => up({ align: e.target.value as StudioSettings["align"] })}><option value="center">Ortala</option><option value="bottom">Alta hizala</option></select></label>
               <label className="space-y-1"><span className="text-xs font-medium text-muted-foreground">Biçim</span>
                 <select className={cn(ctl, "w-full")} value={s.format} onChange={(e) => up({ format: e.target.value as StudioSettings["format"] })}><option value="webp">WebP</option><option value="jpeg">JPEG</option></select></label>
+              <label className="space-y-1 sm:col-span-2"><span className="text-xs font-medium text-muted-foreground">Netleştir</span>
+                <select className={cn(ctl, "w-full")} value={s.enhance} onChange={(e) => up({ enhance: e.target.value as StudioSettings["enhance"] })}>
+                  {ENHANCE_OPTIONS.map((o) => <option key={o.id} value={o.id} disabled={o.ai && !falKeySet}>{o.label}{o.ai ? ` (görsel başı ~$${o.priceUsd.toFixed(2)} · ${ids.length} ürün ≈ $${(o.priceUsd * ids.length * (scope === "all" ? 3 : 1)).toFixed(2)})` : ""}</option>)}
+                </select></label>
               <label className="space-y-1 sm:col-span-2"><span className="text-xs font-medium text-muted-foreground">Boyutlandırma</span>
                 <select className={cn(ctl, "w-full")} value={s.mode} onChange={(e) => up({ mode: e.target.value as StudioSettings["mode"] })}>
                   <option value="fill">Eşit doluluk (önerilen) — kategoride hepsi aynı büyüklükte</option>

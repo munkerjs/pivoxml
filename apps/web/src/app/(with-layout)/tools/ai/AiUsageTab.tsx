@@ -11,7 +11,7 @@ export const AI_FEATURE_LABELS: Record<string, string> = {
   blog_image: "Blog görseli", blog: "Blog yazısı", assistant: "Pivo Asistan", assistant_diagnostic: "Pivo Asistan (teşhis)",
   ai_visibility: "AI Görünürlük", "category-tree": "Kategori ağacı", "category-consolidate": "Kategori birleştirme",
   commission_import: "Komisyon içe aktarma", purchasing_email: "Tedarik e-postası", "seo-analysis": "Toplu SEO (analiz)",
-  "seo-generation": "Toplu SEO (içerik üretimi)", "growth-analysis": "Pazarlama Asistanı (analiz)", "growth-image": "Pazarlama Asistanı (görsel)", product_image: "Ürün görseli (AI)", product_image_plan: "Ürün görseli (set planı)",
+  "seo-generation": "Toplu SEO (içerik üretimi)", "growth-analysis": "Pazarlama Asistanı (analiz)", "growth-image": "Pazarlama Asistanı (görsel)", product_image: "Ürün görseli (AI)", product_image_plan: "Ürün görseli (set planı)", product_image_enhance: "Ürün görseli (netleştirme)",
   __none: "Diğer (etiketsiz)",
 };
 const featureLabel = (k: string | null) => AI_FEATURE_LABELS[k || "__none"] ?? k ?? "Diğer";

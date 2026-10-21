@@ -65,3 +65,17 @@ describe("Görsel Stüdyosu motoru", () => {
     await expect(standardizeImage(blank, DEFAULT_STUDIO)).rejects.toBeInstanceOf(StudioSkip);
   });
 });
+
+describe("netleştirme", () => {
+  it("hızlı iyileştir ölçüyü korur, beyaz zemini bozmaz; ayar temizlenir", async () => {
+    const { localEnhance } = await import("./io");
+    const src = await fixture(600, 600, 300, 300, 150, 150);
+    const out = await localEnhance(src);
+    const m = await sharp(out).metadata();
+    expect([m.width, m.height]).toEqual([600, 600]);
+    const corner = await sharp(out).extract({ left: 0, top: 0, width: 10, height: 10 }).raw().toBuffer();
+    expect(Math.min(...corner)).toBeGreaterThanOrEqual(250);
+    expect(sanitizeStudio({ enhance: "x" as never }).enhance).toBe("none");
+    expect(sanitizeStudio({ enhance: "esrgan" }).enhance).toBe("esrgan");
+  });
+});

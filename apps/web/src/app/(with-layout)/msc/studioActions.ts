@@ -61,9 +61,10 @@ export async function studioProcessImage(mscId: string, sourceUrl: string, setti
   if (!card) return { ok: false, error: "Ürün bulunamadı." };
   const s = sanitizeStudio(settings);
   try {
-    const falKey = s.removeBackground ? (await getImageProviderKeysForTenant(tid)).fal : null;
+    const keys = await getImageProviderKeysForTenant(tid);
+    const falKey = s.removeBackground ? keys.fal : null;
     const groupMax = s.mode === "proportional" && card.category ? await categoryMaxDimension(tid, card.category) : 0;
-    const r = await processOne(tid, card, sourceUrl, s, { falKey, groupMax });
+    const r = await processOne(tid, card, sourceUrl, s, { falKey, enhanceKey: keys.fal, groupMax });
     return { ok: true, url: r.url, historyId: r.historyId, stats: { bytesIn: r.result.bytesIn, bytesOut: r.result.bytesOut, width: r.result.width, height: r.result.height, upscale: r.result.upscale, backgroundRemoved: r.result.backgroundRemoved } };
   } catch (e) {
     if (e instanceof StudioSkip) return { ok: false, skipped: true, error: e.message };
