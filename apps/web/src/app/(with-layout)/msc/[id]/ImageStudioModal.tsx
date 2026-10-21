@@ -16,8 +16,9 @@ import { DEFAULT_STUDIO, type StudioSettings } from "@/lib/imageStudio/settings"
 import { AI_MODELS, AI_TEMPLATES, AI_SET_MODES, DEFAULT_AI_MODEL, MAX_SET, type AiRole, type AiSetMode } from "@/lib/imageStudio/aiCatalog";
 import { uploadMscImages } from "../actions";
 import {
-  getStudioContext, studioProcessImage, studioGenerateAi, studioGenerateAiSet, studioCategoryPeers, studioMarkApplied, studioDeleteImage, saveStudioDefaultsAction,
+  getStudioContext, studioProcessImage, studioGenerateAi, studioGenerateAiSet, studioCategoryPeers, studioAdvise, studioMarkApplied, studioDeleteImage, saveStudioDefaultsAction,
   type StudioContext, type StudioProcessResult, type PeerPreview, type AiSetItem,
+  type DirectorPlanView,
 } from "../studioActions";
 
 const SIZES: { label: string; w: number; h: number }[] = [
@@ -60,7 +61,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
   const [aiSet, setAiSet] = React.useState<AiSetItem[] | null>(null);
   // Sıra planı: her görselin içeriği (Otomatik AI / Ölçüler / Özellik etiketi / Paket hâli / Özel tarif).
   type SlotKind = "auto" | "dims" | "spec" | "pack" | "custom";
-  const [slots, setSlots] = React.useState<{ kind: SlotKind; text?: string }[]>([]);
+  const [slots, setSlots] = React.useState<{ kind: SlotKind; text?: string; template?: string }[]>([]);
   const [dims, setDims] = React.useState<{ width: string; height: string; depth: string; unit: "cm" | "mm" }>({ width: "", height: "", depth: "", unit: "cm" });
   const [specsText, setSpecsText] = React.useState("");
   // Adet değişince planı yeniden boyutla (mevcut seçimleri koru; paket algılandıysa son sıra varsayılan paket hâli).
@@ -72,6 +73,36 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
     if (ctx?.specs?.length) setSpecsText(ctx.specs.join("\n"));
   }, [ctx?.dims, ctx?.specs]);
   const setSlot = (i: number, p: Partial<{ kind: SlotKind; text: string }>) => setSlots((xs) => xs.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  // AI Art Director önerisi.
+  const [plan, setPlan] = React.useState<DirectorPlanView | null>(null);
+  const [planSel, setPlanSel] = React.useState<boolean[]>([]);
+  const advise = async () => {
+    setBusy("advise"); setPlan(null);
+    try {
+      const r = await studioAdvise(mscId, images[sel]);
+      if (r.ok && r.plan) { setPlan(r.plan); setPlanSel(r.plan.shots.map(() => true)); if (r.plan.specs.length && !specsText.trim()) setSpecsText(r.plan.specs.join("\n")); }
+      else toast.error(r.error ?? "Öneri alınamadı");
+    } catch { toast.error("Öneri alınamadı — bağlantı hatası."); } finally { setBusy(null); }
+  };
+  const planSlots = () => (plan?.shots ?? []).filter((_, i) => planSel[i]).map((x) =>
+    x.kind === "scene" ? { kind: "custom" as SlotKind, text: x.direction, template: x.template } : { kind: x.kind as SlotKind });
+  const planAiCount = (plan?.shots ?? []).filter((x, i) => planSel[i] && x.kind !== "dims" && x.kind !== "spec").length;
+  const toPlanner = () => { const sl = planSlots(); if (!sl.length) return; setRole("alt"); setCount(Math.max(2, sl.length)); setSlots(sl); toast.info("Plan sıra planına aktarıldı — düzenleyip “Oluştur”a basabilirsiniz."); };
+  const producePlan = async () => {
+    const sl = planSlots();
+    if (!sl.length || !images[sel]) return;
+    setTab("ai"); setBusy("ai"); setAiRes(null); setAiSet(null);
+    try {
+      const r = await studioGenerateAiSet(mscId, {
+        sourceUrl: images[sel], templateId: "lifestyle", modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s, count: Math.max(2, sl.length), setMode,
+        slots: sl, specs: specsText.split("\n").map((x) => x.trim()).filter(Boolean),
+        dims: { width: Number(dims.width.replace(",", ".")) || null, height: Number(dims.height.replace(",", ".")) || null, depth: Number(dims.depth.replace(",", ".")) || null, unit: dims.unit },
+      });
+      if (r.items.length) { setAiSet(r.items); reload(); }
+      if (!r.ok) setAiRes({ error: r.error ?? "Üretilemedi" });
+      else if (r.items.some((x) => !x.ok)) toast.warning(`${r.items.filter((x) => x.ok).length}/${r.items.length} görsel üretildi`);
+    } catch { setAiRes({ error: "Üretilemedi — bağlantı hatası." }); } finally { setBusy(null); }
+  };
   const aiSlots = slots.filter((x) => x.kind !== "dims" && x.kind !== "spec").length;
   const refInput = React.useRef<HTMLInputElement>(null);
 
@@ -249,6 +280,38 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
               </figure>
             </div>
 
+            {/* AI Art Director önerisi */}
+            {tab === "ai" && plan && (
+              <div className="space-y-2 rounded-lg border border-violet-300/60 bg-violet-50/40 p-3 dark:bg-violet-950/20">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="size-4 text-violet-600" /> AI Art Director önerisi</div>
+                    {plan.summary && <p className="mt-0.5 text-xs text-muted-foreground">{plan.summary}</p>}
+                    {plan.mainImageTip && <p className="mt-1 text-[11px] text-muted-foreground"><strong>Ana görsel:</strong> {plan.mainImageTip}</p>}
+                  </div>
+                  <button type="button" onClick={() => setPlan(null)} className="rounded p-1 hover:bg-muted" aria-label="Öneriyi kapat"><X className="size-4" /></button>
+                </div>
+                <ol className="space-y-1.5">
+                  {plan.shots.map((x, i) => (
+                    <li key={i} className={cn("flex items-start gap-2 rounded-md border bg-background p-2", !planSel[i] && "opacity-50")}>
+                      <input type="checkbox" className="mt-1" checked={!!planSel[i]} onChange={(e) => setPlanSel((p) => p.map((v, j) => (j === i ? e.target.checked : v)))} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+                          <span className="tabular-nums text-muted-foreground">{i + 1}.</span>{x.title}
+                          <Badge variant="outline" className="h-4 px-1 text-[10px]">{x.kind === "dims" ? "Ölçüler · ücretsiz" : x.kind === "spec" ? "Özellik etiketi · ücretsiz" : x.kind === "pack" ? "Paket hâli" : AI_TEMPLATES.find((t) => t.id === x.template)?.label ?? "Sahne"}</Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">{x.purpose}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button size="sm" variant="outline" onClick={toPlanner} disabled={working || !planSel.some(Boolean)}>Sıra planına aktar (düzenle)</Button>
+                  <Button size="sm" onClick={producePlan} disabled={working || !planSel.some(Boolean) || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Seçilenlerle üret ({planSel.filter(Boolean).length} görsel, ~${(planAiCount * model.priceUsd).toFixed(3)})</Button>
+                </div>
+              </div>
+            )}
+
             {/* Kategori karşılaştırması (isteğe bağlı, yalnız Standartlaştır) */}
             {tab === "std" && (
               <div className="rounded-lg border">
@@ -396,6 +459,12 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
               </>
             ) : (
               <>
+                <div className="space-y-1 rounded-md border border-violet-300/60 bg-violet-50/40 p-2 dark:bg-violet-950/20">
+                  <Button type="button" size="sm" variant="outline" className="w-full" onClick={advise} disabled={working}>
+                    {busy === "advise" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4 text-violet-600" />} AI Art Director'a danış
+                  </Button>
+                  <p className="text-[10px] text-muted-foreground">Ürün fotoğrafçısı + pazarlamacı gözüyle bu ürüne özel çekim planı önerir: kaç görsel, her biri ne ve neden. Siz onaylayınca üretilir.</p>
+                </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">Görsel türü</label>
                   <div className="grid grid-cols-2 gap-1">

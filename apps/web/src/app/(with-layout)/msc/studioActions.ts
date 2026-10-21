@@ -11,6 +11,8 @@ import { currentTenantId, currentUserId } from "@/lib/tenant";
 import { generateAiProductImage, planImageSet } from "@/lib/imageStudio/ai";
 import { dimensionImage, specImage, detectDimensions, detectSpecs, type Dimensions } from "@/lib/imageStudio/overlay";
 import { saveStudioFile } from "@/lib/imageStudio/io";
+import { adviseShotPlan, type DirectorPlan } from "@/lib/imageStudio/director";
+export type DirectorPlanView = DirectorPlan;
 import { detectPackaging, packagingDirection, type AiRole, type AiSetMode, type Packaging } from "@/lib/imageStudio/aiCatalog";
 import { sanitizeStudio, StudioSkip, trimmedPreview, peerPreview, type StudioSettings } from "@/lib/imageStudio/process";
 import { loadImageBytes } from "@/lib/imageStudio/io";
@@ -124,7 +126,7 @@ export async function studioGenerateAiSet(mscId: string, input: {
   includePackaging?: boolean;
   /** Sıra planı: her görselin içeriği. auto = AI planı (set türü) · dims/spec = kodla çizilen ölçü/özellik görseli
    *  (ücretsiz, birebir doğru) · pack = paketli/kolili teslim hâli · custom = kullanıcı tarifi. */
-  slots?: { kind: "auto" | "dims" | "spec" | "pack" | "custom"; text?: string }[];
+  slots?: { kind: "auto" | "dims" | "spec" | "pack" | "custom"; text?: string; template?: string }[];
   dims?: Dimensions | null; specs?: string[];
 }): Promise<{ ok: boolean; error?: string; items: AiSetItem[]; model?: string; requested?: number }> {
   const tid = await currentTenantId();
@@ -138,7 +140,7 @@ export async function studioGenerateAiSet(mscId: string, input: {
   const mode: AiSetMode = (["features", "usage", "angles", "variations"] as const).includes(input.setMode) ? input.setMode : "features";
   const uid = await currentUserId().catch(() => null);
   const settings = sanitizeStudio(input.settings);
-  type Task = { kind: "ai"; direction: string } | { kind: "dims" | "spec"; label: string };
+  type Task = { kind: "ai"; direction: string; template?: string } | { kind: "dims" | "spec"; label: string };
   const tasks: Task[] = [];
   if (Array.isArray(input.slots) && input.slots.length) {
     const slots = input.slots.slice(0, n);
@@ -148,7 +150,7 @@ export async function studioGenerateAiSet(mscId: string, input: {
     let pi = 0;
     for (const sl of slots) {
       if (sl.kind === "auto") { if (pi < planned.length) tasks.push({ kind: "ai", direction: planned[pi++] }); } // AI daha az planladıysa fazla sıra düşer
-      else if (sl.kind === "custom") { const t = String(sl.text ?? "").trim().slice(0, 300); if (t) tasks.push({ kind: "ai", direction: t }); }
+      else if (sl.kind === "custom") { const t = String(sl.text ?? "").trim().slice(0, 300); if (t) tasks.push({ kind: "ai", direction: t, template: typeof sl.template === "string" ? sl.template : undefined }); }
       else if (sl.kind === "pack") tasks.push({ kind: "ai", direction: detPack ? packagingDirection(detPack) : "the delivery state: the product packed as it is sold and shipped to the customer, neatly packaged" });
       else if (sl.kind === "dims") tasks.push({ kind: "dims", label: "Ölçüler" });
       else if (sl.kind === "spec") tasks.push({ kind: "spec", label: "Özellik etiketi" });
@@ -180,7 +182,7 @@ export async function studioGenerateAiSet(mscId: string, input: {
       try {
         const t = tasks[i];
         results[i] = { status: "fulfilled", value: t.kind !== "ai" ? await overlay(t) : await generateAiProductImage(tid, uid, card, {
-          sourceUrl: input.sourceUrl, role: "alt", templateId: String(input.templateId), modelId: String(input.modelId),
+          sourceUrl: input.sourceUrl, role: "alt", templateId: String(t.template ?? input.templateId), modelId: String(input.modelId),
           userPrompt: typeof input.userPrompt === "string" ? input.userPrompt.slice(0, 600) : "", referenceUrl: input.referenceUrl ?? null, settings,
           direction: t.direction, inSet: true,
         }) };
@@ -192,6 +194,18 @@ export async function studioGenerateAiSet(mscId: string, input: {
     : { ok: false, direction: directions[i], error: (r.reason as Error)?.message?.slice(0, 200) ?? "Üretilemedi" });
   const first = results.find((r) => r.status === "fulfilled") as PromiseFulfilledResult<Awaited<ReturnType<typeof generateAiProductImage>>> | undefined;
   return { ok: items.some((x) => x.ok), error: items.every((x) => !x.ok) ? items[0]?.error : undefined, items, model: first?.value.model, requested: n };
+}
+
+/** AI Art Director: ürüne özel çekim planı önerisi (kaç görsel, her biri ne/neden). Üretim ayrı adımda, kullanıcı onayıyla. */
+export async function studioAdvise(mscId: string, sourceUrl: string): Promise<{ ok: boolean; error?: string; plan?: DirectorPlan }> {
+  const tid = await currentTenantId();
+  if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok." };
+  const card = await getMasterStockCard(tid, mscId);
+  if (!card) return { ok: false, error: "Ürün bulunamadı." };
+  const src = typeof sourceUrl === "string" && (sourceUrl.startsWith("/uploads/") || /^https?:\/\//i.test(sourceUrl)) ? sourceUrl : card.images?.[0];
+  const img = src ? await loadImageBytes(src).catch(() => null) : null;
+  try { return { ok: true, plan: await adviseShotPlan(tid, card, img) }; }
+  catch (e) { return { ok: false, error: (e as Error).message.slice(0, 300) }; }
 }
 
 function sanitizeDims(d: Dimensions | null | undefined): Dimensions | null {
