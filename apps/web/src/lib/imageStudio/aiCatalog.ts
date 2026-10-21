@@ -89,9 +89,18 @@ export function detectPackaging(name: string, orderIncrement?: number | null): P
   // JS \b Türkçe harfleri (ı, ü, ş…) tanımaz → harf sınırı elle.
   const E = "(?![a-zçğıöşü0-9])", B = "(?<![a-zçğıöşü0-9])";
   const has = (w: string) => new RegExp(`${B}${w}${E}`).test(s);
-  const kind: PackKind = has("koli") || has("kolili") ? "koli" : has("kutu") || has("kutulu") ? "kutu" : has("set") || has("takım") ? "set" : "paket";
+  const any = (...ws: string[]) => ws.some(has);
+  const kind: PackKind = any("koli", "kolili", "kolisi") ? "koli" : any("kutu", "kutulu", "kutusu") ? "kutu" : any("set", "seti", "takım", "takımı") ? "set" : "paket";
   let qty = 0;
-  const m = new RegExp(`${B}(\\d{1,4})\\s*['’\`]?\\s*(?:l[ıiuü])${E}`).exec(s)
+  // "N'li/N'lü" çok anlamlı: kırtasiyede çoğunlukla paket ("Kalem 5 Li", "Pil 2'li"), ama "2'li Priz", "3'lü grup priz",
+  // "4'lü çekmece" bir ÖZELLİK (yuva/göz/bölme sayısı). Kural: varsayılan paket; özellik sözcüğünden hemen önce geliyorsa
+  // ya da adda elektrik/mobilya bağlamı varsa (priz, çoklayıcı, dolap…) paket DEĞİL — açık paket sözcüğü yoksa.
+  const packWord = any("koli", "kolili", "kolisi", "paket", "paketli", "paketi", "kutu", "kutulu", "kutusu", "set", "seti", "takım", "takımı", "adet");
+  const FEATURE = "(?:priz|grup|çoklayıcı|uzatma|göz|gözlü|kademe|kademeli|kat|katlı|bölme|bölmeli|çekmece|çekmeceli|delik|delikli|port|çıkış|kanal|hız|hızlı|yol|yollu|kollu|tekerlek|tekerlekli|ayak|ayaklı|fonksiyon|fonksiyonlu|mod|modlu|anahtar|anahtarlı|sigorta|usb)";
+  const featureContext = new RegExp(`${B}(?:priz|çoklayıcı|uzatma|dolap|raf|çekmeceli|adaptör|hub|switch|soket|ocak|ızgara)`).test(s);
+  const li = new RegExp(`${B}(\\d{1,4})\\s*['’\`]?\\s*(?:l[ıiuü])${E}(\\s+(?:[a-zçğıöşü0-9.,\\-]+\\s+){0,3}?${FEATURE}${E})?`).exec(s);
+  const liOk = !!li && !li[2] && (packWord || !featureContext);
+  const m = (liOk ? li : null)
     ?? new RegExp(`${B}(\\d{1,4})\\s*(?:adet|ad\\.|pcs|parça)${E}`).exec(s)
     ?? new RegExp(`${B}(?:koli|paket|kutu)\\s*(?:içi|ici)?\\s*[:x×]?\\s*(\\d{1,4})${E}`).exec(s);
   if (m) qty = Number(m[1]);

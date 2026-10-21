@@ -10,6 +10,19 @@ describe("paket algılama", () => {
     expect(detectPackaging("A4 Fotokopi Kağıdı Koli İçi 5")).toMatchObject({ qty: 5, kind: "koli" });
     expect(detectPackaging("Zarf Düzine")).toMatchObject({ qty: 12 });
   });
+  it("'N'li' özellik anlamını paket sanmaz (2'li priz, 3'lü grup priz, 4'lü çekmece)", () => {
+    expect(detectPackaging("Mutlusan Rı-tech 2li 1mt Topraklı Grup Priz")).toBeNull();
+    expect(detectPackaging("Viko 3'lü Grup Priz Beyaz")).toBeNull();
+    expect(detectPackaging("Plastik 4'lü Çekmeceli Dolap")).toBeNull();
+    expect(detectPackaging("Ark 10'lu Usb Çoklayıcı")).toBeNull();
+    expect(detectPackaging("Paşabahçe 6'lı Su Bardağı Seti")).toMatchObject({ qty: 6, kind: "set" });
+    expect(detectPackaging("Faber 12'li Kurşun Kalem")).toMatchObject({ qty: 12 });
+    expect(detectPackaging("Silgi 4'lü Paket")).toMatchObject({ qty: 4, kind: "paket" });
+    expect(detectPackaging("Tuncmatık Powerstrıp5 5 Li 1,5m Iec Standartı anahtarlı Grup Priz")).toBeNull();
+    // Kırtasiyede küçük sayılı "N Li" paket anlamına gelir.
+    expect(detectPackaging("Uni Roller Kalem Eye Ub-157 0.7 Bordo 5 Li")).toMatchObject({ qty: 5 });
+    expect(detectPackaging("Varta Şarjlı 3000mh 2'li D Boy")).toMatchObject({ qty: 2 });
+  });
   it("A4/mm/mikron gibi sayıları paket sanmaz; adet artışı yedek", () => {
     expect(detectPackaging("Kraf Laminasyon Filmi 65x95 MM 125 Mic.")).toBeNull();
     expect(detectPackaging("Panther Pt-189 Usb Şarjlı Para Kontrol Cihazı")).toBeNull();
