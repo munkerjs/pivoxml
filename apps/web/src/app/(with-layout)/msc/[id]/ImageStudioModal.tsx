@@ -85,9 +85,17 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
     } catch { toast.error("Öneri alınamadı — bağlantı hatası."); } finally { setBusy(null); }
   };
   const planSlots = () => (plan?.shots ?? []).filter((_, i) => planSel[i]).map((x) =>
-    x.kind === "scene" ? { kind: "custom" as SlotKind, text: x.direction, template: x.template } : { kind: x.kind as SlotKind });
+    x.kind === "scene" ? { kind: "custom" as SlotKind, text: x.direction.trim() || x.title, template: x.template } : { kind: x.kind as SlotKind });
   const planAiCount = (plan?.shots ?? []).filter((x, i) => planSel[i] && x.kind !== "dims" && x.kind !== "spec").length;
-  const toPlanner = () => { const sl = planSlots(); if (!sl.length) return; setRole("alt"); setCount(Math.max(2, sl.length)); setSlots(sl); toast.info("Plan sıra planına aktarıldı — düzenleyip “Oluştur”a basabilirsiniz."); };
+  type ShotKindUi = DirectorPlanView["shots"][number]["kind"];
+  const updShot = (i: number, p: Partial<DirectorPlanView["shots"][number]>) => setPlan((pl) => (pl ? { ...pl, shots: pl.shots.map((x, j) => (j === i ? { ...x, ...p } : x)) } : pl));
+  const moveShot = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    setPlan((pl) => { if (!pl || j < 0 || j >= pl.shots.length) return pl; const sh = [...pl.shots]; [sh[i], sh[j]] = [sh[j], sh[i]]; return { ...pl, shots: sh }; });
+    setPlanSel((p) => { if (j < 0 || j >= p.length) return p; const q = [...p]; [q[i], q[j]] = [q[j], q[i]]; return q; });
+  };
+  const removeShot = (i: number) => { setPlan((pl) => (pl ? { ...pl, shots: pl.shots.filter((_, j) => j !== i) } : pl)); setPlanSel((p) => p.filter((_, j) => j !== i)); };
+  const addShot = () => { setPlan((pl) => (pl ? { ...pl, shots: [...pl.shots, { title: "Yeni görsel", purpose: "", kind: "scene", template: "lifestyle", direction: "" }] } : pl)); setPlanSel((p) => [...p, true]); };
   const producePlan = async () => {
     const sl = planSlots();
     if (!sl.length || !images[sel]) return;
@@ -293,20 +301,47 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                 </div>
                 <ol className="space-y-1.5">
                   {plan.shots.map((x, i) => (
-                    <li key={i} className={cn("flex items-start gap-2 rounded-md border bg-background p-2", !planSel[i] && "opacity-50")}>
-                      <input type="checkbox" className="mt-1" checked={!!planSel[i]} onChange={(e) => setPlanSel((p) => p.map((v, j) => (j === i ? e.target.checked : v)))} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-                          <span className="tabular-nums text-muted-foreground">{i + 1}.</span>{x.title}
-                          <Badge variant="outline" className="h-4 px-1 text-[10px]">{x.kind === "dims" ? "Ölçüler · ücretsiz" : x.kind === "spec" ? "Özellik etiketi · ücretsiz" : x.kind === "pack" ? "Paket hâli" : AI_TEMPLATES.find((t) => t.id === x.template)?.label ?? "Sahne"}</Badge>
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">{x.purpose}</p>
+                    <li key={i} className={cn("space-y-1.5 rounded-md border bg-background p-2", !planSel[i] && "opacity-50")}>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <input type="checkbox" checked={!!planSel[i]} onChange={(e) => setPlanSel((p) => p.map((v, j) => (j === i ? e.target.checked : v)))} aria-label="Bu görseli üret" />
+                        <span className="w-4 text-right text-[11px] tabular-nums text-muted-foreground">{i + 1}.</span>
+                        <input className={cn(ctl, "h-7 min-w-0 flex-1 text-xs font-medium")} value={x.title} onChange={(e) => updShot(i, { title: e.target.value })} aria-label="Görsel adı" />
+                        <select className={cn(ctl, "h-7 text-xs")} value={x.kind} onChange={(e) => updShot(i, { kind: e.target.value as ShotKindUi })} aria-label="Görsel türü">
+                          <option value="scene">Sahne (AI)</option><option value="dims">Ölçüler · ücretsiz</option><option value="spec">Özellik etiketi · ücretsiz</option><option value="pack">Paket hâli (AI)</option>
+                        </select>
+                        {x.kind === "scene" && (
+                          <select className={cn(ctl, "h-7 text-xs")} value={x.template} onChange={(e) => updShot(i, { template: e.target.value })} aria-label="Kalıp">
+                            {AI_TEMPLATES.filter((t) => t.role === "alt").map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                          </select>
+                        )}
+                        <span className="flex">
+                          <button type="button" onClick={() => moveShot(i, -1)} disabled={i === 0} className="rounded p-1 hover:bg-muted disabled:opacity-30" aria-label="Yukarı al"><ChevronDown className="size-3.5 rotate-180" /></button>
+                          <button type="button" onClick={() => moveShot(i, 1)} disabled={i === plan.shots.length - 1} className="rounded p-1 hover:bg-muted disabled:opacity-30" aria-label="Aşağı al"><ChevronDown className="size-3.5" /></button>
+                          <button type="button" onClick={() => removeShot(i)} className="rounded p-1 text-destructive hover:bg-destructive/10" aria-label="Sil"><Trash2 className="size-3.5" /></button>
+                        </span>
                       </div>
+                      {x.kind === "scene" && (
+                        <textarea rows={2} className="w-full rounded-md border bg-background px-2 py-1 text-xs" value={x.direction} onChange={(e) => updShot(i, { direction: e.target.value })}
+                          placeholder="Sahne tarifi — ne gösterilsin? (Türkçe yazabilirsiniz; ör. ürün ahşap masada, yanında defter)" aria-label="Sahne tarifi" />
+                      )}
+                      {x.kind === "dims" && (
+                        <div className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1">
+                          <input className={cn(ctl, "h-7 text-xs")} inputMode="decimal" placeholder="Genişlik" value={dims.width} onChange={(e) => setDims((d) => ({ ...d, width: e.target.value }))} aria-label="Genişlik" />
+                          <input className={cn(ctl, "h-7 text-xs")} inputMode="decimal" placeholder="Yükseklik" value={dims.height} onChange={(e) => setDims((d) => ({ ...d, height: e.target.value }))} aria-label="Yükseklik" />
+                          <input className={cn(ctl, "h-7 text-xs")} inputMode="decimal" placeholder="Derinlik" value={dims.depth} onChange={(e) => setDims((d) => ({ ...d, depth: e.target.value }))} aria-label="Derinlik" />
+                          <select className={cn(ctl, "h-7 text-xs")} value={dims.unit} onChange={(e) => setDims((d) => ({ ...d, unit: e.target.value as "cm" | "mm" }))}><option value="cm">cm</option><option value="mm">mm</option></select>
+                        </div>
+                      )}
+                      {x.kind === "spec" && (
+                        <textarea rows={2} className="w-full rounded-md border bg-background px-2 py-1 text-xs" value={specsText} onChange={(e) => setSpecsText(e.target.value)} placeholder={"80 g/m²\n125 mikron"} aria-label="Özellik etiketi satırları" />
+                      )}
+                      {x.kind === "pack" && <p className="text-[11px] text-muted-foreground">Ürün adındaki adet/koli bilgisine göre paketli teslim hâli üretilir.</p>}
+                      {x.purpose && <p className="text-[11px] text-muted-foreground"><strong>Neden:</strong> {x.purpose}</p>}
                     </li>
                   ))}
                 </ol>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button size="sm" variant="outline" onClick={toPlanner} disabled={working || !planSel.some(Boolean)}>Sıra planına aktar (düzenle)</Button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button size="sm" variant="ghost" className="h-7" onClick={addShot}><ImagePlus className="size-3.5" /> Görsel ekle</Button>
                   <Button size="sm" onClick={producePlan} disabled={working || !planSel.some(Boolean) || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Seçilenlerle üret ({planSel.filter(Boolean).length} görsel, ~${(planAiCount * model.priceUsd).toFixed(3)})</Button>
                 </div>
               </div>
