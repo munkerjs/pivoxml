@@ -41,7 +41,9 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
   // Ücretsiz kargo eşiği settings jsonb'de saklanır (₺, KDV dahil). Boş/negatif → 0 (kapalı).
   const fsRaw = parseFloat(String(formData.get("freeShippingThreshold") ?? ""));
   const threshold = Number.isFinite(fsRaw) && fsRaw > 0 ? Math.round(fsRaw * 100) / 100 : 0;
-  await setChannelSettings(tid, cid, { freeShipping: { threshold } });
+  const costRaw = parseFloat(String(formData.get("shippingCost") ?? ""));
+  const cost = Number.isFinite(costRaw) && costRaw > 0 ? Math.round(costRaw * 100) / 100 : 0;
+  await setChannelSettings(tid, cid, { freeShipping: { threshold, cost } });
   // Kaydettikten sonra bağlantıyı dene; başarılıysa "son bağlantı" tarihini işaretle (akışı bozmadan).
   try {
     const stored = await getChannelCredentials(tid, cid);

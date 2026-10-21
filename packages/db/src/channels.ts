@@ -27,7 +27,8 @@ export interface ChannelSettings {
   seo?: { plugin?: "rankmath" | "seopress" | "none" };
   indexnow?: { key?: string };
   // Ücretsiz kargo eşiği: sipariş/ürün tutarı bu değerin üstündeyse ücretsiz kargo (₺, KDV dahil). 0/boş = kapalı.
-  freeShipping?: { threshold?: number };
+  // cost: eşik altındaki siparişin kargo ücreti (₺, KDV dahil) — feedlerde (Akakçe/Google) eşik altı ürünlere yazılır.
+  freeShipping?: { threshold?: number; cost?: number };
   reconcile?: ReconcileSummary;
   /** Velocity Storefront eklentisi tespit sonucu (getVstStatus). */
   velocityPlugin?: { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; theme?: string; checkedAt?: string };

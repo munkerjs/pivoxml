@@ -146,7 +146,7 @@ export function decide(p: Payload, spec: PlatformFeedSpec, cfg: SiteFeedConfig, 
 function shippingOf(it: FeedItem, s: FeedSettings, cfg: SiteFeedConfig): number | null {
   if (it.shippingCost != null) return it.shippingCost;
   const freeMin = s.shippingFreeMin ?? cfg.siteFreeShippingMin;
-  const flat = s.shippingCost;
+  const flat = s.shippingCost ?? cfg.siteShippingCost ?? null;
   if (flat == null && !freeMin) return null;
   return freeMin > 0 && (it.salePrice ?? it.price) >= freeMin ? 0 : flat ?? 0;
 }

@@ -18,6 +18,8 @@ export interface SiteFeedConfig {
   taxRates: Record<string, number>;
   /** Sitenin ücretsiz kargo eşiği (feed ayarında eşik yoksa kullanılır; 0 = yok). */
   siteFreeShippingMin: number;
+  /** Sitenin eşik altı kargo ücreti (feed ayarında kargo ücreti yoksa kullanılır; yoksa null). */
+  siteShippingCost?: number | null;
   currency: string;
 }
 /** pivoxml kartından tamamlama (site boşsa): woo id → marka/GTIN. */

@@ -82,6 +82,11 @@ describe("feed üretimi (eklentiyle aynı kurallar)", () => {
     expect(buildPlatformFeed([row], cfg, A, free).xml).toContain("<shipPrice>0.00</shipPrice>");
     expect(buildPlatformFeed([row], cfg, spec("google", { settings: { shippingFreeMin: 2000, shippingCost: 115 } }), free).xml).toContain("<g:price>0.00 TRY</g:price>\n\t\t</g:shipping>");
     expect(buildPlatformFeed([row], cfg, A, new Map([[61743, { brand: null, gtin: null, freeShipping: false }]])).xml).toContain("<shipPrice>115.00</shipPrice>");
+    // Feedde ücret yoksa sitenin kargo ücreti; ücretsiz kargolu üründe yine 0.
+    const siteCost = { ...cfg, siteFreeShippingMin: 2000, siteShippingCost: 99.9 };
+    expect(buildPlatformFeed([row], siteCost, spec("akakce")).xml).toContain("<shipPrice>99.90</shipPrice>");
+    expect(buildPlatformFeed([row], siteCost, spec("akakce"), free).xml).toContain("<shipPrice>0.00</shipPrice>");
+    expect(buildPlatformFeed([row], siteCost, A).xml).toContain("<shipPrice>115.00</shipPrice>");
     // Varyasyon üst ürünün bayrağını miras alır.
     expect(payloadOf({ ...row, wooId: 2, parentId: 61743, kind: "variation" }, row, cfg, free)).toMatchObject({ freeShipping: true });
   });

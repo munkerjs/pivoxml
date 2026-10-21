@@ -458,13 +458,13 @@ function SettingsPanel({ s, up, isGoogle }: { s: FeedSettings; up: (p: Partial<F
       <Section title="Kargo ve teslimat" hint={isGoogle ? "Google'a g:shipping (TR) olarak gönderilir. Boş bırakılırsa Merchant Center'daki kargo ayarı geçerli olur." : "Akakçe kargo ücreti (shipPrice) ve teslim süresi."}>
         <div className="grid grid-cols-2 gap-3">
           <NumField label="Ücretsiz kargo eşiği (₺)" value={s.shippingFreeMin} onChange={(v) => up({ shippingFreeMin: v })} placeholder="boş = site eşiği" />
-          <NumField label="Eşik altı kargo ücreti (₺)" value={s.shippingCost} onChange={(v) => up({ shippingCost: v })} />
+          <NumField label="Eşik altı kargo ücreti (₺)" value={s.shippingCost} onChange={(v) => up({ shippingCost: v })} placeholder="boş = site kargo ücreti" />
           <NumField label="Varsayılan teslim süresi (gün)" value={s.defaultDeliveryDays} onChange={(v) => up({ defaultDeliveryDays: v })} tip="Üründe teslim süresi tanımlı değilse." />
           <NumField label="Bilinmeyen stok adedi" value={s.unknownStockQty} onChange={(v) => up({ unknownStockQty: v })} placeholder="10" tip="Stok yönetimi kapalı ama 'stokta' olan ürünlerde yazılacak adet." />
         </div>
         {!isGoogle && s.shippingCost == null && (
           <p className="rounded-md border border-[var(--sev-warning)]/40 bg-[var(--sev-warning-soft)] px-3 py-2 text-xs text-[var(--sev-warning-fg)]">
-            Eşik altı kargo ücreti boş: Akakçe'de eşik altındaki ürünler de kargo <strong>0 (ücretsiz)</strong> görünür. Sitenizde eşik altı kargo ücretliyse tutarını girin.
+            Eşik altı kargo ücreti boş: site ayarlarındaki <strong>Kargo Ücreti</strong> kullanılır. O da boşsa Akakçe'de eşik altındaki ürünler kargo <strong>0 (ücretsiz)</strong> görünür — Site &gt; Düzenle'den kargo ücretini girin.
           </p>
         )}
         <p className="text-[11px] text-muted-foreground">Ürün kartında “Ücretsiz Kargo” açık olan ürünlerde kargo her zaman 0 yazılır (eşikten bağımsız).</p>

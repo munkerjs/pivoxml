@@ -26,6 +26,7 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
     pricesTaxInclusive: channel?.pricesTaxInclusive ?? false,
     smartMatchField: channel?.smartMatchField ?? "sku",
     freeShippingThreshold: channel?.settings?.freeShipping?.threshold ? String(channel.settings.freeShipping.threshold) : "",
+    shippingCost: channel?.settings?.freeShipping?.cost ? String(channel.settings.freeShipping.cost) : "",
     status: channel?.status ?? true,
   });
   const [saving, setSaving] = useState(false);
@@ -117,6 +118,11 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
       <div className="space-y-1.5">
         <Label className="flex items-center">Ücretsiz Kargo Limiti (₺)<InfoTip text="Ürün/sepet tutarı bu değerin üstündeyse ücretsiz kargo (KDV dahil). Ürünler listesinde eşiği geçen ürünlere rozet gösterilir. Boş/0 = kapalı." /></Label>
         <Input name="freeShippingThreshold" type="number" step="0.01" min="0" value={f.freeShippingThreshold} onChange={(e) => set("freeShippingThreshold", e.target.value)} placeholder="ör. 500" className="tabular-nums" />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="flex items-center">Kargo Ücreti (₺)<InfoTip text="Ücretsiz kargo limitinin altındaki siparişlerde alınan kargo ücreti (KDV dahil). Platform feedlerinde (Akakçe/Google/Meta) limit altındaki ürünlere bu ücret yazılır; 'Ücretsiz Kargo' açık ürünlere her zaman 0. Feed ayarında ayrıca girilirse o geçerli olur." /></Label>
+        <Input name="shippingCost" type="number" step="0.01" min="0" value={f.shippingCost} onChange={(e) => set("shippingCost", e.target.value)} placeholder="ör. 115" className="tabular-nums" />
       </div>
 
       <div className="flex items-center gap-2"><Switch name="status" checked={f.status} onCheckedChange={(v) => set("status", v)} /><Label>Aktif</Label></div>
