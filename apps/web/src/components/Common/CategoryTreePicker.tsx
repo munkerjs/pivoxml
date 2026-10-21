@@ -54,6 +54,18 @@ export function CategoryFilterField({ text, onText, path, onPath, load, placehol
   );
 }
 
+// Ağaç durumu (son seçilen dal + açık klasörler) tarayıcıda hatırlanır → pencere tekrar açılınca kaldığın yerden devam.
+const TREE_STATE_KEY = "category-tree:state";
+type TreeState = { last?: string; expanded?: string[] };
+function readTreeState(): TreeState {
+  try { return JSON.parse(localStorage.getItem(TREE_STATE_KEY) ?? "{}") as TreeState; } catch { return {}; }
+}
+function writeTreeState(st: TreeState) {
+  try { localStorage.setItem(TREE_STATE_KEY, JSON.stringify({ last: st.last, expanded: (st.expanded ?? []).slice(0, 300) })); } catch { /* yok say */ }
+}
+/** "A>B>C" → ["a", "a>b", "a>b>c"] (düğümün kendisi dâhil: altı da açık gelsin). */
+const pathChain = (p: string) => { const parts = p.split(">"); return parts.map((_, i) => parts.slice(0, i + 1).join(">").toLowerCase()); };
+
 function CategoryTreeModal({ load, value, onClose, onSelect }: {
   load: () => Promise<{ category: string; count: number }[]>; value?: string;
   onClose: () => void; onSelect: (path: string | null) => void;
@@ -62,18 +74,29 @@ function CategoryTreeModal({ load, value, onClose, onSelect }: {
   const [error, setError] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
   const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
+  // Odak: seçili dal; seçim yoksa en son seçilen dal (filtre kaldırılmış olsa bile nerede kalındığı görünsün).
+  const [focus] = React.useState(() => value || readTreeState().last || "");
+  const focusRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
     let alive = true;
     load().then((rows) => {
       if (!alive) return;
       const t = buildCategoryTree(rows);
       setTree(t);
-      // Seçili dalın ataları açık gelsin.
-      if (value) { const parts = value.split(">"); setExpanded(new Set(parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join(">").toLowerCase()))); }
+      // Önceki açık klasörler + odak dalın ataları ve kendisi açık gelir.
+      setExpanded(new Set([...(readTreeState().expanded ?? []), ...(focus ? pathChain(focus) : [])]));
     }).catch(() => alive && setError("Kategoriler yüklenemedi."));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Ağaç çizilince odak dalı görünür alana kaydır.
+  React.useEffect(() => { if (tree) requestAnimationFrame(() => focusRef.current?.scrollIntoView({ block: "center" })); }, [tree]);
+  // Açık klasörler her değişimde hatırlanır.
+  React.useEffect(() => { if (tree) writeTreeState({ ...readTreeState(), expanded: [...expanded] }); }, [expanded, tree]);
+  const choose = (path: string | null) => {
+    writeTreeState({ last: path ?? readTreeState().last, expanded: [...expanded, ...(path ? pathChain(path) : [])] });
+    onSelect(path);
+  };
   const shown = React.useMemo(() => (tree ? filterCategoryTree(tree, q) : []), [tree, q]);
   const searching = q.trim().length > 0;
   const toggle = (p: string) => setExpanded((s) => { const n = new Set(s); const k = p.toLowerCase(); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -83,13 +106,16 @@ function CategoryTreeModal({ load, value, onClose, onSelect }: {
     const isOpen = searching || expanded.has(n.path.toLowerCase());
     const has = n.children.length > 0;
     const selected = value?.toLowerCase() === n.path.toLowerCase();
+    const isFocus = !!focus && focus.toLowerCase() === n.path.toLowerCase();
     return (
       <li key={n.path}>
-        <div className={cn("group flex items-center gap-1 rounded-md py-1 pr-2", selected ? "bg-[var(--brand-soft)]" : "hover:bg-muted")} style={{ paddingLeft: depth * 18 + 4 }}>
+        <div ref={isFocus ? focusRef : undefined}
+          className={cn("group flex items-center gap-1 rounded-md py-1 pr-2", selected ? "bg-[var(--brand-soft)]" : isFocus ? "bg-muted ring-1 ring-[var(--brand)]/30" : "hover:bg-muted")}
+          style={{ paddingLeft: depth * 18 + 4 }} title={isFocus && !selected ? "En son seçtiğiniz kategori" : undefined}>
           <button type="button" onClick={() => has && toggle(n.path)} className={cn("grid size-5 shrink-0 place-items-center rounded text-muted-foreground", !has && "invisible")} aria-label={isOpen ? "Daralt" : "Genişlet"}>
             {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
           </button>
-          <button type="button" onClick={() => onSelect(n.path)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" title={`${categoryPathLabel(n.path)} — bu dalı ve altını filtrele`}>
+          <button type="button" onClick={() => choose(n.path)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm" title={`${categoryPathLabel(n.path)} — bu dalı ve altını filtrele`}>
             {has && isOpen ? <FolderOpen className="size-4 shrink-0 text-emerald-600" /> : <Folder className="size-4 shrink-0 text-emerald-600" />}
             <span className={cn("truncate", (has || selected) && "font-medium")}>{n.name}</span>
             <span className="shrink-0 rounded bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground group-hover:bg-background">{n.count.toLocaleString("tr-TR")}</span>
@@ -119,7 +145,7 @@ function CategoryTreeModal({ load, value, onClose, onSelect }: {
           <span className="text-xs text-muted-foreground">{tree ? `${tree.length.toLocaleString("tr-TR")} ana kategori · ${total.toLocaleString("tr-TR")} ürün` : ""}</span>
           <div className="flex gap-2">
             {tree && !searching && <Button variant="ghost" size="sm" onClick={() => setExpanded((s) => s.size ? new Set() : new Set(tree.flatMap(function all(n): string[] { return [n.path.toLowerCase(), ...n.children.flatMap(all)]; })))}>{expanded.size ? "Tümünü daralt" : "Tümünü aç"}</Button>}
-            {value && <Button variant="outline" size="sm" onClick={() => onSelect(null)}><X className="size-4" /> Seçimi kaldır</Button>}
+            {value && <Button variant="outline" size="sm" onClick={() => choose(null)}><X className="size-4" /> Seçimi kaldır</Button>}
           </div>
         </div>
       </div>
