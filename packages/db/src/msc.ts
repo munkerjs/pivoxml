@@ -205,6 +205,14 @@ export interface PropagateResult {
   content: { id: string; fields: string[] }[];
 }
 
+/** SQL'de normalizeCurrency (feeds-pipeline) karşılığı — `p.currency` (feed ürünü) için. Boş/NULL = TRY. */
+const NORM_P_CURRENCY = sql.raw(`(CASE
+  WHEN upper(btrim(coalesce(p.currency, ''))) IN ('', 'TRY', 'TL', 'TRL', '₺', 'TL.', 'TRY.', 'TÜRK LİRASI', 'TURK LIRASI') THEN 'TRY'
+  WHEN upper(btrim(p.currency)) IN ('USD', '$', 'US$', 'USD$', 'DOLAR') THEN 'USD'
+  WHEN upper(btrim(p.currency)) IN ('EUR', '€', 'EURO', 'AVRO') THEN 'EUR'
+  WHEN upper(btrim(p.currency)) IN ('GBP', '£', 'STERLIN', 'STERLİN') THEN 'GBP'
+  ELSE upper(btrim(p.currency)) END)`);
+
 /**
  * XML senkronu sonrası MSC'leri kaynak feed ürününden günceller ve NEYİN değiştiğini raporlar.
  * runEngine dönüşle yayınları "senkron bekliyor" işaretler → site yazma yalnız değişenlere gider
@@ -239,11 +247,12 @@ export async function propagateFeedToMscs(tenantId: string, feedId: string, only
           -- gönderirse (numStrOrNull null=0'a düşer; "Arayınız"/"Tükendi") canlı ürünü ₺0 yapmasın → son
           -- geçerli fiyatı KORU. Hiçbir gerçek ürünün liste fiyatı 0/negatif değildir.
           list_price = CASE WHEN ${use("price")} AND p.price IS NOT NULL AND p.price::numeric > 0 THEN p.price ELSE m.list_price END,
-          cost_currency = CASE WHEN ${use("price")} THEN COALESCE(p.currency, 'TRY') ELSE m.cost_currency END,
+          -- Feed para birimi serbest metin ("TL", "₺", "$") → normalizeCurrency ile aynı kanonik kod (TL kartlar TRY sayılsın).
+          cost_currency = CASE WHEN ${use("price")} THEN ${NORM_P_CURRENCY} ELSE m.cost_currency END,
           -- Kur bulunamazsa (price_converted boş/0) fx_rate'i 1'e DÜŞÜRME: dövizli ürünü TRY sanıp
           -- satış fiyatını ~kur katı düşürürdü. Son geçerli kuru KORU (m.fx_rate). TRY ürünlerde 1.
           fx_rate = CASE WHEN NOT ${use("price")} THEN m.fx_rate ELSE CASE
-                      WHEN p.currency IS NULL OR p.currency = 'TRY' THEN 1
+                      WHEN ${NORM_P_CURRENCY} = 'TRY' THEN 1
                       WHEN p.price::numeric > 0 AND COALESCE(p.price_converted,'0')::numeric > 0
                         THEN round((p.price_converted::numeric / p.price::numeric), 6)
                       ELSE COALESCE(m.fx_rate, 1) END END,
