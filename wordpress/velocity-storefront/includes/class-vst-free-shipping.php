@@ -28,6 +28,9 @@ class VST_Free_Shipping {
 		// Tema/diğer eklentilerin oranları belirlemesinden SONRA (velocity-theme 100'de ücretsiz-varsa-yalnız-ücretsiz uygular).
 		add_filter( 'woocommerce_package_rates', array( __CLASS__, 'zero_rates' ), 200, 2 );
 		add_action( 'woocommerce_single_product_summary', array( __CLASS__, 'badge' ), 11 );
+		// WoodMart ürün etiketleri (görselin üstü: Yeni/İndirim/Tükendi…) → "Ücretsiz Kargo" etiketi; liste + ürün sayfası.
+		add_filter( 'woodmart_product_label_output', array( __CLASS__, 'woodmart_label' ), 20 );
+		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'label_css' ) );
 		// Tema "ücretsiz kargoya X TL kaldı" çubukları ara toplama bakar, kargo ücretine değil → ücretsiz kargolu
 		// ürün sepetteyse çubuk "kazanıldı" (%100) göstersin.
 		// WoodMart (7.1+): resmi eşik filtresi + yedek olarak ayar filtresi (bazı hesaplama modlarında eşik filtresi atlanıyor).
@@ -121,6 +124,43 @@ class VST_Free_Shipping {
 			}
 		}
 		return $rates;
+	}
+
+	/**
+	 * WoodMart etiket listesine "Ücretsiz Kargo" ekler. Şekil sınıfı (wd-shape-*) mevcut etiketlerden kopyalanır, yoksa
+	 * tema ayarından türetilir → diğer etiketlerle aynı görünür; yalnız rengi yeşil.
+	 *
+	 * @param string[] $labels
+	 */
+	public static function woodmart_label( $labels ) {
+		global $product;
+		if ( ! is_array( $labels ) || ! $product instanceof WC_Product || ! self::is_free( $product )
+			|| ! apply_filters( 'vst_free_shipping_label', true, $product ) ) {
+			return $labels;
+		}
+		$shape = '';
+		foreach ( $labels as $l ) {
+			if ( preg_match( '/\bwd-shape-[a-z0-9-]+/', (string) $l, $m ) ) {
+				$shape = $m[0];
+				break;
+			}
+		}
+		if ( '' === $shape && function_exists( 'woodmart_get_opt' ) ) {
+			$opt   = (string) woodmart_get_opt( 'label_shape' );
+			$shape = '' !== $opt ? 'wd-shape-' . str_replace( 'rounded', 'round', $opt ) : '';
+		}
+		$labels[] = '<span class="vst-free-shipping-label product-label ' . esc_attr( $shape ) . '">' . esc_html__( 'Ücretsiz Kargo', 'velocity-storefront' ) . '</span>';
+		return $labels;
+	}
+
+	/** Etiket rengi (yalnız WoodMart; satır içi, harici dosya yok). */
+	public static function label_css() {
+		if ( is_admin() || 'woodmart' !== get_template() ) {
+			return;
+		}
+		wp_register_style( 'vst-free-shipping-label', false, array(), VST_VERSION );
+		wp_enqueue_style( 'vst-free-shipping-label' );
+		wp_add_inline_style( 'vst-free-shipping-label', '.product-label.vst-free-shipping-label{background-color:#16a34a;color:#fff}' );
 	}
 
 	/** Ürün sayfasında fiyatın altında küçük "Ücretsiz Kargo" rozeti (dış boşluk yok; tema/Elementor verir). */

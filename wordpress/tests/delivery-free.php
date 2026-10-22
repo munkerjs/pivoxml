@@ -4,7 +4,7 @@ define('ABSPATH', __DIR__);
 define('VST_VERSION', 'test');
 function add_filter($hook, ...$a) {} function add_action($hook, ...$a) {} function add_shortcode(...$a) {}
 function __($s, $d = '') { return $s; } function esc_html__($s, $d = '') { return $s; } function esc_html($s) { return $s; }
-function apply_filters($h, $v, ...$a) { return $v; }
+function apply_filters($h, $v, ...$a) { return $v; } function esc_attr($s) { return $s; }
 function get_option($k, $default = null) { return array_key_exists($k, $GLOBALS['opt']) ? $GLOBALS['opt'][$k] : $default; }
 function add_option($k, $v, $d = '', $a = true) { $GLOBALS['opt'][$k] = $v; }
 function get_template() { return 'woodmart'; }
@@ -32,4 +32,11 @@ check(strpos($d->render_for($free), 'Ücretsiz Kargo') === false, 'no duplicate 
 $GLOBALS['opt']['vst_modules']['free_shipping'] = false;
 $r = new ReflectionProperty('VST_Modules', 'cache'); $r->setValue(null, null);
 check(strpos($d->render_for(new WC_Product(3, ['_vst_free_shipping' => 'yes'])), 'Ücretsiz Kargo') === false, 'module off');
+// WoodMart görsel etiketi: ücretsiz kargolu üründe eklenir, şekil sınıfı mevcut etiketten kopyalanır.
+$GLOBALS['opt']['vst_modules']['free_shipping'] = true;
+$product = $free;
+$out = VST_Free_Shipping::woodmart_label(['<span class="new product-label wd-shape-round-sm">Yeni</span>']);
+check(count($out) === 2 && strpos($out[1], 'Ücretsiz Kargo') !== false && strpos($out[1], 'wd-shape-round-sm') !== false, 'woodmart label');
+$product = $paid;
+check(count(VST_Free_Shipping::woodmart_label([])) === 0, 'no label for paid');
 echo "delivery-free: ok\n";
