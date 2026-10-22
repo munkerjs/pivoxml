@@ -3,12 +3,15 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Search, Sparkles, Settings2, Copy, Trash2, Loader2, ImageIcon } from "lucide-react";
+import { Plus, Search, Sparkles, Settings2, Copy, Trash2, Loader2, ImageIcon, Upload, X, Wand2 } from "lucide-react";
 import type { BannerTemplateRow } from "@velocity/db";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/Modal";
+import { Switch } from "@/components/ui/switch";
+import { MAX_REFERENCES } from "@/lib/banners/catalog";
+import { uploadMscImages } from "../actions";
 import { confirmDialog } from "@/lib/confirm";
 import { createTemplateAction, duplicateTemplateAction, deleteTemplateAction, type BannerSiteOption } from "./actions";
 import { SizePicker } from "./SizePicker";
@@ -22,7 +25,20 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
   const [sort, setSort] = React.useState<"updated" | "name" | "count">("updated");
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
-  const [form, setForm] = React.useState({ name: "", channelId: sites[0]?.id ?? "", width: 1920, height: 1080 });
+  const [form, setForm] = React.useState({ name: "", channelId: sites[0]?.id ?? "", width: 1920, height: 1080, references: [] as string[], autoStyle: true, styleMode: "series" as "series" | "separate" });
+  const [uploading, setUploading] = React.useState(false);
+  const upload = async (files: FileList) => {
+    const room = MAX_REFERENCES - form.references.length;
+    if (room <= 0) return;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      [...files].slice(0, room).forEach((f) => fd.append("files", f));
+      const r = await uploadMscImages(fd);
+      if (r.ok && r.urls?.length) setForm((f) => ({ ...f, references: [...f.references, ...r.urls!].slice(0, MAX_REFERENCES) }));
+      else toast.error(r.error ?? "Yüklenemedi");
+    } finally { setUploading(false); }
+  };
 
   const shown = React.useMemo(() => {
     const t = q.trim().toLocaleLowerCase("tr-TR");
@@ -35,6 +51,8 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
     const r = await createTemplateAction(form);
     setBusy(null);
     if (!r.ok) { toast.error(r.error); return; }
+    if (r.styled) toast.success("Tasarım dili referanslardan oluşturuldu — kontrol edin.");
+    else if (r.styleError) toast.warning(`Şablon oluşturuldu ama tasarım dili çıkarılamadı: ${r.styleError}`);
     router.push(`/msc/banners/${r.id}?tab=ayarlar`);
   };
   const duplicate = async (id: string) => {
@@ -120,10 +138,42 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
             </select>
           </div>
           <div className="space-y-1.5"><Label>Varsayılan ölçü</Label><SizePicker width={form.width} height={form.height} onChange={(w, h) => setForm((f) => ({ ...f, width: w, height: h }))} /></div>
-          <p className="text-xs text-muted-foreground">Oluşturunca Ayarlar açılır: örnek banner&apos;ları yükleyip tasarım dilini tanımlarsınız.</p>
+          <div className="space-y-1.5">
+            <Label>Referans banner&apos;lar <span className="font-normal text-muted-foreground">(sitenin mevcut banner&apos;ları, en fazla {MAX_REFERENCES})</span></Label>
+            <div className="flex flex-wrap gap-2">
+              {form.references.map((u) => (
+                <div key={u} className="group relative h-16 w-28 overflow-hidden rounded border">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={u} alt="" className="size-full object-cover" />
+                  <button type="button" onClick={() => setForm((f) => ({ ...f, references: f.references.filter((x) => x !== u) }))} className="absolute right-0.5 top-0.5 rounded bg-background/90 p-0.5 opacity-0 group-hover:opacity-100" title="Kaldır"><X className="size-3.5" /></button>
+                </div>
+              ))}
+              {form.references.length < MAX_REFERENCES && (
+                <label className="flex h-16 w-28 cursor-pointer flex-col items-center justify-center gap-0.5 rounded border border-dashed text-xs text-muted-foreground hover:bg-accent">
+                  {uploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Yükle
+                  <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ""; }} />
+                </label>
+              )}
+            </div>
+          </div>
+          {form.references.length > 1 && (
+            <div className="grid gap-2">
+              {([["series", "Tek tasarım dili", "Referanslar aynı serinin örnekleri (ör. ana slider)."], ["separate", "Her referans ayrı tasarım dili", "Kampanya alanı gibi (ör. Efsane Kasım): her görsel ayrı dil (1, 2, 3…)."]] as const).map(([m, label, hint]) => (
+                <label key={m} className={`flex cursor-pointer items-start gap-2 rounded-md border p-2 text-sm ${form.styleMode === m ? "border-primary bg-primary/5" : ""}`}>
+                  <input type="radio" name="newStyleMode" className="mt-1" checked={form.styleMode === m} onChange={() => setForm((f) => ({ ...f, styleMode: m }))} />
+                  <span><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+                </label>
+              ))}
+            </div>
+          )}
+          <label className="flex items-start gap-3 rounded-md border p-2.5 text-sm">
+            <Switch checked={form.autoStyle} onCheckedChange={(v) => setForm((f) => ({ ...f, autoStyle: v }))} />
+            <span><span className="inline-flex items-center gap-1 font-medium"><Wand2 className="size-3.5" /> Tasarım dilini referanslardan otomatik oluştur (AI)</span>
+              <span className="block text-xs text-muted-foreground">Renkler, tipografi, yerleşim, sahne ve metin üslubu çıkarılıp şablona yazılır; sonra düzenleyebilirsiniz. Görsel okuyabilen bir AI modeli gerekir.</span></span>
+          </label>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setOpen(false)}>Vazgeç</Button>
-            <Button onClick={create} disabled={busy === "create" || !form.name.trim()}>{busy === "create" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Oluştur</Button>
+            <Button onClick={create} disabled={busy === "create" || uploading || !form.name.trim()}>{busy === "create" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {busy === "create" && form.autoStyle && form.references.length ? "Tasarım dili çıkarılıyor…" : "Oluştur"}</Button>
           </div>
         </div>
       </Modal>

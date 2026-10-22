@@ -11,9 +11,22 @@ export interface BannerComponents {
   brandLogo: boolean;    // marka logosu (yüklenirse)
   tagline: boolean;      // alt slogan (ince çizgi + küçük metin)
 }
+/** Tek bir tasarım dili (ayrı-dil modunda her referans görsel bir dil). */
+export interface BannerStyle {
+  id: string; name: string; references: string[];
+  styleGuide: string; palette: BannerPaletteColor[]; typography: string; layout: string; sceneStyle: string; copyTone: string;
+}
+/** series = tüm referanslar tek seri/tek dil; separate = her referans ayrı tasarım dili (kampanya alanı: 1,2,3…). */
+export type BannerStyleMode = "series" | "separate";
+
 export interface BannerSettings {
+  styleMode: BannerStyleMode;
+  /** Ayrı-dil modunda tasarım dilleri (referans başına bir). */
+  styles: BannerStyle[];
   /** Tasarım dili referansları (örnek banner'lar) — modele stil referansı olarak gider. */
   references: string[];
+  /** Referans yüklenince/değişince tasarım dili AI ile otomatik çıkarılsın. */
+  autoStyle: boolean;
   styleGuide: string;
   palette: BannerPaletteColor[];
   typography: string;
@@ -35,13 +48,13 @@ export interface BannerCopy {
   logoUrl?: string | null;
 }
 
-export const MAX_REFERENCES = 4;
+export const MAX_REFERENCES = 5;
 export const MAX_PRODUCTS = 4;
 export const MAX_VARIANTS = 4;
 
 export const DEFAULT_COMPONENTS: BannerComponents = { eyebrow: true, title: true, titleAccent: true, subtitle: true, features: true, brandLogo: false, tagline: false };
 export const DEFAULT_BANNER_SETTINGS: BannerSettings = {
-  references: [], styleGuide: "", palette: [], typography: "", layout: "", sceneStyle: "", copyTone: "", rules: "",
+  styleMode: "series", styles: [], references: [], autoStyle: true, styleGuide: "", palette: [], typography: "", layout: "", sceneStyle: "", copyTone: "", rules: "",
   components: DEFAULT_COMPONENTS, modelId: "fal:nano-banana-pro", format: "webp", quality: 88,
 };
 export const EMPTY_COPY: BannerCopy = { eyebrow: "", title: "", titleAccent: "", subtitle: "", features: [], brandName: "", tagline: "", logoUrl: null };
@@ -85,19 +98,33 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v : "").trim()
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 export const clampSide = (n: unknown, d: number) => { const x = Math.round(Number(n)); return Number.isFinite(x) ? Math.min(MAX_SIDE, Math.max(MIN_SIDE, x)) : d; };
 
+const sanitizeRefs = (v: unknown) => (Array.isArray(v) ? v : []).filter((u): u is string => typeof u === "string" && /^(\/uploads\/|https:\/\/)/.test(u)).slice(0, MAX_REFERENCES);
+const sanitizePalette = (v: unknown): BannerPaletteColor[] => (Array.isArray(v) ? v : []).map((p) => {
+  const o = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+  const hex = str(o.hex, 9);
+  return { name: str(o.name, 40), hex: /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toUpperCase() : "" };
+}).filter((p) => p.hex).slice(0, 8);
+export function sanitizeStyle(raw: unknown, i = 0): BannerStyle {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    id: /^[a-z0-9-]{4,40}$/i.test(String(r.id ?? "")) ? String(r.id) : `s${i + 1}-${Math.random().toString(36).slice(2, 8)}`,
+    name: str(r.name, 40) || `Tasarım dili ${i + 1}`, references: sanitizeRefs(r.references).slice(0, 1),
+    styleGuide: str(r.styleGuide, 2000), palette: sanitizePalette(r.palette), typography: str(r.typography, 800), layout: str(r.layout, 800),
+    sceneStyle: str(r.sceneStyle, 800), copyTone: str(r.copyTone, 800),
+  };
+}
+
 export function sanitizeBannerSettings(raw: unknown): BannerSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const comp = (r.components && typeof r.components === "object" ? r.components : {}) as Record<string, unknown>;
-  const palette = Array.isArray(r.palette) ? r.palette : [];
   return {
-    references: (Array.isArray(r.references) ? r.references : []).filter((u): u is string => typeof u === "string" && /^(\/uploads\/|https:\/\/)/.test(u)).slice(0, MAX_REFERENCES),
+    styleMode: r.styleMode === "separate" ? "separate" : "series",
+    styles: (Array.isArray(r.styles) ? r.styles : []).slice(0, MAX_REFERENCES).map((x, i) => sanitizeStyle(x, i)),
+    references: sanitizeRefs(r.references),
+    autoStyle: bool(r.autoStyle, true),
     styleGuide: str(r.styleGuide, 2000), typography: str(r.typography, 800), layout: str(r.layout, 800),
     sceneStyle: str(r.sceneStyle, 800), copyTone: str(r.copyTone, 800), rules: str(r.rules, 800),
-    palette: palette.map((p) => {
-      const o = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
-      const hex = str(o.hex, 9);
-      return { name: str(o.name, 40), hex: /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toUpperCase() : "" };
-    }).filter((p) => p.hex).slice(0, 8),
+    palette: sanitizePalette(r.palette),
     components: {
       eyebrow: bool(comp.eyebrow, DEFAULT_COMPONENTS.eyebrow), title: bool(comp.title, DEFAULT_COMPONENTS.title),
       titleAccent: bool(comp.titleAccent, DEFAULT_COMPONENTS.titleAccent), subtitle: bool(comp.subtitle, DEFAULT_COMPONENTS.subtitle),
@@ -173,4 +200,14 @@ export function buildBannerPrompt(i: BannerPromptInput): string {
     i.direction ? `Scene for this banner: ${i.direction}` : "",
     `Never add prices, discount badges, buttons, website addresses, navigation arrows, watermarks or placeholder text.${s.rules ? ` ${s.rules}` : ""}`,
   ].filter(Boolean).join("\n\n");
+}
+
+/** Üretilecek tasarım dilleri: seri modunda şablonun kendisi (tek dil), ayrı-dil modunda her dil kendi referansı ve
+ *  alanlarıyla (bileşenler/kurallar/model şablondan ortak). */
+export function effectiveStyles(s: BannerSettings): { id: string; name: string; settings: BannerSettings }[] {
+  if (s.styleMode !== "separate" || !s.styles.length) return [{ id: "series", name: "Şablon", settings: s }];
+  return s.styles.map((st) => ({
+    id: st.id, name: st.name,
+    settings: { ...s, references: st.references, styleGuide: st.styleGuide, palette: st.palette, typography: st.typography, layout: st.layout, sceneStyle: st.sceneStyle, copyTone: st.copyTone },
+  }));
 }

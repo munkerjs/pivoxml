@@ -14,8 +14,8 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { confirmDialog } from "@/lib/confirm";
 import {
-  BANNER_DIRECTIONS, BANNER_MODELS, EMPTY_COPY, FEATURE_ICONS, MAX_PRODUCTS, MAX_REFERENCES, MAX_VARIANTS, sanitizeBannerSettings,
-  type BannerComponents, type BannerCopy, type BannerSettings,
+  BANNER_DIRECTIONS, BANNER_MODELS, EMPTY_COPY, FEATURE_ICONS, MAX_PRODUCTS, MAX_REFERENCES, MAX_VARIANTS, sanitizeBannerSettings, sanitizeStyle, effectiveStyles,
+  type BannerComponents, type BannerCopy, type BannerSettings, type BannerStyle,
 } from "@/lib/banners/catalog";
 import { uploadMscImages } from "../actions";
 import {
@@ -100,6 +100,11 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
   const [generating, setGenerating] = React.useState(false);
   const [results, setResults] = React.useState<BannerRow[]>([]);
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
+  const styles = React.useMemo(() => effectiveStyles(s), [s]);
+  const separate = s.styleMode === "separate" && s.styles.length > 0;
+  const [styleIds, setStyleIds] = React.useState<string[]>(() => styles.map((x) => x.id));
+  React.useEffect(() => { setStyleIds((ids) => { const all = styles.map((x) => x.id); const keep = ids.filter((id) => all.includes(id)); return keep.length ? keep : all; }); }, [styles]);
+  const nStyles = separate ? styleIds.length : 1;
 
   React.useEffect(() => { setSize({ w: saved.width, h: saved.height }); setModelId(saved.settings.modelId); }, [saved]);
   React.useEffect(() => {
@@ -144,13 +149,13 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
   const hasText = (comp.eyebrow && copy.eyebrow) || (comp.title && copy.title) || (comp.titleAccent && copy.titleAccent) || (comp.subtitle && copy.subtitle);
   const generate = async () => {
     setGenerating(true);
-    const r = await generateBannerAction(templateId, { mscIds: products.map((p) => p.id), copy, direction, width: size.w, height: size.h, modelId, count });
+    const r = await generateBannerAction(templateId, { mscIds: products.map((p) => p.id), copy, direction, width: size.w, height: size.h, modelId, count, styleIds: separate ? styleIds : undefined });
     setGenerating(false);
     if (!r.ok) { toast.error(r.error); return; }
     setResults((x) => [...r.banners, ...x]);
     onGenerated(r.banners);
     toast.success(`${r.banners.length} banner üretildi (${fmtUsd(r.costUsd)}).`);
-    if (r.errors.length) toast.warning(`${count - r.banners.length} varyant üretilemedi: ${r.errors[0]}`);
+    if (r.errors.length) toast.warning(`${count * nStyles - r.banners.length} banner üretilemedi: ${r.errors[0]}`);
   };
 
   return (
@@ -249,6 +254,25 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
         </Section>
 
         <Section title="4. Üretim">
+          {separate && (
+            <div className="space-y-1.5">
+              <Label>Tasarım dilleri <span className="font-normal text-muted-foreground">— seçilen her dil için ayrı banner üretilir</span></Label>
+              <div className="flex flex-wrap gap-2">
+                {styles.map((st, i) => {
+                  const on = styleIds.includes(st.id);
+                  const ref = st.settings.references[0];
+                  return (
+                    <button key={st.id} type="button" onClick={() => setStyleIds((ids) => (on ? ids.filter((x) => x !== st.id) : [...ids, st.id]))}
+                      className={`flex items-center gap-2 rounded-md border p-1.5 pr-2.5 text-left text-xs ${on ? "border-primary bg-primary/5" : "opacity-60"}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {ref ? <img src={ref} alt="" className="h-9 w-16 rounded object-cover" /> : <span className="h-9 w-16 rounded bg-muted" />}
+                      <span><span className="mr-1 inline-flex size-4 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">{i + 1}</span>{st.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5"><Label>Ölçü</Label><SizePicker width={size.w} height={size.h} onChange={(w, h) => setSize({ w, h })} /></div>
             <div className="space-y-1.5">
@@ -259,17 +283,17 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
               <p className="text-xs text-muted-foreground">{model.note}</p>
             </div>
             <div className="space-y-1.5">
-              <Label>Varyant sayısı</Label>
+              <Label>{separate ? "Dil başına varyant" : "Varyant sayısı"}</Label>
               <select className={sel} value={count} onChange={(e) => setCount(Number(e.target.value))}>
                 {Array.from({ length: MAX_VARIANTS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={generate} disabled={generating || !falKeySet || (!products.length && !hasText)}>
-              {generating ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {generating ? "Üretiliyor… (30–90 sn)" : `Banner Üret (${count})`}
+            <Button onClick={generate} disabled={generating || !falKeySet || (!products.length && !hasText) || nStyles === 0}>
+              {generating ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {generating ? "Üretiliyor… (30–90 sn)" : `Banner Üret (${count * nStyles})`}
             </Button>
-            <span className="text-sm text-muted-foreground">Tahmini maliyet: <strong className="text-foreground">{fmtUsd(model.priceUsd * count)}</strong></span>
+            <span className="text-sm text-muted-foreground">Tahmini maliyet: <strong className="text-foreground">{fmtUsd(model.priceUsd * count * nStyles)}</strong>{separate && nStyles > 1 ? ` (${nStyles} dil × ${count})` : ""}</span>
           </div>
         </Section>
       </div>
@@ -336,6 +360,7 @@ function BannerCard({ b, onReuse, onDelete }: { b: BannerRow; onReuse?: () => vo
         <img src={b.url} alt="" className="w-full" loading="lazy" style={b.width && b.height ? { aspectRatio: `${b.width} / ${b.height}` } : undefined} />
       </a>
       <div className="flex flex-wrap items-center gap-1.5 p-2 text-xs text-muted-foreground">
+        {typeof b.copy?.styleName === "string" && b.copy.styleName && <span className="rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">{b.copy.styleName}</span>}
         <span className="tabular-nums">{b.width}×{b.height}</span>·<span>{b.model}</span>·<span>{fmtDate(b.createdAt)}</span>
         <span className="ml-auto flex gap-1">
           <Button variant="outline" size="sm" asChild><a href={b.url} download={`banner-${b.id.slice(0, 8)}.${ext}`}><Download className="size-4" /> İndir</a></Button>
@@ -355,31 +380,59 @@ type Saved = { name: string; channelId: string | null; width: number; height: nu
 function SettingsTab({ templateId, sites, saved, onSaved }: { templateId: string; sites: BannerSiteOption[]; saved: Saved; onSaved: (v: Saved) => void }) {
   const [f, setF] = React.useState<Saved>(saved);
   const [saving, setSaving] = React.useState(false);
-  const [extracting, setExtracting] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const s = f.settings;
   const dirty = JSON.stringify(f) !== JSON.stringify(saved);
   const setS = (patch: Partial<BannerSettings>) => setF((x) => ({ ...x, settings: { ...x.settings, ...patch } }));
 
+  type StyleVals = Pick<BannerStyle, "styleGuide" | "palette" | "typography" | "layout" | "sceneStyle" | "copyTone">;
+  const [busyIds, setBusyIds] = React.useState<string[]>([]);
+  const separate = s.styleMode === "separate";
+  const refCount = separate ? s.styles.length : s.references.length;
+  const patchStyle = (id: string, patch: Partial<BannerStyle>) =>
+    setF((x) => ({ ...x, settings: { ...x.settings, styles: x.settings.styles.map((st) => (st.id === id ? { ...st, ...patch } : st)) } }));
+
+  /** Seri modunda tüm referanslardan tek dil; ayrı-dil modunda id verilirse yalnız o dilin referansından. */
+  const extract = async (refs: string[], styleId?: string) => {
+    if (!refs.length) return;
+    const key = styleId ?? "series";
+    setBusyIds((b) => [...b, key]);
+    const r = await extractStyleAction(refs);
+    setBusyIds((b) => b.filter((x) => x !== key));
+    if (!r.ok) { toast.error(r.error); return; }
+    const vals: Partial<StyleVals> = { styleGuide: r.style.styleGuide, palette: r.style.palette, typography: r.style.typography, layout: r.style.layout, sceneStyle: r.style.sceneStyle, copyTone: r.style.copyTone };
+    if (styleId) patchStyle(styleId, vals);
+    else setF((x) => ({ ...x, settings: { ...x.settings, ...vals, components: r.style.components ?? x.settings.components } }));
+    toast.success("Tasarım dili referanstan oluşturuldu — kontrol edip Kaydet'e basın.");
+  };
+  // Seri: referanslar değişince (yükleme/silme) "otomatik" açıksa tek dil yeniden çıkarılır.
+  const setRefs = (refs: string[]) => { setS({ references: refs }); if (s.autoStyle && refs.length) extract(refs); };
   const upload = async (files: FileList) => {
-    const room = MAX_REFERENCES - s.references.length;
+    const room = MAX_REFERENCES - refCount;
     if (room <= 0) { toast.error(`En fazla ${MAX_REFERENCES} referans.`); return; }
     setUploading(true);
     try {
       const fd = new FormData();
       [...files].slice(0, room).forEach((file) => fd.append("files", file));
       const r = await uploadMscImages(fd);
-      if (r.ok && r.urls?.length) setS({ references: [...s.references, ...r.urls].slice(0, MAX_REFERENCES) });
-      else toast.error(r.error ?? "Yüklenemedi");
+      if (!r.ok || !r.urls?.length) { toast.error(r.error ?? "Yüklenemedi"); return; }
+      if (!separate) { setRefs([...s.references, ...r.urls].slice(0, MAX_REFERENCES)); return; }
+      // Ayrı-dil: her görsel yeni bir tasarım dili; otomatikse her biri ayrı çıkarılır.
+      const added = r.urls.map((u, i) => sanitizeStyle({ name: `Tasarım dili ${s.styles.length + i + 1}`, references: [u] }, s.styles.length + i));
+      setS({ styles: [...s.styles, ...added].slice(0, MAX_REFERENCES) });
+      if (s.autoStyle) added.forEach((st) => extract(st.references, st.id));
     } finally { setUploading(false); }
   };
-  const extract = async () => {
-    setExtracting(true);
-    const r = await extractStyleAction(s.references);
-    setExtracting(false);
-    if (!r.ok) { toast.error(r.error); return; }
-    setS(r.style);
-    toast.success("Tasarım dili çıkarıldı — kontrol edip Kaydet'e basın.");
+  const setMode = (mode: "series" | "separate") => {
+    if (mode === s.styleMode) return;
+    if (mode === "separate") {
+      // Seri referansları ayrı dillere bölünür; her dil seri alanlarıyla başlar (otomatikse kendi görselinden yeniden çıkarılır).
+      const styles = s.styles.length ? s.styles : s.references.map((u, i) => sanitizeStyle({ name: `Tasarım dili ${i + 1}`, references: [u], styleGuide: s.styleGuide, palette: s.palette, typography: s.typography, layout: s.layout, sceneStyle: s.sceneStyle, copyTone: s.copyTone }, i));
+      setS({ styleMode: "separate", styles });
+      if (s.autoStyle && !s.styles.length) styles.forEach((st) => extract(st.references, st.id));
+    } else {
+      setS({ styleMode: "series", references: s.references.length ? s.references : s.styles.flatMap((st) => st.references).slice(0, MAX_REFERENCES) });
+    }
   };
   const save = async () => {
     setSaving(true);
@@ -417,50 +470,71 @@ function SettingsTab({ templateId, sites, saved, onSaved }: { templateId: string
         </div>
       </Section>
 
-      <Section title="Referans banner'lar" hint={`Sitenizin mevcut banner'larından ${MAX_REFERENCES}'e kadar örnek yükleyin. Her üretimde AI'a stil referansı olarak gider — serinin tutarlılığı buradan gelir.`}>
-        <div className="flex flex-wrap gap-3">
-          {s.references.map((u, i) => (
-            <div key={u} className="group relative w-56 overflow-hidden rounded-md border">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={u} alt={`Referans ${i + 1}`} className="aspect-video w-full object-cover" />
-              <button type="button" onClick={() => setS({ references: s.references.filter((x) => x !== u) })} className="absolute right-1 top-1 rounded bg-background/90 p-1 opacity-0 shadow group-hover:opacity-100" title="Kaldır"><X className="size-4" /></button>
-            </div>
-          ))}
-          {s.references.length < MAX_REFERENCES && (
-            <label className="flex aspect-video w-56 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed text-sm text-muted-foreground hover:bg-accent">
-              {uploading ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />} Banner yükle
-              <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ""; }} />
+      <Section title="Referans banner'lar ve tasarım dili" hint={`En fazla ${MAX_REFERENCES} örnek banner. Her üretimde AI'a stil referansı olarak gider.`}>
+        <div className="grid gap-2 md:grid-cols-2">
+          {([["series", "Tek tasarım dili", "Tüm referanslar aynı serinin örnekleri; her banner bu tek dilde üretilir (ör. sitenin ana slider'ı)."],
+             ["separate", "Her referans ayrı tasarım dili", "Kampanya alanı gibi (ör. Efsane Kasım): her görsel ayrı bir dil (1, 2, 3…); üretimde seçtiğiniz her dil için ayrı banner çıkar."]] as const).map(([m, label, hint]) => (
+            <label key={m} className={`flex cursor-pointer items-start gap-2 rounded-md border p-2.5 text-sm ${s.styleMode === m ? "border-primary bg-primary/5" : ""}`}>
+              <input type="radio" name="styleMode" className="mt-1" checked={s.styleMode === m} onChange={() => setMode(m)} />
+              <span><span className="font-medium">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
             </label>
-          )}
+          ))}
         </div>
-        <Button variant="outline" size="sm" onClick={extract} disabled={extracting || !s.references.length}>
-          {extracting ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />} Referanslardan tasarım dilini çıkar (AI)
-        </Button>
-      </Section>
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={s.autoStyle} onCheckedChange={(v) => setS({ autoStyle: v })} />
+          Referans eklenince / değişince tasarım dilini otomatik oluştur (AI)
+        </label>
 
-      <Section title="Tasarım dili" hint="AI'ın her banner'da uyacağı kurallar. Referanslardan otomatik doldurulabilir; dilediğiniz gibi düzeltin.">
-        <AreaField label="Genel stil" value={s.styleGuide} onChange={(v) => setS({ styleGuide: v })} placeholder="Ferah, aydınlık, premium ama sade; bol beyaz alan; yumuşak gün ışığı…" />
-        <div className="space-y-1.5">
-          <Label>Renk paleti</Label>
-          <div className="flex flex-wrap gap-2">
-            {s.palette.map((p, i) => (
-              <div key={i} className="flex items-center gap-1.5 rounded-md border p-1.5">
-                <input type="color" value={p.hex} onChange={(e) => setS({ palette: s.palette.map((x, j) => (j === i ? { ...x, hex: e.target.value.toUpperCase() } : x)) })} className="size-7 cursor-pointer rounded border-0 bg-transparent p-0" aria-label="Renk" />
-                <Input className="h-7 w-32 text-xs" value={p.name} placeholder="Rol (ör. Başlık)" onChange={(e) => setS({ palette: s.palette.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
-                <span className="font-mono text-xs text-muted-foreground">{p.hex}</span>
-                <button type="button" onClick={() => setS({ palette: s.palette.filter((_, j) => j !== i) })} className="text-muted-foreground hover:text-destructive" title="Kaldır"><X className="size-3.5" /></button>
-              </div>
-            ))}
-            {s.palette.length < 8 && <Button variant="ghost" size="sm" onClick={() => setS({ palette: [...s.palette, { name: "", hex: "#1E2A78" }] })}><Plus className="size-4" /> Renk</Button>}
+        {!separate ? (
+          <>
+            <div className="flex flex-wrap gap-3">
+              {s.references.map((u, i) => (
+                <div key={u} className="group relative w-56 overflow-hidden rounded-md border">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={u} alt={`Referans ${i + 1}`} className="aspect-video w-full object-cover" />
+                  <button type="button" onClick={() => setRefs(s.references.filter((x) => x !== u))} className="absolute right-1 top-1 rounded bg-background/90 p-1 opacity-0 shadow group-hover:opacity-100" title="Kaldır"><X className="size-4" /></button>
+                </div>
+              ))}
+              {s.references.length < MAX_REFERENCES && <UploadTile uploading={uploading} onFiles={upload} />}
+            </div>
+            <Button variant="outline" size="sm" onClick={() => extract(s.references)} disabled={busyIds.includes("series") || !s.references.length}>
+              {busyIds.includes("series") ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />} {busyIds.includes("series") ? "Tasarım dili çıkarılıyor…" : "Tasarım dilini şimdi yeniden oluştur"}
+            </Button>
+            <div className="space-y-3 border-t pt-3">
+              <StyleFields value={s} onChange={(v) => setS(v)} />
+            </div>
+          </>
+        ) : (
+          <div className="space-y-3">
+            {s.styles.map((st, i) => {
+              const busy = busyIds.includes(st.id);
+              return (
+                <details key={st.id} className="group rounded-md border" open={i === 0}>
+                  <summary className="flex cursor-pointer list-none items-center gap-3 p-2">
+                    {st.references[0]
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={st.references[0]} alt="" className="h-14 w-24 shrink-0 rounded border object-cover" />
+                      : <span className="h-14 w-24 shrink-0 rounded border bg-muted" />}
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{i + 1}</span>
+                    <span className="font-medium">{st.name}</span>
+                    <span className="flex gap-1">{st.palette.slice(0, 5).map((p) => <span key={p.hex + p.name} className="size-4 rounded-full border" style={{ background: p.hex }} title={p.name} />)}</span>
+                    {busy && <span className="flex items-center gap-1 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> çıkarılıyor…</span>}
+                    <span className="ml-auto flex gap-1">
+                      <Button type="button" variant="ghost" size="sm" disabled={busy || !st.references.length} onClick={(e) => { e.preventDefault(); extract(st.references, st.id); }} title="Bu dili referansından yeniden oluştur"><Wand2 className="size-4" /></Button>
+                      <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={(e) => { e.preventDefault(); setS({ styles: s.styles.filter((x) => x.id !== st.id) }); }} title="Dili kaldır"><Trash2 className="size-4" /></Button>
+                    </span>
+                  </summary>
+                  <div className="space-y-3 border-t p-3">
+                    <div className="space-y-1.5"><Label>Dilin adı</Label><Input className="max-w-xs" value={st.name} onChange={(e) => patchStyle(st.id, { name: e.target.value })} /></div>
+                    <StyleFields value={st} onChange={(v) => patchStyle(st.id, v)} />
+                  </div>
+                </details>
+              );
+            })}
+            {s.styles.length < MAX_REFERENCES && <UploadTile uploading={uploading} onFiles={upload} label="Tasarım dili ekle (banner yükle)" />}
           </div>
-        </div>
-        <div className="grid gap-3 md:grid-cols-2">
-          <AreaField label="Tipografi" value={s.typography} onChange={(v) => setS({ typography: v })} placeholder="Geometrik kalın sans başlık; üst etiket küçük büyük harf geniş aralıklı…" />
-          <AreaField label="Yerleşim" value={s.layout} onChange={(v) => setS({ layout: v })} placeholder="Sol %40 metin bloğu, sağda ürünler; ikon satırı alt metnin altında…" />
-          <AreaField label="Sahne tarzı" value={s.sceneStyle} onChange={(v) => setS({ sceneStyle: v })} placeholder="Beyaz ofis masası, bulanık arka plan, bitkiler, sabah ışığı, sığ alan derinliği…" />
-          <AreaField label="Metin üslubu" value={s.copyTone} onChange={(v) => setS({ copyTone: v })} placeholder="Üst etiket 2 kelime; başlık tek güçlü kelime + ürün grubu; alt metin iki kısa satır…" />
-        </div>
-        <AreaField label="Ek kurallar / yasaklar" value={s.rules} onChange={(v) => setS({ rules: v })} placeholder="ör. Kişi/el gösterme. Arka planda başka marka görünmesin." />
+        )}
+        <AreaField label="Ek kurallar / yasaklar (tüm diller)" value={s.rules} onChange={(v) => setS({ rules: v })} placeholder="ör. Kişi/el gösterme. Arka planda başka marka görünmesin." />
       </Section>
 
       <Section title="Banner öğeleri" hint="Bu seride hangi metin öğeleri kullanılıyor? Kapalı olanlar banner'a hiç yazılmaz.">
@@ -484,6 +558,44 @@ function SettingsTab({ templateId, sites, saved, onSaved }: { templateId: string
 }
 
 /* ——————————————————————————— küçük parçalar ——————————————————————————— */
+
+type StyleValues = Pick<BannerStyle, "styleGuide" | "palette" | "typography" | "layout" | "sceneStyle" | "copyTone">;
+/** Bir tasarım dilinin alanları (seri modunda şablonun kendisi, ayrı-dil modunda her dil). */
+function StyleFields({ value: v, onChange }: { value: StyleValues; onChange: (patch: Partial<StyleValues>) => void }) {
+  return (
+    <>
+      <AreaField label="Genel stil" value={v.styleGuide} onChange={(x) => onChange({ styleGuide: x })} placeholder="Ferah, aydınlık, premium ama sade; bol beyaz alan; yumuşak gün ışığı…" />
+      <div className="space-y-1.5">
+        <Label>Renk paleti</Label>
+        <div className="flex flex-wrap gap-2">
+          {v.palette.map((p, i) => (
+            <div key={i} className="flex items-center gap-1.5 rounded-md border p-1.5">
+              <input type="color" value={p.hex} onChange={(e) => onChange({ palette: v.palette.map((x, j) => (j === i ? { ...x, hex: e.target.value.toUpperCase() } : x)) })} className="size-7 cursor-pointer rounded border-0 bg-transparent p-0" aria-label="Renk" />
+              <Input className="h-7 w-32 text-xs" value={p.name} placeholder="Rol (ör. Başlık)" onChange={(e) => onChange({ palette: v.palette.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+              <span className="font-mono text-xs text-muted-foreground">{p.hex}</span>
+              <button type="button" onClick={() => onChange({ palette: v.palette.filter((_, j) => j !== i) })} className="text-muted-foreground hover:text-destructive" title="Kaldır"><X className="size-3.5" /></button>
+            </div>
+          ))}
+          {v.palette.length < 8 && <Button variant="ghost" size="sm" onClick={() => onChange({ palette: [...v.palette, { name: "", hex: "#1E2A78" }] })}><Plus className="size-4" /> Renk</Button>}
+        </div>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <AreaField label="Tipografi" value={v.typography} onChange={(x) => onChange({ typography: x })} placeholder="Geometrik kalın sans başlık; üst etiket küçük büyük harf geniş aralıklı…" />
+        <AreaField label="Yerleşim" value={v.layout} onChange={(x) => onChange({ layout: x })} placeholder="Sol %40 metin bloğu, sağda ürünler; ikon satırı alt metnin altında…" />
+        <AreaField label="Sahne tarzı" value={v.sceneStyle} onChange={(x) => onChange({ sceneStyle: x })} placeholder="Beyaz ofis masası, bulanık arka plan, bitkiler, sabah ışığı…" />
+        <AreaField label="Metin üslubu" value={v.copyTone} onChange={(x) => onChange({ copyTone: x })} placeholder="Üst etiket 2 kelime; başlık tek güçlü kelime + ürün grubu…" />
+      </div>
+    </>
+  );
+}
+function UploadTile({ uploading, onFiles, label = "Banner yükle" }: { uploading: boolean; onFiles: (f: FileList) => void; label?: string }) {
+  return (
+    <label className="flex aspect-video w-56 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed text-sm text-muted-foreground hover:bg-accent">
+      {uploading ? <Loader2 className="size-5 animate-spin" /> : <Upload className="size-5" />} {label}
+      <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = ""; }} />
+    </label>
+  );
+}
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (

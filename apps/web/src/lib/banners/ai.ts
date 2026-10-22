@@ -11,7 +11,7 @@ import { stripHtml } from "../siteFeeds/xml";
 import { loadImageBytes, saveStudioFile } from "../imageStudio/io";
 import { safeFetch } from "../safeFetch";
 import {
-  BANNER_MODELS, FEATURE_ICONS, MAX_PRODUCTS, MAX_VARIANTS, bannerRatio, buildBannerPrompt, sanitizeBannerSettings, sanitizeCopy, clampSide,
+  BANNER_MODELS, FEATURE_ICONS, MAX_PRODUCTS, MAX_VARIANTS, bannerRatio, buildBannerPrompt, sanitizeBannerSettings, sanitizeCopy, clampSide, effectiveStyles,
   type BannerCopy, type BannerSettings,
 } from "./catalog";
 
@@ -53,8 +53,10 @@ components: serideki banner'larda o öğe varsa true. brandLogo = üstte marka l
 type ProductLite = Pick<MscRow, "id" | "name" | "brand" | "category" | "shortDescription" | "images">;
 
 /** Banner metni: şablonun bileşenleri + metin üslubu + ürünler + kullanıcının mesajı → kısa Türkçe metinler. */
-export async function writeBannerCopy(tid: string, settings: BannerSettings, products: ProductLite[], brief: string, siteName?: string | null): Promise<BannerCopy> {
+export async function writeBannerCopy(tid: string, template: BannerSettings, products: ProductLite[], brief: string, siteName?: string | null): Promise<BannerCopy> {
   const cfg = await aiConfig(tid);
+  // Ayrı-dil modunda metin ortaktır → ilk dilin üslubu (yoksa şablonun).
+  const settings = effectiveStyles(template)[0].settings;
   const comp = settings.components;
   const want = [
     comp.eyebrow && `"eyebrow": üst etiket, 2-3 kelime, BÜYÜK HARF (ör. "KESİNTİSİZ PERFORMANS")`,
@@ -115,26 +117,30 @@ export interface GenerateBannersInput {
   templateId: string; settings: BannerSettings; siteName?: string | null;
   products: ProductLite[]; copy: BannerCopy; direction?: string;
   width: number; height: number; modelId?: string; count: number;
+  /** Ayrı-dil modunda üretilecek diller (boş = hepsi). Her dil için count adet. */
+  styleIds?: string[];
 }
 export interface GenerateBannersResult { banners: BannerRow[]; errors: string[]; costUsd: number; prompt: string }
 
 export async function generateBanners(tid: string, userId: string | null, input: GenerateBannersInput): Promise<GenerateBannersResult> {
-  const settings = sanitizeBannerSettings(input.settings);
+  const template = sanitizeBannerSettings(input.settings);
   const copy = sanitizeCopy(input.copy);
-  const model = BANNER_MODELS.find((m) => m.id === (input.modelId || settings.modelId)) ?? BANNER_MODELS[0];
+  const model = BANNER_MODELS.find((m) => m.id === (input.modelId || template.modelId)) ?? BANNER_MODELS[0];
   const width = clampSide(input.width, 1920), height = clampSide(input.height, 1080);
   const count = Math.min(MAX_VARIANTS, Math.max(1, Math.round(input.count) || 1));
   const products = input.products.slice(0, MAX_PRODUCTS);
+  const all = effectiveStyles(template);
+  const styles = input.styleIds?.length ? all.filter((x) => input.styleIds!.includes(x.id)) : all;
+  if (!styles.length) throw new Error("Üretilecek tasarım dili seçilmedi.");
+  const total = styles.length * count;
 
   const keys = await getImageProviderKeysForTenant(tid);
   if (!keys.fal) throw new Error("fal.ai anahtarı tanımlı değil — Entegrasyonlar > AI Ürün Görselleri.");
   const limit = await getTenantLimit(tid, "maxAiRequestsPerMonth");
-  if (limit != null && (await countAiRequestsThisMonth(tid)) + count > limit) throw new Error(`Aylık AI istek kotanız yetmiyor (${limit}).`);
+  if (limit != null && (await countAiRequestsThisMonth(tid)) + total > limit) throw new Error(`Aylık AI istek kotanız yetmiyor (${limit}).`);
 
-  // Görsel sırası istemle aynı: stil referansları → logo → ürün fotoğrafları (ürün başına ilk görsel).
-  const refs = await Promise.all(settings.references.map((u) => loadImageBytes(u).then((b) => asDataUri(b, 1280)).catch(() => null)));
-  const refUris = refs.filter((x): x is string => !!x);
-  const logo = settings.components.brandLogo && copy.logoUrl ? await loadImageBytes(copy.logoUrl).then((b) => asDataUri(b, 800)).catch(() => null) : null;
+  // Görsel sırası istemle aynı: stil referansları → logo → ürün fotoğrafları (ürün başına ilk görsel). Ürün/logo bir kez hazırlanır.
+  const logo = template.components.brandLogo && copy.logoUrl ? await loadImageBytes(copy.logoUrl).then((b) => asDataUri(b, 800)).catch(() => null) : null;
   const prodUris: string[] = [];
   const usedProducts: ProductLite[] = [];
   for (const p of products) {
@@ -143,34 +149,44 @@ export async function generateBanners(tid: string, userId: string | null, input:
     const uri = await loadImageBytes(src).then((b) => asDataUri(b, 1280)).catch(() => null);
     if (uri) { prodUris.push(uri); usedProducts.push(p); }
   }
-  const imageUrls = [...refUris, ...(logo ? [logo] : []), ...prodUris].slice(0, model.maxRefs);
-  if (!imageUrls.length) throw new Error("Referans banner ya da görselli ürün yok — şablona referans ekleyin veya görseli olan ürün seçin.");
 
-  const prompt = buildBannerPrompt({
-    siteName: input.siteName, width, height, settings, copy, direction: input.direction?.trim(),
-    products: usedProducts.map((p) => ({ name: p.name, brand: p.brand })), refCount: refUris.length, hasLogo: !!logo,
-  });
-  const body: Record<string, unknown> = {
-    prompt, image_urls: imageUrls, num_images: 1, aspect_ratio: bannerRatio(width, height, model.ratios), output_format: "png", sync_mode: true,
-    ...(model.hiRes ? { resolution: Math.max(width, height) > 1400 ? "2K" : "1K" } : {}),
-  };
+  const jobs: { style: string; body: Record<string, unknown>; prompt: string }[] = [];
+  for (const st of styles) {
+    const refUris = (await Promise.all(st.settings.references.map((u) => loadImageBytes(u).then((b) => asDataUri(b, 1280)).catch(() => null)))).filter((x): x is string => !!x);
+    const imageUrls = [...refUris, ...(logo ? [logo] : []), ...prodUris].slice(0, model.maxRefs);
+    if (!imageUrls.length) throw new Error("Referans banner ya da görselli ürün yok — şablona referans ekleyin veya görseli olan ürün seçin.");
+    const prompt = buildBannerPrompt({
+      siteName: input.siteName, width, height, settings: st.settings, copy, direction: input.direction?.trim(),
+      products: usedProducts.map((p) => ({ name: p.name, brand: p.brand })), refCount: refUris.length, hasLogo: !!logo,
+    });
+    const body: Record<string, unknown> = {
+      prompt, image_urls: imageUrls, num_images: 1, aspect_ratio: bannerRatio(width, height, model.ratios), output_format: "png", sync_mode: true,
+      ...(model.hiRes ? { resolution: Math.max(width, height) > 1400 ? "2K" : "1K" } : {}),
+    };
+    for (let i = 0; i < count; i++) jobs.push({ style: styles.length > 1 || template.styleMode === "separate" ? st.name : "", body, prompt });
+  }
 
   const banners: BannerRow[] = [];
   const errors: string[] = [];
-  await Promise.all(Array.from({ length: count }, async () => {
-    try {
-      const raw = await falBanner(keys.fal!, model.endpoint, body);
-      await logAiUsage({ tenantId: tid, userId, feature: "banner", provider: "fal", modelId: model.id, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: model.priceUsd * 1_000_000 }).catch(() => {});
-      const out = await toExact(raw, width, height, settings.format, settings.quality);
-      const url = await saveStudioFile(tid, out.data, out.ext);
-      banners.push(await insertBanner(tid, {
-        templateId: input.templateId, mscIds: usedProducts.map((p) => p.id), copy: copy as unknown as Record<string, unknown>,
-        direction: input.direction ?? null, prompt, url, width, height, model: model.label, costUsd: model.priceUsd,
-      }));
-    } catch (e) {
-      await logAiUsage({ tenantId: tid, userId, feature: "banner", status: "error", provider: "fal", modelId: model.id, inputTokens: 0, outputTokens: 0, inputUsdPer1m: 0, outputUsdPer1m: 0 }).catch(() => {});
-      errors.push((e as Error).message.slice(0, 200));
+  // Aynı anda en fazla 4 istek (fal.ai hız sınırı + sunucu belleği).
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => {
+    while (next < jobs.length) {
+      const job = jobs[next++];
+      try {
+        const raw = await falBanner(keys.fal!, model.endpoint, job.body);
+        await logAiUsage({ tenantId: tid, userId, feature: "banner", provider: "fal", modelId: model.id, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: model.priceUsd * 1_000_000 }).catch(() => {});
+        const out = await toExact(raw, width, height, template.format, template.quality);
+        const url = await saveStudioFile(tid, out.data, out.ext);
+        banners.push(await insertBanner(tid, {
+          templateId: input.templateId, mscIds: usedProducts.map((p) => p.id), copy: { ...copy, styleName: job.style || undefined } as unknown as Record<string, unknown>,
+          direction: input.direction ?? null, prompt: job.prompt, url, width, height, model: model.label, costUsd: model.priceUsd,
+        }));
+      } catch (e) {
+        await logAiUsage({ tenantId: tid, userId, feature: "banner", status: "error", provider: "fal", modelId: model.id, inputTokens: 0, outputTokens: 0, inputUsdPer1m: 0, outputUsdPer1m: 0 }).catch(() => {});
+        errors.push((e as Error).message.slice(0, 200));
+      }
     }
   }));
-  return { banners, errors: [...new Set(errors)], costUsd: banners.length * model.priceUsd, prompt };
+  return { banners, errors: [...new Set(errors)], costUsd: banners.length * model.priceUsd, prompt: jobs[0]?.prompt ?? "" };
 }

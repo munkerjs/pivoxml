@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bannerRatio, buildBannerPrompt, sanitizeBannerSettings, sanitizeCopy, DEFAULT_BANNER_SETTINGS } from "./catalog";
+import { bannerRatio, buildBannerPrompt, sanitizeBannerSettings, sanitizeCopy, effectiveStyles, DEFAULT_BANNER_SETTINGS } from "./catalog";
 
 describe("banner katalog", () => {
   it("oran: hedefe en yakın", () => {
@@ -33,5 +33,23 @@ describe("banner katalog", () => {
     expect(p).toContain('"Kartuş ve Tonerler"');
     expect(p).not.toContain("gizli");
     expect(p).toContain("Scene for this banner: on a desk");
+  });
+  it("ayrı-dil modu: her dil kendi referansı + alanlarıyla, bileşenler ortak", () => {
+    const s = sanitizeBannerSettings({
+      styleMode: "separate", rules: "Kişi yok", components: { tagline: true },
+      styles: [{ name: "Kırmızı", references: ["/uploads/a.png", "/uploads/x.png"], palette: [{ name: "Ana", hex: "#ff0000" }] }, { references: ["/uploads/b.png"], styleGuide: "koyu" }],
+    });
+    const st = effectiveStyles(s);
+    expect(st.map((x) => x.name)).toEqual(["Kırmızı", "Tasarım dili 2"]);
+    expect(st[0].settings.references).toEqual(["/uploads/a.png"]);
+    expect(st[0].settings.palette[0].hex).toBe("#FF0000");
+    expect(st[1].settings.styleGuide).toBe("koyu");
+    expect(st[1].settings.rules).toBe("Kişi yok");
+    expect(st[1].settings.components.tagline).toBe(true);
+  });
+  it("seri modu: tek dil = şablon", () => {
+    const s = sanitizeBannerSettings({ references: ["/uploads/a.png"], styles: [{ references: ["/uploads/b.png"] }] });
+    expect(effectiveStyles(s)).toHaveLength(1);
+    expect(effectiveStyles(s)[0].settings.references).toEqual(["/uploads/a.png"]);
   });
 });
