@@ -1236,7 +1236,7 @@ export async function setMscBundle(tenantId: string, mscId: string, bundle: MscB
  *  (senkron o alanı ezmesin). field yalnız izinli sütunlardan olabilir. */
 export type MscBulkField =
   | "name" | "sku" | "barcode" | "modelNo" | "brand" | "category" | "shortDescription" | "longDescription" | "published"
-  | "listPrice" | "costCurrency" | "fxRate" | "discount1" | "discount2" | "discount3" | "discount4" | "discount5"
+  | "listPrice" | "listPriceTry" | "costCurrency" | "fxRate" | "discount1" | "discount2" | "discount3" | "discount4" | "discount5"
   | "supplierMargin" | "marginType" | "marginValue" | "vatRate" | "saleCurrency" | "askPriceWhenOutOfStock" | "freeShipping"
   | "stock" | "minStock" | "maxStock" | "orderIncrement" | "unit"
   | "weight" | "en" | "boy" | "yukseklik" | "extraShipping" | "deliveryDays"
@@ -1244,7 +1244,7 @@ export type MscBulkField =
 type BulkType = "text" | "int" | "numeric" | "owner" | "bool" | "choice" | "keywords";
 const MSC_BULK_FIELD_TYPE: Record<MscBulkField, BulkType> = {
   name: "text", sku: "text", barcode: "text", modelNo: "text", brand: "text", category: "text", shortDescription: "text", longDescription: "text",
-  published: "bool", listPrice: "numeric", costCurrency: "choice", fxRate: "numeric",
+  published: "bool", listPrice: "numeric", listPriceTry: "numeric", costCurrency: "choice", fxRate: "numeric",
   discount1: "numeric", discount2: "numeric", discount3: "numeric", discount4: "numeric", discount5: "numeric",
   supplierMargin: "numeric", marginType: "choice", marginValue: "numeric", vatRate: "numeric", saleCurrency: "choice", askPriceWhenOutOfStock: "bool", freeShipping: "bool",
   stock: "int", minStock: "int", maxStock: "int", orderIncrement: "int", unit: "text",
@@ -1262,12 +1262,12 @@ const MSC_BULK_NOTNULL_DEFAULT: Partial<Record<MscBulkField, string>> = { name: 
 const INT32_MAX = 2147483647; // integer kolonların üst sınırı
 /** numeric kolonların üst sınırı (kolon precision/scale'ine göre) — taşma tek batch'i düşürmesin. */
 const MSC_BULK_NUM_MAX: Partial<Record<MscBulkField, number>> = {
-  vatRate: 9999.99, supplierMargin: 9999.99, marginValue: 9999999999.9999, listPrice: 9999999999.9999, fxRate: 99999999.999999,
+  vatRate: 9999.99, supplierMargin: 9999.99, marginValue: 9999999999.9999, listPrice: 9999999999.9999, listPriceTry: 9999999999.9999, fxRate: 99999999.999999,
   discount1: 9999.99, discount2: 9999.99, discount3: 9999.99, discount4: 9999.99, discount5: 9999.99,
   weight: 999999999.999, en: 999999999.999, boy: 999999999.999, yukseklik: 999999999.999, extraShipping: 9999999999.99,
 };
 /** Negatif olamayacak sayılar (fiyat, kur, ölçüler, kargo). */
-const MSC_BULK_NON_NEGATIVE = new Set<MscBulkField>(["listPrice", "fxRate", "weight", "en", "boy", "yukseklik", "extraShipping", "vatRate"]);
+const MSC_BULK_NON_NEGATIVE = new Set<MscBulkField>(["listPrice", "listPriceTry", "fxRate", "weight", "en", "boy", "yukseklik", "extraShipping", "vatRate"]);
 
 /** Bir toplu-alan değerini kolon tipine göre normalize et (boş = null; NOT NULL alanlar varsayılana sabitlenir;
  *  aralık-dışı sayılar kolon sınırına kırpılır ki tek hatalı değer tüm UPDATE'i düşürmesin). */
@@ -1305,7 +1305,8 @@ export function normalizeMscBulkUpdates(updates: MscBulkFieldUpdate[]): { values
   const valid = updates.filter((u) => u.field in MSC_BULK_FIELD_TYPE);
   const values: Partial<Record<MscBulkField, string | number | boolean | string[] | null>> = {};
   for (const u of valid) values[u.field] = coerceMscBulkValue(u.field, u.value); // aynı alan tekrarında son değer geçerli
-  const lockFields = [...new Set(valid.filter((u) => u.lock).map((u) => u.field))];
+  // TL girilen liste fiyatı gerçekte listPrice kolonunu yazar → kilit de listPrice'a.
+  const lockFields = [...new Set(valid.filter((u) => u.lock).map((u) => (u.field === "listPriceTry" ? "listPrice" : u.field)))];
   return { values, lockFields };
 }
 
@@ -1317,7 +1318,18 @@ export async function bulkSetMscFields(tenantId: string, mscIds: string[], updat
   if (!mscIds.length || !fields.length) return { updated: 0 };
   return withTenant(tenantId, async (tx) => {
     const msc = schema.masterStockCards;
-    const patch: Record<string, unknown> = { updatedAt: new Date(), ...values };
+    const { listPriceTry, ...cols } = values;
+    const patch: Record<string, unknown> = { updatedAt: new Date(), ...cols };
+    // Liste fiyatı TL girildi: dövizli kartta o kartın kuruna bölünür (ham fiyat kartın para biriminde kalır).
+    // Aynı istekte kur/para birimi de değişiyorsa YENİ değerler kullanılır (SET ifadeleri eski satırı okur).
+    if (listPriceTry !== undefined) {
+      if (listPriceTry === null) patch.listPrice = null;
+      else {
+        const cur = "costCurrency" in cols ? sql`${String(cols.costCurrency)}` : sql`${msc.costCurrency}`;
+        const fx = "fxRate" in cols ? sql`${String(cols.fxRate)}::numeric` : sql`${msc.fxRate}`;
+        patch.listPrice = sql`case when ${cur} <> 'TRY' and ${fx} > 0 then round(${String(listPriceTry)}::numeric / ${fx}, 4) else ${String(listPriceTry)}::numeric end`;
+      }
+    }
     if (lockFields.length) {
       // Mevcut lockedFields ile birleştir + tekilleştir (jsonb string dizisi).
       patch.lockedFields = sql`(select coalesce(jsonb_agg(distinct e), '[]'::jsonb) from jsonb_array_elements(coalesce(${msc.lockedFields}, '[]'::jsonb) || ${JSON.stringify(lockFields)}::jsonb) as e)`;
@@ -1336,6 +1348,13 @@ export interface FeedSourceConflict {
   publications: { channelId: string; channelName: string; status: string; live: boolean }[];
   target: { mscId: string; name: string; sku: string | null; barcode: string | null; listPrice: string | null; stock: number; manual: boolean; publications: { channelId: string; channelName: string; status: string; live: boolean }[] };
   merge: { eligible: boolean; reason?: string; overlappingChannels: string[] };
+}
+
+/** Barkod eşitliği (GTIN): baştaki sıfırlar yok sayılır — EAN-13 `0196068029999` = UPC-12 `196068029999`. */
+export function sameGtin(a: string, b: string): boolean {
+  const n = (v: string) => v.replace(/\s+/g, "").replace(/^0+/, "");
+  const x = n(a), y = n(b);
+  return x.length > 0 && x === y;
 }
 
 export async function linkMscToFeedProduct(tenantId: string, mscId: string, feedProductId: string, transferFromMscId?: string, replacementFeedProductId?: string, mergeDuplicate = false): Promise<{ ok: boolean; error?: string; listPrice?: string | null; conflict?: FeedSourceConflict; previousOwnerId?: string | null; mergedMscId?: string }> {
@@ -1368,7 +1387,7 @@ export async function linkMscToFeedProduct(tenantId: string, mscId: string, feed
       const overlappingChannels = pubs.filter((pub) => targetPubChannelIds.has(pub.channelId)).map((pub) => pub.channelName);
       const sameProduct = Boolean(
         (mcard.sku && owner.sku && mcard.sku.trim().toLocaleLowerCase() === owner.sku.trim().toLocaleLowerCase()) ||
-        (mcard.barcode && owner.barcode && mcard.barcode.trim() === owner.barcode.trim()),
+        (mcard.barcode && owner.barcode && sameGtin(mcard.barcode, owner.barcode)),
       );
       const manualTarget = !mcard.feedId && !mcard.sourceFeedProductId && !mcard.supplierId && !shopSource;
       const mergeReason = !manualTarget ? "Bu kart tamamen manuel değil; kaynak birleştirme akışı yalnız manuel yayınlanmış kartlar için kullanılabilir." :
@@ -1506,4 +1525,29 @@ export async function searchProducts(tenantId: string, q: string, opts: { limit?
     return { total: Number(n), rows: rows.map((r) => ({ id: r.id, name: r.name, sku: r.sku, barcode: r.barcode, brand: r.brand, category: r.category, image: r.image,
       stock: Number(r.stock ?? 0), publishedCount: Number(r.publishedCount ?? 0), salePrice: Number(r.salePrice ?? 0), manual: r.feedId == null })) };
   });
+}
+
+
+/**
+ * Kaynağı olmayan (feed'siz, dükkân kaynağı bağlanmamış) dövizli kartların kurunu TCMB kuruyla günceller —
+ * TÜM tenant'lar (worker cron; RLS-bypass getDb). Ham fiyat döviz olarak sabit kalır, TL satış fiyatı kurla yürür.
+ * Feed'li kartların kuru feed turunda gelir (dokunulmaz). Güvenlik: yeni kur eskisinden %25'ten fazla saparsa
+ * (bozuk kaynak/ayrıştırma) o kart atlanır; kur 0/geçersizse hiç yazılmaz. Dönen: tenant → değişen kart id'leri.
+ */
+export async function refreshManualFxRates(rates: Record<string, number>): Promise<{ tenantId: string; ids: string[] }[]> {
+  const pairs = Object.entries(rates).filter(([c, r]) => /^[A-Z]{3}$/.test(c) && c !== "TRY" && Number.isFinite(r) && r > 0);
+  if (!pairs.length) return [];
+  const values = sql.join(pairs.map(([c, r]) => sql`(${c}, ${String(r)}::numeric)`), sql`, `);
+  const rows = (await getDb().execute(sql`
+    with r(code, rate) as (values ${values})
+    update master_stock_cards m set fx_rate = round(r.rate, 6), updated_at = now()
+    from r
+    where m.cost_currency = r.code and m.feed_id is null and m.source_feed_product_id is null and m.deleted_at is null
+      and not exists (select 1 from supplier_products sp where sp.msc_id = m.id and sp.status = 'linked')
+      and m.fx_rate is distinct from round(r.rate, 6)
+      and (coalesce(m.fx_rate, 0) <= 1 or abs(r.rate - m.fx_rate) / m.fx_rate <= 0.25)
+    returning m.id, m.tenant_id`)) as unknown as { id: string; tenant_id: string }[];
+  const by = new Map<string, string[]>();
+  for (const x of rows) by.set(x.tenant_id, [...(by.get(x.tenant_id) ?? []), x.id]);
+  return [...by].map(([tenantId, ids]) => ({ tenantId, ids }));
 }

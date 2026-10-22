@@ -21,7 +21,7 @@ import {
   sel, num, LOCKABLE, Field, CostCard, PnlCard, BulkSaleCard, DiscountsDisabledCard, seoAnalyze, SeoScore, GooglePreview, type F,
 } from "../../feeds/products/MscModal";
 import { useRouter } from "next/navigation";
-import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, refreshFromSupplier, type AiFillOptions } from "../actions";
+import { updateMsc, mscAiFill, enableFeedDiscounts, getActivePriceRules, refreshFromSupplier, getFxRateAction, type AiFillOptions } from "../actions";
 import { applyPricingRules, ruleMatches, type PrRule } from "@/lib/msc/pricingRules";
 import { getPublications, unpublishFromChannel, resyncPublishedFull, verifyPublications, syncPublishedPrices } from "./publishActions";
 import { updateMscFromSite } from "../../channels/[id]/reconcileActions";
@@ -430,10 +430,12 @@ export function MscEditForm({ msc, channels, customFields = [], discountsEnabled
                 </div>
               </div>
             )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled /></Field>
-              <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>
-            </div>
+            {!msc.feedId && !msc.sourceFeedProductId ? <ManualCostFields f={f} set={set} /> : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Ham (Liste) Fiyat"><Input type="number" value={f.listPrice} disabled /></Field>
+                <Field label="Kaynak Para Birimi"><Input value={f.costCurrency} disabled /></Field>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Ekstra Kâr Değeri"><Input ref={marginRef} type="number" step="0.01" value={f.marginValue} onChange={(e) => set("marginValue", e.target.value)} /></Field>
               <Field label="Ekstra Kâr Tipi">
@@ -922,5 +924,106 @@ function CountBadge({ tone, children }: { tone: "notice" | "progress" | "warning
       style={{ background: bg, color: tone === "warning" ? "#1c1917" : "#fff" }}>
       {children}
     </span>
+  );
+}
+
+const CUR_SYM: Record<string, string> = { TRY: "₺", USD: "$", EUR: "€", GBP: "£" };
+const fmtNum = (n: number, d = 2) => n.toLocaleString("tr-TR", { minimumFractionDigits: d, maximumFractionDigits: d });
+/** Saklanacak sayı metni: gereksiz sondaki sıfırlar atılır (309.1667, 6.4683). */
+const numStr = (n: number, d: number) => String(Number(n.toFixed(d)));
+
+/**
+ * Kaynaksız (manuel) kartta ham fiyat + para birimi. Para birimi değişince pencere: güncel TCMB kuruyla ham fiyat yeni
+ * para birimine çevrilir (TL karşılığı aynı kalır). Dövizli kartta kur her gün TCMB'den otomatik tazelenir (worker);
+ * TL girilen fiyat o anki kura bölünüp dövize çevrilir.
+ */
+function ManualCostFields({ f, set }: { f: F; set: <K extends keyof F>(k: K, v: F[K]) => void }) {
+  const [pending, setPending] = React.useState<{ to: string; rate: number; newList: number; oldTry: number } | null>(null);
+  const [loading, setLoading] = React.useState(false);
+  const [tryInput, setTryInput] = React.useState("");
+  const cur = f.costCurrency || "TRY";
+  const foreign = cur !== "TRY";
+  const fx = parseFloat(f.fxRate) || 1;
+
+  const onCurrency = async (to: string) => {
+    if (to === cur) return;
+    const oldTry = (parseFloat(f.listPrice) || 0) * (foreign ? fx : 1);
+    let rate = 1;
+    if (to !== "TRY") {
+      setLoading(true);
+      const r = await getFxRateAction(to);
+      setLoading(false);
+      if (!r.ok || !r.rate) { toast.error(r.error ?? "Kur alınamadı."); return; }
+      rate = r.rate;
+    }
+    setPending({ to, rate, oldTry, newList: to === "TRY" ? oldTry : oldTry / rate });
+  };
+  const confirm = () => {
+    if (!pending) return;
+    set("listPrice", numStr(pending.newList, 4));
+    set("fxRate", pending.to === "TRY" ? "1" : numStr(pending.rate, 6));
+    set("costCurrency", pending.to);
+    setPending(null);
+  };
+  const applyTry = () => {
+    const v = parseFloat(tryInput.replace(",", "."));
+    if (!(v > 0)) { toast.error("Geçerli bir TL tutarı girin."); return; }
+    set("listPrice", numStr(v / fx, 4));
+    setTryInput("");
+    toast.success(`${fmtNum(v)} ₺ → ${fmtNum(v / fx, 4)} ${cur} (kur ${fmtNum(fx, 4)})`);
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={`Ham (Liste) Fiyat (${cur})`}><Input type="number" step="any" min="0" value={f.listPrice} onChange={(e) => set("listPrice", e.target.value)} /></Field>
+        <Field label="Kaynak Para Birimi">
+          <div className="flex items-center gap-2">
+            <select className={sel} value={cur} disabled={loading} onChange={(e) => onCurrency(e.target.value)}>
+              {["TRY", "USD", "EUR", "GBP"].map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+          </div>
+        </Field>
+      </div>
+      {foreign && (
+        <div className="flex flex-wrap items-end gap-3 rounded-md border bg-muted/20 p-3 text-sm">
+          <div className="min-w-[180px] flex-1">
+            <div className="text-xs text-muted-foreground">Kur (1 {cur})</div>
+            <div className="font-medium tabular-nums">{fmtNum(fx, 4)} ₺ <span className="text-xs font-normal text-muted-foreground">· her gün TCMB&apos;den otomatik güncellenir</span></div>
+          </div>
+          <div className="flex items-end gap-2">
+            <Field label="Fiyatı TL olarak gir"><Input className="w-32" type="number" step="any" min="0" value={tryInput} placeholder="₺" onChange={(e) => setTryInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyTry(); } }} /></Field>
+            <Button type="button" variant="outline" size="sm" onClick={applyTry}>{cur}&apos;ye çevir</Button>
+          </div>
+        </div>
+      )}
+      <Modal open={!!pending} onClose={() => setPending(null)} title="Para birimini değiştir" className="max-w-lg">
+        {pending && (
+          <div className="space-y-4 text-sm">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-md border p-3 tabular-nums">
+              <div><div className="text-xs text-muted-foreground">Şimdiki ham fiyat</div><div className="text-base font-semibold">{fmtNum(parseFloat(f.listPrice) || 0, foreign ? 4 : 2)} {CUR_SYM[cur]}</div></div>
+              <span className="text-muted-foreground">→</span>
+              <div><div className="text-xs text-muted-foreground">Yeni ham fiyat</div><div className="text-base font-semibold text-primary">{fmtNum(pending.newList, pending.to === "TRY" ? 2 : 4)} {CUR_SYM[pending.to]}</div></div>
+            </div>
+            {pending.to !== "TRY" ? (
+              <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                <li>Çevrim kuru: <strong className="text-foreground">1 {pending.to} = {fmtNum(pending.rate, 4)} ₺</strong> (TCMB). Bugünkü TL maliyet aynı kalır ({fmtNum(pending.oldTry)} ₺).</li>
+                <li>Bundan sonra ham fiyat <strong className="text-foreground">{pending.to}</strong> olarak sabit kalır; kur <strong className="text-foreground">her gün TCMB&apos;den</strong> güncellenir, sitedeki TL fiyat kurla birlikte değişir.</li>
+                <li>Fiyatı TL girerseniz (burada ya da toplu düzenlemede “TL olarak gir”) o günün kuruna bölünüp {pending.to} olarak kaydedilir.</li>
+                <li>Ekstra Kâr aynen uygulanır{f.marginType === "fixed" ? " — Sabit Tutar kâr TL olarak kalır, kurla büyümez" : ""}.</li>
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">Ürün TL&apos;ye döner: ham fiyat bugünkü kurla TL&apos;ye çevrilir ve artık kurdan etkilenmez.</p>
+            )}
+            <p className="text-xs text-muted-foreground">Değişiklik, sayfadaki <strong>Kaydet</strong> ile uygulanır.</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setPending(null)}>Vazgeç</Button>
+              <Button type="button" onClick={confirm}>{pending.to}&apos;ye çevir</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
   );
 }

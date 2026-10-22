@@ -1,5 +1,5 @@
 "use server";
-import { logAuditEvents, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel } from "@velocity/db";
+import { logAuditEvents, getTcmbRate, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
@@ -65,7 +65,7 @@ export async function deleteMscs(ids: string[]): Promise<{ ok: boolean; deleted?
 
 /** Siteye giden fiyat/stoku etkileyen alanlar → yayınlar senkron kuyruğuna (drain ≤5 dk). */
 const SITE_SYNC_FIELDS = new Set<string>([
-  "marginValue", "marginType", "vatRate", "stock", "orderIncrement", "listPrice", "costCurrency", "fxRate",
+  "marginValue", "marginType", "vatRate", "stock", "orderIncrement", "listPrice", "listPriceTry", "costCurrency", "fxRate",
   "discount1", "discount2", "discount3", "discount4", "discount5", "supplierMargin", "extraShipping", "askPriceWhenOutOfStock", "freeShipping",
 ]);
 /** Bekleyen alan olarak işaretlenenler: fiyat-stok aynı kalsa da drain gönderir (içerik alanları yayının
@@ -74,6 +74,21 @@ const PENDING_FIELD_KEYS = new Set<string>(["orderIncrement", "weight", "name", 
 
 /** Ücretsiz kargo ön koşulu: ürünlerin yayında olduğu her WooCommerce sitesinde "Ücretsiz Kargo Limiti" ve "Kargo
  *  Ücreti" tanımlı olmalı (feedlerde eşik altı ücret + sepette ücretsiz kargo mantığı bunlara dayanır). Eksik siteler. */
+/** TCMB güncel kuru (1 birim döviz = ? TL) — para birimi değiştirme penceresi için. 1 saat süreç içi önbellek. */
+const fxCache = new Map<string, { rate: number; at: number }>();
+export async function getFxRateAction(code: string): Promise<{ ok: boolean; rate?: number; error?: string }> {
+  if (!(await currentTenantId())) return { ok: false, error: "Oturum yok." };
+  if (!["USD", "EUR", "GBP"].includes(code)) return { ok: false, error: "Desteklenmeyen para birimi." };
+  const hit = fxCache.get(code);
+  if (hit && Date.now() - hit.at < 3_600_000) return { ok: true, rate: hit.rate };
+  try {
+    const rate = await getTcmbRate(code);
+    if (!(rate > 0)) return { ok: false, error: "Kur alınamadı." };
+    fxCache.set(code, { rate, at: Date.now() });
+    return { ok: true, rate };
+  } catch { return { ok: false, error: "TCMB kuru alınamadı, biraz sonra tekrar deneyin." }; }
+}
+
 async function freeShippingGaps(tid: string, mscIds: string[]): Promise<string[]> {
   const pubs = await listSelectedWooPublications(tid, mscIds);
   const out: string[] = [];

@@ -26,6 +26,7 @@ import { runSeoItem } from "../src/lib/seo/engine";
 import { SITE_FEED_QUEUE, scheduleSiteFeeds, type SiteFeedJob } from "../src/lib/siteFeeds/queue";
 import { runSiteFeedJob } from "../src/lib/siteFeeds/run";
 import { syncManyPublished, reconcileMarketplaceBatches } from "../src/lib/msc/publishCore";
+import { runDailyManualFx } from "../src/lib/fx/manualFx";
 
 import {GROWTH_QUEUE,scheduleGrowth,type GrowthJob} from "../src/lib/growth/queue";
 import {analyzeSite,monitorSite} from "../src/lib/growth/service";
@@ -55,6 +56,17 @@ const siteFeedWorker = new Worker<SiteFeedJob>(SITE_FEED_QUEUE, async job => {
   await runSiteFeedJob(job.data);
 }, { connection: connection as unknown as ConnectionOptions, concurrency: 2, lockDuration: 600_000, maxStalledCount: 1 });
 siteFeedWorker.on("error", error => console.error("[site-feed-worker]", error.message));
+// Kaynaksız dövizli ürünler: TCMB kuru günde bir (İstanbul 16:00 sonrası) → TL satış fiyatı kurla yürür.
+let manualFxRunning = false;
+setInterval(async () => {
+  if (manualFxRunning) return;
+  manualFxRunning = true;
+  try {
+    const r = await runDailyManualFx(connection);
+    if (r.ran) console.log(`[manual-fx] Kur güncellendi: ${r.cards ?? 0} kart.`);
+  } catch (e) { console.error("[manual-fx]", (e as Error).message); }
+  finally { manualFxRunning = false; }
+}, 10 * 60_000);
 let siteFeedScheduling = false;
 setInterval(async () => {
   if (siteFeedScheduling) return;

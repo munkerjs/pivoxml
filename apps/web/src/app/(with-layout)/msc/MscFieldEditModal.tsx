@@ -26,6 +26,7 @@ export const MSC_EDIT_FIELDS: { value: MscBulkField; label: string; group: strin
   { value: "longDescription", label: "Uzun Açıklama", group: "Temel", type: "textarea" },
   { value: "published", label: "Durum (Yayında / Taslak)", group: "Temel", type: "bool", options: [{ value: "true", label: "Yayında" }, { value: "false", label: "Taslak" }] },
   { value: "listPrice", label: "Liste Fiyatı (maliyet)", group: "Fiyat", type: "number" },
+  { value: "listPriceTry", label: "Liste Fiyatı — TL olarak gir", group: "Fiyat", type: "number", hint: "Değeri TL yazın: dövizli ürünlerde o ürünün kuruna bölünüp ham fiyat ürünün para biriminde kaydedilir (TRY ürünlerde aynen yazılır)." },
   { value: "costCurrency", label: "Maliyet Para Birimi", group: "Fiyat", type: "choice", options: ["TRY", "USD", "EUR", "GBP"].map((v) => ({ value: v, label: v })) },
   { value: "fxRate", label: "Kur", group: "Fiyat", type: "number", hint: "Dövizli maliyetin TL'ye çevrim kuru (TRY için 1)." },
   { value: "discount1", label: "İskonto 1 (%)", group: "Fiyat", type: "number" },
