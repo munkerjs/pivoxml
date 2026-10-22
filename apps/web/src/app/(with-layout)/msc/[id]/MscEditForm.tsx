@@ -934,13 +934,12 @@ const numStr = (n: number, d: number) => String(Number(n.toFixed(d)));
 
 /**
  * Kaynaksız (manuel) kartta ham fiyat + para birimi. Para birimi değişince pencere: güncel TCMB kuruyla ham fiyat yeni
- * para birimine çevrilir (TL karşılığı aynı kalır). Dövizli kartta kur her gün TCMB'den otomatik tazelenir (worker);
- * TL girilen fiyat o anki kura bölünüp dövize çevrilir.
+ * para birimine çevrilir (TL karşılığı aynı kalır). Dövizli kartta ham fiyat dövizle girilir; kur her gün TCMB'den
+ * otomatik tazelenir (worker).
  */
 function ManualCostFields({ f, set }: { f: F; set: <K extends keyof F>(k: K, v: F[K]) => void }) {
   const [pending, setPending] = React.useState<{ to: string; rate: number; newList: number; oldTry: number } | null>(null);
   const [loading, setLoading] = React.useState(false);
-  const [tryInput, setTryInput] = React.useState("");
   const cur = f.costCurrency || "TRY";
   const foreign = cur !== "TRY";
   const fx = parseFloat(f.fxRate) || 1;
@@ -965,18 +964,13 @@ function ManualCostFields({ f, set }: { f: F; set: <K extends keyof F>(k: K, v: 
     set("costCurrency", pending.to);
     setPending(null);
   };
-  const applyTry = () => {
-    const v = parseFloat(tryInput.replace(",", "."));
-    if (!(v > 0)) { toast.error("Geçerli bir TL tutarı girin."); return; }
-    set("listPrice", numStr(v / fx, 4));
-    setTryInput("");
-    toast.success(`${fmtNum(v)} ₺ → ${fmtNum(v / fx, 4)} ${cur} (kur ${fmtNum(fx, 4)})`);
-  };
-
   return (
     <div className="space-y-3">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={`Ham (Liste) Fiyat (${cur})`}><Input type="number" step="any" min="0" value={f.listPrice} onChange={(e) => set("listPrice", e.target.value)} /></Field>
+        <Field label={`Ham (Liste) Fiyat (${cur})`}>
+          <Input type="number" step="any" min="0" value={f.listPrice} onChange={(e) => set("listPrice", e.target.value)} />
+          {foreign && <p className="text-xs text-muted-foreground tabular-nums" title="Kur her gün TCMB'den otomatik güncellenir">1 {cur} = {fmtNum(fx, 4)} ₺ · TCMB, günlük</p>}
+        </Field>
         <Field label="Kaynak Para Birimi">
           <div className="flex items-center gap-2">
             <select className={sel} value={cur} disabled={loading} onChange={(e) => onCurrency(e.target.value)}>
@@ -986,18 +980,6 @@ function ManualCostFields({ f, set }: { f: F; set: <K extends keyof F>(k: K, v: 
           </div>
         </Field>
       </div>
-      {foreign && (
-        <div className="flex flex-wrap items-end gap-3 rounded-md border bg-muted/20 p-3 text-sm">
-          <div className="min-w-[180px] flex-1">
-            <div className="text-xs text-muted-foreground">Kur (1 {cur})</div>
-            <div className="font-medium tabular-nums">{fmtNum(fx, 4)} ₺ <span className="text-xs font-normal text-muted-foreground">· her gün TCMB&apos;den otomatik güncellenir</span></div>
-          </div>
-          <div className="flex items-end gap-2">
-            <Field label="Fiyatı TL olarak gir"><Input className="w-32" type="number" step="any" min="0" value={tryInput} placeholder="₺" onChange={(e) => setTryInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyTry(); } }} /></Field>
-            <Button type="button" variant="outline" size="sm" onClick={applyTry}>{cur}&apos;ye çevir</Button>
-          </div>
-        </div>
-      )}
       <Modal open={!!pending} onClose={() => setPending(null)} title="Para birimini değiştir" className="max-w-lg">
         {pending && (
           <div className="space-y-4 text-sm">
@@ -1010,7 +992,7 @@ function ManualCostFields({ f, set }: { f: F; set: <K extends keyof F>(k: K, v: 
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
                 <li>Çevrim kuru: <strong className="text-foreground">1 {pending.to} = {fmtNum(pending.rate, 4)} ₺</strong> (TCMB). Bugünkü TL maliyet aynı kalır ({fmtNum(pending.oldTry)} ₺).</li>
                 <li>Bundan sonra ham fiyat <strong className="text-foreground">{pending.to}</strong> olarak sabit kalır; kur <strong className="text-foreground">her gün TCMB&apos;den</strong> güncellenir, sitedeki TL fiyat kurla birlikte değişir.</li>
-                <li>Fiyatı TL girerseniz (burada ya da toplu düzenlemede “TL olarak gir”) o günün kuruna bölünüp {pending.to} olarak kaydedilir.</li>
+                <li>Toplu alan düzenlemede “Liste Fiyatı — TL olarak gir” ile TL yazarsanız o günün kuruna bölünüp {pending.to} olarak kaydedilir.</li>
                 <li>Ekstra Kâr aynen uygulanır{f.marginType === "fixed" ? " — Sabit Tutar kâr TL olarak kalır, kurla büyümez" : ""}.</li>
               </ul>
             ) : (
