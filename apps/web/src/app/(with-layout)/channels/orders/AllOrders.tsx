@@ -381,7 +381,15 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                     {o.customerEmail && <div className="text-xs text-muted-foreground">{o.customerEmail}</div>}
                   </td>
                   <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge></td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">{fmtMoney(o.totalAmount, o.currency)}</td>
+                  <td className="px-3 py-1.5 text-right tabular-nums">
+                    <div>{fmtMoney(o.totalAmount, o.currency)}</div>
+                    {o.freeShipping && (
+                      <Badge variant="outline" className="mt-0.5 gap-1 border-emerald-200 bg-emerald-50 px-1.5 py-0 text-[10px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300"
+                        title={o.freeShipping === "item" ? "Siparişte ücretsiz kargolu ürün var — kargo ücretsiz" : "Sitenin ücretsiz kargo barajı aşıldı — kargo ücretsiz"}>
+                        <Truck className="size-3" /> Ücretsiz Kargo
+                      </Badge>
+                    )}
+                  </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
                     {(() => {
                       const pool = o.profitSource === "pool";

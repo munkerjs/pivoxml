@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.62.4
+Stable tag: 0.62.5
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
@@ -27,6 +27,9 @@ YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme
 (adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
+
+= 0.62.5 =
+* WoodMart yuvarlak (round-sm) ürün etiketleri: 12px köşe, 5px iç boşluk, kalın yazı.
 
 = 0.62.4 =
 * WoodMart ürün etiketlerine (görselin üstü: Yeni/İndirim…) yeşil "Ücretsiz Kargo" etiketi eklendi (liste + ürün sayfası; şekil diğer etiketlerle aynı).

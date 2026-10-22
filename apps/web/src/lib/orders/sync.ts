@@ -59,6 +59,7 @@ export function parseWooOrder(o: Record<string, unknown>): WooOrderInput {
     customer: `${b?.first_name ?? ""} ${b?.last_name ?? ""}`.trim() || "—",
     email: String(b?.email ?? ""), date: wooOrderDateString(o),
     phone: b?.phone ?? null, taxId: wooTaxId(o), attribution: wooAttribution(o),
+    shippingTotal: o.shipping_total == null ? null : (parseFloat(String(o.shipping_total)) || 0) + (parseFloat(String(o.shipping_tax ?? "0")) || 0),
     items: li.map((l) => ({
       ...wooLineExcelAttribution(l),
       productId: Number(l.product_id ?? 0) || 0, sku: String(l.sku ?? "").trim(),

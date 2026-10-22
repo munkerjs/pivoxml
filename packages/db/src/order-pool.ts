@@ -46,6 +46,8 @@ export interface OrderPoolRow {
   cargoProvider: string | null; cargoTrackingNumber: string | null; readOnly: boolean;
   syncedAt: Date; createdAt: Date;
   attrSourceType?: string | null; attrSource?: string | null; attrMedium?: string | null; // Menşe (WC Order Attribution)
+  /** Site siparişinde ücretsiz kargo nedeni (bkz. freeShippingExpr); pazaryeri/ücretli → null. */
+  freeShipping?: "item" | "threshold" | null;
   shopMatch?: boolean; // kalemlerinden biri (barkod/sku) aktif bir dükkânın ürünüyle eşleşiyor mu (portal açıksa hesaplanır)
 }
 export interface OrderPoolItemRow {
@@ -182,6 +184,22 @@ function filterConds(o: typeof schema.orders, f: OrderPoolFilters): SQL[] {
   return c;
 }
 
+/** Site (Woo) siparişinde kargo ücretsiz mi ve neden: 'item' = kalemlerden biri ücretsiz kargolu ürün kartı (eklenti tüm
+ *  siparişin kargosunu sıfırlar), 'threshold' = sitenin ücretsiz kargo barajı aşıldı. Gerçek kaynak Woo `shipping_total`
+ *  (senkronda raw.shippingTotal): biliniyorsa yalnız 0 iken etiketlenir. Eski kayıtta yoksa ürün bayrağına GÜVENİLMEZ
+ *  (bayrak sonradan açılmış olabilir); yalnız kesin baraj durumu sayılır: toplam ≥ baraj + site kargo ücreti. */
+const freeShippingExpr = sql<"item" | "threshold" | null>`(select case
+    when "orders"."source" <> 'woocommerce' then null
+    when "orders"."raw" ? 'shippingTotal' then case
+      when coalesce(nullif("orders"."raw"->>'shippingTotal', '')::numeric, 1) <> 0 then null
+      when exists (select 1 from order_items i join master_stock_cards m on m.id = i.msc_id where i.order_id = "orders"."id" and m.free_shipping) then 'item'
+      when fs.th > 0 and "orders"."total_amount" >= fs.th then 'threshold' end
+    when fs.th > 0 and "orders"."total_amount" >= fs.th + coalesce(fs.cost, 0) then 'threshold' end
+  from (select (select nullif(regexp_replace(coalesce(c.settings->'freeShipping'->>'threshold', ''), '[^0-9.]', '', 'g'), '')::numeric
+                from channels c where c.id = "orders"."channel_id") as th,
+               (select nullif(regexp_replace(coalesce(c.settings->'freeShipping'->>'cost', ''), '[^0-9.]', '', 'g'), '')::numeric
+                from channels c where c.id = "orders"."channel_id") as cost) fs)`;
+
 const LIST_COLS = {
   id: schema.orders.id, source: schema.orders.source, channelId: schema.orders.channelId,
   externalOrderNo: schema.orders.externalOrderNo, orderNumber: schema.orders.orderNumber, orderDate: schema.orders.orderDate,
@@ -195,6 +213,7 @@ const LIST_COLS = {
   attrSourceType: sql<string | null>`${schema.orders.raw}->'attribution'->>'t'`,
   attrSource: sql<string | null>`${schema.orders.raw}->'attribution'->>'s'`,
   attrMedium: sql<string | null>`${schema.orders.raw}->'attribution'->>'m'`,
+  freeShipping: freeShippingExpr,
 } as const;
 
 const SORT_COLS = {

@@ -160,7 +160,8 @@ class VST_Free_Shipping {
 		}
 		wp_register_style( 'vst-free-shipping-label', false, array(), VST_VERSION );
 		wp_enqueue_style( 'vst-free-shipping-label' );
-		wp_add_inline_style( 'vst-free-shipping-label', '.product-label.vst-free-shipping-label{background-color:#16a34a;color:#fff}' );
+		wp_add_inline_style( 'vst-free-shipping-label', '.product-label.vst-free-shipping-label{background-color:#16a34a;color:#fff}'
+			. '.product-label.wd-shape-round-sm{border-radius:12px;padding:5px;font-weight:600}' );
 	}
 
 	/** Ürün sayfasında fiyatın altında küçük "Ücretsiz Kargo" rozeti (dış boşluk yok; tema/Elementor verir). */

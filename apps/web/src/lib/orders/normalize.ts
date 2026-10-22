@@ -68,6 +68,7 @@ export interface WooOrderInput {
   id: number; number: string; status: string; total: string; currency: string;
   customer: string; email: string; date: string; phone?: string | null; taxId?: string | null;
   attribution?: { t: string; s: string; m: string } | null; // Menşe (WC Order Attribution) — raw'da saklanır
+  shippingTotal?: number | null; // müşteriden alınan kargo (KDV dahil) — raw'da saklanır; siparişler gridi "Ücretsiz Kargo" etiketi
   items?: { productId: number; sku: string; qty: number; total: number; excelOfferId?: string | null; excelOfferRevision?: string | null }[];
 }
 
