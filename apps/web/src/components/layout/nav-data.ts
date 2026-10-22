@@ -3,7 +3,7 @@ import {
   FileSpreadsheet, LayoutDashboard, Truck, CloudDownload, PackageSearch, PackageCheck, ShoppingCart, Store, Settings, Boxes,
   Building2, ShieldCheck, Package, FileText, Receipt, NotebookPen, Mail, Sparkles, MoreHorizontal, Timer,
   ClipboardList, BarChart3, Gauge, PackagePlus, PackageX, BellRing, SlidersHorizontal, GitMerge, Radar, Wrench, Unlink, Unplug, TrendingUp, TrendingDown, Tags, Eye, Users, ShoppingBag, Rocket, ClipboardCheck, PackageOpen, Inbox, Compass, Zap, TriangleAlert, Megaphone, Wand2,
-  Rss,
+  Rss, GalleryHorizontalEnd,
 } from "lucide-react";
 
 export interface NavItem {
@@ -49,6 +49,7 @@ export const appNav: NavGroup[] = [
       { label: "Manuel Ürünler", href: "/msc/manual", icon: PackagePlus },
       { label: "Excel Yönetimi", href: "/msc/excel", icon: FileSpreadsheet },
       { label: "Toplu Yayınlama", href: "/publish", icon: Rocket },
+      { label: "Banner Yönetimi", href: "/msc/banners", icon: GalleryHorizontalEnd },
       { label: "Fiyat Kuralları", href: "/pricing-rules", icon: SlidersHorizontal },
       { label: "Rakip Fiyat Takibi", href: "/pricing-rules/competitors", icon: Radar },
       { label: "Ürün Analizleri", href: "/analyses", icon: Sparkles },

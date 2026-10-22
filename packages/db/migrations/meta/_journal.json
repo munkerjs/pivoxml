@@ -1156,6 +1156,13 @@
 			"when": 1790913400000,
 			"tag": "0164_msc_currency_normalize",
 			"breakpoints": true
+		},
+		{
+			"idx": 165,
+			"version": "7",
+			"when": 1790913500000,
+			"tag": "0165_banners",
+			"breakpoints": true
 		}
 	]
 }

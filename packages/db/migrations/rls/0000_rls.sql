@@ -57,7 +57,9 @@ BEGIN
     -- 2026-10: Ek AI sağlayıcı bağlantıları
     'tenant_ai_connections',
     -- 2026-10: Görsel Stüdyosu geçmişi
-    'msc_studio_images'
+    'msc_studio_images',
+    -- 2026-10: Banner Yönetimi
+    'banner_templates','banners'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
