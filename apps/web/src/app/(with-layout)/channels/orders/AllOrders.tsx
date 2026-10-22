@@ -116,8 +116,19 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const [rows, setRows] = useState<OrderPoolRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0 });
-  const [prevStats, setPrevStats] = useState<{ count: number; revenue: number; profit: number } | null>(null);
+  const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0, freeShipCost: 0, freeShipCostProfit: 0 });
+  const [prevStats, setPrevStats] = useState<{ count: number; revenue: number; profit: number; freeShipCostProfit: number } | null>(null);
+  // "Kargo Fiyatlarını Düş": yalnız GÖSTERİM — ücretsiz kargo siparişlerinde sitenin kargo ücreti tutar/kârdan düşülür.
+  // Tercih çerezde (1 yıl) kalır; ilk render'da kapalı başlar, çerez mount'ta okunur (hydration uyumu).
+  const [deductShip, setDeductShip] = useState(false);
+  useEffect(() => { setDeductShip(/(?:^|;\s*)orders-deduct-ship=1(?:;|$)/.test(document.cookie)); }, []);
+  const toggleDeductShip = () => setDeductShip((v) => {
+    const next = !v;
+    document.cookie = `orders-deduct-ship=${next ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+    return next;
+  });
+  const netProfit = stats.profit - (deductShip ? stats.freeShipCostProfit : 0);
+  const prevNetProfit = prevStats ? prevStats.profit - (deductShip ? prevStats.freeShipCostProfit : 0) : undefined;
   const [daily, setDaily] = useState<OrderDailyPoint[]>([]);
   const [chartMetric, setChartMetric] = useState<MetricKey>("revenue");
   const [loading, setLoading] = useState(true);
@@ -244,14 +255,14 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Net Kâr" value={fmtMoney(stats.profit)} tone={stats.profit < 0 ? "bad" : undefined}
-          cur={stats.profit} prev={prevStats?.profit} cmpLabel={cmp?.short} prevText={prevStats ? fmtMoney(prevStats.profit) : undefined} />
+        <Stat label={deductShip ? "Net Kâr (kargo düşülmüş)" : "Net Kâr"} value={fmtMoney(netProfit)} tone={netProfit < 0 ? "bad" : undefined}
+          cur={netProfit} prev={prevNetProfit} cmpLabel={cmp?.short} prevText={prevNetProfit != null ? fmtMoney(prevNetProfit) : undefined} />
         <Stat label="Ciro" value={fmtMoney(stats.revenue)} cur={stats.revenue} prev={prevStats?.revenue} cmpLabel={cmp?.short} prevText={prevStats ? fmtMoney(prevStats.revenue) : undefined} />
         <Stat label="Sipariş Sayısı" value={stats.count.toLocaleString("tr-TR")} cur={stats.count} prev={prevStats?.count} cmpLabel={cmp?.short} prevText={prevStats ? prevStats.count.toLocaleString("tr-TR") : undefined} />
-        <Stat label="Kâr Marjı" value={stats.revenue > 0 ? `%${((stats.profit / stats.revenue) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : "—"}
-          tone={stats.profit < 0 ? "bad" : undefined}
-          points={stats.revenue > 0 && prevStats && prevStats.revenue > 0 ? (stats.profit / stats.revenue - prevStats.profit / prevStats.revenue) * 100 : undefined}
-          cmpLabel={cmp?.short} prevText={prevStats && prevStats.revenue > 0 ? `%${((prevStats.profit / prevStats.revenue) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : undefined} />
+        <Stat label="Kâr Marjı" value={stats.revenue > 0 ? `%${((netProfit / stats.revenue) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : "—"}
+          tone={netProfit < 0 ? "bad" : undefined}
+          points={stats.revenue > 0 && prevStats && prevNetProfit != null && prevStats.revenue > 0 ? (netProfit / stats.revenue - prevNetProfit / prevStats.revenue) * 100 : undefined}
+          cmpLabel={cmp?.short} prevText={prevStats && prevNetProfit != null && prevStats.revenue > 0 ? `%${((prevNetProfit / prevStats.revenue) * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}` : undefined} />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -264,6 +275,10 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
         </Button>
         {activeCount > 0 && <Button variant="ghost" size="sm" onClick={clearFilters}><X className="size-4" /> Temizle</Button>}
         <Button variant={showChart ? "secondary" : "outline"} size="sm" onClick={() => setShowChart((s) => !s)}><BarChart3 className="size-4" /> Grafikte Gör</Button>
+        <Button variant={deductShip ? "secondary" : "outline"} size="sm" onClick={toggleDeductShip} aria-pressed={deductShip}
+          title="Yalnız gösterim: Ücretsiz Kargo siparişlerinde sitenin kargo ücreti tutar ve kârdan düşülür (siparişler değişmez).">
+          <Truck className="size-4" /> Kargo Fiyatlarını Düş{deductShip && <span className="ml-0.5 rounded bg-emerald-600 px-1 text-[10px] font-semibold text-white">AÇIK</span>}
+        </Button>
         <Button size="sm" onClick={syncNow} disabled={syncing}>{syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Şimdi Senkronla</Button>
         <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
       </div>
@@ -357,7 +372,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
               const ch = o.channelId ? chMap.get(o.channelId) : undefined;
               const mp = isMp(o.source);
               const woo = o.source === "woocommerce";
-              const profit = o.profitTotal != null ? parseFloat(o.profitTotal) : null;
+              const shipCut = deductShip && o.freeShipping && o.freeShippingCost != null ? parseFloat(o.freeShippingCost) || 0 : 0;
+              const profit = o.profitTotal != null ? parseFloat(o.profitTotal) - shipCut : null;
               return (
                 <tr key={o.id} className={`border-t ${selected.has(o.id) ? "bg-primary/5" : ""}`}>
                   <td className="px-3 py-1.5">
@@ -382,7 +398,9 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                   </td>
                   <td className="px-3 py-1.5"><Badge variant={st.variant}>{st.label}</Badge></td>
                   <td className="px-3 py-1.5 text-right tabular-nums">
-                    <div>{fmtMoney(o.totalAmount, o.currency)}</div>
+                    {shipCut > 0
+                      ? <div title={`Gösterimde kargo düşüldü: ${fmtMoney(o.totalAmount, o.currency)} − ${fmtMoney(shipCut, o.currency)}`}>{fmtMoney((parseFloat(o.totalAmount ?? "0") || 0) - shipCut, o.currency)}</div>
+                      : <div>{fmtMoney(o.totalAmount, o.currency)}</div>}
                     {o.freeShipping && (
                       <Badge variant="outline" className="mt-0.5 gap-1 border-emerald-200 bg-emerald-50 px-1.5 py-0 text-[10px] font-medium text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300"
                         title={o.freeShipping === "item" ? "Siparişte ücretsiz kargolu ürün var — kargo ücretsiz" : "Sitenin ücretsiz kargo barajı aşıldı — kargo ücretsiz"}>

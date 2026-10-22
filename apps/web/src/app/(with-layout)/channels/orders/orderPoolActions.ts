@@ -48,9 +48,9 @@ export async function listOrdersAction(
 }
 
 /** Özet kartları — adet + ciro/maliyet/kâr (iptal/iade hariç). */
-export async function orderStatsAction(filters: OrderGridFilters = {}, search = ""): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number }> {
+export async function orderStatsAction(filters: OrderGridFilters = {}, search = ""): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number; freeShipCost: number; freeShipCostProfit: number }> {
   const tid = await currentTenantId();
-  if (!tid) return { count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0 };
+  if (!tid) return { count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0, freeShipCost: 0, freeShipCostProfit: 0 };
   return orderAggregates(tid, toFilters(filters, search));
 }
 
