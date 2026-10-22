@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
 WC requires at least: 7.0
-Stable tag: 0.62.2
+Stable tag: 0.62.3
 License: GPLv2 or later
 
 Velocity SaaS companion eklentisi â niÅ WooCommerce maÄazalarÄ±nÄ± uzaktan yÃ¶netir.
@@ -27,6 +27,9 @@ YakÄ±nda: TÃ¼rk checkout (TC/vergi, Ä°l/Ä°lÃ§e/Mahalle, sÃ¶zleÅme
 (adet-paketi, hediye, min adet), tam AI site kurulum yapÄ±landÄ±rmasÄ±.
 
 == Changelog ==
+
+= 0.62.3 =
+* Tahmini teslimat satırı ([velocity_teslimat] ve otomatik satır) ücretsiz kargolu üründe "Ücretsiz Kargo" etiketini de gösterir (rozet zaten basıldıysa tekrarlamaz; Elementor şablonlarında da çalışır).
 
 = 0.62.2 =
 * Sepet hash'ine ücretsiz kargo durumu + eklenti sürümü katıldı: tarayıcıda önbelleklenmiş yan sepet/çubuk ("X TL kaldı") sayfa yenilenince geri gelmez.

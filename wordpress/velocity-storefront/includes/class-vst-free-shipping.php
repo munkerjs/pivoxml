@@ -16,6 +16,14 @@ class VST_Free_Shipping {
 
 	const META = '_vst_free_shipping';
 
+	/** Bu istekte rozeti basılmış ürün id'leri (teslimat satırı aynı bilgiyi ikinci kez yazmasın). */
+	private static $badged = array();
+
+	/** Rozet bu ürün için zaten basıldı mı? */
+	public static function badged( $product_id ) {
+		return isset( self::$badged[ (int) $product_id ] );
+	}
+
 	public static function hooks() {
 		// Tema/diğer eklentilerin oranları belirlemesinden SONRA (velocity-theme 100'de ücretsiz-varsa-yalnız-ücretsiz uygular).
 		add_filter( 'woocommerce_package_rates', array( __CLASS__, 'zero_rates' ), 200, 2 );
@@ -124,5 +132,6 @@ class VST_Free_Shipping {
 		echo '<div class="vst-free-shipping-badge" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#e8f7ee;color:#137a3c;font-size:13px;font-weight:600;line-height:1.4">'
 			. '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>'
 			. esc_html__( 'Ücretsiz Kargo', 'velocity-storefront' ) . '</div>';
+		self::$badged[ $product->get_id() ] = true;
 	}
 }

@@ -70,7 +70,14 @@ class VST_Delivery {
 
 		$svg = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
 			. '<path d="M3 6h11v9H3zM14 9h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17.5" cy="18" r="1.6"/></svg>';
-		return '<div class="vst-teslimat">' . $svg . '<span>' . esc_html( $text ) . '</span></div>';
+		// Ücretsiz kargolu üründe satıra "· Ücretsiz Kargo" eklenir (modül açıksa = sepette gerçekten 0). Rozet aynı ürün
+		// için zaten basıldıysa (ürün özeti kancası) tekrar yazılmaz; Elementor şablonunda kanca çalışmaz → kısa kod söyler.
+		$free = '';
+		if ( class_exists( 'VST_Free_Shipping' ) && class_exists( 'VST_Modules' ) && VST_Modules::on( 'free_shipping' )
+			&& VST_Free_Shipping::is_free( $product ) && ! VST_Free_Shipping::badged( $product->get_id() ) ) {
+			$free = '<span class="vst-teslimat-free">' . esc_html__( 'Ücretsiz Kargo', 'velocity-storefront' ) . '</span>';
+		}
+		return '<div class="vst-teslimat">' . $svg . '<span>' . esc_html( $text ) . '</span>' . $free . '</div>';
 	}
 
 	/** Shortcode: [velocity_teslimat id="123"] — id verilmezse geçerli/queried ürün. */
@@ -110,7 +117,8 @@ class VST_Delivery {
 		}
 		$css = '.vst-teslimat{display:flex;align-items:center;gap:8px;margin:12px 0;padding:9px 12px;border:1px solid #e5e7eb;'
 			. 'border-radius:10px;background:#f8fafc;font-size:13.5px;font-weight:600;color:#0f766e;line-height:1.3}'
-			. '.vst-teslimat svg{flex:0 0 auto;color:#0f766e}';
+			. '.vst-teslimat svg{flex:0 0 auto;color:#0f766e}'
+			. '.vst-teslimat-free{margin-left:auto;padding:2px 9px;border-radius:999px;background:#e8f7ee;color:#137a3c;font-size:12.5px;white-space:nowrap}';
 		wp_register_style( 'vst-teslimat', false, array(), VST_VERSION );
 		wp_enqueue_style( 'vst-teslimat' );
 		wp_add_inline_style( 'vst-teslimat', $css );
