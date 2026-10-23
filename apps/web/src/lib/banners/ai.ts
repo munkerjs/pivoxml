@@ -10,6 +10,7 @@ import { generateText, extractJson } from "../ai/generate";
 import { stripHtml } from "../siteFeeds/xml";
 import { loadImageBytes, saveStudioFile } from "../imageStudio/io";
 import { safeFetch } from "../safeFetch";
+import { billedPrice } from "../ai/imagePricingServer";
 import {
   BANNER_MODELS, FEATURE_ICONS, MAX_PRODUCTS, MAX_VARIANTS, bannerRatio, buildBannerPrompt, sanitizeBannerSettings, sanitizeCopy, clampSide, effectiveStyles,
   type BannerCopy, type BannerSettings,
@@ -133,6 +134,7 @@ export async function generateBanners(tid: string, userId: string | null, input:
   const styles = input.styleIds?.length ? all.filter((x) => input.styleIds!.includes(x.id)) : all;
   if (!styles.length) throw new Error("Üretilecek tasarım dili seçilmedi.");
   const total = styles.length * count;
+  const billed = await billedPrice(model.id, model.priceUsd); // müşteriye gösterilen (yönetim fiyatı)
 
   const keys = await getImageProviderKeysForTenant(tid);
   if (!keys.fal) throw new Error("fal.ai anahtarı tanımlı değil — Entegrasyonlar > AI Ürün Görselleri.");
@@ -175,12 +177,12 @@ export async function generateBanners(tid: string, userId: string | null, input:
       const job = jobs[next++];
       try {
         const raw = await falBanner(keys.fal!, model.endpoint, job.body);
-        await logAiUsage({ tenantId: tid, userId, feature: "banner", provider: "fal", modelId: model.id, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: model.priceUsd * 1_000_000 }).catch(() => {});
+        await logAiUsage({ tenantId: tid, userId, feature: "banner", provider: "fal", modelId: model.id, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: model.priceUsd * 1_000_000, billedUsd: billed }).catch(() => {});
         const out = await toExact(raw, width, height, template.format, template.quality);
         const url = await saveStudioFile(tid, out.data, out.ext);
         banners.push(await insertBanner(tid, {
           templateId: input.templateId, mscIds: usedProducts.map((p) => p.id), copy: { ...copy, styleName: job.style || undefined } as unknown as Record<string, unknown>,
-          direction: input.direction ?? null, prompt: job.prompt, url, width, height, model: model.label, costUsd: model.priceUsd,
+          direction: input.direction ?? null, prompt: job.prompt, url, width, height, model: model.label, costUsd: billed,
         }));
       } catch (e) {
         await logAiUsage({ tenantId: tid, userId, feature: "banner", status: "error", provider: "fal", modelId: model.id, inputTokens: 0, outputTokens: 0, inputUsdPer1m: 0, outputUsdPer1m: 0 }).catch(() => {});
@@ -188,5 +190,5 @@ export async function generateBanners(tid: string, userId: string | null, input:
       }
     }
   }));
-  return { banners, errors: [...new Set(errors)], costUsd: banners.length * model.priceUsd, prompt: jobs[0]?.prompt ?? "" };
+  return { banners, errors: [...new Set(errors)], costUsd: banners.length * billed, prompt: jobs[0]?.prompt ?? "" };
 }

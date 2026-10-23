@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { DEFAULT_STUDIO, ENHANCE_OPTIONS, type StudioSettings } from "@/lib/imageStudio/settings";
+import { shownPrice } from "@/lib/ai/imagePricing";
 import { AI_MODELS, AI_TEMPLATES, AI_SET_MODES, DEFAULT_AI_MODEL, MAX_SET, type AiRole, type AiSetMode } from "@/lib/imageStudio/aiCatalog";
 import { uploadMscImages } from "../actions";
 import {
@@ -121,6 +122,9 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
 
   const up = (p: Partial<StudioSettings>) => { setS((x) => ({ ...x, ...p })); setResults({}); };
   const model = AI_MODELS.find((m) => m.id === modelId) ?? AI_MODELS[0];
+  // Müşteriye gösterilen fiyat (yönetim belirler; yoksa gerçek maliyet).
+  const price = (id: string, cost: number) => shownPrice(id, cost, ctx?.prices);
+  const modelPrice = price(model.id, model.priceUsd);
   const keyOk = model.provider === "fal" ? !!ctx?.falKeySet : !!ctx?.ideogramKeySet;
   const templates = AI_TEMPLATES.filter((t) => (role === "main" ? t.role === "main" : t.role === "alt"));
   React.useEffect(() => { setTplId(role === "main" ? "white" : (cur) => cur); }, [role]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,7 +182,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
         return;
       }
       const r = await studioGenerateAi(mscId, { sourceUrl: images[sel], role, templateId: role === "main" ? "white" : tplId, modelId, userPrompt: prompt, referenceUrl: refUrl, settings: s });
-      if (r.ok && r.url && r.stats && r.historyId) { setAiRes({ ...r.stats, url: r.url, historyId: r.historyId, ai: { model: r.model ?? model.label, costUsd: r.costUsd ?? model.priceUsd } }); reload(); }
+      if (r.ok && r.url && r.stats && r.historyId) { setAiRes({ ...r.stats, url: r.url, historyId: r.historyId, ai: { model: r.model ?? model.label, costUsd: r.costUsd ?? modelPrice } }); reload(); }
       else setAiRes({ error: r.error ?? "Üretilemedi" });
     } catch { setAiRes({ error: "Üretilemedi — bağlantı hatası." }); }
     finally { setBusy(null); }
@@ -342,7 +346,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                 </ol>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Button size="sm" variant="ghost" className="h-7" onClick={addShot}><ImagePlus className="size-3.5" /> Görsel ekle</Button>
-                  <Button size="sm" onClick={producePlan} disabled={working || !planSel.some(Boolean) || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Seçilenlerle üret ({planSel.filter(Boolean).length} görsel, ~${(planAiCount * model.priceUsd).toFixed(3)})</Button>
+                  <Button size="sm" onClick={producePlan} disabled={working || !planSel.some(Boolean) || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Seçilenlerle üret ({planSel.filter(Boolean).length} görsel, ~${(planAiCount * modelPrice).toFixed(3)})</Button>
                 </div>
               </div>
             )}
@@ -481,7 +485,7 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">Netleştir</label>
                   <select className={cn(ctl, "w-full")} value={s.enhance} onChange={(e) => up({ enhance: e.target.value as StudioSettings["enhance"] })}>
-                    {ENHANCE_OPTIONS.map((o) => <option key={o.id} value={o.id} disabled={o.ai && !ctx?.falKeySet}>{o.label}{o.ai ? ` (~$${o.priceUsd.toFixed(2)})` : ""}{o.ai && !ctx?.falKeySet ? " — fal.ai anahtarı yok" : ""}</option>)}
+                    {ENHANCE_OPTIONS.map((o) => <option key={o.id} value={o.id} disabled={o.ai && !ctx?.falKeySet}>{o.label}{o.ai ? ` (~$${price(o.id, o.priceUsd).toFixed(2)})` : ""}{o.ai && !ctx?.falKeySet ? " — fal.ai anahtarı yok" : ""}</option>)}
                   </select>
                   <p className="text-[11px] text-muted-foreground">{s.enhance === "none" ? "Bulanık/küçük kaynaklarda açın." : s.enhance === "local" ? "Hafif keskinlik + kontrast; ücretsiz." : "Görsele sadık AI büyütme/netleştirme (yazı ve logo uydurmaz); sonra beyaz zemine oturtulur."}</p>
                 </div>
@@ -603,12 +607,12 @@ export function ImageStudioModal({ mscId, images, startIndex = 0, onApply, onClo
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">Model</label>
                   <select className={cn(ctl, "w-full")} value={modelId} onChange={(e) => setModelId(e.target.value)}>
-                    {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · ~${m.priceUsd.toFixed(3)}</option>)}
+                    {AI_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} · ~${price(m.id, m.priceUsd).toFixed(3)}</option>)}
                   </select>
                   <p className="text-[11px] text-muted-foreground">{model.note}.{!keyOk && <> <span className="text-amber-700">{model.provider === "fal" ? "fal.ai" : "Ideogram"} anahtarı yok —</span> <Link href="/tools/ai" className="underline">Entegrasyonlar</Link>.</>}</p>
                 </div>
                 <div className="border-t pt-3">
-                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `En fazla ${n} görsel oluştur` : "Oluştur"} ({n > 1 ? "en fazla " : ""}~${(model.priceUsd * (n > 1 ? aiSlots : 1)).toFixed(3)})</Button>
+                  <Button className="w-full" onClick={generate} disabled={working || !keyOk}>{busy === "ai" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {n > 1 ? `En fazla ${n} görsel oluştur` : "Oluştur"} ({n > 1 ? "en fazla " : ""}~${(modelPrice * (n > 1 ? aiSlots : 1)).toFixed(3)})</Button>
                   <p className="mt-1.5 text-center text-[10px] text-muted-foreground">Ürünün seçili fotoğrafından üretilir; logo/yazı korunmaya çalışılır — sonucu kontrol edin.</p>
                 </div>
               </>

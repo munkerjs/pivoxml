@@ -65,6 +65,8 @@ export interface LogAiUsageInput {
   modelId: string;
   inputTokens: number;
   outputTokens: number;
+  /** Müşteriye gösterilen tutar (görsel modellerde yönetim fiyatı). Verilmezse müşteri ekranı gerçek maliyeti gösterir. */
+  billedUsd?: number | null;
   /** Fiyat (USD / 1M token) biliniyorsa doğrudan; yoksa katalogdan (ai_models) bulunur. */
   inputUsdPer1m?: number; outputUsdPer1m?: number;
 }
@@ -82,6 +84,7 @@ export async function logAiUsage(input: LogAiUsageInput, db: Database = getDb())
     provider: input.provider, modelId: input.modelId,
     inputTokens: input.inputTokens, outputTokens: input.outputTokens,
     costUsd: cost.toFixed(6),
+    billedUsd: input.billedUsd != null && Number.isFinite(input.billedUsd) ? input.billedUsd.toFixed(6) : null,
   });
 }
 
@@ -238,20 +241,20 @@ export async function tenantAiUsageReport(tenantId: string, q: { days: number; f
   const num = (v: unknown) => Number(v ?? 0) || 0;
   const agg = sql`count(*)::int requests, count(*) filter (where l.status <> 'ok')::int errors,
     coalesce(sum(l.input_tokens), 0)::bigint input_tokens, coalesce(sum(l.output_tokens), 0)::bigint output_tokens,
-    coalesce(sum(l.cost_usd), 0)::float8 cost_usd, max(l.created_at) last_at`;
+    coalesce(sum(coalesce(l.billed_usd, l.cost_usd)), 0)::float8 cost_usd, max(l.created_at) last_at`;
   const group = (r: Record<string, unknown>, key: string): TenantAiUsageGroup => ({
     key, requests: num(r.requests), errors: num(r.errors), inputTokens: num(r.input_tokens), outputTokens: num(r.output_tokens),
     costUsd: num(r.cost_usd), lastAt: r.last_at ? new Date(r.last_at as string).toISOString() : null,
   });
 
   const [t] = rows<Record<string, unknown>>(await db.execute(sql`select ${agg},
-      (select coalesce(sum(cost_usd), 0)::float8 from ai_usage_logs l where ${filt} and l.created_at >= ${prevSince} and l.created_at < ${since}) prev_cost,
+      (select coalesce(sum(coalesce(l.billed_usd, l.cost_usd)), 0)::float8 from ai_usage_logs l where ${filt} and l.created_at >= ${prevSince} and l.created_at < ${since}) prev_cost,
       (select count(*)::int from ai_usage_logs l where ${filt} and l.created_at >= ${prevSince} and l.created_at < ${since}) prev_req
     from ai_usage_logs l where ${filt} and l.created_at >= ${since}`));
   const span = days || 30;
   const daily = rows<Record<string, unknown>>(await db.execute(sql`
     with d as (select generate_series((now() at time zone 'Europe/Istanbul')::date - ${Math.min(span, 90) - 1}::int, (now() at time zone 'Europe/Istanbul')::date, interval '1 day')::date dd)
-    select to_char(d.dd, 'YYYY-MM-DD') as day, coalesce(sum(l.cost_usd), 0)::float8 as cost, count(l.id)::int req, coalesce(sum(l.input_tokens + l.output_tokens), 0)::bigint tok
+    select to_char(d.dd, 'YYYY-MM-DD') as day, coalesce(sum(coalesce(l.billed_usd, l.cost_usd)), 0)::float8 as cost, count(l.id)::int req, coalesce(sum(l.input_tokens + l.output_tokens), 0)::bigint tok
     from d left join ai_usage_logs l on (l.created_at at time zone 'Europe/Istanbul')::date = d.dd and ${filt}
       and l.created_at >= now() - make_interval(days => ${Math.min(span, 90) + 1})
     group by d.dd order by d.dd`)).map((r) => ({ day: String(r.day), costUsd: num(r.cost), requests: num(r.req), tokens: num(r.tok) }));
@@ -263,7 +266,7 @@ export async function tenantAiUsageReport(tenantId: string, q: { days: number; f
     from ai_usage_logs l left join users u on u.id = l.user_id where ${filt} and l.created_at >= ${since} group by 1 order by cost_usd desc, requests desc`)).map((r) => group(r, String(r.k)));
   const pageSize = Math.min(200, Math.max(10, q.pageSize ?? 50)), page = Math.max(0, q.page ?? 0);
   const logs = rows<Record<string, unknown>>(await db.execute(sql`select l.id, l.created_at, u.email, l.feature, l.status, l.provider, l.model_id,
-      l.input_tokens, l.output_tokens, l.cost_usd::float8 cost
+      l.input_tokens, l.output_tokens, coalesce(l.billed_usd, l.cost_usd)::float8 cost
     from ai_usage_logs l left join users u on u.id = l.user_id where ${filt} and l.created_at >= ${since}
     order by l.created_at desc limit ${pageSize} offset ${page * pageSize}`)).map((r) => ({
       id: String(r.id), createdAt: new Date(r.created_at as string).toISOString(), email: (r.email as string) ?? null, feature: (r.feature as string) || null,
@@ -279,4 +282,12 @@ export async function listTenantAiUsers(tenantId: string, db: Database = getDb()
   const r = await db.execute(sql`select distinct u.id::text id, u.email from ai_usage_logs l join users u on u.id = l.user_id where l.tenant_id = ${tenantId}::uuid order by u.email`);
   const list = ((r as { rows?: { id: string; email: string }[] }).rows ?? (r as unknown as { id: string; email: string }[]));
   return list.map((x) => ({ id: String(x.id), email: String(x.email) }));
+}
+
+/** Yönetim: görsel üretimde gerçek maliyet vs müşteriye faturalanan (son N gün, başarılı istekler). */
+export async function imageBillingSummary(days = 30, db: Database = getDb()): Promise<{ requests: number; costUsd: number; billedUsd: number }> {
+  const rows = await db.execute(sql`select count(*)::int n, coalesce(sum(cost_usd), 0)::float8 cost, coalesce(sum(coalesce(billed_usd, cost_usd)), 0)::float8 billed
+    from ai_usage_logs where status = 'ok' and feature in ('product_image', 'product_image_enhance', 'banner') and created_at >= now() - make_interval(days => ${days})`);
+  const r = rows[0] as { n?: number; cost?: number; billed?: number } | undefined;
+  return { requests: Number(r?.n ?? 0), costUsd: Number(r?.cost ?? 0), billedUsd: Number(r?.billed ?? 0) };
 }

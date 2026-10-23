@@ -1,4 +1,6 @@
 "use server";
+import { getImagePriceMap } from "@/lib/ai/imagePricingServer";
+import type { ImagePriceMap } from "@/lib/ai/imagePricing";
 // Görsel Stüdyosu (AI'sız standartlaştırma) sunucu aksiyonları: tek görsel işleme + geçmiş galeri + varsayılanlar +
 // arka plan toplu iş (worker image-studio-runs).
 import { unlink } from "node:fs/promises";
@@ -30,19 +32,21 @@ export interface StudioContext {
   packaging: Packaging | null;
   /** Ad/karttan algılanan ölçü ve özellikler (ölçü/özellik etiketi görsellerine ön dolgu). */
   dims: Dimensions | null; specs: string[];
+  /** Müşteriye gösterilen model fiyatları (yönetim belirler; yoksa gerçek maliyet). */
+  prices: ImagePriceMap;
 }
 
 export async function getStudioContext(mscId: string): Promise<StudioContext> {
   const tid = await currentTenantId();
-  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, history: [], hasDimensions: false, packaging: null, dims: null, specs: [] };
+  const empty = { defaults: sanitizeStudio(null), falKeySet: false, ideogramKeySet: false, history: [], hasDimensions: false, packaging: null, dims: null, specs: [], prices: {} };
   if (!tid || !UUID.test(mscId)) return { ok: false, error: "Oturum yok.", ...empty };
-  const [card, defs, ai, history] = await Promise.all([getMasterStockCard(tid, mscId), getStudioDefaults(tid), getTenantAiSettings(tid), listStudioImages(tid, mscId)]);
+  const [card, defs, ai, history, prices] = await Promise.all([getMasterStockCard(tid, mscId), getStudioDefaults(tid), getTenantAiSettings(tid), listStudioImages(tid, mscId), getImagePriceMap()]);
   if (!card) return { ok: false, error: "Ürün bulunamadı.", ...empty };
   return {
     ok: true, defaults: sanitizeStudio(defs as Partial<StudioSettings>), falKeySet: ai.falKeySet, ideogramKeySet: ai.ideogramKeySet, history,
     hasDimensions: [card.en, card.boy, card.yukseklik].some((v) => Number(v) > 0),
     packaging: detectPackaging(card.name ?? "", card.orderIncrement),
-    dims: detectDimensions(card.name ?? "", card), specs: detectSpecs(card.name ?? "", card.weight),
+    dims: detectDimensions(card.name ?? "", card), specs: detectSpecs(card.name ?? "", card.weight), prices,
   };
 }
 
@@ -243,11 +247,11 @@ export async function saveStudioDefaultsAction(settings: Partial<StudioSettings>
   return { ok: true };
 }
 
-export async function getStudioDefaultsAction(): Promise<{ defaults: StudioSettings; falKeySet: boolean }> {
+export async function getStudioDefaultsAction(): Promise<{ defaults: StudioSettings; falKeySet: boolean; prices: ImagePriceMap }> {
   const tid = await currentTenantId();
-  if (!tid) return { defaults: sanitizeStudio(null), falKeySet: false };
-  const [d, ai] = await Promise.all([getStudioDefaults(tid), getTenantAiSettings(tid)]);
-  return { defaults: sanitizeStudio(d as Partial<StudioSettings>), falKeySet: ai.falKeySet };
+  if (!tid) return { defaults: sanitizeStudio(null), falKeySet: false, prices: {} };
+  const [d, ai, prices] = await Promise.all([getStudioDefaults(tid), getTenantAiSettings(tid), getImagePriceMap()]);
+  return { defaults: sanitizeStudio(d as Partial<StudioSettings>), falKeySet: ai.falKeySet, prices };
 }
 
 // ── Toplu (worker) ─────────────────────────────────────────────────────────────

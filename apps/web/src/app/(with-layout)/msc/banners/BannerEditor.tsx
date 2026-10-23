@@ -18,6 +18,7 @@ import {
   type BannerComponents, type BannerCopy, type BannerSettings, type BannerStyle,
 } from "@/lib/banners/catalog";
 import { uploadMscImages } from "../actions";
+import { shownPrice, type ImagePriceMap } from "@/lib/ai/imagePricing";
 import { MscPickerModal, type PickedMsc } from "../MscPickerModal";
 import {
   saveTemplateAction, extractStyleAction, searchBannerProducts, writeCopyAction, generateBannerAction, deleteBannerAction, type BannerSiteOption,
@@ -44,8 +45,8 @@ const fmtDate = (s: string) => new Date(s).toLocaleString("tr-TR", { day: "2-dig
 
 type PickedProduct = Pick<ProductSearchHit, "id" | "name" | "image" | "brand"> & { sku?: string | null };
 
-export function BannerEditor({ template, sites, initialBanners, falKeySet, initialTab }: {
-  template: BannerTemplateRow; sites: BannerSiteOption[]; initialBanners: BannerRow[]; falKeySet: boolean; initialTab: "uretim" | "galeri" | "ayarlar";
+export function BannerEditor({ template, sites, initialBanners, falKeySet, prices, initialTab }: {
+  template: BannerTemplateRow; sites: BannerSiteOption[]; initialBanners: BannerRow[]; falKeySet: boolean; prices: ImagePriceMap; initialTab: "uretim" | "galeri" | "ayarlar";
 }) {
   const router = useRouter();
   const [tab, setTab] = React.useState<string>(initialTab);
@@ -66,7 +67,7 @@ export function BannerEditor({ template, sites, initialBanners, falKeySet, initi
         <TabsTrigger value="ayarlar">Şablon Ayarları</TabsTrigger>
       </TabsList>
       <TabsContent value="uretim" className="pt-4">
-        <ProduceTab templateId={template.id} saved={saved} falKeySet={falKeySet} prefill={prefill} onPrefillUsed={() => setPrefill(null)}
+        <ProduceTab templateId={template.id} saved={saved} falKeySet={falKeySet} prices={prices} prefill={prefill} onPrefillUsed={() => setPrefill(null)}
           onGenerated={(rows) => setBanners((b) => [...rows, ...b])} onOpenSettings={() => changeTab("ayarlar")} />
       </TabsContent>
       <TabsContent value="galeri" className="pt-4">
@@ -82,8 +83,8 @@ export function BannerEditor({ template, sites, initialBanners, falKeySet, initi
 
 /* ——————————————————————————— Üretim ——————————————————————————— */
 
-function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGenerated, onOpenSettings }: {
-  templateId: string; saved: { width: number; height: number; settings: BannerSettings }; falKeySet: boolean;
+function ProduceTab({ templateId, saved, falKeySet, prices, prefill, onPrefillUsed, onGenerated, onOpenSettings }: {
+  templateId: string; saved: { width: number; height: number; settings: BannerSettings }; falKeySet: boolean; prices: ImagePriceMap;
   prefill: BannerRow | null; onPrefillUsed: () => void; onGenerated: (rows: BannerRow[]) => void; onOpenSettings: () => void;
 }) {
   const s = saved.settings, comp = s.components;
@@ -149,6 +150,7 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
   };
 
   const model = BANNER_MODELS.find((m) => m.id === modelId) ?? BANNER_MODELS[0];
+  const unit = shownPrice(model.id, model.priceUsd, prices); // müşteriye gösterilen banner başı fiyat
   const hasText = (comp.eyebrow && copy.eyebrow) || (comp.title && copy.title) || (comp.titleAccent && copy.titleAccent) || (comp.subtitle && copy.subtitle);
   const generate = async () => {
     setGenerating(true);
@@ -286,7 +288,7 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
             <div className="space-y-1.5">
               <Label>Model</Label>
               <select className={sel} value={modelId} onChange={(e) => setModelId(e.target.value)}>
-                {BANNER_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} — {fmtUsd(m.priceUsd)}/banner</option>)}
+                {BANNER_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label} — {fmtUsd(shownPrice(m.id, m.priceUsd, prices))}/banner</option>)}
               </select>
               <p className="text-xs text-muted-foreground">{model.note}</p>
             </div>
@@ -301,7 +303,7 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
             <Button onClick={generate} disabled={generating || !falKeySet || (!products.length && !hasText) || nStyles === 0}>
               {generating ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} {generating ? "Üretiliyor… (30–90 sn)" : `Banner Üret (${count * nStyles})`}
             </Button>
-            <span className="text-sm text-muted-foreground">Tahmini maliyet: <strong className="text-foreground">{fmtUsd(model.priceUsd * count * nStyles)}</strong>{separate && nStyles > 1 ? ` (${nStyles} dil × ${count})` : ""}</span>
+            <span className="text-sm text-muted-foreground">Tahmini maliyet: <strong className="text-foreground">{fmtUsd(unit * count * nStyles)}</strong>{separate && nStyles > 1 ? ` (${nStyles} dil × ${count})` : ""}</span>
           </div>
         </Section>
       </div>

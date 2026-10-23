@@ -140,9 +140,11 @@ export function MscPickerModal({ open, onClose, initial, max, onApply, title = "
                       <button key={r.id} type="button" onClick={() => toggle(r)}
                         className={`relative flex flex-col overflow-hidden rounded-lg border text-left text-xs transition ${on ? "border-primary ring-2 ring-primary/40" : "hover:border-foreground/30"}`}>
                         <span className={`absolute left-1.5 top-1.5 z-10 flex size-5 items-center justify-center rounded border ${on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40 bg-background/90"}`}>{on && <Check className="size-3.5" />}</span>
-                        <span className="flex aspect-square items-center justify-center bg-white">
+                        {/* Kare kutu: görsel boyutu ne olursa olsun kutuya ortalanıp sığdırılır (kartlar eşit hizalı). */}
+                        <span className="relative block aspect-square w-full shrink-0 overflow-hidden bg-white">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          {img ? <img src={img} alt="" className="size-full object-contain p-1.5" loading="lazy" /> : <ImageIcon className="size-6 text-muted-foreground" />}
+                          {img ? <img src={img} alt="" className="absolute inset-0 h-full w-full object-contain p-2" loading="lazy" />
+                            : <span className="absolute inset-0 flex items-center justify-center"><ImageIcon className="size-6 text-muted-foreground" /></span>}
                         </span>
                         <span className="space-y-0.5 border-t p-2">
                           <span className="line-clamp-2 font-medium leading-snug">{r.name}</span>

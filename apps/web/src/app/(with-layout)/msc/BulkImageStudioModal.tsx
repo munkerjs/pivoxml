@@ -11,6 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { DEFAULT_STUDIO, ENHANCE_OPTIONS, type StudioSettings } from "@/lib/imageStudio/settings";
 import type { ImageStudioProgress } from "@/lib/imageStudio/queue";
+import { shownPrice, type ImagePriceMap } from "@/lib/ai/imagePricing";
 import { getStudioDefaultsAction, startImageStudioBulk, getImageStudioProgress, cancelImageStudio } from "./studioActions";
 
 const ctl = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -20,13 +21,14 @@ const mb = (n: number) => `${(n / 1024 / 1024).toLocaleString("tr-TR", { maximum
 export function BulkImageStudioModal({ ids, onClose, onDone }: { ids: string[]; onClose: () => void; onDone: () => void }) {
   const [s, setS] = React.useState<StudioSettings>(DEFAULT_STUDIO);
   const [falKeySet, setFalKeySet] = React.useState(false);
+  const [prices, setPrices] = React.useState<ImagePriceMap>({});
   const [scope, setScope] = React.useState<"main" | "all">("main");
   const [prog, setProg] = React.useState<ImageStudioProgress | null>(null);
   const [starting, setStarting] = React.useState(false);
   const running = prog?.state === "queued" || prog?.state === "running";
 
   React.useEffect(() => {
-    getStudioDefaultsAction().then((r) => { setS(r.defaults); setFalKeySet(r.falKeySet); }).catch(() => {});
+    getStudioDefaultsAction().then((r) => { setS(r.defaults); setFalKeySet(r.falKeySet); setPrices(r.prices ?? {}); }).catch(() => {});
     getImageStudioProgress().then((p) => { if (p && (p.state === "queued" || p.state === "running")) setProg(p); }).catch(() => {});
   }, []);
   React.useEffect(() => {
@@ -77,7 +79,7 @@ export function BulkImageStudioModal({ ids, onClose, onDone }: { ids: string[]; 
                 <select className={cn(ctl, "w-full")} value={s.format} onChange={(e) => up({ format: e.target.value as StudioSettings["format"] })}><option value="webp">WebP</option><option value="jpeg">JPEG</option></select></label>
               <label className="space-y-1 sm:col-span-2"><span className="text-xs font-medium text-muted-foreground">Netleştir</span>
                 <select className={cn(ctl, "w-full")} value={s.enhance} onChange={(e) => up({ enhance: e.target.value as StudioSettings["enhance"] })}>
-                  {ENHANCE_OPTIONS.map((o) => <option key={o.id} value={o.id} disabled={o.ai && !falKeySet}>{o.label}{o.ai ? ` (görsel başı ~$${o.priceUsd.toFixed(2)} · ${ids.length} ürün ≈ $${(o.priceUsd * ids.length * (scope === "all" ? 3 : 1)).toFixed(2)})` : ""}</option>)}
+                  {ENHANCE_OPTIONS.map((o) => <option key={o.id} value={o.id} disabled={o.ai && !falKeySet}>{o.label}{o.ai ? ` (görsel başı ~$${shownPrice(o.id, o.priceUsd, prices).toFixed(2)} · ${ids.length} ürün ≈ $${(shownPrice(o.id, o.priceUsd, prices) * ids.length * (scope === "all" ? 3 : 1)).toFixed(2)})` : ""}</option>)}
                 </select></label>
               <label className="space-y-1 sm:col-span-2"><span className="text-xs font-medium text-muted-foreground">Boyutlandırma</span>
                 <select className={cn(ctl, "w-full")} value={s.mode} onChange={(e) => up({ mode: e.target.value as StudioSettings["mode"] })}>

@@ -9,6 +9,7 @@ import { standardizeImage, fitExact, StudioSkip, type StudioResult } from "./pro
 import { sanitizeStudio, type StudioSettings } from "./settings";
 import { loadImageBytes, saveStudioFile, falRemoveBackground } from "./io";
 import { safeFetch } from "../safeFetch";
+import { billedPrice } from "../ai/imagePricingServer";
 
 export interface AiGenerateInput {
   sourceUrl: string; role: AiRole; templateId: string; modelId: string;
@@ -93,8 +94,9 @@ export async function generateAiProductImage(tid: string, userId: string | null,
     await logAiUsage({ tenantId: tid, userId, feature: "product_image", status: "error", provider: model.provider, modelId: model.id, inputTokens: 0, outputTokens: 0, inputUsdPer1m: 0, outputUsdPer1m: 0 }).catch(() => {});
     throw e;
   }
-  // Maliyet: görsel başı fiyat → kullanım loguna (1 "çıktı birimi" × fiyat).
-  await logAiUsage({ tenantId: tid, userId, feature: "product_image", provider: model.provider, modelId: model.id, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: model.priceUsd * 1_000_000 }).catch(() => {});
+  // Maliyet: görsel başı fiyat → kullanım loguna (1 "çıktı birimi" × fiyat). Müşteriye yönetim fiyatı (billed) gösterilir.
+  const billed = await billedPrice(model.id, model.priceUsd);
+  await logAiUsage({ tenantId: tid, userId, feature: "product_image", provider: model.provider, modelId: model.id, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: model.priceUsd * 1_000_000, billedUsd: billed }).catch(() => {});
 
   let result: StudioResult;
   if (input.role === "main") {
@@ -111,9 +113,9 @@ export async function generateAiProductImage(tid: string, userId: string | null,
   const row = await insertStudioImage(tid, {
     mscId: msc.id, kind: "ai", sourceUrl: input.sourceUrl, url, width: result.width, height: result.height, bytes: result.bytesOut,
     settings: { ...s, role: input.role, template: tpl.id, userPrompt: input.userPrompt ?? "", reference: input.referenceUrl ?? null, direction: input.direction ?? null, prompt },
-    provider: model.provider, model: model.id, costUsd: model.priceUsd,
+    provider: model.provider, model: model.id, costUsd: billed,
   });
-  return { url, historyId: row.id, result, costUsd: model.priceUsd, model: model.label, prompt };
+  return { url, historyId: row.id, result, costUsd: billed, model: model.label, prompt };
 }
 
 /** Set planı: N görselin her biri için ayrı odak (İngilizce kısa sahne tarifi). Özellik/senaryo modunda ürün adı +

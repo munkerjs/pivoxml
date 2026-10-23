@@ -7,6 +7,7 @@ import { standardizeImage, proportionalScale, StudioSkip, type StudioSettings, t
 import { loadImageBytes, saveStudioFile, falRemoveBackground, localEnhance, falEnhance } from "./io";
 import { logAiUsage } from "@velocity/db";
 import { ENHANCE_OPTIONS } from "./settings";
+import { billedPrice } from "../ai/imagePricingServer";
 import {
   writeImageStudioProgress, isImageStudioCanceled, clearImageStudioCancel, type ImageStudioJob, type ImageStudioProgress,
 } from "./queue";
@@ -27,7 +28,7 @@ export async function processOne(tid: string, msc: Pick<MscRow, "id" | "category
     if (!key) throw new Error("AI netleştirme için fal.ai anahtarı gerekli (Entegrasyonlar).");
     input = await falEnhance(key, input, enh);
     const price = ENHANCE_OPTIONS.find((o) => o.id === enh)?.priceUsd ?? 0;
-    await logAiUsage({ tenantId: tid, feature: "product_image_enhance", provider: "fal", modelId: enh, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: price * 1_000_000 }).catch(() => {});
+    await logAiUsage({ tenantId: tid, feature: "product_image_enhance", provider: "fal", modelId: enh, inputTokens: 0, outputTokens: 1, inputUsdPer1m: 0, outputUsdPer1m: price * 1_000_000, billedUsd: await billedPrice(enh, price) }).catch(() => {});
   }
   const result = await standardizeImage(input, settings, { scale, removeBg: falKey ? (b) => falRemoveBackground(falKey, b) : undefined });
   const url = await saveStudioFile(tid, result.data, result.ext);

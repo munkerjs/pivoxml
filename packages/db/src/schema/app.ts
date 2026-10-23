@@ -114,6 +114,8 @@ export const aiUsageLogs = pgTable("ai_usage_logs", {
   inputTokens: integer("input_tokens").notNull().default(0),
   outputTokens: integer("output_tokens").notNull().default(0),
   costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  /** Müşteriye gösterilen/faturalanan tutar (görsel modellerde yönetim fiyatı); NULL = cost_usd. */
+  billedUsd: numeric("billed_usd", { precision: 12, scale: 6 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
   createdIdx: index("ai_usage_created_idx").on(t.createdAt),

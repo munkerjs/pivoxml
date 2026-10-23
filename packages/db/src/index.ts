@@ -81,7 +81,7 @@ export {
 export type { TenantListRow, TenantsPageQuery, TenantAdminDetail, TenantMember, TenantUsage, TenantCompany, AssignPackageOptions, PlatformStats } from "./tenantsAdmin";
 export {
   createAiModel, updateAiModel, getAiModel, listAiModels, deleteAiModels,
-  logAiUsage, countAiRequestsThisMonth, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
+  logAiUsage, imageBillingSummary, countAiRequestsThisMonth, getAiTotalCostUsd, listAiUsageRecent, listAiUsagePage, costByModel, costByTenant,
   aiUsageDailyForTenant, aiCostByModelForTenant,
 } from "./ai";
 export { tenantAiUsageReport, listTenantAiUsers } from "./ai";

@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AiModelForm } from "./AiModelForm";
-import { deleteModel } from "./actions";
+import { deleteModel, getImagePricingAdmin } from "./actions";
+import { ImagePricingCard } from "./ImagePricingCard";
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +16,17 @@ export const metadata = { title: "AI Modelleri" };
 
 export default async function AiPage() {
   await requirePlatformAdmin();
-  const models = await listAiModels();
+  const [models, imagePricing] = await Promise.all([listAiModels(), getImagePricingAdmin()]);
 
   return (
     <div>
       <PageHeader title="AI Modelleri" parent="Yönetim" parentHref="/admin" />
       <p className="mb-4 text-sm text-muted-foreground">Kullanılabilir AI modelleri ve 1M token başına ücret politikaları. Maliyet raporu ve istek logları için <Link href="/admin/ai-report" className="text-primary hover:underline">AI Raporu</Link>.</p>
+
+      <Card className="mb-4">
+        <CardHeader><CardTitle>Görsel Üretim Fiyatları</CardTitle></CardHeader>
+        <CardContent><ImagePricingCard initial={imagePricing.prices} summary={imagePricing.summary} /></CardContent>
+      </Card>
 
       <Card className="mb-4">
         <CardHeader><CardTitle>Yeni Model</CardTitle></CardHeader>

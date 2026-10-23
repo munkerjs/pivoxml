@@ -1,8 +1,10 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { createAiModel, updateAiModel, deleteAiModels, listAiUsagePage, getAiTotalCostUsd, costByTenant, costByModel, type AiProviderKind, type AiUsageRow, type AiCostByTenant, type AiCostByModel } from "@velocity/db";
+import { updatePlatformSettings, getPlatformSettings, imageBillingSummary, createAiModel, updateAiModel, deleteAiModels, listAiUsagePage, getAiTotalCostUsd, costByTenant, costByModel, type AiProviderKind, type AiUsageRow, type AiCostByTenant, type AiCostByModel } from "@velocity/db";
 import { requirePlatformAdmin } from "@/lib/adminGuard";
+import { sanitizePriceMap, type ImagePriceMap } from "@/lib/ai/imagePricing";
+import { clearImagePriceCache } from "@/lib/ai/imagePricingServer";
 
 /** Admin: tüm AI isteklerinin sayfalı logu (DataGrid fetcher). */
 export async function fetchAiUsage(q: { pageIndex: number; pageSize: number }, filters: { status?: string; feature?: string }): Promise<{ rows: AiUsageRow[]; total: number }> {
@@ -37,4 +39,21 @@ export async function deleteModel(id: string): Promise<void> {
   await requirePlatformAdmin();
   await deleteAiModels([id]);
   revalidatePath("/admin/ai");
+}
+
+/** Admin: görsel üretim fiyatları (müşteriye gösterilen) + son 30 gün gerçek/faturalanan özeti. */
+export async function getImagePricingAdmin(): Promise<{ prices: ImagePriceMap; summary: { requests: number; costUsd: number; billedUsd: number } }> {
+  await requirePlatformAdmin();
+  const [ps, summary] = await Promise.all([getPlatformSettings(), imageBillingSummary(30)]);
+  return { prices: sanitizePriceMap(ps.imagePricing), summary };
+}
+
+export async function saveImagePricing(prices: ImagePriceMap): Promise<{ ok: boolean; error?: string }> {
+  await requirePlatformAdmin();
+  try {
+    await updatePlatformSettings({ imagePricing: sanitizePriceMap(prices) });
+    clearImagePriceCache();
+    revalidatePath("/admin/ai");
+    return { ok: true };
+  } catch (e) { return { ok: false, error: (e as Error).message.slice(0, 200) }; }
 }

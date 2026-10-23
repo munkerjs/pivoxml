@@ -118,6 +118,8 @@ export const consents = pgTable("consents", {
 export const platformSettings = pgTable("platform_settings", {
   id: uuid("id").primaryKey(),
   siteName: text("site_name").notNull().default("Velocity"),
+  /** Görsel üretim modelleri için müşteriye gösterilen fiyat (model id → USD); yoksa gerçek maliyet. */
+  imagePricing: jsonb("image_pricing").$type<Record<string, number>>().notNull().default({}),
   logoUrl: text("logo_url"),
   contactEmail: text("contact_email"),
   registrationOpen: boolean("registration_open").notNull().default(true),
