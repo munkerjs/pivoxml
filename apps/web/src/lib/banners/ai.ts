@@ -156,7 +156,7 @@ export async function generateBanners(tid: string, userId: string | null, input:
     const imageUrls = [...refUris, ...(logo ? [logo] : []), ...prodUris].slice(0, model.maxRefs);
     if (!imageUrls.length) throw new Error("Referans banner ya da görselli ürün yok — şablona referans ekleyin veya görseli olan ürün seçin.");
     const prompt = buildBannerPrompt({
-      siteName: input.siteName, width, height, settings: st.settings, copy, direction: input.direction?.trim(),
+      siteName: input.siteName, width, height, settings: st.settings, copy, direction: input.direction?.trim(), modelRatios: model.ratios,
       products: usedProducts.map((p) => ({ name: p.name, brand: p.brand })), refCount: refUris.length, hasLogo: !!logo,
     });
     const body: Record<string, unknown> = {

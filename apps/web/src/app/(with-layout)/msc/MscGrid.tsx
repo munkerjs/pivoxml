@@ -7,11 +7,11 @@ import { MscFieldEditModal } from "./MscFieldEditModal";
 import { TempChangesButton } from "./TempChangesModal";
 import { SupplierSuggestionsButton } from "./SupplierSuggestions";
 import { PublishFailuresModal } from "./PublishFailuresModal";
+import { MscFilterPanel, EMPTY, toFilters, type Draft } from "./MscFilterPanel";
 import { SeoCell } from "./SeoCell";
 import { BulkAiFillModal } from "./BulkAiFillModal";
 import { BulkImageStudioModal } from "./BulkImageStudioModal";
 import { BulkPricingRulesPanel } from "./BulkPricingRulesPanel";
-import { parseTrNumber } from "@/lib/trNumber";
 import { ExcelManagedBadge } from "@/components/Common/ExcelManagedBadge";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MscRow, MscFilters, MscFacets } from "@velocity/db";
@@ -21,19 +21,16 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
-import { RangeSlider } from "@/components/ui/RangeSlider";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { fmtPrice, fmtVat, currencySymbol } from "@/lib/feeds/format";
+import { fmtPrice, fmtVat } from "@/lib/feeds/format";
 import { computeMscPricing, applyDiscounts, fmtTRY, type MarginType } from "@/lib/msc/pricing";
 import { applyPricingRules, type PrRule } from "@/lib/msc/pricingRules";
-import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Check, Pencil, Plus, X, Link2, Sparkles, Wand2 } from "lucide-react";
+import { Loader2, Send, RefreshCw, Trash2, Undo2, ArrowDown, ArrowUp, TrendingUp, TrendingDown, ArrowUpDown, Percent, Pencil, Plus, X, Link2, Sparkles, Wand2 } from "lucide-react";
 import { confirmDialog } from "@/lib/confirm";
-import { CategoryFilterField } from "@/components/Common/CategoryTreePicker";
-import { fetchMscCategoryCounts, fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
+import { fetchMscPage, deleteMscs, restoreMscsAction, purgeMscsAction, revertMscsToPoolAction, siteDeleteMscsAction, updateMscMargin, emptyTrashAction, bulkPublishManual, bulkUpdateFromSite, listPublishTargets } from "./actions";
 import { listWooCategories, listWooBrands, listWooTaxClasses, type WooCat, type WooBrand, type WooTaxClassRow } from "../channels/[id]/taxonomyActions";
 
 /** Hiyerarşik kategori etiketi ("Üst › Alt") — toplu yayın kategori açılır menüsü için.
@@ -63,60 +60,8 @@ const rowPricing = (r: MscRow) => computeMscPricing({
   marginType: r.marginType as MarginType, vatRate: num(r.vatRate), extraShipping: num(r.extraShipping),
 });
 
-interface Draft {
-  name: string; supplierId: string; brand: string; noImages: boolean; sku: string; gtin: string; mpn: string; category: string;
-  /** Kategori ağacından seçilen dal ("A>B"). */
-  categoryPath: string;
-  priceMin: string; priceMax: string; vat: string; currency: string; stockMin: string; stockMax: string; unit: string;
-  published: string; sold: string; channelId: string; priceChange: string; priceChangedFrom: string; priceChangedTo: string;
-  hasDiscount: boolean;
-  noSupplierSource: boolean;
-  freeShipping: boolean;
-  // Hazır Filtreler (eksik/boş veri) — offcanvas "Hazır Filtreler" sekmesindeki tek-tık toggle'lar.
-  noBrand: boolean; noUnit: boolean; noVat: boolean; noCategory: boolean; noBarcode: boolean; noSku: boolean; noPrice: boolean; noStock: boolean;
-}
-const EMPTY: Draft = {
-  name: "", supplierId: "", brand: "", noImages: false, sku: "", gtin: "", mpn: "", category: "", categoryPath: "",
-  priceMin: "", priceMax: "", vat: "", currency: "", stockMin: "", stockMax: "", unit: "", published: "", sold: "", channelId: "",
-  priceChange: "", priceChangedFrom: "", priceChangedTo: "", hasDiscount: false, noSupplierSource: false, freeShipping: false,
-  noBrand: false, noUnit: false, noVat: false, noCategory: false, noBarcode: false, noSku: false, noPrice: false, noStock: false,
-};
-function toFilters(d: Draft): MscFilters {
-  const s = (v: string) => (v.trim() === "" ? undefined : v.trim());
-  const n = parseTrNumber;
-  return {
-    name: s(d.name), supplierId: s(d.supplierId), brand: s(d.brand), noImages: d.noImages || undefined,
-    sku: s(d.sku), barcode: s(d.gtin), modelNo: s(d.mpn), category: s(d.category), categoryPath: s(d.categoryPath),
-    priceMin: n(d.priceMin), priceMax: n(d.priceMax), vat: s(d.vat), currency: s(d.currency),
-    stockMin: n(d.stockMin), stockMax: n(d.stockMax), unit: s(d.unit),
-    published: (d.published as "yes" | "no") || undefined, sold: (d.sold as "yes" | "no") || undefined,
-    channelId: s(d.channelId),
-    priceChange: (d.priceChange as "drop" | "rise" | "any") || undefined,
-    priceChangedFrom: s(d.priceChangedFrom), priceChangedTo: s(d.priceChangedTo),
-    hasDiscount: d.hasDiscount || undefined,
-    noSupplierSource: d.noSupplierSource || undefined,
-    freeShipping: d.freeShipping || undefined,
-    noBrand: d.noBrand || undefined, noUnit: d.noUnit || undefined, noVat: d.noVat || undefined,
-    noCategory: d.noCategory || undefined, noBarcode: d.noBarcode || undefined, noSku: d.noSku || undefined,
-    noPrice: d.noPrice || undefined, noStock: d.noStock || undefined,
-  };
-}
-/** Offcanvas "Hazır Filtreler" sekmesi: eksik/boş veriye göre tek-tık daraltma toggle'ları. */
-const PRESETS: { key: keyof Draft; label: string; hint: string }[] = [
-  { key: "noBrand", label: "Markası olmayanlar", hint: "Marka alanı boş" },
-  { key: "noUnit", label: "Birimi girilmemişler", hint: "Stok birimi boş" },
-  { key: "noVat", label: "KDV'si olmayanlar", hint: "KDV oranı 0 / boş" },
-  { key: "noCategory", label: "Kategorisi olmayanlar", hint: "Kategori boş" },
-  { key: "noBarcode", label: "Barkodu olmayanlar", hint: "Barkod (GTIN) boş" },
-  { key: "noSku", label: "Stok kodu olmayanlar", hint: "SKU boş" },
-  { key: "noImages", label: "Görseli olmayanlar", hint: "Hiç görseli yok" },
-  { key: "noPrice", label: "Fiyatı olmayanlar", hint: "Liste fiyatı 0 / boş" },
-  { key: "noStock", label: "Stoğu bitenler", hint: "Stok 0 / negatif" },
-];
-
 const prCtx = (r: MscRow) => ({ sku: r.sku ?? "", category: r.category ?? "", brand: r.brand ?? "", name: r.name });
 // Kanal tipi rozet metni (filtre listesinde site/pazaryeri ayrımı görünsün diye).
-const MP_TYPE_TAG: Record<string, string> = { woocommerce: "Site", smartstore: "Site", trendyol: "Trendyol", hepsiburada: "Hepsiburada", n11: "N11" };
 
 export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSeed }: { initialData?: { rows: MscRow[]; total: number }; baseFilter?: MscFilters; facets: MscFacets; rules?: PrRule[]; shuffleSeed?: string }) {
   // Filtre hafızası: görünüm başına sessionStorage'da tut (ürün detayına girip geri gelince filtre unutulmasın).
@@ -322,16 +267,6 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     } catch { toast.error("İşlem başarısız — bağlantı hatası."); }
     finally { setBulkBusy(false); }
   };
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const opts = (arr: string[]) => arr.map((v) => ({ value: v, label: v }));
-  // Satış fiyatı aralığı: sınırlar hesaplanan KDV dahil satış fiyatından gelir, boş = sınır.
-  const pb = facets.priceBounds ?? { min: 0, max: 0 };
-  const pLo = parseTrNumber(draft.priceMin) ?? pb.min;
-  const pHi = parseTrNumber(draft.priceMax) ?? pb.max;
-  const badNum = (v: string) => v.trim() !== "" && parseTrNumber(v) === undefined;
-  const PRICE_PRESETS: [string, string, string][] = [["0–100 ₺", "", "100"], ["100–250 ₺", "100", "250"], ["250–500 ₺", "250", "500"], ["500–1.000 ₺", "500", "1000"], ["1.000 ₺ +", "1000", ""]];
-  const STOCK_PRESETS: [string, string][] = [["Stokta (1+)", "1"], ["10+", "10"], ["50+", "50"], ["51+ (50'den fazla)", "51"], ["100+", "100"]];
-  const onPriceSlide = ([lo, hi]: [number, number]) => setDraft((d) => ({ ...d, priceMin: lo <= pb.min ? "" : String(lo), priceMax: hi >= pb.max ? "" : String(hi) }));
   /** Verilen draft'ı uygular. Hızlı filtre butonları da buradan geçer → offcanvas, sessionStorage
    *  ve filtre rozeti tek kaynaktan beslenir, birbirinden kopmaz. setDraft asenkron olduğu için
    *  yeni draft parametre olarak alınır (apply() içinde okunsa eski değer kullanılırdı). */
@@ -465,114 +400,7 @@ export function MscGrid({ initialData, baseFilter, facets, rules = [], shuffleSe
     { accessorKey: "updatedAt", header: "Güncellenme", cell: ({ row }) => <span className="text-muted-foreground">{fmtDate(row.original.updatedAt)}</span> },
   ], [sold, rules, exhaustedManual, detailSuffix]);
 
-  const togglePreset = (k: keyof Draft) => setDraft((d) => ({ ...d, [k]: !d[k] }));
-  const filtersSlot = (
-    <Tabs defaultValue="fields" className="w-full">
-      <TabsList className="grid w-full grid-cols-2">
-        <TabsTrigger value="fields">Filtreler</TabsTrigger>
-        <TabsTrigger value="presets">Hazır Filtreler</TabsTrigger>
-      </TabsList>
-      <TabsContent value="fields" className="space-y-3 pt-3">
-      <Field label="Ürün Adı"><Input value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
-      <Field label="Tedarikçi"><SearchSelect value={draft.supplierId} onChange={(v) => set("supplierId", v)} options={facets.suppliers.map((s) => ({ value: s.id, label: s.name }))} /></Field>
-      <Field label="Marka"><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={opts(facets.brands)} /></Field>
-      <Field label="Kategori">
-        <CategoryFilterField text={draft.category} onText={(v) => set("category", v)} placeholder="kategori içinde ara…"
-          path={draft.categoryPath} onPath={(p) => applyDraft({ ...draft, categoryPath: p ?? "", category: p ? "" : draft.category })}
-          load={() => fetchMscCategoryCounts(eff)} />
-      </Field>
-      <Field label="Resimsiz Ürünler"><SearchSelect value={draft.noImages ? "1" : ""} onChange={(v) => set("noImages", v === "1")} options={[{ value: "1", label: "Sadece resimsiz" }]} /></Field>
-      <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-free-shipping-filter" className="cursor-pointer text-sm">Ücretsiz Kargo</Label><Switch id="msc-free-shipping-filter" checked={draft.freeShipping} onCheckedChange={(checked) => set("freeShipping", checked)} /></div>
-      {(pending || sold) && <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label htmlFor="msc-no-supplier-source" className="cursor-pointer text-sm">Tedarikçi kaynağı olmayanlar</Label><Switch id="msc-no-supplier-source" checked={draft.noSupplierSource} onCheckedChange={(checked) => set("noSupplierSource", checked)} /></div>}
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Stok Kodu"><Input value={draft.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
-        <Field label="Barkod (GTIN)"><Input value={draft.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
-      </div>
-      <Field label="MPN / Model No"><Input value={draft.mpn} onChange={(e) => set("mpn", e.target.value)} /></Field>
-      <Field label="Satış Fiyatı Aralığı">
-        <div className="space-y-2">
-          {pb.max > pb.min && (
-            <>
-              <RangeSlider scale="log" min={pb.min} max={pb.max} value={[Math.max(pb.min, Math.min(pLo, pb.max)), Math.max(pb.min, Math.min(pHi, pb.max))]} onChange={onPriceSlide} />
-              <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums"><span>₺{pLo.toLocaleString("tr-TR")}</span><span>₺{pHi.toLocaleString("tr-TR")}</span></div>
-            </>
-          )}
-          <div className="flex items-center gap-2">
-            <Input inputMode="decimal" autoComplete="off" placeholder="en az ₺" aria-invalid={badNum(draft.priceMin) || undefined} value={draft.priceMin} onChange={(e) => set("priceMin", e.target.value)} />
-            <span className="text-muted-foreground">–</span>
-            <Input inputMode="decimal" autoComplete="off" placeholder="en çok ₺" aria-invalid={badNum(draft.priceMax) || undefined} value={draft.priceMax} onChange={(e) => set("priceMax", e.target.value)} />
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {PRICE_PRESETS.map(([label, lo, hi]) => {
-              const on = draft.priceMin === lo && draft.priceMax === hi;
-              return <button key={label} type="button" onClick={() => setDraft((d) => (on ? { ...d, priceMin: "", priceMax: "" } : { ...d, priceMin: lo, priceMax: hi }))}
-                className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[var(--link)] bg-[var(--link)]/10 font-medium" : "hover:bg-muted"}`}>{label}</button>;
-            })}
-          </div>
-          <p className="text-[11px] text-muted-foreground">KDV ve fiyat kuralları dahil, ekrandaki Satış Fiyatı'na göre; sınırlar dahil. “1.500” ya da “1500,50” yazabilirsiniz.</p>
-        </div>
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="KDV Oranı"><SearchSelect value={draft.vat} onChange={(v) => set("vat", v)} options={facets.vats.map((v) => ({ value: v, label: `%${parseFloat(v)}` }))} /></Field>
-        <Field label="Para Birimi"><SearchSelect value={draft.currency} onChange={(v) => set("currency", v)} options={facets.currencies.map((c) => ({ value: c, label: `${currencySymbol(c)} ${c}` }))} /></Field>
-      </div>
-      <Field label="Stok Sayısı">
-        <div className="flex items-center gap-2">
-          <Input inputMode="numeric" autoComplete="off" placeholder="en az" aria-invalid={badNum(draft.stockMin) || undefined} value={draft.stockMin} onChange={(e) => set("stockMin", e.target.value)} />
-          <span className="text-muted-foreground">–</span>
-          <Input inputMode="numeric" autoComplete="off" placeholder="en çok" aria-invalid={badNum(draft.stockMax) || undefined} value={draft.stockMax} onChange={(e) => set("stockMax", e.target.value)} />
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {STOCK_PRESETS.map(([label, lo]) => {
-            const on = draft.stockMin === lo && !draft.stockMax;
-            return <button key={label} type="button" onClick={() => setDraft((d) => (on ? { ...d, stockMin: "", stockMax: "" } : { ...d, stockMin: lo, stockMax: "" }))}
-              className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-[var(--link)] bg-[var(--link)]/10 font-medium" : "hover:bg-muted"}`}>{label}</button>;
-          })}
-        </div>
-        <p className="mt-1 text-[11px] text-muted-foreground">Sınırlar dahil: “en az 50” = 50 ve üzeri. “50'den fazla” için 51 yazın.</p>
-      </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Stok Birimi"><SearchSelect value={draft.unit} onChange={(v) => set("unit", v)} options={opts(facets.units)} /></Field>
-        <Field label="Yayın Durumu"><SearchSelect value={draft.published} onChange={(v) => set("published", v)} options={[{ value: "yes", label: "Yayında" }, { value: "no", label: "Taslak" }]} /></Field>
-      </div>
-      {!baseFilter?.sold && <Field label="Satış Durumu"><SearchSelect value={draft.sold} onChange={(v) => set("sold", v)} options={[{ value: "yes", label: "Satışta (≥1 site)" }, { value: "no", label: "Satışta değil" }]} /></Field>}
-      <Field label="Tedarikçi Fiyat Değişimi"><SearchSelect value={draft.priceChange} onChange={(v) => set("priceChange", v)} options={[{ value: "drop", label: "Fiyatı düşenler" }, { value: "rise", label: "Fiyatı artanlar" }, { value: "any", label: "Fiyatı değişenler" }]} allLabel="Tümü" /></Field>
-      <Field label="Fiyat Değişim Tarihi">
-        <div className="flex items-center gap-2">
-          <Input type="date" value={draft.priceChangedFrom} onChange={(e) => set("priceChangedFrom", e.target.value)} />
-          <span className="text-muted-foreground">–</span>
-          <Input type="date" value={draft.priceChangedTo} onChange={(e) => set("priceChangedTo", e.target.value)} />
-        </div>
-      </Field>
-      {sold && (
-        <Field label="Kanal (Site / Pazaryeri)">
-          <SearchSelect value={draft.channelId} onChange={(v) => set("channelId", v)} allLabel="Tüm kanallar"
-            options={(facets.channels ?? []).map((ch) => ({ value: ch.id, label: `${ch.name}${MP_TYPE_TAG[ch.type] ? ` · ${MP_TYPE_TAG[ch.type]}` : ""}` }))} />
-        </Field>
-      )}
-      </TabsContent>
-      <TabsContent value="presets" className="pt-3">
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">Eksik veya boş veriye göre tek tıkla daralt. Birden çoğunu seçip <strong>Uygula</strong>&apos;ya basabilirsin — hepsi birlikte uygulanır.</p>
-          <div className="grid grid-cols-1 gap-2">
-            {PRESETS.map((p) => {
-              const active = !!draft[p.key];
-              return (
-                <button key={p.key} type="button" onClick={() => togglePreset(p.key)}
-                  className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm transition ${active ? "border-primary bg-primary/10" : "hover:bg-muted/50"}`}>
-                  <span className="min-w-0">
-                    <span className="font-medium">{p.label}</span>
-                    <span className="block text-[11px] text-muted-foreground">{p.hint}</span>
-                  </span>
-                  {active ? <Check className="size-4 shrink-0 text-primary" /> : <span className="size-4 shrink-0" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </TabsContent>
-    </Tabs>
-  );
+  const filtersSlot = <MscFilterPanel draft={draft} setDraft={setDraft} applyDraft={applyDraft} facets={facets} eff={eff} pending={pending} sold={sold} baseFilter={baseFilter} />;
 
   return (
     <>

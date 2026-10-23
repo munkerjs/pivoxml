@@ -1,5 +1,5 @@
 "use server";
-import { logAuditEvents, getTcmbRate, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel } from "@velocity/db";
+import { logAuditEvents, getTcmbRate, getMscFacets, type MscFacets, getMasterStockCard as _getMscForAudit, countMscCards, markPublicationsPendingSync, markPublicationsPendingFields, listSelectedWooPublications, getChannel } from "@velocity/db";
 import { diffMscPatch } from "@/lib/auditMsc";
 import { limitBlock } from "@/lib/planLimits";
 import { listMasterStockCardsPage, listMscCategoryCounts, listAllMscIds, updateMasterStockCard, getMasterStockCard, createMasterStockCard, deleteMasterStockCards, softDeleteMscs, siteDeleteMscs, listSiteDeletedMscIds, restoreMscs, purgeMscs, revertMscsToPool, purgeAllTrash, getFeedProduct, getActiveAiConfigForTenant, updateFeed, applyFeedDiscountSetting, getAnalysisForMsc, saveAnalysis, listPublishedProductLinks, getManualSyncSettings, setManualSyncSettings, listFeedlessPublishedMscIds, findMscBySkuOrBarcode, listChannelsPage, listActivePricingRules, countSiteOnlyManualAdoptions, undoAllSiteOnlyManualAdoptions, bulkSetMscFields, normalizeMscBulkUpdates, listMscsByIdsOrSkus, type ManualSyncSettings, type MscRow, type MscInput, type MscFilters, type MscMarginType, type MscBulkFieldUpdate , propagateFeedToMscs } from "@velocity/db";
@@ -587,4 +587,11 @@ export async function fetchMscCategoryCounts(filters: MscFilters): Promise<{ cat
   const tid = await currentTenantId();
   if (!tid) return [];
   return listMscCategoryCounts(tid, filters ?? {});
+}
+
+/** Ürün seçici popup'ları için filtre seçenekleri (tedarikçi/marka/KDV/kanal…), Yayınlanan Ürünler ile aynı. */
+export async function fetchMscFacets(): Promise<MscFacets | null> {
+  const tid = await currentTenantId();
+  if (!tid) return null;
+  return getMscFacets(tid);
 }

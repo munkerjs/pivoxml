@@ -18,6 +18,7 @@ import {
   type BannerComponents, type BannerCopy, type BannerSettings, type BannerStyle,
 } from "@/lib/banners/catalog";
 import { uploadMscImages } from "../actions";
+import { MscPickerModal, type PickedMsc } from "../MscPickerModal";
 import {
   saveTemplateAction, extractStyleAction, searchBannerProducts, writeCopyAction, generateBannerAction, deleteBannerAction, type BannerSiteOption,
 } from "./actions";
@@ -41,7 +42,7 @@ const ICON_LABEL: Record<string, string> = {
 const fmtUsd = (n: number) => `$${n.toFixed(n < 1 ? 3 : 2)}`;
 const fmtDate = (s: string) => new Date(s).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-type PickedProduct = Pick<ProductSearchHit, "id" | "name" | "image" | "brand">;
+type PickedProduct = Pick<ProductSearchHit, "id" | "name" | "image" | "brand"> & { sku?: string | null };
 
 export function BannerEditor({ template, sites, initialBanners, falKeySet, initialTab }: {
   template: BannerTemplateRow; sites: BannerSiteOption[]; initialBanners: BannerRow[]; falKeySet: boolean; initialTab: "uretim" | "galeri" | "ayarlar";
@@ -100,6 +101,8 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
   const [generating, setGenerating] = React.useState(false);
   const [results, setResults] = React.useState<BannerRow[]>([]);
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
+  const [pickerOpen, setPickerOpen] = React.useState(false);
+  const pickedForModal = React.useMemo<PickedMsc[]>(() => products.map((p) => ({ id: p.id, name: p.name, image: p.image, brand: p.brand, sku: p.sku ?? null })), [products]);
   const styles = React.useMemo(() => effectiveStyles(s), [s]);
   const separate = s.styleMode === "separate" && s.styles.length > 0;
   const [styleIds, setStyleIds] = React.useState<string[]>(() => styles.map((x) => x.id));
@@ -126,7 +129,7 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
   const add = (p: ProductSearchHit) => {
     if (products.some((x) => x.id === p.id)) return;
     if (products.length >= MAX_PRODUCTS) { toast.error(`En fazla ${MAX_PRODUCTS} ürün seçilebilir.`); return; }
-    setProducts((ps) => [...ps, { id: p.id, name: p.name, image: p.image, brand: p.brand }]);
+    setProducts((ps) => [...ps, { id: p.id, name: p.name, image: p.image, brand: p.brand, sku: p.sku }]);
     setQ(""); setHits([]);
   };
   const move = (i: number, d: -1 | 1) => setProducts((ps) => { const n = [...ps]; const j = i + d; if (j < 0 || j >= n.length) return ps; [n[i], n[j]] = [n[j], n[i]]; return n; });
@@ -165,9 +168,14 @@ function ProduceTab({ templateId, saved, falKeySet, prefill, onPrefillUsed, onGe
         {!s.references.length && <Notice>Şablonda referans banner yok; tasarım dili yalnız yazılı tariften gelir. <button type="button" className="underline" onClick={onOpenSettings}>Örnek banner yükleyin</button> — tutarlılık için önemli.</Notice>}
 
         <Section title="1. Ürünler" hint={`Banner'da yer alacak ürünler (en fazla ${MAX_PRODUCTS}; ilk seçilen öne çıkar). Ürünün ilk görseli AI'a referans gider.`}>
+          <Button variant="outline" onClick={() => setPickerOpen(true)} className="w-full justify-center">
+            <Search className="size-4" /> Ürün seç — filtreler ve çoklu seçim {products.length > 0 && <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{products.length}</span>}
+          </Button>
+          <MscPickerModal open={pickerOpen} onClose={() => setPickerOpen(false)} initial={pickedForModal} max={MAX_PRODUCTS} title="Banner için ürün seç"
+            onApply={(ps) => setProducts(ps.map((p) => ({ id: p.id, name: p.name, image: p.image, brand: p.brand, sku: p.sku })))} />
           <div className="relative">
             <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-            <Input className="pl-8" placeholder="Ürün adı, SKU, barkod, marka…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input className="pl-8" placeholder="ya da hızlı ara: ürün adı, SKU, barkod…" value={q} onChange={(e) => setQ(e.target.value)} />
             {searching && <Loader2 className="absolute right-2.5 top-2.5 size-4 animate-spin text-muted-foreground" />}
             {hits.length > 0 && (
               <div className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-md border bg-popover shadow-lg">

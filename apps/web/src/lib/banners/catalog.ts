@@ -159,7 +159,17 @@ export function bannerRatio(width: number, height: number, allowed: string[] = A
   return allowed.reduce((best, k) => (Math.abs(Math.log((RATIO_VAL[k] ?? 1) / r)) < Math.abs(Math.log((RATIO_VAL[best] ?? 1) / r)) ? k : best), allowed[0]);
 }
 
+/** Hedef oran modelin oranından belirgin farklıysa (>%4 kırpma) güvenli bant: kalan yüzde + kırpılan eksen. */
+export function safeArea(width: number, height: number, allowed: string[] = ALL_RATIOS): { pct: number; axis: "height" | "width" } | null {
+  const target = width / Math.max(1, height), gen = RATIO_VAL[bannerRatio(width, height, allowed)] ?? target;
+  const keep = target > gen ? gen / target : target / gen; // korunan oran (0–1)
+  if (keep > 0.96) return null;
+  return { pct: Math.floor(keep * 100), axis: target > gen ? "height" : "width" };
+}
+
 export interface BannerPromptInput {
+  /** Modelin desteklediği oranlar (güvenli alan hesabı); verilmezse tüm oranlar. */
+  modelRatios?: string[];
   siteName?: string | null; width: number; height: number; settings: BannerSettings; copy: BannerCopy;
   products: { name: string; brand?: string | null }[]; direction?: string;
   refCount: number; hasLogo: boolean;
@@ -187,6 +197,8 @@ export function buildBannerPrompt(i: BannerPromptInput): string {
   if (comp.tagline && c.tagline) text.push(`- Tagline at the bottom of the text block, small with wide letter-spacing after a short thin line: ${q(c.tagline)}`);
 
   const palette = s.palette.length ? s.palette.map((p) => `${p.name || "color"} ${p.hex}`).join(", ") : "";
+  // Model en yakın orandan üretir, sonuç hedefe ortadan kırpılır → kırpılacak kenarlarda metin/ürün olmasın.
+  const safe = safeArea(i.width, i.height, i.modelRatios);
   return [
     `Design a finished, professional e-commerce website banner (${orientation}, ${i.width}×${i.height}px composition)${i.siteName ? ` for the Turkish online store "${i.siteName}"` : ""}.`,
     refRange ? `DESIGN LANGUAGE — ${refRange} are style references from this store's existing banners. Match them closely: same layout grid and margins, typography style and weights, color palette, icon style, spacing, lighting, mood and overall finish, so the new banner looks like part of the same series. Do NOT copy their products or texts.` : "",
@@ -194,6 +206,7 @@ export function buildBannerPrompt(i: BannerPromptInput): string {
     palette ? `Color palette: ${palette}.` : "",
     s.typography ? `Typography: ${s.typography}` : "",
     s.layout ? `Layout: ${s.layout}` : "",
+    safe ? `SAFE AREA: the final banner is cropped to the central ${safe.pct}% of the image ${safe.axis}. Keep ALL text, icons and products inside that central band; use only background in the outer ${Math.round((100 - safe.pct) / 2)}% on each side (${safe.axis === "height" ? "top and bottom" : "left and right"}).` : "",
     text.length ? `TEXT — render EXACTLY these Turkish texts, character for character, with correct Turkish letters (ç ğ ı İ ö ş ü), crisp and legible, and NO other text anywhere:\n${text.join("\n")}` : "Do not add any text.",
     prodRange ? `PRODUCTS — ${prodRange} are photos of the real products${i.products.length ? ` (${i.products.map((p) => p.name).join("; ")})` : ""}. Feature them as the hero of the scene, faithfully preserving their exact shape, packaging, printed labels, logos, colors and proportions. Do not redesign packaging, do not invent new label text, do not add other products.` : "",
     s.sceneStyle ? `Scene style: ${s.sceneStyle}` : "",

@@ -81,12 +81,12 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
       <p className="max-w-3xl text-sm text-muted-foreground">
         Her site için bir tasarım dili (şablon) oluşturun: örnek banner&apos;larınızı yükleyin, AI renkleri, yazı tarzını ve yerleşimi çıkarsın.
         Sonra ürün seçip aynı tarzda yeni banner&apos;lar üretin — tasarımı değiştirmediğiniz sürece hepsi aynı seriden görünür.
-        Hızlı başlamak için <strong>Hazır Şablonlar</strong>&apos;dan birini seçebilirsiniz.
+        Hızlı başlamak için <strong>Şablon Kütüphanesi</strong>&apos;nden birini seçebilirsiniz.
       </p>
       <Tabs defaultValue={rows.length ? "mine" : "presets"}>
       <TabsList>
         <TabsTrigger value="mine">Şablonlarım {rows.length > 0 && <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{rows.length}</span>}</TabsTrigger>
-        <TabsTrigger value="presets">Hazır Şablonlar <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{BANNER_PRESETS.length}</span></TabsTrigger>
+        <TabsTrigger value="presets">Şablon Kütüphanesi <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{BANNER_PRESETS.length}</span></TabsTrigger>
       </TabsList>
       <TabsContent value="presets" className="pt-4"><PresetGallery sites={sites} /></TabsContent>
       <TabsContent value="mine" className="space-y-4 pt-4">
@@ -105,7 +105,7 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
 
       {shown.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {rows.length ? "Aramayla eşleşen şablon yok." : "Henüz şablon yok. “Yeni Şablon” ile kendi tasarım dilinizi tanımlayın ya da Hazır Şablonlar'dan birini seçin."}
+          {rows.length ? "Aramayla eşleşen şablon yok." : "Henüz şablon yok. “Yeni Şablon” ile kendi tasarım dilinizi tanımlayın ya da Şablon Kütüphanesi'nden birini seçin."}
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

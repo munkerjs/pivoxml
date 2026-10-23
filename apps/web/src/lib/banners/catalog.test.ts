@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bannerRatio, buildBannerPrompt, sanitizeBannerSettings, sanitizeCopy, effectiveStyles, DEFAULT_BANNER_SETTINGS } from "./catalog";
+import { bannerRatio, safeArea, buildBannerPrompt, sanitizeBannerSettings, sanitizeCopy, effectiveStyles, DEFAULT_BANNER_SETTINGS } from "./catalog";
 
 describe("banner katalog", () => {
   it("oran: hedefe en yakın", () => {
@@ -51,5 +51,12 @@ describe("banner katalog", () => {
     const s = sanitizeBannerSettings({ references: ["/uploads/a.png"], styles: [{ references: ["/uploads/b.png"] }] });
     expect(effectiveStyles(s)).toHaveLength(1);
     expect(effectiveStyles(s)[0].settings.references).toEqual(["/uploads/a.png"]);
+  });
+  it("güvenli alan: şerit ölçüde dikey kırpma bandı, 16:9'da yok", () => {
+    expect(safeArea(1920, 1080)).toBeNull();
+    expect(safeArea(1920, 600)).toEqual({ pct: 72, axis: "height" });
+    expect(safeArea(1200, 400)).toEqual({ pct: 77, axis: "height" });
+    const p = buildBannerPrompt({ width: 1920, height: 600, settings: sanitizeBannerSettings({}), copy: sanitizeCopy({ title: "A" }), products: [], refCount: 0, hasLogo: false });
+    expect(p).toContain("central 72% of the image height");
   });
 });
