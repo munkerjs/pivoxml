@@ -5,6 +5,7 @@ import PageHeader from "@/components/layout/PageHeader";
 import { competitionSummary, listCompetitionGroupsPage } from "@velocity/db";
 import { readCompetitionProgress } from "@/lib/competition/queue";
 import { CompetitionView } from "./CompetitionView";
+import { CompetitionFeatureTip } from "./FeatureTip";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Rekabet Analizi" };
 
@@ -18,7 +19,7 @@ export default async function CompetitionPage() {
   ]);
   return (
     <div className="min-w-0 space-y-4">
-      <PageHeader title="Rekabet Analizi" parent="Ürünler" parentHref="/msc" />
+      <PageHeader title="Rekabet Analizi" titleExtra={<CompetitionFeatureTip />} parent="Ürünler" parentHref="/msc" />
       <CompetitionView summary={summary} initial={first} initialProgress={progress} />
     </div>
   );

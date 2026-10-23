@@ -64,16 +64,25 @@ BEGIN
     'competition_terms','competition_links','competition_groups','competition_group_members','competition_state'
   ]
   LOOP
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
-    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', t);
-    EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I;', t);
+    -- Yalnız EKSİK olanı yapılandır: zaten açık RLS / doğru politika varsa ALTER/DROP/CREATE çalışmaz → tabloda kilit
+    -- alınmaz. (Her deploy'da koşar; uzun çalışan bir worker sorgusu varken koşulsuz ALTER TABLE deadlock'a giriyordu.)
+    IF NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = t AND c.relrowsecurity) THEN
+      EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', t);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = t AND c.relforcerowsecurity) THEN
+      EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', t);
+    END IF;
     -- NULLIF(...,'') guards against a pooled connection where the custom GUC was
     -- registered by an earlier transaction and now reads back as '' (empty string),
     -- which would raise "invalid input syntax for type uuid" on the ::uuid cast.
-    EXECUTE format($f$
-      CREATE POLICY tenant_isolation ON %I
-      USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
-      WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
-    $f$, t);
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = t AND policyname = 'tenant_isolation'
+                   AND qual LIKE '%NULLIF%app.current_tenant_id%' AND with_check LIKE '%NULLIF%app.current_tenant_id%') THEN
+      EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I;', t);
+      EXECUTE format($f$
+        CREATE POLICY tenant_isolation ON %I
+        USING (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid)
+        WITH CHECK (tenant_id = NULLIF(current_setting('app.current_tenant_id', true), '')::uuid);
+      $f$, t);
+    END IF;
   END LOOP;
 END $$;
