@@ -28,6 +28,13 @@ describe("eşleştirme", () => {
     const r = scorePair({ a: P("Ürün A", "X", "0196068029999"), b: P("Tamamen başka ad", "Y", "196068029999") });
     expect(r?.method).toBe("gtin"); expect(r?.verdict).toBe("accept");
   });
+  it("barkod aynı ama ad tamamen farklı + fiyat 3 kat → barkod hatası şüphesi, AI'a", () => {
+    const bag = P("U.s Polo Sırt Çantası Plcan25079", "U.S. Polo", "8682520381979", 1918.9);
+    const cpu = P("Amd Ryzen 5 7500f Tray 3.70 Ghz 6 Çekirdek Kutusuz İşlemci", "AMD", "8682520381979", 5789.66);
+    expect(scorePair({ a: bag, b: cpu })?.verdict).toBe("ai");
+    // Ad farklı ama fiyat yakın → yine kesin (kısaltmalı/İngilizce adlar).
+    expect(scorePair({ a: P("Koh Noor Set Of Graphite Pencils", "Kohinoor", "8593539123456", 100), b: P("Kohinoor Set Graphite Kalem", "Sudor", "8593539123456", 110) })?.verdict).toBe("accept");
+  });
   it("Casio DX-120ST farklı adlarla: model kodu + marka", () => {
     const r = scorePair({ a: P("Casio Dx-120st 12 Hane Oynar Başlıklı Masa Üstü Hesap Makinesi", "CASIO"), b: P("Casıo Hesap Makinesi Masaüstü Dx-120st 12 Hane", "Casio") });
     expect(r?.method).toBe("model"); expect(r?.verdict).toBe("accept");

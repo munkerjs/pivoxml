@@ -146,6 +146,8 @@ export interface PairResult { method: MatchMethod; score: number; verdict: Match
 export const NAME_ACCEPT = 0.86;
 export const NAME_AI = 0.62;
 export const PRICE_RATIO_SUSPECT = 3;
+/** Barkod aynı ama ad benzerliği bunun altında (ve fiyat şüpheli) → barkod hatası olabilir. */
+export const GTIN_NAME_SUSPECT = 0.15;
 
 export const gtinNorm = (g: string | null | undefined) => (g ?? "").replace(/\s+/g, "").replace(/^0+/, "");
 
@@ -153,11 +155,17 @@ export const gtinNorm = (g: string | null | undefined) => (g ?? "").replace(/\s+
 export function scorePair(p: PairInput): PairResult | null {
   const { a, b } = p;
   const ga = gtinNorm(a.gtin), gb = gtinNorm(b.gtin);
-  if (ga.length >= 8 && ga === gb) return { method: "gtin", score: 1, verdict: "accept", reasons: ["Barkod aynı"] };
+  const ratio = a.netCost && b.netCost && a.netCost > 0 && b.netCost > 0 ? Math.max(a.netCost, b.netCost) / Math.min(a.netCost, b.netCost) : 1;
+  if (ga.length >= 8 && ga === gb) {
+    // Tedarikçi barkod hatası (ör. işlemciye çanta barkodu girilmiş): ad neredeyse hiç örtüşmüyor VE fiyat 3 kattan fazla
+    // farklıysa kesin sayma → AI hakemi / kullanıcı onayı. Yalnız ad farkı yetmez (kısaltma/İngilizce adlar çok).
+    if (ratio > PRICE_RATIO_SUSPECT && jaccard(a.terms.tokens, b.terms.tokens) < GTIN_NAME_SUSPECT)
+      return { method: "gtin", score: 0.7, verdict: "ai", reasons: ["Barkod aynı", `Ad çok farklı ve fiyat ${ratio.toFixed(1)} kat — barkod hatası olabilir`] };
+    return { method: "gtin", score: 1, verdict: "accept", reasons: ["Barkod aynı"] };
+  }
 
   const conflict = conflictOf(a.terms, b.terms);
   const brandOk = !a.brand || !b.brand || a.brand === b.brand;
-  const ratio = a.netCost && b.netCost && a.netCost > 0 && b.netCost > 0 ? Math.max(a.netCost, b.netCost) / Math.min(a.netCost, b.netCost) : 1;
   const priceNote = ratio > PRICE_RATIO_SUSPECT ? `Fiyat farkı ${ratio.toFixed(1)} kat — şüpheli` : null;
 
   const rel = codeRelation(a.terms, b.terms);
