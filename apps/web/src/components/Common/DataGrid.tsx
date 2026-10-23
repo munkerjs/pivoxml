@@ -84,6 +84,8 @@ export interface DataGridProps<T> {
   onSelectAllMatching?: (search: string) => Promise<string[]>;
   /** Satıra çift tıklanınca (ör. hızlı marj düzenleme). Metin seçimi/checkbox/link üstündeyken tetiklenmez. */
   onRowDoubleClick?: (row: T) => void;
+  /** Satıra tek tıklama (link/buton/kutucuk üstünde ve metin seçiliyken tetiklenmez) — ör. detay açma. */
+  onRowClick?: (row: T) => void;
   /** Verilirse çift-tık YALNIZCA bu kolonun (column.id) hücresinde tetiklenir; imleç de yalnız o hücrede pointer olur. */
   doubleClickColumnId?: string;
 }
@@ -102,7 +104,7 @@ function Checkbox({ checked, onChange }: { checked: boolean; onChange: () => voi
 export function DataGrid<T>({
   columns, fetcher, getRowId, enableSelection, bulkActions, rowActions, searchPlaceholder, reloadKey = 0,
   enableColumnToggle = true, defaultSort, initialData, hideSearch, toolbarLeft, toolbarExtra,
-  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onSelectAllMatching, onRowDoubleClick, doubleClickColumnId,
+  filtersSlot, onApplyFilters, onClearFilters, activeFilterCount = 0, defaultColumnVisibility, onSelectionChange, onSelectAllMatching, onRowDoubleClick, onRowClick, doubleClickColumnId,
 }: DataGridProps<T>) {
   const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [rows, setRows] = React.useState<T[]>(initialData?.rows ?? []);
@@ -506,6 +508,11 @@ export function DataGrid<T>({
               <TableRow><TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">Kayıt yok</TableCell></TableRow>
             ) : table.getRowModel().rows.map((row) => (
               <TableRow key={row.id} data-state={row.getIsSelected() ? "selected" : undefined}
+                onClick={onRowClick ? (e) => {
+                  if ((e.target as HTMLElement).closest("a,button,input,select,textarea,label")) return;
+                  if ((window.getSelection()?.toString() ?? "").length > 0) return;
+                  onRowClick(row.original);
+                } : undefined}
                 onDoubleClick={onRowDoubleClick ? (e) => {
                   // Link/checkbox/buton üstünde ya da metin seçiliyken tetikleme.
                   if ((e.target as HTMLElement).closest("a,button,input,select,textarea")) return;
@@ -514,7 +521,7 @@ export function DataGrid<T>({
                   if (doubleClickColumnId && !(e.target as HTMLElement).closest(`[data-col="${doubleClickColumnId}"]`)) return;
                   onRowDoubleClick(row.original);
                 } : undefined}
-                className={onRowDoubleClick && !doubleClickColumnId ? "cursor-pointer" : undefined}>
+                className={(onRowDoubleClick && !doubleClickColumnId) || onRowClick ? "cursor-pointer" : undefined}>
                 {row.getVisibleCells().map((cell) => (
                   // Sabit-genişlik modunda hücre içindeki sabit `max-w-[Npx]` kısıtlarını kaldır ki
                   // sütun genişletilince metnin devamı görünsün (truncate hücre genişliğine göre çalışır).

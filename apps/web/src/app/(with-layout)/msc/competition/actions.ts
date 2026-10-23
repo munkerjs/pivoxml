@@ -1,7 +1,7 @@
 "use server";
 // Rekabet Analizi sunucu eylemleri: grid sayfası, grup detayı, eşleşme kararları, analiz başlatma ve ilerleme.
 import {
-  listCompetitionGroupsPage, competitionSummary, getCompetitionGroup, setCompetitionDecision, rejectMemberFromGroup, saveCompetitionSettings,
+  listCompetitionGroupsPage, competitionSummary, listAllMscIds, type MscFilters, getCompetitionGroup, setCompetitionDecision, rejectMemberFromGroup, saveCompetitionSettings,
   type CompetitionSettings,
   type CompetitionGroupRow, type CompetitionFilters, type CompetitionSummary, type CompetitionMemberDetail, type CompetitionLinkDetail,
 } from "@velocity/db";
@@ -11,10 +11,13 @@ import { enqueueCompetition, readCompetitionProgress, type CompetitionProgress }
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-export async function fetchCompetitionPage(q: DataGridQuery, filters: CompetitionFilters): Promise<{ rows: CompetitionGroupRow[]; total: number }> {
+/** mscFilters: Yayınlanan Ürünler filtre paneli (kart filtreleri) — doluysa yalnız eşleşen kartlara bağlı gruplar. */
+export async function fetchCompetitionPage(q: DataGridQuery, filters: CompetitionFilters, mscFilters?: MscFilters): Promise<{ rows: CompetitionGroupRow[]; total: number }> {
   const tid = await currentTenantId();
   if (!tid) return { rows: [], total: 0 };
-  return listCompetitionGroupsPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0] }, { ...filters, search: q.globalFilter || filters.search });
+  const active = mscFilters && Object.values(mscFilters).some((v) => v !== undefined && v !== "" && v !== false);
+  const mscIds = active ? await listAllMscIds(tid, mscFilters) : undefined;
+  return listCompetitionGroupsPage(tid, { pageIndex: q.pageIndex, pageSize: q.pageSize, sort: q.sorting[0] }, { ...filters, search: q.globalFilter || filters.search, mscIds });
 }
 
 export async function getCompetitionSummaryAction(): Promise<CompetitionSummary | null> {

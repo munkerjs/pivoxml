@@ -246,6 +246,8 @@ export interface CompetitionGroupRow {
 export interface CompetitionFilters {
   search?: string; supplierKey?: string; brand?: string; category?: string; confidence?: string; minSpread?: number;
   onlyMsc?: boolean; onlyCheaper?: boolean; includeOutOfStock?: boolean;
+  /** Ürün kartı filtreleri (Yayınlanan Ürünler filtreleri) sonucu: yalnız bu kartlara bağlı gruplar. */
+  mscIds?: string[];
 }
 const GROUP_SORT: Record<string, string> = { title: "title", spread: "spread_pct", suppliers: "supplier_count", min: "min_cost", saving: "saving", brand: "brand" };
 
@@ -260,6 +262,7 @@ export async function listCompetitionGroupsPage(tenantId: string, q: { pageIndex
     if (f.minSpread != null && f.minSpread > 0) conds.push(sql`g.spread_pct >= ${f.minSpread}`);
     if (f.onlyMsc) conds.push(sql`g.msc_id is not null`);
     if (f.onlyCheaper) conds.push(sql`g.saving > 0`);
+    if (f.mscIds) conds.push(f.mscIds.length ? sql`g.msc_id = any(${uuids(f.mscIds)})` : sql`false`);
     const where = sql.join(conds, sql` and `);
     const col = GROUP_SORT[q.sort?.id ?? ""] ?? "spread_pct";
     const dir = q.sort ? (q.sort.desc ? sql`desc` : sql`asc`) : sql`desc`;

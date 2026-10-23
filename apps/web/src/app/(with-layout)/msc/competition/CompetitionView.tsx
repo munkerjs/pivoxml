@@ -17,6 +17,10 @@ import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/Modal";
 import { Offcanvas } from "@/components/ui/Offcanvas";
 import { InfoTip } from "@/components/ui/InfoTip";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import type { MscFacets, MscFilters } from "@velocity/db";
+import { MscFilterPanel, EMPTY as MSC_EMPTY, toFilters as mscToFilters, type Draft as MscDraft } from "../MscFilterPanel";
+import { fetchMscFacets } from "../actions";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { confirmDialog } from "@/lib/confirm";
 import {
@@ -52,6 +56,12 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
   const [progress, setProgress] = React.useState(initialProgress);
   const [draft, setDraft] = React.useState<Draft>(EMPTY);
   const [filters, setFilters] = React.useState<CompetitionFilters>({});
+  // Yayınlanan Ürünler filtreleri (kart filtreleri) — doluysa yalnız eşleşen kartların grupları.
+  const [mscDraft, setMscDraft] = React.useState<MscDraft>(MSC_EMPTY);
+  const [mscFilters, setMscFilters] = React.useState<MscFilters>({});
+  const [facets, setFacets] = React.useState<MscFacets | null>(null);
+  React.useEffect(() => { fetchMscFacets().then(setFacets).catch(() => {}); }, []);
+  const applyMscDraft = (d: MscDraft) => { setMscDraft(d); setMscFilters(mscToFilters(d)); setReloadKey((k) => k + 1); };
   const [reloadKey, setReloadKey] = React.useState(0);
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [includeOos, setIncludeOos] = React.useState(false);
@@ -135,9 +145,9 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
     },
   ], [includeOos]);
 
-  const activeCount = Object.values(toFilters(draft)).filter((v) => v !== undefined).length;
+  const activeCount = Object.values(toFilters(draft)).filter((v) => v !== undefined).length + Object.values(mscToFilters(mscDraft)).filter((v) => v !== undefined).length;
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const filtersSlot = (
+  const competitionFields = (
     <div className="space-y-3">
       <div className="space-y-1.5"><Label>Tedarikçi</Label><SearchSelect value={draft.supplierKey} onChange={(v) => set("supplierKey", v)} options={summary.suppliers.map((s) => ({ value: s.key, label: s.name }))} /></div>
       <div className="space-y-1.5"><Label>Marka</Label><SearchSelect value={draft.brand} onChange={(v) => set("brand", v)} options={summary.brands.map((b) => ({ value: b, label: b }))} /></div>
@@ -148,6 +158,21 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Yalnız kartı olanlar</Label><Switch checked={draft.onlyMsc} onCheckedChange={(v) => set("onlyMsc", v)} /></div>
       <div className="flex items-center justify-between rounded-md border px-3 py-2"><Label className="text-sm">Daha ucuz tedarikçisi olanlar</Label><Switch checked={draft.onlyCheaper} onCheckedChange={(v) => set("onlyCheaper", v)} /></div>
     </div>
+  );
+  const filtersSlot = (
+    <Tabs defaultValue="competition" className="w-full">
+      <TabsList className="grid w-full grid-cols-2">
+        <TabsTrigger value="competition">Rekabet</TabsTrigger>
+        <TabsTrigger value="products">Ürün filtreleri</TabsTrigger>
+      </TabsList>
+      <TabsContent value="competition" className="pt-3">{competitionFields}</TabsContent>
+      <TabsContent value="products" className="space-y-2 pt-3">
+        <p className="text-xs text-muted-foreground">Yayınlanan Ürünler&apos;deki filtrelerin aynısı; yalnız <strong>kartı olan</strong> ürünlerin grupları listelenir.</p>
+        {facets
+          ? <MscFilterPanel draft={mscDraft} setDraft={setMscDraft} applyDraft={applyMscDraft} facets={facets} eff={mscToFilters(mscDraft)} sold />
+          : <div className="flex justify-center py-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>}
+      </TabsContent>
+    </Tabs>
   );
 
   return (
@@ -181,7 +206,7 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
 
       <DataGrid<CompetitionGroupRow>
         columns={columns}
-        fetcher={(q) => fetchCompetitionPage(q, filters)}
+        fetcher={(q) => fetchCompetitionPage(q, filters, mscFilters)}
         getRowId={(r) => r.id}
         initialData={initial}
         reloadKey={reloadKey}
@@ -189,8 +214,8 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
         defaultSort={[{ id: "spread", desc: true }]}
         filtersSlot={filtersSlot}
         activeFilterCount={activeCount}
-        onApplyFilters={() => { setFilters(toFilters(draft)); setReloadKey((k) => k + 1); }}
-        onClearFilters={() => { setDraft(EMPTY); setFilters({}); setReloadKey((k) => k + 1); }}
+        onApplyFilters={() => { setFilters(toFilters(draft)); setMscFilters(mscToFilters(mscDraft)); setReloadKey((k) => k + 1); }}
+        onClearFilters={() => { setDraft(EMPTY); setFilters({}); setMscDraft(MSC_EMPTY); setMscFilters({}); setReloadKey((k) => k + 1); }}
         toolbarExtra={() => (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm"><Switch checked={includeOos} onCheckedChange={setIncludeOos} /> Stoksuzları en uygun say</label>
@@ -201,7 +226,7 @@ export function CompetitionView({ summary: initialSummary, initial, initialProgr
             </Button>
           </div>
         )}
-        onRowDoubleClick={(r) => setDetailId(r.id)}
+        onRowClick={(r) => setDetailId(r.id)}
       />
 
       {detailId && <DetailModal id={detailId} onClose={() => setDetailId(null)} onChanged={() => setReloadKey((k) => k + 1)} />}
@@ -230,6 +255,22 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
     toast.success("Onaylandı — sonraki analizde 'Onaylı' olarak kalır.");
     load();
   };
+  const decide = async (l: CompetitionLinkDetail, same: boolean) => {
+    const key = `${l.a}|${l.b}`;
+    setBusy(key);
+    const r = await decidePairAction(l.a, l.b, same);
+    setBusy(null);
+    if (!r.ok) { toast.error(r.error ?? "Kaydedilemedi."); return; }
+    toast.success(same ? "Eşleşme onaylandı." : "Eşleşme reddedildi — bu iki ürün bir daha eşleştirilmez.");
+    onChanged(); load();
+  };
+  const byId = new Map(members.map((m) => [m.feedProductId, m]));
+  // Gruptaki doğrudan eşleşme çiftleri (kenarlar): en zayıftan güçlüye — önce kontrol edilmesi gerekenler.
+  const RANK: Record<string, number> = { confirmed: 5, gtin: 4, model: 3, name: 2, ai: 1 };
+  const kindOf = (l: CompetitionLinkDetail) => (l.status === "confirmed" ? "confirmed" : l.status === "ai_yes" ? "ai" : l.method);
+  const pairs = links.filter((l) => byId.has(l.a) && byId.has(l.b) && l.status !== "rejected" && l.status !== "ai_no")
+    .sort((x, y) => (RANK[kindOf(x)] ?? 0) - (RANK[kindOf(y)] ?? 0));
+  const weakest = pairs[0];
   const remove = async (m: CompetitionMemberDetail) => {
     if (!g) return;
     setBusy(m.feedProductId);
@@ -254,6 +295,43 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
               <Mini label="Güven" value={(CONF[g.confidence] ?? CONF.name).label} sub={(CONF[g.confidence] ?? CONF.name).hint} />
             </div>
             {g.mixed && <div className="flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm text-amber-800 dark:text-amber-300"><AlertTriangle className="size-4" /> Bu grupta birbiriyle çelişen üyeler olabilir — yanlış olanı “Bu grupta değil” ile çıkarın.</div>}
+            <div className="rounded-lg border border-sky-300/60 bg-sky-50/60 p-3 text-sm dark:border-sky-900 dark:bg-sky-950/30">
+              <div className="font-semibold">Bu güven neden verildi?</div>
+              <p className="mt-0.5 text-muted-foreground">
+                Grubun güveni, gruptaki <strong>en zayıf eşleşmeye</strong> göre belirlenir: <strong>{(CONF[g.confidence] ?? CONF.name).label}</strong> — {(CONF[g.confidence] ?? CONF.name).hint}.
+                {weakest && <> En zayıf halka: <strong>{byId.get(weakest.a)?.supplierName}</strong> ↔ <strong>{byId.get(weakest.b)?.supplierName}</strong> — {weakest.aiReason || weakest.reasons.join(", ")}.</>}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">Kesin = barkod aynı · Güçlü = model kodu / üretici numarası aynı · Benzer ad = marka aynı, ad çok benzer · AI = yapay zekâ aynı ürün dedi · Onaylı = sen onayladın. Adet, ölçü, renk/varyant ya da set farkı olan çiftler hiçbir zaman eşleşmez.</p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-sm font-semibold">Hangi ürün hangisiyle eşleşti? <span className="font-normal text-muted-foreground">({pairs.length} eşleşme — en zayıftan güçlüye)</span></div>
+              {pairs.map((l) => {
+                const A = byId.get(l.a)!, B = byId.get(l.b)!, k = kindOf(l), c = CONF[k] ?? CONF.name;
+                const busyKey = `${l.a}|${l.b}`;
+                return (
+                  <div key={busyKey} className="rounded-lg border p-3">
+                    <div className="grid items-stretch gap-2 md:grid-cols-[1fr_auto_1fr]">
+                      <PairSide m={A} />
+                      <div className="flex flex-col items-center justify-center gap-1 px-2 text-center">
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${c.cls}`}>{c.label}</span>
+                        <span className="text-lg leading-none text-muted-foreground">⇄</span>
+                        <span className="text-[11px] text-muted-foreground">{METHOD[l.method] ?? l.method}{l.score ? ` · %${Math.round(l.score * 100)}` : ""}</span>
+                      </div>
+                      <PairSide m={B} />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                      <div className="text-xs"><span className="font-medium">Gerekçe:</span> {[...l.reasons, l.aiReason ? `AI: ${l.aiReason}` : ""].filter(Boolean).join(" · ") || "—"} <span className="text-muted-foreground">({STATUS[l.status] ?? l.status})</span></div>
+                      <div className="flex gap-1">
+                        {l.status !== "confirmed" && <Button variant="outline" size="sm" disabled={busy === busyKey} onClick={() => decide(l, true)}><Check className="size-4" /> Doğru</Button>}
+                        <Button variant="outline" size="sm" className="text-destructive" disabled={busy === busyKey} onClick={() => decide(l, false)}><X className="size-4" /> Yanlış</Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
             {g.mscId && <div className="text-sm">Senin kartın: <Link href={`/msc/${g.mscId}`} className="inline-flex items-center gap-1 text-primary hover:underline">ürün kartını aç <ExternalLink className="size-3" /></Link> · şu anki tedarikçi <strong>{g.currentSupplier}</strong> ({tl(g.currentCost)}){g.saving ? <> · <span className="font-medium text-emerald-700 dark:text-emerald-400">{tl(g.saving)} daha ucuzu var</span></> : null}</div>}
 
             <div className="overflow-x-auto rounded-lg border">
@@ -275,7 +353,7 @@ function DetailModal({ id, onClose, onChanged }: { id: string; onClose: () => vo
                             </span>
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5 font-medium">{m.supplierName}{m.isBest && <Badge className="bg-emerald-600 text-white">En uygun</Badge>}{m.mscId && <Badge variant="outline">Kartın kaynağı</Badge>}</div>
-                              <div className="line-clamp-1 text-xs">{m.name}</div>
+                              <div className="text-xs">{m.name}</div>
                               <div className="text-[11px] text-muted-foreground">{[m.sku && `SKU ${m.sku}`, m.gtin && `Barkod ${m.gtin}`, `güncellendi ${new Date(m.updatedAt).toLocaleDateString("tr-TR")}`].filter(Boolean).join(" · ")}</div>
                             </div>
                           </div>
@@ -383,5 +461,23 @@ function SyncSettings({ initial, lastRunAt, lastFullAt, running, onRun }: {
         </div>
       </Offcanvas>
     </>
+  );
+}
+
+/** Eşleşme çiftinin bir tarafı: tedarikçi + TAM ürün adı + SKU/barkod + net maliyet + stok. */
+function PairSide({ m }: { m: CompetitionMemberDetail }) {
+  return (
+    <div className="flex min-w-0 gap-2 rounded-md bg-muted/30 p-2">
+      <span className="relative block size-14 shrink-0 overflow-hidden rounded border bg-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {m.image ? <img src={m.image} alt="" className="absolute inset-0 h-full w-full object-contain p-0.5" loading="lazy" /> : null}
+      </span>
+      <div className="min-w-0 text-xs">
+        <div className="font-semibold">{m.supplierName}</div>
+        <div className="text-sm leading-snug">{m.name}</div>
+        <div className="text-muted-foreground">{[m.sku && `SKU ${m.sku}`, m.gtin && `Barkod ${m.gtin}`].filter(Boolean).join(" · ") || "SKU/barkod yok"}</div>
+        <div className="mt-0.5 tabular-nums"><strong>{tl(m.netCost)}</strong> <span className="text-muted-foreground">net · stok</span> <span className={(m.stock ?? 0) > 0 ? "text-emerald-600" : "text-destructive"}>{m.stock ?? 0}</span></div>
+      </div>
+    </div>
   );
 }
