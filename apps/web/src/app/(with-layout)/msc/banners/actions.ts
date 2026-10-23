@@ -6,7 +6,11 @@ import {
   type BannerTemplateRow, type BannerRow, type ProductSearchHit,
 } from "@velocity/db";
 import { currentTenantId, currentUserId } from "@/lib/tenant";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { extractBannerStyle, writeBannerCopy, generateBanners } from "@/lib/banners/ai";
+import { saveStudioFile } from "@/lib/imageStudio/io";
+import { BANNER_PRESETS } from "@/lib/banners/presets";
 import { sanitizeBannerSettings, sanitizeCopy, sanitizeStyle, clampSide, MAX_PRODUCTS, type BannerCopy, type BannerSettings, type BannerStyleMode } from "@/lib/banners/catalog";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -155,4 +159,25 @@ export async function falKeyStatusAction(): Promise<boolean> {
   const tid = await currentTenantId();
   if (!tid) return false;
   return !!(await getImageProviderKeysForTenant(tid).catch(() => null))?.fal;
+}
+
+/** Hazır şablondan başla: örnek görsel kullanıcının /uploads alanına kopyalanır ve stil referansı olur; tasarım dili
+ *  alanları hazır şablonun tanımından gelir (AI çıkarımı gerekmez). */
+export async function createTemplateFromPresetAction(presetId: string, v: { name: string; channelId: string | null }): Promise<R<{ id: string }>> {
+  const tid = await currentTenantId();
+  if (!tid) return { ok: false, error: "Oturum yok." };
+  const p = BANNER_PRESETS.find((x) => x.id === presetId);
+  if (!p) return { ok: false, error: "Hazır şablon bulunamadı." };
+  const name = (v.name.trim() || p.name).slice(0, 80);
+  try {
+    const img = await readFile(path.join(process.cwd(), "public", "banner-presets", `${p.id}.jpg`));
+    const ref = await saveStudioFile(tid, img, "jpg");
+    const settings = sanitizeBannerSettings({
+      styleMode: "series", autoStyle: false, references: [ref],
+      styleGuide: p.styleGuide, palette: p.palette, typography: p.typography, layout: p.layout, sceneStyle: p.sceneStyle,
+      copyTone: p.copyTone, rules: p.rules, components: p.components, preset: p.id,
+    });
+    const id = await createBannerTemplate(tid, { name, channelId: v.channelId || null, width: p.width, height: p.height, settings: { ...settings, preset: p.id } as unknown as Record<string, unknown> });
+    return { ok: true, id };
+  } catch (e) { return fail(e); }
 }

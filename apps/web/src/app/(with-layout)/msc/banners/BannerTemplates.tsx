@@ -15,6 +15,9 @@ import { uploadMscImages } from "../actions";
 import { confirmDialog } from "@/lib/confirm";
 import { createTemplateAction, duplicateTemplateAction, deleteTemplateAction, type BannerSiteOption } from "./actions";
 import { SizePicker } from "./SizePicker";
+import { PresetGallery } from "./PresetGallery";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { BANNER_PRESETS } from "@/lib/banners/presets";
 
 const sel = "h-9 w-full rounded-md border bg-background px-2 text-sm";
 
@@ -78,7 +81,15 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
       <p className="max-w-3xl text-sm text-muted-foreground">
         Her site için bir tasarım dili (şablon) oluşturun: örnek banner&apos;larınızı yükleyin, AI renkleri, yazı tarzını ve yerleşimi çıkarsın.
         Sonra ürün seçip aynı tarzda yeni banner&apos;lar üretin — tasarımı değiştirmediğiniz sürece hepsi aynı seriden görünür.
+        Hızlı başlamak için <strong>Hazır Şablonlar</strong>&apos;dan birini seçebilirsiniz.
       </p>
+      <Tabs defaultValue={rows.length ? "mine" : "presets"}>
+      <TabsList>
+        <TabsTrigger value="mine">Şablonlarım {rows.length > 0 && <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{rows.length}</span>}</TabsTrigger>
+        <TabsTrigger value="presets">Hazır Şablonlar <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{BANNER_PRESETS.length}</span></TabsTrigger>
+      </TabsList>
+      <TabsContent value="presets" className="pt-4"><PresetGallery sites={sites} /></TabsContent>
+      <TabsContent value="mine" className="space-y-4 pt-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -94,7 +105,7 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
 
       {shown.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">
-          {rows.length ? "Aramayla eşleşen şablon yok." : "Henüz şablon yok. “Yeni Şablon” ile sitenizin banner tasarım dilini tanımlayın."}
+          {rows.length ? "Aramayla eşleşen şablon yok." : "Henüz şablon yok. “Yeni Şablon” ile kendi tasarım dilinizi tanımlayın ya da Hazır Şablonlar'dan birini seçin."}
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -126,6 +137,8 @@ export function BannerTemplates({ initial, sites }: { initial: BannerTemplateRow
           })}
         </div>
       )}
+      </TabsContent>
+      </Tabs>
 
       <Modal open={open} onClose={() => setOpen(false)} title="Yeni banner şablonu" className="max-w-md">
         <div className="space-y-4">
