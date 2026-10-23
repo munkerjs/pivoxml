@@ -43,7 +43,9 @@ export async function saveChannel(formData: FormData): Promise<{ ok: boolean; id
   const threshold = Number.isFinite(fsRaw) && fsRaw > 0 ? Math.round(fsRaw * 100) / 100 : 0;
   const costRaw = parseFloat(String(formData.get("shippingCost") ?? ""));
   const cost = Number.isFinite(costRaw) && costRaw > 0 ? Math.round(costRaw * 100) / 100 : 0;
-  await setChannelSettings(tid, cid, { freeShipping: { threshold, cost } });
+  const posRaw = parseFloat(String(formData.get("posCommissionPct") ?? "").replace(",", "."));
+  const posCommissionPct = Number.isFinite(posRaw) && posRaw > 0 ? Math.min(50, Math.round(posRaw * 100) / 100) : 0;
+  await setChannelSettings(tid, cid, { freeShipping: { threshold, cost }, posCommissionPct });
   // Kaydettikten sonra bağlantıyı dene; başarılıysa "son bağlantı" tarihini işaretle (akışı bozmadan).
   try {
     const stored = await getChannelCredentials(tid, cid);

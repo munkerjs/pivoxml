@@ -50,6 +50,8 @@ export interface OrderPoolRow {
   freeShipping?: "item" | "threshold" | null;
   /** Ücretsiz kargo siparişinde sitenin kargo ücreti (gösterimde düşmek için); yoksa null. */
   freeShippingCost?: string | null;
+  /** Site siparişinde tek çekim POS komisyonu (₺); komisyon tanımsız/pazaryeri → null. */
+  posCommission?: string | null;
   shopMatch?: boolean; // kalemlerinden biri (barkod/sku) aktif bir dükkânın ürünüyle eşleşiyor mu (portal açıksa hesaplanır)
 }
 export interface OrderPoolItemRow {
@@ -207,6 +209,12 @@ const freeShippingExpr = sql<"item" | "threshold" | null>`(select case
 const freeShippingCostExpr = sql<string | null>`(case when ${freeShippingExpr} is not null then (select nullif(regexp_replace(coalesce(c.settings->'freeShipping'->>'cost', ''), '[^0-9.]', '', 'g'), '')::numeric
   from channels c where c.id = "orders"."channel_id") end)`;
 
+/** Site (Woo) siparişinde tek çekim POS komisyonu tutarı = sipariş tutarı × sitenin POS komisyonu % (Site > Ayarlar).
+ *  Pazaryeri siparişlerinin kendi komisyonu zaten kâra işlenir → NULL. "Komisyonu Düş" gösterim hesabı için. */
+const posCommissionExpr = sql<string | null>`(case when "orders"."source" = 'woocommerce' then (select round("orders"."total_amount" * p.pct / 100, 2)
+  from (select nullif(regexp_replace(coalesce(c.settings->>'posCommissionPct', ''), '[^0-9.]', '', 'g'), '')::numeric as pct from channels c where c.id = "orders"."channel_id") p
+  where p.pct > 0) end)`;
+
 const LIST_COLS = {
   id: schema.orders.id, source: schema.orders.source, channelId: schema.orders.channelId,
   externalOrderNo: schema.orders.externalOrderNo, orderNumber: schema.orders.orderNumber, orderDate: schema.orders.orderDate,
@@ -222,6 +230,7 @@ const LIST_COLS = {
   attrMedium: sql<string | null>`${schema.orders.raw}->'attribution'->>'m'`,
   freeShipping: freeShippingExpr,
   freeShippingCost: freeShippingCostExpr,
+  posCommission: posCommissionExpr,
 } as const;
 
 const SORT_COLS = {
@@ -260,7 +269,7 @@ export async function listOrderPoolPage(
 }
 
 /** Havuz özeti — adet + ciro/maliyet/kâr (iptal/iade hariç). */
-export async function orderAggregates(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number; freeShipCost: number; freeShipCostProfit: number }> {
+export async function orderAggregates(tenantId: string, filters: OrderPoolFilters = {}): Promise<{ count: number; revenue: number; cost: number; profit: number; maxOrder: number; freeShipCost: number; freeShipCostProfit: number; posCommissionProfit: number }> {
   const o = schema.orders;
   return withTenant(tenantId, async (tx) => {
     const conds = filterConds(o, filters);
@@ -277,9 +286,11 @@ export async function orderAggregates(tenantId: string, filters: OrderPoolFilter
       // Ücretsiz kargo siparişlerinde sitenin kargo ücreti toplamı: tüm (iptal/iade hariç) + yalnız kârı sayılanlar.
       freeShipCost: sql<number>`coalesce(sum(${freeShippingCostExpr}) filter (where ${live}), 0)::float8`,
       freeShipCostProfit: sql<number>`coalesce(sum(${freeShippingCostExpr}) filter (where ${profitLive} and ${o.profitTotal} is not null), 0)::float8`,
+      // POS komisyonu toplamı (yalnız kârı sayılan site siparişleri) — "Komisyonu Düş" Net Kâr'dan düşer.
+      posCommissionProfit: sql<number>`coalesce(sum(${posCommissionExpr}) filter (where ${profitLive} and ${o.profitTotal} is not null), 0)::float8`,
     }).from(o).where(where);
     return { count: row?.count ?? 0, revenue: row?.revenue ?? 0, cost: row?.cost ?? 0, profit: row?.profit ?? 0, maxOrder: row?.maxOrder ?? 0,
-      freeShipCost: row?.freeShipCost ?? 0, freeShipCostProfit: row?.freeShipCostProfit ?? 0 };
+      freeShipCost: row?.freeShipCost ?? 0, freeShipCostProfit: row?.freeShipCostProfit ?? 0, posCommissionProfit: row?.posCommissionProfit ?? 0 };
   });
 }
 

@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChannelIdentity } from "@/components/channels/ChannelIdentity";
 import { toast } from "sonner";
-import { ArrowDownRight, ArrowUpRight, Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink, Maximize2, Truck, Printer } from "lucide-react";
+import { Percent, ArrowDownRight, ArrowUpRight, Loader2, RefreshCw, X, SlidersHorizontal, ChevronLeft, ChevronRight, BarChart3, Store, ChevronsUpDown, ChevronUp, ChevronDown, Eye, Search, ExternalLink, Maximize2, Truck, Printer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -116,19 +116,27 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
   const chMap = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const [rows, setRows] = useState<OrderPoolRow[]>([]);
   const [total, setTotal] = useState(0);
-  const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0, freeShipCost: 0, freeShipCostProfit: 0 });
-  const [prevStats, setPrevStats] = useState<{ count: number; revenue: number; profit: number; freeShipCostProfit: number } | null>(null);
+  const [stats, setStats] = useState({ count: 0, revenue: 0, cost: 0, profit: 0, maxOrder: 0, freeShipCost: 0, freeShipCostProfit: 0, posCommissionProfit: 0 });
+  const [prevStats, setPrevStats] = useState<{ count: number; revenue: number; profit: number; freeShipCostProfit: number; posCommissionProfit: number } | null>(null);
   // "Kargo Fiyatlarını Düş": yalnız GÖSTERİM — ücretsiz kargo siparişlerinde sitenin kargo ücreti tutar/kârdan düşülür.
   // Tercih çerezde (1 yıl) kalır; ilk render'da kapalı başlar, çerez mount'ta okunur (hydration uyumu).
   const [deductShip, setDeductShip] = useState(false);
-  useEffect(() => { setDeductShip(/(?:^|;\s*)orders-deduct-ship=1(?:;|$)/.test(document.cookie)); }, []);
-  const toggleDeductShip = () => setDeductShip((v) => {
+  // "Komisyonu Düş": site siparişlerinde tek çekim POS komisyonu (Site > Ayarlar %) kârdan düşülür — yalnız gösterim, çerezde.
+  const [deductPos, setDeductPos] = useState(false);
+  useEffect(() => {
+    setDeductShip(/(?:^|;\s*)orders-deduct-ship=1(?:;|$)/.test(document.cookie));
+    setDeductPos(/(?:^|;\s*)orders-deduct-pos=1(?:;|$)/.test(document.cookie));
+  }, []);
+  const toggleCookie = (name: string, set: React.Dispatch<React.SetStateAction<boolean>>) => set((v) => {
     const next = !v;
-    document.cookie = `orders-deduct-ship=${next ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+    document.cookie = `${name}=${next ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
     return next;
   });
-  const netProfit = stats.profit - (deductShip ? stats.freeShipCostProfit : 0);
-  const prevNetProfit = prevStats ? prevStats.profit - (deductShip ? prevStats.freeShipCostProfit : 0) : undefined;
+  const toggleDeductShip = () => toggleCookie("orders-deduct-ship", setDeductShip);
+  const toggleDeductPos = () => toggleCookie("orders-deduct-pos", setDeductPos);
+  const cut = (s: { freeShipCostProfit: number; posCommissionProfit: number }) => (deductShip ? s.freeShipCostProfit : 0) + (deductPos ? s.posCommissionProfit : 0);
+  const netProfit = stats.profit - cut(stats);
+  const prevNetProfit = prevStats ? prevStats.profit - cut(prevStats) : undefined;
   const [daily, setDaily] = useState<OrderDailyPoint[]>([]);
   const [chartMetric, setChartMetric] = useState<MetricKey>("revenue");
   const [loading, setLoading] = useState(true);
@@ -255,7 +263,7 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={deductShip ? "Net Kâr (kargo düşülmüş)" : "Net Kâr"} value={fmtMoney(netProfit)} tone={netProfit < 0 ? "bad" : undefined}
+        <Stat label={deductShip && deductPos ? "Net Kâr (kargo + komisyon düşülmüş)" : deductShip ? "Net Kâr (kargo düşülmüş)" : deductPos ? "Net Kâr (komisyon düşülmüş)" : "Net Kâr"} value={fmtMoney(netProfit)} tone={netProfit < 0 ? "bad" : undefined}
           cur={netProfit} prev={prevNetProfit} cmpLabel={cmp?.short} prevText={prevNetProfit != null ? fmtMoney(prevNetProfit) : undefined} />
         <Stat label="Ciro" value={fmtMoney(stats.revenue)} cur={stats.revenue} prev={prevStats?.revenue} cmpLabel={cmp?.short} prevText={prevStats ? fmtMoney(prevStats.revenue) : undefined} />
         <Stat label="Sipariş Sayısı" value={stats.count.toLocaleString("tr-TR")} cur={stats.count} prev={prevStats?.count} cmpLabel={cmp?.short} prevText={prevStats ? prevStats.count.toLocaleString("tr-TR") : undefined} />
@@ -278,6 +286,10 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
         <Button variant={deductShip ? "secondary" : "outline"} size="sm" onClick={toggleDeductShip} aria-pressed={deductShip}
           title="Yalnız gösterim: Ücretsiz Kargo siparişlerinde sitenin kargo ücreti tutar ve kârdan düşülür (siparişler değişmez).">
           <Truck className="size-4" /> Kargo Fiyatlarını Düş{deductShip && <span className="ml-0.5 rounded bg-emerald-600 px-1 text-[10px] font-semibold text-white">AÇIK</span>}
+        </Button>
+        <Button variant={deductPos ? "secondary" : "outline"} size="sm" onClick={toggleDeductPos} aria-pressed={deductPos}
+          title="Yalnız gösterim: site siparişlerinde sitenin tek çekim POS komisyonu (Site > Ayarlar, %) kârdan düşülür (siparişler değişmez).">
+          <Percent className="size-4" /> Komisyonu Düş{deductPos && <span className="ml-0.5 rounded bg-emerald-600 px-1 text-[10px] font-semibold text-white">AÇIK</span>}
         </Button>
         <Button size="sm" onClick={syncNow} disabled={syncing}>{syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Şimdi Senkronla</Button>
         <span className="ml-auto text-sm text-muted-foreground">{total.toLocaleString("tr-TR")} sipariş</span>
@@ -373,7 +385,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
               const mp = isMp(o.source);
               const woo = o.source === "woocommerce";
               const shipCut = deductShip && o.freeShipping && o.freeShippingCost != null ? parseFloat(o.freeShippingCost) || 0 : 0;
-              const profit = o.profitTotal != null ? parseFloat(o.profitTotal) - shipCut : null;
+              const posCut = deductPos && o.posCommission != null ? parseFloat(o.posCommission) || 0 : 0;
+              const profit = o.profitTotal != null ? parseFloat(o.profitTotal) - shipCut - posCut : null;
               return (
                 <tr key={o.id} className={`border-t ${selected.has(o.id) ? "bg-primary/5" : ""}`}>
                   <td className="px-3 py-1.5">
@@ -415,7 +428,8 @@ export function AllOrders({ channels, portalEnabled = false }: { channels: Chann
                       return (
                         <span className="inline-flex items-center gap-1">
                           {pool && <Badge variant="outline" className="px-1 py-0 text-[10px]" title="Maliyet bekleme havuzundan eşleşti">havuz</Badge>}
-                          <span className={`font-medium ${profit < 0 ? "text-destructive" : "text-emerald-600"}`}>{profit > 0 ? "+" : ""}{fmtMoney(profit)}</span>
+                          <span className={`font-medium ${profit < 0 ? "text-destructive" : "text-emerald-600"}`}
+                            title={shipCut || posCut ? [shipCut ? `Kargo −${fmtMoney(shipCut)}` : "", posCut ? `POS komisyonu −${fmtMoney(posCut)}` : ""].filter(Boolean).join(" · ") : undefined}>{profit > 0 ? "+" : ""}{fmtMoney(profit)}</span>
                         </span>
                       );
                     })()}

@@ -29,6 +29,8 @@ export interface ChannelSettings {
   // Ücretsiz kargo eşiği: sipariş/ürün tutarı bu değerin üstündeyse ücretsiz kargo (₺, KDV dahil). 0/boş = kapalı.
   // cost: eşik altındaki siparişin kargo ücreti (₺, KDV dahil) — feedlerde (Akakçe/Google) eşik altı ürünlere yazılır.
   freeShipping?: { threshold?: number; cost?: number };
+  /** Tek çekim POS komisyonu (%, ör. 3): site siparişlerinde kârdan düşülür (Siparişler > "Komisyonu Düş" gösterimi). 0/boş = yok. */
+  posCommissionPct?: number;
   reconcile?: ReconcileSummary;
   /** Velocity Storefront eklentisi tespit sonucu (getVstStatus). */
   velocityPlugin?: { installed: boolean; version?: string; wcActive?: boolean; elementor?: boolean; theme?: string; checkedAt?: string };

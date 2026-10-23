@@ -27,6 +27,7 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
     smartMatchField: channel?.smartMatchField ?? "sku",
     freeShippingThreshold: channel?.settings?.freeShipping?.threshold ? String(channel.settings.freeShipping.threshold) : "",
     shippingCost: channel?.settings?.freeShipping?.cost ? String(channel.settings.freeShipping.cost) : "",
+    posCommissionPct: channel?.settings?.posCommissionPct ? String(channel.settings.posCommissionPct) : "",
     status: channel?.status ?? true,
   });
   const [saving, setSaving] = useState(false);
@@ -123,6 +124,11 @@ export function ChannelForm({ channel, onDone, lockWoo, hint }: { channel?: Chan
       <div className="space-y-1.5">
         <Label className="flex items-center">Kargo Ücreti (₺)<InfoTip text="Ücretsiz kargo limitinin altındaki siparişlerde alınan kargo ücreti (KDV dahil). Platform feedlerinde (Akakçe/Google/Meta) limit altındaki ürünlere bu ücret yazılır; 'Ücretsiz Kargo' açık ürünlere her zaman 0. Feed ayarında ayrıca girilirse o geçerli olur." /></Label>
         <Input name="shippingCost" type="number" step="0.01" min="0" value={f.shippingCost} onChange={(e) => set("shippingCost", e.target.value)} placeholder="ör. 115" className="tabular-nums" />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label className="flex items-center">Tek Çekim POS Komisyonu (%)<InfoTip text="Sanal POS'un tek çekim komisyon oranı. Siparişler sayfasında 'Komisyonu Düş' açıkken bu sitenin sipariş tutarının bu yüzdesi kârdan düşülerek gösterilir (yalnız gösterim; sipariş verisi değişmez). Boş/0 = yok." /></Label>
+        <Input name="posCommissionPct" type="number" step="0.01" min="0" max="50" value={f.posCommissionPct} onChange={(e) => set("posCommissionPct", e.target.value)} placeholder="ör. 3" className="tabular-nums" />
       </div>
 
       <div className="flex items-center gap-2"><Switch name="status" checked={f.status} onCheckedChange={(v) => set("status", v)} /><Label>Aktif</Label></div>
