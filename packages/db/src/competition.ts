@@ -20,7 +20,7 @@ export async function listTermSources(tenantId: string, opts: { since?: Date | n
         sf.discounts_enabled, fp.stock, coalesce(fp.data_hash, '') || '|' || coalesce(fp.price_converted::text, '') || '|' || sf.discounts_enabled::text as src_hash
       from feed_products fp join supplier_feeds sf on sf.id = fp.feed_id
       where fp.removed_at is null
-        ${opts.since ? sql`and fp.updated_at > ${opts.since}` : sql``}
+        ${opts.since ? sql`and fp.updated_at > ${opts.since.toISOString()}::timestamptz` : sql``}
         ${opts.afterId ? sql`and fp.id > ${opts.afterId}::uuid` : sql``}
       order by fp.id limit ${opts.limit}`)) as unknown as Record<string, unknown>[];
     return rows.map((r) => ({
@@ -143,7 +143,7 @@ export async function upsertLinks(tenantId: string, links: Omit<LinkRow, "status
  *  (AI kararlı kenar aday olmaktan çıktıysa da silinir — ürün değişmiştir). ids verilirse yalnız o ürünlere dokunan kenarlar. */
 export async function deleteStaleLinks(tenantId: string, runStartedAt: Date, ids: string[] | null): Promise<number> {
   return withTenant(tenantId, async (tx) => {
-    const r = (await tx.execute(sql`delete from competition_links where status not in ('confirmed','rejected') and updated_at < ${runStartedAt}
+    const r = (await tx.execute(sql`delete from competition_links where status not in ('confirmed','rejected') and updated_at < ${runStartedAt.toISOString()}::timestamptz
       ${ids ? sql`and (a_id = any(${uuids(ids)}) or b_id = any(${uuids(ids)}))` : sql``} returning a_id`)) as unknown as unknown[];
     return r.length;
   });
